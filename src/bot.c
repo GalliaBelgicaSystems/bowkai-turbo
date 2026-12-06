@@ -5,7 +5,7 @@ static unsigned char b_i, b_pad, b_best_idx, b_best_dist;
 static unsigned char b_stk_idx, b_stk_dist, b_stk_x, b_stk_y;
 static unsigned char b_tx, b_ty, b_adx, b_ady, b_nx, b_ny;
 static unsigned char b_cx, b_cy, b_px, b_py, b_ammo, b_gnd, b_wall;
-static unsigned char b_t1, b_t2, b_d, b_st, b_diff, b_chk_fly, b_chk_stk, b_cur_tgt;
+static unsigned char b_t1, b_t2, b_d, b_st, b_diff, b_chk_fly, b_chk_stk, b_cur_tgt, b_teams;
 static unsigned char b_tgt[MAX_PLAYERS] = { 255, 255, 255, 255 };
 
 /* Cached per-difficulty parameters (avoid 16-bit cc65 table-compare overhead) */
@@ -136,12 +136,15 @@ static void bot_step_player(void) {
         for (b_st = 0; b_st < 3; b_st++) {
             b_j = (unsigned char)((b_j + 1) & 3);
             if (!p_alive[b_j]) continue;
+            if (b_teams && !((b_j ^ b_i) & 1)) continue;
             b_t1 = p_px[b_j]; b_t1 += (PLR_W >> 1);
             b_t2 = p_py[b_j]; b_t2 += (PLR_H >> 1);
             b_nx = (b_t1 > b_cx) ? (b_t1 - b_cx) : (b_cx - b_t1);
             b_ny = (b_t2 > b_cy) ? (b_t2 - b_cy) : (b_cy - b_t2);
             b_d = (b_nx >> 1) + (b_ny >> 1);
-            if (p_invuln[b_j]) {
+            if (p_cloak[b_j]) {
+                if (b_d < 190) b_d += 64; else b_d = 254;
+            } else if (p_invuln[b_j]) {
                 if (b_d < 222) b_d += 32; else b_d = 254;
             } else if (b_ammo > 0 && (b_ny <= 12 || b_nx <= 12)) {
                 if (b_d > 16) b_d -= 16; else b_d = 0;
@@ -197,7 +200,7 @@ static void bot_step_player(void) {
             b_pad |= PAD_A;
         } else if (b_gnd) {
             b_t2 = b_py; b_t2 += 6;
-            if (FAST_COL(b_t1, b_t2) == COL_SOLID) b_pad |= PAD_A;
+            if (FAST_COL(b_t1, b_t2) >= COL_SOLID) b_pad |= PAD_A;
         }
     }
 
@@ -246,6 +249,7 @@ static void bot_step_player(void) {
 
 void bot_update_all_b1(void) {
     unsigned char slot = frame_cnt & 3;
+    b_teams = (game_mode == MODE_TEAMS) ? 1 : 0;
     for (b_i = 0; b_i < MAX_PLAYERS; b_i++) {
         if (p_active[b_i] == SLOT_CPU) {
             if (b_i == slot) {

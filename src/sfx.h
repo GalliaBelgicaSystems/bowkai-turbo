@@ -37,6 +37,9 @@
 #define SFX_DASH     14
 #define SFX_OVERTIME 15
 #define SFX_BOOT     16
+#define SFX_PORTAL   17
+#define SFX_BREAK    18
+#define SFX_CLANG    19
 
 #define BGM_OFF     0
 #define BGM_TITLE   1

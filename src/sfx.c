@@ -141,6 +141,9 @@ void sfx_trigger_b0(unsigned char id) {
         case SFX_DASH:   sfx_tmr = 6;  sfx_per = 320; noise_sfx_tmr = 5; break;
         case SFX_OVERTIME: sfx_tmr = 18; break;
         case SFX_BOOT:   sfx_tmr = 18; break;
+        case SFX_PORTAL: sfx_tmr = 12; break;
+        case SFX_BREAK:  sfx_tmr = 10; sfx_per = 300; noise_sfx_tmr = 10; break;
+        case SFX_CLANG:  sfx_tmr = 8;  break;
         default:         sfx_tmr = 6;  break;
     }
 }
@@ -266,6 +269,16 @@ static void step_sfx(void) {
             else if (sfx_tmr > 6) p = 213;  /* C5 */
             else p = 169;                   /* E5 */
             play_sq1(0xB8, p);
+            break;
+        case SFX_PORTAL:
+            play_sq1(0xB7, (sfx_tmr & 2) ? 142 : 213);
+            break;
+        case SFX_BREAK:
+            sfx_per += 34;
+            play_sq1(0x76, sfx_per);
+            break;
+        case SFX_CLANG:
+            play_sq1(0xB9, (sfx_tmr > 4) ? 126 : 169);
             break;
         default:
             break;

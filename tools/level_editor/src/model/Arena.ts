@@ -5,7 +5,7 @@ export const MAX_PLAYERS = 4;
 export const MAX_PUPS = 2;
 export const MAX_HAZARDS = 2;
 
-export type CollisionType = 'COL_EMPTY' | 'COL_SOLID' | 'COL_ONEWAY' | 'COL_SPIKE';
+export type CollisionType = 'COL_EMPTY' | 'COL_SOLID' | 'COL_ONEWAY' | 'COL_SPIKE' | 'COL_PORTAL' | 'COL_CRACKED';
 export type TileGroup = 'empty' | 'solid' | 'oneway' | 'hazard' | 'torii' | 'deco';
 
 export interface TileDef {
@@ -21,14 +21,16 @@ export interface TileDef {
 }
 
 export const TILES: TileDef[] = [
-  { char: '.',  id: 'empty',     name: 'Empty',         pt0: 0x00, col: 'COL_EMPTY',  pal: 0, group: 'empty',  mirror: '.', hotkey: '0' },
-  { char: '#',  id: 'stone_top', name: 'Mossy Turf',    pt0: 0x10, col: 'COL_SOLID',  pal: 1, group: 'solid',  mirror: '#', hotkey: '1' },
-  { char: '%',  id: 'stone',     name: 'Stone Brick',   pt0: 0x11, col: 'COL_SOLID',  pal: 1, group: 'solid',  mirror: '%', hotkey: '2' },
-  { char: '=',  id: 'wood',      name: 'Timber Beam',   pt0: 0x12, col: 'COL_SOLID',  pal: 0, group: 'solid',  mirror: '=', hotkey: '3' },
-  { char: '|',  id: 'pillar',    name: 'Steel Panel',   pt0: 0x16, col: 'COL_SOLID',  pal: 2, group: 'solid',  mirror: '|', hotkey: '4' },
-  { char: '-',  id: 'bridge',    name: '1-Way Bridge',  pt0: 0x13, col: 'COL_ONEWAY', pal: 0, group: 'oneway', mirror: '-', hotkey: '5' },
-  { char: '^',  id: 'spike_up',  name: 'Floor Spike',   pt0: 0x14, col: 'COL_SPIKE',  pal: 2, group: 'hazard', mirror: '^', hotkey: '6' },
-  { char: 'v',  id: 'spike_dn',  name: 'Ceil Spike',    pt0: 0x15, col: 'COL_SPIKE',  pal: 2, group: 'hazard', mirror: 'v', hotkey: '7' },
+  { char: '.',  id: 'empty',     name: 'Empty',         pt0: 0x00, col: 'COL_EMPTY',   pal: 0, group: 'empty',  mirror: '.', hotkey: '0' },
+  { char: '#',  id: 'stone_top', name: 'Mossy Turf',    pt0: 0x10, col: 'COL_SOLID',   pal: 1, group: 'solid',  mirror: '#', hotkey: '1' },
+  { char: '%',  id: 'stone',     name: 'Stone Brick',   pt0: 0x11, col: 'COL_SOLID',   pal: 1, group: 'solid',  mirror: '%', hotkey: '2' },
+  { char: '=',  id: 'wood',      name: 'Timber Beam',   pt0: 0x12, col: 'COL_SOLID',   pal: 0, group: 'solid',  mirror: '=', hotkey: '3' },
+  { char: '|',  id: 'pillar',    name: 'Steel Panel',   pt0: 0x16, col: 'COL_SOLID',   pal: 2, group: 'solid',  mirror: '|', hotkey: '4' },
+  { char: '*',  id: 'cracked',   name: 'Cracked Block', pt0: 0x18, col: 'COL_CRACKED', pal: 1, group: 'solid',  mirror: '*', hotkey: '8' },
+  { char: '-',  id: 'bridge',    name: '1-Way Bridge',  pt0: 0x13, col: 'COL_ONEWAY',  pal: 0, group: 'oneway', mirror: '-', hotkey: '5' },
+  { char: '^',  id: 'spike_up',  name: 'Floor Spike',   pt0: 0x14, col: 'COL_SPIKE',   pal: 2, group: 'hazard', mirror: '^', hotkey: '6' },
+  { char: 'v',  id: 'spike_dn',  name: 'Ceil Spike',    pt0: 0x15, col: 'COL_SPIKE',   pal: 2, group: 'hazard', mirror: 'v', hotkey: '7' },
+  { char: 'O',  id: 'portal',    name: 'Warp Portal',   pt0: 0x17, col: 'COL_PORTAL',  pal: 2, group: 'deco',   mirror: 'O', hotkey: '9' },
   { char: 'L',  id: 'lantern',   name: 'Lantern',       pt0: 0x84, col: 'COL_EMPTY',  pal: 0, group: 'deco',   mirror: 'L' },
   { char: 'B',  id: 'bamboo',    name: 'Bamboo Stalk',  pt0: 0x85, col: 'COL_EMPTY',  pal: 1, group: 'deco',   mirror: 'B' },
   { char: 'F',  id: 'bamboo_lf', name: 'Grass Bush',    pt0: 0x86, col: 'COL_EMPTY',  pal: 1, group: 'deco',   mirror: 'F' },
@@ -179,7 +181,7 @@ export function validateArenaLocal(arena: ArenaData): LocalValidation {
       for (let dx = 0; dx < 2; dx++) {
         const ch = arena.rows[sp.y + dy]?.[sp.x + dx] ?? '.';
         const col = TILE_BY_CHAR.get(ch)?.col;
-        if (col === 'COL_SOLID' || col === 'COL_SPIKE') {
+        if (col === 'COL_SOLID' || col === 'COL_CRACKED' || col === 'COL_SPIKE') {
           errors.push(`P${idx + 1} spawn (${sp.x},${sp.y}) overlaps ${col} at (${sp.x + dx},${sp.y + dy})`);
           return;
         }
@@ -187,10 +189,18 @@ export function validateArenaLocal(arena: ArenaData): LocalValidation {
     }
   });
 
+  let portalCount = 0;
+  arena.rows.forEach((r) => {
+    for (let c = 0; c < r.length; c++) if (r[c] === 'O') portalCount++;
+  });
+  if (portalCount !== 0 && portalCount !== 2) {
+    errors.push(`Warp Portals ('O') must come in pairs (0 or 2 tiles, found ${portalCount})`);
+  }
+
   arena.powerups.forEach((p, idx) => {
     const ch = arena.rows[p.y]?.[p.x] ?? '.';
     const col = TILE_BY_CHAR.get(ch)?.col;
-    if (col === 'COL_SOLID' || col === 'COL_SPIKE') {
+    if (col === 'COL_SOLID' || col === 'COL_CRACKED' || col === 'COL_SPIKE') {
       errors.push(`Powerup ${idx + 1} (${p.x},${p.y}) inside ${col}`);
     }
   });

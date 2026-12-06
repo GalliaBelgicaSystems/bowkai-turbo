@@ -157,6 +157,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           if (colType === 'COL_SOLID') {
             ctx.fillStyle = 'rgba(56, 139, 253, 0.35)';
             ctx.fillRect(px, py, cellPx, cellPx);
+          } else if (colType === 'COL_CRACKED') {
+            ctx.fillStyle = 'rgba(121, 192, 255, 0.42)';
+            ctx.fillRect(px, py, cellPx, cellPx);
+          } else if (colType === 'COL_PORTAL') {
+            ctx.fillStyle = 'rgba(188, 140, 255, 0.45)';
+            ctx.fillRect(px, py, cellPx, cellPx);
           } else if (colType === 'COL_ONEWAY') {
             ctx.fillStyle = 'rgba(210, 153, 34, 0.42)';
             ctx.fillRect(px, py, cellPx, cellPx * 0.35);

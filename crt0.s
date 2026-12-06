@@ -5,11 +5,12 @@
 
 	.export _exit,__STARTUP__:absolute=1
 	.export _mmc1_set_bank
-	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_spr,_fast_archer_oam,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save
+	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
-	.import _p_alive,_p_invuln,_p_px,_p_py,_p_ammo,_p_dash,_p_catch,_p_drop,_p_dash_cd,_p_tap_tmr
-	.import _a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age
+	.import _p_alive,_p_invuln,_p_px,_p_py,_p_ammo,_p_dash,_p_catch,_p_drop,_p_dash_cd,_p_tap_tmr,_p_duck,_p_cloak,_p_portal_cd
+	.import _a_state,_a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age,_a_kind,_a_owner,_a_dir,_frame_cnt
+	.import _pt_tmr,_pt_x,_pt_y,_pt_tile,_pt_pal
 
 	; Linker generated symbols
 	.import __RAM_START__   ,__RAM_SIZE__
@@ -276,6 +277,11 @@ _col_at_px:
 	sta <_zp_sy
 	jsr popa
 	sta <_zp_sx
+_fast_col_arrow:
+	lda <_zp_px
+	sta <_zp_sx
+	lda <_zp_py
+	sta <_zp_sy
 _fast_col:
 	lda <_zp_sy
 	cmp #24
@@ -530,6 +536,11 @@ _fast_arrow_hit:
 	sbc _p_py,y
 	cmp #15            ; <= PLR_H (14)
 	bcs @next
+	ldx _p_duck,y
+	beq @hit_ok
+	cmp #5
+	bcc @next
+@hit_ok:
 	tya
 	ldx #0
 	rts
@@ -603,17 +614,27 @@ _fast_dec_timers:
 @5:	lda _p_tap_tmr,x
 	beq @6
 	dec _p_tap_tmr,x
-@6:	rts
+@6:	lda _p_cloak,x
+	beq @7
+	dec _p_cloak,x
+@7:	lda _p_portal_cd,x
+	beq @8
+	dec _p_portal_cd,x
+@8:	rts
 
 ; void __fastcall__ fast_arrow_load(void);
-; Updates a_age/a_grace and loads a_px/py/subx/suby/vx/vy into ZP for arrow index _zp_i.
-; Returns updated a_age in A.
+; Updates a_grace/a_age/gravity, populates ZP (_zp_px/py/subx/suby/vx/vy/st/sa),
+; and tail-calls _fast_move_4_4 for arrow index _zp_i.
 _fast_arrow_load:
 	ldx <_zp_i
 	lda _a_grace,x
 	beq @no_gr
 	dec _a_grace,x
+	lda _a_grace,x
 @no_gr:
+	sta <_zp_sa
+	lda _a_owner,x
+	sta <_zp_st
 	lda _a_px,x
 	sta <_zp_px
 	lda _a_py,x
@@ -633,8 +654,74 @@ _fast_arrow_load:
 	adc #1
 	sta _a_age,x
 @age_max:
-	ldx #0
-	rts
+	cmp #13            ; > ARROW_GRAV_DELAY (12)
+	bcc @do_move
+	lda _a_kind,x
+	cmp #2             ; ARR_BOLT
+	beq @do_move
+	cmp #3             ; ARR_LASER
+	beq @do_move
+	lda <_zp_vy
+	clc
+	adc #2
+	bmi @grav_store
+	cmp #61
+	bcc @grav_store
+	lda #60
+@grav_store:
+	sta <_zp_vy
+	sta _a_vy,x
+	lda _a_age,x
+	and #3
+	bne @do_move
+	; Inline 8-way a_dir update from signed (_zp_vx, _zp_vy)
+	lda <_zp_vy
+	bpl @vy_pos
+	cmp #232           ; -24 (signed < -24 means 128..231)
+	bcs @vy_mid
+	; N / NE / NW
+	lda <_zp_vx
+	bpl @n_pos
+	cmp #232           ; < -24 -> NW (3)
+	bcs @dir_n
+	lda #3
+	bne @set_dir
+@n_pos:
+	cmp #25            ; > 24 -> NE (1)
+	bcc @dir_n
+	lda #1
+	bne @set_dir
+@dir_n:
+	lda #2
+	bne @set_dir
+@vy_pos:
+	cmp #25            ; > 24 -> SE/SW/S
+	bcc @vy_mid
+	lda <_zp_vx
+	bpl @s_pos
+	cmp #232           ; < -24 -> SW (5)
+	bcs @dir_s
+	lda #5
+	bne @set_dir
+@s_pos:
+	cmp #25            ; > 24 -> SE (7)
+	bcc @dir_s
+	lda #7
+	bne @set_dir
+@dir_s:
+	lda #6
+	bne @set_dir
+@vy_mid:
+	lda <_zp_vx
+	bmi @dir_w
+	lda #0             ; E (0)
+	beq @set_dir
+@dir_w:
+	lda #4             ; W (4)
+@set_dir:
+	sta _a_dir,x
+@do_move:
+	jmp _fast_move_4_4
 
 ; void __fastcall__ fast_arrow_save(void);
 _fast_arrow_save:
@@ -647,6 +734,197 @@ _fast_arrow_save:
 	sta _a_subx,x
 	lda <_zp_suby
 	sta _a_suby,x
+	rts
+
+; unsigned char __fastcall__ fast_arrow_clash(void);
+; Scans j = 0.._zp_i-1 for ARROW_FLYING collision with (_zp_px, _zp_py). Returns j or 255.
+_fast_arrow_clash:
+	ldy #0
+@cl_loop:
+	cpy <_zp_i
+	bcs @cl_none
+	lda _a_state,y
+	cmp #1
+	bne @cl_next
+	lda <_zp_px
+	sec
+	sbc _a_px,y
+	clc
+	adc #6
+	cmp #13
+	bcs @cl_next
+	lda <_zp_py
+	sec
+	sbc _a_py,y
+	clc
+	adc #6
+	cmp #13
+	bcs @cl_next
+	tya
+	ldx #0
+	rts
+@cl_next:
+	iny
+	bne @cl_loop
+@cl_none:
+	lda #255
+	ldx #0
+	rts
+
+; void __fastcall__ fast_arrows_oam(void);
+; Renders all active arrows (0..7) directly into OAM_BUF at _spr_idx.
+fast_arr_tile_tbl:
+	.byte $20, $22, $21, $22, $20, $22, $21, $22
+fast_arr_flip_tbl:
+	.byte $00, $00, $00, $40, $40, $C0, $80, $80
+
+_fast_arrows_oam:
+	ldx <_spr_idx
+	ldy #7
+@ao_loop:
+	lda _a_state,y
+	bne :+
+	jmp @ao_next
+:	cmp #1             ; ARROW_FLYING
+	bne @ao_stuck
+	lda _a_kind,y
+	cmp #1             ; ARR_BOMB
+	bne @ao_norm
+	lda _frame_cnt
+	and #2
+	beq @ao_norm
+	lda #$3C           ; SPR_BOMB_FLIGHT
+	sta <_zp_st
+	lda _a_owner,y
+	jmp @ao_emit
+@ao_stuck:
+	tya
+	eor _frame_cnt
+	and #31
+	bne @ao_norm
+	lda #$23           ; SPR_GLINT
+	sta <_zp_st
+	lda _a_owner,y
+	jmp @ao_emit
+@ao_norm:
+	lda _a_kind,y
+	bne @ao_spec
+	lda _a_owner,y
+	jmp @ao_got_pal
+@ao_spec:
+	cmp #2             ; ARR_BOLT
+	beq @ao_pal3
+	cmp #4             ; ARR_DRILL
+	beq @ao_pal3
+	cmp #3             ; ARR_LASER
+	bne @ao_chk_br
+	lda _frame_cnt
+	and #2
+	beq @ao_pal2
+	lda #1
+	bne @ao_got_pal
+@ao_chk_br:
+	cmp #5             ; ARR_BRAMBLE
+	beq @ao_pal2
+	lda _a_owner,y
+	jmp @ao_got_pal
+@ao_pal3:
+	lda #3
+	bne @ao_got_pal
+@ao_pal2:
+	lda #2
+@ao_got_pal:
+	sta <_zp_sa
+	stx <TEMP
+	lda _a_dir,y
+	tax
+	lda fast_arr_tile_tbl,x
+	sta <_zp_st
+	lda fast_arr_flip_tbl,x
+	ora <_zp_sa
+	ldx <TEMP
+@ao_emit:
+	sta OAM_BUF+2,x
+	lda _a_py,y
+	sec
+	sbc #4
+	sta OAM_BUF+0,x
+	lda <_zp_st
+	sta OAM_BUF+1,x
+	lda _a_px,y
+	sec
+	sbc #4
+	sta OAM_BUF+3,x
+	inx
+	inx
+	inx
+	inx
+@ao_next:
+	dey
+	bmi @ao_done
+	jmp @ao_loop
+@ao_done:
+	stx <_spr_idx
+	rts
+
+; void __fastcall__ fast_particles_oam(void);
+; Renders active particles (0..5) directly into OAM_BUF at _spr_idx.
+_fast_particles_oam:
+	ldx <_spr_idx
+	ldy #5
+@po_loop:
+	lda _pt_tmr,y
+	beq @po_next
+	lda _pt_y,y
+	sta OAM_BUF+0,x
+	lda _pt_tile,y
+	sta OAM_BUF+1,x
+	lda _pt_pal,y
+	sta OAM_BUF+2,x
+	lda _pt_x,y
+	sta OAM_BUF+3,x
+	inx
+	inx
+	inx
+	inx
+@po_next:
+	dey
+	bpl @po_loop
+	stx <_spr_idx
+	rts
+
+; void __fastcall__ fast_step_particles(void);
+_fast_step_particles:
+	ldx #5
+@ps_loop:
+	lda _pt_tmr,x
+	beq @ps_next
+	dec _pt_tmr,x
+@ps_next:
+	dex
+	bpl @ps_loop
+	rts
+
+; void __fastcall__ fast_particle(void);
+_fast_particle:
+	ldx #5
+@fp_loop:
+	lda _pt_tmr,x
+	beq @fp_found
+	dex
+	bpl @fp_loop
+	rts
+@fp_found:
+	lda #12
+	sta _pt_tmr,x
+	lda <_zp_sx
+	sta _pt_x,x
+	lda <_zp_sy
+	sta _pt_y,x
+	lda <_zp_st
+	sta _pt_tile,x
+	lda <_zp_sa
+	sta _pt_pal,x
 	rts
 
 .segment "CHARS"

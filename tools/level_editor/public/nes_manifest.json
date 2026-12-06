@@ -51,6 +51,16 @@
       "mirror": "|"
     },
     {
+      "char": "*",
+      "id": "cracked",
+      "name": "Cracked Block",
+      "pt0": 24,
+      "col": "COL_CRACKED",
+      "pal": 1,
+      "group": "solid",
+      "mirror": "*"
+    },
+    {
       "char": "-",
       "id": "bridge",
       "name": "1-Way Bridge",
@@ -79,6 +89,16 @@
       "pal": 2,
       "group": "hazard",
       "mirror": "v"
+    },
+    {
+      "char": "O",
+      "id": "portal",
+      "name": "Warp Portal",
+      "pt0": 23,
+      "col": "COL_PORTAL",
+      "pal": 2,
+      "group": "deco",
+      "mirror": "O"
     },
     {
       "char": "L",

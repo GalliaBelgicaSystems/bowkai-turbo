@@ -2,11 +2,12 @@ CC      = cl65
 CFLAGS  = -C nes.cfg -t nes -O -Cl -I .
 B0FLAGS = $(CFLAGS) --code-name BANK0 --rodata-name RODATA0
 B1FLAGS = $(CFLAGS) --code-name BANK1 --rodata-name RODATA1
+B2FLAGS = $(CFLAGS) --code-name BANK2 --rodata-name RODATA2
 OUT     = build/Bowkai.nes
 DIST    = dist/Bowkai.nes
 CHR     = assets/tiles.chr
 
-OBJ = src/main.o src/screens.o src/arenas.o src/sfx.o src/bot.o crt0.o
+OBJ = src/main.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/bank2.o crt0.o
 
 all: $(OUT)
 
@@ -33,6 +34,9 @@ src/sfx.o: src/sfx.c src/sfx.h
 
 src/bot.o: src/bot.c src/game.h src/arenas_defs.h neslib.h
 	$(CC) -c $(B1FLAGS) src/bot.c -o $@
+
+src/bank2.o: src/bank2.c src/game.h src/arenas_defs.h src/sfx.h neslib.h
+	$(CC) -c $(B2FLAGS) src/bank2.c -o $@
 
 crt0.o: crt0.s $(CHR) neslib.sinc
 	$(CC) -c $(CFLAGS) crt0.s -o $@

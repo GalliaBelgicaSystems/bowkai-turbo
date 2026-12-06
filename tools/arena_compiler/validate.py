@@ -138,10 +138,15 @@ def validate_arena(data, filename="<memory>"):
             for dy in (0, 1):
                 for dx in (0, 1):
                     col_type = TILE_BY_CHAR[rows[sy + dy][sx + dx]]["col"]
-                    if col_type in ("COL_SOLID", "COL_SPIKE"):
+                    if col_type in ("COL_SOLID", "COL_CRACKED", "COL_SPIKE"):
                         blocked.append(f"({sx+dx},{sy+dy})={col_type}")
             if blocked:
                 errors.append(f"P{i+1} spawn ({sx},{sy}) overlaps {', '.join(blocked)}")
+
+    # Portal pairing check (0 or 2 portals)
+    portal_count = tile_counts.get("O", 0)
+    if portal_count not in (0, 2):
+        errors.append(f"Portals ('O') must come in a pair (0 or 2 tiles, found {portal_count})")
 
     # Powerup pedestals check
     pups = data.get("powerups", [])
@@ -160,7 +165,7 @@ def validate_arena(data, filename="<memory>"):
                 errors.append(f"Powerup {i+1} ({px},{py}) out of arena bounds")
                 continue
             col_type = TILE_BY_CHAR[rows[py][px]]["col"]
-            if col_type in ("COL_SOLID", "COL_SPIKE"):
+            if col_type in ("COL_SOLID", "COL_CRACKED", "COL_SPIKE"):
                 errors.append(f"Powerup {i+1} ({px},{py}) placed inside {col_type}")
 
     # Hazards check

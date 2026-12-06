@@ -103,12 +103,17 @@ def main():
             os.path.join(OUT_SPRITES, f"p{p + 1}.png")
         )
 
-    # Shuriken hazard + Powerup sprites
+    # Shuriken hazard + Powerup & Chest sprites
     render_sprite_8x8(chr_data, 0x38, 0).save(os.path.join(OUT_SPRITES, "shuriken.png"))
     render_sprite_8x8(chr_data, 0x35, 1).save(os.path.join(OUT_SPRITES, "pup_shield.png"))
-    render_sprite_8x8(chr_data, 0x36, 3).save(os.path.join(OUT_SPRITES, "pup_wings.png"))
+    render_sprite_8x8(chr_data, 0x36, 2).save(os.path.join(OUT_SPRITES, "pup_wings.png"))
     render_sprite_8x8(chr_data, 0x37, 0).save(os.path.join(OUT_SPRITES, "pup_bomb.png"))
-    render_sprite_8x8(chr_data, 0x3B, 2).save(os.path.join(OUT_SPRITES, "pup_bolt.png"))
+    render_sprite_8x8(chr_data, 0x3B, 3).save(os.path.join(OUT_SPRITES, "pup_bolt.png"))
+    render_sprite_8x8(chr_data, 0x3E, 1).save(os.path.join(OUT_SPRITES, "pup_ricochet.png"))
+    render_sprite_8x8(chr_data, 0x3F, 3).save(os.path.join(OUT_SPRITES, "pup_drill.png"))
+    render_sprite_8x8(chr_data, 0x40, 2).save(os.path.join(OUT_SPRITES, "pup_bramble.png"))
+    render_sprite_8x8(chr_data, 0x41, 0).save(os.path.join(OUT_SPRITES, "pup_cloak.png"))
+    render_sprite_8x8(chr_data, 0x42, 3).save(os.path.join(OUT_SPRITES, "chest.png"))
 
     # Write palette/tile manifest for the editor frontend
     manifest = {

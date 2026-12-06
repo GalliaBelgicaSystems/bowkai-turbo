@@ -13,33 +13,35 @@ const char *arena_menu_label_b0(unsigned char idx) {
 
 static void char_to_tile_col(char ch, unsigned char *tile, unsigned char *col) {
     switch (ch) {
-        case '#': *tile = TILE_STONE_TOP; *col = COL_SOLID;  break;
-        case '%': *tile = TILE_STONE;     *col = COL_SOLID;  break;
-        case '=': *tile = TILE_WOOD;      *col = COL_SOLID;  break;
-        case '|': *tile = TILE_PILLAR;    *col = COL_SOLID;  break;
-        case '-': *tile = TILE_BRIDGE;    *col = COL_ONEWAY; break;
-        case '^': *tile = TILE_SPIKE_UP;  *col = COL_SPIKE;  break;
-        case 'v': *tile = TILE_SPIKE_DN;  *col = COL_SPIKE;  break;
-        case 'L': *tile = TILE_LANTERN;   *col = COL_EMPTY;  break;
-        case 'B': *tile = TILE_BAMBOO;    *col = COL_EMPTY;  break;
-        case 'F': *tile = TILE_BAMBOO_LF; *col = COL_EMPTY;  break;
-        case 'W': *tile = TILE_SHOJI;     *col = COL_EMPTY;  break;
-        case 'T': *tile = TILE_TORII_L;   *col = COL_EMPTY;  break;
-        case 'M': *tile = TILE_TORII_M;   *col = COL_EMPTY;  break;
-        case 'R': *tile = TILE_TORII_R;   *col = COL_EMPTY;  break;
-        case 'P': *tile = TILE_TORII_P;   *col = COL_EMPTY;  break;
-        case '/': *tile = TILE_ROOF_L;    *col = COL_EMPTY;  break;
-        case '\\':*tile = TILE_ROOF_R;    *col = COL_EMPTY;  break;
-        case 'A': *tile = TILE_MOUNT;     *col = COL_EMPTY;  break;
-        default:  *tile = TILE_EMPTY;     *col = COL_EMPTY;  break;
+        case '#': *tile = TILE_STONE_TOP; *col = COL_SOLID;   break;
+        case '%': *tile = TILE_STONE;     *col = COL_SOLID;   break;
+        case '=': *tile = TILE_WOOD;      *col = COL_SOLID;   break;
+        case '|': *tile = TILE_PILLAR;    *col = COL_SOLID;   break;
+        case '*': *tile = TILE_CRACKED;   *col = COL_CRACKED; break;
+        case '-': *tile = TILE_BRIDGE;    *col = COL_ONEWAY;  break;
+        case '^': *tile = TILE_SPIKE_UP;  *col = COL_SPIKE;   break;
+        case 'v': *tile = TILE_SPIKE_DN;  *col = COL_SPIKE;   break;
+        case 'O': *tile = TILE_PORTAL;    *col = COL_PORTAL;  break;
+        case 'L': *tile = TILE_LANTERN;   *col = COL_EMPTY;   break;
+        case 'B': *tile = TILE_BAMBOO;    *col = COL_EMPTY;   break;
+        case 'F': *tile = TILE_BAMBOO_LF; *col = COL_EMPTY;   break;
+        case 'W': *tile = TILE_SHOJI;     *col = COL_EMPTY;   break;
+        case 'T': *tile = TILE_TORII_L;   *col = COL_EMPTY;   break;
+        case 'M': *tile = TILE_TORII_M;   *col = COL_EMPTY;   break;
+        case 'R': *tile = TILE_TORII_R;   *col = COL_EMPTY;   break;
+        case 'P': *tile = TILE_TORII_P;   *col = COL_EMPTY;   break;
+        case '/': *tile = TILE_ROOF_L;    *col = COL_EMPTY;   break;
+        case '\\':*tile = TILE_ROOF_R;    *col = COL_EMPTY;   break;
+        case 'A': *tile = TILE_MOUNT;     *col = COL_EMPTY;   break;
+        default:  *tile = TILE_EMPTY;     *col = COL_EMPTY;   break;
     }
 }
 
 static unsigned char tile_pal(unsigned char t) {
-    if (t == TILE_STONE_TOP || t == TILE_STONE || t == TILE_BAMBOO || t == TILE_BAMBOO_LF || t == TILE_MOUNT)
+    if (t == TILE_STONE_TOP || t == TILE_STONE || t == TILE_CRACKED || t == TILE_BAMBOO || t == TILE_BAMBOO_LF || t == TILE_MOUNT)
         return 1; /* Jade / Stone / Bamboo */
-    if (t == TILE_SPIKE_UP || t == TILE_SPIKE_DN || t == TILE_PILLAR)
-        return 2; /* Steel / Spikes */
+    if (t == TILE_SPIKE_UP || t == TILE_SPIKE_DN || t == TILE_PILLAR || t == TILE_PORTAL)
+        return 2; /* Steel / Spikes / Arcane Portal */
     if (t == TILE_STAR_FULL || t == TILE_AMMO_FULL)
         return 3; /* Gold */
     return 0;     /* Wood / Torii / Lantern / Bridge */
@@ -56,8 +58,9 @@ void load_arena_b0(unsigned char idx) {
     rows = all_arenas[idx];
     arena_has_spikes = arena_has_spikes_tbl[idx];
 
-    /* Clear attribute table */
+    /* Clear attribute table and portal pair */
     for (c = 0; c < 64; c++) attr[c] = 0;
+    portal_cnt = 0;
 
     /* Populate arena_map in WRAM ($6000) and stream nametable rows 3..28 */
     for (r = 0; r < ARENA_ROWS; r++) {
@@ -66,6 +69,11 @@ void load_arena_b0(unsigned char idx) {
             char_to_tile_col(rows[r][c], &t, &col);
             arena_map[off + c] = col;
             nt_row[c] = t;
+            if (col == COL_PORTAL && portal_cnt < 2) {
+                portal_x[portal_cnt] = (c << 3) + 4;
+                portal_y[portal_cnt] = (r << 3) + ARENA_Y_TOP + 4;
+                portal_cnt++;
+            }
 
             /* Attribute table uses 2x2 tile blocks (screen row = r + 3) */
             {
@@ -108,8 +116,13 @@ void load_arena_b0(unsigned char idx) {
     for (c = 0; c < MAX_PLAYERS; c++) {
         unsigned char sx = spawn_coords[idx][c][0] << 3;
         unsigned char sy = (spawn_coords[idx][c][1] << 3) + ARENA_Y_TOP;
-        p_active[c] = slot_cfg[c];
-        p_alive[c] = (slot_cfg[c] != SLOT_OFF) ? 1 : 0;
+        if (game_mode == MODE_TRIALS) {
+            p_active[c] = (c == 0) ? SLOT_HUMAN : SLOT_OFF;
+            p_alive[c]  = (c == 0) ? 1 : 0;
+        } else {
+            p_active[c] = slot_cfg[c];
+            p_alive[c]  = (slot_cfg[c] != SLOT_OFF) ? 1 : 0;
+        }
         p_subx[c] = 0;
         p_suby[c] = 0;
         p_px[c] = sx;
@@ -125,35 +138,69 @@ void load_arena_b0(unsigned char idx) {
         p_drop[c] = 0;
         p_draw[c] = 0;
         p_catch[c] = 0;
-        p_ammo[c] = MAX_AMMO;
+        p_ammo[c] = (variant_mode == VAR_ONESHOT) ? 1 : MAX_AMMO;
         p_anim[c] = 0;
         p_invuln[c] = 30;
         p_aitmr[c] = 0;
         p_aipad[c] = 0;
-        p_shield[c] = 0;
-        p_wings[c] = 0;
+        p_shield[c] = (variant_mode == VAR_SHIELD) ? 1 : 0;
+        p_wings[c] = (variant_mode == VAR_WINGS) ? 1 : 0;
         p_airjump[c] = 1;
-        p_arrtype[c] = ARR_NORMAL;
-        p_spec_cnt[c] = 0;
+        if (variant_mode == VAR_BOMBS) {
+            p_arrtype[c] = ARR_BOMB;
+            p_spec_cnt[c] = MAX_AMMO;
+        } else {
+            p_arrtype[c] = ARR_NORMAL;
+            p_spec_cnt[c] = 0;
+        }
         p_dash[c] = 0;
         p_dash_cd[c] = 0;
         p_tap_dir[c] = 0;
         p_tap_tmr[c] = 0;
+        p_duck[c] = 0;
+        p_cloak[c] = 0;
+        p_portal_cd[c] = 0;
     }
 
-    /* Clear arrows & particles */
+    /* Clear arrows, brambles, ghosts & particles */
     for (c = 0; c < MAX_ARROWS; c++) {
         a_state[c] = ARROW_FREE;
         a_kind[c] = ARR_NORMAL;
+        a_bounce[c] = 0;
     }
+    for (c = 0; c < MAX_BRAMBLES; c++) br_tmr[c] = 0;
+    br_active_cnt = 0;
+    for (c = 0; c < MAX_GHOSTS; c++) gh_active[c] = 0;
     for (c = 0; c < MAX_PARTICLES; c++) pt_tmr[c] = 0;
 
-    /* Spawn initial TowerFall powerups on arena pedestals */
+    /* Spawn initial TowerFall powerups on arena pedestals (inactive in Trials) */
     for (c = 0; c < MAX_PUPS; c++) {
         pup_x[c] = pup_coords[idx][c][0] << 3;
         pup_y[c] = (pup_coords[idx][c][1] << 3) + ARENA_Y_TOP;
-        pup_type[c] = (unsigned char)(((idx + round_num + c) & 3) + 1);
+        pup_type[c] = (game_mode == MODE_TRIALS) ? PUP_NONE : (unsigned char)(((idx + round_num + c) & 7) + 1);
         pup_tmr[c] = 0;
+    }
+
+    /* Initialize Trials targets if in MODE_TRIALS */
+    trials_rem = 0;
+    trials_sec = 0;
+    trials_sub = 0;
+    if (game_mode == MODE_TRIALS) {
+        tr_alive[0] = 1; tr_x[0] = (spawn_coords[idx][1][0] << 3) + 4; tr_y[0] = (spawn_coords[idx][1][1] << 3) + ARENA_Y_TOP + 4;
+        tr_alive[1] = 1; tr_x[1] = (spawn_coords[idx][2][0] << 3) + 4; tr_y[1] = (spawn_coords[idx][2][1] << 3) + ARENA_Y_TOP + 4;
+        tr_alive[2] = 1; tr_x[2] = (spawn_coords[idx][3][0] << 3) + 4; tr_y[2] = (spawn_coords[idx][3][1] << 3) + ARENA_Y_TOP + 4;
+        tr_alive[3] = 1; tr_x[3] = (pup_coords[idx][0][0] << 3) + 4;   tr_y[3] = (pup_coords[idx][0][1] << 3) + ARENA_Y_TOP + 4;
+        tr_alive[4] = 1; tr_x[4] = (pup_coords[idx][1][0] << 3) + 4;   tr_y[4] = (pup_coords[idx][1][1] << 3) + ARENA_Y_TOP + 4;
+        tr_alive[5] = 1; tr_x[5] = 128; tr_y[5] = ARENA_Y_TOP + 100;
+        for (r = 3; r < 22; r++) {
+            if (arena_map[(r << 5) + 16] == COL_EMPTY) {
+                tr_y[5] = (r << 3) + ARENA_Y_TOP + 4;
+                break;
+            }
+        }
+        trials_rem = MAX_TARGETS;
+    } else {
+        for (c = 0; c < MAX_TARGETS; c++) tr_alive[c] = 0;
     }
 
     /* Setup data-driven moving hazards */
@@ -188,6 +235,9 @@ void restore_banner_area_b0(unsigned char idx) {
         unsigned char ar = sr - ARENA_ROW_OFF;
         for (c = 0; c < 24; c++) {
             char_to_tile_col(rows[ar][c + 4], &t, &col);
+            if (col == COL_CRACKED && arena_map[(ar << 5) + c + 4] == COL_EMPTY) {
+                t = TILE_EMPTY;
+            }
             nt_row[c] = t;
         }
         vram_adr(NTADR_A(4, sr));

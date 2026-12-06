@@ -38,7 +38,11 @@ local ADDR_P_SHIELD = assert(SYM["_p_shield"])
 local ADDR_P_ARRTYP = assert(SYM["_p_arrtype"])
 local ADDR_BOT_DIFF = assert(SYM["_bot_diff"])
 local ADDR_TURBO    = assert(SYM["_turbo_mode"])
+local ADDR_MODE     = assert(SYM["_game_mode"])
+local ADDR_VARIANT  = assert(SYM["_variant_mode"])
 local ADDR_P_DASH   = assert(SYM["_p_dash"])
+local ADDR_P_DUCK   = assert(SYM["_p_duck"])
+local ADDR_P_DRAW   = assert(SYM["_p_draw"])
 
 local STATE_SPLASH    = 0
 local STATE_TITLE     = 1
@@ -113,13 +117,13 @@ local title_str = ""
 for i = 0, 15 do
     title_str = title_str .. string.char(ppu.readbyte(0x2000 + 4 * 32 + 8 + i))
 end
-local cur_tile = ppu.readbyte(0x2000 + 10 * 32 + 6)
+local cur_tile = ppu.readbyte(0x2000 + 9 * 32 + 6)
 local pal0_bg = ppu.readbyte(0x3F00)
 local pal0_c3 = ppu.readbyte(0x3F03)
 log(string.format("[1/5] SPLASH->TITLE->MENU: text='%s' cur=$%02X pal0=($%02X,$%02X)",
     title_str, cur_tile, pal0_bg, pal0_c3))
 check(title_str == "B  O  W  K  A  I", "Menu header text mismatch: " .. title_str)
-check(cur_tile == 0x03, "Expected menu cursor tile 0x03")
+check(cur_tile == 0x03, "Expected menu cursor tile 0x03 on row 9")
 check(pal0_bg ~= pal0_c3, "Menu BG and ink colors match!")
 save_shot("screenshots/menu.png")
 
@@ -132,17 +136,27 @@ local function on_ppu_mask_write(addr, size, val)
 end
 memory.registerwrite(0x2001, 1, on_ppu_mask_write)
 tap("down", 4)
-check(ppu.readbyte(0x2000 + 10 * 32 + 6) == 0x00, "Old menu cursor not cleared on row 10")
-check(ppu.readbyte(0x2000 + 11 * 32 + 6) == 0x03, "New menu cursor not drawn on row 11")
+check(ppu.readbyte(0x2000 + 9 * 32 + 6) == 0x00, "Old menu cursor not cleared on row 9")
+check(ppu.readbyte(0x2000 + 10 * 32 + 6) == 0x03, "New menu cursor not drawn on row 10")
 tap("right", 4)
 local p2_opt = ""
 for i = 0, 4 do
-    p2_opt = p2_opt .. string.char(ppu.readbyte(0x2000 + 11 * 32 + 16 + i))
+    p2_opt = p2_opt .. string.char(ppu.readbyte(0x2000 + 10 * 32 + 16 + i))
 end
 check(p2_opt == "CPU  ", "Expected P2 option to update to 'CPU  ', got '" .. p2_opt .. "'")
 tap("left", 4)
--- Navigate down to BOTS (row 17, cursor 6) and cycle MEDIUM -> HARD -> EASY -> MEDIUM
-for _ = 1, 5 do tap("down", 3) end
+-- Navigate down to MODE (row 14, cursor 4) and check FFA -> TEAMS 2V2 -> TRIALS -> FFA
+for _ = 1, 3 do tap("down", 3) end
+check(ppu.readbyte(0x2000 + 14 * 32 + 6) == 0x03, "Expected menu cursor on MODE row 14")
+tap("right", 4)
+check(memory.readbyte(ADDR_MODE) == 1, "Expected MODE=TEAMS (1)")
+tap("right", 4)
+check(memory.readbyte(ADDR_MODE) == 2, "Expected MODE=TRIALS (2)")
+tap("right", 4)
+check(memory.readbyte(ADDR_MODE) == 0, "Expected MODE restored to FFA (0)")
+
+-- Navigate down to BOTS (row 17, cursor 7) and cycle MEDIUM -> HARD -> EASY -> MEDIUM
+for _ = 1, 3 do tap("down", 3) end
 check(ppu.readbyte(0x2000 + 17 * 32 + 6) == 0x03, "Expected menu cursor on BOTS row 17")
 check(memory.readbyte(ADDR_BOT_DIFF) == 1, "Expected default bot_diff=MEDIUM (1)")
 tap("right", 4)
@@ -157,7 +171,8 @@ check(bots_easy == "EASY  " and memory.readbyte(ADDR_BOT_DIFF) == 0,
     "Expected BOTS='EASY  ' (0), got '" .. bots_easy .. "' (" .. memory.readbyte(ADDR_BOT_DIFF) .. ")")
 tap("right", 4)
 check(memory.readbyte(ADDR_BOT_DIFF) == 1, "Expected BOTS restored to MEDIUM (1)")
--- Navigate down to SPEED (row 18, cursor 7) and cycle TURBO -> NORMAL -> TURBO
+
+-- Navigate down to SPEED (row 18, cursor 8) and cycle TURBO -> NORMAL -> TURBO
 tap("down", 3)
 check(ppu.readbyte(0x2000 + 18 * 32 + 6) == 0x03, "Expected menu cursor on SPEED row 18")
 check(memory.readbyte(ADDR_TURBO) == 1, "Expected default turbo_mode=TURBO (1)")
@@ -168,12 +183,21 @@ check(spd_norm == "NORMAL" and memory.readbyte(ADDR_TURBO) == 0,
     "Expected SPEED='NORMAL' (0), got '" .. spd_norm .. "'")
 tap("right", 4)
 check(memory.readbyte(ADDR_TURBO) == 1, "Expected SPEED restored to TURBO (1)")
-for _ = 1, 7 do tap("up", 3) end
-check(ppu.readbyte(0x2000 + 10 * 32 + 6) == 0x03, "Menu cursor not restored to row 10")
-check(ppu.readbyte(0x2000 + 11 * 32 + 6) == 0x00, "Menu cursor not cleared on row 11")
+
+-- Navigate down to RULES/VARIANT (row 19, cursor 9) and cycle CLASSIC -> WINGS UP -> ... -> CLASSIC
+tap("down", 3)
+check(ppu.readbyte(0x2000 + 19 * 32 + 6) == 0x03, "Expected menu cursor on RULES row 19")
+tap("right", 4)
+check(memory.readbyte(ADDR_VARIANT) == 1, "Expected VARIANT=WINGS UP (1)")
+for _ = 1, 4 do tap("right", 3) end
+check(memory.readbyte(ADDR_VARIANT) == 0, "Expected VARIANT restored to CLASSIC (0)")
+
+for _ = 1, 9 do tap("up", 3) end
+check(ppu.readbyte(0x2000 + 9 * 32 + 6) == 0x03, "Menu cursor not restored to row 9")
+check(ppu.readbyte(0x2000 + 10 * 32 + 6) == 0x00, "Menu cursor not cleared on row 10")
 memory.registerwrite(0x2001, 1, nil)
 check(menu_ppu_off_count == 0, "Menu cursor/option update turned off PPU (" .. menu_ppu_off_count .. " times)!")
-log("[1/5] MENU FLICKER CHECK: cursor, slot, BOTS & SPEED (TURBO/NORMAL) VRAM updates OK, ppu_off=0")
+log("[1/5] MENU FLICKER CHECK: cursor, slot, MODE, BOTS, SPEED & RULES VRAM updates OK, ppu_off=0")
 
 -- ============================================================================
 -- 2. Phase 1: Movement, Jump, Gravity, Collision (2P Human in Bamboo Dojo)
@@ -204,9 +228,25 @@ check(p1_y_air < p1_y0, string.format("P1 failed to jump (%d -> %d)", p1_y0, p1_
 step_n(45) -- Land via gravity
 local p1_y_land = memory.readbyte(ADDR_P_PY)
 local p1_gnd = memory.readbyte(ADDR_P_GND)
-log(string.format("[2/5] PHASE 1 MOVE/JUMP: x:%d->%d y:%d->%d->%d (ground=%d)",
-    p1_x0, p1_x1, p1_y0, p1_y_air, p1_y_land, p1_gnd))
 check(p1_gnd == 1 and p1_y_land >= p1_y0 - 2, "P1 failed to land back on platform")
+
+-- Verify Crouch / Duck when grounded and holding DOWN
+step_n(4, { down = true })
+check(memory.readbyte(ADDR_P_DUCK) == 1, "Expected p_duck=1 while holding DOWN on ground")
+step_n(2, {})
+check(memory.readbyte(ADDR_P_DUCK) == 0, "Expected p_duck=0 after releasing DOWN")
+
+-- Verify Dash-Cancel out of bow draw!
+step_n(3, { B = true })
+check(memory.readbyte(ADDR_P_DRAW) == 1, "Expected bow drawn before dash-cancel")
+step_n(2, { B = true, left = true })
+step_n(2, { B = true })
+step_n(2, { B = true, left = true })
+check(memory.readbyte(ADDR_P_DASH) > 0 and memory.readbyte(ADDR_P_DRAW) == 0,
+    "Expected double-tap LEFT while drawing to dash-cancel bow draw")
+step_n(20)
+log(string.format("[2/5] PHASE 1 MOVE/JUMP/DUCK/DASH-CANCEL: x:%d->%d y:%d->%d->%d (ground=%d)",
+    p1_x0, p1_x1, p1_y0, p1_y_air, p1_y_land, p1_gnd))
 
 -- ============================================================================
 -- 3. Phase 2: 8-Dir Aiming, Shooting, Arrow Physics & Stuck State
@@ -335,7 +375,14 @@ check(memory.readbyte(ADDR_P_ALIVE + 1) == 0, string.format(
     memory.readbyte(ADDR_P_ALIVE), memory.readbyte(ADDR_P_ALIVE + 1),
     memory.readbyte(ADDR_P_AMMO), memory.readbyte(ADDR_P_PX), memory.readbyte(ADDR_P_PX + 1)))
 check(memory.readbyte(ADDR_P_WINS) == 1, "Expected P1 wins=1 after eliminating P2")
-log("[4/5] PHASE 3 COMBAT: catch=OK elimination=OK p1_wins=1")
+-- Verify dead archer drops remaining quiver arrows on stage
+check(memory.readbyte(ADDR_P_AMMO + 1) == 0, "Expected eliminated P2 ammo cleared to 0 after quiver drop")
+local dropped_stuck = 0
+for a = 0, 7 do
+    if memory.readbyte(ADDR_A_STATE + a) == 2 then dropped_stuck = dropped_stuck + 1 end
+end
+check(dropped_stuck >= 3, "Expected P2's 3 quiver arrows dropped as ARROW_STUCK on death, got " .. dropped_stuck)
+log("[4/5] PHASE 3 COMBAT: catch=OK elimination=OK quiver_drop=OK p1_wins=1")
 
 -- Wait out round end + Round 2 banner into STATE_PLAY, verify Sudden Death Turbo Overtime, then return to TITLE
 for _ = 1, 180 do
@@ -356,9 +403,10 @@ tap("right", 6) -- P1: HUMAN -> CPU
 tap("down", 6); tap("right", 6) -- P2: HUMAN -> CPU
 tap("down", 6); tap("left", 6)  -- P3: OFF -> CPU
 tap("down", 6); tap("left", 6)  -- P4: OFF -> CPU
-tap("down", 6); tap("left", 6)  -- ARENA: DOJO -> CYCLE ALL
-tap("down", 6); tap("right", 6) -- MATCH: FIRST TO 3 -> FIRST TO 5
-tap("down", 6); tap("right", 6) -- BOTS: MEDIUM -> HARD
+tap("down", 6)                  -- MODE: keep FFA (row 14)
+tap("down", 6); tap("left", 6)  -- ARENA: DOJO -> CYCLE ALL (row 15)
+tap("down", 6); tap("right", 6) -- MATCH: FIRST TO 3 -> FIRST TO 5 (row 16)
+tap("down", 6); tap("right", 6) -- BOTS: MEDIUM -> HARD (row 17)
 check(memory.readbyte(ADDR_BOT_DIFF) == 2, "Expected BOTS set to HARD (2) for 4-CPU stress test")
 tap("start", 60) -- Launch 4-CPU Match!
 
@@ -368,6 +416,9 @@ local rounds_seen = 0
 local last_round = 0
 local total_frames = 0
 local pups_collected = 0
+local fort_cracked_ok = false
+local temple_portals_ok = false
+local ADDR_PORTAL_CNT = assert(SYM["_portal_cnt"])
 local MAX_FRAMES = 7200
 
 while total_frames < MAX_FRAMES do
@@ -380,9 +431,18 @@ while total_frames < MAX_FRAMES do
             if (memory.readbyte(SYM["_frame_cnt"]) % 4) < 2 then
                 seen_arenas[ar] = true
                 if ar == 1 then save_shot("screenshots/shrine.png")
-                elseif ar == 2 then save_shot("screenshots/fort.png")
+                elseif ar == 2 then
+                    save_shot("screenshots/fort.png")
+                    for off = 0, 831 do
+                        if memory.readbyte(0x6000 + off) == 5 then
+                            fort_cracked_ok = true
+                            break
+                        end
+                    end
                 elseif ar == 3 then save_shot("screenshots/peaks.png")
-                elseif ar == 4 then save_shot("screenshots/temple.png")
+                elseif ar == 4 then
+                    save_shot("screenshots/temple.png")
+                    temple_portals_ok = (memory.readbyte(ADDR_PORTAL_CNT) == 2)
                 elseif ar == 5 then save_shot("screenshots/castle.png")
                 end
             end
@@ -400,6 +460,12 @@ while total_frames < MAX_FRAMES do
         end
         if emu.lagged() then
             lag_frames = lag_frames + 1
+            local fc = 0
+            for a = 0, 7 do if memory.readbyte(ADDR_A_STATE + a) == 1 then fc = fc + 1 end end
+            if lag_frames <= 15 then
+                log(string.format("  [LAG #%d] f=%d arena=%d fly=%d ot=%d mode=%d",
+                    lag_frames, total_frames, ar, fc, memory.readbyte(ADDR_OT), memory.readbyte(ADDR_MODE)))
+            end
         end
     elseif st == STATE_MATCH_END then
         -- Rematch to keep cycling arenas if needed
@@ -433,9 +499,23 @@ log(string.format("[5/5] 60.0 FPS CHECK: frames=%d lag_frames=%d", total_frames,
 check(seen_arenas[0] and seen_arenas[1] and seen_arenas[2] and
       seen_arenas[3] and seen_arenas[4] and seen_arenas[5],
       "Did not cycle through all 6 arenas!")
+check(fort_cracked_ok, "Expected COL_CRACKED tiles in Fort arena WRAM map")
+check(temple_portals_ok, "Expected 2 linked Warp Portals in Temple arena")
 check(pups_collected >= 1, "Expected CPU combat to collect/use TowerFall powerups")
 check(rounds_seen >= 6, "Expected at least 6 rounds completed by CPU combat")
 check(lag_frames == 0, "Lag frames detected: " .. lag_frames)
+
+-- Verify Trials mode launch + 6 live targets via menu
+step_n(3, { select = true, start = true })
+step_n(12)
+check(memory.readbyte(ADDR_STATE) == STATE_MENU, "Expected return to menu for Trials check")
+for _ = 1, 3 do tap("up", 3) end -- cursor 7 (BOTS) -> cursor 4 (MODE)
+tap("right", 3) -- TEAMS
+tap("right", 3) -- TRIALS
+check(memory.readbyte(ADDR_MODE) == 2, "Expected MODE=TRIALS (2)")
+tap("start", 85)
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY, "Expected STATE_PLAY in Trials mode")
+check(memory.readbyte(SYM["_trials_rem"]) == 6, "Expected trials_rem=6 at start of Trials")
 
 log("ALL 5 BOWKAI VERIFICATION CHECKS PASSED!")
 os.exit(0)

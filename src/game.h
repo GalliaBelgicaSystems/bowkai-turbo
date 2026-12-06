@@ -73,6 +73,7 @@
 #define TILE_SPIKE_DN  0x15
 #define TILE_PILLAR    0x16
 #define TILE_PORTAL    0x17
+#define TILE_CRACKED   0x18
 
 #define TILE_TORII_L   0x80
 #define TILE_TORII_M   0x81
@@ -117,15 +118,26 @@
 #define SPR_SHURIKEN1   0x38
 #define SPR_SHURIKEN2   0x39
 #define SPR_CROWN       0x3A
-#define SPR_PUP_BOLT    0x3B
-#define SPR_BOMB_FLIGHT 0x3C
-#define SPR_BLAST       0x3D
+#define SPR_PUP_BOLT     0x3B
+#define SPR_BOMB_FLIGHT  0x3C
+#define SPR_BLAST        0x3D
+#define SPR_PUP_RICOCHET 0x3E
+#define SPR_PUP_DRILL    0x3F
+#define SPR_PUP_BRAMBLE  0x40
+#define SPR_PUP_CLOAK    0x41
+#define SPR_CHEST        0x42
+#define SPR_BRAMBLE      0x43
+#define SPR_GHOST        0x44
+#define SPR_TARGET       0x45
 
 /* Collision types in arena_map (32x26 = 832 bytes at WRAM $6000) */
+/* Ordering: < COL_SOLID are non-solid; >= COL_SOLID (4, 5) are solid */
 #define COL_EMPTY      0
-#define COL_SOLID      1
+#define COL_PORTAL     1
 #define COL_ONEWAY     2
 #define COL_SPIKE      3
+#define COL_SOLID      4
+#define COL_CRACKED    5
 
 extern unsigned char arena_map[];
 extern unsigned char OAM_BUF[];
@@ -160,15 +172,21 @@ extern unsigned char zp_i;
 unsigned char __fastcall__ col_at_px(unsigned char x, unsigned char y);
 unsigned char __fastcall__ fast_col(void);
 unsigned char __fastcall__ fast_col_samey(void);
+unsigned char __fastcall__ fast_col_arrow(void);
 #define FAST_COL(x, y) (zp_sx = (x), zp_sy = (y), fast_col())
 #define FAST_COL_SAMEY(x) (zp_sx = (x), fast_col_samey())
 void __fastcall__ fast_spr(void);
 void __fastcall__ fast_archer_oam(void);
+void __fastcall__ fast_arrows_oam(void);
+void __fastcall__ fast_particles_oam(void);
+void __fastcall__ fast_step_particles(void);
+void __fastcall__ fast_particle(void);
 void __fastcall__ fast_move_4_4(void);
 unsigned char __fastcall__ fast_arrow_hit(void);
 unsigned char __fastcall__ fast_arrow_pickup(void);
+unsigned char __fastcall__ fast_arrow_clash(void);
 void __fastcall__ fast_dec_timers(void);
-unsigned char __fastcall__ fast_arrow_load(void);
+void __fastcall__ fast_arrow_load(void);
 void __fastcall__ fast_arrow_save(void);
 
 /* Player slot types */
@@ -200,11 +218,34 @@ void __fastcall__ fast_arrow_save(void);
 #define PUP_WINGS      2
 #define PUP_BOMB       3
 #define PUP_BOLT       4
+#define PUP_RICOCHET   5
+#define PUP_DRILL      6
+#define PUP_BRAMBLE    7
+#define PUP_CLOAK      8
 
 /* Special arrow types */
 #define ARR_NORMAL     0
 #define ARR_BOMB       1
 #define ARR_BOLT       2
+#define ARR_LASER      3
+#define ARR_DRILL      4
+#define ARR_BRAMBLE    5
+
+/* Game Modes & Match Variants */
+#define MODE_FFA       0
+#define MODE_TEAMS     1
+#define MODE_TRIALS    2
+
+#define VAR_CLASSIC    0
+#define VAR_WINGS      1
+#define VAR_SHIELD     2
+#define VAR_BOMBS      3
+#define VAR_ONESHOT    4
+#define VAR_COUNT      5
+
+#define MAX_BRAMBLES   4
+#define MAX_GHOSTS     2
+#define MAX_TARGETS    6
 
 /* Game States */
 #define STATE_SPLASH    0
@@ -256,6 +297,15 @@ extern unsigned char p_dash[MAX_PLAYERS];
 extern unsigned char p_dash_cd[MAX_PLAYERS];
 extern unsigned char p_tap_dir[MAX_PLAYERS];
 extern unsigned char p_tap_tmr[MAX_PLAYERS];
+extern unsigned char p_duck[MAX_PLAYERS];
+extern unsigned char p_cloak[MAX_PLAYERS];
+extern unsigned char p_portal_cd[MAX_PLAYERS];
+
+/* Match statistics for post-match TowerFall awards */
+extern unsigned char stat_kills[MAX_PLAYERS];
+extern unsigned char stat_catches[MAX_PLAYERS];
+extern unsigned char stat_stomps[MAX_PLAYERS];
+extern unsigned char stat_shots[MAX_PLAYERS];
 
 /* Arrows (SoA, 8-bit 4.4 fixed point) */
 extern unsigned char a_state[MAX_ARROWS];
@@ -270,6 +320,31 @@ extern unsigned char a_grace[MAX_ARROWS];
 extern unsigned char a_dir[MAX_ARROWS];
 extern unsigned char a_age[MAX_ARROWS];
 extern unsigned char a_kind[MAX_ARROWS];
+extern unsigned char a_bounce[MAX_ARROWS];
+
+/* Active Bramble thorn traps */
+extern unsigned char br_x[MAX_BRAMBLES];
+extern unsigned char br_y[MAX_BRAMBLES];
+extern unsigned char br_tmr[MAX_BRAMBLES];
+extern unsigned char br_active_cnt;
+
+/* Sudden Death Overtime Revenge Ghosts */
+extern unsigned char gh_active[MAX_GHOSTS];
+extern unsigned char gh_x[MAX_GHOSTS];
+extern unsigned char gh_y[MAX_GHOSTS];
+
+/* Trials Mode target crystals */
+extern unsigned char tr_alive[MAX_TARGETS];
+extern unsigned char tr_x[MAX_TARGETS];
+extern unsigned char tr_y[MAX_TARGETS];
+extern unsigned char trials_rem;
+extern unsigned char trials_sec;
+extern unsigned char trials_sub;
+
+/* Warp portal pair in current arena */
+extern unsigned char portal_cnt;
+extern unsigned char portal_x[2];
+extern unsigned char portal_y[2];
 
 /* Powerup Pedestals (SoA) */
 extern unsigned char pup_type[MAX_PUPS];
@@ -303,6 +378,8 @@ extern unsigned char arena_opt;   /* 0..5=arena, ARENA_COUNT(6)=CYCLE */
 extern unsigned char target_wins; /* 3 or 5 */
 extern unsigned char bot_diff;    /* BOT_EASY / BOT_MEDIUM / BOT_HARD */
 extern unsigned char turbo_mode;  /* 1=TURBO, 0=NORMAL */
+extern unsigned char game_mode;   /* MODE_FFA / MODE_TEAMS / MODE_TRIALS */
+extern unsigned char variant_mode;/* VAR_CLASSIC..VAR_ONESHOT */
 extern unsigned char ot_active;   /* 1=Sudden Death Turbo Overtime */
 extern unsigned char music_on;
 extern unsigned char slot_cfg[MAX_PLAYERS];
@@ -331,6 +408,7 @@ void update_menu_cursor_b0(unsigned char cursor);
 void build_menu_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsigned char new_cur, unsigned char opt_changed);
 void draw_hud_static_b0(void);
 void draw_banner_b0(const char *line1, const char *line2);
+void draw_award_banner_b0(const char *line1, const char *line2, const char *line3);
 
 /* Audio helpers (Bank 0: src/sfx.c) */
 void sfx_init_b0(void);
@@ -343,6 +421,15 @@ void sfx_update_b0(void);
 
 /* CPU Bot (Bank 1: src/bot.c) */
 void bot_update_all_b1(void);
+
+/* Secondary Mechanics & Sprites (Bank 2: src/bank2.c) */
+unsigned char step_world_b2(unsigned char double_haz);
+extern unsigned char b2_kill_mask;
+void update_particles_b2(void);
+void drop_quiver_arrows_b2(unsigned char idx);
+void spawn_bramble_b2(unsigned char bx, unsigned char by);
+void build_match_award_b2(char *out);
+void render_sprites_b2(void);
 
 /* Main-bank helpers */
 void spawn_particle(unsigned char x, unsigned char y, unsigned char tile, unsigned char pal);

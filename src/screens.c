@@ -20,6 +20,20 @@ static const char *bot_diff_label(unsigned char d) {
     return "MEDIUM";
 }
 
+static const char *mode_label(unsigned char m) {
+    if (m == MODE_TEAMS)  return "TEAMS 2V2";
+    if (m == MODE_TRIALS) return "TRIALS   ";
+    return "FFA      ";
+}
+
+static const char *variant_label(unsigned char v) {
+    if (v == VAR_WINGS)   return "WINGS UP ";
+    if (v == VAR_SHIELD)  return "SHIELDS  ";
+    if (v == VAR_BOMBS)   return "BOMBS    ";
+    if (v == VAR_ONESHOT) return "ONE-SHOT ";
+    return "CLASSIC  ";
+}
+
 static const char *arena_opt_label(unsigned char a) {
     return arena_menu_label_b0(a);
 }
@@ -149,21 +163,24 @@ void draw_menu_screen_b0(void) {
     put_str(8, 4,  "B  O  W  K  A  I");
     put_str(6, 6,  "8-BIT TURBO ARCHERY");
 
-    vram_adr(NTADR_A(4, 8));
+    vram_adr(NTADR_A(4, 7));
     vram_fill(TILE_DIVIDER, 24);
 
-    /* Menu items (rows 10..21) */
-    put_str(8, 10, "P1    :");
-    put_str(16, 10, slot_label(slot_cfg[0]));
+    /* Menu items (rows 9..22) */
+    put_str(8, 9,  "P1    :");
+    put_str(16, 9,  slot_label(slot_cfg[0]));
 
-    put_str(8, 11, "P2    :");
-    put_str(16, 11, slot_label(slot_cfg[1]));
+    put_str(8, 10, "P2    :");
+    put_str(16, 10, slot_label(slot_cfg[1]));
 
-    put_str(8, 12, "P3    :");
-    put_str(16, 12, slot_label(slot_cfg[2]));
+    put_str(8, 11, "P3    :");
+    put_str(16, 11, slot_label(slot_cfg[2]));
 
-    put_str(8, 13, "P4    :");
-    put_str(16, 13, slot_label(slot_cfg[3]));
+    put_str(8, 12, "P4    :");
+    put_str(16, 12, slot_label(slot_cfg[3]));
+
+    put_str(8, 14, "MODE  :");
+    put_str(16, 14, mode_label(game_mode));
 
     put_str(8, 15, "ARENA :");
     put_str(16, 15, arena_opt_label(arena_opt));
@@ -177,18 +194,21 @@ void draw_menu_screen_b0(void) {
     put_str(8, 18, "SPEED :");
     put_str(16, 18, turbo_mode ? "TURBO " : "NORMAL");
 
-    put_str(8, 19, "MUSIC :");
-    put_str(16, 19, music_on ? "ON " : "OFF");
+    put_str(8, 19, "RULES :");
+    put_str(16, 19, variant_label(variant_mode));
 
-    put_str(8, 21, "START MATCH!");
+    put_str(8, 20, "MUSIC :");
+    put_str(16, 20, music_on ? "ON " : "OFF");
 
-    vram_adr(NTADR_A(4, 22));
+    put_str(8, 22, "START MATCH!");
+
+    vram_adr(NTADR_A(4, 23));
     vram_fill(TILE_DIVIDER, 24);
 
-    put_str(4, 23, "DPAD:MOVE+8AIM  2X:DASH");
-    put_str(4, 24, "A:JUMP  B:SHOOT / CATCH");
-    put_str(4, 25, "DN+A:DROP   START:PAUSE");
-    put_str(5, 27, "2-4P LOCAL / CPU BOTS");
+    put_str(4, 24, "8-AIM  2X:DASH  DN:DUCK");
+    put_str(4, 25, "A:JUMP  B:SHOOT / CATCH");
+    put_str(4, 26, "DN+A:DROP   START:PAUSE");
+    put_str(4, 27, "FFA / 2V2 TEAMS / TRIAL");
 
     /* Attributes: Pal 0 for Torii/Lantern/Title, Pal 3 gold for menu & controls */
     for (i = 0; i < 64; i++) attr[i] = 0xFF; /* Pal 3 default */
@@ -198,11 +218,11 @@ void draw_menu_screen_b0(void) {
     vram_write(attr, 64);
 }
 
-static const unsigned char menu_cur_rows[10] = {10, 11, 12, 13, 15, 16, 17, 18, 19, 21};
+static const unsigned char menu_cur_rows[12] = {9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 22};
 
 void update_menu_cursor_b0(unsigned char cursor) {
     unsigned char i;
-    for (i = 0; i < 10; i++) {
+    for (i = 0; i < 12; i++) {
         vram_adr(NTADR_A(6, menu_cur_rows[i]));
         vram_put(i == cursor ? TILE_CURSOR : TILE_EMPTY);
     }
@@ -226,22 +246,28 @@ void build_menu_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsign
         buf[pos++] = TILE_CURSOR;
     }
 
-    if (opt_changed && new_cur < 9) {
+    if (opt_changed && new_cur < 11) {
         if (new_cur < 4) {
             s = slot_label(slot_cfg[new_cur]);
             len = 5;
         } else if (new_cur == 4) {
+            s = mode_label(game_mode);
+            len = 9;
+        } else if (new_cur == 5) {
             s = arena_opt_label(arena_opt);
             len = 12;
-        } else if (new_cur == 5) {
+        } else if (new_cur == 6) {
             s = (target_wins == 5) ? "FIRST TO 5" : "FIRST TO 3";
             len = 10;
-        } else if (new_cur == 6) {
+        } else if (new_cur == 7) {
             s = bot_diff_label(bot_diff);
             len = 6;
-        } else if (new_cur == 7) {
+        } else if (new_cur == 8) {
             s = turbo_mode ? "TURBO " : "NORMAL";
             len = 6;
+        } else if (new_cur == 9) {
+            s = variant_label(variant_mode);
+            len = 9;
         } else {
             s = music_on ? "ON " : "OFF";
             len = 3;
@@ -264,16 +290,22 @@ void draw_hud_static_b0(void) {
     vram_adr(NAMETABLE_A);
     vram_fill(TILE_EMPTY, 96);
 
-    for (i = 0; i < MAX_PLAYERS; i++) {
-        unsigned char x = i << 3;
-        if (slot_cfg[i] == SLOT_OFF) {
-            put_str(x + 1, 1, "P");
-            vram_put('1' + i);
-            put_str(x + 3, 1, "OFF");
-        } else {
-            put_str(x, 1, "P");
-            vram_put('1' + i);
-            vram_put(TILE_STAR_FULL);
+    if (game_mode == MODE_TRIALS) {
+        put_str(0, 1, "P1");
+        vram_put(TILE_STAR_FULL);
+        put_str(9, 1, "TRIALS  TGT:6  T:00");
+    } else {
+        for (i = 0; i < MAX_PLAYERS; i++) {
+            unsigned char x = i << 3;
+            if (slot_cfg[i] == SLOT_OFF) {
+                put_str(x + 1, 1, "P");
+                vram_put('1' + i);
+                put_str(x + 3, 1, "OFF");
+            } else {
+                put_str(x, 1, "P");
+                vram_put('1' + i);
+                vram_put(TILE_STAR_FULL);
+            }
         }
     }
 
@@ -307,4 +339,26 @@ void draw_banner_b0(const char *line1, const char *line2) {
         x2 = (32 - len2) >> 1;
         put_str(x2, 15, line2);
     }
+}
+
+void draw_award_banner_b0(const char *line1, const char *line2, const char *line3) {
+    unsigned char l1 = 0, l2 = 0, l3 = 0, i;
+    const char *p;
+
+    p = line1; while (*p++) l1++;
+    p = line2; while (*p++) l2++;
+    p = line3; while (*p++) l3++;
+
+    for (i = 11; i <= 17; i++) {
+        vram_adr(NTADR_A(3, i));
+        vram_fill(TILE_EMPTY, 26);
+    }
+    vram_adr(NTADR_A(3, 11));
+    vram_fill(TILE_DIVIDER, 26);
+    vram_adr(NTADR_A(3, 17));
+    vram_fill(TILE_DIVIDER, 26);
+
+    if (l1 > 0) put_str((32 - l1) >> 1, 12, line1);
+    if (l2 > 0) put_str((32 - l2) >> 1, 14, line2);
+    if (l3 > 0) put_str((32 - l3) >> 1, 16, line3);
 }

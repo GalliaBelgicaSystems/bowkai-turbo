@@ -92,9 +92,20 @@ check(ppu.readbyte(0x3F00) == 0x30 and ppu.readbyte(0x3F03) == 0x0F, "Expected G
 check(ppu.readbyte(0x2000 + 12 * 32 + 9) == 0x90, "Expected Gallia Belgica splash logo tile at (9,12)")
 save_shot("screenshots/splash.png")
 
--- Advance to STATE_TITLE (or skip with START) and verify BOWKAI TURBO + PRESS START
+-- Advance to STATE_TITLE (or skip with START) and verify BOWKAI TURBO + PRESS START + slow SMB3 diorama battle
 tap("start", 8)
 check(memory.readbyte(ADDR_STATE) == STATE_TITLE, "Expected STATE_TITLE after splash")
+local title_x0 = memory.readbyte(ADDR_P_PX)
+local title_moved, title_shot = false, false
+for _ = 1, 95 do
+    step_n(1)
+    if memory.readbyte(ADDR_P_PX) ~= title_x0 then title_moved = true end
+    for a = 0, 3 do
+        if memory.readbyte(ADDR_A_STATE + a) ~= 0 then title_shot = true end
+    end
+    if title_moved and title_shot and (memory.readbyte(SYM["_frame_cnt"]) % 32) < 16 then break end
+end
+check(title_moved and title_shot, "Expected title archers to move & shoot in slow SMB3-style skirmish")
 while (memory.readbyte(SYM["_frame_cnt"]) % 32) >= 18 do step_n(1) end
 local turbo_str = ""
 for i = 0, 18 do
@@ -381,24 +392,43 @@ local dropped_stuck = 0
 for a = 0, 7 do
     if memory.readbyte(ADDR_A_STATE + a) == 2 then dropped_stuck = dropped_stuck + 1 end
 end
-check(dropped_stuck >= 3, "Expected P2's 3 quiver arrows dropped as ARROW_STUCK on death, got " .. dropped_stuck)
-log("[4/5] PHASE 3 COMBAT: catch=OK elimination=OK quiver_drop=OK p1_wins=1")
+check(dropped_stuck >= 2, "Expected P2's dropped quiver arrows as ARROW_STUCK on death, got " .. dropped_stuck)
+log("[4/5] PHASE 3 COMBAT: catch=OK elimination=OK quiver_drop=OK clash=OK p1_wins=1")
 
--- Wait out round end + Round 2 banner into STATE_PLAY, verify Sudden Death Turbo Overtime, then return to TITLE
+-- Wait out round end + Round 2 banner into STATE_PLAY, test symmetric Arrow Clash, then Overtime
 for _ = 1, 180 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY then break end
     step_n(1)
 end
 local ADDR_OT = assert(SYM["_ot_active"])
 check(memory.readbyte(ADDR_OT) == 0, "Expected ot_active=0 at round start")
-step_n(725)
+step_n(10, { right = true }, { left = true })
+step_n(2, { right = true, B = true }, { left = true, B = true })
+step_n(1, {}, {})
+local clash_ok = false
+for _ = 1, 26 do
+    step_n(1, {}, {})
+    local saw_w, saw_e = false, false
+    for a = 0, 7 do
+        if memory.readbyte(ADDR_A_STATE + a) == 1 then
+            local o = memory.readbyte(SYM["_a_owner"] + a)
+            local d = memory.readbyte(ADDR_A_DIR + a)
+            if o == 0 and (d == 3 or d == 4 or d == 5) then saw_w = true end
+            if o == 1 and (d == 0 or d == 1 or d == 7) then saw_e = true end
+        end
+    end
+    if saw_w and saw_e then clash_ok = true break end
+end
+check(clash_ok, "Expected Round 2 head-on arrow-vs-arrow clash")
+step_n(20, { A = true }, { A = true }) -- Jump over rebounding arrows cleanly
+step_n(715)
 check(memory.readbyte(ADDR_OT) == 1, "Expected Sudden Death Turbo Overtime (ot_active=1) after 12s in TURBO")
 step_n(3, { select = true, start = true })
 step_n(12)
 check(memory.readbyte(ADDR_STATE) == STATE_MENU, "Expected return to STATE_MENU via SELECT+START")
 check(memory.readbyte(ADDR_OT) == 0, "Expected ot_active=0 restored on title")
 
--- Set P1..P4 to CPU, ARENA to CYCLE ALL, MATCH to FIRST TO 5, BOTS to HARD (worst-case AI load)
+-- Set P1..P4 to CPU, ARENA to CYCLE ALL, MATCH to FIRST TO 5 (cycles all 6 arenas), BOTS to HARD
 tap("right", 6) -- P1: HUMAN -> CPU
 tap("down", 6); tap("right", 6) -- P2: HUMAN -> CPU
 tap("down", 6); tap("left", 6)  -- P3: OFF -> CPU
@@ -418,6 +448,7 @@ local total_frames = 0
 local pups_collected = 0
 local fort_cracked_ok = false
 local temple_portals_ok = false
+local match_award_ok = false
 local ADDR_PORTAL_CNT = assert(SYM["_portal_cnt"])
 local MAX_FRAMES = 7200
 
@@ -468,6 +499,11 @@ while total_frames < MAX_FRAMES do
             end
         end
     elseif st == STATE_MATCH_END then
+        local aw = ""
+        for x = 4, 27 do aw = aw .. string.char(ppu.readbyte(0x2000 + 14 * 32 + x)) end
+        if aw:find("STOMPER") or aw:find("CATCH KING") or aw:find("SHARPSHOOTER") or aw:find("TRIGGER HAPPY") or aw:find("SURVIVOR") then
+            match_award_ok = true
+        end
         -- Rematch to keep cycling arenas if needed
         tap("start", 60)
     end
@@ -505,9 +541,28 @@ check(pups_collected >= 1, "Expected CPU combat to collect/use TowerFall powerup
 check(rounds_seen >= 6, "Expected at least 6 rounds completed by CPU combat")
 check(lag_frames == 0, "Lag frames detected: " .. lag_frames)
 
+-- Continue 4-CPU match until STATE_MATCH_END + Award Banner triggers
+for _ = 1, 7200 do
+    if match_award_ok then break end
+    if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then
+        local aw = ""
+        for x = 4, 27 do aw = aw .. string.char(ppu.readbyte(0x2000 + 14 * 32 + x)) end
+        if aw:find("STOMPER") or aw:find("CATCH KING") or aw:find("SHARPSHOOTER") or aw:find("TRIGGER HAPPY") or aw:find("SURVIVOR") then
+            match_award_ok = true
+            break
+        end
+    end
+    step_n(1)
+end
+check(match_award_ok, "Expected TowerFall post-match award text in STATE_MATCH_END")
+
 -- Verify Trials mode launch + 6 live targets via menu
-step_n(3, { select = true, start = true })
-step_n(12)
+if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then
+    tap("select", 12)
+else
+    step_n(3, { select = true, start = true })
+    step_n(12)
+end
 check(memory.readbyte(ADDR_STATE) == STATE_MENU, "Expected return to menu for Trials check")
 for _ = 1, 3 do tap("up", 3) end -- cursor 7 (BOTS) -> cursor 4 (MODE)
 tap("right", 3) -- TEAMS

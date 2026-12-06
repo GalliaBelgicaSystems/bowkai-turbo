@@ -27,7 +27,7 @@
 #define MAX_AMMO       3
 #define MAX_ARROWS     8
 #define MAX_HAZARDS    2
-#define MAX_PARTICLES  4
+#define MAX_PARTICLES  6   /* must match crt0.s fast_particle/step/oam loops */
 #define MAX_PUPS       2
 
 #define PLR_W          12   /* Collision hitbox width */
@@ -425,10 +425,13 @@ void bot_update_all_b1(void);
 /* Secondary Mechanics & Sprites (Bank 2: src/bank2.c) */
 unsigned char step_world_b2(unsigned char double_haz);
 extern unsigned char b2_kill_mask;
+extern unsigned char b2_killer[MAX_PLAYERS];
 void update_particles_b2(void);
 void drop_quiver_arrows_b2(unsigned char idx);
-void spawn_bramble_b2(unsigned char bx, unsigned char by);
+void spawn_bramble_b2(unsigned char bx, unsigned char by, unsigned char owner);
 void build_match_award_b2(char *out);
+void init_title_demo_b2(void);
+void step_title_demo_b2(void);
 void render_sprites_b2(void);
 
 /* Main-bank helpers */

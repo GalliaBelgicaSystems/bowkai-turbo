@@ -192,7 +192,7 @@ void load_arena_b0(unsigned char idx) {
         tr_alive[3] = 1; tr_x[3] = (pup_coords[idx][0][0] << 3) + 4;   tr_y[3] = (pup_coords[idx][0][1] << 3) + ARENA_Y_TOP + 4;
         tr_alive[4] = 1; tr_x[4] = (pup_coords[idx][1][0] << 3) + 4;   tr_y[4] = (pup_coords[idx][1][1] << 3) + ARENA_Y_TOP + 4;
         tr_alive[5] = 1; tr_x[5] = 128; tr_y[5] = ARENA_Y_TOP + 100;
-        for (r = 3; r < 22; r++) {
+        for (r = 10; r < 22; r++) {
             if (arena_map[(r << 5) + 16] == COL_EMPTY) {
                 tr_y[5] = (r << 3) + ARENA_Y_TOP + 4;
                 break;

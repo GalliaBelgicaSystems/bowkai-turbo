@@ -419,22 +419,24 @@ _fast_archer_oam:
 
 ; void __fastcall__ fast_move_4_4(void);
 ; Advances (_zp_px,_zp_subx) and (_zp_py,_zp_suby) by signed (_zp_vx,_zp_vy) in 4.4 fixed point,
-; wrapping _zp_py in [24, 232).
+; wrapping _zp_py in [24, 232). Constant-time O(1) nibble arithmetic (no subtract loops).
 _fast_move_4_4:
 	lda <_zp_vx
 	beq @done_x
 	bmi @neg_x
 	clc
 	adc <_zp_subx
-@px_pos:
-	cmp #16
-	bcc @sx_done
-	inc <_zp_px
-	sec
-	sbc #16
-	bcs @px_pos
-@sx_done:
+	tax
+	and #$0f
 	sta <_zp_subx
+	txa
+	lsr a
+	lsr a
+	lsr a
+	lsr a
+	clc
+	adc <_zp_px
+	sta <_zp_px
 	jmp @done_x
 @neg_x:
 	eor #$ff
@@ -442,17 +444,23 @@ _fast_move_4_4:
 	adc #1
 	sta <TEMP
 	lda <_zp_subx
-@px_neg:
-	cmp <TEMP
-	bcs @sx_sub
-	dec <_zp_px
+	eor #$0f
 	clc
-	adc #16
-	bcc @px_neg
-@sx_sub:
+	adc <TEMP
+	tax
+	and #$0f
+	eor #$0f
+	sta <_zp_subx
+	txa
+	lsr a
+	lsr a
+	lsr a
+	lsr a
+	sta <TEMP
+	lda <_zp_px
 	sec
 	sbc <TEMP
-	sta <_zp_subx
+	sta <_zp_px
 
 @done_x:
 	lda <_zp_vy
@@ -460,15 +468,17 @@ _fast_move_4_4:
 	bmi @neg_y
 	clc
 	adc <_zp_suby
-@py_pos:
-	cmp #16
-	bcc @sy_done
-	inc <_zp_py
-	sec
-	sbc #16
-	bcs @py_pos
-@sy_done:
+	tax
+	and #$0f
 	sta <_zp_suby
+	txa
+	lsr a
+	lsr a
+	lsr a
+	lsr a
+	clc
+	adc <_zp_py
+	sta <_zp_py
 	jmp @wrap_y
 @neg_y:
 	eor #$ff
@@ -476,17 +486,23 @@ _fast_move_4_4:
 	adc #1
 	sta <TEMP
 	lda <_zp_suby
-@py_neg:
-	cmp <TEMP
-	bcs @sy_sub
-	dec <_zp_py
+	eor #$0f
 	clc
-	adc #16
-	bcc @py_neg
-@sy_sub:
+	adc <TEMP
+	tax
+	and #$0f
+	eor #$0f
+	sta <_zp_suby
+	txa
+	lsr a
+	lsr a
+	lsr a
+	lsr a
+	sta <TEMP
+	lda <_zp_py
 	sec
 	sbc <TEMP
-	sta <_zp_suby
+	sta <_zp_py
 
 @wrap_y:
 	lda <_zp_py
@@ -509,23 +525,10 @@ _fast_move_4_4:
 ; Inputs in ZP: _zp_px = ax, _zp_py = ay, _zp_st = owner, _zp_sa = grace.
 ; Returns player index 0..3 on hit, or 255 if no hit.
 _fast_arrow_hit:
-	ldy #0
+	ldy #3
 @loop:
 	lda _p_alive,y
 	beq @next
-	lda _p_invuln,y
-	bne @next
-	lda _p_dash,y
-	cmp #3
-	bcc @chk_owner
-	lda _p_catch,y
-	beq @next
-@chk_owner:
-	cpy <_zp_st
-	bne @chk
-	lda <_zp_sa
-	bne @next
-@chk:
 	lda <_zp_px
 	sec
 	sbc _p_px,y
@@ -536,8 +539,24 @@ _fast_arrow_hit:
 	sbc _p_py,y
 	cmp #15            ; <= PLR_H (14)
 	bcs @next
+	lda _p_invuln,y
+	bne @next
+	lda _p_dash,y
+	cmp #3
+	bcc @chk_owner
+	lda _p_catch,y
+	beq @next
+@chk_owner:
+	cpy <_zp_st
+	bne @chk_duck
+	lda <_zp_sa
+	bne @next
+@chk_duck:
 	ldx _p_duck,y
 	beq @hit_ok
+	lda <_zp_py
+	sec
+	sbc _p_py,y
 	cmp #5
 	bcc @next
 @hit_ok:
@@ -545,9 +564,8 @@ _fast_arrow_hit:
 	ldx #0
 	rts
 @next:
-	iny
-	cpy #4
-	bne @loop
+	dey
+	bpl @loop
 	lda #255
 	ldx #0
 	rts
@@ -556,7 +574,7 @@ _fast_arrow_hit:
 ; Inputs in ZP: _zp_px = ax, _zp_py = ay.
 ; Returns player index 0..3 on pickup, or 255 if none.
 _fast_arrow_pickup:
-	ldy #0
+	ldy #3
 @loop:
 	lda _p_alive,y
 	beq @next
@@ -565,29 +583,24 @@ _fast_arrow_pickup:
 	bcs @next
 	lda _p_px,y
 	clc
-	adc #6
+	adc #17
 	sec
 	sbc <_zp_px
-	clc
-	adc #11
 	cmp #23
 	bcs @next
 	lda _p_py,y
 	clc
-	adc #7
+	adc #18
 	sec
 	sbc <_zp_py
-	clc
-	adc #11
 	cmp #23
 	bcs @next
 	tya
 	ldx #0
 	rts
 @next:
-	iny
-	cpy #4
-	bne @loop
+	dey
+	bpl @loop
 	lda #255
 	ldx #0
 	rts
@@ -737,12 +750,12 @@ _fast_arrow_save:
 	rts
 
 ; unsigned char __fastcall__ fast_arrow_clash(void);
-; Scans j = 0.._zp_i-1 for ARROW_FLYING collision with (_zp_px, _zp_py). Returns j or 255.
+; Scans j = _zp_i-1..0 for opposing ARROW_FLYING collision with (_zp_px, _zp_py). Returns j or 255.
 _fast_arrow_clash:
-	ldy #0
+	ldy <_zp_i
+	beq @cl_none
+	dey
 @cl_loop:
-	cpy <_zp_i
-	bcs @cl_none
 	lda _a_state,y
 	cmp #1
 	bne @cl_next
@@ -760,12 +773,22 @@ _fast_arrow_clash:
 	adc #6
 	cmp #13
 	bcs @cl_next
+	lda _a_owner,y
+	cmp <_zp_st
+	bne @cl_hit
+	lda <_zp_vx
+	eor _a_vx,y
+	bmi @cl_hit
+	lda <_zp_vy
+	eor _a_vy,y
+	bpl @cl_next
+@cl_hit:
 	tya
 	ldx #0
 	rts
 @cl_next:
-	iny
-	bne @cl_loop
+	dey
+	bpl @cl_loop
 @cl_none:
 	lda #255
 	ldx #0

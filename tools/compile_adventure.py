@@ -10,7 +10,7 @@ OUT_H = os.path.join(REPO_ROOT, "src", "adventure_levels.h")
 
 GENERATED_PRESETS = [
     ("adv_stage_2", 10, 0),  # Mist Temple (procedural, Tengu Boss)
-    ("adv_stage_3", 5, 1),   # Demon Spire (procedural, Shogun Boss)
+    ("adv_stage_3", 77, 1),  # Demon Spire (procedural, Shogun Boss)
 ]
 
 STAGES = [
@@ -147,9 +147,9 @@ def main():
         for i in range(8):
             if i < len(st.enemies):
                 e = st.enemies[i]
-                lines.append(f"        {{ {en_names[e.kind]}, {e.x}, {e.y}, {e.vx}, {e.minx}, {e.maxx} }},")
+                lines.append(f"        {{ {en_names[e.kind]}, {e.x}, {e.y}, {e.vx}, {e.minx}, {e.maxx}, {e.tmr} }},")
             else:
-                lines.append("        { 0, 0, 240, 0, 0, 0 },")
+                lines.append("        { 0, 0, 240, 0, 0, 0, 0 },")
         lines.append("    },")
     lines.append("};")
     lines.append("")
@@ -160,9 +160,9 @@ def main():
         for i in range(3):
             if i < len(st.hazards):
                 h = st.hazards[i]
-                lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx} }},")
+                lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx}, 0 }},")
             else:
-                lines.append("        { 0, 0, 240, 0, 0, 0 },")
+                lines.append("        { 0, 0, 240, 0, 0, 0, 0 },")
         lines.append("    },")
     lines.append("};")
     lines.append("")

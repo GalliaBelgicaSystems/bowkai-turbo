@@ -257,6 +257,10 @@ void __fastcall__ fast_arrow_save(void);
 #define ADV_BOSS_CAM_X  768   /* 96 * 8: last 32 cols are boss chamber */
 #define ADV_MAX_HP      3
 #define ADV_STAGE_COUNT 4
+#define ADV_TILES_ADDR  0x7000
+#define ADV_ATTRS_ADDR  0x6F00
+#define adv_tiles       ((unsigned char *)ADV_TILES_ADDR)
+#define adv_attrs       ((unsigned char *)ADV_ATTRS_ADDR)
 #define MAX_ADV_ENEMIES 10
 #define MAX_ADV_HAZARDS 4
 #define MAX_ADV_PUPS    6

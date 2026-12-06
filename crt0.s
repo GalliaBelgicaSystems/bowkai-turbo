@@ -199,6 +199,9 @@ clearRAM:
     sta $500,x
     sta $600,x
     sta $700,x
+    sta $7D00,x
+    sta $7E00,x
+    sta $7F00,x
     inx
     bne @1
 

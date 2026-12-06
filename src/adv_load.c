@@ -2,9 +2,6 @@
 
 /* Bank 2: Adventure Mode Stage Loader, RLE Unpacker, Attr Precompute & Initial VRAM Draw */
 
-#define adv_tiles ((unsigned char *)0x7000)
-#define adv_attrs ((unsigned char *)0x6F00)
-
 typedef struct {
     unsigned char type;
     unsigned int  x;
@@ -12,6 +9,7 @@ typedef struct {
     signed char   vx;
     unsigned int  minx;
     unsigned int  maxx;
+    unsigned char tmr;
 } AdvEnDef;
 
 typedef struct {
@@ -38,37 +36,37 @@ static const char * const adv_stage_names[ADV_STAGE_COUNT] = {
 
 static const AdvEnDef adv_en_tbl[2][8] = {
     {
-        { EN_SLIME,  88,  192,  1, 64,  118 },
-        { EN_BAT,    200, 148,  1, 168, 248 },
-        { EN_SLIME,  376, 192, -1, 352, 414 },
-        { EN_ARCHER, 440, 88,   0, 0,   45  },
-        { EN_BAT,    496, 120,  1, 464, 560 },
-        { EN_SLIME,  532, 208,  1, 528, 560 },
-        { EN_ARCHER, 656, 136,  0, 0,   60  },
-        { EN_BAT,    710, 112, -1, 664, 752 }
+        { EN_SLIME,  88,  192,  1, 64,  118, 0 },
+        { EN_BAT,    200, 148,  1, 168, 248, 0 },
+        { EN_SLIME,  376, 192, -1, 352, 414, 0 },
+        { EN_ARCHER, 440, 88,   0, 0,   0,  45 },
+        { EN_BAT,    496, 120,  1, 464, 560, 0 },
+        { EN_SLIME,  532, 208,  1, 528, 560, 0 },
+        { EN_ARCHER, 656, 136,  0, 0,   0,  60 },
+        { EN_BAT,    710, 112, -1, 664, 752, 0 }
     },
     {
-        { EN_SLIME,  104, 208,  1, 84,  134 },
-        { EN_ARCHER, 152, 120,  0, 0,   40  },
-        { EN_BAT,    248, 144,  1, 208, 296 },
-        { EN_SLIME,  384, 208, -1, 364, 414 },
-        { EN_BAT,    440, 112,  1, 368, 496 },
-        { EN_ARCHER, 512, 184,  0, 0,   55  },
-        { EN_SLIME,  560, 208,  1, 532, 598 },
-        { EN_BAT,    688, 112, -1, 620, 744 }
+        { EN_SLIME,  104, 208,  1, 84,  134, 0 },
+        { EN_ARCHER, 152, 120,  0, 0,   0,  40 },
+        { EN_BAT,    248, 144,  1, 208, 296, 0 },
+        { EN_SLIME,  384, 208, -1, 364, 414, 0 },
+        { EN_BAT,    440, 112,  1, 368, 496, 0 },
+        { EN_ARCHER, 512, 184,  0, 0,   0,  55 },
+        { EN_SLIME,  560, 208,  1, 532, 598, 0 },
+        { EN_BAT,    688, 112, -1, 620, 744, 0 }
     }
 };
 
 static const AdvEnDef adv_haz_tbl[2][3] = {
     {
-        { 1, 224, 188,  1, 196, 264 },
-        { 1, 576, 160,  1, 552, 640 },
-        { 1, 700, 180, -1, 660, 744 }
+        { 1, 224, 188,  1, 196, 264, 0 },
+        { 1, 576, 160,  1, 552, 640, 0 },
+        { 1, 700, 180, -1, 660, 744, 0 }
     },
     {
-        { 1, 192, 176,  1, 160, 248 },
-        { 1, 480, 184, -1, 448, 528 },
-        { 1, 640, 184,  1, 608, 712 }
+        { 1, 192, 176,  1, 160, 248, 0 },
+        { 1, 480, 184, -1, 448, 528, 0 },
+        { 1, 640, 184,  1, 608, 712, 0 }
     }
 };
 
@@ -173,16 +171,17 @@ void adv_load_stage_b2(unsigned char stage) {
         }
     }
 
-    /* Bottom row 29 border matches row 25 solid floor (Pal 1) */
+    /* Bottom row 29 border sits in top quadrant of attr row 7 matching row 25 solid floor (Pal 1) */
     off = 25U << 7;
     for (c = 0; c < ADV_COLS; c++) {
         if (arena_map[off + c] != COL_EMPTY) {
-            sh = (unsigned char)(4 | (c & 2));
+            sh = (unsigned char)(c & 2);
             aidx = (unsigned char)((7 << 5) | (c >> 2));
             adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | (1 << sh));
         }
     }
-    for (c = 0; c < 8; c++) {
+    /* Preserve HUD top-row Palette 3 (low nibble = $F) across all 128 streamed columns / both nametables */
+    for (c = 0; c < 32; c++) {
         adv_attrs[c] = (unsigned char)((adv_attrs[c] & 0xF0) | 0x0F);
     }
 
@@ -225,7 +224,7 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.en_hp[c]   = 1;
         adv.en_minx[c] = e->minx;
         adv.en_maxx[c] = e->maxx;
-        adv.en_tmr[c]  = (unsigned char)e->maxx;
+        adv.en_tmr[c]  = e->tmr;
     }
     for (c = 0; c < 3; c++) {
         const AdvEnDef *hz = (stage < 2) ? &adv_haz_tbl[stage][c] : &adv_gen_haz_tbl[stage - 2][c];

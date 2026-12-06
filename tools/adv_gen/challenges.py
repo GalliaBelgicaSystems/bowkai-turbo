@@ -25,6 +25,7 @@ class EnemySpec:
     vx: int
     minx: int
     maxx: int
+    tmr: int = 0
 
 
 @dataclass
@@ -97,8 +98,8 @@ def _put_oneway(g: list[list[str]], c0: int, c1: int, row: int) -> None:
 
 
 def _row_to_py(row: int) -> int:
-    # Sprite top Y standing on row (16px tall enemy)
-    return 24 + row * 8 - 16
+    # 8-px ground enemy sprite sits flush on top of floor row (y_floor - 8)
+    return 24 + row * 8 - 8
 
 
 def build_gap_jump(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
@@ -131,6 +132,11 @@ def build_gap_jump(rng: random.Random, entry_row: int, diff: float, theme: int =
         mid = w_in + (gap // 2) - 1
         _put_oneway(g, mid, mid + 2, min(entry_row, exit_row) + 1)
 
+    enemies: list[EnemySpec] = []
+    if gap >= 4 and diff >= 0.40 and rng.random() < 0.70:
+        bat_r = max(6, min(entry_row, exit_row) - 5)
+        enemies.append(EnemySpec(EN_BAT, (w_in + gap // 2) * 8, 24 + bat_r * 8, 1, w_in * 8, (width - 1) * 8))
+
     diff_est = min(0.90, 0.14 + 0.10 * gap + 0.06 * max(0, entry_row - exit_row) + max(0, (4 - w_out) * 0.06))
     return Chunk(
         name="gap_jump",
@@ -140,6 +146,7 @@ def build_gap_jump(rng: random.Random, entry_row: int, diff: float, theme: int =
         exit_row=exit_row,
         entry_span=(0, w_in - 1),
         exit_span=(w_in + gap, width - 1),
+        enemies=enemies,
         base_diff=diff_est,
     )
 
@@ -163,8 +170,8 @@ def build_oneway_tiers(rng: random.Random, entry_row: int, diff: float, theme: i
         step_dy = rng.choice([-3, -2, -2, 2])
         next_r = max(10, min(22, cur_r + step_dy))
         _put_oneway(g, cur_c, cur_c + seg_w - 1, next_r)
-        if i == steps - 1 and diff >= 0.45:
-            pickups.append(PickupSpec(PUP_HEART if rng.random() < 0.4 else PUP_BOMB, (cur_c + 1) * 8, 24 + (next_r - 2) * 8))
+        if i == steps - 1 and diff >= 0.25:
+            pickups.append(PickupSpec(PUP_HEART if rng.random() < 0.55 else PUP_BOMB, (cur_c + 1) * 8, 24 + (next_r - 2) * 8))
         cur_r = next_r
         cur_c += seg_w + 2
 
@@ -229,6 +236,10 @@ def build_spike_pit(rng: random.Random, entry_row: int, diff: float, theme: int 
             if sc % 5 in (0, 1):
                 g[1][sc] = "v"
 
+    enemies: list[EnemySpec] = []
+    if diff >= 0.40:
+        enemies.append(EnemySpec(EN_BAT, (width // 2) * 8, 24 + max(6, floor_r - 6) * 8, 1, 2 * 8, (width - 2) * 8))
+
     return Chunk(
         name="spike_pit",
         width=width,
@@ -237,6 +248,7 @@ def build_spike_pit(rng: random.Random, entry_row: int, diff: float, theme: int 
         exit_row=floor_r,
         entry_span=(0, 2),
         exit_span=(width - 4, width - 1),
+        enemies=enemies,
         base_diff=0.35 + 0.12 * spike_len + 0.08 * islands,
     )
 
@@ -388,7 +400,7 @@ def build_sawblade_archer(rng: random.Random, entry_row: int, diff: float, theme
     for c in range(8, 11):
         g[perch_r][c] = "#" if theme == 0 else "="
     if diff >= 0.45:
-        enemies.append(EnemySpec(EN_ARCHER, 9 * 8, _row_to_py(perch_r), 0, 0, 52))
+        enemies.append(EnemySpec(EN_ARCHER, 9 * 8, _row_to_py(perch_r), 0, 0, 0, tmr=50))
 
     return Chunk(
         name="sawblade_archer",

@@ -3,8 +3,7 @@
 
 /* Bank 1: Adventure Mode Runtime — Sidescrolling Parkour, 3-HP Combat, Enemies & End Bosses */
 
-#define adv_tiles ((unsigned char *)0x7000)
-#define adv_attrs ((unsigned char *)0x6F00)
+typedef char adv_state_fits[0x201 - sizeof(AdvState)];
 
 static const signed char adv_dir_vx[8] = { 60,  42,   0, -42, -60, -42,  0, 42 };
 static const signed char adv_dir_vy[8] = {  0, -42, -60, -42,   0,  42, 60, 42 };
@@ -132,7 +131,7 @@ static unsigned char adv_append_hud(unsigned char *vbuf, unsigned char pos) {
     unsigned char i;
     vbuf[pos++] = 0x20 | NT_UPD_HORZ;
     vbuf[pos++] = 0x22;
-    vbuf[pos++] = 7;
+    vbuf[pos++] = (unsigned char)(1 + ADV_MAX_HP + MAX_AMMO);
     for (i = 0; i < ADV_MAX_HP; i++) {
         vbuf[pos++] = (i < adv.hp) ? TILE_HEART_FULL : TILE_HEART_NONE;
     }
@@ -434,6 +433,19 @@ static void adv_step_player(void) {
     }
 }
 
+static void adv_bomb_splash(unsigned int bx, unsigned char by) {
+    unsigned char k;
+    for (k = 0; k < 8; k++) {
+        if (adv.en_type[k] == EN_NONE) continue;
+        if ((unsigned int)(bx + 24 - adv.en_x[k]) <= 48 && ABS_DIFF_LT(by, adv.en_y[k] + 4, 24)) {
+            adv.en_type[k] = EN_NONE;
+            adv_spawn_particle(adv.en_x[k], adv.en_y[k], SPR_PUFF_L, 2);
+        }
+    }
+    adv_spawn_particle(bx, by, SPR_BLAST, 0);
+    play_sfx_fixed(SFX_BOMB);
+}
+
 static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
     unsigned char i, k, dir, kind, c1;
     unsigned char any_stuck_onscreen = 0;
@@ -447,7 +459,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
 
         if (a_state[i] == ARROW_STUCK) {
             if (a_age[i] != 255) a_age[i]++;
-            if ((unsigned int)(ax + 8 - cam0) >= 272) {
+            if ((unsigned int)(ax + 8 - cam0) >= 272 || a_age[i] >= 240) {
                 a_state[i] = ARROW_FREE;
                 if (p_ammo[0] < MAX_AMMO) {
                     p_ammo[0]++;
@@ -541,11 +553,13 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
                     play_sfx_fixed(SFX_BREAK);
                     if (kind == ARR_BOMB) {
                         a_state[i] = ARROW_FREE;
-                        adv_spawn_particle(ax, ay, SPR_BLAST, 0);
-                        play_sfx_fixed(SFX_BOMB);
+                        adv_bomb_splash(ax, ay);
                     } else {
-                        a_state[i] = ARROW_STUCK;
-                        a_vx[i] = 0; a_vy[i] = 0; a_age[i] = 0;
+                        a_state[i] = ARROW_FREE;
+                        if (p_ammo[0] < MAX_AMMO) {
+                            p_ammo[0]++;
+                            hud_dirty |= 1;
+                        }
                     }
                     break;
                 }
@@ -566,7 +580,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
                 play_sfx_fixed((kind == ARR_BOMB) ? SFX_BOMB : SFX_BREAK);
                 /* Drop arrow onto reachable boss arena floor so player never runs dry */
                 a_state[i] = ARROW_STUCK;
-                a_py[i] = (adv.stage == 0) ? 204 : 196;
+                a_py[i] = ((adv.stage & 1) == 0) ? 204 : 196;
                 a_vx[i] = 0; a_vy[i] = 0; a_age[i] = 0; a_kind[i] = ARR_NORMAL;
                 if (adv.boss_hp == 0) {
                     adv.boss_active = 0;
@@ -612,7 +626,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
                     unsigned int coff = adv_row_off[cr] + cc;
                     arena_map[coff] = COL_EMPTY;
                     adv_tiles[coff] = TILE_EMPTY;
-                    if ((unsigned int)(ax - cam0) < 256) {
+                    if ((unsigned int)(ax - cam0) < 256 && vpos <= 12) {
                         unsigned int cadr = ((cc & 32) ? NAMETABLE_B : NAMETABLE_A) + (((unsigned int)(cr + ARENA_ROW_OFF)) << 5) + (cc & 31);
                         vbuf[vpos++] = (unsigned char)(cadr >> 8);
                         vbuf[vpos++] = (unsigned char)(cadr & 0xFF);
@@ -622,8 +636,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
                 }
                 if (kind == ARR_BOMB) {
                     a_state[i] = ARROW_FREE;
-                    adv_spawn_particle(ax, ay, SPR_BLAST, 0);
-                    play_sfx_fixed(SFX_BOMB);
+                    adv_bomb_splash(ax, ay);
                     continue;
                 }
                 a_state[i] = ARROW_STUCK;
@@ -740,10 +753,9 @@ static void adv_step_enemies_boss(void) {
             (unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 10) &&
             ABS_DIFF_LT(py0 + 7, adv.ap_y[i] + 4, 12)) {
             if (pt == PUP_HEART) {
-                if (adv.hp < ADV_MAX_HP) {
-                    adv.hp++;
-                    hud_dirty |= 1;
-                }
+                if (adv.hp >= ADV_MAX_HP) continue;
+                adv.hp++;
+                hud_dirty |= 1;
             } else if (pt == PUP_SHIELD) {
                 p_shield[0] = 1;
             } else if (pt == PUP_WINGS) {

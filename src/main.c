@@ -1176,8 +1176,11 @@ void main(void) {
 
     while (1) {
         ppu_wait_nmi();
-        if (game_mode == MODE_ADVENTURE && game_state == STATE_PLAY) {
-            split((unsigned int)adv.cam_x + ((shake_tmr & 2) ? 2 : 0), 0);
+        if (game_mode == MODE_ADVENTURE && game_state == STATE_PLAY &&
+            OAM_BUF[1] == SPR_S0_HIT && OAM_BUF[0] < 32) {
+            unsigned int sx = (unsigned int)adv.cam_x;
+            if (shake_tmr & 2) sx = (sx >= ADV_BOSS_CAM_X) ? (sx - 2) : (sx + 2);
+            split(sx, 0);
         }
         set_vram_update(NULL);
         frame_cnt++;

@@ -70,6 +70,7 @@ local STATE_ROUND_IN  = 3
 local STATE_PLAY      = 4
 local STATE_ROUND_END = 5
 local STATE_MATCH_END = 6
+local STATE_PAUSED    = 7
 
 local function log(s)
     io.stdout:write(s .. "\n")
@@ -1060,6 +1061,38 @@ check(memory.readbyte(ADV_BASE + 11) == 1 and read_u16(ADV_BASE + 2) == 768,
     string.format("Expected Boss 1 chamber lock at cam_x=768 (lock=%d cam=%d)",
         memory.readbyte(ADV_BASE + 11), read_u16(ADV_BASE + 2)))
 save_shot("screenshots/adventure_boss1.png")
+
+-- Verify Pause -> Resume in Adventure Mode keeps Sprite 0 intact without hanging
+tap("start", 8)
+check(memory.readbyte(ADDR_STATE) == STATE_PAUSED, "Expected STATE_PAUSED on START in Adventure Mode")
+step_n(6)
+tap("start", 12)
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY,
+    string.format("Expected STATE_PLAY on resume from Adventure pause (state=%d oam=%d,%02X)",
+        memory.readbyte(ADDR_STATE), memory.readbyte(ADDR_OAM_BUF), memory.readbyte(ADDR_OAM_BUF + 1)))
+
+-- Verify HUD Palette 3 ($F low nibble in $23C0..$23C7) survived wrapping past col 64!
+for ac = 0, 7 do
+    local aval = ppu.readbyte(0x23C0 + ac)
+    check((aval % 16) == 15, string.format("Expected HUD attr $23C%d low nibble $F after wrap scroll, got $%02X", ac, aval))
+end
+
+-- Verify Boss-room ceiling-stuck arrows auto-refund so player never soft-locks ammo
+write_u16(ADV_BASE + 0, 796)
+memory.writebyte(ADDR_P_PY, 194); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_AMMO, 3)
+for _ = 1, 3 do
+    memory.writebyte(ADDR_P_INVULN, 20)
+    step_n(2, { up = true, B = true })
+    step_n(2, { up = true })
+end
+step_n(24, {})
+check(memory.readbyte(ADDR_P_AMMO) == 0, "Expected 0 ammo after shooting 3 ceiling arrows, got " .. memory.readbyte(ADDR_P_AMMO))
+for _ = 1, 255 do
+    memory.writebyte(ADDR_P_INVULN, 20)
+    step_n(1)
+    if memory.readbyte(ADDR_P_AMMO) >= 3 then break end
+end
+check(memory.readbyte(ADDR_P_AMMO) == 3, "Expected stuck ceiling arrows to auto-refund to 3 ammo, got " .. memory.readbyte(ADDR_P_AMMO))
 
 -- Aim and shoot Boss 1 down cleanly
 local boss1_cleared = false

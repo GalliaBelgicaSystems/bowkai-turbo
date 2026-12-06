@@ -52,7 +52,7 @@ def format_stage_c_snippet(stage: GeneratedStage, sym_name: str = "adv_gen_stage
     lines.append(f"/* Enemies ({len(stage.enemies)}/{MAX_ENEMIES}) */")
     for e in en_padded:
         en_id = EN_NAMES.get(e.kind, "0")
-        lines.append(f"    {{ {en_id}, {e.x}, {e.y}, {e.vx}, {e.minx}, {e.maxx} }},")
+        lines.append(f"    {{ {en_id}, {e.x}, {e.y}, {e.vx}, {e.minx}, {e.maxx}, {e.tmr} }},")
 
     hz_padded: list[HazardSpec] = list(stage.hazards[:MAX_HAZARDS])
     while len(hz_padded) < MAX_HAZARDS:

@@ -6,8 +6,10 @@ from dataclasses import dataclass, field
 from .challenges import (
     CHALLENGE_BUILDERS,
     Chunk,
+    EN_ARCHER,
     EnemySpec,
     HazardSpec,
+    PUP_HEART,
     PickupSpec,
 )
 from .physics import ADV_COLS, ARENA_ROWS, COL_ONEWAY, COL_SOLID, TileGrid
@@ -308,7 +310,10 @@ def generate_stage(
             px_off = place_c * 8
             for e in ch.enemies:
                 if len(enemies) < MAX_ENEMIES:
-                    enemies.append(EnemySpec(e.kind, e.x + px_off, e.y, e.vx, e.minx + px_off, e.maxx + px_off))
+                    if e.kind == EN_ARCHER:
+                        enemies.append(EnemySpec(e.kind, e.x + px_off, e.y, e.vx, 0, 0, tmr=e.tmr or 50))
+                    else:
+                        enemies.append(EnemySpec(e.kind, e.x + px_off, e.y, e.vx, e.minx + px_off, e.maxx + px_off, tmr=e.tmr))
             for h in ch.hazards:
                 if len(hazards) < MAX_HAZARDS:
                     hazards.append(HazardSpec(h.kind, h.x + px_off, h.y, h.vx, h.minx + px_off, h.maxx + px_off))
@@ -344,6 +349,16 @@ def generate_stage(
                 for r in range(max(1, min(bridge_row, boss_row) - 4), min(bridge_row, boss_row)):
                     if canvas[r][c] in ("#", "%", "=", "|", "^", "v", "*"):
                         canvas[r][c] = "."
+
+        # Guarantee at least one PUP_HEART in every generated stage (crucial for 3-HP balance)
+        if not any(p.kind == PUP_HEART for p in pickups) and placed:
+            target_ch = placed[len(placed) // 2]
+            hx = ((target_ch.c_start + target_ch.c_end) // 2) * 8
+            hy = 24 + max(6, target_ch.entry_row - 2) * 8
+            if len(pickups) < MAX_PICKUPS:
+                pickups.append(PickupSpec(PUP_HEART, hx, hy))
+            else:
+                pickups[0] = PickupSpec(PUP_HEART, pickups[0].x, pickups[0].y)
 
         _decorate_background(canvas, rng, stage_idx)
         rows_out = ["".join(r) for r in canvas]

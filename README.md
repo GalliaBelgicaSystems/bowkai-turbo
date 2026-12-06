@@ -63,5 +63,6 @@ nix develop path:. --command fceux build/Bowkai.nes
 - `src/screens.c` — Bank 0 title/match setup screen, row-1 HUD renderer (`draw_hud_static_b0`), and round/pause/victory banners (`draw_banner_b0`).
 - `src/sfx.c` / `src/sfx.h` — Bank 0 NES 2A03 APU sound engine and pentatonic music sequencer.
 - `src/bot.c` — Bank 1 CPU archer AI (`bot_update_all_b1`).
-- `tools/generate_chr.py` — Generates `assets/tiles.chr` (8,192 bytes) and `assets/chr_preview.png`.
+- `assets/kenney/` — CC0 source tilesheet (`tilemap_packed.png`, `tilemap.png`, `backgrounds.png`, `Sample.png`, `License.txt`) from Kenney's *Platformer Art: Pixel Redux*.
+- `tools/generate_chr.py` — Quantizes and converts the Kenney *Platformer Art: Pixel Redux* sprites and environment tiles from `assets/kenney/tilemap_packed.png` (alongside the 8x8 bitmap font, 8-direction arrows, and architectural tiles) into 8KB NES 2bpp `assets/tiles.chr` (8,192 bytes) and `assets/chr_preview.png`.
 - `tools/verify_rom.lua` — Automated headless FCEUX test suite verifying title screen, movement/jump/gravity, 8-dir shooting & arrow recovery, arrow catching & elimination, cycling across all 3 arenas (`BAMBOO DOJO`, `TORII SHRINE`, `ONI FORTRESS`), and `0` lag frames at `60.0` FPS.

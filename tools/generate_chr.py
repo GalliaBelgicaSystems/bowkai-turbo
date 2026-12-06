@@ -15,7 +15,111 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_CHR = os.path.join(REPO_ROOT, "assets", "tiles.chr")
 OUT_PREVIEW = os.path.join(REPO_ROOT, "assets", "chr_preview.png")
 
+KENNEY_SHEET = os.path.join(REPO_ROOT, "assets", "kenney", "tilemap_packed.png")
+TILE_STEP = 21
+
 CHAR_MAP = {'.': 0, ' ': 0, '0': 0, '1': 1, '2': 2, '3': 3}
+
+
+def load_kenney_sheet():
+    return Image.open(KENNEY_SHEET).convert("RGBA")
+
+
+def kenney_cell(sheet, row, col):
+    x0 = col * TILE_STEP
+    y0 = row * TILE_STEP
+    return sheet.crop((x0, y0, x0 + TILE_STEP, y0 + TILE_STEP))
+
+
+def kenney_char_16x16(sheet, row, col, add_bow=False):
+    """Downsample a 21x21 Kenney character tile cleanly into a 16x16 2bpp NES sprite grid.
+
+    Maps: 0=transparent, 1=eyes/mouth (NES $0F), 2=suit color, 3=bright visor/helmet rim.
+    """
+    cell = kenney_cell(sheet, row, col).crop((1, 0, TILE_STEP - 1, TILE_STEP))  # 19x21
+    grid = [[0] * 16 for _ in range(16)]
+    for ty in range(16):
+        sy0 = int(ty * TILE_STEP / 16)
+        sy1 = max(sy0 + 1, int((ty + 1) * TILE_STEP / 16))
+        for tx in range(16):
+            sx0 = int(tx * 19 / 16)
+            sx1 = max(sx0 + 1, int((tx + 1) * 19 / 16))
+            vals = []
+            eye = False
+            for sy in range(sy0, min(TILE_STEP, sy1)):
+                for sx in range(sx0, min(19, sx1)):
+                    r, g, b, a = cell.getpixel((sx, sy))
+                    if a >= 128:
+                        lum = int(0.299 * r + 0.587 * g + 0.114 * b)
+                        if lum >= 230:
+                            vals.append(3)
+                        elif lum <= 145:
+                            vals.append(1)
+                            eye = True
+                        else:
+                            vals.append(2)
+                    else:
+                        vals.append(0)
+            nz = [v for v in vals if v > 0]
+            if len(nz) * 2 >= len(vals):
+                grid[ty][tx] = 1 if eye else max(set(nz), key=nz.count)
+    if add_bow:
+        # Compact bow limbs & arrowhead extending from character's right arm
+        for y, x, c in [
+            (5, 13, 3), (6, 14, 3), (7, 15, 2), (8, 15, 3),
+            (9, 15, 2), (10, 14, 3), (11, 13, 3), (8, 13, 3), (8, 14, 3),
+        ]:
+            grid[y][x] = c
+    tl = [row_[:8] for row_ in grid[:8]]
+    tr = [row_[8:] for row_ in grid[:8]]
+    bl = [row_[:8] for row_ in grid[8:]]
+    br = [row_[8:] for row_ in grid[8:]]
+    return tl, tr, bl, br
+
+
+def kenney_tile_8x8(sheet, row, col, quant_fn, tight_bbox=False, align=None, flip_v=False):
+    """Sample a 21x21 Kenney tile into an 8x8 2bpp NES tile grid."""
+    cell = kenney_cell(sheet, row, col)
+    grid = [[0] * 8 for _ in range(8)]
+    if tight_bbox:
+        bbox = cell.getbbox()
+        if not bbox:
+            return grid
+        x0, y0, x1, y1 = bbox
+        cw, ch = max(1, x1 - x0), max(1, y1 - y0)
+        if align == "top":
+            # Keep natural horizontal crop, place vertical span flush at y=0..dst_h
+            dst_h = max(2, min(8, round(ch * 8 / TILE_STEP)))
+            for ty in range(dst_h):
+                sy = min(y1 - 1, y0 + int((ty + 0.5) * ch / dst_h))
+                for tx in range(8):
+                    sx = min(TILE_STEP - 1, int((tx + 0.5) * TILE_STEP / 8))
+                    grid[ty][tx] = quant_fn(cell.getpixel((sx, sy)), tx, ty)
+        elif align == "bottom":
+            dst_h = max(3, min(8, round(ch * 8 / TILE_STEP)))
+            y_off = 8 - dst_h
+            for dy in range(dst_h):
+                sy = min(y1 - 1, y0 + int((dy + 0.5) * ch / dst_h))
+                for tx in range(8):
+                    sx = min(TILE_STEP - 1, int((tx + 0.5) * TILE_STEP / 8))
+                    ty = 7 - (y_off + dy) if flip_v else (y_off + dy)
+                    grid[ty][tx] = quant_fn(cell.getpixel((sx, sy)), tx, y_off + dy)
+            return grid
+        else:
+            for ty in range(8):
+                sy = min(y1 - 1, y0 + int((ty + 0.5) * ch / 8))
+                for tx in range(8):
+                    sx = min(x1 - 1, x0 + int((tx + 0.5) * cw / 8))
+                    grid[ty][tx] = quant_fn(cell.getpixel((sx, sy)), tx, ty)
+    else:
+        for ty in range(8):
+            sy = min(TILE_STEP - 1, int((ty + 0.5) * TILE_STEP / 8))
+            for tx in range(8):
+                sx = min(TILE_STEP - 1, int((tx + 0.5) * TILE_STEP / 8))
+                grid[ty][tx] = quant_fn(cell.getpixel((sx, sy)), tx, ty)
+    if flip_v:
+        grid.reverse()
+    return grid
 
 
 def parse_8x8(rows):
@@ -149,6 +253,7 @@ def make_font_tile(ch, fg=3, shadow=1):
 
 
 def build_chr():
+    sheet = load_kenney_sheet()
     pt0 = [empty_tile() for _ in range(256)]
     pt1 = [empty_tile() for _ in range(256)]
 
@@ -214,17 +319,12 @@ def build_chr():
         "........",
         "........",
     ]))
-    # 0x06: HUD Win Star Filled
-    pt0[0x06] = encode_tile(parse_8x8([
-        "...3....",
-        "...3....",
-        ".33333..",
-        "..322...",
-        "..2223..",
-        ".2...2..",
-        "........",
-        "........",
-    ]))
+    # 0x06: HUD Win Star Filled (Kenney Star row 3, col 16)
+    pt0[0x06] = encode_tile(kenney_tile_8x8(
+        sheet, 3, 16,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if p[1] >= 220 else 2),
+        tight_bbox=True,
+    ))
     # 0x07: HUD Win Star Empty
     pt0[0x07] = encode_tile(parse_8x8([
         "........",
@@ -248,84 +348,42 @@ def build_chr():
         "........",
     ]))
 
-    # --- PT0: Arena Tiles (0x10..0x1F) ---
-    # 0x10: Solid Stone/Moss Top Block
-    pt0[0x10] = encode_tile(parse_8x8([
-        "33333333",
-        "22322232",
-        "11111111",
-        "22212221",
-        "22212221",
-        "11111111",
-        "21222122",
-        "11111111",
-    ]))
-    # 0x11: Solid Stone Brick Interior
-    pt0[0x11] = encode_tile(parse_8x8([
-        "22212221",
-        "22212221",
-        "22212221",
-        "11111111",
-        "21222212",
-        "21222212",
-        "21222212",
-        "11111111",
-    ]))
-    # 0x12: Solid Wood/Temple Beam
-    pt0[0x12] = encode_tile(parse_8x8([
-        "33333333",
-        "22222222",
-        "12221222",
-        "22222222",
-        "22122221",
-        "22222222",
-        "11111111",
-        "........",
-    ]))
-    # 0x13: One-Way Wooden Bridge / Shoji Platform
-    pt0[0x13] = encode_tile(parse_8x8([
-        "33333333",
-        "22122212",
-        "11111111",
-        ".1....1.",
-        "........",
-        "........",
-        "........",
-        "........",
-    ]))
-    # 0x14: Floor Spikes (pointing UP)
-    pt0[0x14] = encode_tile(parse_8x8([
-        "........",
-        "........",
-        ".3....3.",
-        ".32..32.",
-        "33213321",
-        "22112211",
-        "11111111",
-        "11111111",
-    ]))
-    # 0x15: Ceiling Spikes (pointing DOWN)
-    pt0[0x15] = encode_tile(parse_8x8([
-        "11111111",
-        "11111111",
-        "22112211",
-        "33213321",
-        ".32..32.",
-        ".3....3.",
-        "........",
-        "........",
-    ]))
-    # 0x16: Fortress Pillar / Wall
-    pt0[0x16] = encode_tile(parse_8x8([
-        "12322321",
-        "12322321",
-        "12322321",
-        "11111111",
-        "12322321",
-        "12322321",
-        "12322321",
-        "11111111",
-    ]))
+    # --- PT0: Arena Tiles (0x10..0x1F) sourced from Kenney Platformer Art: Pixel Redux ---
+    # 0x10: Solid Turf / Moss Top Block (Kenney grassy top: row 4, col 2)
+    pt0[0x10] = encode_tile(kenney_tile_8x8(
+        sheet, 4, 2,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if y == 0 else (2 if p[1] > p[0] + 10 else (2 if p[0] >= 198 else 1))),
+    ))
+    # 0x11: Solid Chevron Earth Interior (Kenney dirt block: row 5, col 4)
+    pt0[0x11] = encode_tile(kenney_tile_8x8(
+        sheet, 5, 4,
+        lambda p, x, y: 0 if p[3] < 128 else (2 if p[0] >= 198 else 1),
+    ))
+    # 0x12: Solid Framed Wood Block (Kenney wooden box: row 6, col 12)
+    pt0[0x12] = encode_tile(kenney_tile_8x8(
+        sheet, 6, 12,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if y == 0 else (1 if (x == 0 or x == 7 or y == 7 or p[0] < 130) else 2)),
+    ))
+    # 0x13: One-Way Bridge Platform (Kenney hanging bridge: row 11, col 17)
+    pt0[0x13] = encode_tile(kenney_tile_8x8(
+        sheet, 11, 17,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if y == 0 else (2 if p[0] >= 170 else 1)),
+        tight_bbox=True, align="top",
+    ))
+    # 0x14: Floor Spikes UP (Kenney metallic spikes: row 2, col 10)
+    def _spike_q(p, x, y):
+        if p[3] < 128:
+            return 0
+        lum = int(0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2])
+        return 3 if lum >= 203 else (2 if lum >= 190 else 1)
+    pt0[0x14] = encode_tile(kenney_tile_8x8(sheet, 2, 10, _spike_q, tight_bbox=True, align="bottom"))
+    # 0x15: Ceiling Spikes DOWN (Kenney metallic spikes flipped vertically)
+    pt0[0x15] = encode_tile(kenney_tile_8x8(sheet, 2, 10, _spike_q, tight_bbox=True, align="bottom", flip_v=True))
+    # 0x16: Fortress Pillar / Riveted Block (Kenney metal panel: row 24, col 21)
+    pt0[0x16] = encode_tile(kenney_tile_8x8(
+        sheet, 24, 21,
+        lambda p, x, y: 0 if p[3] < 128 else (1 if p[0] <= 165 else (3 if p[0] >= 186 else 2)),
+    ))
     # 0x17: Wrap Portal Edge Marker
     pt0[0x17] = encode_tile(parse_8x8([
         "........",
@@ -383,50 +441,27 @@ def build_chr():
         "..1221..",
         "..1221..",
     ]))
-    # 0x84: Paper Lantern (Chochin)
-    pt0[0x84] = encode_tile(parse_8x8([
-        "...11...",
-        "..2332..",
-        ".233332.",
-        ".231132.",
-        ".233332.",
-        ".233332.",
-        "..2222..",
-        "...11...",
-    ]))
-    # 0x85: Bamboo Stalk
-    pt0[0x85] = encode_tile(parse_8x8([
-        "...23...",
-        "...23...",
-        "...23...",
-        "..1111..",
-        "...23...",
-        "...23...",
-        "...23...",
-        "..1111..",
-    ]))
-    # 0x86: Bamboo Leaves
-    pt0[0x86] = encode_tile(parse_8x8([
-        ".22.....",
-        "..22.33.",
-        "...23...",
-        "11.23.22",
-        "...23...",
-        "..1111..",
-        "...23...",
-        "...23...",
-    ]))
-    # 0x87: Shoji Window Lattice
-    pt0[0x87] = encode_tile(parse_8x8([
-        "11111111",
-        "12212211",
-        "12212211",
-        "11111111",
-        "12212211",
-        "12212211",
-        "11111111",
-        "........",
-    ]))
+    # 0x84: Wall Torch (Kenney lit torch: row 10, col 16, aspect-preserved)
+    pt0[0x84] = encode_tile(kenney_tile_8x8(
+        sheet, 10, 16,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if (y <= 3 and p[0] >= 220) else (2 if y <= 3 else 1)),
+        tight_bbox=False,
+    ))
+    # 0x85: Plant Stem / Bamboo (Kenney tree trunk: row 22, col 13)
+    pt0[0x85] = encode_tile(kenney_tile_8x8(
+        sheet, 22, 13,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if p[1] >= 180 else (2 if p[1] >= 140 else 1)),
+    ))
+    # 0x86: Foliage Bush (Kenney grass bush: row 1, col 16)
+    pt0[0x86] = encode_tile(kenney_tile_8x8(
+        sheet, 1, 16,
+        lambda p, x, y: 0 if p[3] < 128 else (2 if p[1] >= 198 else 1),
+    ))
+    # 0x87: Castle Lattice Window (Kenney arched window: row 25, col 11)
+    pt0[0x87] = encode_tile(kenney_tile_8x8(
+        sheet, 25, 11,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if p[2] >= 230 else (2 if p[0] >= 190 else 1)),
+    ))
     # 0x88: Pagoda Roof Left
     pt0[0x88] = encode_tile(parse_8x8([
         "......33",
@@ -465,152 +500,21 @@ def build_chr():
     # PT1: Sprites (16x16 Archer Frames, 8-dir Arrows, Reticles, Hazards, FX)
     # =========================================================================
 
-    def put_16x16(base_idx, rows):
-        tl, tr, bl, br = parse_16x16(rows)
+    def put_kenney_16x16(base_idx, row, col, add_bow=False):
+        tl, tr, bl, br = kenney_char_16x16(sheet, row, col, add_bow=add_bow)
         pt1[base_idx + 0] = encode_tile(tl)
         pt1[base_idx + 1] = encode_tile(tr)
         pt1[base_idx + 2] = encode_tile(bl)
         pt1[base_idx + 3] = encode_tile(br)
 
-    # 0x00..0x03: Archer IDLE (facing RIGHT)
-    put_16x16(0x00, [
-        ".....111111.....",
-        "....12222221....",
-        "11..12222221....",
-        ".11122222221....",
-        "11.133331331....",
-        "...133331331....",
-        "....1333331.....",
-        "....1222221.....",
-        "...122232221....",
-        "..13222322213...",
-        "..1.1222221.3...",
-        "....1221221.3...",
-        "....121.121.....",
-        "....121.121.....",
-        "....111.111.....",
-        "................",
-    ])
-
-    # 0x04..0x07: Archer RUN 1 (stride open)
-    put_16x16(0x04, [
-        ".....111111.....",
-        "....12222221....",
-        "111.12222221....",
-        "..1122222221....",
-        "....13331331....",
-        "....13331331....",
-        ".....133331.....",
-        "....1222221.....",
-        "...122232221....",
-        "..13.22322.13...",
-        ".....12221..3...",
-        "....1221221.....",
-        "...121...121....",
-        "..121.....121...",
-        "..111.....111...",
-        "................",
-    ])
-
-    # 0x08..0x0B: Archer RUN 2 (passing stride)
-    put_16x16(0x08, [
-        "................",
-        ".....111111.....",
-        "....12222221....",
-        "11..12222221....",
-        ".11122222221....",
-        "....13331331....",
-        "....13331331....",
-        ".....133331.....",
-        "....1222221.....",
-        "....12232213....",
-        "....12222213....",
-        ".....12221......",
-        ".....12121......",
-        ".....12121......",
-        ".....11111......",
-        "................",
-    ])
-
-    # 0x0C..0x0F: Archer JUMP / AIRBORNE
-    put_16x16(0x0C, [
-        ".....111111.....",
-        "11..12222221....",
-        ".11.12222221....",
-        "..1122222221....",
-        "....13331331....",
-        "....13331331....",
-        ".....133331.....",
-        "...122222221....",
-        "..13222322213...",
-        "....1223221.....",
-        "....1222221.....",
-        "...1221.1221....",
-        "..1211...1121...",
-        "..111.....111...",
-        "................",
-        "................",
-    ])
-
-    # 0x10..0x13: Archer DRAW BOW (aiming)
-    put_16x16(0x10, [
-        ".....111111.....",
-        "....12222221....",
-        "11..12222221....",
-        ".11122222221....",
-        "....13331331....",
-        "....13331331....",
-        ".....133331...2.",
-        "....1222221..23.",
-        "...122333333333.",
-        "....1222221..23.",
-        "....1222221...2.",
-        "....1221221.....",
-        "....121.121.....",
-        "....121.121.....",
-        "....111.111.....",
-        "................",
-    ])
-
-    # 0x14..0x17: Archer WALL SLIDE / CROUCH
-    put_16x16(0x14, [
-        "................",
-        "................",
-        ".....111111.....",
-        "....12222221....",
-        "11..12222221....",
-        ".11122222221....",
-        "....13331331....",
-        "....13331331....",
-        ".....133331.....",
-        "...12222221.....",
-        "..13222322213...",
-        "....1222221.....",
-        "...1221.1221....",
-        "...1111.1111....",
-        "................",
-        "................",
-    ])
-
-    # 0x18..0x1B: Archer DEAD / KO
-    put_16x16(0x18, [
-        "................",
-        "................",
-        "................",
-        "................",
-        "................",
-        "................",
-        "....1111........",
-        "..11222211......",
-        ".122313122111...",
-        ".1223333222221..",
-        ".1223131222221..",
-        "..11222211111...",
-        "....1111........",
-        "................",
-        "................",
-        "................",
-    ])
+    # Kenney Platformer Art: Pixel Redux character frames (row 0, cols 19..28)
+    put_kenney_16x16(0x00, 0, 19)                # IDLE
+    put_kenney_16x16(0x04, 0, 26)                # RUN 1
+    put_kenney_16x16(0x08, 0, 27)                # RUN 2
+    put_kenney_16x16(0x0C, 0, 28)                # JUMP
+    put_kenney_16x16(0x10, 0, 21, add_bow=True)  # DRAW BOW
+    put_kenney_16x16(0x14, 0, 23)                # WALL SLIDE / BRACE
+    put_kenney_16x16(0x18, 0, 22)                # DEAD / KO
 
     # --- 8-Direction Arrows (0x20..0x23) ---
     # 0x20: Arrow RIGHT (OAM_FLIP_H -> LEFT)
@@ -749,39 +653,21 @@ def build_chr():
         "..2222..",
         "........",
     ]))
-    # 0x34: Pickup / Catch Sparkle
-    pt1[0x34] = encode_tile(parse_8x8([
-        "...3....",
-        "...2....",
-        "..232...",
-        "3233323.",
-        "..232...",
-        "...2....",
-        "...3....",
-        "........",
-    ]))
-    # 0x38: Oni Shuriken / Fireball Frame 1
-    pt1[0x38] = encode_tile(parse_8x8([
-        "...13...",
-        "...23...",
-        ".1.22.11",
-        "33233222",
-        "22233233",
-        "11.22.1.",
-        "...32...",
-        "...31...",
-    ]))
-    # 0x39: Oni Shuriken / Fireball Frame 2
-    pt1[0x39] = encode_tile(parse_8x8([
-        "1......3",
-        ".21..32.",
-        "..2232..",
-        "..3333..",
-        "..3333..",
-        "..2322..",
-        ".23..12.",
-        "3......1",
-    ]))
+    # 0x34: Pickup / Catch Sparkle (Kenney Starburst row 28, col 26)
+    pt1[0x34] = encode_tile(kenney_tile_8x8(
+        sheet, 28, 26,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if p[2] >= 220 else 2),
+        tight_bbox=True,
+    ))
+    # 0x38: Spinning Hazard Frame 1 (Kenney Sawblade/Gear row 7, col 24)
+    def _gear_q(p, x, y):
+        if p[3] < 128:
+            return 0
+        lum = int(0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2])
+        return 3 if lum >= 175 else (2 if lum >= 135 else 1)
+    pt1[0x38] = encode_tile(kenney_tile_8x8(sheet, 7, 24, _gear_q))
+    # 0x39: Spinning Hazard Frame 2 (Kenney Sawblade/Gear row 7, col 25)
+    pt1[0x39] = encode_tile(kenney_tile_8x8(sheet, 7, 25, _gear_q))
     # 0x3A: Champion Crown
     pt1[0x3A] = encode_tile(parse_8x8([
         "........",

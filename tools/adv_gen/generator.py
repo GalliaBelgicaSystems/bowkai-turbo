@@ -150,15 +150,15 @@ def _choose_candidate_types(rng: random.Random, diff: float, prev_name: str, nee
     if need_recovery:
         return ["recovery", "gap_jump"]
     if diff < 0.30:
-        pool = ["gap_jump", "oneway_tiers", "spike_pit", "patrol_bridge"]
-    elif diff < 0.58:
-        pool = ["gap_jump", "oneway_tiers", "spike_pit", "patrol_bridge", "cracked_gate", "wall_chimney"]
+        pool = ["gap_jump", "oneway_tiers", "patrol_bridge"]
+    elif diff < 0.56:
+        pool = ["oneway_tiers", "spike_pit", "patrol_bridge", "cracked_gate", "wall_chimney", "gap_jump"]
     else:
-        pool = ["spike_pit", "oneway_tiers", "wall_chimney", "patrol_bridge", "sawblade_archer", "gap_jump", "cracked_gate"]
+        pool = ["spike_pit", "wall_climb", "sawblade_archer", "wall_chimney", "patrol_bridge", "oneway_tiers", "cracked_gate", "gap_jump"]
 
     pool = [p for p in pool if p != prev_name]
     rng.shuffle(pool)
-    return pool[:4]
+    return pool[:5]
 
 
 def _decorate_background(canvas: list[list[str]], rng: random.Random, stage_idx: int) -> None:
@@ -200,6 +200,7 @@ def generate_stage(
         enemies: list[EnemySpec] = []
         hazards: list[HazardSpec] = []
         pickups: list[PickupSpec] = []
+        chunk_counts: dict[str, int] = {}
         prev_name = ""
         fatigue = 0.0
         backtracks = 0
@@ -210,17 +211,22 @@ def generate_stage(
                 break
 
             tdiff = target_difficulty(cur_col, gauntlet_end=95, stage_idx=stage_idx)
-            need_rec = (fatigue >= 1.55) or (0.43 <= (cur_col - 3) / 92.0 <= 0.50 and prev_name != "recovery")
+            need_rec = (fatigue >= 1.35) or (36 <= cur_col <= 56 and chunk_counts.get("recovery", 0) == 0 and prev_name != "recovery")
             cand_types = _choose_candidate_types(rng, tdiff, prev_name, need_rec)
 
             best_tuple = None
             for cname in cand_types:
                 builder = CHALLENGE_BUILDERS[cname]
-                for _sample in range(4):
+                for _sample in range(3):
                     ch = builder(rng, cur_row, tdiff, theme=stage_idx)
                     if cur_col + ch.width > 94:
                         continue
-                    gap_before = rng.randint(1, 3) if (cname != "recovery" and cur_col > 8) else 0
+                    if cur_col < 32:
+                        gap_before = 1 if (cname != "recovery" and cur_col > 8) else 0
+                    elif tdiff < 0.60:
+                        gap_before = rng.randint(1, 3) if cname != "recovery" else 0
+                    else:
+                        gap_before = rng.randint(2, 4) if cname != "recovery" else 0
                     place_c = cur_col + gap_before
                     if place_c + ch.width > 94:
                         continue
@@ -239,7 +245,7 @@ def generate_stage(
                     if not bridge.reachable:
                         continue
 
-                    # Also verify internal traversal from chunk entry -> chunk exit
+                    # Also verify internal traversal from chunk entry -> chunk exit (bounded scan for speed)
                     exit_ledge = Ledge(
                         row=ch.exit_row,
                         c_start=place_c + ch.exit_span[0],
@@ -253,11 +259,13 @@ def generate_stage(
                             goal_col=exit_ledge.c_start,
                             allow_dash=(tdiff >= 0.72),
                             allow_walljump=True,
+                            min_col=place_c,
+                            max_col=place_c + ch.width,
                         )
                         if not sub_val.passed:
                             continue
 
-                    fit = score_chunk(ch, bridge, tdiff)
+                    fit = score_chunk(ch, bridge, tdiff, chunk_counts=chunk_counts)
                     # Budget guard penalty if exceeding entity slots early
                     if len(enemies) + len(ch.enemies) > MAX_ENEMIES:
                         fit -= 0.15
@@ -308,8 +316,9 @@ def generate_stage(
                 if len(pickups) < MAX_PICKUPS:
                     pickups.append(PickupSpec(p.kind, p.x + px_off, p.y))
 
-            real_d = 0.55 * ch.base_diff + 0.45 * score_trajectory(bridge)
+            real_d = 0.65 * ch.base_diff + 0.35 * score_trajectory(bridge)
             placed.append(PlacedChunk(ch.name, place_c, place_c + ch.width - 1, ch.entry_row, ch.exit_row, tdiff, real_d))
+            chunk_counts[ch.name] = chunk_counts.get(ch.name, 0) + 1
 
             if ch.name == "recovery":
                 fatigue = 0.0

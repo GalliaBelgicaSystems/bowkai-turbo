@@ -103,11 +103,23 @@ def _row_to_py(row: int) -> int:
 
 def build_gap_jump(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
     """Two ledges separated by a pit gap and optional elevation change."""
-    gap = rng.randint(2, 3 if diff < 0.35 else (5 if diff < 0.7 else 6))
-    dy = rng.randint(-2, 2) if diff >= 0.25 else rng.randint(-1, 1)
+    if diff < 0.35:
+        gap = rng.randint(1, 2)
+        dy = rng.randint(-1, 1)
+        w_in = rng.randint(3, 5)
+        w_out = rng.randint(4, 6)
+    elif diff < 0.65:
+        gap = rng.randint(3, 4)
+        dy = rng.randint(-2, 2)
+        w_in = rng.randint(2, 4)
+        w_out = rng.randint(3, 4)
+    else:
+        gap = rng.randint(4, 6)
+        dy = rng.randint(-2, 2)
+        w_in = rng.randint(2, 3)
+        w_out = rng.randint(2, 3)
+
     exit_row = max(14, min(23, entry_row + dy))
-    w_in = rng.randint(2, 4)
-    w_out = rng.randint(3, 5) if diff < 0.6 else rng.randint(2, 4)
     width = w_in + gap + w_out
     g = _empty_canvas(width, theme)
 
@@ -119,6 +131,7 @@ def build_gap_jump(rng: random.Random, entry_row: int, diff: float, theme: int =
         mid = w_in + (gap // 2) - 1
         _put_oneway(g, mid, mid + 2, min(entry_row, exit_row) + 1)
 
+    diff_est = min(0.90, 0.14 + 0.10 * gap + 0.06 * max(0, entry_row - exit_row) + max(0, (4 - w_out) * 0.06))
     return Chunk(
         name="gap_jump",
         width=width,
@@ -127,7 +140,7 @@ def build_gap_jump(rng: random.Random, entry_row: int, diff: float, theme: int =
         exit_row=exit_row,
         entry_span=(0, w_in - 1),
         exit_span=(w_in + gap, width - 1),
-        base_diff=0.15 + 0.10 * gap + 0.05 * max(0, entry_row - exit_row),
+        base_diff=diff_est,
     )
 
 
@@ -182,9 +195,9 @@ def build_oneway_tiers(rng: random.Random, entry_row: int, diff: float, theme: i
 def build_spike_pit(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
     """Solid walkway interrupted by 1..3-tile spike beds and raised stepping blocks."""
     floor_r = max(18, min(23, entry_row))
-    spike_len = 2 if diff < 0.45 else 3
-    islands = 1 if diff < 0.5 else 2
-    width = 4 + islands * (spike_len + 4) + 3
+    spike_len = 2 if diff < 0.50 else 3
+    islands = 1 if diff < 0.72 else 2
+    width = 3 + islands * (spike_len + 4) + 2
     g = _empty_canvas(width, theme)
 
     _fill_floor_block(g, 0, width - 1, floor_r + 1, theme)
@@ -207,6 +220,9 @@ def build_spike_pit(rng: random.Random, entry_row: int, diff: float, theme: int 
         g[floor_r][c + 1] = "#"
         c += 2
 
+    g[floor_r][width - 2] = "#"
+    g[floor_r][width - 1] = "#"
+
     # High ceiling spikes only if floor is low enough (>= 10 rows gap)
     if diff >= 0.55 and floor_r >= 20:
         for sc in range(5, width - 5):
@@ -220,7 +236,7 @@ def build_spike_pit(rng: random.Random, entry_row: int, diff: float, theme: int 
         entry_row=entry_row,
         exit_row=floor_r,
         entry_span=(0, 2),
-        exit_span=(width - 3, width - 1),
+        exit_span=(width - 4, width - 1),
         base_diff=0.35 + 0.12 * spike_len + 0.08 * islands,
     )
 
@@ -293,9 +309,9 @@ def build_patrol_bridge(rng: random.Random, entry_row: int, diff: float, theme: 
     """Long solid arena walkway guarded by Slime patrol and optional Bat."""
     r = max(18, min(23, entry_row))
     gap_l = 2
-    plat_w = rng.randint(8, 11)
+    plat_w = rng.randint(6, 8)
     gap_r = 2
-    width = 2 + gap_l + plat_w + gap_r + 3
+    width = 2 + gap_l + plat_w + gap_r + 2
     g = _empty_canvas(width, theme)
 
     _fill_floor_block(g, 0, 1, entry_row, theme)
@@ -388,6 +404,34 @@ def build_sawblade_archer(rng: random.Random, entry_row: int, diff: float, theme
     )
 
 
+def build_wall_climb(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
+    """Single-wall climb cliff requiring straight-up wall jump (hold into wall + Jump) over a gap."""
+    base_r = max(19, min(23, entry_row))
+    climb = rng.randint(5, 6)
+    top_r = max(11, base_r - climb)
+    gap = 1 if diff < 0.55 else 2
+    width = 3 + gap + 4
+    g = _empty_canvas(width, theme)
+
+    _fill_floor_block(g, 0, 2, base_r, theme)
+    tower_c = 3 + gap
+    _fill_floor_block(g, tower_c, width - 1, top_r, theme)
+    # Wall face uses pillar/stone tiles cleanly for clear visual read
+    for r in range(top_r + 1, 26):
+        g[r][tower_c] = "|" if theme == 1 else "%"
+
+    return Chunk(
+        name="wall_climb",
+        width=width,
+        cols=g,
+        entry_row=base_r,
+        exit_row=top_r,
+        entry_span=(0, 2),
+        exit_span=(tower_c, width - 1),
+        base_diff=0.58 + 0.04 * (climb - 5),
+    )
+
+
 def build_recovery(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
     """Safe wide breather sanctuary with Torii/Lantern backdrop and optional Heart/Shield."""
     r = max(19, min(22, entry_row))
@@ -432,6 +476,7 @@ CHALLENGE_BUILDERS = {
     "oneway_tiers": build_oneway_tiers,
     "spike_pit": build_spike_pit,
     "wall_chimney": build_wall_chimney,
+    "wall_climb": build_wall_climb,
     "cracked_gate": build_cracked_gate,
     "patrol_bridge": build_patrol_bridge,
     "sawblade_archer": build_sawblade_archer,

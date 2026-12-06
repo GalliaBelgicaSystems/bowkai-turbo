@@ -74,6 +74,8 @@ def cmd_sweep(args: argparse.Namespace) -> int:
     move_hist: Counter[str] = Counter()
     early_diffs = []
     late_diffs = []
+    chunk_early = []
+    chunk_late = []
 
     for i in range(args.count):
         seed = args.base_seed + i
@@ -84,6 +86,11 @@ def cmd_sweep(args: argparse.Namespace) -> int:
         rle_sizes.append(len(rle_encode(st.rows)))
         for ch in st.placed_chunks:
             chunk_hist[ch.name] += 1
+            if ch.name != "recovery":
+                if ch.c_start < 45:
+                    chunk_early.append(ch.realized_diff)
+                else:
+                    chunk_late.append(ch.realized_diff)
         for t in st.validation.path_edges:
             move_hist[t.move_class] += 1
             if t.dst.c_start < 48:
@@ -97,8 +104,12 @@ def cmd_sweep(args: argparse.Namespace) -> int:
         f"| retries={retry_cnt} | avg_RLE={sum(rle_sizes)/len(rle_sizes):.1f}B (max={max(rle_sizes)}B)"
     )
     print(
-        f"Difficulty progression: early_avg={sum(early_diffs)/max(1, len(early_diffs)):.3f} -> "
+        f"Hop difficulty:   early_avg={sum(early_diffs)/max(1, len(early_diffs)):.3f} -> "
         f"late_avg={sum(late_diffs)/max(1, len(late_diffs)):.3f}"
+    )
+    print(
+        f"Chunk difficulty: early_avg={sum(chunk_early)/max(1, len(chunk_early)):.3f} -> "
+        f"late_avg={sum(chunk_late)/max(1, len(chunk_late)):.3f}"
     )
     print(f"Chunk mix: {dict(chunk_hist)}")
     print(f"Move mix:  {dict(move_hist)}")

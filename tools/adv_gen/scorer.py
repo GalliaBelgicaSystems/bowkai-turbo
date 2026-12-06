@@ -58,13 +58,28 @@ def score_trajectory(traj: Trajectory) -> float:
     return max(0.05, min(1.0, score))
 
 
-def score_chunk(chunk: Chunk, bridge_traj: Trajectory, target: float) -> float:
-    """Score fitness of placing `chunk` at a given target difficulty (higher = better fit)."""
+def score_chunk(
+    chunk: Chunk,
+    bridge_traj: Trajectory,
+    target: float,
+    chunk_counts: dict[str, int] | None = None,
+) -> float:
+    """Score fitness of placing `chunk` at a given target difficulty & variety budget (higher = better)."""
     jump_diff = score_trajectory(bridge_traj) if bridge_traj.reachable else 1.0
-    combined = 0.55 * chunk.base_diff + 0.45 * jump_diff
+    # Weight chunk's internal challenge design slightly higher than approach hop
+    combined = 0.65 * chunk.base_diff + 0.35 * jump_diff
     err = abs(combined - target)
     fitness = 1.0 - err
+
+    # Enforce healthy variety across a stage instead of repeating gap_jump
+    if chunk_counts is not None:
+        cnt = chunk_counts.get(chunk.name, 0)
+        if cnt == 0 and chunk.name != "recovery":
+            fitness += 0.22
+        elif cnt > 0:
+            fitness -= 0.14 * cnt
+
     # Reward comfortable edge margin when target difficulty isn't extreme
-    if bridge_traj.reachable and target < 0.7 and bridge_traj.margin_px < 4:
+    if bridge_traj.reachable and target < 0.65 and bridge_traj.margin_px < 4:
         fitness -= 0.25
     return fitness

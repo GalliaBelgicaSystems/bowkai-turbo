@@ -2,6 +2,9 @@
 
 **BOWKAI** is an 8-bit NES local-multiplayer archery arena game (`256x240` NTSC) built natively for the NES hardware target using **cc65** and **NESlib** (MMC1 / Mapper 1). Inspired by *TowerFall Ascension*, it combines two-button NES controls, 8-direction aiming, limited-quiver tactical archery, arrow recovery, mid-air arrow catching, headstomps, and Japanese-inspired arenas at a steady 60.0 FPS.
 
+![BOWKAI 4-CPU gameplay in Torii Shrine](screenshots/gameplay.gif)
+*4-player CPU-only match (`BOTS: HARD`) in `TORII SHRINE` — running natively on NES hardware at 60.0 FPS.*
+
 ## Features
 
 - **2–4 Player Local Multiplayer + CPU Bots:** Configure each of the four archer slots (`P1`–`P4`) independently as `HUMAN`, `CPU`, or `OFF` on the title screen, with 3 selectable bot aggression levels (`EASY`, `MEDIUM`, `HARD`) and 4-controller NES Four Score polling (`pad_poll4`).

@@ -40,9 +40,28 @@ local ADDR_BOT_DIFF = assert(SYM["_bot_diff"])
 local ADDR_TURBO    = assert(SYM["_turbo_mode"])
 local ADDR_MODE     = assert(SYM["_game_mode"])
 local ADDR_VARIANT  = assert(SYM["_variant_mode"])
-local ADDR_P_DASH   = assert(SYM["_p_dash"])
-local ADDR_P_DUCK   = assert(SYM["_p_duck"])
-local ADDR_P_DRAW   = assert(SYM["_p_draw"])
+local ADDR_P_DASH     = assert(SYM["_p_dash"])
+local ADDR_P_DUCK     = assert(SYM["_p_duck"])
+local ADDR_P_DRAW     = assert(SYM["_p_draw"])
+local ADDR_P_ACTIVE   = assert(SYM["_p_active"])
+local ADDR_P_VX       = assert(SYM["_p_vx"])
+local ADDR_P_VY       = assert(SYM["_p_vy"])
+local ADDR_P_INVULN   = assert(SYM["_p_invuln"])
+local ADDR_P_CLOAK    = assert(SYM["_p_cloak"])
+local ADDR_P_CATCH    = assert(SYM["_p_catch"])
+local ADDR_P_DASH_CD  = assert(SYM["_p_dash_cd"])
+local ADDR_P_TAP_TMR  = assert(SYM["_p_tap_tmr"])
+local ADDR_P_SPEC_CNT = assert(SYM["_p_spec_cnt"])
+local ADDR_A_VX       = assert(SYM["_a_vx"])
+local ADDR_A_VY       = assert(SYM["_a_vy"])
+local ADDR_A_KIND     = assert(SYM["_a_kind"])
+local ADDR_A_BOUNCE   = assert(SYM["_a_bounce"])
+local ADDR_A_OWNER    = assert(SYM["_a_owner"])
+local ADDR_BR_CNT     = assert(SYM["_br_active_cnt"])
+local ADDR_BR_TMR     = assert(SYM["_br_tmr"])
+local ADDR_ARENA_MAP  = assert(SYM["_arena_map"])
+local ADDR_OAM_BUF    = assert(SYM["_OAM_BUF"])
+local ADDR_WAIT_NMI   = assert(SYM["_ppu_wait_nmi"])
 
 local STATE_SPLASH    = 0
 local STATE_TITLE     = 1
@@ -388,8 +407,20 @@ end
 check(caught and memory.readbyte(ADDR_P_ALIVE + 1) == 1, "P2 failed to catch P1 arrow cleanly")
 check(memory.readbyte(ADDR_P_ARRTYP + 1) == 2, "Expected caught arrow to upgrade to Turbo Counter-Arrow (ARR_BOLT=2)")
 
--- Release P2 draw harmlessly upward & wait out parry window, then P1 shoots RIGHT to eliminate P2!
-step_n(16, {}, { up = true })
+-- Verify SFX_CATCH is protected from low-priority SFX_JUMP replacement while playing
+local sq1_saw_catch = false
+local sq1_saw_jump = false
+memory.registerwrite(0x4000, 1, function(addr, size, val)
+    if val == 0xB9 then sq1_saw_catch = true end
+    if val == 0x76 then sq1_saw_jump = true end
+end)
+step_n(1, { A = true }, { up = true })
+step_n(4, {}, { up = true })
+memory.registerwrite(0x4000, 1, nil)
+check(sq1_saw_catch and not sq1_saw_jump, "Expected SFX_CATCH (0xB9) to resist SFX_JUMP (0x76) override")
+
+-- Wait for P1 to land back at y=210 & release P2 draw harmlessly upward, then P1 shoots RIGHT to eliminate P2!
+step_n(40, {}, { up = true })
 step_n(3, { right = true, B = true }, {})
 step_n(1, { right = true }, {})
 step_n(55)
@@ -451,8 +482,119 @@ tap("down", 6); tap("right", 6) -- BOTS (row 17): MEDIUM -> HARD
 check(memory.readbyte(ADDR_BOT_DIFF) == 2, "Expected BOTS set to HARD (2) for 4-CPU stress test")
 tap("start", 60) -- Launch 4-CPU Match!
 
+-- ============================================================================
+-- 4b. 4-Player Scanline Saturation & OAM Priority Rotation Verification
+-- ============================================================================
+while memory.readbyte(ADDR_STATE) ~= STATE_PLAY do step_n(1) end
+do
+    local saved_active = {}
+    for p = 0, 3 do
+        saved_active[p] = memory.readbyte(ADDR_P_ACTIVE + p)
+        memory.writebyte(ADDR_P_ACTIVE + p, 1) -- temporarily hold bots still
+        memory.writebyte(ADDR_P_ALIVE + p, 1)
+        memory.writebyte(ADDR_P_INVULN + p, 0)
+        memory.writebyte(ADDR_P_CLOAK + p, 0)
+        memory.writebyte(ADDR_P_PX + p, 40 + p * 48)
+        memory.writebyte(ADDR_P_PY + p, 210)
+        memory.writebyte(ADDR_P_VX + p, 0)
+        memory.writebyte(ADDR_P_VY + p, 0)
+        memory.writebyte(ADDR_P_GND + p, 1)
+        memory.writebyte(ADDR_P_AMMO + p, 1)
+        memory.writebyte(ADDR_P_DUCK + p, 0)
+        memory.writebyte(ADDR_P_DRAW + p, 0)
+    end
+    for a = 0, 7 do memory.writebyte(ADDR_A_STATE + a, 0) end
+    -- Place 2 arrows on the same scanline band between archers (x=68, x=164)
+    for a = 0, 1 do
+        memory.writebyte(ADDR_A_STATE + a, 1)
+        memory.writebyte(ADDR_A_PX + a, 68 + a * 96)
+        memory.writebyte(ADDR_A_PY + a, 214)
+        memory.writebyte(ADDR_A_VX + a, 0)
+        memory.writebyte(ADDR_A_VY + a, 0)
+        memory.writebyte(ADDR_A_DIR + a, 0)
+        memory.writebyte(ADDR_A_KIND + a, 0)
+        memory.writebyte(ADDR_A_OWNER + a, a)
+    end
+
+    local seen_first_p = {}
+    local arrow_first_cnt, player_first_cnt = 0, 0
+    for f = 1, 4 do
+        step_n(1)
+        local body_top_cnt = { [0] = 0, [1] = 0, [2] = 0, [3] = 0 }
+        local first_player = nil
+        local first_player_slot = nil
+        local first_arrow_slot = nil
+        for s = 0, 63 do
+            local base = ADDR_OAM_BUF + s * 4
+            local sy = memory.readbyte(base)
+            if sy < 0xEF then
+                local st = memory.readbyte(base + 1)
+                local sa = memory.readbyte(base + 2)
+                local pal = bit.band(sa, 3)
+                if st < 0x20 and sy == 207 then
+                    body_top_cnt[pal] = body_top_cnt[pal] + 1
+                    if not first_player then
+                        first_player = pal
+                        first_player_slot = s
+                    end
+                elseif st == 0x20 and sy == 210 then
+                    if not first_arrow_slot then first_arrow_slot = s end
+                end
+            end
+        end
+        for p = 0, 3 do
+            check(body_top_cnt[p] == 2, string.format(
+                "4P OAM rotation check frame %d: expected P%d top-row count=2, got %d",
+                f, p + 1, body_top_cnt[p]))
+        end
+        check(first_player ~= nil and first_arrow_slot ~= nil, "Expected players and arrows in OAM during 4P saturation")
+        seen_first_p[first_player] = true
+        if first_arrow_slot < first_player_slot then
+            arrow_first_cnt = arrow_first_cnt + 1
+        else
+            player_first_cnt = player_first_cnt + 1
+        end
+    end
+    check(seen_first_p[0] and seen_first_p[1] and seen_first_p[2] and seen_first_p[3],
+        "Expected all 4 players to rotate to front of player OAM order across 4 frames")
+    check(arrow_first_cnt == 2 and player_first_cnt == 2, string.format(
+        "Expected even/odd arrow vs player OAM interleaving (arrow_first=%d player_first=%d)",
+        arrow_first_cnt, player_first_cnt))
+
+    for a = 0, 1 do memory.writebyte(ADDR_A_STATE + a, 0) end
+    for p = 0, 3 do memory.writebyte(ADDR_P_ACTIVE + p, saved_active[p]) end
+    log("[4b] 4P SCANLINE SATURATION & OAM ROTATION: 4/4 players rotated, 0 dropped/duplicated, even/odd interleave=OK")
+end
+
 local seen_arenas = {}
 local lag_frames = 0
+local max_frame_cycles = 0
+local worst_arena = 0
+local worst_fly = 0
+local in_wait_nmi = false
+local wait_cycles_ready = false
+if debugger and debugger.getcyclescount then
+    memory.registerexec(ADDR_WAIT_NMI, function()
+        if not in_wait_nmi then
+            in_wait_nmi = true
+            if wait_cycles_ready and memory.readbyte(ADDR_STATE) == STATE_PLAY then
+                local cyc = debugger.getcyclescount()
+                if cyc > max_frame_cycles then
+                    max_frame_cycles = cyc
+                    worst_arena = memory.readbyte(ADDR_ARENA)
+                    local fc = 0
+                    for a = 0, 7 do if memory.readbyte(ADDR_A_STATE + a) == 1 then fc = fc + 1 end end
+                    worst_fly = fc
+                end
+            end
+        end
+    end)
+    memory.registerexec(ADDR_WAIT_NMI + 10, function()
+        in_wait_nmi = false
+        wait_cycles_ready = (memory.readbyte(ADDR_STATE) == STATE_PLAY)
+        debugger.resetcyclescount()
+    end)
+end
 local rounds_seen = 0
 local last_round = 0
 local total_frames = 0
@@ -541,7 +683,13 @@ log(string.format("[4/5] 4-CPU ARENAS: dojo=%s shrine=%s fort=%s peaks=%s temple
     tostring(seen_arenas[4] == true),
     tostring(seen_arenas[5] == true),
     rounds_seen, pups_collected))
-log(string.format("[5/5] 60.0 FPS CHECK: frames=%d lag_frames=%d", total_frames, lag_frames))
+log(string.format("[5/5] 60.0 FPS CHECK: frames=%d lag_frames=%d max_cycles=%d (%.1f%% of 29780 NTSC, arena=%d fly=%d)",
+    total_frames, lag_frames, max_frame_cycles, (max_frame_cycles / 29780.0) * 100.0, worst_arena, worst_fly))
+
+if debugger and debugger.getcyclescount then
+    memory.registerexec(ADDR_WAIT_NMI, nil)
+    memory.registerexec(ADDR_WAIT_NMI + 10, nil)
+end
 
 check(seen_arenas[0] and seen_arenas[1] and seen_arenas[2] and
       seen_arenas[3] and seen_arenas[4] and seen_arenas[5],
@@ -551,6 +699,8 @@ check(temple_portals_ok, "Expected 2 linked Warp Portals in Temple arena")
 check(pups_collected >= 1, "Expected CPU combat to collect/use TowerFall powerups")
 check(rounds_seen >= 6, "Expected at least 6 rounds completed by CPU combat")
 check(lag_frames == 0, "Lag frames detected: " .. lag_frames)
+check(max_frame_cycles > 0 and max_frame_cycles < 29500,
+    "Worst-case frame CPU cycles exceeded NTSC frame budget margin: " .. max_frame_cycles)
 
 -- Continue 4-CPU match until STATE_MATCH_END + Award Banner triggers
 for _ = 1, 7200 do
@@ -583,5 +733,174 @@ tap("start", 85)
 check(memory.readbyte(ADDR_STATE) == STATE_PLAY, "Expected STATE_PLAY in Trials mode")
 check(memory.readbyte(SYM["_trials_rem"]) == 6, "Expected trials_rem=6 at start of Trials")
 
-log("ALL 5 BOWKAI VERIFICATION CHECKS PASSED!")
+-- ============================================================================
+-- 6. Special-Arrow Interaction Suite in ONI FORTRESS (ar=2)
+-- ============================================================================
+step_n(3, { select = true, start = true })
+step_n(12)
+check(memory.readbyte(ADDR_STATE) == STATE_MENU, "Expected return to menu for Special Arrow tests")
+-- MODE (0): TRIALS (2) -> FFA (0)
+tap("right", 3)
+check(memory.readbyte(ADDR_MODE) == 0, "Expected MODE=FFA (0)")
+-- Set P1=HUMAN (from CPU), P2=HUMAN (from CPU), P3=OFF, P4=OFF, ARENA=FORT (2)
+tap("down", 3); tap("left", 3)  -- P1 (row 11): CPU -> HUMAN
+tap("down", 3); tap("left", 3)  -- P2 (row 12): CPU -> HUMAN
+tap("down", 3); tap("right", 3) -- P3 (row 13): CPU -> OFF
+tap("down", 3); tap("right", 3) -- P4 (row 14): CPU -> OFF
+tap("down", 3)                  -- ARENA (row 15): currently CYCLE ALL (6) -> tap right 3 times -> FORT (2)
+tap("right", 3); tap("right", 3); tap("right", 3)
+check(memory.readbyte(assert(SYM["_arena_opt"])) == 2, "Expected arena_opt=FORT (2), got " .. memory.readbyte(SYM["_arena_opt"]))
+tap("start", 85)
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADDR_ARENA) == 2,
+    "Expected STATE_PLAY in ONI FORTRESS (arena 2)")
+
+local function reset_fort_actors()
+    for a = 0, 7 do memory.writebyte(ADDR_A_STATE + a, 0) end
+    for b = 0, 3 do memory.writebyte(ADDR_BR_TMR + b, 0) end
+    memory.writebyte(ADDR_BR_CNT, 0)
+    memory.writebyte(ADDR_PUP_TYPE, 0)
+    memory.writebyte(ADDR_PUP_TYPE + 1, 0)
+    for p = 0, 2 do
+        memory.writebyte(ADDR_P_ACTIVE + p, 1)
+        memory.writebyte(ADDR_P_ALIVE + p, 1)
+        memory.writebyte(ADDR_P_INVULN + p, 0)
+        memory.writebyte(ADDR_P_SHIELD + p, 0)
+        memory.writebyte(ADDR_P_VX + p, 0)
+        memory.writebyte(ADDR_P_VY + p, 0)
+        memory.writebyte(ADDR_P_DRAW + p, 0)
+        memory.writebyte(ADDR_P_DUCK + p, 0)
+        memory.writebyte(ADDR_P_CATCH + p, 0)
+        memory.writebyte(ADDR_P_DASH + p, 0)
+        memory.writebyte(ADDR_P_DASH_CD + p, 0)
+        memory.writebyte(ADDR_P_TAP_TMR + p, 0)
+        memory.writebyte(ADDR_P_AMMO + p, 3)
+        memory.writebyte(ADDR_P_SPEC_CNT + p, 0)
+        memory.writebyte(ADDR_P_ARRTYP + p, 0)
+    end
+    -- Bystander P3 on safe ledge keeps alive_cnt >= 2 during P2 elimination tests
+    memory.writebyte(ADDR_P_PX + 2, 224); memory.writebyte(ADDR_P_PY + 2, 114); memory.writebyte(ADDR_P_GND + 2, 1)
+end
+
+-- 6a. ARR_BOLT (2): zero-gravity high-speed horizontal flight past ARROW_GRAV_DELAY (spike-free middle x=80..185)
+reset_fort_actors()
+memory.writebyte(ADDR_P_PX, 80);  memory.writebyte(ADDR_P_PY, 210); memory.writebyte(ADDR_P_GND, 1)
+memory.writebyte(ADDR_P_PX + 1, 216); memory.writebyte(ADDR_P_PY + 1, 114); memory.writebyte(ADDR_P_GND + 1, 1)
+memory.writebyte(ADDR_P_ARRTYP, 2); memory.writebyte(ADDR_P_SPEC_CNT, 1)
+step_n(2, { right = true, B = true }, {})
+step_n(1, { right = true }, {})
+step_n(14)
+check(memory.readbyte(ADDR_A_STATE) == 1 and memory.readbyte(ADDR_A_KIND) == 2, string.format(
+    "Expected flying ARR_BOLT (st=%d kind=%d ax=%d ay=%d ammo=%d draw=%d spec=%d)",
+    memory.readbyte(ADDR_A_STATE), memory.readbyte(ADDR_A_KIND),
+    memory.readbyte(ADDR_A_PX), memory.readbyte(ADDR_A_PY),
+    memory.readbyte(ADDR_P_AMMO), memory.readbyte(ADDR_P_DRAW), memory.readbyte(ADDR_P_SPEC_CNT)))
+check(memory.readbyte(ADDR_A_VY) == 0 and memory.readbyte(ADDR_A_PY) == 216,
+    string.format("Expected ARR_BOLT zero-gravity flight (vy=%d py=%d)", memory.readbyte(ADDR_A_VY), memory.readbyte(ADDR_A_PY)))
+
+-- 6b. ARR_DRILL (4): drills through row 12 solid wall (x=64..79, y=120..127) and sticks downstream
+reset_fort_actors()
+memory.writebyte(ADDR_P_PX, 40);  memory.writebyte(ADDR_P_PY, 114); memory.writebyte(ADDR_P_GND, 1)
+memory.writebyte(ADDR_P_PX + 1, 216); memory.writebyte(ADDR_P_PY + 1, 114); memory.writebyte(ADDR_P_GND + 1, 1)
+memory.writebyte(ADDR_P_ARRTYP, 4); memory.writebyte(ADDR_P_SPEC_CNT, 1)
+step_n(2, { right = true, B = true }, {})
+step_n(1, { right = true }, {})
+local drill_exited = false
+local drill_stuck = false
+for _ = 1, 30 do
+    step_n(1)
+    local st = memory.readbyte(ADDR_A_STATE)
+    local ax = memory.readbyte(ADDR_A_PX)
+    local bn = memory.readbyte(ADDR_A_BOUNCE)
+    if st == 1 and ax > 82 and bn == 0 then drill_exited = true end
+    if st == 2 and ax >= 88 then drill_stuck = true break end
+end
+check(drill_exited and drill_stuck,
+    string.format("Expected ARR_DRILL to tunnel solid wall and stick downstream (exited=%s stuck=%s)",
+        tostring(drill_exited), tostring(drill_stuck)))
+
+-- 6c. ARR_LASER (3) vs COL_CRACKED (12,8): bounces with downward normal (DIR_SE=7) AND breaks cracked block
+reset_fort_actors()
+local cracked_r8_c12 = ADDR_ARENA_MAP + 8 * 32 + 12
+check(memory.readbyte(cracked_r8_c12) == 5, "Expected Fort (12,8) to start as COL_CRACKED (5)")
+memory.writebyte(ADDR_P_PX, 88); memory.writebyte(ADDR_P_PY, 96); memory.writebyte(ADDR_P_GND, 0)
+memory.writebyte(ADDR_P_PX + 1, 216); memory.writebyte(ADDR_P_PY + 1, 114); memory.writebyte(ADDR_P_GND + 1, 1)
+memory.writebyte(ADDR_P_ARRTYP, 3); memory.writebyte(ADDR_P_SPEC_CNT, 1)
+for _ = 1, 2 do
+    memory.writebyte(ADDR_P_PX, 88); memory.writebyte(ADDR_P_PY, 96)
+    memory.writebyte(ADDR_P_VX, 0);  memory.writebyte(ADDR_P_VY, 0)
+    step_n(1, { up = true, right = true, B = true }, {})
+end
+memory.writebyte(ADDR_P_PX, 88); memory.writebyte(ADDR_P_PY, 96)
+memory.writebyte(ADDR_P_VX, 0);  memory.writebyte(ADDR_P_VY, 0)
+step_n(1, { up = true, right = true }, {})
+local laser_bounced_se = false
+for _ = 1, 12 do
+    memory.writebyte(ADDR_P_PX, 88); memory.writebyte(ADDR_P_PY, 96)
+    memory.writebyte(ADDR_P_VX, 0);  memory.writebyte(ADDR_P_VY, 0)
+    step_n(1)
+    if memory.readbyte(ADDR_A_STATE) == 1 and memory.readbyte(ADDR_A_BOUNCE) < 3 then
+        if memory.readbyte(ADDR_A_DIR) == 7 then laser_bounced_se = true end -- DIR_SE=7 (vertical reflection)
+        break
+    end
+end
+check(memory.readbyte(cracked_r8_c12) == 0, "Expected ARR_LASER hit to break COL_CRACKED tile (12,8)")
+check(laser_bounced_se, "Expected ARR_LASER off horizontal COL_CRACKED ceiling to reflect to DIR_SE (7), got " .. memory.readbyte(ADDR_A_DIR))
+
+-- 6d. ARR_BOMB (1): detonates on COL_CRACKED (13,8), breaks adjacent cracked tile (13,7) above, and splash-kills P2
+reset_fort_actors()
+local cracked_r7_c13 = ADDR_ARENA_MAP + 7 * 32 + 13
+local cracked_r8_c13 = ADDR_ARENA_MAP + 8 * 32 + 13
+check(memory.readbyte(cracked_r7_c13) == 5 and memory.readbyte(cracked_r8_c13) == 5,
+    "Expected Fort (13,7) & (13,8) to be COL_CRACKED before bomb test")
+memory.writebyte(ADDR_P_PX, 74); memory.writebyte(ADDR_P_PY, 85); memory.writebyte(ADDR_P_GND, 0)
+memory.writebyte(ADDR_P_PX + 1, 114); memory.writebyte(ADDR_P_PY + 1, 96); memory.writebyte(ADDR_P_GND + 1, 0)
+memory.writebyte(ADDR_P_AMMO + 1, 0) -- no quiver drop reusing slot 0 on death
+memory.writebyte(ADDR_P_ARRTYP, 1); memory.writebyte(ADDR_P_SPEC_CNT, 1)
+for _ = 1, 2 do
+    memory.writebyte(ADDR_P_PX, 74); memory.writebyte(ADDR_P_PY, 85); memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0)
+    memory.writebyte(ADDR_P_PX + 1, 114); memory.writebyte(ADDR_P_PY + 1, 96); memory.writebyte(ADDR_P_VX + 1, 0); memory.writebyte(ADDR_P_VY + 1, 0)
+    step_n(1, { right = true, B = true }, {})
+end
+memory.writebyte(ADDR_P_PX, 74); memory.writebyte(ADDR_P_PY, 85); memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0)
+memory.writebyte(ADDR_P_PX + 1, 114); memory.writebyte(ADDR_P_PY + 1, 96); memory.writebyte(ADDR_P_VX + 1, 0); memory.writebyte(ADDR_P_VY + 1, 0)
+step_n(1, { right = true }, {})
+local bomb_detonated = false
+for _ = 1, 14 do
+    memory.writebyte(ADDR_P_PY, 85); memory.writebyte(ADDR_P_VY, 0)
+    memory.writebyte(ADDR_P_PX + 1, 114); memory.writebyte(ADDR_P_PY + 1, 96); memory.writebyte(ADDR_P_VX + 1, 0); memory.writebyte(ADDR_P_VY + 1, 0)
+    step_n(1)
+    if memory.readbyte(ADDR_A_STATE) == 0 and memory.readbyte(ADDR_P_ALIVE + 1) == 0 then
+        bomb_detonated = true
+        break
+    end
+end
+check(bomb_detonated, string.format(
+    "Expected ARR_BOMB to detonate on cracked wall and splash-kill P2 (ast=%d ax=%d ay=%d p2_alive=%d r8c13=%d r7c13=%d)",
+    memory.readbyte(ADDR_A_STATE), memory.readbyte(ADDR_A_PX), memory.readbyte(ADDR_A_PY),
+    memory.readbyte(ADDR_P_ALIVE + 1), memory.readbyte(cracked_r8_c13), memory.readbyte(cracked_r7_c13)))
+check(memory.readbyte(cracked_r8_c13) == 0 and memory.readbyte(cracked_r7_c13) == 0,
+    "Expected ARR_BOMB blast to break both (13,8) and (13,7) above")
+
+-- 6e. ARR_BRAMBLE (5): spawns active bramble hazard on impact & kills P2 on contact (solid middle floor x=96..159)
+reset_fort_actors()
+memory.writebyte(ADDR_P_PX, 120); memory.writebyte(ADDR_P_PY, 210); memory.writebyte(ADDR_P_GND, 1)
+memory.writebyte(ADDR_P_PX + 1, 146); memory.writebyte(ADDR_P_PY + 1, 210); memory.writebyte(ADDR_P_GND + 1, 1)
+memory.writebyte(ADDR_P_ARRTYP, 5); memory.writebyte(ADDR_P_SPEC_CNT, 1)
+step_n(2, { down = true, B = true }, {})
+step_n(1, { down = true }, {})
+step_n(6)
+check(memory.readbyte(ADDR_BR_CNT) >= 1, string.format(
+    "Expected ARR_BRAMBLE impact to spawn active bramble hazard (gst=%d br_cnt=%d br_tmr=%d ast=%d ak=%d ax=%d ay=%d spec=%d ammo=%d)",
+    memory.readbyte(ADDR_STATE), memory.readbyte(ADDR_BR_CNT), memory.readbyte(ADDR_BR_TMR),
+    memory.readbyte(ADDR_A_STATE), memory.readbyte(ADDR_A_KIND),
+    memory.readbyte(ADDR_A_PX), memory.readbyte(ADDR_A_PY),
+    memory.readbyte(ADDR_P_SPEC_CNT), memory.readbyte(ADDR_P_AMMO)))
+for _ = 1, 20 do
+    if memory.readbyte(ADDR_P_ALIVE + 1) == 0 then break end
+    step_n(1, {}, { left = true })
+end
+check(memory.readbyte(ADDR_P_ALIVE + 1) == 0, "Expected P2 walking into spawned bramble hazard to be eliminated")
+log("[6] SPECIAL ARROWS: bolt=OK drill=OK laser_vs_cracked=OK bomb_splash=OK bramble_kill=OK")
+
+log("ALL 6 BOWKAI VERIFICATION CHECKS PASSED!")
 os.exit(0)

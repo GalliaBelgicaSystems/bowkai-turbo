@@ -596,9 +596,64 @@ static void draw_archer_oam_b2(void) {
     }
 }
 
+static void draw_world_oam_b2(void) {
+    unsigned char i;
+    d_d = (frame_cnt & 8) ? 1 : 0;
+    if (pup_type[0]) {
+        zp_sx = pup_x[0];
+        zp_sy = pup_y[0]; if (d_d) zp_sy--;
+        zp_st = pup_tiles2[pup_type[0]];
+        zp_sa = pup_pals2[pup_type[0]];
+        fast_spr();
+    } else if (pup_tmr[0] > 0 && pup_tmr[0] < 32) {
+        PUT_SPR2(pup_x[0], pup_y[0], SPR_CHEST, 3);
+    }
+    if (pup_type[1]) {
+        zp_sx = pup_x[1];
+        zp_sy = pup_y[1]; if (d_d) zp_sy--;
+        zp_st = pup_tiles2[pup_type[1]];
+        zp_sa = pup_pals2[pup_type[1]];
+        fast_spr();
+    } else if (pup_tmr[1] > 0 && pup_tmr[1] < 32) {
+        PUT_SPR2(pup_x[1], pup_y[1], SPR_CHEST, 3);
+    }
+
+    if (br_active_cnt > 0) {
+        for (i = 0; i < MAX_BRAMBLES; i++) {
+            if (br_tmr[i] > 0) {
+                PUT_SPR2(br_x[i], br_y[i], SPR_BRAMBLE, 2);
+            }
+        }
+    }
+
+    if (ot_active) {
+        for (i = 0; i < MAX_GHOSTS; i++) {
+            if (gh_active[i]) {
+                PUT_SPR2(gh_x[i], gh_y[i], SPR_GHOST, (frame_cnt & 4) ? 0 : 2);
+            }
+        }
+    }
+
+    if (game_mode == MODE_TRIALS) {
+        for (i = 0; i < MAX_TARGETS; i++) {
+            if (tr_alive[i]) {
+                PUT_SPR2((unsigned char)(tr_x[i] - 4), (unsigned char)(tr_y[i] - 4), SPR_TARGET, (frame_cnt & 8) ? 0 : 3);
+            }
+        }
+    }
+
+    d_base = (frame_cnt & 4) ? SPR_SHURIKEN1 : SPR_SHURIKEN2;
+    if (h_active[0]) {
+        PUT_SPR2(h_x[0], h_y[0], d_base, 0);
+    }
+    if (h_active[1]) {
+        PUT_SPR2(h_x[1], h_y[1], d_base, 0);
+    }
+}
+
 void render_sprites_b2(void) {
     static unsigned char prev_spr = 0;
-    unsigned char i;
+    unsigned char i, rot;
 
     spr_idx = 0;
 
@@ -608,66 +663,23 @@ void render_sprites_b2(void) {
         return;
     }
 
-    d_base = frame_cnt & 3;
-    for (i = 0; i < MAX_PLAYERS; i++) {
-        d_idx = (d_base + i) & 3;
-        if (p_active[d_idx]) draw_archer_oam_b2();
-    }
-
-    fast_arrows_oam();
-
-    if (game_state != STATE_TITLE) {
-        d_d = (frame_cnt & 8) ? 1 : 0;
-        if (pup_type[0]) {
-            zp_sx = pup_x[0];
-            zp_sy = pup_y[0]; if (d_d) zp_sy--;
-            zp_st = pup_tiles2[pup_type[0]];
-            zp_sa = pup_pals2[pup_type[0]];
-            fast_spr();
-        } else if (pup_tmr[0] > 0 && pup_tmr[0] < 32) {
-            PUT_SPR2(pup_x[0], pup_y[0], SPR_CHEST, 3);
+    /* Use a local rotation base (draw_archer_oam_b2 overwrites static d_base) and
+       alternate player vs. arrow/world OAM order each frame for 8-sprites/scanline fairness */
+    rot = frame_cnt & 3;
+    if (frame_cnt & 1) {
+        fast_arrows_oam();
+        if (game_state != STATE_TITLE) draw_world_oam_b2();
+        for (i = 0; i < MAX_PLAYERS; i++) {
+            d_idx = (rot + i) & 3;
+            if (p_active[d_idx]) draw_archer_oam_b2();
         }
-        if (pup_type[1]) {
-            zp_sx = pup_x[1];
-            zp_sy = pup_y[1]; if (d_d) zp_sy--;
-            zp_st = pup_tiles2[pup_type[1]];
-            zp_sa = pup_pals2[pup_type[1]];
-            fast_spr();
-        } else if (pup_tmr[1] > 0 && pup_tmr[1] < 32) {
-            PUT_SPR2(pup_x[1], pup_y[1], SPR_CHEST, 3);
+    } else {
+        for (i = 0; i < MAX_PLAYERS; i++) {
+            d_idx = (rot + i) & 3;
+            if (p_active[d_idx]) draw_archer_oam_b2();
         }
-
-        if (br_active_cnt > 0) {
-            for (i = 0; i < MAX_BRAMBLES; i++) {
-                if (br_tmr[i] > 0) {
-                    PUT_SPR2(br_x[i], br_y[i], SPR_BRAMBLE, 2);
-                }
-            }
-        }
-
-        if (ot_active) {
-            for (i = 0; i < MAX_GHOSTS; i++) {
-                if (gh_active[i]) {
-                    PUT_SPR2(gh_x[i], gh_y[i], SPR_GHOST, (frame_cnt & 4) ? 0 : 2);
-                }
-            }
-        }
-
-        if (game_mode == MODE_TRIALS) {
-            for (i = 0; i < MAX_TARGETS; i++) {
-                if (tr_alive[i]) {
-                    PUT_SPR2((unsigned char)(tr_x[i] - 4), (unsigned char)(tr_y[i] - 4), SPR_TARGET, (frame_cnt & 8) ? 0 : 3);
-                }
-            }
-        }
-
-        d_base = (frame_cnt & 4) ? SPR_SHURIKEN1 : SPR_SHURIKEN2;
-        if (h_active[0]) {
-            PUT_SPR2(h_x[0], h_y[0], d_base, 0);
-        }
-        if (h_active[1]) {
-            PUT_SPR2(h_x[1], h_y[1], d_base, 0);
-        }
+        fast_arrows_oam();
+        if (game_state != STATE_TITLE) draw_world_oam_b2();
     }
 
     fast_particles_oam();

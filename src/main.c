@@ -232,9 +232,10 @@ static void detonate_bomb(unsigned char bx, unsigned char by, unsigned char owne
     spawn_particle(bx - 6, by - 6, SPR_BLAST, owner);
     spawn_particle(bx + 2, by + 2, SPR_BLAST, owner);
     break_cracked_at(bx, by, 0);
-    break_cracked_at(bx + 8, by, 0);
-    break_cracked_at(bx - 8, by, 0);
-    break_cracked_at(bx, by + 8, 0);
+    if (bx < 248) break_cracked_at(bx + 8, by, 0);
+    if (bx >= 8) break_cracked_at(bx - 8, by, 0);
+    if (by < 224) break_cracked_at(bx, by + 8, 0);
+    if (by >= ARENA_Y_TOP + 8) break_cracked_at(bx, by - 8, 0);
     shake_tmr = 8;
     bank0_sfx(SFX_BOMB);
     for (k = 0; k < MAX_PLAYERS; k++) {
@@ -749,36 +750,36 @@ void update_arrows(void) {
             }
             if (u_c1 >= COL_SOLID || u_c1 == COL_SPIKE ||
                 (zp_vy > 0 && ((u_t = zp_py, u_t -= ARENA_Y_TOP, u_t & 7) <= 3))) {
+                if (u_kind == ARR_BOMB) {
+                    a_state[u_i] = ARROW_FREE;
+                    detonate_bomb(zp_px, zp_py, a_owner[u_i]);
+                    continue;
+                }
+                if (u_kind == ARR_LASER && a_bounce[u_i] > 0 && u_c1 >= COL_SOLID) {
+                    a_bounce[u_i]--;
+                    u_t = 0;
+                    /* Probe bounce axes before clearing COL_CRACKED so normals stay intact */
+                    if (FAST_COL(old_x, zp_py) < COL_SOLID) { a_vx[u_i] = -zp_vx; u_t = 1; }
+                    if (FAST_COL(zp_px, old_y) < COL_SOLID) { a_vy[u_i] = -zp_vy; u_t |= 2; }
+                    if (u_t == 0) { a_vx[u_i] = -zp_vx; a_vy[u_i] = -zp_vy; }
+                    if (u_c1 == COL_CRACKED) break_cracked_at(zp_px, zp_py, 0);
+                    zp_px = old_x;
+                    zp_py = old_y;
+                    if (a_vy[u_i] < -24)      a_dir[u_i] = (a_vx[u_i] > 24) ? DIR_NE : ((a_vx[u_i] < -24) ? DIR_NW : DIR_N);
+                    else if (a_vy[u_i] > 24)  a_dir[u_i] = (a_vx[u_i] > 24) ? DIR_SE : ((a_vx[u_i] < -24) ? DIR_SW : DIR_S);
+                    else                      a_dir[u_i] = (a_vx[u_i] >= 0) ? DIR_E : DIR_W;
+                    SPAWN_PARTICLE(zp_px - 3, zp_py - 3, SPR_SPARK, 1);
+                    bank0_sfx(SFX_CLANG);
+                    fast_arrow_save();
+                    continue;
+                }
                 if (u_c1 == COL_CRACKED) {
                     break_cracked_at(zp_px, zp_py, 1);
                 }
-                if (u_kind != ARR_NORMAL) {
-                    if (u_kind == ARR_BOMB) {
-                        a_state[u_i] = ARROW_FREE;
-                        detonate_bomb(zp_px, zp_py, a_owner[u_i]);
-                        continue;
-                    }
-                    if (u_kind == ARR_LASER && a_bounce[u_i] > 0 && u_c1 >= COL_SOLID) {
-                        a_bounce[u_i]--;
-                        u_t = 0;
-                        if (FAST_COL(old_x, zp_py) < COL_SOLID) { a_vx[u_i] = -zp_vx; u_t = 1; }
-                        if (FAST_COL(zp_px, old_y) < COL_SOLID) { a_vy[u_i] = -zp_vy; u_t |= 2; }
-                        if (u_t == 0) { a_vx[u_i] = -zp_vx; a_vy[u_i] = -zp_vy; }
-                        zp_px = old_x;
-                        zp_py = old_y;
-                        if (a_vy[u_i] < -24)      a_dir[u_i] = (a_vx[u_i] > 24) ? DIR_NE : ((a_vx[u_i] < -24) ? DIR_NW : DIR_N);
-                        else if (a_vy[u_i] > 24)  a_dir[u_i] = (a_vx[u_i] > 24) ? DIR_SE : ((a_vx[u_i] < -24) ? DIR_SW : DIR_S);
-                        else                      a_dir[u_i] = (a_vx[u_i] >= 0) ? DIR_E : DIR_W;
-                        SPAWN_PARTICLE(zp_px - 3, zp_py - 3, SPR_SPARK, 1);
-                        bank0_sfx(SFX_CLANG);
-                        fast_arrow_save();
-                        continue;
-                    }
-                    if (u_kind == ARR_BRAMBLE) {
-                        mmc1_set_bank(2);
-                        spawn_bramble_b2(zp_px - 3, zp_py - 3, a_owner[u_i]);
-                        a_kind[u_i] = ARR_NORMAL;
-                    }
+                if (u_kind == ARR_BRAMBLE) {
+                    mmc1_set_bank(2);
+                    spawn_bramble_b2(zp_px - 3, zp_py - 3, a_owner[u_i]);
+                    a_kind[u_i] = ARR_NORMAL;
                 }
                 if (zp_vx > 0) zp_px -= 2; else if (zp_vx < 0) zp_px += 2;
                 if (zp_vy > 0) zp_py -= 2; else if (zp_vy < 0) zp_py += 2;
@@ -794,7 +795,7 @@ void update_arrows(void) {
                 a_bounce[u_i] = 0;
             }
             if (u_c1 == COL_PORTAL && portal_cnt == 2) {
-                u_t = ABS_DIFF_LT(zp_px, portal_x[0], 10) ? 1 : 0;
+                u_t = (ABS_DIFF_LT(zp_px, portal_x[0], 10) && ABS_DIFF_LT(zp_py, portal_y[0], 10)) ? 1 : 0;
                 zp_px = portal_x[u_t] + ((zp_vx > 0) ? 7 : ((zp_vx < 0) ? -7 : 0));
                 zp_py = portal_y[u_t] + ((zp_vy > 0) ? 7 : ((zp_vy < 0) ? -7 : 0));
                 SPAWN_PARTICLE(zp_px - 3, zp_py - 3, SPR_CATCH2, a_owner[u_i]);

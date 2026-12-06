@@ -116,10 +116,34 @@ void sfx_init_b0(void) {
     bgm_paused = 0;
 }
 
+/* Explicit SFX priority tiers (higher value protects active sound from lower-tier clicks) */
+static const unsigned char sfx_prio[20] = {
+    0, /* SFX_NONE */
+    1, /* SFX_JUMP */
+    1, /* SFX_DRAW */
+    1, /* SFX_SHOOT */
+    1, /* SFX_STICK */
+    1, /* SFX_PICKUP */
+    2, /* SFX_CATCH */
+    3, /* SFX_DEATH */
+    1, /* SFX_MENU */
+    2, /* SFX_ACCEPT */
+    4, /* SFX_WIN */
+    2, /* SFX_POWERUP */
+    2, /* SFX_BOMB */
+    2, /* SFX_SHIELD */
+    1, /* SFX_DASH */
+    3, /* SFX_OVERTIME */
+    2, /* SFX_BOOT */
+    1, /* SFX_PORTAL */
+    1, /* SFX_BREAK */
+    1  /* SFX_CLANG */
+};
+
 void sfx_trigger_b0(unsigned char id) {
-    if (id == SFX_NONE) return;
-    /* Higher-priority SFX like DEATH/CATCH/WIN don't get cut off by tiny clicks */
-    if (sfx_tmr > 0 && (sfx_id == SFX_DEATH || sfx_id == SFX_WIN) && id < SFX_DEATH) {
+    if (id == SFX_NONE || id >= sizeof(sfx_prio)) return;
+    /* Protect higher-priority SFX (e.g. WIN/DEATH/CATCH) from lower-priority replacement */
+    if (sfx_tmr > 0 && sfx_prio[id] < sfx_prio[sfx_id]) {
         return;
     }
     sfx_id = id;

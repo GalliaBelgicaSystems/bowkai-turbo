@@ -97,10 +97,109 @@ static const char * const arena_fort[ARENA_ROWS] = {
     "|#######....########....#######|"  /* 25 (row 28) */
 };
 
+static const char * const arena_peaks[ARENA_ROWS] = {
+    "|=======................=======|", /* 0  open sky center wrap */
+    "|..L........................L..|", /* 1 */
+    "|..............................|", /* 2 */
+    "|..........--......--..........|", /* 3 */
+    "|............AAAAAA............|", /* 4 */
+    "|..####..................####..|", /* 5 */
+    "|..%%%%......------......%%%%..|", /* 6 */
+    "................................", /* 7  cloud wrap */
+    "|......----..........----......|", /* 8 */
+    "|..F........................F..|", /* 9 */
+    "|..B.....==..........==.....B..|", /* 10 */
+    "|..............................|", /* 11 */
+    "|...........========...........|", /* 12 center pedestal! */
+    "|..------..............------..|", /* 13 */
+    "................................", /* 14 cloud wrap */
+    "|........====......====........|", /* 15 */
+    "|..L........................L..|", /* 16 */
+    "|......--..............--......|", /* 17 */
+    "|..............................|", /* 18 */
+    "|..F........................F..|", /* 19 */
+    "|..######..............######..|", /* 20 */
+    "|..%%%%%%..............%%%%%%..|", /* 21 */
+    "|..........----------..........|", /* 22 low bridge */
+    "|....AA..................AA....|", /* 23 */
+    "|....^^..................^^....|", /* 24 edge spikes */
+    "|#######................#######|"  /* 25 bottom abyss wrap! */
+};
+
+static const char * const arena_temple[ARENA_ROWS] = {
+    "|==========..........==========|", /* 0  center vertical shaft */
+    "|..L........................L..|", /* 1 */
+    "|.....TMMMR..........TMMMR.....|", /* 2 */
+    "|.....P...P..........P...P.....|", /* 3 */
+    "|.....P---P..........P---P.....|", /* 4 */
+    "|..............................|", /* 5 */
+    "###..######..........######..###", /* 6  open wrap ledges */
+    "%%%..%%%%%%..........%%%%%%..%%%", /* 7 */
+    "................................", /* 8  side wrap corridor */
+    "|..............................|", /* 9 */
+    "|....L....................L....|", /* 10 */
+    "|............======............|", /* 11 */
+    "|....------..........------....|", /* 12 balcony powerups */
+    "|..............................|", /* 13 */
+    "|..==......................==..|", /* 14 */
+    "................................", /* 15 side wrap corridor */
+    ".....----..............----.....", /* 16 */
+    "................................", /* 17 */
+    "|..........--......--..........|", /* 18 */
+    "|..W........................W..|", /* 19 */
+    "|..######..............######..|", /* 20 */
+    "|..%%%%%%..............%%%%%%..|", /* 21 */
+    "|..........--......--..........|", /* 22 */
+    "|....L....................L....|", /* 23 */
+    "|.....^^^^............^^^^.....|", /* 24 */
+    "|##########..........##########|"  /* 25 center vertical shaft */
+};
+
+static const char * const arena_castle[ARENA_ROWS] = {
+    "|======......vvvv......======..|", /* 0  overhead spikes */
+    "|..L........................L..|", /* 1 */
+    "|......----..........----......|", /* 2 */
+    "|..............................|", /* 3 */
+    "|..####..................####..|", /* 4 */
+    "|..%%%%.....TMMMMR.......%%%%..|", /* 5 */
+    "............P....P..............", /* 6  side wrap */
+    "|...........P....P.............|", /* 7 */
+    "|........====....====..........|", /* 8  center upper treasure */
+    "|....--................--......|", /* 9 */
+    "|..............................|", /* 10 */
+    "|..W......|........|........W..|", /* 11 */
+    "|..######.|..----..|.######....|", /* 12 */
+    "|..%%%%%%............%%%%%%....|", /* 13 */
+    "|..............................|", /* 14 */
+    "................................", /* 15 side wrap */
+    "......----..........----........", /* 16 */
+    "|..L........................L..|", /* 17 */
+    "|............======............|", /* 18 */
+    "|...######............######...|", /* 19 */
+    "|...%%%%%%....----....%%%%%%...|", /* 20 lower vault bridge */
+    "|..............................|", /* 21 */
+    "|........^^........^^..........|", /* 22 */
+    "|........%%........%%..........|", /* 23 */
+    "|...^^..................^^.....|", /* 24 */
+    "|######....########....########|"  /* 25 */
+};
+
+static const char * const * const all_arenas[ARENA_COUNT] = {
+    arena_dojo,
+    arena_shrine,
+    arena_fort,
+    arena_peaks,
+    arena_temple,
+    arena_castle
+};
+
 static const char * const arena_names[ARENA_COUNT] = {
     "BAMBOO DOJO",
     "TORII SHRINE",
-    "ONI FORTRESS"
+    "ONI FORTRESS",
+    "MISTY PEAKS",
+    "CLOUD TEMPLE",
+    "SHADOW KEEP"
 };
 
 /* Spawn tile coordinates (tile_x, tile_y inside arena 0..31, 0..25) */
@@ -110,7 +209,29 @@ static const unsigned char spawn_coords[ARENA_COUNT][4][2] = {
     /* SHRINE */
     { {3, 9}, {27, 9}, {3, 18}, {27, 18} },
     /* FORT */
-    { {3, 2}, {27, 2}, {3, 18}, {27, 18} }
+    { {3, 2}, {27, 2}, {3, 18}, {27, 18} },
+    /* PEAKS */
+    { {3, 3}, {27, 3}, {3, 18}, {27, 18} },
+    /* TEMPLE */
+    { {3, 4}, {27, 4}, {3, 18}, {27, 18} },
+    /* CASTLE */
+    { {3, 2}, {27, 2}, {4, 17}, {26, 17} }
+};
+
+/* Powerup pedestal tile coordinates (tile_x, tile_y inside arena 0..31, 0..25) */
+static const unsigned char pup_coords[ARENA_COUNT][MAX_PUPS][2] = {
+    /* DOJO: top center & mid bridge */
+    { {15, 2}, {15, 9} },
+    /* SHRINE: top altar & mid bridge */
+    { {15, 2}, {15, 11} },
+    /* FORT: mid beam & lower bridge */
+    { {15, 11}, {15, 20} },
+    /* PEAKS: mid pedestal & low bridge */
+    { {15, 11}, {15, 21} },
+    /* TEMPLE: left & right balconies */
+    { {7, 11}, {23, 11} },
+    /* CASTLE: mid beam & lower vault */
+    { {15, 17}, {15, 19} }
 };
 
 const char *arena_name_b0(unsigned char idx) {
@@ -160,9 +281,7 @@ void load_arena_b0(unsigned char idx) {
     unsigned int off;
 
     if (idx >= ARENA_COUNT) idx = 0;
-    if (idx == ARENA_DOJO) rows = arena_dojo;
-    else if (idx == ARENA_SHRINE) rows = arena_shrine;
-    else rows = arena_fort;
+    rows = all_arenas[idx];
 
     /* Clear attribute table */
     for (c = 0; c < 64; c++) attr[c] = 0;
@@ -190,10 +309,10 @@ void load_arena_b0(unsigned char idx) {
         vram_write(nt_row, 32);
     }
 
-    /* Bottom border row 29 */
+    /* Bottom border row 29 matches bottom row 25 wrap openings */
     vram_adr(NTADR_A(0, 29));
     for (c = 0; c < 32; c++) {
-        nt_row[c] = (idx == ARENA_FORT && c >= 12 && c <= 19) ? TILE_EMPTY : TILE_STONE;
+        nt_row[c] = (rows[25][c] == '.') ? TILE_EMPTY : TILE_STONE;
     }
     vram_write(nt_row, 32);
     for (c = 0; c < 32; c++) {
@@ -238,47 +357,74 @@ void load_arena_b0(unsigned char idx) {
         p_invuln[c] = 30;
         p_aitmr[c] = 0;
         p_aipad[c] = 0;
+        p_shield[c] = 0;
+        p_wings[c] = 0;
+        p_airjump[c] = 1;
+        p_arrtype[c] = ARR_NORMAL;
+        p_spec_cnt[c] = 0;
     }
 
     /* Clear arrows & particles */
-    for (c = 0; c < MAX_ARROWS; c++) a_state[c] = ARROW_FREE;
+    for (c = 0; c < MAX_ARROWS; c++) {
+        a_state[c] = ARROW_FREE;
+        a_kind[c] = ARR_NORMAL;
+    }
     for (c = 0; c < MAX_PARTICLES; c++) pt_tmr[c] = 0;
 
-    /* Setup moving hazards (Phase 4 environmental hazards!) */
+    /* Spawn initial TowerFall powerups on arena pedestals */
+    for (c = 0; c < MAX_PUPS; c++) {
+        pup_x[c] = pup_coords[idx][c][0] << 3;
+        pup_y[c] = (pup_coords[idx][c][1] << 3) + ARENA_Y_TOP;
+        pup_type[c] = (unsigned char)(((idx + round_num + c) & 3) + 1);
+        pup_tmr[c] = 0;
+    }
+
+    /* Setup moving hazards across arenas */
     h_active[0] = 0;
     h_active[1] = 0;
     if (idx == ARENA_FORT) {
-        /* Two patrolling Oni Shurikens */
         h_active[0] = 1;
-        h_x[0] = 72;
-        h_y[0] = ARENA_Y_TOP + 64;
-        h_vx[0] = 1;
-        h_vy[0] = 0;
-        h_minx[0] = 40;
-        h_maxx[0] = 208;
-        h_miny[0] = h_y[0];
-        h_maxy[0] = h_y[0];
+        h_x[0] = 72;  h_y[0] = ARENA_Y_TOP + 64;
+        h_vx[0] = 1;  h_vy[0] = 0;
+        h_minx[0] = 40; h_maxx[0] = 208;
+        h_miny[0] = h_y[0]; h_maxy[0] = h_y[0];
 
         h_active[1] = 1;
-        h_x[1] = 176;
-        h_y[1] = ARENA_Y_TOP + 136;
-        h_vx[1] = -1;
-        h_vy[1] = 0;
-        h_minx[1] = 40;
-        h_maxx[1] = 208;
-        h_miny[1] = h_y[1];
-        h_maxy[1] = h_y[1];
+        h_x[1] = 176; h_y[1] = ARENA_Y_TOP + 136;
+        h_vx[1] = -1; h_vy[1] = 0;
+        h_minx[1] = 40; h_maxx[1] = 208;
+        h_miny[1] = h_y[1]; h_maxy[1] = h_y[1];
     } else if (idx == ARENA_SHRINE) {
-        /* One patrolling spirit orb in Torii Shrine */
         h_active[0] = 1;
-        h_x[0] = 124;
-        h_y[0] = ARENA_Y_TOP + 148;
-        h_vx[0] = 1;
-        h_vy[0] = 0;
-        h_minx[0] = 88;
-        h_maxx[0] = 160;
-        h_miny[0] = h_y[0];
-        h_maxy[0] = h_y[0];
+        h_x[0] = 124; h_y[0] = ARENA_Y_TOP + 148;
+        h_vx[0] = 1;  h_vy[0] = 0;
+        h_minx[0] = 88; h_maxx[0] = 160;
+        h_miny[0] = h_y[0]; h_maxy[0] = h_y[0];
+    } else if (idx == ARENA_PEAKS) {
+        h_active[0] = 1;
+        h_x[0] = 96;  h_y[0] = ARENA_Y_TOP + 80;
+        h_vx[0] = 1;  h_vy[0] = 0;
+        h_minx[0] = 48; h_maxx[0] = 200;
+        h_miny[0] = h_y[0]; h_maxy[0] = h_y[0];
+    } else if (idx == ARENA_TEMPLE) {
+        /* Vertical patrolling hazard inside center temple shaft */
+        h_active[0] = 1;
+        h_x[0] = 124; h_y[0] = ARENA_Y_TOP + 96;
+        h_vx[0] = 0;  h_vy[0] = 1;
+        h_minx[0] = 124; h_maxx[0] = 124;
+        h_miny[0] = ARENA_Y_TOP + 40; h_maxy[0] = ARENA_Y_TOP + 168;
+    } else if (idx == ARENA_CASTLE) {
+        h_active[0] = 1;
+        h_x[0] = 80;  h_y[0] = ARENA_Y_TOP + 96;
+        h_vx[0] = 1;  h_vy[0] = 0;
+        h_minx[0] = 44; h_maxx[0] = 204;
+        h_miny[0] = h_y[0]; h_maxy[0] = h_y[0];
+
+        h_active[1] = 1;
+        h_x[1] = 124; h_y[1] = ARENA_Y_TOP + 64;
+        h_vx[1] = 0;  h_vy[1] = 1;
+        h_minx[1] = 124; h_maxx[1] = 124;
+        h_miny[1] = ARENA_Y_TOP + 48; h_maxy[1] = ARENA_Y_TOP + 136;
     }
 }
 
@@ -288,9 +434,7 @@ void restore_banner_area_b0(unsigned char idx) {
     unsigned char nt_row[24];
 
     if (idx >= ARENA_COUNT) idx = 0;
-    if (idx == ARENA_DOJO) rows = arena_dojo;
-    else if (idx == ARENA_SHRINE) rows = arena_shrine;
-    else rows = arena_fort;
+    rows = all_arenas[idx];
 
     /* Banner covers nametable rows 12..16, cols 4..27 (arena rows 9..13) */
     for (sr = 12; sr <= 16; sr++) {

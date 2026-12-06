@@ -28,6 +28,7 @@
 #define MAX_ARROWS     8
 #define MAX_HAZARDS    2
 #define MAX_PARTICLES  4
+#define MAX_PUPS       2
 
 #define PLR_W          12   /* Collision hitbox width */
 #define PLR_H          14   /* Collision hitbox height */
@@ -101,15 +102,21 @@
 #define SPR_AIM_U      0x2A
 #define SPR_AIM_UR     0x2B
 
-#define SPR_CATCH1     0x30
-#define SPR_CATCH2     0x31
-#define SPR_PUFF_S     0x32
-#define SPR_PUFF_L     0x33
-#define SPR_SPARK      0x34
+#define SPR_CATCH1      0x30
+#define SPR_CATCH2      0x31
+#define SPR_PUFF_S      0x32
+#define SPR_PUFF_L      0x33
+#define SPR_SPARK       0x34
+#define SPR_PUP_SHIELD  0x35
+#define SPR_PUP_WINGS   0x36
+#define SPR_PUP_BOMB    0x37
 
-#define SPR_SHURIKEN1  0x38
-#define SPR_SHURIKEN2  0x39
-#define SPR_CROWN      0x3A
+#define SPR_SHURIKEN1   0x38
+#define SPR_SHURIKEN2   0x39
+#define SPR_CROWN       0x3A
+#define SPR_PUP_BOLT    0x3B
+#define SPR_BOMB_FLIGHT 0x3C
+#define SPR_BLAST       0x3D
 
 /* Collision types in arena_map (32x26 = 832 bytes at WRAM $6000) */
 #define COL_EMPTY      0
@@ -132,6 +139,7 @@ extern unsigned char zp_suby;
 extern signed char   zp_vx;
 extern signed char   zp_vy;
 extern unsigned char zp_tmp;
+extern unsigned char zp_i;
 #pragma zpsym("spr_idx")
 #pragma zpsym("zp_sx")
 #pragma zpsym("zp_sy")
@@ -144,10 +152,13 @@ extern unsigned char zp_tmp;
 #pragma zpsym("zp_vx")
 #pragma zpsym("zp_vy")
 #pragma zpsym("zp_tmp")
+#pragma zpsym("zp_i")
 
 unsigned char __fastcall__ col_at_px(unsigned char x, unsigned char y);
 unsigned char __fastcall__ fast_col(void);
+unsigned char __fastcall__ fast_col_samey(void);
 #define FAST_COL(x, y) (zp_sx = (x), zp_sy = (y), fast_col())
+#define FAST_COL_SAMEY(x) (zp_sx = (x), fast_col_samey())
 void __fastcall__ fast_spr(void);
 void __fastcall__ fast_archer_oam(void);
 void __fastcall__ fast_move_4_4(void);
@@ -173,7 +184,22 @@ unsigned char __fastcall__ fast_arrow_pickup(void);
 #define ARENA_DOJO     0
 #define ARENA_SHRINE   1
 #define ARENA_FORT     2
-#define ARENA_COUNT    3
+#define ARENA_PEAKS    3
+#define ARENA_TEMPLE   4
+#define ARENA_CASTLE   5
+#define ARENA_COUNT    6
+
+/* Powerups (TowerFall-inspired chest/pedestal pickups) */
+#define PUP_NONE       0
+#define PUP_SHIELD     1
+#define PUP_WINGS      2
+#define PUP_BOMB       3
+#define PUP_BOLT       4
+
+/* Special arrow types */
+#define ARR_NORMAL     0
+#define ARR_BOMB       1
+#define ARR_BOLT       2
 
 /* Game States */
 #define STATE_TITLE    0
@@ -212,6 +238,11 @@ extern unsigned char p_anim[MAX_PLAYERS];
 extern unsigned char p_invuln[MAX_PLAYERS];
 extern unsigned char p_aitmr[MAX_PLAYERS];
 extern unsigned char p_aipad[MAX_PLAYERS];
+extern unsigned char p_shield[MAX_PLAYERS];
+extern unsigned char p_wings[MAX_PLAYERS];
+extern unsigned char p_airjump[MAX_PLAYERS];
+extern unsigned char p_arrtype[MAX_PLAYERS];
+extern unsigned char p_spec_cnt[MAX_PLAYERS];
 
 /* Arrows (SoA, 8-bit 4.4 fixed point) */
 extern unsigned char a_state[MAX_ARROWS];
@@ -225,6 +256,13 @@ extern unsigned char a_owner[MAX_ARROWS];
 extern unsigned char a_grace[MAX_ARROWS];
 extern unsigned char a_dir[MAX_ARROWS];
 extern unsigned char a_age[MAX_ARROWS];
+extern unsigned char a_kind[MAX_ARROWS];
+
+/* Powerup Pedestals (SoA) */
+extern unsigned char pup_type[MAX_PUPS];
+extern unsigned char pup_x[MAX_PUPS];
+extern unsigned char pup_y[MAX_PUPS];
+extern unsigned char pup_tmr[MAX_PUPS];
 
 /* Hazards (SoA) */
 extern unsigned char h_active[MAX_HAZARDS];
@@ -248,7 +286,7 @@ extern unsigned char game_state;
 extern unsigned char state_timer;
 extern unsigned char round_num;
 extern unsigned char arena_idx;
-extern unsigned char arena_opt;   /* 0=DOJO, 1=SHRINE, 2=FORT, 3=CYCLE */
+extern unsigned char arena_opt;   /* 0..5=arena, ARENA_COUNT(6)=CYCLE */
 extern unsigned char target_wins; /* 3 or 5 */
 extern unsigned char music_on;
 extern unsigned char slot_cfg[MAX_PLAYERS];

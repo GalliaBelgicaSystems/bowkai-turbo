@@ -14,10 +14,16 @@ static const char *slot_label(unsigned char s) {
 }
 
 static const char *arena_opt_label(unsigned char a) {
-    if (a == 0) return "BAMBOO DOJO ";
-    if (a == 1) return "TORII SHRINE";
-    if (a == 2) return "ONI FORTRESS";
-    return "CYCLE ALL   ";
+    static const char * const labels[7] = {
+        "BAMBOO DOJO ",
+        "TORII SHRINE",
+        "ONI FORTRESS",
+        "MISTY PEAKS ",
+        "CLOUD TEMPLE",
+        "SHADOW KEEP ",
+        "CYCLE ALL   "
+    };
+    return (a < 7) ? labels[a] : labels[6];
 }
 
 void draw_title_screen_b0(void) {

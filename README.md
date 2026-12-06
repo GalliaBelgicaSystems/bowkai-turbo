@@ -10,11 +10,19 @@
   - Quiver limit of `MAX_AMMO = 3` arrows per player; fired arrows stick into walls and platforms and can be recovered by walking over them.
   - **Arrow Catching (Parry):** Pressing **B** opens a `CATCH_FRAMES = 12` frame parry window that catches incoming enemy arrows into your quiver (when below `MAX_AMMO`).
   - **Movement & Platforming:** Fixed-point `4.4` physics with variable jump height, `COYOTE_FRAMES = 5` coyote time, `JUMP_BUF_FRAMES = 5` jump buffer, wall-sliding & wall-jumping, one-way wooden bridge drop-through (`DOWN + A`), vertical screen wrapping, and headstomp eliminations.
-- **3 Japanese-Inspired Arenas (`CYCLE ALL` supported):**
-  1. `BAMBOO DOJO` — Pagoda room with shoji windows, bamboo stalks, and multi-tier bridges.
-  2. `TORII SHRINE` — Sanctuary with torii gates, floor spikes, Mt. Fuji silhouettes, vertical wrap gap, and a patrolling Oni Shuriken.
-  3. `ONI FORTRESS` — Twin-tower stronghold with ceiling & floor spikes, vertical wrap shafts, and dual patrolling Oni Shurikens.
-- **Original 2A03 APU Audio:** Custom Japanese pentatonic BGM (`BGM_TITLE`, `BGM_BATTLE`, `BGM_VICTORY`) and synthesized SFX (`SFX_JUMP`, `SFX_DRAW`, `SFX_SHOOT`, `SFX_STICK`, `SFX_PICKUP`, `SFX_CATCH`, `SFX_DEATH`, `SFX_MENU`, `SFX_ACCEPT`, `SFX_WIN`).
+- **6 Arenas (`CYCLE ALL` supported):**
+  1. `BAMBOO DOJO` — Pagoda room with shoji windows, foliage stalks, and multi-tier bridges.
+  2. `TORII SHRINE` — Sanctuary with torii gates, floor spikes, vertical wrap gap, and a patrolling hazard.
+  3. `ONI FORTRESS` — Twin-tower stronghold with ceiling & floor spikes, vertical wrap shafts, and dual patrolling hazards.
+  4. `MISTY PEAKS` — Floating cliff islands above an open sky/abyss vertical wrap chasm with a mid-gap patrolling hazard.
+  5. `CLOUD TEMPLE` — Twin wrap corridors flanking a vertical center shaft with a vertically patrolling hazard.
+  6. `SHADOW KEEP` — Steep twin keep with spike trenches, vaulted treasure ledges, and intersecting horizontal & vertical patrolling hazards.
+- **TowerFall-Inspired Powerups (`MAX_PUPS = 2` pedestals per arena):**
+  - **Mirror Shield (`PUP_SHIELD`):** Absorbs one lethal hit (arrow, headstomp, hazard, or spike) and grants brief invulnerability.
+  - **Tengu Wings (`PUP_WINGS`):** Grants a mid-air double jump (`A` while airborne).
+  - **Bomb Arrows (`PUP_BOMB`):** Loads 2 explosive arrows (`+2` ammo) that detonate in a blast radius on player or terrain impact.
+  - **Bolt Arrows (`PUP_BOLT`):** Loads 2 high-velocity arrows (`+2` ammo) with zero gravity drop.
+- **Original 2A03 APU Audio:** Custom Japanese pentatonic BGM (`BGM_TITLE`, `BGM_BATTLE`, `BGM_VICTORY`) and synthesized SFX (`SFX_JUMP`, `SFX_DRAW`, `SFX_SHOOT`, `SFX_STICK`, `SFX_PICKUP`, `SFX_CATCH`, `SFX_DEATH`, `SFX_MENU`, `SFX_ACCEPT`, `SFX_WIN`, `SFX_POWERUP`, `SFX_BOMB`, `SFX_SHIELD`).
 - **Match Structure:** First-to-3 (`FIRST TO 3`) or first-to-5 (`FIRST TO 5`) last-archer-standing rounds, HUD star/ammo bar on nametable row 1, pause menu, and instant rematch (`START`) or menu return (`SELECT`).
 
 ## Controls

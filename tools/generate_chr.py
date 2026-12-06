@@ -659,6 +659,29 @@ def build_chr():
         lambda p, x, y: 0 if p[3] < 128 else (3 if p[2] >= 220 else 2),
         tight_bbox=True,
     ))
+    # 0x35: TowerFall Shield Powerup (Kenney Shield row 23, col 27)
+    pt1[0x35] = encode_tile(kenney_tile_8x8(
+        sheet, 23, 27,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if p[0] >= 210 and x >= 4 else (1 if (x == 0 or x == 7 or y == 0 or y == 7) else 2)),
+        tight_bbox=True,
+    ))
+    # 0x36: TowerFall Feather Wings Powerup
+    pt1[0x36] = encode_tile(parse_8x8([
+        ".3333...",
+        "332233..",
+        "3222233.",
+        ".222223.",
+        "..2233..",
+        ".223....",
+        ".33.....",
+        "........",
+    ]))
+    # 0x37: TowerFall Bomb Arrows Powerup (Kenney Bomb row 8, col 17)
+    pt1[0x37] = encode_tile(kenney_tile_8x8(
+        sheet, 8, 17,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if (y <= 1 or (x == 2 and y == 3)) else (2 if p[1] >= 184 else 1)),
+        tight_bbox=True,
+    ))
     # 0x38: Spinning Hazard Frame 1 (Kenney Sawblade/Gear row 7, col 24)
     def _gear_q(p, x, y):
         if p[3] < 128:
@@ -678,6 +701,34 @@ def build_chr():
         "11111111",
         "........",
         "........",
+    ]))
+    # 0x3B: TowerFall Bolt/Laser Arrows Powerup (Kenney Bolt Sword row 23, col 24)
+    pt1[0x3B] = encode_tile(kenney_tile_8x8(
+        sheet, 23, 24,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if p[1] >= 190 else (2 if p[0] >= 140 else 1)),
+        tight_bbox=True,
+    ))
+    # 0x3C: Bomb Arrow Fuse Ember / Orb
+    pt1[0x3C] = encode_tile(parse_8x8([
+        "........",
+        "..3..3..",
+        "...22...",
+        ".323323.",
+        "...22...",
+        "..3..3..",
+        "........",
+        "........",
+    ]))
+    # 0x3D: Explosion Blast Burst
+    pt1[0x3D] = encode_tile(parse_8x8([
+        "3..22..3",
+        ".323323.",
+        ".233332.",
+        "23333332",
+        "23333332",
+        ".233332.",
+        ".323323.",
+        "3..22..3",
     ]))
 
     chr_data = b"".join(pt0) + b"".join(pt1)

@@ -30,8 +30,12 @@ local ADDR_P_AIM   = assert(SYM["_p_aim"])
 local ADDR_P_GND   = assert(SYM["_p_ground"])
 local ADDR_P_AMMO  = assert(SYM["_p_ammo"])
 local ADDR_P_WINS  = assert(SYM["_p_wins"])
-local ADDR_A_STATE = assert(SYM["_a_state"])
-local ADDR_A_DIR   = assert(SYM["_a_dir"])
+local ADDR_A_STATE  = assert(SYM["_a_state"])
+local ADDR_A_DIR    = assert(SYM["_a_dir"])
+local ADDR_PUP_TYPE = assert(SYM["_pup_type"])
+local ADDR_P_WINGS  = assert(SYM["_p_wings"])
+local ADDR_P_SHIELD = assert(SYM["_p_shield"])
+local ADDR_P_ARRTYP = assert(SYM["_p_arrtype"])
 
 local STATE_TITLE     = 0
 local STATE_ROUND_IN  = 1
@@ -96,6 +100,8 @@ save_shot("screenshots/title.png")
 tap("start", 85) -- Start match + load arena + wait out ROUND 1 banner (50 frames)
 local st_after = memory.readbyte(ADDR_STATE)
 check(st_after == STATE_PLAY, "Expected STATE_PLAY after ROUND 1 banner, got " .. st_after)
+check(memory.readbyte(ADDR_PUP_TYPE) > 0 and memory.readbyte(ADDR_PUP_TYPE + 1) > 0,
+    "Expected initial TowerFall powerups active on arena pedestals")
 while (memory.readbyte(SYM["_frame_cnt"]) % 4) >= 2 do step_n(1) end
 save_shot("screenshots/dojo.png")
 
@@ -251,12 +257,13 @@ step_n(3, { select = true, start = true })
 step_n(12)
 check(memory.readbyte(ADDR_STATE) == STATE_TITLE, "Expected return to TITLE via SELECT+START")
 
--- Set P1..P4 to CPU, ARENA to CYCLE ALL
+-- Set P1..P4 to CPU, ARENA to CYCLE ALL, MATCH to FIRST TO 5 so all 6 arenas cycle in one match
 tap("right", 6) -- P1: HUMAN -> CPU
 tap("down", 6); tap("right", 6) -- P2: HUMAN -> CPU
 tap("down", 6); tap("left", 6)  -- P3: OFF -> CPU
 tap("down", 6); tap("left", 6)  -- P4: OFF -> CPU
 tap("down", 6); tap("left", 6)  -- ARENA: DOJO -> CYCLE ALL
+tap("down", 6); tap("right", 6) -- MATCH: FIRST TO 3 -> FIRST TO 5
 tap("start", 60) -- Launch 4-CPU Match!
 
 local seen_arenas = {}
@@ -264,7 +271,8 @@ local lag_frames = 0
 local rounds_seen = 0
 local last_round = 0
 local total_frames = 0
-local MAX_FRAMES = 3600
+local pups_collected = 0
+local MAX_FRAMES = 7200
 
 while total_frames < MAX_FRAMES do
     local st = memory.readbyte(ADDR_STATE)
@@ -277,7 +285,17 @@ while total_frames < MAX_FRAMES do
                 seen_arenas[ar] = true
                 if ar == 1 then save_shot("screenshots/shrine.png")
                 elseif ar == 2 then save_shot("screenshots/fort.png")
+                elseif ar == 3 then save_shot("screenshots/peaks.png")
+                elseif ar == 4 then save_shot("screenshots/temple.png")
+                elseif ar == 5 then save_shot("screenshots/castle.png")
                 end
+            end
+        end
+        for i = 0, 3 do
+            if memory.readbyte(ADDR_P_WINGS + i) > 0 or
+               memory.readbyte(ADDR_P_SHIELD + i) > 0 or
+               memory.readbyte(ADDR_P_ARRTYP + i) > 0 then
+                pups_collected = pups_collected + 1
             end
         end
         if rn ~= last_round then
@@ -294,7 +312,8 @@ while total_frames < MAX_FRAMES do
 
     step_n(1)
     total_frames = total_frames + 1
-    if seen_arenas[0] and seen_arenas[1] and seen_arenas[2] and total_frames >= 900 then
+    if seen_arenas[0] and seen_arenas[1] and seen_arenas[2] and
+       seen_arenas[3] and seen_arenas[4] and seen_arenas[5] and total_frames >= 900 then
         break
     end
 end
@@ -304,15 +323,21 @@ for i = 0, 3 do
     total_wins = total_wins + memory.readbyte(ADDR_P_WINS + i)
 end
 
-log(string.format("[4/5] 4-CPU ARENAS: dojo=%s shrine=%s fort=%s rounds=%d",
+log(string.format("[4/5] 4-CPU ARENAS: dojo=%s shrine=%s fort=%s peaks=%s temple=%s castle=%s rounds=%d pups_frames=%d",
     tostring(seen_arenas[0] == true),
     tostring(seen_arenas[1] == true),
     tostring(seen_arenas[2] == true),
-    rounds_seen))
+    tostring(seen_arenas[3] == true),
+    tostring(seen_arenas[4] == true),
+    tostring(seen_arenas[5] == true),
+    rounds_seen, pups_collected))
 log(string.format("[5/5] 60.0 FPS CHECK: frames=%d lag_frames=%d", total_frames, lag_frames))
 
-check(seen_arenas[0] and seen_arenas[1] and seen_arenas[2], "Did not cycle through all 3 arenas!")
-check(rounds_seen >= 3, "Expected at least 3 rounds completed by CPU combat")
+check(seen_arenas[0] and seen_arenas[1] and seen_arenas[2] and
+      seen_arenas[3] and seen_arenas[4] and seen_arenas[5],
+      "Did not cycle through all 6 arenas!")
+check(pups_collected >= 1, "Expected CPU combat to collect/use TowerFall powerups")
+check(rounds_seen >= 6, "Expected at least 6 rounds completed by CPU combat")
 check(lag_frames == 0, "Lag frames detected: " .. lag_frames)
 
 log("ALL 5 BOWKAI VERIFICATION CHECKS PASSED!")

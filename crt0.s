@@ -5,8 +5,8 @@
 
 	.export _exit,__STARTUP__:absolute=1
 	.export _mmc1_set_bank
-	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_spr,_fast_archer_oam,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup
-	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp
+	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_spr,_fast_archer_oam,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup
+	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
 	.import _p_alive,_p_invuln,_p_px,_p_py,_p_ammo
 
@@ -95,6 +95,7 @@ _zp_suby:		.res 1
 _zp_vx:			.res 1
 _zp_vy:			.res 1
 _zp_tmp:		.res 1
+_zp_i:			.res 1
 
 
 
@@ -309,6 +310,27 @@ _fast_col:
 	ldx #0
 	rts
 @empty:
+	lda #0
+	ldx #0
+	rts
+
+; unsigned char __fastcall__ fast_col_samey(void);
+; Reuses PTR computed by immediately preceding fast_col() at same _zp_sy, with new _zp_sx.
+_fast_col_samey:
+	lda <_zp_sy
+	cmp #24
+	bcc @empty_s
+	cmp #232
+	bcs @empty_s
+	lda <_zp_sx
+	lsr a
+	lsr a
+	lsr a
+	tay
+	lda (PTR),y
+	ldx #0
+	rts
+@empty_s:
 	lda #0
 	ldx #0
 	rts

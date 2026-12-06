@@ -131,6 +131,9 @@ void sfx_trigger_b0(unsigned char id) {
         case SFX_MENU:   sfx_tmr = 4;  break;
         case SFX_ACCEPT: sfx_tmr = 10; break;
         case SFX_WIN:    sfx_tmr = 22; break;
+        case SFX_POWERUP:sfx_tmr = 15; break;
+        case SFX_BOMB:   sfx_tmr = 18; noise_sfx_tmr = 16; break;
+        case SFX_SHIELD: sfx_tmr = 14; noise_sfx_tmr = 6; break;
         default:         sfx_tmr = 6;  break;
     }
 }
@@ -169,9 +172,9 @@ static void step_sfx(void) {
             APU_NOISE_VOL = 0x30 | (noise_sfx_tmr + 3);
             APU_NOISE_LO = 0x03;
             APU_NOISE_HI = 0x08;
-        } else if (sfx_id == SFX_DEATH) {
+        } else if (sfx_id == SFX_DEATH || sfx_id == SFX_BOMB) {
             APU_NOISE_VOL = 0x30 | (noise_sfx_tmr > 12 ? 12 : noise_sfx_tmr);
-            APU_NOISE_LO = 0x0C;
+            APU_NOISE_LO = (sfx_id == SFX_BOMB) ? 0x0E : 0x0C;
             APU_NOISE_HI = 0x08;
         } else {
             APU_NOISE_VOL = 0x30 | 4;
@@ -222,6 +225,18 @@ static void step_sfx(void) {
             else if (sfx_tmr > 10) p = 213;
             else p = 169;
             play_sq1(0xB8, p);
+            break;
+        case SFX_POWERUP:
+            if (sfx_tmr > 10) p = 338;
+            else if (sfx_tmr > 5) p = 253;
+            else p = 169;
+            play_sq1(0xB9, p);
+            break;
+        case SFX_BOMB:
+            play_sq1(0x78, 420 + (18 - sfx_tmr) * 20);
+            break;
+        case SFX_SHIELD:
+            play_sq1(0xB9, (sfx_tmr & 2) ? 169 : 213);
             break;
         default:
             break;

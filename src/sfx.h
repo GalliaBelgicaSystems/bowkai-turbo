@@ -31,6 +31,9 @@
 #define SFX_MENU    8
 #define SFX_ACCEPT  9
 #define SFX_WIN     10
+#define SFX_POWERUP 11
+#define SFX_BOMB    12
+#define SFX_SHIELD  13
 
 #define BGM_OFF     0
 #define BGM_TITLE   1

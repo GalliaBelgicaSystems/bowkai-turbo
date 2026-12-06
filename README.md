@@ -1,6 +1,6 @@
-# BOWKAI
+# BOWKAI TURBO
 
-**BOWKAI** is an 8-bit NES local-multiplayer archery arena game (`256x240` NTSC) built natively for the NES hardware target using **cc65** and **NESlib** (MMC1 / Mapper 1). Inspired by *TowerFall Ascension*, it combines two-button NES controls, 8-direction aiming, limited-quiver tactical archery, arrow recovery, mid-air arrow catching, headstomps, and Japanese-inspired arenas at a steady 60.0 FPS.
+**BOWKAI TURBO** is an 8-bit NES local-multiplayer archery arena game (`256x240` NTSC) built natively for the NES hardware target using **cc65** and **NESlib** (MMC1 / Mapper 1). Heavily inspired by [**TowerFall Ascension**](https://www.towerfall-game.com/) by Maddy Makes Games, it brings fast couch-multiplayer archery to NES hardware with two-button controls, 8-direction aiming, **Turbo Dash** dodge bursts, **Turbo Counter-Arrows** on parry, **Sudden Death Turbo Overtime**, and Japanese-inspired arenas at a steady 60.0 FPS.
 
 ![BOWKAI 4-CPU gameplay in Torii Shrine](screenshots/gameplay.gif)
 *4-player CPU-only match (`BOTS: HARD`) in `TORII SHRINE` — running natively on NES hardware at 60.0 FPS.*
@@ -11,7 +11,9 @@
 - **Two-Button Archery Combat:**
   - 8-direction bow aiming via D-pad (`E, NE, N, NW, W, SW, S, SE`).
   - Quiver limit of `MAX_AMMO = 3` arrows per player; fired arrows stick into walls and platforms and can be recovered by walking over them.
-  - **Arrow Catching (Parry):** Pressing **B** opens a `CATCH_FRAMES = 12` frame parry window that catches incoming enemy arrows into your quiver (when below `MAX_AMMO`).
+  - **Arrow Catching & Turbo Counter-Arrows:** Pressing **B** opens a `CATCH_FRAMES = 12` frame parry window that catches incoming enemy arrows into your quiver, resets your dash cooldown, and upgrades your next shot into a high-velocity zero-gravity **Turbo Counter-Arrow** (`ARR_BOLT`).
+  - **Turbo Dash (Double-Tap Left/Right):** Trigger a `3.375 px/frame` zero-gravity horizontal burst with spark trails that dodges incoming arrows (`p_dash >= 3`, or dash-catch by pressing **B** mid-dash). Cooldown resets immediately on arrow catch or headstomp.
+  - **Speed Modes (`TURBO` / `NORMAL`) & Sudden Death Overtime:** Toggle `TURBO` (default: faster movement, snappier dashes, +20% arrow velocity, brisker round banners) or `NORMAL` on the title screen. Rounds lasting past 12s (`TURBO`) / 15s (`NORMAL`) enter **Turbo Overtime**: faster BGM tempo, 2× shuriken speed, faster powerup respawns, and emergency quiver refill.
   - **Movement & Platforming:** Fixed-point `4.4` physics with variable jump height, `COYOTE_FRAMES = 5` coyote time, `JUMP_BUF_FRAMES = 5` jump buffer, wall-sliding & wall-jumping, one-way wooden bridge drop-through (`DOWN + A`), vertical screen wrapping, and headstomp eliminations.
 - **6 Arenas (`CYCLE ALL` supported):**
   1. `BAMBOO DOJO` — Pagoda room with shoji windows, foliage stalks, and multi-tier bridges.
@@ -25,14 +27,21 @@
   - **Tengu Wings (`PUP_WINGS`):** Grants a mid-air double jump (`A` while airborne).
   - **Bomb Arrows (`PUP_BOMB`):** Loads 2 explosive arrows (`+2` ammo) that detonate in a blast radius on player or terrain impact.
   - **Bolt Arrows (`PUP_BOLT`):** Loads 2 high-velocity arrows (`+2` ammo) with zero gravity drop.
-- **Original 2A03 APU Audio:** Custom Japanese pentatonic BGM (`BGM_TITLE`, `BGM_BATTLE`, `BGM_VICTORY`) and synthesized SFX (`SFX_JUMP`, `SFX_DRAW`, `SFX_SHOOT`, `SFX_STICK`, `SFX_PICKUP`, `SFX_CATCH`, `SFX_DEATH`, `SFX_MENU`, `SFX_ACCEPT`, `SFX_WIN`, `SFX_POWERUP`, `SFX_BOMB`, `SFX_SHIELD`).
+- **Original 2A03 APU Audio:** Custom Japanese pentatonic BGM (`BGM_TITLE`, `BGM_BATTLE`, `BGM_VICTORY`) and synthesized SFX (`SFX_JUMP`, `SFX_DRAW`, `SFX_SHOOT`, `SFX_STICK`, `SFX_PICKUP`, `SFX_CATCH`, `SFX_DEATH`, `SFX_MENU`, `SFX_ACCEPT`, `SFX_WIN`, `SFX_POWERUP`, `SFX_BOMB`, `SFX_SHIELD`, `SFX_DASH`, `SFX_OVERTIME`, `SFX_BOOT`).
+- **Boot & Title Sequence:** Gallia Belgica Systems boot splash screen (`STATE_SPLASH`), beveled **BOWKAI TURBO** title screen (`STATE_TITLE` with `PRESS START` and animated archers), and flicker-free Match Setup lobby (`STATE_MENU`).
 - **Match Structure:** First-to-3 (`FIRST TO 3`) or first-to-5 (`FIRST TO 5`) last-archer-standing rounds, HUD star/ammo bar on nametable row 1, pause menu, and instant rematch (`START`) or menu return (`SELECT`).
+
+## Credits & Acknowledgments
+
+- **Inspiration:** Heavily inspired by [**TowerFall Ascension**](https://www.towerfall-game.com/) (archer movement, wall-jumping, limited-quiver arrow recovery, dodge-dashing, arrow catching, headstomps, and powerup pedestals).
+- **Art Assets:** Environment tiles and archer sprites adapted from [**Platformer Art: Pixel Redux**](https://kenney.nl/assets/platformer-art-pixel-redux) by [**Kenney**](https://www.kenney.nl/) (`CC0 1.0 Universal` — see [assets/kenney/License.txt](assets/kenney/License.txt)).
+- **Tooling & Libraries:** Built with [cc65](https://cc65.github.io/) and Shiru's [NESlib](https://shiru.untergrund.net/code.shtml).
 
 ## Controls
 
 | Input | Action |
 |---|---|
-| **D-Pad Left / Right** | Move / wall-slide |
+| **D-Pad Left / Right** | Move / wall-slide (double-tap for **Turbo Dash**) |
 | **D-Pad (8 directions)** | Aim bow |
 | **A** | Jump (tap for short hop) / Wall-jump |
 | **Down + A** | Drop through one-way wooden bridges |
@@ -67,13 +76,13 @@ nix develop path:. --command fceux build/Bowkai.nes
 ## ROM & Project Structure
 
 - **Mapper / Memory (`nes.cfg`):** Mapper 1 (MMC1), `4 x 16 KiB` PRG-ROM (`64 KiB`), `1 x 8 KiB` CHR-ROM (`8 KiB`), `8 KiB` WRAM (`$6000–$7FFF`), vertical mirroring, iNES total size `73,744` bytes.
-- `crt0.s` — NESlib startup (`USE_NESLIB_EXTRAS = 1`), MMC1 bank switcher, zero-page & Structure-of-Arrays (SoA) bindings, and 6502 hot-path routines (`col_at_px`, `fast_col`, `fast_spr`, `fast_archer_oam`, `fast_move_4_4`, `fast_arrow_hit`, `fast_arrow_pickup`).
+- `crt0.s` — NESlib startup (`USE_NESLIB_EXTRAS = 1`), MMC1 bank switcher, zero-page & Structure-of-Arrays (SoA) bindings, and 6502 hot-path routines (`col_at_px`, `fast_col`, `fast_spr`, `fast_archer_oam`, `fast_move_4_4`, `fast_arrow_hit`, `fast_arrow_pickup`, `fast_dec_timers`, `fast_arrow_load`, `fast_arrow_save`).
 - `src/main.c` — Fixed-bank (`PRG` bank 3) core game loop, physics, archery, hazards, sprite OAM builder, HUD VRAM updates, and round/match state machine.
 - `src/game.h` — Constants, SoA declarations, zero-page symbols (`#pragma zpsym`), and bank function prototypes.
 - `src/arenas.c` — Bank 0 arena layouts and tile/collision loader (`load_arena_b0`, `restore_banner_area_b0`).
-- `src/screens.c` — Bank 0 title/match setup screen, row-1 HUD renderer (`draw_hud_static_b0`), and round/pause/victory banners (`draw_banner_b0`).
+- `src/screens.c` / `src/splash_logo_map.h` — Bank 0 Gallia Belgica splash (`draw_splash_screen_b0`), title screen (`draw_title_screen_b0`), match setup screen (`draw_menu_screen_b0`), row-1 HUD renderer (`draw_hud_static_b0`), and round/pause/victory banners (`draw_banner_b0`).
 - `src/sfx.c` / `src/sfx.h` — Bank 0 NES 2A03 APU sound engine and pentatonic music sequencer.
 - `src/bot.c` — Bank 1 CPU archer AI (`bot_update_all_b1`).
-- `assets/kenney/` — CC0 source tilesheet (`tilemap_packed.png`, `tilemap.png`, `backgrounds.png`, `Sample.png`, `License.txt`) from Kenney's *Platformer Art: Pixel Redux*.
-- `tools/generate_chr.py` — Quantizes and converts the Kenney *Platformer Art: Pixel Redux* sprites and environment tiles from `assets/kenney/tilemap_packed.png` (alongside the 8x8 bitmap font, 8-direction arrows, and architectural tiles) into 8KB NES 2bpp `assets/tiles.chr` (8,192 bytes) and `assets/chr_preview.png`.
-- `tools/verify_rom.lua` — Automated headless FCEUX test suite verifying title screen, movement/jump/gravity, 8-dir shooting & arrow recovery, arrow catching & elimination, cycling across all 3 arenas (`BAMBOO DOJO`, `TORII SHRINE`, `ONI FORTRESS`), and `0` lag frames at `60.0` FPS.
+- `assets/gallia_belgica_systems.png` & `assets/kenney/` — Gallia Belgica Systems boot logo and CC0 source tilesheet (`tilemap_packed.png`, `tilemap.png`, `backgrounds.png`, `Sample.png`, `License.txt`) from Kenney's *Platformer Art: Pixel Redux*.
+- `tools/generate_chr.py` — Quantizes and converts the Gallia Belgica Systems boot logo, beveled **BOWKAI** title lettering, and Kenney *Platformer Art: Pixel Redux* sprites/tiles from `assets/kenney/tilemap_packed.png` (alongside the 8x8 bitmap font, 8-direction arrows, and architectural tiles) into 8KB NES 2bpp `assets/tiles.chr` (8,192 bytes), `src/splash_logo_map.h`, and `assets/chr_preview.png`.
+- `tools/verify_rom.lua` — Automated headless FCEUX test suite verifying splash/title/menu flow (`ppu_off=0`), movement/jump/gravity, Turbo Dash & Counter-Arrows, 8-dir shooting & arrow recovery, cycling across all 6 arenas (`BAMBOO DOJO` through `SHADOW KEEP`), Sudden Death Overtime, and `0` lag frames at `60.0` FPS.

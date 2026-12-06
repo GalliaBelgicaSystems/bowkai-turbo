@@ -365,6 +365,10 @@ void load_arena_b0(unsigned char idx) {
         p_airjump[c] = 1;
         p_arrtype[c] = ARR_NORMAL;
         p_spec_cnt[c] = 0;
+        p_dash[c] = 0;
+        p_dash_cd[c] = 0;
+        p_tap_dir[c] = 0;
+        p_tap_tmr[c] = 0;
     }
 
     /* Clear arrows & particles */

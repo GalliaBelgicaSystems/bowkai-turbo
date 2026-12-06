@@ -37,12 +37,16 @@ local ADDR_P_WINGS  = assert(SYM["_p_wings"])
 local ADDR_P_SHIELD = assert(SYM["_p_shield"])
 local ADDR_P_ARRTYP = assert(SYM["_p_arrtype"])
 local ADDR_BOT_DIFF = assert(SYM["_bot_diff"])
+local ADDR_TURBO    = assert(SYM["_turbo_mode"])
+local ADDR_P_DASH   = assert(SYM["_p_dash"])
 
-local STATE_TITLE     = 0
-local STATE_ROUND_IN  = 1
-local STATE_PLAY      = 2
-local STATE_ROUND_END = 3
-local STATE_MATCH_END = 4
+local STATE_SPLASH    = 0
+local STATE_TITLE     = 1
+local STATE_MENU      = 2
+local STATE_ROUND_IN  = 3
+local STATE_PLAY      = 4
+local STATE_ROUND_END = 5
+local STATE_MATCH_END = 6
 
 local function log(s)
     io.stdout:write(s .. "\n")
@@ -76,10 +80,34 @@ local function save_shot(name)
 end
 
 -- ============================================================================
--- 1. Title Screen Verification
+-- 1. Splash -> Title Screen -> Match Setup Menu Verification
 -- ============================================================================
-step_n(20)
-check(memory.readbyte(ADDR_STATE) == STATE_TITLE, "Expected STATE_TITLE on boot")
+step_n(35)
+check(memory.readbyte(ADDR_STATE) == STATE_SPLASH, "Expected STATE_SPLASH on boot")
+check(ppu.readbyte(0x3F00) == 0x30 and ppu.readbyte(0x3F03) == 0x0F, "Expected Gallia Belgica splash palette ($30 bg, $0F ink)")
+check(ppu.readbyte(0x2000 + 12 * 32 + 9) == 0x90, "Expected Gallia Belgica splash logo tile at (9,12)")
+save_shot("screenshots/splash.png")
+
+-- Advance to STATE_TITLE (or skip with START) and verify BOWKAI TURBO + PRESS START
+tap("start", 8)
+check(memory.readbyte(ADDR_STATE) == STATE_TITLE, "Expected STATE_TITLE after splash")
+while (memory.readbyte(SYM["_frame_cnt"]) % 32) >= 18 do step_n(1) end
+local turbo_str = ""
+for i = 0, 18 do
+    turbo_str = turbo_str .. string.char(ppu.readbyte(0x2000 + 8 * 32 + 6 + i))
+end
+local press_str = ""
+for i = 0, 10 do
+    press_str = press_str .. string.char(ppu.readbyte(0x2000 + 15 * 32 + 10 + i))
+end
+check(ppu.readbyte(0x2000 + 5 * 32 + 6) == 0xC7, "Expected beveled BOWKAI title logo tile 0xC7")
+check(turbo_str == "*  T  U  R  B  O  *", "Expected TURBO banner text, got '" .. turbo_str .. "'")
+check(press_str == "PRESS START", "Expected 'PRESS START' prompt on title screen, got '" .. press_str .. "'")
+save_shot("screenshots/title.png")
+
+-- Press START on title screen to enter Match Setup Menu
+tap("start", 8)
+check(memory.readbyte(ADDR_STATE) == STATE_MENU, "Expected STATE_MENU after pressing START on title")
 
 local title_str = ""
 for i = 0, 15 do
@@ -88,12 +116,12 @@ end
 local cur_tile = ppu.readbyte(0x2000 + 10 * 32 + 6)
 local pal0_bg = ppu.readbyte(0x3F00)
 local pal0_c3 = ppu.readbyte(0x3F03)
-log(string.format("[1/5] TITLE: text='%s' cur=$%02X pal0=($%02X,$%02X)",
+log(string.format("[1/5] SPLASH->TITLE->MENU: text='%s' cur=$%02X pal0=($%02X,$%02X)",
     title_str, cur_tile, pal0_bg, pal0_c3))
-check(title_str == "B  O  W  K  A  I", "Title banner text mismatch: " .. title_str)
+check(title_str == "B  O  W  K  A  I", "Menu header text mismatch: " .. title_str)
 check(cur_tile == 0x03, "Expected menu cursor tile 0x03")
-check(pal0_bg ~= pal0_c3, "Title BG and ink colors match!")
-save_shot("screenshots/title.png")
+check(pal0_bg ~= pal0_c3, "Menu BG and ink colors match!")
+save_shot("screenshots/menu.png")
 
 -- Verify flicker-free menu cursor movement & option toggling (no PPU_MASK blanking)
 local menu_ppu_off_count = 0
@@ -129,12 +157,23 @@ check(bots_easy == "EASY  " and memory.readbyte(ADDR_BOT_DIFF) == 0,
     "Expected BOTS='EASY  ' (0), got '" .. bots_easy .. "' (" .. memory.readbyte(ADDR_BOT_DIFF) .. ")")
 tap("right", 4)
 check(memory.readbyte(ADDR_BOT_DIFF) == 1, "Expected BOTS restored to MEDIUM (1)")
-for _ = 1, 6 do tap("up", 3) end
+-- Navigate down to SPEED (row 18, cursor 7) and cycle TURBO -> NORMAL -> TURBO
+tap("down", 3)
+check(ppu.readbyte(0x2000 + 18 * 32 + 6) == 0x03, "Expected menu cursor on SPEED row 18")
+check(memory.readbyte(ADDR_TURBO) == 1, "Expected default turbo_mode=TURBO (1)")
+tap("right", 4)
+local spd_norm = ""
+for i = 0, 5 do spd_norm = spd_norm .. string.char(ppu.readbyte(0x2000 + 18 * 32 + 16 + i)) end
+check(spd_norm == "NORMAL" and memory.readbyte(ADDR_TURBO) == 0,
+    "Expected SPEED='NORMAL' (0), got '" .. spd_norm .. "'")
+tap("right", 4)
+check(memory.readbyte(ADDR_TURBO) == 1, "Expected SPEED restored to TURBO (1)")
+for _ = 1, 7 do tap("up", 3) end
 check(ppu.readbyte(0x2000 + 10 * 32 + 6) == 0x03, "Menu cursor not restored to row 10")
 check(ppu.readbyte(0x2000 + 11 * 32 + 6) == 0x00, "Menu cursor not cleared on row 11")
 memory.registerwrite(0x2001, 1, nil)
 check(menu_ppu_off_count == 0, "Menu cursor/option update turned off PPU (" .. menu_ppu_off_count .. " times)!")
-log("[1/5] MENU FLICKER CHECK: cursor, slot & BOTS (EASY/MEDIUM/HARD) VRAM updates OK, ppu_off=0")
+log("[1/5] MENU FLICKER CHECK: cursor, slot, BOTS & SPEED (TURBO/NORMAL) VRAM updates OK, ppu_off=0")
 
 -- ============================================================================
 -- 2. Phase 1: Movement, Jump, Gravity, Collision (2P Human in Bamboo Dojo)
@@ -149,9 +188,14 @@ save_shot("screenshots/dojo.png")
 
 local p1_x0 = memory.readbyte(ADDR_P_PX)
 local p1_y0 = memory.readbyte(ADDR_P_PY)
-step_n(12, { right = true })
+-- Double-tap RIGHT for Turbo Dash!
+step_n(2, { right = true })
+step_n(2, {})
+step_n(2, { right = true })
+check(memory.readbyte(ADDR_P_DASH) > 0, "Expected Turbo Dash active on double-tap RIGHT")
+step_n(8, { right = true })
 local p1_x1 = memory.readbyte(ADDR_P_PX)
-check(p1_x1 > p1_x0, string.format("P1 failed to move right (%d -> %d)", p1_x0, p1_x1))
+check(p1_x1 >= p1_x0 + 18, string.format("P1 failed Turbo Dash right (%d -> %d)", p1_x0, p1_x1))
 
 -- Jump with A
 step_n(8, { A = true })
@@ -279,6 +323,7 @@ for f = 1, 24 do
     end
 end
 check(caught and memory.readbyte(ADDR_P_ALIVE + 1) == 1, "P2 failed to catch P1 arrow cleanly")
+check(memory.readbyte(ADDR_P_ARRTYP + 1) == 2, "Expected caught arrow to upgrade to Turbo Counter-Arrow (ARR_BOLT=2)")
 
 -- Release P2 draw harmlessly upward & wait out parry window, then P1 shoots RIGHT to eliminate P2!
 step_n(16, {}, { up = true })
@@ -292,14 +337,19 @@ check(memory.readbyte(ADDR_P_ALIVE + 1) == 0, string.format(
 check(memory.readbyte(ADDR_P_WINS) == 1, "Expected P1 wins=1 after eliminating P2")
 log("[4/5] PHASE 3 COMBAT: catch=OK elimination=OK p1_wins=1")
 
--- Wait out round end + Round 2 banner into STATE_PLAY, then return to TITLE for 4-CPU arena test
+-- Wait out round end + Round 2 banner into STATE_PLAY, verify Sudden Death Turbo Overtime, then return to TITLE
 for _ = 1, 180 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY then break end
     step_n(1)
 end
+local ADDR_OT = assert(SYM["_ot_active"])
+check(memory.readbyte(ADDR_OT) == 0, "Expected ot_active=0 at round start")
+step_n(725)
+check(memory.readbyte(ADDR_OT) == 1, "Expected Sudden Death Turbo Overtime (ot_active=1) after 12s in TURBO")
 step_n(3, { select = true, start = true })
 step_n(12)
-check(memory.readbyte(ADDR_STATE) == STATE_TITLE, "Expected return to TITLE via SELECT+START")
+check(memory.readbyte(ADDR_STATE) == STATE_MENU, "Expected return to STATE_MENU via SELECT+START")
+check(memory.readbyte(ADDR_OT) == 0, "Expected ot_active=0 restored on title")
 
 -- Set P1..P4 to CPU, ARENA to CYCLE ALL, MATCH to FIRST TO 5, BOTS to HARD (worst-case AI load)
 tap("right", 6) -- P1: HUMAN -> CPU

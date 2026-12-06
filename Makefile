@@ -10,13 +10,13 @@ OBJ = src/main.o src/screens.o src/arenas.o src/sfx.o src/bot.o crt0.o
 
 all: $(OUT)
 
-assets: tools/generate_chr.py assets/kenney/tilemap_packed.png
+assets: tools/generate_chr.py assets/kenney/tilemap_packed.png assets/gallia_belgica_systems.png
 	python3 tools/generate_chr.py
 
 src/main.o: src/main.c src/game.h src/sfx.h neslib.h
 	$(CC) -c $(CFLAGS) src/main.c -o $@
 
-src/screens.o: src/screens.c src/game.h neslib.h
+src/screens.o: src/screens.c src/game.h src/splash_logo_map.h neslib.h
 	$(CC) -c $(B0FLAGS) src/screens.c -o $@
 
 src/arenas.o: src/arenas.c src/game.h neslib.h

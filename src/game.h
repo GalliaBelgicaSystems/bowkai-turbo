@@ -48,6 +48,9 @@
 #define COYOTE_FRAMES  5
 #define JUMP_BUF_FRAMES 5
 #define CATCH_FRAMES   12   /* Catch / parry window on pressing B */
+#define DASH_FRAMES    8    /* Turbo dash duration */
+#define DASH_VX        54   /* 3.375 px/frame horizontal dash burst */
+#define DASH_TAP_WIN   12   /* Double-tap window for Turbo Dash */
 #define ARROW_GRACE    10   /* Frames before own arrow can hit shooter */
 #define ARROW_GRAV_DELAY 12 /* Frames of straight flight before arc */
 
@@ -164,6 +167,9 @@ void __fastcall__ fast_archer_oam(void);
 void __fastcall__ fast_move_4_4(void);
 unsigned char __fastcall__ fast_arrow_hit(void);
 unsigned char __fastcall__ fast_arrow_pickup(void);
+void __fastcall__ fast_dec_timers(void);
+unsigned char __fastcall__ fast_arrow_load(void);
+void __fastcall__ fast_arrow_save(void);
 
 /* Player slot types */
 #define SLOT_OFF       0
@@ -207,12 +213,16 @@ unsigned char __fastcall__ fast_arrow_pickup(void);
 #define ARR_BOLT       2
 
 /* Game States */
-#define STATE_TITLE    0
-#define STATE_ROUND_IN 1
-#define STATE_PLAY     2
-#define STATE_ROUND_END 3
-#define STATE_MATCH_END 4
-#define STATE_PAUSED   5
+#define STATE_SPLASH    0
+#define STATE_TITLE     1
+#define STATE_MENU      2
+#define STATE_ROUND_IN  3
+#define STATE_PLAY      4
+#define STATE_ROUND_END 5
+#define STATE_MATCH_END 6
+#define STATE_PAUSED    7
+
+#define SPLASH_FRAMES   150
 
 /* Arrow states */
 #define ARROW_FREE     0
@@ -248,6 +258,10 @@ extern unsigned char p_wings[MAX_PLAYERS];
 extern unsigned char p_airjump[MAX_PLAYERS];
 extern unsigned char p_arrtype[MAX_PLAYERS];
 extern unsigned char p_spec_cnt[MAX_PLAYERS];
+extern unsigned char p_dash[MAX_PLAYERS];
+extern unsigned char p_dash_cd[MAX_PLAYERS];
+extern unsigned char p_tap_dir[MAX_PLAYERS];
+extern unsigned char p_tap_tmr[MAX_PLAYERS];
 
 /* Arrows (SoA, 8-bit 4.4 fixed point) */
 extern unsigned char a_state[MAX_ARROWS];
@@ -294,6 +308,8 @@ extern unsigned char arena_idx;
 extern unsigned char arena_opt;   /* 0..5=arena, ARENA_COUNT(6)=CYCLE */
 extern unsigned char target_wins; /* 3 or 5 */
 extern unsigned char bot_diff;    /* BOT_EASY / BOT_MEDIUM / BOT_HARD */
+extern unsigned char turbo_mode;  /* 1=TURBO, 0=NORMAL */
+extern unsigned char ot_active;   /* 1=Sudden Death Turbo Overtime */
 extern unsigned char music_on;
 extern unsigned char slot_cfg[MAX_PLAYERS];
 extern unsigned char winner_id;   /* 0..3, or 255 for draw */
@@ -311,9 +327,12 @@ void restore_banner_area_b0(unsigned char idx);
 const char *arena_name_b0(unsigned char idx);
 
 /* Screen / Menu helpers (Bank 0: src/screens.c) */
+void draw_splash_screen_b0(void);
 void draw_title_screen_b0(void);
-void update_title_cursor_b0(unsigned char cursor);
-void build_title_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsigned char new_cur, unsigned char opt_changed);
+void build_title_blink_b0(unsigned char *buf, unsigned char show);
+void draw_menu_screen_b0(void);
+void update_menu_cursor_b0(unsigned char cursor);
+void build_menu_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsigned char new_cur, unsigned char opt_changed);
 void draw_hud_static_b0(void);
 void draw_banner_b0(const char *line1, const char *line2);
 
@@ -323,6 +342,7 @@ void sfx_trigger_b0(unsigned char id);
 void bgm_start_b0(unsigned char track);
 void bgm_pause_b0(unsigned char paused);
 void bgm_stop_b0(void);
+void bgm_set_tempo_b0(unsigned char tempo);
 void sfx_update_b0(void);
 
 /* CPU Bot (Bank 1: src/bot.c) */
@@ -330,5 +350,10 @@ void bot_update_all_b1(void);
 
 /* Main-bank helpers */
 void spawn_particle(unsigned char x, unsigned char y, unsigned char tile, unsigned char pal);
+void fast_particle(void);
+#define SPAWN_PARTICLE(px, py, tile, pal) do { \
+    zp_sx = (px); zp_sy = (py); zp_st = (tile); zp_sa = (pal); \
+    fast_particle(); \
+} while (0)
 
 #endif

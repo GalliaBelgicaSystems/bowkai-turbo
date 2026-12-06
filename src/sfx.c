@@ -70,6 +70,7 @@ static unsigned char bgm_track = BGM_OFF;
 static unsigned char bgm_paused = 0;
 static unsigned char bgm_step = 0;
 static unsigned char bgm_tick = 0;
+static unsigned char bgm_battle_tempo = 7;
 
 static void play_sq1(unsigned char vol, unsigned int per) {
     APU_SQ1_SWEEP = 0x08;
@@ -137,8 +138,16 @@ void sfx_trigger_b0(unsigned char id) {
         case SFX_POWERUP:sfx_tmr = 15; break;
         case SFX_BOMB:   sfx_tmr = 18; sfx_per = 420; noise_sfx_tmr = 16; break;
         case SFX_SHIELD: sfx_tmr = 14; noise_sfx_tmr = 6; break;
+        case SFX_DASH:   sfx_tmr = 6;  sfx_per = 320; noise_sfx_tmr = 5; break;
+        case SFX_OVERTIME: sfx_tmr = 18; break;
+        case SFX_BOOT:   sfx_tmr = 18; break;
         default:         sfx_tmr = 6;  break;
     }
+}
+
+void bgm_set_tempo_b0(unsigned char tempo) {
+    bgm_battle_tempo = tempo;
+    if (bgm_tick > tempo) bgm_tick = tempo;
 }
 
 void bgm_start_b0(unsigned char track) {
@@ -242,6 +251,22 @@ static void step_sfx(void) {
         case SFX_SHIELD:
             play_sq1(0xB9, (sfx_tmr & 2) ? 169 : 213);
             break;
+        case SFX_DASH:
+            sfx_per -= 24;
+            play_sq1(0x76, sfx_per);
+            break;
+        case SFX_OVERTIME:
+            if (sfx_tmr > 12) p = 338;
+            else if (sfx_tmr > 6) p = 253;
+            else p = 169;
+            play_sq1(0xB9, p);
+            break;
+        case SFX_BOOT:
+            if (sfx_tmr > 12) p = 253;      /* A4 */
+            else if (sfx_tmr > 6) p = 213;  /* C5 */
+            else p = 169;                   /* E5 */
+            play_sq1(0xB8, p);
+            break;
         default:
             break;
     }
@@ -265,7 +290,7 @@ void sfx_update_b0(void) {
     if (bgm_tick > 0) return;
 
     if (bgm_track == BGM_TITLE) tempo = 10;
-    else if (bgm_track == BGM_BATTLE) tempo = 7;
+    else if (bgm_track == BGM_BATTLE) tempo = bgm_battle_tempo;
     else tempo = 8;
     bgm_tick = tempo;
 

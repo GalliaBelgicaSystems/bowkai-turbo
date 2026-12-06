@@ -95,6 +95,11 @@ static void bot_step_player(void) {
                                 b_pad = (b_ammo == 0 && !(p_aipad[b_i] & PAD_B)) ? PAD_B : PAD_A;
                             } else {
                                 b_pad = (b_ammo < MAX_AMMO && (((frame_cnt >> 2) + b_i) & 1) && !(p_aipad[b_i] & PAD_B)) ? PAD_B : PAD_A;
+                                if (b_diff == BOT_HARD && b_pad == PAD_A && p_dash_cd[b_i] == 0 && !p_draw[b_i]) {
+                                    p_dash[b_i] = DASH_FRAMES;
+                                    p_dash_cd[b_i] = turbo_mode ? 18 : 28;
+                                    p_facing[b_i] = (a_px[b_j] >= b_cx) ? 1 : 0;
+                                }
                             }
                             p_aipad[b_i] = b_pad;
                             pad_cur[b_i] = b_pad;

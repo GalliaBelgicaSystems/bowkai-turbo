@@ -1,4 +1,5 @@
 #include "game.h"
+#include "splash_logo_map.h"
 
 static void put_str(unsigned char x, unsigned char y, const char *s) {
     vram_adr(NTADR_A(x, y));
@@ -32,7 +33,110 @@ static const char *arena_opt_label(unsigned char a) {
     return (a < 7) ? labels[a] : labels[6];
 }
 
+void draw_splash_screen_b0(void) {
+    unsigned char r;
+    vram_adr(NAMETABLE_A);
+    vram_fill(TILE_EMPTY, 960);
+
+    vram_adr(0x23C0);
+    vram_fill(0x00, 64);
+
+    for (r = 0; r < SPLASH_LOGO_H; r++) {
+        vram_adr(NTADR_A(SPLASH_LOGO_X, (unsigned char)(SPLASH_LOGO_Y + r)));
+        vram_write(&splash_logo_map[r * SPLASH_LOGO_W], SPLASH_LOGO_W);
+    }
+}
+
 void draw_title_screen_b0(void) {
+    unsigned char i;
+    unsigned char attr[64];
+
+    vram_adr(NAMETABLE_A);
+    vram_fill(TILE_EMPTY, 960);
+
+    /* Top lanterns & Torii canopy */
+    vram_adr(NTADR_A(2, 2));
+    vram_put(TILE_LANTERN);
+    vram_adr(NTADR_A(29, 2));
+    vram_put(TILE_LANTERN);
+
+    vram_adr(NTADR_A(5, 2));
+    vram_put(TILE_TORII_L);
+    for (i = 0; i < 20; i++) vram_put(TILE_TORII_M);
+    vram_put(TILE_TORII_R);
+
+    /* Big beveled BOWKAI logo (20x2 tiles at cols 6..25, rows 5..6) */
+    for (i = 0; i < TITLE_LOGO_H; i++) {
+        vram_adr(NTADR_A(TITLE_LOGO_X, (unsigned char)(TITLE_LOGO_Y + i)));
+        vram_write(&title_logo_map[i * TITLE_LOGO_W], TITLE_LOGO_W);
+    }
+
+    put_str(6, 8, "*  T  U  R  B  O  *");
+
+    vram_adr(NTADR_A(4, 10));
+    vram_fill(TILE_DIVIDER, 24);
+
+    put_str(6, 12, "8-BIT ARCHERY COMBAT");
+    put_str(10, 15, "PRESS START");
+
+    /* Bottom scenic Torii & garden diorama (rows 19..23) */
+    vram_adr(NTADR_A(12, 19));
+    vram_put(TILE_TORII_L);
+    for (i = 0; i < 6; i++) vram_put(TILE_TORII_M);
+    vram_put(TILE_TORII_R);
+    for (i = 20; i <= 22; i++) {
+        vram_adr(NTADR_A(12, i));
+        vram_put(TILE_TORII_P);
+        vram_adr(NTADR_A(19, i));
+        vram_put(TILE_TORII_P);
+    }
+    vram_adr(NTADR_A(15, 21));
+    vram_put(TILE_LANTERN);
+    vram_put(TILE_LANTERN);
+
+    vram_adr(NTADR_A(3, 22));
+    vram_put(TILE_BAMBOO_LF);
+    vram_adr(NTADR_A(5, 22));
+    vram_put(TILE_BAMBOO);
+    vram_adr(NTADR_A(26, 22));
+    vram_put(TILE_BAMBOO);
+    vram_adr(NTADR_A(28, 22));
+    vram_put(TILE_BAMBOO_LF);
+
+    vram_adr(NTADR_A(0, 23));
+    vram_fill(TILE_STONE_TOP, 12);
+    vram_fill(TILE_WOOD, 8);
+    vram_fill(TILE_STONE_TOP, 12);
+
+    vram_adr(NTADR_A(4, 24));
+    vram_fill(TILE_DIVIDER, 24);
+    put_str(5, 26, "GALLIA BELGICA SYSTEMS");
+
+    /* Attributes: Pal 0 (0..7), Pal 3 gold (8..17), Pal 0/1 diorama (18..23), Pal 3 credit (24..29) */
+    for (i = 0; i < 64; i++) attr[i] = 0xFF;
+    for (i = 0; i < 16; i++) attr[i] = 0x00;  /* rows 0..7: Pal 0 */
+    for (i = 32; i < 40; i++) attr[i] = 0x0F; /* rows 16..17 Pal 3, rows 18..19 Pal 0 */
+    for (i = 40; i < 48; i++) {
+        attr[i] = (i == 43 || i == 44) ? 0x00 : 0x50; /* rows 20..21 Pal 0, rows 22..23 Pal 1 (except center timber) */
+    }
+    vram_adr(0x23C0);
+    vram_write(attr, 64);
+}
+
+void build_title_blink_b0(unsigned char *buf, unsigned char show) {
+    static const char txt_on[11] = "PRESS START";
+    unsigned char i;
+    unsigned int adr = NTADR_A(10, 15);
+    buf[0] = (unsigned char)(adr >> 8) | NT_UPD_HORZ;
+    buf[1] = (unsigned char)(adr & 0xFF);
+    buf[2] = 11;
+    for (i = 0; i < 11; i++) {
+        buf[3 + i] = show ? (unsigned char)txt_on[i] : TILE_EMPTY;
+    }
+    buf[14] = NT_UPD_EOF;
+}
+
+void draw_menu_screen_b0(void) {
     unsigned char i;
     unsigned char attr[64];
 
@@ -52,12 +156,12 @@ void draw_title_screen_b0(void) {
     vram_put(TILE_TORII_R);
 
     put_str(8, 4,  "B  O  W  K  A  I");
-    put_str(6, 6,  "8-BIT ARCHERY COMBAT");
+    put_str(6, 6,  "8-BIT TURBO ARCHERY");
 
     vram_adr(NTADR_A(4, 8));
     vram_fill(TILE_DIVIDER, 24);
 
-    /* Menu items (rows 10..17) */
+    /* Menu items (rows 10..21) */
     put_str(8, 10, "P1    :");
     put_str(16, 10, slot_label(slot_cfg[0]));
 
@@ -79,17 +183,20 @@ void draw_title_screen_b0(void) {
     put_str(8, 17, "BOTS  :");
     put_str(16, 17, bot_diff_label(bot_diff));
 
-    put_str(8, 18, "MUSIC :");
-    put_str(16, 18, music_on ? "ON " : "OFF");
+    put_str(8, 18, "SPEED :");
+    put_str(16, 18, turbo_mode ? "TURBO " : "NORMAL");
 
-    put_str(8, 20, "START MATCH!");
+    put_str(8, 19, "MUSIC :");
+    put_str(16, 19, music_on ? "ON " : "OFF");
+
+    put_str(8, 21, "START MATCH!");
 
     vram_adr(NTADR_A(4, 22));
     vram_fill(TILE_DIVIDER, 24);
 
-    put_str(3, 23, "DPAD:MOVE+8AIM  A:JUMP");
-    put_str(3, 24, "B:SHOOT / CATCH ARROWS");
-    put_str(3, 25, "DOWN+A:DROP  START:PAUSE");
+    put_str(4, 23, "DPAD:MOVE+8AIM  2X:DASH");
+    put_str(4, 24, "A:JUMP  B:SHOOT / CATCH");
+    put_str(4, 25, "DN+A:DROP   START:PAUSE");
     put_str(5, 27, "2-4P LOCAL / CPU BOTS");
 
     /* Attributes: Pal 0 for Torii/Lantern/Title, Pal 3 gold for menu & controls */
@@ -100,35 +207,35 @@ void draw_title_screen_b0(void) {
     vram_write(attr, 64);
 }
 
-static const unsigned char title_cur_rows[9] = {10, 11, 12, 13, 15, 16, 17, 18, 20};
+static const unsigned char menu_cur_rows[10] = {10, 11, 12, 13, 15, 16, 17, 18, 19, 21};
 
-void update_title_cursor_b0(unsigned char cursor) {
+void update_menu_cursor_b0(unsigned char cursor) {
     unsigned char i;
-    for (i = 0; i < 9; i++) {
-        vram_adr(NTADR_A(6, title_cur_rows[i]));
+    for (i = 0; i < 10; i++) {
+        vram_adr(NTADR_A(6, menu_cur_rows[i]));
         vram_put(i == cursor ? TILE_CURSOR : TILE_EMPTY);
     }
 }
 
-void build_title_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsigned char new_cur, unsigned char opt_changed) {
+void build_menu_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsigned char new_cur, unsigned char opt_changed) {
     unsigned char pos = 0;
     unsigned int adr;
     const char *s;
     unsigned char len;
 
     if (old_cur != new_cur) {
-        adr = NTADR_A(6, title_cur_rows[old_cur]);
+        adr = NTADR_A(6, menu_cur_rows[old_cur]);
         buf[pos++] = (unsigned char)(adr >> 8);
         buf[pos++] = (unsigned char)(adr & 0xFF);
         buf[pos++] = TILE_EMPTY;
 
-        adr = NTADR_A(6, title_cur_rows[new_cur]);
+        adr = NTADR_A(6, menu_cur_rows[new_cur]);
         buf[pos++] = (unsigned char)(adr >> 8);
         buf[pos++] = (unsigned char)(adr & 0xFF);
         buf[pos++] = TILE_CURSOR;
     }
 
-    if (opt_changed && new_cur < 8) {
+    if (opt_changed && new_cur < 9) {
         if (new_cur < 4) {
             s = slot_label(slot_cfg[new_cur]);
             len = 5;
@@ -141,11 +248,14 @@ void build_title_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsig
         } else if (new_cur == 6) {
             s = bot_diff_label(bot_diff);
             len = 6;
+        } else if (new_cur == 7) {
+            s = turbo_mode ? "TURBO " : "NORMAL";
+            len = 6;
         } else {
             s = music_on ? "ON " : "OFF";
             len = 3;
         }
-        adr = NTADR_A(16, title_cur_rows[new_cur]);
+        adr = NTADR_A(16, menu_cur_rows[new_cur]);
         buf[pos++] = (unsigned char)(adr >> 8) | NT_UPD_HORZ;
         buf[pos++] = (unsigned char)(adr & 0xFF);
         buf[pos++] = len;

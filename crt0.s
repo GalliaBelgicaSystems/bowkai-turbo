@@ -5,10 +5,11 @@
 
 	.export _exit,__STARTUP__:absolute=1
 	.export _mmc1_set_bank
-	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_spr,_fast_archer_oam,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup
+	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_spr,_fast_archer_oam,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
-	.import _p_alive,_p_invuln,_p_px,_p_py,_p_ammo
+	.import _p_alive,_p_invuln,_p_px,_p_py,_p_ammo,_p_dash,_p_catch,_p_drop,_p_dash_cd,_p_tap_tmr
+	.import _a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age
 
 	; Linker generated symbols
 	.import __RAM_START__   ,__RAM_SIZE__
@@ -286,20 +287,10 @@ _fast_col:
 	lsr a
 	cmp #26
 	bcs @empty
-	pha
-	and #$07
-	asl a
-	asl a
-	asl a
-	asl a
-	asl a
+	tax
+	lda col_row_lo,x
 	sta <PTR
-	pla
-	lsr a
-	lsr a
-	lsr a
-	clc
-	adc #>_arena_map
+	lda col_row_hi,x
 	sta <PTR+1
 	lda <_zp_sx
 	lsr a
@@ -313,6 +304,15 @@ _fast_col:
 	lda #0
 	ldx #0
 	rts
+
+col_row_lo:
+	.repeat 26, r
+	.byte <(_arena_map + (r * 32))
+	.endrepeat
+col_row_hi:
+	.repeat 26, r
+	.byte >(_arena_map + (r * 32))
+	.endrepeat
 
 ; unsigned char __fastcall__ fast_col_samey(void);
 ; Reuses PTR computed by immediately preceding fast_col() at same _zp_sy, with new _zp_sx.
@@ -509,6 +509,12 @@ _fast_arrow_hit:
 	beq @next
 	lda _p_invuln,y
 	bne @next
+	lda _p_dash,y
+	cmp #3
+	bcc @chk_owner
+	lda _p_catch,y
+	beq @next
+@chk_owner:
 	cpy <_zp_st
 	bne @chk
 	lda <_zp_sa
@@ -573,6 +579,74 @@ _fast_arrow_pickup:
 	bne @loop
 	lda #255
 	ldx #0
+	rts
+
+; void __fastcall__ fast_dec_timers(void);
+; Decrements non-zero player timers for index _zp_i in one X-indexed pass.
+_fast_dec_timers:
+	ldx <_zp_i
+	lda _p_invuln,x
+	beq @1
+	dec _p_invuln,x
+@1:	lda _p_catch,x
+	beq @2
+	dec _p_catch,x
+@2:	lda _p_drop,x
+	beq @3
+	dec _p_drop,x
+@3:	lda _p_dash,x
+	beq @4
+	dec _p_dash,x
+@4:	lda _p_dash_cd,x
+	beq @5
+	dec _p_dash_cd,x
+@5:	lda _p_tap_tmr,x
+	beq @6
+	dec _p_tap_tmr,x
+@6:	rts
+
+; void __fastcall__ fast_arrow_load(void);
+; Updates a_age/a_grace and loads a_px/py/subx/suby/vx/vy into ZP for arrow index _zp_i.
+; Returns updated a_age in A.
+_fast_arrow_load:
+	ldx <_zp_i
+	lda _a_grace,x
+	beq @no_gr
+	dec _a_grace,x
+@no_gr:
+	lda _a_px,x
+	sta <_zp_px
+	lda _a_py,x
+	sta <_zp_py
+	lda _a_subx,x
+	sta <_zp_subx
+	lda _a_suby,x
+	sta <_zp_suby
+	lda _a_vx,x
+	sta <_zp_vx
+	lda _a_vy,x
+	sta <_zp_vy
+	lda _a_age,x
+	cmp #255
+	beq @age_max
+	clc
+	adc #1
+	sta _a_age,x
+@age_max:
+	ldx #0
+	rts
+
+; void __fastcall__ fast_arrow_save(void);
+_fast_arrow_save:
+	ldx <_zp_i
+	lda <_zp_px
+	sta _a_px,x
+	lda <_zp_py
+	sta _a_py,x
+	lda <_zp_subx
+	sta _a_subx,x
+	lda <_zp_suby
+	sta _a_suby,x
 	rts
 
 .segment "CHARS"

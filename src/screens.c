@@ -15,7 +15,7 @@ static const char *slot_label(unsigned char s) {
 }
 
 static const char *menu_slot_text(unsigned char i) {
-    if (game_mode == MODE_TRIALS) {
+    if (game_mode == MODE_TRIALS || game_mode == MODE_ADVENTURE) {
         return (i == 0) ? "HUMAN" : "---  ";
     }
     return slot_label(slot_cfg[i]);
@@ -28,8 +28,9 @@ static const char *bot_diff_label(unsigned char d) {
 }
 
 static const char *mode_label(unsigned char m) {
-    if (m == MODE_TEAMS)  return "TEAMS 2V2";
-    if (m == MODE_TRIALS) return "TRIALS   ";
+    if (m == MODE_TEAMS)     return "TEAMS 2V2";
+    if (m == MODE_TRIALS)    return "TRIALS   ";
+    if (m == MODE_ADVENTURE) return "ADVENTURE";
     return "FFA      ";
 }
 
@@ -42,6 +43,9 @@ static const char *variant_label(unsigned char v) {
 }
 
 static const char *arena_opt_label(unsigned char a) {
+    if (game_mode == MODE_ADVENTURE) {
+        return (adv_stage_opt == 0) ? "STAGE 1     " : "STAGE 2     ";
+    }
     return arena_menu_label_b0(a);
 }
 
@@ -215,7 +219,7 @@ void draw_menu_screen_b0(void) {
     put_str(4, 24, "8-AIM  2X:DASH  DN:DUCK");
     put_str(4, 25, "A:JUMP  B:SHOOT / CATCH");
     put_str(4, 26, "DN+A:DROP   START:PAUSE");
-    put_str(4, 27, "FFA / 2V2 TEAMS / TRIAL");
+    put_str(4, 27, "FFA/TEAMS/TRIAL/ADVNTUR");
 
     /* Attributes: Pal 0 for Torii/Lantern/Title, Pal 3 gold for menu & controls */
     for (i = 0; i < 64; i++) attr[i] = 0xFF; /* Pal 3 default */
@@ -273,6 +277,12 @@ void build_menu_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsign
                 buf[pos++] = 5;
                 for (len = 0; len < 5; len++) buf[pos++] = (unsigned char)s[len];
             }
+            s = arena_opt_label(arena_opt);
+            adr = NTADR_A(16, menu_cur_rows[5]);
+            buf[pos++] = (unsigned char)(adr >> 8) | NT_UPD_HORZ;
+            buf[pos++] = (unsigned char)(adr & 0xFF);
+            buf[pos++] = 12;
+            for (len = 0; len < 12; len++) buf[pos++] = (unsigned char)s[len];
             buf[pos] = NT_UPD_EOF;
             return;
         } else if (new_cur <= 4) {
@@ -315,7 +325,14 @@ void draw_hud_static_b0(void) {
     vram_adr(NAMETABLE_A);
     vram_fill(TILE_EMPTY, 96);
 
-    if (game_mode == MODE_TRIALS) {
+    if (game_mode == MODE_ADVENTURE) {
+        put_str(0, 1, "P1");
+        for (i = 0; i < ADV_MAX_HP; i++) vram_put(TILE_HEART_FULL);
+        vram_put(TILE_EMPTY);
+        for (i = 0; i < MAX_AMMO; i++) vram_put(TILE_AMMO_FULL);
+        put_str(11, 1, "STG ");
+        vram_put('1' + adv.stage);
+    } else if (game_mode == MODE_TRIALS) {
         put_str(0, 1, "P1");
         vram_put(TILE_STAR_FULL);
         put_str(9, 1, "TRIALS  TGT:6  T:00");

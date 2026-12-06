@@ -526,7 +526,7 @@ static void draw_archer_oam_b2(void) {
         }
     } else {
         if (p_invuln[d_idx] > 0 && (frame_cnt & 2)) return;
-        if (p_cloak[d_idx] > 0 && !d_draw && (((frame_cnt + d_idx) & 7) != 0)) return;
+        if (p_cloak[d_idx] > 0 && !d_draw && (((frame_cnt ^ d_idx) & 7) != 0)) return;
         if (p_duck[d_idx]) d_sy += 2;
 
         if (d_draw) {
@@ -651,6 +651,118 @@ static void draw_world_oam_b2(void) {
     }
 }
 
+static const unsigned char adv_arr_tile2[8] = {
+    SPR_ARROW_R, SPR_ARROW_UR, SPR_ARROW_U, SPR_ARROW_UR,
+    SPR_ARROW_R, SPR_ARROW_UR, SPR_ARROW_U, SPR_ARROW_UR
+};
+
+static void adv_render_sprites_b2(void) {
+    unsigned char i, st, sa;
+    unsigned int cam0 = adv.cam_x, dx;
+
+    if (game_state != STATE_PLAY && game_state != STATE_ROUND_IN) {
+        return;
+    }
+
+    /* Sprite 0: invisible behind-BG trigger bar on scanline 20 (TILE_DIVIDER) for split() */
+    PUT_SPR2(8, 15, SPR_S0_HIT, 0x23);
+
+    d_idx = 0;
+    if (p_active[0]) draw_archer_oam_b2();
+
+    /* End Boss (16x16) */
+    if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0 &&
+        !(adv.boss_inv > 0 && (frame_cnt & 2))) {
+        dx = adv.boss_x - cam0;
+        if (dx < 240) {
+            zp_sx = (unsigned char)dx;
+            zp_sy = adv.boss_y;
+            zp_st = (adv.boss_type == BOSS_TENGU) ? SPR_BOSS_TENGU : SPR_BOSS_SHOGUN;
+            zp_sa = (adv.boss_type == BOSS_SHOGUN && adv.boss_phase == 1 && (frame_cnt & 4)) ? 3 : 0;
+            if (adv.boss_dir) zp_sa |= OAM_FLIP_H;
+            fast_archer_oam();
+        }
+    }
+
+    /* Enemies */
+    for (i = 0; i < 8; i++) {
+        unsigned char et = adv.en_type[i];
+        if (et == EN_NONE) continue;
+        dx = adv.en_x[i] - cam0;
+        if (dx >= 248) continue;
+        if (et == EN_SLIME) {
+            st = (frame_cnt & 8) ? SPR_SLIME1 : SPR_SLIME2;
+            sa = 2;
+        } else if (et == EN_BAT) {
+            st = (frame_cnt & 4) ? SPR_BAT1 : SPR_BAT2;
+            sa = 1;
+        } else {
+            st = (adv.en_tmr[i] < 18) ? SPR_SENTRY2 : SPR_SENTRY1;
+            sa = (adv.px < adv.en_x[i]) ? OAM_FLIP_H : 0;
+        }
+        PUT_SPR2((unsigned char)dx, adv.en_y[i], st, sa);
+    }
+
+    /* Pickups */
+    d_d = (frame_cnt & 8) ? 1 : 0;
+    for (i = 0; i < 5; i++) {
+        unsigned char pt = adv.ap_type[i];
+        if (pt == PUP_NONE) continue;
+        dx = adv.ap_x[i] - cam0;
+        if (dx >= 248) continue;
+        if (pt == PUP_HEART) {
+            st = SPR_HEART;
+            sa = 0;
+        } else {
+            st = pup_tiles2[pt];
+            sa = pup_pals2[pt];
+        }
+        PUT_SPR2((unsigned char)dx, (unsigned char)(adv.ap_y[i] - d_d), st, sa);
+    }
+
+    /* Moving Sawblades */
+    st = (frame_cnt & 4) ? SPR_SHURIKEN1 : SPR_SHURIKEN2;
+    for (i = 0; i < 3; i++) {
+        if (!adv.ah_active[i]) continue;
+        dx = adv.ah_x[i] - cam0;
+        if (dx >= 248) continue;
+        PUT_SPR2((unsigned char)dx, adv.ah_y[i], st, 0);
+    }
+
+    /* Arrows & Enemy/Boss Projectiles */
+    for (i = 0; i < MAX_ARROWS; i++) {
+        if (a_state[i] == ARROW_FREE) continue;
+        dx = (adv.a_wx[i] + 4) - cam0;
+        if (dx >= 256) continue;
+        if (a_owner[i] != 0) {
+            st = SPR_FIREBALL;
+            sa = (frame_cnt & 2) ? 0 : 3;
+        } else if (a_state[i] == ARROW_STUCK && (((i ^ frame_cnt) & 31) == 0)) {
+            st = SPR_GLINT;
+            sa = 0;
+        } else {
+            unsigned char d = a_dir[i];
+            st = adv_arr_tile2[d];
+            sa = aim_flip2[d];
+            if (a_kind[i] == ARR_BOLT || a_kind[i] == ARR_DRILL) sa |= 3;
+            else if (a_kind[i] == ARR_LASER) sa |= ((frame_cnt & 2) ? 1 : 2);
+            else if (a_kind[i] == ARR_BOMB && a_state[i] == ARROW_FLYING && (frame_cnt & 2)) {
+                st = SPR_BOMB_FLIGHT;
+                sa = 0;
+            }
+        }
+        PUT_SPR2((unsigned char)(dx - 8), (unsigned char)(a_py[i] - 4), st, sa);
+    }
+
+    /* World-culled Particles */
+    for (i = 0; i < MAX_PARTICLES; i++) {
+        if (pt_tmr[i] == 0) continue;
+        dx = adv.pt_wx[i] - cam0;
+        if (dx >= 248) continue;
+        PUT_SPR2((unsigned char)dx, pt_y[i], pt_tile[i], pt_pal[i]);
+    }
+}
+
 void render_sprites_b2(void) {
     static unsigned char prev_spr = 0;
     unsigned char i, rot;
@@ -660,6 +772,17 @@ void render_sprites_b2(void) {
     if (game_state == STATE_SPLASH || game_state == STATE_MENU) {
         oam_hide_rest(0);
         prev_spr = 0;
+        return;
+    }
+
+    if (game_mode == MODE_ADVENTURE && game_state != STATE_TITLE) {
+        adv_render_sprites_b2();
+        i = spr_idx;
+        while (i < prev_spr) {
+            OAM_BUF[i] = 0xFF;
+            i += 4;
+        }
+        prev_spr = spr_idx;
         return;
     }
 

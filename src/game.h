@@ -64,6 +64,8 @@
 #define TILE_STAR_FULL 0x06
 #define TILE_STAR_NONE 0x07
 #define TILE_SKULL     0x08
+#define TILE_HEART_FULL 0x09
+#define TILE_HEART_NONE 0x0A
 
 #define TILE_STONE_TOP 0x10
 #define TILE_STONE     0x11
@@ -129,6 +131,17 @@
 #define SPR_BRAMBLE      0x43
 #define SPR_GHOST        0x44
 #define SPR_TARGET       0x45
+#define SPR_S0_HIT       0x46
+#define SPR_HEART        0x47
+#define SPR_SLIME1       0x48
+#define SPR_SLIME2       0x49
+#define SPR_BAT1         0x4A
+#define SPR_BAT2         0x4B
+#define SPR_SENTRY1      0x4C
+#define SPR_SENTRY2      0x4D
+#define SPR_BOSS_TENGU   0x50
+#define SPR_BOSS_SHOGUN  0x54
+#define SPR_FIREBALL     0x58
 
 /* Collision types in arena_map (32x26 = 832 bytes at WRAM $6000) */
 /* Ordering: < COL_SOLID are non-solid; >= COL_SOLID (4, 5) are solid */
@@ -222,6 +235,7 @@ void __fastcall__ fast_arrow_save(void);
 #define PUP_DRILL      6
 #define PUP_BRAMBLE    7
 #define PUP_CLOAK      8
+#define PUP_HEART      9
 
 /* Special arrow types */
 #define ARR_NORMAL     0
@@ -235,6 +249,25 @@ void __fastcall__ fast_arrow_save(void);
 #define MODE_FFA       0
 #define MODE_TEAMS     1
 #define MODE_TRIALS    2
+#define MODE_ADVENTURE 3
+#define MODE_COUNT     4
+
+/* Adventure Mode parameters (128-col scrolling stages + 3 HP + End Bosses) */
+#define ADV_COLS        128
+#define ADV_BOSS_CAM_X  768   /* 96 * 8: last 32 cols are boss chamber */
+#define ADV_MAX_HP      3
+#define ADV_STAGE_COUNT 2
+#define MAX_ADV_ENEMIES 10
+#define MAX_ADV_HAZARDS 4
+#define MAX_ADV_PUPS    6
+
+#define EN_NONE         0
+#define EN_SLIME        1
+#define EN_BAT          2
+#define EN_ARCHER       3
+
+#define BOSS_TENGU      0
+#define BOSS_SHOGUN     1
 
 #define VAR_CLASSIC    0
 #define VAR_WINGS      1
@@ -378,7 +411,7 @@ extern unsigned char arena_opt;   /* 0..5=arena, ARENA_COUNT(6)=CYCLE */
 extern unsigned char target_wins; /* 3 or 5 */
 extern unsigned char bot_diff;    /* BOT_EASY / BOT_MEDIUM / BOT_HARD */
 extern unsigned char turbo_mode;  /* 1=TURBO, 0=NORMAL */
-extern unsigned char game_mode;   /* MODE_FFA / MODE_TEAMS / MODE_TRIALS */
+extern unsigned char game_mode;   /* MODE_FFA / MODE_TEAMS / MODE_TRIALS / MODE_ADVENTURE */
 extern unsigned char variant_mode;/* VAR_CLASSIC..VAR_ONESHOT */
 extern unsigned char ot_active;   /* 1=Sudden Death Turbo Overtime */
 extern unsigned char music_on;
@@ -388,6 +421,72 @@ extern unsigned char frame_cnt;
 extern unsigned char shake_tmr;
 extern unsigned char hud_dirty;
 extern unsigned char arena_has_spikes;
+
+/* Adventure Mode WRAM state ($6D00..$6EFF; $6000..$6CFF holds 128x26 adv_map) */
+typedef struct {
+    unsigned int  px;
+    unsigned int  cam_x;
+    unsigned int  safe_x;
+    unsigned char safe_y;
+    unsigned char hp;
+    unsigned char hits_taken;
+    unsigned char stage;
+    unsigned char clear;
+    unsigned char boss_lock;
+    unsigned char boss_active;
+    unsigned char boss_type;
+    unsigned char boss_hp;
+    unsigned char boss_max_hp;
+    unsigned char boss_inv;
+    unsigned char boss_phase;
+    unsigned char boss_tmr;
+    unsigned int  boss_x;
+    unsigned char boss_y;
+    signed char   boss_vx;
+    signed char   boss_vy;
+    unsigned char boss_dir;
+    unsigned char last_cam_col;
+    unsigned char recharge_tmr;
+    unsigned char time_sub;
+    unsigned char time_sec;
+
+    unsigned int  a_wx[MAX_ARROWS];
+    unsigned int  pt_wx[MAX_PARTICLES];
+
+    unsigned char en_type[MAX_ADV_ENEMIES];
+    unsigned int  en_x[MAX_ADV_ENEMIES];
+    unsigned char en_y[MAX_ADV_ENEMIES];
+    signed char   en_vx[MAX_ADV_ENEMIES];
+    signed char   en_vy[MAX_ADV_ENEMIES];
+    unsigned char en_hp[MAX_ADV_ENEMIES];
+    unsigned char en_tmr[MAX_ADV_ENEMIES];
+    unsigned int  en_minx[MAX_ADV_ENEMIES];
+    unsigned int  en_maxx[MAX_ADV_ENEMIES];
+
+    unsigned char ah_active[MAX_ADV_HAZARDS];
+    unsigned int  ah_x[MAX_ADV_HAZARDS];
+    unsigned char ah_y[MAX_ADV_HAZARDS];
+    signed char   ah_vx[MAX_ADV_HAZARDS];
+    unsigned int  ah_minx[MAX_ADV_HAZARDS];
+    unsigned int  ah_maxx[MAX_ADV_HAZARDS];
+
+    unsigned char ap_type[MAX_ADV_PUPS];
+    unsigned int  ap_x[MAX_ADV_PUPS];
+    unsigned char ap_y[MAX_ADV_PUPS];
+} AdvState;
+#define adv (*(AdvState *)0x6D00)
+extern unsigned char adv_stage_opt;
+
+/* Adventure helpers (Bank 1: src/adventure.c, Bank 2: src/adv_load.c) */
+void adv_step_b1(unsigned char *vbuf);
+unsigned char __fastcall__ fast_adv_col_stream(unsigned char *vbuf, unsigned char pos, unsigned char c);
+void adv_load_stage_b2(unsigned char stage);
+void adv_draw_init_vram_b2(void);
+void adv_restore_view_vram_b2(void);
+const char *adv_stage_name_b2(unsigned char stage);
+
+/* Fixed PRG3 SFX bridge callable from Bank 1 */
+void play_sfx_fixed(unsigned char id);
 
 extern unsigned char pad_cur[MAX_PLAYERS];
 extern unsigned char pad_prev[MAX_PLAYERS];

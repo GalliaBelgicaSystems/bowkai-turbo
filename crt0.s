@@ -5,7 +5,7 @@
 
 	.export _exit,__STARTUP__:absolute=1
 	.export _mmc1_set_bank
-	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash
+	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col_stream
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
 	.import _p_alive,_p_invuln,_p_px,_p_py,_p_ammo,_p_dash,_p_catch,_p_drop,_p_dash_cd,_p_tap_tmr,_p_duck,_p_cloak,_p_portal_cd
@@ -948,6 +948,89 @@ _fast_particle:
 	sta _pt_tile,x
 	lda <_zp_sa
 	sta _pt_pal,x
+	rts
+
+.segment "BANK1"
+; unsigned char __fastcall__ fast_adv_col_stream(unsigned char *vbuf, unsigned char pos, unsigned char c);
+; Streams 27 column tiles + 8 attribute updates into vbuf[pos..]. Returns pos + 54.
+_fast_adv_col_stream:
+	sta <_zp_tmp        ; c (0..127)
+	jsr popa
+	sta <_zp_i          ; pos
+	jsr popax
+	sta <DST
+	stx <DST+1          ; DST = vbuf
+
+	ldy <_zp_i          ; Y = pos
+	lda <_zp_tmp        ; c
+	and #$20
+	bne @nt_b
+	lda #$A0            ; ($2000 >> 8) | NT_UPD_VERT
+	ldx #$23            ; attr table A high byte
+	bne @hdr
+@nt_b:
+	lda #$A4            ; ($2400 >> 8) | NT_UPD_VERT
+	ldx #$27            ; attr table B high byte
+@hdr:
+	stx <_zp_sa         ; attr table high byte
+	sta (DST),y
+	iny
+	lda <_zp_tmp
+	and #$1F
+	sta <_zp_st         ; nc (0..31)
+	ora #$60            ; $60 + nc (ARENA_ROW_OFF=3 -> 3<<5)
+	sta (DST),y
+	iny
+	lda #27
+	sta (DST),y
+	iny
+
+	; Emit 26 rows from adv_tiles ($7000..$7CFF, 128 bytes/row -> 2 rows/page)
+	ldx <_zp_tmp        ; X = c (0..127)
+	.repeat 13, k
+	lda $7000 + (k * $100),x
+	sta (DST),y
+	iny
+	lda $7080 + (k * $100),x
+	sta (DST),y
+	iny
+	.endrepeat
+
+	; Bottom row: arena_map[3200 + c] == COL_EMPTY ? TILE_EMPTY (0) : TILE_STONE ($11)
+	lda _arena_map+$0C80,x
+	beq @bot_empty
+	lda #$11
+@bot_empty:
+	sta (DST),y
+	iny
+
+	; Emit 8 attribute bytes from adv_attrs ($6F00..$6FFF, 32 bytes/row)
+	lda <_zp_st         ; nc (0..31)
+	lsr a
+	lsr a
+	ora #$C0            ; $C0 + (nc >> 2)
+	sta <_zp_st
+	lda <_zp_tmp        ; c (0..127)
+	lsr a
+	lsr a
+	tax                 ; X = gcol (0..31)
+	.repeat 8, k
+	lda <_zp_sa
+	sta (DST),y
+	iny
+	lda <_zp_st
+	.if k > 0
+	ora #(k * 8)
+	.endif
+	sta (DST),y
+	iny
+	lda $6F00 + (k * 32),x
+	sta (DST),y
+	iny
+	.endrepeat
+
+	tya
+	ldx #0
 	rts
 
 .segment "CHARS"

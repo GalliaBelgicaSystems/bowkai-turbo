@@ -117,7 +117,7 @@ void sfx_init_b0(void) {
 }
 
 /* Explicit SFX priority tiers (higher value protects active sound from lower-tier clicks) */
-static const unsigned char sfx_prio[20] = {
+static const unsigned char sfx_prio[21] = {
     0, /* SFX_NONE */
     1, /* SFX_JUMP */
     1, /* SFX_DRAW */
@@ -137,7 +137,8 @@ static const unsigned char sfx_prio[20] = {
     2, /* SFX_BOOT */
     1, /* SFX_PORTAL */
     1, /* SFX_BREAK */
-    1  /* SFX_CLANG */
+    1, /* SFX_CLANG */
+    3  /* SFX_HURT */
 };
 
 void sfx_trigger_b0(unsigned char id) {
@@ -168,6 +169,7 @@ void sfx_trigger_b0(unsigned char id) {
         case SFX_PORTAL: sfx_tmr = 12; break;
         case SFX_BREAK:  sfx_tmr = 10; sfx_per = 300; noise_sfx_tmr = 10; break;
         case SFX_CLANG:  sfx_tmr = 8;  break;
+        case SFX_HURT:   sfx_tmr = 12; sfx_per = 220; noise_sfx_tmr = 10; break;
         default:         sfx_tmr = 6;  break;
     }
 }
@@ -303,6 +305,10 @@ static void step_sfx(void) {
             break;
         case SFX_CLANG:
             play_sq1(0xB9, (sfx_tmr > 4) ? 126 : 169);
+            break;
+        case SFX_HURT:
+            sfx_per += 38;
+            play_sq1(0xB9, sfx_per);
             break;
         default:
             break;

@@ -1,0 +1,901 @@
+#include "game.h"
+#include "sfx.h"
+
+/* Bank 1: Adventure Mode Runtime — Sidescrolling Parkour, 3-HP Combat, Enemies & End Bosses */
+
+#define adv_tiles ((unsigned char *)0x7000)
+#define adv_attrs ((unsigned char *)0x6F00)
+
+static const signed char adv_dir_vx[8] = { 60,  42,   0, -42, -60, -42,  0, 42 };
+static const signed char adv_dir_vy[8] = {  0, -42, -60, -42,   0,  42, 60, 42 };
+static const signed char adv_dir_vx_t[8] = { 72,  51,   0, -51, -72, -51,  0, 51 };
+static const signed char adv_dir_vy_t[8] = {  0, -51, -72, -51,   0,  51, 72, 51 };
+static const signed char adv_dir_vx_b[8] = { 84,  59,   0, -59, -84, -59,  0, 59 };
+static const signed char adv_dir_vy_b[8] = {  0, -59, -84, -59,   0,  59, 84, 59 };
+static const unsigned char adv_dpad_aim[16] = {
+    255,   DIR_N, DIR_S,  DIR_N,
+    DIR_W, DIR_NW, DIR_SW, DIR_W,
+    DIR_E, DIR_NE, DIR_SE, DIR_E,
+    255,   DIR_N, DIR_S,  255
+};
+
+static const unsigned int adv_row_off[ARENA_ROWS] = {
+    0*128,  1*128,  2*128,  3*128,  4*128,  5*128,  6*128,  7*128,  8*128,
+    9*128,  10*128, 11*128, 12*128, 13*128, 14*128, 15*128, 16*128, 17*128,
+    18*128, 19*128, 20*128, 21*128, 22*128, 23*128, 24*128, 25*128
+};
+
+static unsigned char adv_col_at(unsigned int wx, unsigned char wy) {
+    unsigned char col, row;
+    col = (unsigned char)(wx >> 3);
+    if (col >= ADV_COLS) return COL_SOLID;
+    if (adv.boss_lock && col < 96) return COL_SOLID;
+    if (wy < ARENA_Y_TOP) return COL_EMPTY;
+    row = (wy - ARENA_Y_TOP) >> 3;
+    if (row >= ARENA_ROWS) return COL_EMPTY;
+    return arena_map[adv_row_off[row] + col];
+}
+
+static void adv_spawn_particle(unsigned int wx, unsigned char wy, unsigned char tile, unsigned char pal) {
+    unsigned char i;
+    for (i = 0; i < MAX_PARTICLES; i++) {
+        if (pt_tmr[i] == 0) {
+            pt_tmr[i] = 12;
+            adv.pt_wx[i] = wx;
+            pt_y[i] = wy;
+            pt_tile[i] = tile;
+            pt_pal[i] = pal;
+            return;
+        }
+    }
+}
+
+static void adv_hurt_player(unsigned char is_pit) {
+    if (!p_alive[0]) return;
+    if (!is_pit && p_invuln[0] > 0) return;
+
+    if (!is_pit && p_shield[0]) {
+        p_shield[0] = 0;
+        p_invuln[0] = 45;
+        p_vy[0] = -36;
+        shake_tmr = 6;
+        adv_spawn_particle(adv.px + 2, p_py[0] + 2, SPR_CATCH2, 1);
+        play_sfx_fixed(SFX_SHIELD);
+        return;
+    }
+
+    adv.hits_taken++;
+    if (adv.hp > 1) {
+        adv.hp--;
+        p_invuln[0] = 75;
+        p_dash[0] = 0;
+        p_draw[0] = 0;
+        shake_tmr = 8;
+        hud_dirty |= 0x01;
+        adv_spawn_particle(adv.px + 2, p_py[0] + 2, SPR_PUFF_L, 0);
+        if (is_pit) {
+            adv.px = adv.safe_x;
+            p_py[0] = adv.safe_y;
+            p_vx[0] = 0;
+            p_vy[0] = 0;
+            p_ground[0] = 1;
+        } else {
+            p_vy[0] = -42;
+        }
+        play_sfx_fixed(SFX_HURT);
+    } else {
+        adv.hp = 0;
+        p_alive[0] = 0;
+        p_draw[0] = 0;
+        p_duck[0] = 0;
+        shake_tmr = 12;
+        hud_dirty |= 0x01;
+        adv_spawn_particle(adv.px + 4, p_py[0] + 4, SPR_PUFF_L, 0);
+        adv_spawn_particle(adv.px, p_py[0], SPR_PUFF_S, 0);
+        play_sfx_fixed(SFX_DEATH);
+    }
+}
+
+static void adv_fire_arrow(unsigned char owner, unsigned int wx, unsigned char wy, unsigned char dir, unsigned char kind) {
+    unsigned char i, best = 255, max_age = 0;
+    for (i = 0; i < MAX_ARROWS; i++) {
+        if (a_state[i] == ARROW_FREE) { best = i; break; }
+        if (a_state[i] == ARROW_STUCK && a_age[i] >= max_age) { max_age = a_age[i]; best = i; }
+    }
+    if (best == 255) return;
+
+    a_state[best] = ARROW_FLYING;
+    adv.a_wx[best] = wx;
+    a_px[best] = (unsigned char)(wx - adv.cam_x);
+    a_py[best] = wy;
+    a_subx[best] = 0;
+    a_suby[best] = 0;
+    if (kind == ARR_BOLT || kind == ARR_LASER) {
+        a_vx[best] = adv_dir_vx_b[dir];
+        a_vy[best] = adv_dir_vy_b[dir];
+    } else if (turbo_mode) {
+        a_vx[best] = adv_dir_vx_t[dir];
+        a_vy[best] = adv_dir_vy_t[dir];
+    } else {
+        a_vx[best] = adv_dir_vx[dir];
+        a_vy[best] = adv_dir_vy[dir];
+    }
+    a_owner[best] = owner;
+    a_grace[best] = ARROW_GRACE;
+    a_dir[best] = dir;
+    a_age[best] = 0;
+    a_kind[best] = kind;
+    a_bounce[best] = (kind == ARR_LASER || kind == ARR_DRILL) ? 3 : 0;
+}
+
+static unsigned char adv_append_hud(unsigned char *vbuf, unsigned char pos) {
+    unsigned char i;
+    vbuf[pos++] = 0x20 | NT_UPD_HORZ;
+    vbuf[pos++] = 0x22;
+    vbuf[pos++] = 7;
+    for (i = 0; i < ADV_MAX_HP; i++) {
+        vbuf[pos++] = (i < adv.hp) ? TILE_HEART_FULL : TILE_HEART_NONE;
+    }
+    vbuf[pos++] = TILE_EMPTY;
+    for (i = 0; i < MAX_AMMO; i++) {
+        vbuf[pos++] = (i < p_ammo[0]) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
+    }
+    if (adv.boss_lock) {
+        vbuf[pos++] = 0x20 | NT_UPD_HORZ;
+        vbuf[pos++] = 0x34;
+        vbuf[pos++] = (unsigned char)(2 + adv.boss_max_hp);
+        vbuf[pos++] = 'B';
+        vbuf[pos++] = ':';
+        for (i = 0; i < adv.boss_max_hp; i++) {
+            vbuf[pos++] = (i < adv.boss_hp) ? TILE_HEART_FULL : TILE_HEART_NONE;
+        }
+    }
+    return pos;
+}
+
+static void adv_step_player(void) {
+    unsigned char pad = pad_cur[0], trig = pad_trig[0];
+    unsigned char gnd = p_ground[0], wall = 0, draw = p_draw[0], dash = p_dash[0], duck;
+    unsigned char subx = p_subx[0], suby = p_suby[0];
+    signed char vx = p_vx[0], vy = p_vy[0];
+    signed char accel = turbo_mode ? 7 : MOVE_ACCEL;
+    signed char maxvx = turbo_mode ? 32 : MAX_RUN_VX;
+    signed char nmaxvx = turbo_mode ? -32 : -MAX_RUN_VX;
+    unsigned char dash_len = turbo_mode ? 18 : 28;
+    unsigned char t, yt, yb, py = p_py[0], prev_b, c1, c2;
+    unsigned int min_x = adv.boss_lock ? (ADV_BOSS_CAM_X + 8) : 8;
+    unsigned int xl, xr;
+
+    if (!p_alive[0]) return;
+
+    zp_i = 0;
+    fast_dec_timers();
+
+    if (pad & PAD_LEFT) p_facing[0] = 1;
+    else if (pad & PAD_RIGHT) p_facing[0] = 0;
+    t = adv_dpad_aim[pad >> 4];
+    p_aim[0] = (t == 255) ? (p_facing[0] ? DIR_W : DIR_E) : t;
+
+    if (trig & PAD_B) {
+        p_catch[0] = CATCH_FRAMES;
+        if (p_ammo[0] > 0) {
+            draw = 1;
+            play_sfx_fixed(SFX_DRAW);
+        } else {
+            adv_spawn_particle(adv.px + 2, py + 2, SPR_CATCH1, 0);
+        }
+    }
+    if (draw && !(pad & PAD_B)) {
+        draw = 0;
+        if (p_ammo[0] > 0) {
+            unsigned char kind = ARR_NORMAL;
+            p_ammo[0]--;
+            hud_dirty |= 1;
+            if (p_spec_cnt[0] > 0) {
+                kind = p_arrtype[0];
+                p_spec_cnt[0]--;
+                if (p_spec_cnt[0] == 0) p_arrtype[0] = ARR_NORMAL;
+            }
+            adv_fire_arrow(0, adv.px + (PLR_W >> 1), py + (PLR_H >> 1) - 1, p_aim[0], kind);
+            play_sfx_fixed(SFX_SHOOT);
+        }
+    }
+
+    if (trig & (PAD_LEFT | PAD_RIGHT)) {
+        t = (trig & PAD_LEFT) ? 1 : 2;
+        if (p_tap_dir[0] == t && p_tap_tmr[0] > 0 && p_dash_cd[0] == 0) {
+            draw = 0;
+            dash = DASH_FRAMES;
+            p_dash[0] = DASH_FRAMES;
+            p_catch[0] = CATCH_FRAMES;
+            p_dash_cd[0] = dash_len;
+            p_tap_tmr[0] = 0;
+            vx = (t == 1) ? -DASH_VX : DASH_VX;
+            vy = 0;
+            p_facing[0] = (t == 1) ? 1 : 0;
+            adv_spawn_particle(adv.px + 2, py + 4, SPR_PUFF_S, 0);
+            play_sfx_fixed(SFX_DASH);
+        } else {
+            p_tap_dir[0] = t;
+            p_tap_tmr[0] = DASH_TAP_WIN;
+        }
+    }
+
+    duck = (gnd && (pad & PAD_DOWN) && dash == 0 && !draw) ? 1 : 0;
+    p_duck[0] = duck;
+
+    if (dash > 0) {
+        vx = p_facing[0] ? -DASH_VX : DASH_VX;
+    } else if ((draw && gnd) || duck) {
+        if (vx > MOVE_DECEL) vx -= MOVE_DECEL;
+        else if (vx < -MOVE_DECEL) vx += MOVE_DECEL;
+        else vx = 0;
+    } else {
+        if (pad & PAD_LEFT) {
+            vx -= accel;
+            if (vx < nmaxvx) vx = nmaxvx;
+        } else if (pad & PAD_RIGHT) {
+            vx += accel;
+            if (vx > maxvx) vx = maxvx;
+        } else {
+            if (vx > MOVE_DECEL) vx -= MOVE_DECEL;
+            else if (vx < -MOVE_DECEL) vx += MOVE_DECEL;
+            else vx = 0;
+        }
+    }
+
+    /* 16-bit X movement + solid wall collision */
+    if (vx != 0) {
+        signed int sx = (signed int)subx + vx;
+        signed int dx = sx >> 4;
+        subx = (unsigned char)(sx & 0x0F);
+        if ((signed int)adv.px + dx < (signed int)min_x) {
+            adv.px = min_x;
+            vx = 0;
+        } else {
+            adv.px = (unsigned int)((signed int)adv.px + dx);
+            if (adv.px > 1004) { adv.px = 1004; vx = 0; }
+        }
+    }
+    xl = adv.px;
+    xr = adv.px + (PLR_W - 1);
+    yt = py + 2;
+    yb = py + (PLR_H - 2);
+    if (vx > 0) {
+        if (adv_col_at(xr, yt) >= COL_SOLID || adv_col_at(xr, yb) >= COL_SOLID) {
+            adv.px = (xr & 0xFFF8U) - PLR_W;
+            subx = 15;
+            vx = 0;
+            if (!gnd) wall = 2;
+        }
+    } else if (vx < 0) {
+        if (adv_col_at(xl, yt) >= COL_SOLID || adv_col_at(xl, yb) >= COL_SOLID) {
+            adv.px = (xl & 0xFFF8U) + 8;
+            subx = 0;
+            vx = 0;
+            if (!gnd) wall = 1;
+        }
+    }
+
+    if (gnd) p_coyote[0] = COYOTE_FRAMES;
+    else if (p_coyote[0] > 0) p_coyote[0]--;
+
+    if (trig & PAD_A) {
+        if ((pad & PAD_DOWN) && gnd && adv_col_at(adv.px + (PLR_W >> 1), py + PLR_H + 1) == COL_ONEWAY) {
+            p_drop[0] = 10;
+            gnd = 0;
+            p_coyote[0] = 0;
+        } else {
+            p_jbuf[0] = JUMP_BUF_FRAMES;
+        }
+    } else if (p_jbuf[0] > 0) {
+        p_jbuf[0]--;
+    }
+
+    if (gnd || wall != 0) p_airjump[0] = 1;
+    if (p_jbuf[0] > 0) {
+        if (p_coyote[0] > 0) {
+            if (dash > 0) {
+                dash = 0; p_dash[0] = 0;
+                vx = p_facing[0] ? -DASH_VX : DASH_VX;
+                adv_spawn_particle(adv.px + 2, py + 8, SPR_SPARK, 0);
+            }
+            vy = JUMP_VY;
+            gnd = 0;
+            p_coyote[0] = 0;
+            p_jbuf[0] = 0;
+            adv_spawn_particle(adv.px + 2, py + 10, SPR_PUFF_S, 0);
+            play_sfx_fixed(SFX_JUMP);
+        } else if (wall != 0) {
+            dash = 0; p_dash[0] = 0;
+            vy = WALL_JUMP_VY;
+            vx = (wall == 1) ? WALL_JUMP_VX : -WALL_JUMP_VX;
+            p_facing[0] = (wall == 1) ? 0 : 1;
+            p_jbuf[0] = 0;
+            adv_spawn_particle(adv.px + 2, py + 6, SPR_PUFF_S, 0);
+            play_sfx_fixed(SFX_JUMP);
+        } else if (p_wings[0] && p_airjump[0]) {
+            p_airjump[0] = 0;
+            vy = JUMP_VY;
+            p_jbuf[0] = 0;
+            adv_spawn_particle(adv.px + 2, py + 10, SPR_CATCH1, 0);
+            play_sfx_fixed(SFX_JUMP);
+        }
+    }
+
+    if (vy < -22 && !(pad & PAD_A)) vy = -22;
+    if (dash > 0) {
+        vy = 0;
+    } else {
+        vy += GRAVITY;
+        if (wall != 0 && vy > WALL_SLIDE_VY) vy = WALL_SLIDE_VY;
+        else if (vy > MAX_FALL_VY) vy = MAX_FALL_VY;
+    }
+
+    /* Y movement + vertical collision (no top/bottom pit wrap in Adventure Mode) */
+    prev_b = py + PLR_H;
+    {
+        signed int sy = (signed int)suby + vy;
+        signed int dy = sy >> 4;
+        signed int ny = (signed int)py + dy;
+        suby = (unsigned char)(sy & 0x0F);
+        if (ny < ARENA_Y_TOP) { ny = ARENA_Y_TOP; vy = 0; }
+        if (ny > 224) ny = 224;
+        py = (unsigned char)ny;
+    }
+    gnd = 0;
+    xl = adv.px + 1;
+    xr = adv.px + (PLR_W - 2);
+    if (vy < 0) {
+        if (adv_col_at(xl, py) >= COL_SOLID || adv_col_at(xr, py) >= COL_SOLID) {
+            py = (unsigned char)(((py - ARENA_Y_TOP) & 0xF8) + ARENA_Y_TOP + 8);
+            suby = 0;
+            vy = 0;
+        }
+    } else {
+        yb = py + PLR_H;
+        c1 = adv_col_at(xl, yb);
+        c2 = adv_col_at(xr, yb);
+        t = (c1 >= COL_SOLID || c2 >= COL_SOLID);
+        if (!t && p_drop[0] == 0 && (c1 == COL_ONEWAY || c2 == COL_ONEWAY)) {
+            unsigned char ptop = (unsigned char)(((yb - ARENA_Y_TOP) & 0xF8) + ARENA_Y_TOP + 2);
+            if (prev_b <= ptop) t = 1;
+        }
+        if (t) {
+            py = (unsigned char)(((yb - ARENA_Y_TOP) & 0xF8) + ARENA_Y_TOP - PLR_H);
+            suby = 0;
+            vy = 0;
+            gnd = 1;
+        }
+    }
+
+    p_subx[0] = subx;
+    p_suby[0] = suby;
+    p_vx[0] = vx;
+    p_vy[0] = vy;
+    p_py[0] = py;
+    p_ground[0] = gnd;
+    p_wall[0] = wall;
+    p_draw[0] = draw;
+    p_anim[0]++;
+
+    /* Save safe ledge checkpoint when grounded away from spikes & solid underfoot */
+    if (gnd && adv_col_at(adv.px + 6, py + PLR_H + 1) >= COL_SOLID &&
+        adv_col_at(adv.px + 3, py + PLR_H - 2) != COL_SPIKE &&
+        adv_col_at(adv.px + 9, py + PLR_H - 2) != COL_SPIKE) {
+        adv.safe_x = adv.px;
+        adv.safe_y = py;
+    }
+
+    /* Bottom pit fall -> hurt 1 HP & respawn at last safe ledge (fatal on 3rd hit) */
+    if (py >= 216 && adv_col_at(adv.px + 6, 228) == COL_EMPTY) {
+        adv_hurt_player(1);
+        return;
+    }
+
+    /* Spike check (3 HP system, hurts 1 HP & bounces up) */
+    if (p_invuln[0] == 0) {
+        if (adv_col_at(adv.px + 3, py + PLR_H - 2) == COL_SPIKE ||
+            adv_col_at(adv.px + PLR_W - 4, py + PLR_H - 2) == COL_SPIKE ||
+            adv_col_at(adv.px + (PLR_W >> 1), py + 3) == COL_SPIKE) {
+            adv_hurt_player(0);
+            return;
+        }
+    }
+}
+
+static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
+    unsigned char i, k, dir, kind, c1;
+    unsigned char any_stuck_onscreen = 0;
+    unsigned int old_x, ax, cam0 = adv.cam_x, px0 = adv.px;
+    unsigned char old_y, ay, py0 = p_py[0];
+
+    for (i = 0; i < MAX_ARROWS; i++) {
+        if (a_state[i] == ARROW_FREE) continue;
+        ax = adv.a_wx[i];
+        ay = a_py[i];
+
+        if (a_state[i] == ARROW_STUCK) {
+            if (a_age[i] != 255) a_age[i]++;
+            if ((unsigned int)(ax + 8 - cam0) >= 272) {
+                a_state[i] = ARROW_FREE;
+                if (p_ammo[0] < MAX_AMMO) {
+                    p_ammo[0]++;
+                    hud_dirty |= 1;
+                }
+                continue;
+            }
+            any_stuck_onscreen = 1;
+            if (p_alive[0] && p_ammo[0] < MAX_AMMO &&
+                (unsigned int)(ax + 10 - px0) <= 30 &&
+                ABS_DIFF_LT(ay, py0 + 7, 12)) {
+                p_ammo[0]++;
+                a_state[i] = ARROW_FREE;
+                hud_dirty |= 1;
+                adv_spawn_particle(ax, ay - 3, SPR_SPARK, 0);
+                play_sfx_fixed(SFX_PICKUP);
+            }
+            continue;
+        }
+
+        /* ARROW_FLYING */
+        if (a_grace[i] > 0) a_grace[i]--;
+        if (a_age[i] != 255) a_age[i]++;
+        kind = a_kind[i];
+        old_x = ax;
+        old_y = ay;
+
+        if (a_age[i] > ARROW_GRAV_DELAY && kind != ARR_BOLT && kind != ARR_LASER) {
+            if (a_vy[i] < 60) a_vy[i] += 2;
+        }
+
+        {
+            signed int sx = (signed int)a_subx[i] + a_vx[i];
+            signed int dx = sx >> 4;
+            signed int nx = (signed int)ax + dx;
+            signed int sy = (signed int)a_suby[i] + a_vy[i];
+            signed int dy = sy >> 4;
+            signed int ny = (signed int)ay + dy;
+            a_subx[i] = (unsigned char)(sx & 0x0F);
+            a_suby[i] = (unsigned char)(sy & 0x0F);
+
+            if (nx < 0 || nx >= 1024 || ny < ARENA_Y_TOP || ny >= 232 ||
+                (unsigned int)(nx + 16 - cam0) >= 296) {
+                a_state[i] = ARROW_FREE;
+                continue;
+            }
+            ax = (unsigned int)nx;
+            ay = (unsigned char)ny;
+            adv.a_wx[i] = ax;
+            a_py[i] = ay;
+        }
+
+        /* Player hit or Parry/Catch (for enemy bolts or expired grace player arrows) */
+        if (p_alive[0] &&
+            (unsigned int)(ax - px0) <= PLR_W &&
+            ay >= py0 && ay <= py0 + PLR_H &&
+            !(a_owner[i] == 0 && a_grace[i] > 0) &&
+            !(p_dash[0] >= 3 && p_catch[0] == 0)) {
+            if (p_catch[0] > 0 && p_ammo[0] < MAX_AMMO) {
+                p_ammo[0]++;
+                p_dash_cd[0] = 0;
+                p_arrtype[0] = (kind == ARR_BOMB) ? ARR_BOMB : ARR_BOLT;
+                if (p_spec_cnt[0] < MAX_AMMO) p_spec_cnt[0]++;
+                a_state[i] = ARROW_FREE;
+                hud_dirty |= 1;
+                adv_spawn_particle(ax, ay - 4, SPR_CATCH2, 0);
+                play_sfx_fixed(SFX_CATCH);
+                continue;
+            }
+            if (a_owner[i] != 0) {
+                a_state[i] = ARROW_FREE;
+                adv_hurt_player(0);
+                continue;
+            }
+        }
+
+        /* Player arrows hit Enemies */
+        if (a_owner[i] == 0) {
+            unsigned char hit_en = 0;
+            for (k = 0; k < 8; k++) {
+                if (adv.en_type[k] == EN_NONE) continue;
+                if ((unsigned int)(ax + 3 - adv.en_x[k]) <= 13 &&
+                    ABS_DIFF_LT(ay, adv.en_y[k] + 4, 8)) {
+                    hit_en = 1;
+                    if (adv.en_hp[k] > 1) {
+                        adv.en_hp[k]--;
+                    } else {
+                        adv.en_type[k] = EN_NONE;
+                        adv_spawn_particle(adv.en_x[k], adv.en_y[k], SPR_PUFF_L, 2);
+                    }
+                    play_sfx_fixed(SFX_BREAK);
+                    if (kind == ARR_BOMB) {
+                        a_state[i] = ARROW_FREE;
+                        adv_spawn_particle(ax, ay, SPR_BLAST, 0);
+                        play_sfx_fixed(SFX_BOMB);
+                    } else {
+                        a_state[i] = ARROW_STUCK;
+                        a_vx[i] = 0; a_vy[i] = 0; a_age[i] = 0;
+                    }
+                    break;
+                }
+            }
+            if (hit_en) continue;
+
+            /* Player arrows hit End Boss */
+            if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0 && adv.boss_inv == 0 &&
+                (unsigned int)(ax + 3 - adv.boss_x) <= 19 &&
+                ay >= adv.boss_y && ay <= adv.boss_y + 16) {
+                unsigned char dmg = (kind == ARR_BOMB) ? 2 : 1;
+                if (adv.boss_hp > dmg) adv.boss_hp -= dmg;
+                else adv.boss_hp = 0;
+                adv.boss_inv = 20;
+                hud_dirty |= 2;
+                shake_tmr = 6;
+                adv_spawn_particle(adv.boss_x + 4, adv.boss_y + 4, (kind == ARR_BOMB) ? SPR_BLAST : SPR_SPARK, 3);
+                play_sfx_fixed((kind == ARR_BOMB) ? SFX_BOMB : SFX_BREAK);
+                /* Drop arrow onto reachable boss arena floor so player never runs dry */
+                a_state[i] = ARROW_STUCK;
+                a_py[i] = (adv.stage == 0) ? 204 : 196;
+                a_vx[i] = 0; a_vy[i] = 0; a_age[i] = 0; a_kind[i] = ARR_NORMAL;
+                if (adv.boss_hp == 0) {
+                    adv.boss_active = 0;
+                    adv.clear = 1;
+                    adv_spawn_particle(adv.boss_x + 2, adv.boss_y + 2, SPR_PUFF_L, 3);
+                    play_sfx_fixed(SFX_WIN);
+                }
+                continue;
+            }
+        }
+
+        /* Arrow vs Terrain */
+        c1 = adv_col_at(ax, ay);
+        if (c1 >= COL_ONEWAY) {
+            if (a_owner[i] != 0) {
+                a_state[i] = ARROW_FREE;
+                continue;
+            }
+            if (kind == ARR_DRILL && a_bounce[i] > 0 && c1 >= COL_SOLID) {
+                if (a_bounce[i] == 3) a_bounce[i] = 2;
+                continue;
+            }
+            if (c1 >= COL_SOLID || c1 == COL_SPIKE ||
+                (a_vy[i] > 0 && ((ay - ARENA_Y_TOP) & 7) <= 3)) {
+                if (kind == ARR_LASER && a_bounce[i] > 0 && c1 >= COL_SOLID) {
+                    unsigned char mask = 0;
+                    a_bounce[i]--;
+                    if (adv_col_at(old_x, ay) < COL_SOLID) { a_vx[i] = -a_vx[i]; mask = 1; }
+                    if (adv_col_at(ax, old_y) < COL_SOLID) { a_vy[i] = -a_vy[i]; mask |= 2; }
+                    if (mask == 0) { a_vx[i] = -a_vx[i]; a_vy[i] = -a_vy[i]; }
+                    adv.a_wx[i] = old_x;
+                    a_py[i] = old_y;
+                    dir = (a_vy[i] < -24) ? ((a_vx[i] > 24) ? DIR_NE : ((a_vx[i] < -24) ? DIR_NW : DIR_N)) :
+                          ((a_vy[i] > 24) ? ((a_vx[i] > 24) ? DIR_SE : ((a_vx[i] < -24) ? DIR_SW : DIR_S)) :
+                                            ((a_vx[i] >= 0) ? DIR_E : DIR_W));
+                    a_dir[i] = dir;
+                    play_sfx_fixed(SFX_CLANG);
+                    continue;
+                }
+                if (c1 == COL_CRACKED) {
+                    unsigned char cc = (unsigned char)(ax >> 3);
+                    unsigned char cr = (ay - ARENA_Y_TOP) >> 3;
+                    unsigned int coff = adv_row_off[cr] + cc;
+                    arena_map[coff] = COL_EMPTY;
+                    adv_tiles[coff] = TILE_EMPTY;
+                    if ((unsigned int)(ax - cam0) < 256) {
+                        unsigned int cadr = ((cc & 32) ? NAMETABLE_B : NAMETABLE_A) + (((unsigned int)(cr + ARENA_ROW_OFF)) << 5) + (cc & 31);
+                        vbuf[vpos++] = (unsigned char)(cadr >> 8);
+                        vbuf[vpos++] = (unsigned char)(cadr & 0xFF);
+                        vbuf[vpos++] = TILE_EMPTY;
+                    }
+                    play_sfx_fixed(SFX_BREAK);
+                }
+                if (kind == ARR_BOMB) {
+                    a_state[i] = ARROW_FREE;
+                    adv_spawn_particle(ax, ay, SPR_BLAST, 0);
+                    play_sfx_fixed(SFX_BOMB);
+                    continue;
+                }
+                a_state[i] = ARROW_STUCK;
+                a_age[i] = 0;
+                a_vx[i] = 0;
+                a_vy[i] = 0;
+                play_sfx_fixed(SFX_STICK);
+            }
+        } else if (kind == ARR_DRILL && a_bounce[i] == 2) {
+            a_bounce[i] = 0;
+        }
+    }
+
+    /* Anti-softlock quiver recharge if player has 0 arrows and none on-screen */
+    if (p_ammo[0] == 0 && !any_stuck_onscreen) {
+        adv.recharge_tmr++;
+        if (adv.recharge_tmr >= 90) {
+            adv.recharge_tmr = 0;
+            p_ammo[0] = 1;
+            hud_dirty |= 1;
+        }
+    } else {
+        adv.recharge_tmr = 0;
+    }
+
+    return vpos;
+}
+
+static void adv_step_enemies_boss(void) {
+    unsigned char i;
+    unsigned int cam0 = adv.cam_x, px0 = adv.px, ex;
+    unsigned char py0 = p_py[0], ey;
+
+    /* Enemies */
+    for (i = 0; i < 8; i++) {
+        unsigned char et = adv.en_type[i];
+        if (et == EN_NONE) continue;
+        ex = adv.en_x[i];
+        if ((unsigned int)(ex + 24 - cam0) >= 304) continue;
+        ey = adv.en_y[i];
+
+        if (et == EN_SLIME) {
+            if (adv.en_vx[i] > 0) {
+                ex++;
+                if (ex >= adv.en_maxx[i]) adv.en_vx[i] = -1;
+            } else {
+                ex--;
+                if (ex <= adv.en_minx[i]) adv.en_vx[i] = 1;
+            }
+            adv.en_x[i] = ex;
+        } else if (et == EN_BAT) {
+            if (adv.en_vx[i] > 0) {
+                ex++;
+                if (ex >= adv.en_maxx[i]) adv.en_vx[i] = -1;
+            } else {
+                ex--;
+                if (ex <= adv.en_minx[i]) adv.en_vx[i] = 1;
+            }
+            adv.en_x[i] = ex;
+            if ((frame_cnt & 3) == 0) {
+                ey += ((frame_cnt & 32) ? 1 : -1);
+                adv.en_y[i] = ey;
+            }
+        } else {
+            if (adv.en_tmr[i] > 0) {
+                adv.en_tmr[i]--;
+            } else {
+                unsigned char dir = (px0 < ex) ? DIR_W : DIR_E;
+                adv.en_tmr[i] = 95;
+                adv_fire_arrow(4, ex + 4, ey + 3, dir, ARR_BOLT);
+            }
+        }
+
+        /* Player headstomp or hurt check */
+        if (p_alive[0] &&
+            (unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 9) &&
+            py0 + PLR_H >= ey && py0 <= ey + 9) {
+            if (p_vy[0] > 8 && py0 + PLR_H <= ey + 6) {
+                p_vy[0] = -46;
+                adv.en_type[i] = EN_NONE;
+                adv_spawn_particle(ex, ey, SPR_PUFF_L, 2);
+                play_sfx_fixed(SFX_BREAK);
+            } else {
+                adv_hurt_player(0);
+            }
+        }
+    }
+
+    /* Moving Sawblades */
+    for (i = 0; i < 3; i++) {
+        if (!adv.ah_active[i]) continue;
+        ex = adv.ah_x[i];
+        if (adv.ah_vx[i] > 0) {
+            ex++;
+            if (ex >= adv.ah_maxx[i]) adv.ah_vx[i] = -1;
+        } else {
+            ex--;
+            if (ex <= adv.ah_minx[i]) adv.ah_vx[i] = 1;
+        }
+        adv.ah_x[i] = ex;
+        if (p_alive[0] && p_invuln[0] == 0 &&
+            (unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 8) &&
+            ABS_DIFF_LT(py0 + 7, adv.ah_y[i] + 4, 10)) {
+            adv_hurt_player(0);
+        }
+    }
+
+    /* Pickups (Heart / Shield / Wings / Special Arrows) */
+    for (i = 0; i < 5; i++) {
+        unsigned char pt = adv.ap_type[i];
+        if (pt == PUP_NONE) continue;
+        ex = adv.ap_x[i];
+        if (p_alive[0] &&
+            (unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 10) &&
+            ABS_DIFF_LT(py0 + 7, adv.ap_y[i] + 4, 12)) {
+            if (pt == PUP_HEART) {
+                if (adv.hp < ADV_MAX_HP) {
+                    adv.hp++;
+                    hud_dirty |= 1;
+                }
+            } else if (pt == PUP_SHIELD) {
+                p_shield[0] = 1;
+            } else if (pt == PUP_WINGS) {
+                p_wings[0] = 1;
+                p_airjump[0] = 1;
+            } else {
+                if (pt == PUP_BOMB) p_arrtype[0] = ARR_BOMB;
+                else if (pt == PUP_DRILL) p_arrtype[0] = ARR_DRILL;
+                else p_arrtype[0] = ARR_BOLT;
+                p_spec_cnt[0] = 3;
+                if (p_ammo[0] < MAX_AMMO) {
+                    p_ammo[0] = MAX_AMMO;
+                    hud_dirty |= 1;
+                }
+            }
+            adv.ap_type[i] = PUP_NONE;
+            adv_spawn_particle(ex, adv.ap_y[i], SPR_SPARK, 3);
+            play_sfx_fixed(SFX_POWERUP);
+        }
+    }
+
+    /* End Boss AI */
+    if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0) {
+        if (adv.boss_inv > 0) adv.boss_inv--;
+        adv.boss_dir = (adv.px < adv.boss_x) ? 1 : 0;
+
+        if (adv.boss_type == BOSS_TENGU) {
+            /* Swooping Tengu Warden: flies horizontally & dips down periodically */
+            if (adv.boss_vx > 0) {
+                adv.boss_x += 2;
+                if (adv.boss_x >= 992) adv.boss_vx = -1;
+            } else {
+                adv.boss_x -= 2;
+                if (adv.boss_x <= 792) adv.boss_vx = 1;
+            }
+            if ((frame_cnt & 1) == 0) {
+                if (adv.boss_vy > 0) {
+                    adv.boss_y++;
+                    if (adv.boss_y >= 164) adv.boss_vy = -1;
+                } else {
+                    adv.boss_y--;
+                    if (adv.boss_y <= 68) adv.boss_vy = 1;
+                }
+            }
+            if (adv.boss_tmr > 0) adv.boss_tmr--;
+            else {
+                unsigned char adir = (adv.boss_y < p_py[0] - 16) ? (adv.boss_dir ? DIR_SW : DIR_SE) : (adv.boss_dir ? DIR_W : DIR_E);
+                adv.boss_tmr = 65;
+                adv_fire_arrow(4, adv.boss_x + 6, adv.boss_y + 8, adir, ARR_BOLT);
+            }
+        } else {
+            /* Shogun Oni: patrols, leaps, and dashes across the floor */
+            if (adv.boss_phase == 0) {
+                /* Patrol + countdown to dash */
+                if (adv.boss_vx > 0) {
+                    adv.boss_x++;
+                    if (adv.boss_x >= 992) adv.boss_vx = -1;
+                } else {
+                    adv.boss_x--;
+                    if (adv.boss_x <= 792) adv.boss_vx = 1;
+                }
+                if (adv.boss_tmr > 0) adv.boss_tmr--;
+                else {
+                    adv.boss_phase = 1; /* telegraph */
+                    adv.boss_tmr = 24;
+                    adv.boss_vx = (adv.px < adv.boss_x) ? -3 : 3;
+                }
+            } else if (adv.boss_phase == 1) {
+                if (adv.boss_tmr > 0) adv.boss_tmr--;
+                else {
+                    adv.boss_phase = 2; /* dash */
+                    adv.boss_tmr = 28;
+                    adv_fire_arrow(4, adv.boss_x + 6, adv.boss_y + 6, adv.boss_dir ? DIR_W : DIR_E, ARR_BOLT);
+                }
+            } else {
+                signed int nx = (signed int)adv.boss_x + adv.boss_vx;
+                if (nx < 792) { nx = 792; adv.boss_vx = 1; adv.boss_tmr = 1; }
+                if (nx > 992) { nx = 992; adv.boss_vx = -1; adv.boss_tmr = 1; }
+                adv.boss_x = (unsigned int)nx;
+                if (adv.boss_tmr > 0) adv.boss_tmr--;
+                else {
+                    adv.boss_phase = 0;
+                    adv.boss_tmr = 55;
+                    adv.boss_vx = (adv.boss_x > 896) ? -1 : 1;
+                }
+            }
+        }
+
+        /* Player vs Boss collision (headstomp deals 1 damage; body hit hurts player) */
+        if (p_alive[0] &&
+            adv.px + PLR_W >= adv.boss_x && adv.px <= adv.boss_x + 16 &&
+            p_py[0] + PLR_H >= adv.boss_y && p_py[0] <= adv.boss_y + 16) {
+            if (p_vy[0] > 8 && p_py[0] + PLR_H <= adv.boss_y + 8 && adv.boss_inv == 0) {
+                p_vy[0] = -48;
+                if (adv.boss_hp > 1) adv.boss_hp--;
+                else adv.boss_hp = 0;
+                adv.boss_inv = 24;
+                hud_dirty |= 2;
+                shake_tmr = 6;
+                adv_spawn_particle(adv.boss_x + 4, adv.boss_y + 2, SPR_SPARK, 3);
+                if (adv.boss_hp == 0) {
+                    adv.boss_active = 0;
+                    adv.clear = 1;
+                    adv_spawn_particle(adv.boss_x + 2, adv.boss_y + 2, SPR_PUFF_L, 3);
+                    play_sfx_fixed(SFX_WIN);
+                } else {
+                    play_sfx_fixed(SFX_BREAK);
+                }
+            } else {
+                adv_hurt_player(0);
+            }
+        }
+    }
+}
+
+void adv_step_b1(unsigned char *vbuf) {
+    unsigned char i, vpos = 0;
+    unsigned int target_cam;
+    unsigned char cam_col;
+
+    adv.time_sub++;
+    if (adv.time_sub >= 60) {
+        adv.time_sub = 0;
+        if (adv.time_sec < 255) adv.time_sec++;
+    }
+
+    adv_step_player();
+
+    /* Camera follow (locks into Boss Arena once cam_x reaches ADV_BOSS_CAM_X) */
+    if (!adv.boss_lock) {
+        target_cam = (adv.px > 104) ? (adv.px - 104) : 0;
+        if (target_cam >= ADV_BOSS_CAM_X) {
+            target_cam = ADV_BOSS_CAM_X;
+            adv.boss_lock = 1;
+            adv.boss_active = 1;
+            hud_dirty |= 2;
+        }
+        if (target_cam > adv.cam_x + 4) adv.cam_x += 4;
+        else if (target_cam + 4 < adv.cam_x) adv.cam_x -= 4;
+        else adv.cam_x = target_cam;
+    } else if (adv.cam_x < ADV_BOSS_CAM_X) {
+        adv.cam_x += 4;
+        if (adv.cam_x > ADV_BOSS_CAM_X) adv.cam_x = ADV_BOSS_CAM_X;
+    }
+
+    /* Update screen-relative X for player, arrows, particles */
+    p_px[0] = (unsigned char)(adv.px - adv.cam_x);
+
+    vpos = adv_step_arrows(vbuf, vpos);
+    adv_step_enemies_boss();
+
+    for (i = 0; i < MAX_ARROWS; i++) {
+        if (a_state[i] != ARROW_FREE) {
+            a_px[i] = (unsigned char)(adv.a_wx[i] - adv.cam_x);
+        }
+    }
+    for (i = 0; i < MAX_PARTICLES; i++) {
+        if (pt_tmr[i] > 0) {
+            pt_tmr[i]--;
+            pt_x[i] = (unsigned char)(adv.pt_wx[i] - adv.cam_x);
+        }
+    }
+
+    /* Stream 1 nametable column when camera crosses an 8px tile boundary */
+    cam_col = (unsigned char)(adv.cam_x >> 3);
+    if (cam_col > adv.last_cam_col) {
+        adv.last_cam_col = cam_col;
+        if (cam_col + 33 < ADV_COLS) {
+            vpos = fast_adv_col_stream(vbuf, vpos, (unsigned char)(cam_col + 33));
+        }
+    } else if (cam_col < adv.last_cam_col) {
+        adv.last_cam_col = cam_col;
+        vpos = fast_adv_col_stream(vbuf, vpos, cam_col);
+    }
+
+    if (hud_dirty) {
+        hud_dirty = 0;
+        vpos = adv_append_hud(vbuf, vpos);
+    }
+
+    if (vpos > 0) {
+        vbuf[vpos] = NT_UPD_EOF;
+        set_vram_update(vbuf);
+    }
+}

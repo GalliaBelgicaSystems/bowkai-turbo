@@ -182,6 +182,11 @@ check(ppu.readbyte(0x2000 + 15 * 32 + 6) == 0x03, "Expected TRIALS DOWN to skip 
 tap("up", 4)
 check(ppu.readbyte(0x2000 + 9 * 32 + 6) == 0x03, "Expected TRIALS UP to skip back to MODE row 9")
 tap("right", 4)
+check(memory.readbyte(ADDR_MODE) == 3, "Expected MODE=ADVENTURE (3)")
+local adv_st = ""
+for i = 0, 6 do adv_st = adv_st .. string.char(ppu.readbyte(0x2000 + 15 * 32 + 16 + i)) end
+check(adv_st == "STAGE 1", "Expected ARENA row to show 'STAGE 1' in ADVENTURE, got '" .. adv_st .. "'")
+tap("right", 4)
 check(memory.readbyte(ADDR_MODE) == 0, "Expected MODE restored to FFA (0)")
 
 -- Navigate down to P2 (row 12, cursor 2) and toggle HUMAN -> CPU -> HUMAN
@@ -739,8 +744,8 @@ check(memory.readbyte(SYM["_trials_rem"]) == 6, "Expected trials_rem=6 at start 
 step_n(3, { select = true, start = true })
 step_n(12)
 check(memory.readbyte(ADDR_STATE) == STATE_MENU, "Expected return to menu for Special Arrow tests")
--- MODE (0): TRIALS (2) -> FFA (0)
-tap("right", 3)
+-- MODE (0): TRIALS (2) -> ADVENTURE (3) -> FFA (0)
+tap("right", 3); tap("right", 3)
 check(memory.readbyte(ADDR_MODE) == 0, "Expected MODE=FFA (0)")
 -- Set P1=HUMAN (from CPU), P2=HUMAN (from CPU), P3=OFF, P4=OFF, ARENA=FORT (2)
 tap("down", 3); tap("left", 3)  -- P1 (row 11): CPU -> HUMAN
@@ -902,5 +907,186 @@ end
 check(memory.readbyte(ADDR_P_ALIVE + 1) == 0, "Expected P2 walking into spawned bramble hazard to be eliminated")
 log("[6] SPECIAL ARROWS: bolt=OK drill=OK laser_vs_cracked=OK bomb_splash=OK bramble_kill=OK")
 
-log("ALL 6 BOWKAI VERIFICATION CHECKS PASSED!")
+-- ============================================================================
+-- 7. Adventure Mode: Sidescrolling Parkour, 3-HP System, Enemies & End Bosses
+-- ============================================================================
+local ADV_BASE = 0x6D00
+local function read_u16(addr)
+    return memory.readbyte(addr) + memory.readbyte(addr + 1) * 256
+end
+local function write_u16(addr, val)
+    memory.writebyte(addr, val % 256)
+    memory.writebyte(addr + 1, math.floor(val / 256))
+end
+
+step_n(3, { select = true, start = true })
+step_n(12)
+check(memory.readbyte(ADDR_STATE) == STATE_MENU, "Expected return to menu for Adventure test")
+-- Move cursor from ARENA (5) up to MODE (0), then left wraps FFA (0) -> ADVENTURE (3)
+for _ = 1, 5 do tap("up", 3) end
+tap("left", 4)
+check(memory.readbyte(ADDR_MODE) == 3, "Expected MODE=ADVENTURE (3), got " .. memory.readbyte(ADDR_MODE))
+tap("start", 10)
+for _ = 1, 120 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY then break end
+    step_n(1)
+end
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY, string.format(
+    "Expected STATE_PLAY in Adventure Stage 1 (state=%d mode=%d st_tmr=%d fcnt=%d)",
+    memory.readbyte(ADDR_STATE), memory.readbyte(ADDR_MODE),
+    memory.readbyte(SYM["_state_timer"]), memory.readbyte(SYM["_frame_cnt"])))
+check(memory.readbyte(ADV_BASE + 7) == 3, "Expected starting Adventure HP=3")
+check(memory.readbyte(ADV_BASE + 9) == 0, "Expected starting Adventure Stage=0 (Stage 1)")
+-- Verify Sprite 0 split trigger at OAM[0..3]
+check(memory.readbyte(ADDR_OAM_BUF + 0) == 15 and memory.readbyte(ADDR_OAM_BUF + 1) == 0x46 and
+      memory.readbyte(ADDR_OAM_BUF + 2) == 0x23 and memory.readbyte(ADDR_OAM_BUF + 3) == 8,
+    "Expected Sprite 0 split bar at OAM[0..3] (y=15, tile=0x46, attr=0x23, x=8)")
+
+-- 7a. Shoot patrolling Slime 0 (x=88, y=192) on intro terrace
+local dbg_lag = 0
+for _ = 1, 2 do step_n(1, { right = true, B = true }); if emu.lagged() then dbg_lag = dbg_lag + 1 end end
+step_n(1, { right = true }); if emu.lagged() then dbg_lag = dbg_lag + 1 end
+for _ = 1, 28 do step_n(1, { right = true }); if emu.lagged() then dbg_lag = dbg_lag + 1 end end
+check(memory.readbyte(ADV_BASE + 57) == 0, string.format(
+    "Expected intro EN_SLIME 0 eliminated by arrow (lag=%d fcnt=%d en0=%d ex=%d ey=%d ast=%d awx=%d apy=%d ammo=%d)",
+    dbg_lag, memory.readbyte(SYM["_frame_cnt"]),
+    memory.readbyte(ADV_BASE + 57), read_u16(ADV_BASE + 67), memory.readbyte(ADV_BASE + 87),
+    memory.readbyte(ADDR_A_STATE), read_u16(ADV_BASE + 29), memory.readbyte(ADDR_A_PY),
+    memory.readbyte(ADDR_P_AMMO)))
+
+-- 7b. Run & jump right to verify sidescrolling camera & nametable streaming
+local adv_lag = 0
+for _ = 1, 160 do
+    local wx = read_u16(ADV_BASE + 0)
+    if wx >= 280 then break end
+    local btn = { right = true }
+    if (memory.readbyte(SYM["_frame_cnt"]) % 24) < 10 then btn.A = true end
+    step_n(1, btn)
+    if emu.lagged() then adv_lag = adv_lag + 1 end
+end
+local cam1 = read_u16(ADV_BASE + 2)
+local lcol = memory.readbyte(ADV_BASE + 25)
+check(cam1 > 100 and lcol > 12, string.format("Expected Adventure sidescrolling (cam_x=%d last_col=%d)", cam1, lcol))
+check(adv_lag == 0, "Expected 0 lag frames during Adventure sidescrolling, got " .. adv_lag)
+save_shot("screenshots/adventure1.png")
+
+-- 7c. Verify 3-HP damage system: hurt 1 -> hurt 2 -> hurt 3 (death + Stage retry)
+-- Stage 1 row 23 col 18 has '^' spike at y=208..215 (py=196 puts feet at 208)
+write_u16(ADV_BASE + 0, 146)
+memory.writebyte(ADDR_P_PY, 196)
+memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0)
+memory.writebyte(ADDR_P_GND, 1)
+memory.writebyte(ADDR_P_SHIELD, 0)
+memory.writebyte(ADDR_P_INVULN, 0)
+step_n(2)
+check(memory.readbyte(ADV_BASE + 7) == 2 and memory.readbyte(ADDR_P_ALIVE) == 1,
+    "Expected 1st spike hurt to reduce HP 3->2 while staying alive, got hp=" .. memory.readbyte(ADV_BASE + 7))
+-- 2nd hit
+write_u16(ADV_BASE + 0, 146); memory.writebyte(ADDR_P_PY, 196)
+memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0)
+memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 0)
+step_n(2)
+check(memory.readbyte(ADV_BASE + 7) == 1 and memory.readbyte(ADDR_P_ALIVE) == 1,
+    "Expected 2nd spike hurt to reduce HP 2->1 while staying alive, got hp=" .. memory.readbyte(ADV_BASE + 7))
+-- 3rd hit -> fatal!
+write_u16(ADV_BASE + 0, 146); memory.writebyte(ADDR_P_PY, 196)
+memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0)
+memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 0)
+step_n(2)
+check(memory.readbyte(ADV_BASE + 7) == 0 and memory.readbyte(ADDR_P_ALIVE) == 0,
+    "Expected 3rd hurt to eliminate player (hp=0, alive=0)")
+
+-- Wait out trade_tmr (40f) + TRY AGAIN! (55f) + STAGE 1 banner (50f) -> STATE_PLAY
+step_n(50)
+for _ = 1, 180 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY then break end
+    step_n(1)
+end
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 7) == 3,
+    string.format("Expected Adventure stage retry with HP restored to 3 (state=%d hp=%d stg=%d cam=%d alive=%d)",
+        memory.readbyte(ADDR_STATE), memory.readbyte(ADV_BASE + 7),
+        memory.readbyte(ADV_BASE + 9), read_u16(ADV_BASE + 2), memory.readbyte(ADDR_P_ALIVE)))
+
+-- 7d. Enter Boss 1 Chamber (Tengu Warden, 6 HP), verify lock & defeat Boss 1 -> Stage 2
+write_u16(ADV_BASE + 0, 880)
+memory.writebyte(ADDR_P_PY, 192)
+memory.writebyte(ADDR_P_GND, 1)
+for _ = 1, 200 do
+    memory.writebyte(ADDR_P_INVULN, 20)
+    step_n(1, { right = true })
+    if memory.readbyte(ADV_BASE + 11) == 1 and read_u16(ADV_BASE + 2) == 768 then break end
+end
+check(memory.readbyte(ADV_BASE + 11) == 1 and read_u16(ADV_BASE + 2) == 768,
+    string.format("Expected Boss 1 chamber lock at cam_x=768 (lock=%d cam=%d)",
+        memory.readbyte(ADV_BASE + 11), read_u16(ADV_BASE + 2)))
+save_shot("screenshots/adventure_boss1.png")
+
+-- Aim and shoot Boss 1 down cleanly
+local boss1_cleared = false
+for _ = 1, 240 do
+    local bx = read_u16(ADV_BASE + 19)
+    local by = memory.readbyte(ADV_BASE + 21)
+    -- Align below boss and fire UP (or straight if level) with 3-ammo refills
+    write_u16(ADV_BASE + 0, bx + 2)
+    memory.writebyte(ADDR_P_PY, 194); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 20)
+    memory.writebyte(ADDR_P_AMMO, 3)
+    memory.writebyte(ADV_BASE + 16, 0)
+    step_n(2, { up = true, B = true })
+    step_n(1, { up = true })
+    step_n(10)
+    if memory.readbyte(ADV_BASE + 10) == 1 then
+        boss1_cleared = true
+        break
+    end
+end
+check(boss1_cleared, "Expected Boss 1 (Tengu Warden) defeated (adv.clear=1)")
+
+-- Wait for Stage 1 Clear -> Stage 2 (ONI CITADEL)
+for _ = 1, 240 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 1 then break end
+    step_n(1)
+end
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 1 and memory.readbyte(ADV_BASE + 7) == 3,
+    "Expected transition to Adventure Stage 2 (ONI CITADEL) with HP=3")
+
+-- 7e. Enter Boss 2 Chamber (Shogun Oni, 8 HP) & defeat -> ADVENTURE CLEAR!
+write_u16(ADV_BASE + 0, 880)
+memory.writebyte(ADDR_P_PY, 186)
+memory.writebyte(ADDR_P_GND, 1)
+for _ = 1, 200 do
+    memory.writebyte(ADDR_P_INVULN, 20)
+    step_n(1, { right = true })
+    if memory.readbyte(ADV_BASE + 11) == 1 and read_u16(ADV_BASE + 2) == 768 then break end
+end
+check(memory.readbyte(ADV_BASE + 11) == 1 and memory.readbyte(ADV_BASE + 13) == 1,
+    "Expected Boss 2 (Shogun Oni) active in Stage 2 boss chamber")
+
+local adv_victory = false
+for _ = 1, 300 do
+    local bx = read_u16(ADV_BASE + 19)
+    write_u16(ADV_BASE + 0, bx + 2)
+    memory.writebyte(ADDR_P_PY, 186); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 20)
+    memory.writebyte(ADDR_P_AMMO, 3)
+    memory.writebyte(ADV_BASE + 16, 0)
+    step_n(2, { up = true, B = true })
+    step_n(1, { up = true })
+    step_n(6)
+    if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then
+        adv_victory = true
+        break
+    end
+end
+if not adv_victory then
+    for _ = 1, 60 do
+        if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then adv_victory = true break end
+        step_n(1)
+    end
+end
+check(adv_victory, "Expected ADVENTURE CLEAR! (STATE_MATCH_END) after defeating Shogun Oni")
+local clr_txt = ""
+for x = 4, 27 do clr_txt = clr_txt .. string.char(ppu.readbyte(0x2000 + 12 * 32 + x)) end
+check(clr_txt:find("ADVENTURE CLEAR!"), "Expected 'ADVENTURE CLEAR!' banner, got '" .. clr_txt .. "'")
+log("[7] ADVENTURE MODE: scroll=OK 3hp_hurt=OK enemy_kill=OK boss1=OK stage2=OK boss2=OK clear=OK")
+
+log("ALL 7 BOWKAI VERIFICATION CHECKS PASSED!")
 os.exit(0)

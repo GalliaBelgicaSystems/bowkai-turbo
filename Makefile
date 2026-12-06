@@ -7,7 +7,7 @@ OUT     = build/Bowkai.nes
 DIST    = dist/Bowkai.nes
 CHR     = assets/tiles.chr
 
-OBJ = src/main.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/bank2.o crt0.o
+OBJ = src/main.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/adventure.o src/adv_load.o src/bank2.o crt0.o
 
 all: $(OUT)
 
@@ -34,6 +34,12 @@ src/sfx.o: src/sfx.c src/sfx.h
 
 src/bot.o: src/bot.c src/game.h src/arenas_defs.h neslib.h
 	$(CC) -c $(B1FLAGS) src/bot.c -o $@
+
+src/adventure.o: src/adventure.c src/game.h src/sfx.h neslib.h
+	$(CC) -c $(B1FLAGS) --bss-name ADV_BSS src/adventure.c -o $@
+
+src/adv_load.o: src/adv_load.c src/adventure_levels.h src/game.h neslib.h
+	$(CC) -c $(B2FLAGS) --bss-name ADV_BSS src/adv_load.c -o $@
 
 src/bank2.o: src/bank2.c src/game.h src/arenas_defs.h src/sfx.h neslib.h
 	$(CC) -c $(B2FLAGS) src/bank2.c -o $@

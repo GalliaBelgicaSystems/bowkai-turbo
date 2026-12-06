@@ -138,7 +138,7 @@ check(cur_tile == 0x03, "Expected menu cursor tile 0x03 on row 9")
 check(pal0_bg ~= pal0_c3, "Menu BG and ink colors match!")
 save_shot("screenshots/menu.png")
 
--- Verify flicker-free menu cursor movement & option toggling (no PPU_MASK blanking)
+-- Verify flicker-free menu cursor movement & option toggling (MODE first, then P1..P4, 1P-only Trials lock)
 local menu_ppu_off_count = 0
 local function on_ppu_mask_write(addr, size, val)
     if bit.band(val, 0x18) == 0 then
@@ -146,28 +146,40 @@ local function on_ppu_mask_write(addr, size, val)
     end
 end
 memory.registerwrite(0x2001, 1, on_ppu_mask_write)
-tap("down", 4)
-check(ppu.readbyte(0x2000 + 9 * 32 + 6) == 0x00, "Old menu cursor not cleared on row 9")
-check(ppu.readbyte(0x2000 + 10 * 32 + 6) == 0x03, "New menu cursor not drawn on row 10")
-tap("right", 4)
-local p2_opt = ""
-for i = 0, 4 do
-    p2_opt = p2_opt .. string.char(ppu.readbyte(0x2000 + 10 * 32 + 16 + i))
-end
-check(p2_opt == "CPU  ", "Expected P2 option to update to 'CPU  ', got '" .. p2_opt .. "'")
-tap("left", 4)
--- Navigate down to MODE (row 14, cursor 4) and check FFA -> TEAMS 2V2 -> TRIALS -> FFA
-for _ = 1, 3 do tap("down", 3) end
-check(ppu.readbyte(0x2000 + 14 * 32 + 6) == 0x03, "Expected menu cursor on MODE row 14")
+-- Row 9 (cursor 0) is MODE: cycle FFA -> TEAMS 2V2 -> TRIALS
 tap("right", 4)
 check(memory.readbyte(ADDR_MODE) == 1, "Expected MODE=TEAMS (1)")
 tap("right", 4)
 check(memory.readbyte(ADDR_MODE) == 2, "Expected MODE=TRIALS (2)")
+local tr_p1, tr_p2 = "", ""
+for i = 0, 4 do tr_p1 = tr_p1 .. string.char(ppu.readbyte(0x2000 + 11 * 32 + 16 + i)) end
+for i = 0, 4 do tr_p2 = tr_p2 .. string.char(ppu.readbyte(0x2000 + 12 * 32 + 16 + i)) end
+check(tr_p1 == "HUMAN" and tr_p2 == "---  ",
+    string.format("Expected TRIALS to show P1='HUMAN' and P2='---  ', got '%s' / '%s'", tr_p1, tr_p2))
+-- In TRIALS, DOWN from MODE (row 9) skips P1..P4 straight to ARENA (row 15)
+tap("down", 4)
+check(ppu.readbyte(0x2000 + 9 * 32 + 6) == 0x00, "Old menu cursor not cleared on row 9")
+check(ppu.readbyte(0x2000 + 15 * 32 + 6) == 0x03, "Expected TRIALS DOWN to skip P1..P4 to ARENA row 15")
+tap("up", 4)
+check(ppu.readbyte(0x2000 + 9 * 32 + 6) == 0x03, "Expected TRIALS UP to skip back to MODE row 9")
 tap("right", 4)
 check(memory.readbyte(ADDR_MODE) == 0, "Expected MODE restored to FFA (0)")
 
+-- Navigate down to P2 (row 12, cursor 2) and toggle HUMAN -> CPU -> HUMAN
+tap("down", 4)
+check(ppu.readbyte(0x2000 + 11 * 32 + 6) == 0x03, "Expected cursor on P1 row 11")
+tap("down", 4)
+check(ppu.readbyte(0x2000 + 12 * 32 + 6) == 0x03, "Expected cursor on P2 row 12")
+tap("right", 4)
+local p2_opt = ""
+for i = 0, 4 do
+    p2_opt = p2_opt .. string.char(ppu.readbyte(0x2000 + 12 * 32 + 16 + i))
+end
+check(p2_opt == "CPU  ", "Expected P2 option to update to 'CPU  ', got '" .. p2_opt .. "'")
+tap("left", 4)
+
 -- Navigate down to BOTS (row 17, cursor 7) and cycle MEDIUM -> HARD -> EASY -> MEDIUM
-for _ = 1, 3 do tap("down", 3) end
+for _ = 1, 5 do tap("down", 3) end
 check(ppu.readbyte(0x2000 + 17 * 32 + 6) == 0x03, "Expected menu cursor on BOTS row 17")
 check(memory.readbyte(ADDR_BOT_DIFF) == 1, "Expected default bot_diff=MEDIUM (1)")
 tap("right", 4)
@@ -205,7 +217,7 @@ check(memory.readbyte(ADDR_VARIANT) == 0, "Expected VARIANT restored to CLASSIC 
 
 for _ = 1, 9 do tap("up", 3) end
 check(ppu.readbyte(0x2000 + 9 * 32 + 6) == 0x03, "Menu cursor not restored to row 9")
-check(ppu.readbyte(0x2000 + 10 * 32 + 6) == 0x00, "Menu cursor not cleared on row 10")
+check(ppu.readbyte(0x2000 + 11 * 32 + 6) == 0x00, "Menu cursor not cleared on row 11")
 memory.registerwrite(0x2001, 1, nil)
 check(menu_ppu_off_count == 0, "Menu cursor/option update turned off PPU (" .. menu_ppu_off_count .. " times)!")
 log("[1/5] MENU FLICKER CHECK: cursor, slot, MODE, BOTS, SPEED & RULES VRAM updates OK, ppu_off=0")
@@ -428,15 +440,14 @@ step_n(12)
 check(memory.readbyte(ADDR_STATE) == STATE_MENU, "Expected return to STATE_MENU via SELECT+START")
 check(memory.readbyte(ADDR_OT) == 0, "Expected ot_active=0 restored on title")
 
--- Set P1..P4 to CPU, ARENA to CYCLE ALL, MATCH to FIRST TO 5 (cycles all 6 arenas), BOTS to HARD
-tap("right", 6) -- P1: HUMAN -> CPU
-tap("down", 6); tap("right", 6) -- P2: HUMAN -> CPU
-tap("down", 6); tap("left", 6)  -- P3: OFF -> CPU
-tap("down", 6); tap("left", 6)  -- P4: OFF -> CPU
-tap("down", 6)                  -- MODE: keep FFA (row 14)
-tap("down", 6); tap("left", 6)  -- ARENA: DOJO -> CYCLE ALL (row 15)
-tap("down", 6); tap("right", 6) -- MATCH: FIRST TO 3 -> FIRST TO 5 (row 16)
-tap("down", 6); tap("right", 6) -- BOTS: MEDIUM -> HARD (row 17)
+-- Cursor starts on MODE (0, row 9): keep FFA, set P1..P4 to CPU, ARENA to CYCLE ALL, MATCH to FIRST TO 5, BOTS to HARD
+tap("down", 6); tap("right", 6) -- P1 (row 11): HUMAN -> CPU
+tap("down", 6); tap("right", 6) -- P2 (row 12): HUMAN -> CPU
+tap("down", 6); tap("left", 6)  -- P3 (row 13): OFF -> CPU
+tap("down", 6); tap("left", 6)  -- P4 (row 14): OFF -> CPU
+tap("down", 6); tap("left", 6)  -- ARENA (row 15): DOJO -> CYCLE ALL
+tap("down", 6); tap("right", 6) -- MATCH (row 16): FIRST TO 3 -> FIRST TO 5
+tap("down", 6); tap("right", 6) -- BOTS (row 17): MEDIUM -> HARD
 check(memory.readbyte(ADDR_BOT_DIFF) == 2, "Expected BOTS set to HARD (2) for 4-CPU stress test")
 tap("start", 60) -- Launch 4-CPU Match!
 
@@ -564,7 +575,7 @@ else
     step_n(12)
 end
 check(memory.readbyte(ADDR_STATE) == STATE_MENU, "Expected return to menu for Trials check")
-for _ = 1, 3 do tap("up", 3) end -- cursor 7 (BOTS) -> cursor 4 (MODE)
+for _ = 1, 7 do tap("up", 3) end -- cursor 7 (BOTS) -> cursor 0 (MODE)
 tap("right", 3) -- TEAMS
 tap("right", 3) -- TRIALS
 check(memory.readbyte(ADDR_MODE) == 2, "Expected MODE=TRIALS (2)")

@@ -965,6 +965,7 @@ static void enter_title(unsigned char start_bgm) {
     oam_clear();
     shake_tmr = 0;
     ot_active = 0;
+    if (game_mode == MODE_TRIALS && menu_cursor >= 1 && menu_cursor <= 4) menu_cursor = 0;
     pal_bg(bg_pal);
     pal_spr(spr_pal);
     pal_bright(4);
@@ -984,6 +985,7 @@ static void enter_menu(unsigned char start_bgm) {
     oam_clear();
     shake_tmr = 0;
     ot_active = 0;
+    if (game_mode == MODE_TRIALS && menu_cursor >= 1 && menu_cursor <= 4) menu_cursor = 0;
     pal_bg(bg_pal);
     pal_spr(spr_pal);
     pal_bright(4);
@@ -1002,19 +1004,23 @@ static void handle_menu_input(void) {
     unsigned char opt_changed = 0;
 
     if (trig & PAD_UP) {
-        menu_cursor = (menu_cursor == 0) ? 11 : (menu_cursor - 1);
+        if (game_mode == MODE_TRIALS && menu_cursor == 5) menu_cursor = 0;
+        else menu_cursor = (menu_cursor == 0) ? 11 : (menu_cursor - 1);
         bank0_sfx(SFX_MENU);
     } else if (trig & PAD_DOWN) {
-        menu_cursor = (menu_cursor == 11) ? 0 : (menu_cursor + 1);
+        if (game_mode == MODE_TRIALS && menu_cursor == 0) menu_cursor = 5;
+        else menu_cursor = (menu_cursor == 11) ? 0 : (menu_cursor + 1);
         bank0_sfx(SFX_MENU);
     }
 
     if ((trig & (PAD_LEFT | PAD_RIGHT)) && menu_cursor < 11) {
         signed char d = (trig & PAD_RIGHT) ? 1 : -1;
-        if (menu_cursor < 4) {
-            slot_cfg[menu_cursor] = (unsigned char)((slot_cfg[menu_cursor] + 3 + d) % 3);
-        } else if (menu_cursor == 4) {
+        if (menu_cursor == 0) {
             game_mode = (unsigned char)((game_mode + 3 + d) % 3);
+        } else if (menu_cursor <= 4) {
+            if (game_mode != MODE_TRIALS) {
+                slot_cfg[menu_cursor - 1] = (unsigned char)((slot_cfg[menu_cursor - 1] + 3 + d) % 3);
+            }
         } else if (menu_cursor == 5) {
             arena_opt = (unsigned char)((arena_opt + (ARENA_COUNT + 1) + d) % (ARENA_COUNT + 1));
         } else if (menu_cursor == 6) {

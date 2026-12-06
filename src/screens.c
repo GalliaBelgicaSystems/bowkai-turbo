@@ -14,6 +14,13 @@ static const char *slot_label(unsigned char s) {
     return "OFF  ";
 }
 
+static const char *menu_slot_text(unsigned char i) {
+    if (game_mode == MODE_TRIALS) {
+        return (i == 0) ? "HUMAN" : "---  ";
+    }
+    return slot_label(slot_cfg[i]);
+}
+
 static const char *bot_diff_label(unsigned char d) {
     if (d == BOT_EASY) return "EASY  ";
     if (d == BOT_HARD) return "HARD  ";
@@ -166,21 +173,21 @@ void draw_menu_screen_b0(void) {
     vram_adr(NTADR_A(4, 7));
     vram_fill(TILE_DIVIDER, 24);
 
-    /* Menu items (rows 9..22) */
-    put_str(8, 9,  "P1    :");
-    put_str(16, 9,  slot_label(slot_cfg[0]));
+    /* Menu items: Mode first, then P1..P4 player slots, then match settings (rows 9..22) */
+    put_str(8, 9,  "MODE  :");
+    put_str(16, 9,  mode_label(game_mode));
 
-    put_str(8, 10, "P2    :");
-    put_str(16, 10, slot_label(slot_cfg[1]));
+    put_str(8, 11, "P1    :");
+    put_str(16, 11, menu_slot_text(0));
 
-    put_str(8, 11, "P3    :");
-    put_str(16, 11, slot_label(slot_cfg[2]));
+    put_str(8, 12, "P2    :");
+    put_str(16, 12, menu_slot_text(1));
 
-    put_str(8, 12, "P4    :");
-    put_str(16, 12, slot_label(slot_cfg[3]));
+    put_str(8, 13, "P3    :");
+    put_str(16, 13, menu_slot_text(2));
 
-    put_str(8, 14, "MODE  :");
-    put_str(16, 14, mode_label(game_mode));
+    put_str(8, 14, "P4    :");
+    put_str(16, 14, menu_slot_text(3));
 
     put_str(8, 15, "ARENA :");
     put_str(16, 15, arena_opt_label(arena_opt));
@@ -218,7 +225,7 @@ void draw_menu_screen_b0(void) {
     vram_write(attr, 64);
 }
 
-static const unsigned char menu_cur_rows[12] = {9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 22};
+static const unsigned char menu_cur_rows[12] = {9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22};
 
 void update_menu_cursor_b0(unsigned char cursor) {
     unsigned char i;
@@ -247,12 +254,30 @@ void build_menu_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsign
     }
 
     if (opt_changed && new_cur < 11) {
-        if (new_cur < 4) {
-            s = slot_label(slot_cfg[new_cur]);
-            len = 5;
-        } else if (new_cur == 4) {
+        if (new_cur == 0) {
+            unsigned char i;
             s = mode_label(game_mode);
             len = 9;
+            adr = NTADR_A(16, menu_cur_rows[0]);
+            buf[pos++] = (unsigned char)(adr >> 8) | NT_UPD_HORZ;
+            buf[pos++] = (unsigned char)(adr & 0xFF);
+            buf[pos++] = len;
+            while (len--) {
+                buf[pos++] = (unsigned char)*s++;
+            }
+            for (i = 0; i < MAX_PLAYERS; i++) {
+                s = menu_slot_text(i);
+                adr = NTADR_A(16, menu_cur_rows[1 + i]);
+                buf[pos++] = (unsigned char)(adr >> 8) | NT_UPD_HORZ;
+                buf[pos++] = (unsigned char)(adr & 0xFF);
+                buf[pos++] = 5;
+                for (len = 0; len < 5; len++) buf[pos++] = (unsigned char)s[len];
+            }
+            buf[pos] = NT_UPD_EOF;
+            return;
+        } else if (new_cur <= 4) {
+            s = menu_slot_text(new_cur - 1);
+            len = 5;
         } else if (new_cur == 5) {
             s = arena_opt_label(arena_opt);
             len = 12;

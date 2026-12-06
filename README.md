@@ -33,9 +33,19 @@
 
 ## Credits & Acknowledgments
 
-- **Inspiration:** Heavily inspired by [**TowerFall Ascension**](https://www.towerfall-game.com/) (archer movement, wall-jumping, limited-quiver arrow recovery, dodge-dashing, arrow catching, headstomps, and powerup pedestals).
+- **Author:** Bruno Rodrigues (**Gallia Belgica Systems**).
+- **Inspiration:** Heavily inspired by [**TowerFall Ascension**](https://www.towerfall-game.com/) by Maddy Makes Games (archer movement, wall-jumping, limited-quiver arrow recovery, dodge-dashing, arrow catching, headstomps, and powerup pedestals).
 - **Art Assets:** Environment tiles and archer sprites adapted from [**Platformer Art: Pixel Redux**](https://kenney.nl/assets/platformer-art-pixel-redux) by [**Kenney**](https://www.kenney.nl/) (`CC0 1.0 Universal` — see [assets/kenney/License.txt](assets/kenney/License.txt)).
 - **Tooling & Libraries:** Built with [cc65](https://cc65.github.io/) and Shiru's [NESlib](https://shiru.untergrund.net/code.shtml).
+
+## License
+
+Copyright (c) 2026 Bruno Rodrigues (Gallia Belgica Systems) — Licensed under the EUPL.
+
+- **Code (`src/`, `tools/`, `Makefile`, `nes.cfg`, `flake.nix`, and custom additions in `crt0.s`):** Licensed under the [**European Union Public Licence v. 1.2 (EUPL-1.2)**](LICENSE). You may use, modify, and redistribute the code — provided that derivative source stays under the EUPL (or a compatible licence listed in its Appendix) and copyright/attribution notices are preserved.
+- **Third-Party Code (`neslib.h`, `neslib.sinc`, upstream `crt0.s` startup):** Vendored Shiru / clbr `NESlib` (`zlib` license / Public Domain as noted in each file header).
+- **Kenney Art Assets (`assets/kenney/`):** Released by Kenney under `CC0 1.0 Universal` ([assets/kenney/License.txt](assets/kenney/License.txt)).
+- **Gallia Belgica Systems Branding (`assets/gallia_belgica_systems.png`):** © Gallia Belgica Systems.
 
 ## Controls
 

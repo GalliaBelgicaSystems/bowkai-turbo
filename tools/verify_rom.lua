@@ -36,6 +36,7 @@ local ADDR_PUP_TYPE = assert(SYM["_pup_type"])
 local ADDR_P_WINGS  = assert(SYM["_p_wings"])
 local ADDR_P_SHIELD = assert(SYM["_p_shield"])
 local ADDR_P_ARRTYP = assert(SYM["_p_arrtype"])
+local ADDR_BOT_DIFF = assert(SYM["_bot_diff"])
 
 local STATE_TITLE     = 0
 local STATE_ROUND_IN  = 1
@@ -112,12 +113,28 @@ for i = 0, 4 do
 end
 check(p2_opt == "CPU  ", "Expected P2 option to update to 'CPU  ', got '" .. p2_opt .. "'")
 tap("left", 4)
-tap("up", 4)
+-- Navigate down to BOTS (row 17, cursor 6) and cycle MEDIUM -> HARD -> EASY -> MEDIUM
+for _ = 1, 5 do tap("down", 3) end
+check(ppu.readbyte(0x2000 + 17 * 32 + 6) == 0x03, "Expected menu cursor on BOTS row 17")
+check(memory.readbyte(ADDR_BOT_DIFF) == 1, "Expected default bot_diff=MEDIUM (1)")
+tap("right", 4)
+local bots_hard = ""
+for i = 0, 5 do bots_hard = bots_hard .. string.char(ppu.readbyte(0x2000 + 17 * 32 + 16 + i)) end
+check(bots_hard == "HARD  " and memory.readbyte(ADDR_BOT_DIFF) == 2,
+    "Expected BOTS='HARD  ' (2), got '" .. bots_hard .. "' (" .. memory.readbyte(ADDR_BOT_DIFF) .. ")")
+tap("right", 4)
+local bots_easy = ""
+for i = 0, 5 do bots_easy = bots_easy .. string.char(ppu.readbyte(0x2000 + 17 * 32 + 16 + i)) end
+check(bots_easy == "EASY  " and memory.readbyte(ADDR_BOT_DIFF) == 0,
+    "Expected BOTS='EASY  ' (0), got '" .. bots_easy .. "' (" .. memory.readbyte(ADDR_BOT_DIFF) .. ")")
+tap("right", 4)
+check(memory.readbyte(ADDR_BOT_DIFF) == 1, "Expected BOTS restored to MEDIUM (1)")
+for _ = 1, 6 do tap("up", 3) end
 check(ppu.readbyte(0x2000 + 10 * 32 + 6) == 0x03, "Menu cursor not restored to row 10")
 check(ppu.readbyte(0x2000 + 11 * 32 + 6) == 0x00, "Menu cursor not cleared on row 11")
 memory.registerwrite(0x2001, 1, nil)
 check(menu_ppu_off_count == 0, "Menu cursor/option update turned off PPU (" .. menu_ppu_off_count .. " times)!")
-log("[1/5] MENU FLICKER CHECK: cursor & option VRAM updates OK, ppu_off=0")
+log("[1/5] MENU FLICKER CHECK: cursor, slot & BOTS (EASY/MEDIUM/HARD) VRAM updates OK, ppu_off=0")
 
 -- ============================================================================
 -- 2. Phase 1: Movement, Jump, Gravity, Collision (2P Human in Bamboo Dojo)
@@ -246,11 +263,13 @@ step_n(1, { right = true }, {})
 local caught = false
 for f = 1, 24 do
     local p2x = memory.readbyte(ADDR_P_PX + 1)
+    local p2y = memory.readbyte(ADDR_P_PY + 1)
     local near = false
     for a = 0, 7 do
         if memory.readbyte(ADDR_A_STATE + a) == 1 then
             local ax = memory.readbyte(ADDR_A_PX + a)
-            if math.abs(ax - (p2x + 6)) <= 16 then near = true end
+            local ay = memory.readbyte(ADDR_A_PY + a)
+            if math.abs(ax - (p2x + 6)) <= 16 and math.abs(ay - (p2y + 7)) <= 12 then near = true end
         end
     end
     step_n(1, {}, near and { up = true, B = true } or { up = true })
@@ -282,13 +301,15 @@ step_n(3, { select = true, start = true })
 step_n(12)
 check(memory.readbyte(ADDR_STATE) == STATE_TITLE, "Expected return to TITLE via SELECT+START")
 
--- Set P1..P4 to CPU, ARENA to CYCLE ALL, MATCH to FIRST TO 5 so all 6 arenas cycle in one match
+-- Set P1..P4 to CPU, ARENA to CYCLE ALL, MATCH to FIRST TO 5, BOTS to HARD (worst-case AI load)
 tap("right", 6) -- P1: HUMAN -> CPU
 tap("down", 6); tap("right", 6) -- P2: HUMAN -> CPU
 tap("down", 6); tap("left", 6)  -- P3: OFF -> CPU
 tap("down", 6); tap("left", 6)  -- P4: OFF -> CPU
 tap("down", 6); tap("left", 6)  -- ARENA: DOJO -> CYCLE ALL
 tap("down", 6); tap("right", 6) -- MATCH: FIRST TO 3 -> FIRST TO 5
+tap("down", 6); tap("right", 6) -- BOTS: MEDIUM -> HARD
+check(memory.readbyte(ADDR_BOT_DIFF) == 2, "Expected BOTS set to HARD (2) for 4-CPU stress test")
 tap("start", 60) -- Launch 4-CPU Match!
 
 local seen_arenas = {}

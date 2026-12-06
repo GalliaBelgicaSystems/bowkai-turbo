@@ -6,8 +6,8 @@ unsigned char p_active[MAX_PLAYERS];
 unsigned char p_alive[MAX_PLAYERS];
 unsigned char p_subx[MAX_PLAYERS];
 unsigned char p_suby[MAX_PLAYERS];
-unsigned char p_vx[MAX_PLAYERS];
-unsigned char p_vy[MAX_PLAYERS];
+signed char   p_vx[MAX_PLAYERS];
+signed char   p_vy[MAX_PLAYERS];
 unsigned char p_px[MAX_PLAYERS];
 unsigned char p_py[MAX_PLAYERS];
 unsigned char p_facing[MAX_PLAYERS];
@@ -34,8 +34,8 @@ unsigned char p_spec_cnt[MAX_PLAYERS];
 unsigned char a_state[MAX_ARROWS];
 unsigned char a_subx[MAX_ARROWS];
 unsigned char a_suby[MAX_ARROWS];
-unsigned char a_vx[MAX_ARROWS];
-unsigned char a_vy[MAX_ARROWS];
+signed char   a_vx[MAX_ARROWS];
+signed char   a_vy[MAX_ARROWS];
 unsigned char a_px[MAX_ARROWS];
 unsigned char a_py[MAX_ARROWS];
 unsigned char a_owner[MAX_ARROWS];
@@ -71,6 +71,7 @@ unsigned char round_num = 1;
 unsigned char arena_idx = ARENA_DOJO;
 unsigned char arena_opt = 0;     /* 0..5=arena, 6=CYCLE ALL */
 unsigned char target_wins = 3;
+unsigned char bot_diff = BOT_MEDIUM;
 unsigned char music_on = 1;
 unsigned char slot_cfg[MAX_PLAYERS] = { SLOT_HUMAN, SLOT_HUMAN, SLOT_OFF, SLOT_OFF };
 unsigned char winner_id = 255;
@@ -85,6 +86,7 @@ unsigned char pad_trig[MAX_PLAYERS];
 static unsigned char trade_tmr = 0;
 static unsigned char menu_cursor = 0;
 static unsigned char vram_buf[64];
+static const unsigned char bit_mask[4] = { 1, 2, 4, 8 };
 
 /* Palettes */
 static const unsigned char bg_pal[16] = {
@@ -147,7 +149,7 @@ static void kill_player(unsigned char idx) {
         /* TowerFall Mirror Shield absorbs 1 lethal hit and grants brief invulnerability */
         p_shield[idx] = 0;
         p_invuln[idx] = 28;
-        if (p_py[idx] >= 184) p_vy[idx] = (unsigned char)(-44);
+        if (p_py[idx] >= 184) p_vy[idx] = -44;
         shake_tmr = 6;
         spawn_particle(p_px[idx] + 2, p_py[idx] + 2, SPR_CATCH2, idx);
         spawn_particle(p_px[idx] + 2, p_py[idx] + 2, SPR_SPARK, idx);
@@ -157,7 +159,7 @@ static void kill_player(unsigned char idx) {
     p_alive[idx] = 0;
     p_draw[idx] = 0;
     shake_tmr = 10;
-    hud_dirty |= (1 << idx);
+    hud_dirty |= bit_mask[idx];
     spawn_particle(p_px[idx] + 4, p_py[idx] + 4, SPR_PUFF_L, idx);
     spawn_particle(p_px[idx], p_py[idx], SPR_PUFF_S, idx);
     bank0_sfx(SFX_DEATH);
@@ -209,7 +211,7 @@ static void fire_arrow(unsigned char owner) {
     if (best == 255) return;
 
     DEC_U8(p_ammo, owner);
-    hud_dirty |= (1 << owner);
+    hud_dirty |= bit_mask[owner];
 
     if (p_spec_cnt[owner] > 0) {
         kind = p_arrtype[owner];
@@ -225,8 +227,8 @@ static void fire_arrow(unsigned char owner) {
     a_py[best] = sy;
     a_subx[best] = 0;
     a_suby[best] = 0;
-    a_vx[best] = (unsigned char)(kind == ARR_BOLT ? dir_vx_bolt[d] : dir_vx[d]);
-    a_vy[best] = (unsigned char)(kind == ARR_BOLT ? dir_vy_bolt[d] : dir_vy[d]);
+    a_vx[best] = (kind == ARR_BOLT) ? dir_vx_bolt[d] : dir_vx[d];
+    a_vy[best] = (kind == ARR_BOLT) ? dir_vy_bolt[d] : dir_vy[d];
     a_owner[best] = owner;
     a_grace[best] = ARROW_GRACE;
     a_dir[best] = d;
@@ -251,8 +253,8 @@ void update_players(void) {
         u_py = p_py[u_i];
         u_subx = p_subx[u_i];
         u_suby = p_suby[u_i];
-        u_vx = (signed char)p_vx[u_i];
-        u_vy = (signed char)p_vy[u_i];
+        u_vx = p_vx[u_i];
+        u_vy = p_vy[u_i];
         u_gnd = p_ground[u_i];
         u_draw = p_draw[u_i];
 
@@ -314,20 +316,22 @@ void update_players(void) {
         u_wall = 0;
 
         u_xl = u_px;
-        u_xr = (unsigned char)(u_px + PLR_W - 1);
-        u_yt = (unsigned char)(u_py + 2);
-        u_yb = (unsigned char)(u_py + PLR_H - 2);
+        u_xr = u_px; u_xr += (PLR_W - 1);
+        u_yt = u_py; u_yt += 2;
+        u_yb = u_py; u_yb += (PLR_H - 2);
 
         if (u_vx > 0) {
             if (FAST_COL(u_xr, u_yt) == COL_SOLID || FAST_COL(u_xr, u_yb) == COL_SOLID) {
-                u_px = (u_xr & 0xF8) - PLR_W;
+                u_px = (unsigned char)(u_xr & 0xF8);
+                u_px -= PLR_W;
                 u_subx = 15;
                 u_vx = 0;
                 if (!u_gnd) u_wall = 2;
             }
         } else if (u_vx < 0) {
             if (FAST_COL(u_xl, u_yt) == COL_SOLID || FAST_COL(u_xl, u_yb) == COL_SOLID) {
-                u_px = (u_xl & 0xF8) + 8;
+                u_px = (unsigned char)(u_xl & 0xF8);
+                u_px += 8;
                 u_subx = 0;
                 u_vx = 0;
                 if (!u_gnd) u_wall = 1;
@@ -389,7 +393,7 @@ void update_players(void) {
         else if (u_vy > MAX_FALL_VY) u_vy = MAX_FALL_VY;
 
         /* Y movement via fast 6502 4.4 + wrap + vertical collision */
-        u_prev_b = u_py + PLR_H;
+        u_prev_b = u_py; u_prev_b += PLR_H;
         zp_py = u_py;
         zp_suby = u_suby;
         zp_vx = 0;
@@ -399,17 +403,19 @@ void update_players(void) {
         u_suby = zp_suby;
         u_gnd = 0;
 
-        u_xl = (unsigned char)(u_px + 1);
-        u_xr = (unsigned char)(u_px + PLR_W - 2);
+        u_xl = u_px; u_xl += 1;
+        u_xr = u_px; u_xr += (PLR_W - 2);
 
         if (u_vy < 0) {
             if (FAST_COL(u_xl, u_py) == COL_SOLID || FAST_COL_SAMEY(u_xr) == COL_SOLID) {
-                u_py = ((u_py - ARENA_Y_TOP) & 0xF8) + ARENA_Y_TOP + 8;
+                u_py -= ARENA_Y_TOP;
+                u_py &= 0xF8;
+                u_py += (ARENA_Y_TOP + 8);
                 u_suby = 0;
                 u_vy = 0;
             }
         } else {
-            u_yb = (unsigned char)(u_py + PLR_H);
+            u_yb = u_py; u_yb += PLR_H;
             u_c1 = FAST_COL(u_xl, u_yb);
             if (u_c1 == COL_SOLID) {
                 u_t = 1;
@@ -417,12 +423,12 @@ void update_players(void) {
                 u_c2 = FAST_COL_SAMEY(u_xr);
                 u_t = (u_c2 == COL_SOLID);
                 if (!u_t && p_drop[u_i] == 0 && (u_c1 == COL_ONEWAY || u_c2 == COL_ONEWAY)) {
-                    u_t = (((u_yb - ARENA_Y_TOP) & 0xF8) + ARENA_Y_TOP);
-                    u_t = (u_prev_b <= (unsigned char)(u_t + 2)) ? 1 : 0;
+                    u_t = u_yb; u_t -= ARENA_Y_TOP; u_t &= 0xF8; u_t += (ARENA_Y_TOP + 2);
+                    u_t = (u_prev_b <= u_t) ? 1 : 0;
                 }
             }
             if (u_t) {
-                u_py = ((u_yb - ARENA_Y_TOP) & 0xF8) + ARENA_Y_TOP - PLR_H;
+                u_py = u_yb; u_py -= ARENA_Y_TOP; u_py &= 0xF8; u_py += (ARENA_Y_TOP - PLR_H);
                 u_suby = 0;
                 u_vy = 0;
                 u_gnd = 1;
@@ -432,8 +438,8 @@ void update_players(void) {
         /* Store back before hazard/stomp checks */
         p_subx[u_i] = u_subx;
         p_suby[u_i] = u_suby;
-        p_vx[u_i] = (unsigned char)u_vx;
-        p_vy[u_i] = (unsigned char)u_vy;
+        p_vx[u_i] = u_vx;
+        p_vy[u_i] = u_vy;
         p_px[u_i] = u_px;
         p_py[u_i] = u_py;
         p_ground[u_i] = u_gnd;
@@ -452,20 +458,16 @@ void update_players(void) {
             }
 
             if (h_active[0]) {
-                u_t = (unsigned char)(u_py + 3) - h_y[0];
-                u_t += 9;
+                u_t = u_py; u_t += 12; u_t -= h_y[0];
                 if (u_t < 19) {
-                    u_c1 = (unsigned char)(u_px + 2) - h_x[0];
-                    u_c1 += 8;
+                    u_c1 = u_px; u_c1 += 10; u_c1 -= h_x[0];
                     if (u_c1 < 17) { kill_player(u_i); continue; }
                 }
             }
             if (h_active[1]) {
-                u_t = (unsigned char)(u_py + 3) - h_y[1];
-                u_t += 9;
+                u_t = u_py; u_t += 12; u_t -= h_y[1];
                 if (u_t < 19) {
-                    u_c1 = (unsigned char)(u_px + 2) - h_x[1];
-                    u_c1 += 8;
+                    u_c1 = u_px; u_c1 += 10; u_c1 -= h_x[1];
                     if (u_c1 < 17) { kill_player(u_i); continue; }
                 }
             }
@@ -473,16 +475,17 @@ void update_players(void) {
 
         /* Headstomp check */
         if (u_vy > 10) {
-            u_yb = u_py + PLR_H;
+            u_yb = u_py; u_yb += PLR_H;
             for (u_j = 0; u_j < MAX_PLAYERS; u_j++) {
                 if (u_j != u_i && p_alive[u_j] && p_invuln[u_j] == 0) {
-                    u_c1 = u_px - p_px[u_j];
-                    u_c2 = p_py[u_j];
-                    u_t = u_c2 + 7;
-                    u_c1 += 10;
-                    if (u_c1 < 21 && u_yb >= u_c2 && u_yb <= u_t) {
-                        p_vy[u_i] = (unsigned char)(-44);
-                        kill_player(u_j);
+                    u_c1 = u_px; u_c1 -= p_px[u_j]; u_c1 += 10;
+                    if (u_c1 < 21) {
+                        u_c2 = p_py[u_j];
+                        u_t = u_c2; u_t += 7;
+                        if (u_yb >= u_c2 && u_yb <= u_t) {
+                            p_vy[u_i] = -44;
+                            kill_player(u_j);
+                        }
                     }
                 }
             }
@@ -513,7 +516,7 @@ void update_arrows(void) {
             if (u_j < MAX_PLAYERS) {
                 INC_U8(p_ammo, u_j);
                 a_state[u_i] = ARROW_FREE;
-                hud_dirty |= (1 << u_j);
+                hud_dirty |= bit_mask[u_j];
                 spawn_particle(zp_px - 3, zp_py - 3, SPR_SPARK, u_j);
                 bank0_sfx(SFX_PICKUP);
             }
@@ -522,12 +525,12 @@ void update_arrows(void) {
 
         /* ARROW_FLYING (8-bit 4.4 single step <= 3.94 px/frame; Bolt arrows ignore gravity) */
         DEC_U8(a_grace, u_i);
-        u_vx = (signed char)a_vx[u_i];
-        u_vy = (signed char)a_vy[u_i];
+        u_vx = a_vx[u_i];
+        u_vy = a_vy[u_i];
         if (a_kind[u_i] != ARR_BOLT && u_c1 > ARROW_GRAV_DELAY) {
             u_vy += 2;
             if (u_vy > 60) u_vy = 60;
-            a_vy[u_i] = (unsigned char)u_vy;
+            a_vy[u_i] = u_vy;
             if (!(u_c1 & 3)) {
                 if (u_vy < -24)      a_dir[u_i] = (u_vx > 24) ? DIR_NE : ((u_vx < -24) ? DIR_NW : DIR_N);
                 else if (u_vy > 24)  a_dir[u_i] = (u_vx > 24) ? DIR_SE : ((u_vx < -24) ? DIR_SW : DIR_S);
@@ -554,7 +557,7 @@ void update_arrows(void) {
                     if (p_spec_cnt[u_j] < MAX_AMMO) INC_U8(p_spec_cnt, u_j);
                 }
                 a_state[u_i] = ARROW_FREE;
-                hud_dirty |= (1 << u_j);
+                hud_dirty |= bit_mask[u_j];
                 spawn_particle(zp_px - 4, zp_py - 4, SPR_CATCH2, u_j);
                 spawn_particle(zp_px - 4, zp_py - 4, SPR_SPARK, u_j);
                 bank0_sfx(SFX_CATCH);
@@ -570,8 +573,9 @@ void update_arrows(void) {
         }
 
         u_c1 = FAST_COL(zp_px, zp_py);
-        if (u_c1 == COL_SOLID || u_c1 == COL_SPIKE ||
-            (u_c1 == COL_ONEWAY && u_vy > 0 && ((zp_py - ARENA_Y_TOP) & 7) <= 3)) {
+        if (u_c1 != COL_EMPTY &&
+            (u_c1 == COL_SOLID || u_c1 == COL_SPIKE ||
+            (u_c1 == COL_ONEWAY && u_vy > 0 && ((zp_py - ARENA_Y_TOP) & 7) <= 3))) {
             if (a_kind[u_i] == ARR_BOMB) {
                 a_state[u_i] = ARROW_FREE;
                 detonate_bomb(zp_px, zp_py, a_owner[u_i]);
@@ -624,7 +628,7 @@ static void update_powerups(void) {
                 if (p_ammo[u_j] < MAX_AMMO) {
                     p_ammo[u_j] += 2;
                     if (p_ammo[u_j] > MAX_AMMO) p_ammo[u_j] = MAX_AMMO;
-                    hud_dirty |= (1 << u_j);
+                    hud_dirty |= bit_mask[u_j];
                 }
             }
             pup_type[u_i] = PUP_NONE;
@@ -637,13 +641,21 @@ static void update_powerups(void) {
 }
 
 static void update_hazards(void) {
-    unsigned char i;
+    unsigned char i, v;
     for (i = 0; i < MAX_HAZARDS; i++) {
         if (!h_active[i]) continue;
-        h_x[i] = (unsigned char)((signed int)h_x[i] + h_vx[i]);
-        h_y[i] = (unsigned char)((signed int)h_y[i] + h_vy[i]);
-        if (h_vx[i] && (h_x[i] <= h_minx[i] || h_x[i] >= h_maxx[i])) h_vx[i] = -h_vx[i];
-        if (h_vy[i] && (h_y[i] <= h_miny[i] || h_y[i] >= h_maxy[i])) h_vy[i] = -h_vy[i];
+        if (h_vx[i]) {
+            v = h_x[i];
+            if (h_vx[i] > 0) v++; else v--;
+            h_x[i] = v;
+            if (v <= h_minx[i] || v >= h_maxx[i]) h_vx[i] = -h_vx[i];
+        }
+        if (h_vy[i]) {
+            v = h_y[i];
+            if (h_vy[i] > 0) v++; else v--;
+            h_y[i] = v;
+            if (v <= h_miny[i] || v >= h_maxy[i]) h_vy[i] = -h_vy[i];
+        }
     }
 }
 
@@ -664,24 +676,23 @@ static void refresh_hud_vram(void) {
     r_pos = 0;
 
     for (r_i = 0; r_i < MAX_PLAYERS; r_i++) {
-        if (!(r_mask & (1 << r_i)) || slot_cfg[r_i] == SLOT_OFF) continue;
+        if (!(r_mask & bit_mask[r_i]) || slot_cfg[r_i] == SLOT_OFF) continue;
 
         /* Row 1: NTADR_A((i<<3)+3, 1) is always $20xx */
-        vram_buf[r_pos]     = 0x20 | NT_UPD_HORZ;
-        vram_buf[r_pos + 1] = hud_nt_lsb[r_i];
-        vram_buf[r_pos + 2] = 4;
-        vram_buf[r_pos + 3] = '0' + p_wins[r_i];
+        vram_buf[r_pos++] = 0x20 | NT_UPD_HORZ;
+        vram_buf[r_pos++] = hud_nt_lsb[r_i];
+        vram_buf[r_pos++] = 4;
+        vram_buf[r_pos++] = '0' + p_wins[r_i];
         if (!p_alive[r_i]) {
-            vram_buf[r_pos + 4] = TILE_SKULL;
-            vram_buf[r_pos + 5] = TILE_EMPTY;
-            vram_buf[r_pos + 6] = TILE_EMPTY;
+            vram_buf[r_pos++] = TILE_SKULL;
+            vram_buf[r_pos++] = TILE_EMPTY;
+            vram_buf[r_pos++] = TILE_EMPTY;
         } else {
             r_am = p_ammo[r_i];
-            vram_buf[r_pos + 4] = (r_am > 0) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
-            vram_buf[r_pos + 5] = (r_am > 1) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
-            vram_buf[r_pos + 6] = (r_am > 2) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
+            vram_buf[r_pos++] = (r_am > 0) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
+            vram_buf[r_pos++] = (r_am > 1) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
+            vram_buf[r_pos++] = (r_am > 2) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
         }
-        r_pos += 7;
     }
     if (r_pos > 0) {
         vram_buf[r_pos] = NT_UPD_EOF;
@@ -698,12 +709,12 @@ static const unsigned char aim_flip[8] = {
     OAM_FLIP_H, OAM_FLIP_H | OAM_FLIP_V, OAM_FLIP_V, OAM_FLIP_V
 };
 
-static unsigned char d_idx, d_sx, d_sy, d_base, d_attr, d_d, d_ax, d_ay, d_ht;
+static unsigned char d_idx, d_sx, d_sy, d_base, d_attr, d_d, d_ht;
 static void draw_archer_oam(void) {
     if (!p_active[d_idx]) return;
 
-    d_sx = (unsigned char)(p_px[d_idx] - PLR_OX);
-    d_sy = (unsigned char)(p_py[d_idx] - PLR_OY - 1);
+    d_sx = p_px[d_idx]; d_sx -= PLR_OX;
+    d_sy = p_py[d_idx]; d_sy -= (PLR_OY + 1);
     d_attr = d_idx;
 
     if (!p_alive[d_idx]) {
@@ -735,30 +746,49 @@ static void draw_archer_oam(void) {
 
     if (p_alive[d_idx] && p_catch[d_idx] > 0) {
         d_d = (p_catch[d_idx] & 4) ? SPR_CATCH1 : SPR_CATCH2;
-        PUT_SPR(d_sx + 4, d_sy + 3, d_d, d_idx);
+        zp_sx = d_sx; zp_sx += 4;
+        zp_sy = d_sy; zp_sy += 3;
+        zp_st = d_d;
+        zp_sa = d_idx;
+        fast_spr();
     }
 
     if (p_alive[d_idx] && p_ammo[d_idx] > 0) {
         d_d = p_aim[d_idx];
-        d_ax = p_px[d_idx] + aim_px_ox[d_d];
-        d_ay = p_py[d_idx] + aim_px_oy[d_d];
+        zp_sx = p_px[d_idx]; zp_sx += aim_px_ox[d_d];
+        zp_sy = p_py[d_idx]; zp_sy += aim_px_oy[d_d];
         if (p_draw[d_idx]) {
-            PUT_SPR(d_ax, d_ay, aim_tile[d_d], d_idx | aim_flip[d_d]);
+            zp_st = aim_tile[d_d];
+            zp_sa = d_idx | aim_flip[d_d];
         } else {
-            PUT_SPR(d_ax, d_ay, SPR_AIM_DOT, d_idx);
+            zp_st = SPR_AIM_DOT;
+            zp_sa = d_idx;
         }
+        fast_spr();
     }
 
     if (p_alive[d_idx]) {
         if (p_shield[d_idx] && (!p_wings[d_idx] || (frame_cnt & 4))) {
-            PUT_SPR(d_sx + 10, d_sy + 2, SPR_PUP_SHIELD, 1);
+            zp_sx = d_sx; zp_sx += 10;
+            zp_sy = d_sy; zp_sy += 2;
+            zp_st = SPR_PUP_SHIELD;
+            zp_sa = 1;
+            fast_spr();
         } else if (p_wings[d_idx]) {
-            PUT_SPR(d_sx + 10, d_sy + 2, SPR_PUP_WINGS, 2);
+            zp_sx = d_sx; zp_sx += 10;
+            zp_sy = d_sy; zp_sy += 2;
+            zp_st = SPR_PUP_WINGS;
+            zp_sa = 2;
+            fast_spr();
         }
     }
 
     if (game_state == STATE_MATCH_END && d_idx == winner_id && p_alive[d_idx]) {
-        PUT_SPR(d_sx + 4, d_sy - 9, SPR_CROWN, 3);
+        zp_sx = d_sx; zp_sx += 4;
+        zp_sy = d_sy; zp_sy -= 9;
+        zp_st = SPR_CROWN;
+        zp_sa = 3;
+        fast_spr();
     }
 }
 
@@ -794,7 +824,7 @@ void render_sprites(void) {
         if (d_base == ARROW_FLYING && a_kind[u_i] == ARR_BOMB && (frame_cnt & 2)) {
             d_ht = SPR_BOMB_FLIGHT;
             d_attr = a_owner[u_i];
-        } else if (d_base == ARROW_STUCK && ((frame_cnt + (u_i << 2)) & 31) == 0) {
+        } else if (d_base == ARROW_STUCK && ((frame_cnt ^ u_i) & 31) == 0) {
             d_ht = SPR_GLINT;
             d_attr = a_owner[u_i];
         } else {
@@ -803,9 +833,11 @@ void render_sprites(void) {
             d_attr = (a_kind[u_i] == ARR_BOLT) ? 3 : a_owner[u_i];
             d_attr |= aim_flip[d_d];
         }
-        d_ax = (unsigned char)(a_px[u_i] - 4);
-        d_ay = (unsigned char)(a_py[u_i] - 4);
-        PUT_SPR(d_ax, d_ay, d_ht, d_attr);
+        zp_sx = a_px[u_i]; zp_sx -= 4;
+        zp_sy = a_py[u_i]; zp_sy -= 4;
+        zp_st = d_ht;
+        zp_sa = d_attr;
+        fast_spr();
     }
 
     d_d = (frame_cnt & 8) ? 1 : 0;
@@ -904,14 +936,14 @@ static void handle_title_input(void) {
     unsigned char opt_changed = 0;
 
     if (trig & PAD_UP) {
-        menu_cursor = (menu_cursor == 0) ? 7 : (menu_cursor - 1);
+        menu_cursor = (menu_cursor == 0) ? 8 : (menu_cursor - 1);
         bank0_sfx(SFX_MENU);
     } else if (trig & PAD_DOWN) {
-        menu_cursor = (menu_cursor == 7) ? 0 : (menu_cursor + 1);
+        menu_cursor = (menu_cursor == 8) ? 0 : (menu_cursor + 1);
         bank0_sfx(SFX_MENU);
     }
 
-    if ((trig & (PAD_LEFT | PAD_RIGHT)) && menu_cursor < 7) {
+    if ((trig & (PAD_LEFT | PAD_RIGHT)) && menu_cursor < 8) {
         signed char d = (trig & PAD_RIGHT) ? 1 : -1;
         if (menu_cursor < 4) {
             slot_cfg[menu_cursor] = (unsigned char)((slot_cfg[menu_cursor] + 3 + d) % 3);
@@ -919,6 +951,8 @@ static void handle_title_input(void) {
             arena_opt = (unsigned char)((arena_opt + 7 + d) % 7);
         } else if (menu_cursor == 5) {
             target_wins = (target_wins == 3) ? 5 : 3;
+        } else if (menu_cursor == 6) {
+            bot_diff = (unsigned char)((bot_diff + 3 + d) % 3);
         } else {
             music_on = !music_on;
             bank0_bgm(BGM_TITLE);
@@ -927,7 +961,7 @@ static void handle_title_input(void) {
         bank0_sfx(SFX_MENU);
     }
 
-    if ((trig & PAD_START) || ((trig & PAD_A) && menu_cursor == 7)) {
+    if ((trig & PAD_START) || ((trig & PAD_A) && menu_cursor == 8)) {
         bank0_sfx(SFX_ACCEPT);
         start_match();
         return;
@@ -1043,7 +1077,7 @@ void main(void) {
                     winner_id = (alive_cnt == 1) ? last_alive : 255;
                     if (winner_id < MAX_PLAYERS) {
                         p_wins[winner_id]++;
-                        hud_dirty |= (1 << winner_id);
+                        hud_dirty |= bit_mask[winner_id];
                     }
                     if (winner_id < MAX_PLAYERS && p_wins[winner_id] >= target_wins) {
                         char wbuf[16] = "P1 CHAMPION!";

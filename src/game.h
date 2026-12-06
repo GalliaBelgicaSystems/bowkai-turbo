@@ -170,6 +170,11 @@ unsigned char __fastcall__ fast_arrow_pickup(void);
 #define SLOT_HUMAN     1
 #define SLOT_CPU       2
 
+/* Bot difficulty / aggro levels */
+#define BOT_EASY       0
+#define BOT_MEDIUM     1
+#define BOT_HARD       2
+
 /* 8 Aim Directions: 0=E, 1=NE, 2=N, 3=NW, 4=W, 5=SW, 6=S, 7=SE */
 #define DIR_E          0
 #define DIR_NE         1
@@ -219,8 +224,8 @@ extern unsigned char p_active[MAX_PLAYERS];
 extern unsigned char p_alive[MAX_PLAYERS];
 extern unsigned char p_subx[MAX_PLAYERS];
 extern unsigned char p_suby[MAX_PLAYERS];
-extern unsigned char p_vx[MAX_PLAYERS];
-extern unsigned char p_vy[MAX_PLAYERS];
+extern signed char   p_vx[MAX_PLAYERS];
+extern signed char   p_vy[MAX_PLAYERS];
 extern unsigned char p_px[MAX_PLAYERS];
 extern unsigned char p_py[MAX_PLAYERS];
 extern unsigned char p_facing[MAX_PLAYERS];
@@ -248,8 +253,8 @@ extern unsigned char p_spec_cnt[MAX_PLAYERS];
 extern unsigned char a_state[MAX_ARROWS];
 extern unsigned char a_subx[MAX_ARROWS];
 extern unsigned char a_suby[MAX_ARROWS];
-extern unsigned char a_vx[MAX_ARROWS];
-extern unsigned char a_vy[MAX_ARROWS];
+extern signed char   a_vx[MAX_ARROWS];
+extern signed char   a_vy[MAX_ARROWS];
 extern unsigned char a_px[MAX_ARROWS];
 extern unsigned char a_py[MAX_ARROWS];
 extern unsigned char a_owner[MAX_ARROWS];
@@ -288,6 +293,7 @@ extern unsigned char round_num;
 extern unsigned char arena_idx;
 extern unsigned char arena_opt;   /* 0..5=arena, ARENA_COUNT(6)=CYCLE */
 extern unsigned char target_wins; /* 3 or 5 */
+extern unsigned char bot_diff;    /* BOT_EASY / BOT_MEDIUM / BOT_HARD */
 extern unsigned char music_on;
 extern unsigned char slot_cfg[MAX_PLAYERS];
 extern unsigned char winner_id;   /* 0..3, or 255 for draw */

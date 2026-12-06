@@ -4,7 +4,7 @@
 
 ## Features
 
-- **2–4 Player Local Multiplayer + CPU Bots:** Configure each of the four archer slots (`P1`–`P4`) independently as `HUMAN`, `CPU`, or `OFF` on the title screen, with 4-controller NES Four Score polling (`pad_poll4`).
+- **2–4 Player Local Multiplayer + CPU Bots:** Configure each of the four archer slots (`P1`–`P4`) independently as `HUMAN`, `CPU`, or `OFF` on the title screen, with 3 selectable bot aggression levels (`EASY`, `MEDIUM`, `HARD`) and 4-controller NES Four Score polling (`pad_poll4`).
 - **Two-Button Archery Combat:**
   - 8-direction bow aiming via D-pad (`E, NE, N, NW, W, SW, S, SE`).
   - Quiver limit of `MAX_AMMO = 3` arrows per player; fired arrows stick into walls and platforms and can be recovered by walking over them.

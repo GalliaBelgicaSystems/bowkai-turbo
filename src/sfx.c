@@ -1,24 +1,19 @@
 #include "sfx.h"
 
-/* NTSC 2A03 timer periods for Japanese Hirajoshi / In pentatonic notes */
-/* Notes: 0=REST, 1=A2, 2=B2, 3=C3, 4=E3, 5=F3, 6=A3, 7=B3, 8=C4, 9=E4, 10=F4, 11=A4, 12=B4, 13=C5, 14=E5, 15=F5 */
-static const unsigned int note_periods[16] = {
+/* NTSC 2A03 timer periods split into lo/hi bytes (hi pre-OR'd with $08 length counter) */
+static const unsigned char note_lo[16] = {
     0,
-    1015, /* 1: A2 */
-    904,  /* 2: B2 */
-    853,  /* 3: C3 */
-    677,  /* 4: E3 */
-    639,  /* 5: F3 */
-    507,  /* 6: A3 */
-    452,  /* 7: B3 */
-    426,  /* 8: C4 */
-    338,  /* 9: E4 */
-    319,  /* 10: F4 */
-    253,  /* 11: A4 */
-    225,  /* 12: B4 */
-    213,  /* 13: C5 */
-    169,  /* 14: E5 */
-    159   /* 15: F5 */
+    1015 & 0xFF, 904 & 0xFF, 853 & 0xFF, 677 & 0xFF,
+    639 & 0xFF,  507 & 0xFF, 452 & 0xFF, 426 & 0xFF,
+    338 & 0xFF,  319 & 0xFF, 253 & 0xFF, 225 & 0xFF,
+    213 & 0xFF,  169 & 0xFF, 159 & 0xFF
+};
+static const unsigned char note_hi[16] = {
+    0,
+    (1015 >> 8) | 0x08, (904 >> 8) | 0x08, (853 >> 8) | 0x08, (677 >> 8) | 0x08,
+    (639 >> 8) | 0x08,  (507 >> 8) | 0x08, (452 >> 8) | 0x08, (426 >> 8) | 0x08,
+    (338 >> 8) | 0x08,  (319 >> 8) | 0x08, (253 >> 8) | 0x08, (225 >> 8) | 0x08,
+    (213 >> 8) | 0x08,  (169 >> 8) | 0x08, (159 >> 8) | 0x08
 };
 
 /* Title BGM (32 steps, tempo 10 frames/step) */
@@ -69,6 +64,7 @@ static const unsigned char win_lead[16] = {
 
 static unsigned char sfx_id = 0;
 static unsigned char sfx_tmr = 0;
+static unsigned int  sfx_per = 0;
 static unsigned char noise_sfx_tmr = 0;
 static unsigned char bgm_track = BGM_OFF;
 static unsigned char bgm_paused = 0;
@@ -82,22 +78,29 @@ static void play_sq1(unsigned char vol, unsigned int per) {
     APU_SQ1_HI = (unsigned char)((per >> 8) & 0x07) | 0x08;
 }
 
-static void play_sq2(unsigned char vol, unsigned int per) {
-    APU_SQ2_SWEEP = 0x08;
-    APU_SQ2_VOL = vol;
-    APU_SQ2_LO = (unsigned char)(per & 0xFF);
-    APU_SQ2_HI = (unsigned char)((per >> 8) & 0x07) | 0x08;
-}
+#define PLAY_SQ1_NOTE(vol, idx) do { \
+    APU_SQ1_SWEEP = 0x08; \
+    APU_SQ1_VOL = (vol); \
+    APU_SQ1_LO = note_lo[idx]; \
+    APU_SQ1_HI = note_hi[idx]; \
+} while (0)
 
-static void play_tri(unsigned int per) {
-    if (per == 0) {
-        APU_TRI_CTRL = 0x00;
-        return;
-    }
-    APU_TRI_CTRL = 0xFF;
-    APU_TRI_LO = (unsigned char)(per & 0xFF);
-    APU_TRI_HI = (unsigned char)((per >> 8) & 0x07) | 0x08;
-}
+#define PLAY_SQ2_NOTE(vol, idx) do { \
+    APU_SQ2_SWEEP = 0x08; \
+    APU_SQ2_VOL = (vol); \
+    APU_SQ2_LO = note_lo[idx]; \
+    APU_SQ2_HI = note_hi[idx]; \
+} while (0)
+
+#define PLAY_TRI_NOTE(idx) do { \
+    if (!(idx)) { \
+        APU_TRI_CTRL = 0x00; \
+    } else { \
+        APU_TRI_CTRL = 0xFF; \
+        APU_TRI_LO = note_lo[idx]; \
+        APU_TRI_HI = note_hi[idx]; \
+    } \
+} while (0)
 
 void sfx_init_b0(void) {
     APU_STATUS = 0x0F;
@@ -121,18 +124,18 @@ void sfx_trigger_b0(unsigned char id) {
     sfx_id = id;
     sfx_tmr = 0;
     switch (id) {
-        case SFX_JUMP:   sfx_tmr = 9;  break;
+        case SFX_JUMP:   sfx_tmr = 9;  sfx_per = 360; break;
         case SFX_DRAW:   sfx_tmr = 4;  break;
-        case SFX_SHOOT:  sfx_tmr = 8;  noise_sfx_tmr = 6; break;
-        case SFX_STICK:  sfx_tmr = 5;  noise_sfx_tmr = 4; break;
+        case SFX_SHOOT:  sfx_tmr = 8;  sfx_per = 180; noise_sfx_tmr = 6; break;
+        case SFX_STICK:  sfx_tmr = 5;  sfx_per = 520; noise_sfx_tmr = 4; break;
         case SFX_PICKUP: sfx_tmr = 10; break;
         case SFX_CATCH:  sfx_tmr = 14; break;
-        case SFX_DEATH:  sfx_tmr = 20; noise_sfx_tmr = 16; break;
+        case SFX_DEATH:  sfx_tmr = 20; sfx_per = 260; noise_sfx_tmr = 16; break;
         case SFX_MENU:   sfx_tmr = 4;  break;
         case SFX_ACCEPT: sfx_tmr = 10; break;
         case SFX_WIN:    sfx_tmr = 22; break;
         case SFX_POWERUP:sfx_tmr = 15; break;
-        case SFX_BOMB:   sfx_tmr = 18; noise_sfx_tmr = 16; break;
+        case SFX_BOMB:   sfx_tmr = 18; sfx_per = 420; noise_sfx_tmr = 16; break;
         case SFX_SHIELD: sfx_tmr = 14; noise_sfx_tmr = 6; break;
         default:         sfx_tmr = 6;  break;
     }
@@ -190,18 +193,19 @@ static void step_sfx(void) {
 
     switch (sfx_id) {
         case SFX_JUMP:
-            p = 360 - ((9 - sfx_tmr) * 24);
-            play_sq1(0x76, p);
+            sfx_per -= 24;
+            play_sq1(0x76, sfx_per);
             break;
         case SFX_DRAW:
             play_sq1(0x34, 420);
             break;
         case SFX_SHOOT:
-            p = 180 + ((8 - sfx_tmr) * 28);
-            play_sq1(0xB8, p);
+            sfx_per += 28;
+            play_sq1(0xB8, sfx_per);
             break;
         case SFX_STICK:
-            play_sq1(0x35, 520 + (5 - sfx_tmr) * 30);
+            sfx_per += 30;
+            play_sq1(0x35, sfx_per);
             break;
         case SFX_PICKUP:
             play_sq1(0x77, sfx_tmr > 5 ? 253 : 169);
@@ -210,8 +214,8 @@ static void step_sfx(void) {
             play_sq1(0xB9, (sfx_tmr & 2) ? 159 : 126);
             break;
         case SFX_DEATH:
-            p = 260 + ((20 - sfx_tmr) * 26);
-            play_sq1(0x79, p);
+            sfx_per += 26;
+            play_sq1(0x79, sfx_per);
             break;
         case SFX_MENU:
             play_sq1(0x75, 225);
@@ -232,7 +236,8 @@ static void step_sfx(void) {
             play_sq1(0xB9, p);
             break;
         case SFX_BOMB:
-            play_sq1(0x78, 420 + (18 - sfx_tmr) * 20);
+            sfx_per += 20;
+            play_sq1(0x78, sfx_per);
             break;
         case SFX_SHIELD:
             play_sq1(0xB9, (sfx_tmr & 2) ? 169 : 213);
@@ -266,26 +271,26 @@ void sfx_update_b0(void) {
 
     if (bgm_track == BGM_TITLE) {
         n = title_lead[bgm_step];
-        if (n) play_sq2(0x75, note_periods[n]);
+        if (n) PLAY_SQ2_NOTE(0x75, n);
         else APU_SQ2_VOL = 0x30;
 
         n = title_bass[bgm_step];
-        play_tri(note_periods[n]);
+        PLAY_TRI_NOTE(n);
 
         bgm_step = (bgm_step + 1) & 31;
     } else if (bgm_track == BGM_BATTLE) {
         n = battle_lead[bgm_step];
-        if (n) play_sq2(0xB6, note_periods[n]);
+        if (n) PLAY_SQ2_NOTE(0xB6, n);
         else APU_SQ2_VOL = 0x30;
 
         if (sfx_tmr == 0) {
             n = battle_harm[bgm_step];
-            if (n) play_sq1(0x73, note_periods[n]);
+            if (n) PLAY_SQ1_NOTE(0x73, n);
             else APU_SQ1_VOL = 0x30;
         }
 
         n = battle_bass[bgm_step];
-        play_tri(note_periods[n]);
+        PLAY_TRI_NOTE(n);
 
         if (noise_sfx_tmr == 0) {
             n = battle_drum[bgm_step];
@@ -305,7 +310,7 @@ void sfx_update_b0(void) {
         bgm_step = (bgm_step + 1) & 31;
     } else if (bgm_track == BGM_VICTORY) {
         n = win_lead[bgm_step];
-        if (n) play_sq2(0xB7, note_periods[n]);
+        if (n) PLAY_SQ2_NOTE(0xB7, n);
         else APU_SQ2_VOL = 0x30;
 
         bgm_step++;

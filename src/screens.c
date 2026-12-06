@@ -13,6 +13,12 @@ static const char *slot_label(unsigned char s) {
     return "OFF  ";
 }
 
+static const char *bot_diff_label(unsigned char d) {
+    if (d == BOT_EASY) return "EASY  ";
+    if (d == BOT_HARD) return "HARD  ";
+    return "MEDIUM";
+}
+
 static const char *arena_opt_label(unsigned char a) {
     static const char * const labels[7] = {
         "BAMBOO DOJO ",
@@ -70,12 +76,15 @@ void draw_title_screen_b0(void) {
     put_str(8, 16, "MATCH :");
     put_str(16, 16, target_wins == 5 ? "FIRST TO 5" : "FIRST TO 3");
 
-    put_str(8, 17, "MUSIC :");
-    put_str(16, 17, music_on ? "ON " : "OFF");
+    put_str(8, 17, "BOTS  :");
+    put_str(16, 17, bot_diff_label(bot_diff));
 
-    put_str(8, 19, "START MATCH!");
+    put_str(8, 18, "MUSIC :");
+    put_str(16, 18, music_on ? "ON " : "OFF");
 
-    vram_adr(NTADR_A(4, 21));
+    put_str(8, 20, "START MATCH!");
+
+    vram_adr(NTADR_A(4, 22));
     vram_fill(TILE_DIVIDER, 24);
 
     put_str(3, 23, "DPAD:MOVE+8AIM  A:JUMP");
@@ -91,11 +100,11 @@ void draw_title_screen_b0(void) {
     vram_write(attr, 64);
 }
 
-static const unsigned char title_cur_rows[8] = {10, 11, 12, 13, 15, 16, 17, 19};
+static const unsigned char title_cur_rows[9] = {10, 11, 12, 13, 15, 16, 17, 18, 20};
 
 void update_title_cursor_b0(unsigned char cursor) {
     unsigned char i;
-    for (i = 0; i < 8; i++) {
+    for (i = 0; i < 9; i++) {
         vram_adr(NTADR_A(6, title_cur_rows[i]));
         vram_put(i == cursor ? TILE_CURSOR : TILE_EMPTY);
     }
@@ -119,7 +128,7 @@ void build_title_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsig
         buf[pos++] = TILE_CURSOR;
     }
 
-    if (opt_changed && new_cur < 7) {
+    if (opt_changed && new_cur < 8) {
         if (new_cur < 4) {
             s = slot_label(slot_cfg[new_cur]);
             len = 5;
@@ -129,6 +138,9 @@ void build_title_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsig
         } else if (new_cur == 5) {
             s = (target_wins == 5) ? "FIRST TO 5" : "FIRST TO 3";
             len = 10;
+        } else if (new_cur == 6) {
+            s = bot_diff_label(bot_diff);
+            len = 6;
         } else {
             s = music_on ? "ON " : "OFF";
             len = 3;

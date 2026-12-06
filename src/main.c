@@ -321,7 +321,7 @@ void update_players(void) {
         if (u_vx > 0) {
             if (FAST_COL(u_xr, u_yt) == COL_SOLID || FAST_COL(u_xr, u_yb) == COL_SOLID) {
                 u_px = (u_xr & 0xF8) - PLR_W;
-                u_subx = 0;
+                u_subx = 15;
                 u_vx = 0;
                 if (!u_gnd) u_wall = 2;
             }
@@ -777,6 +777,7 @@ void render_sprites(void) {
 
     if (game_state == STATE_TITLE) {
         oam_hide_rest(0);
+        prev_spr = 0;
         return;
     }
 
@@ -811,12 +812,12 @@ void render_sprites(void) {
     if (pup_type[0]) PUT_SPR(pup_x[0], (unsigned char)(pup_y[0] - d_d), pup_tiles[pup_type[0]], pup_pals[pup_type[0]]);
     if (pup_type[1]) PUT_SPR(pup_x[1], (unsigned char)(pup_y[1] - d_d), pup_tiles[pup_type[1]], pup_pals[pup_type[1]]);
 
+    d_ht = (frame_cnt & 4) ? SPR_SHURIKEN1 : SPR_SHURIKEN2;
     if (h_active[0]) {
-        d_ht = (frame_cnt & 4) ? SPR_SHURIKEN1 : SPR_SHURIKEN2;
         PUT_SPR(h_x[0], h_y[0], d_ht, 0);
-        if (h_active[1]) {
-            PUT_SPR(h_x[1], h_y[1], d_ht, 0);
-        }
+    }
+    if (h_active[1]) {
+        PUT_SPR(h_x[1], h_y[1], d_ht, 0);
     }
 
     for (u_i = 0; u_i < MAX_PARTICLES; u_i++) {
@@ -852,6 +853,7 @@ static void start_round(void) {
     draw_banner_b0(rbuf, arena_name_b0(arena_idx));
     hud_dirty = 0x0F;
     trade_tmr = 0;
+    shake_tmr = 0;
     game_state = STATE_ROUND_IN;
     state_timer = 50;
     ppu_on_all();
@@ -886,6 +888,7 @@ static void enter_title(void) {
     ppu_off();
     set_vram_update(NULL);
     oam_clear();
+    shake_tmr = 0;
     scroll(0, 0);
     mmc1_set_bank(0);
     draw_title_screen_b0();
@@ -897,19 +900,18 @@ static void enter_title(void) {
 
 static void handle_title_input(void) {
     unsigned char trig = pad_trig[0];
-    unsigned char redraw = 0;
+    unsigned char old_cursor = menu_cursor;
+    unsigned char opt_changed = 0;
 
     if (trig & PAD_UP) {
         menu_cursor = (menu_cursor == 0) ? 7 : (menu_cursor - 1);
-        redraw = 1;
         bank0_sfx(SFX_MENU);
     } else if (trig & PAD_DOWN) {
         menu_cursor = (menu_cursor == 7) ? 0 : (menu_cursor + 1);
-        redraw = 1;
         bank0_sfx(SFX_MENU);
     }
 
-    if (trig & (PAD_LEFT | PAD_RIGHT)) {
+    if ((trig & (PAD_LEFT | PAD_RIGHT)) && menu_cursor < 7) {
         signed char d = (trig & PAD_RIGHT) ? 1 : -1;
         if (menu_cursor < 4) {
             slot_cfg[menu_cursor] = (unsigned char)((slot_cfg[menu_cursor] + 3 + d) % 3);
@@ -917,25 +919,24 @@ static void handle_title_input(void) {
             arena_opt = (unsigned char)((arena_opt + 7 + d) % 7);
         } else if (menu_cursor == 5) {
             target_wins = (target_wins == 3) ? 5 : 3;
-        } else if (menu_cursor == 6) {
+        } else {
             music_on = !music_on;
             bank0_bgm(BGM_TITLE);
         }
-        redraw = 1;
+        opt_changed = 1;
         bank0_sfx(SFX_MENU);
-    }
-
-    if (redraw) {
-        ppu_off();
-        mmc1_set_bank(0);
-        draw_title_screen_b0();
-        update_title_cursor_b0(menu_cursor);
-        ppu_on_all();
     }
 
     if ((trig & PAD_START) || ((trig & PAD_A) && menu_cursor == 7)) {
         bank0_sfx(SFX_ACCEPT);
         start_match();
+        return;
+    }
+
+    if (menu_cursor != old_cursor || opt_changed) {
+        mmc1_set_bank(0);
+        build_title_vram_update_b0(vram_buf, old_cursor, menu_cursor, opt_changed);
+        set_vram_update(vram_buf);
     }
 }
 
@@ -978,7 +979,7 @@ void main(void) {
 
         poll_all_pads();
         if (pad_trig[0]) {
-            set_rand((unsigned int)frame_cnt ^ ((unsigned int)pad_cur[0] << 8));
+            set_rand(((unsigned int)(frame_cnt | 1)) | ((unsigned int)pad_cur[0] << 8));
         }
 
         if (game_state == STATE_TITLE) {
@@ -1007,6 +1008,7 @@ void main(void) {
                 game_state = STATE_PAUSED;
                 mmc1_set_bank(0);
                 bgm_pause_b0(1);
+                set_vram_update(NULL);
                 ppu_off();
                 draw_banner_b0("PAUSED", "START:GO   SELECT:MENU");
                 ppu_on_all();
@@ -1047,6 +1049,7 @@ void main(void) {
                         char wbuf[16] = "P1 CHAMPION!";
                         wbuf[1] = '1' + winner_id;
                         game_state = STATE_MATCH_END;
+                        set_vram_update(NULL);
                         ppu_off();
                         mmc1_set_bank(0);
                         draw_banner_b0(wbuf, "START:REMATCH SEL:MENU");
@@ -1058,6 +1061,7 @@ void main(void) {
                         char rbuf[16] = "P1 WINS ROUND!";
                         game_state = STATE_ROUND_END;
                         state_timer = 85;
+                        set_vram_update(NULL);
                         if (winner_id == 255) {
                             ppu_off();
                             mmc1_set_bank(0);

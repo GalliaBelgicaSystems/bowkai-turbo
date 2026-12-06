@@ -143,12 +143,10 @@ void bgm_start_b0(unsigned char track) {
     bgm_step = 0;
     bgm_tick = 1;
     bgm_paused = 0;
-    if (track == BGM_OFF) {
-        APU_SQ2_VOL = 0x30;
-        APU_TRI_CTRL = 0x00;
-        APU_NOISE_VOL = 0x30;
-        if (sfx_tmr == 0) APU_SQ1_VOL = 0x30;
-    }
+    APU_SQ2_VOL = 0x30;
+    APU_TRI_CTRL = 0x00;
+    if (noise_sfx_tmr == 0) APU_NOISE_VOL = 0x30;
+    if (sfx_tmr == 0) APU_SQ1_VOL = 0x30;
 }
 
 void bgm_pause_b0(unsigned char paused) {
@@ -156,7 +154,8 @@ void bgm_pause_b0(unsigned char paused) {
     if (paused) {
         APU_SQ2_VOL = 0x30;
         APU_TRI_CTRL = 0x00;
-        APU_NOISE_VOL = 0x30;
+        if (noise_sfx_tmr == 0) APU_NOISE_VOL = 0x30;
+        if (sfx_tmr == 0) APU_SQ1_VOL = 0x30;
     }
 }
 

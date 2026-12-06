@@ -91,13 +91,58 @@ void draw_title_screen_b0(void) {
     vram_write(attr, 64);
 }
 
+static const unsigned char title_cur_rows[8] = {10, 11, 12, 13, 15, 16, 17, 19};
+
 void update_title_cursor_b0(unsigned char cursor) {
-    static const unsigned char cur_rows[8] = {10, 11, 12, 13, 15, 16, 17, 19};
     unsigned char i;
     for (i = 0; i < 8; i++) {
-        vram_adr(NTADR_A(6, cur_rows[i]));
+        vram_adr(NTADR_A(6, title_cur_rows[i]));
         vram_put(i == cursor ? TILE_CURSOR : TILE_EMPTY);
     }
+}
+
+void build_title_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsigned char new_cur, unsigned char opt_changed) {
+    unsigned char pos = 0;
+    unsigned int adr;
+    const char *s;
+    unsigned char len;
+
+    if (old_cur != new_cur) {
+        adr = NTADR_A(6, title_cur_rows[old_cur]);
+        buf[pos++] = (unsigned char)(adr >> 8);
+        buf[pos++] = (unsigned char)(adr & 0xFF);
+        buf[pos++] = TILE_EMPTY;
+
+        adr = NTADR_A(6, title_cur_rows[new_cur]);
+        buf[pos++] = (unsigned char)(adr >> 8);
+        buf[pos++] = (unsigned char)(adr & 0xFF);
+        buf[pos++] = TILE_CURSOR;
+    }
+
+    if (opt_changed && new_cur < 7) {
+        if (new_cur < 4) {
+            s = slot_label(slot_cfg[new_cur]);
+            len = 5;
+        } else if (new_cur == 4) {
+            s = arena_opt_label(arena_opt);
+            len = 12;
+        } else if (new_cur == 5) {
+            s = (target_wins == 5) ? "FIRST TO 5" : "FIRST TO 3";
+            len = 10;
+        } else {
+            s = music_on ? "ON " : "OFF";
+            len = 3;
+        }
+        adr = NTADR_A(16, title_cur_rows[new_cur]);
+        buf[pos++] = (unsigned char)(adr >> 8) | NT_UPD_HORZ;
+        buf[pos++] = (unsigned char)(adr & 0xFF);
+        buf[pos++] = len;
+        while (len--) {
+            buf[pos++] = (unsigned char)*s++;
+        }
+    }
+
+    buf[pos] = NT_UPD_EOF;
 }
 
 void draw_hud_static_b0(void) {

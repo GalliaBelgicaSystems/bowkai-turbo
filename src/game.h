@@ -307,6 +307,7 @@ const char *arena_name_b0(unsigned char idx);
 /* Screen / Menu helpers (Bank 0: src/screens.c) */
 void draw_title_screen_b0(void);
 void update_title_cursor_b0(unsigned char cursor);
+void build_title_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsigned char new_cur, unsigned char opt_changed);
 void draw_hud_static_b0(void);
 void draw_banner_b0(const char *line1, const char *line2);
 

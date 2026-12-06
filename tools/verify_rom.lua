@@ -94,6 +94,31 @@ check(cur_tile == 0x03, "Expected menu cursor tile 0x03")
 check(pal0_bg ~= pal0_c3, "Title BG and ink colors match!")
 save_shot("screenshots/title.png")
 
+-- Verify flicker-free menu cursor movement & option toggling (no PPU_MASK blanking)
+local menu_ppu_off_count = 0
+local function on_ppu_mask_write(addr, size, val)
+    if bit.band(val, 0x18) == 0 then
+        menu_ppu_off_count = menu_ppu_off_count + 1
+    end
+end
+memory.registerwrite(0x2001, 1, on_ppu_mask_write)
+tap("down", 4)
+check(ppu.readbyte(0x2000 + 10 * 32 + 6) == 0x00, "Old menu cursor not cleared on row 10")
+check(ppu.readbyte(0x2000 + 11 * 32 + 6) == 0x03, "New menu cursor not drawn on row 11")
+tap("right", 4)
+local p2_opt = ""
+for i = 0, 4 do
+    p2_opt = p2_opt .. string.char(ppu.readbyte(0x2000 + 11 * 32 + 16 + i))
+end
+check(p2_opt == "CPU  ", "Expected P2 option to update to 'CPU  ', got '" .. p2_opt .. "'")
+tap("left", 4)
+tap("up", 4)
+check(ppu.readbyte(0x2000 + 10 * 32 + 6) == 0x03, "Menu cursor not restored to row 10")
+check(ppu.readbyte(0x2000 + 11 * 32 + 6) == 0x00, "Menu cursor not cleared on row 11")
+memory.registerwrite(0x2001, 1, nil)
+check(menu_ppu_off_count == 0, "Menu cursor/option update turned off PPU (" .. menu_ppu_off_count .. " times)!")
+log("[1/5] MENU FLICKER CHECK: cursor & option VRAM updates OK, ppu_off=0")
+
 -- ============================================================================
 -- 2. Phase 1: Movement, Jump, Gravity, Collision (2P Human in Bamboo Dojo)
 -- ============================================================================
@@ -313,7 +338,8 @@ while total_frames < MAX_FRAMES do
     step_n(1)
     total_frames = total_frames + 1
     if seen_arenas[0] and seen_arenas[1] and seen_arenas[2] and
-       seen_arenas[3] and seen_arenas[4] and seen_arenas[5] and total_frames >= 900 then
+       seen_arenas[3] and seen_arenas[4] and seen_arenas[5] and
+       pups_collected >= 1 and total_frames >= 900 then
         break
     end
 end

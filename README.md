@@ -22,14 +22,21 @@
   4. `MISTY PEAKS` — Floating cliff islands above an open sky/abyss vertical wrap chasm with a mid-gap patrolling hazard.
   5. `CLOUD TEMPLE` — Twin wrap corridors flanking a vertical center shaft with a vertically patrolling hazard.
   6. `SHADOW KEEP` — Steep twin keep with spike trenches, vaulted treasure ledges, and intersecting horizontal & vertical patrolling hazards.
-- **TowerFall-Inspired Powerups (`MAX_PUPS = 2` pedestals per arena):**
-  - **Mirror Shield (`PUP_SHIELD`):** Absorbs one lethal hit (arrow, headstomp, hazard, or spike) and grants brief invulnerability.
-  - **Tengu Wings (`PUP_WINGS`):** Grants a mid-air double jump (`A` while airborne).
-  - **Bomb Arrows (`PUP_BOMB`):** Loads 2 explosive arrows (`+2` ammo) that detonate in a blast radius on player or terrain impact.
-  - **Bolt Arrows (`PUP_BOLT`):** Loads 2 high-velocity arrows (`+2` ammo) with zero gravity drop.
+- **TowerFall-Inspired Powerups (`MAX_PUPS = 2` pedestals per arena):** See [Powerups](#powerups) below (`Mirror Shield`, `Tengu Wings`, `Bomb Arrows`, `Bolt Arrows`).
 - **Original 2A03 APU Audio:** Custom Japanese pentatonic BGM (`BGM_TITLE`, `BGM_BATTLE`, `BGM_VICTORY`) and synthesized SFX (`SFX_JUMP`, `SFX_DRAW`, `SFX_SHOOT`, `SFX_STICK`, `SFX_PICKUP`, `SFX_CATCH`, `SFX_DEATH`, `SFX_MENU`, `SFX_ACCEPT`, `SFX_WIN`, `SFX_POWERUP`, `SFX_BOMB`, `SFX_SHIELD`, `SFX_DASH`, `SFX_OVERTIME`, `SFX_BOOT`).
 - **Boot & Title Sequence:** Gallia Belgica Systems boot splash screen (`STATE_SPLASH`), beveled **BOWKAI TURBO** title screen (`STATE_TITLE` with `PRESS START` and animated archers), and flicker-free Match Setup lobby (`STATE_MENU`).
 - **Match Structure:** First-to-3 (`FIRST TO 3`) or first-to-5 (`FIRST TO 5`) last-archer-standing rounds, HUD star/ammo bar on nametable row 1, pause menu, and instant rematch (`START`) or menu return (`SELECT`).
+
+## Powerups
+
+Each arena features **`MAX_PUPS = 2`** rotating pedestals placed via the [Arena Editor](tools/level_editor/). After pickup, a pedestal respawns with a random powerup after ~4 seconds (~2 seconds during **Turbo Overtime**). Active archers display a tiny aura badge above their head.
+
+| Sprite | Powerup | Constant | Effect |
+|---|---|---|---|
+| ![Mirror Shield](screenshots/pup_shield.png) | **Mirror Shield** | `PUP_SHIELD` | Absorbs **1 lethal hit** (enemy arrow, headstomp, shuriken hazard, or spike), grants **28 frames** of invulnerability with screen shake (`SFX_SHIELD`), and bounces the archer upward if near spikes. |
+| ![Tengu Wings](screenshots/pup_wings.png) | **Tengu Wings** | `PUP_WINGS` | Grants a **mid-air double jump** (press **A** while airborne). Refreshes every time you touch the ground or wall-slide (`u_gnd \|\| u_wall != 0`). |
+| ![Bomb Arrows](screenshots/pup_bomb.png) | **Bomb Arrows** | `PUP_BOMB` | Grants `+2` quiver ammo (up to `MAX_AMMO = 3`) and loads **2 explosive arrows** (`ARR_BOMB`) that detonate in a lethal **22 px** blast radius on archer or solid terrain impact (`SFX_BOMB`). |
+| ![Bolt Arrows](screenshots/pup_bolt.png) | **Bolt Arrows** | `PUP_BOLT` | Grants `+2` quiver ammo (up to `MAX_AMMO = 3`) and loads **2 high-velocity arrows** (`ARR_BOLT`, `84` subpx/frame = `5.25 px/frame`) that fly completely straight with **zero gravity drop**. *(Also awarded for 1 shot via a **Turbo Counter-Arrow** parry!)* |
 
 ## Credits & Acknowledgments
 

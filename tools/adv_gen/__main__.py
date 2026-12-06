@@ -11,7 +11,7 @@ from .generator import generate_stage
 from .physics import TileGrid
 from .scorer import score_trajectory
 from .validator import validate_level
-from .visualizer import render_level_png
+from .visualizer import render_level_png, render_sheet_png
 
 
 def cmd_verify_existing(args: argparse.Namespace) -> int:
@@ -53,6 +53,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
             enemies=st.enemies,
             hazards=st.hazards,
             pickups=st.pickups,
+            placed_chunks=st.placed_chunks,
             stage_idx=args.stage,
             title=f"Seed {args.seed} Stage {args.stage + 1}",
         )
@@ -116,6 +117,14 @@ def cmd_sweep(args: argparse.Namespace) -> int:
     return 0 if passed == args.count else 1
 
 
+def cmd_sheet(args: argparse.Namespace) -> int:
+    stages = [generate_stage(seed=s, stage_idx=args.stage) for s in args.seeds]
+    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+    render_sheet_png(stages, args.out, scale=2)
+    print(f"Saved comparison sheet ({len(stages)} stages): {args.out}")
+    return 0
+
+
 def main() -> int:
     p = argparse.ArgumentParser(prog="python3 -m tools.adv_gen")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -135,6 +144,11 @@ def main() -> int:
     p_swp.add_argument("--base-seed", type=int, default=1)
     p_swp.add_argument("--stage", type=int, default=0, choices=[0, 1])
 
+    p_sh = sub.add_parser("sheet", help="Render multi-seed comparison montage PNG")
+    p_sh.add_argument("--seeds", type=int, nargs="+", default=[10, 21, 42, 77])
+    p_sh.add_argument("--stage", type=int, default=0, choices=[0, 1])
+    p_sh.add_argument("--out", default="screenshots/adv_gen_sheet.png")
+
     args = p.parse_args()
     if args.cmd == "verify-existing":
         return cmd_verify_existing(args)
@@ -142,6 +156,8 @@ def main() -> int:
         return cmd_generate(args)
     if args.cmd == "sweep":
         return cmd_sweep(args)
+    if args.cmd == "sheet":
+        return cmd_sheet(args)
     return 1
 
 

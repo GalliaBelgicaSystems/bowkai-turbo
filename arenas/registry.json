@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "arenas": [
+    "dojo",
+    "shrine",
+    "fort",
+    "peaks",
+    "temple",
+    "castle"
+  ]
+}

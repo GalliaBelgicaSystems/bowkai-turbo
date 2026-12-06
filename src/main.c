@@ -84,6 +84,7 @@ unsigned char winner_id = 255;
 unsigned char frame_cnt = 0;
 unsigned char shake_tmr = 0;
 unsigned char hud_dirty = 1;
+unsigned char arena_has_spikes = 0;
 
 unsigned char pad_cur[MAX_PLAYERS];
 unsigned char pad_prev[MAX_PLAYERS];
@@ -515,7 +516,7 @@ void update_players(void) {
 
         /* Hazard checks (only when vulnerable) */
         if (p_invuln[u_i] == 0) {
-            if (arena_idx != ARENA_DOJO && (u_py >= 184 || u_py < 34)) {
+            if (arena_has_spikes && (u_py >= 184 || u_py < 34)) {
                 u_xl = u_px; u_xl += 3;
                 u_xr = u_px; u_xr += (PLR_W - 4);
                 u_yb = u_py; u_yb += (PLR_H - 2);

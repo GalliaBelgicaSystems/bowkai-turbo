@@ -6,3 +6,5 @@ build/*
 *.lst
 __pycache__/
 *.pyc
+node_modules/
+tools/level_editor/dist/

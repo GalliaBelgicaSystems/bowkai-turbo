@@ -67,6 +67,9 @@ This repository includes a reproducible Nix development environment (`flake.nix`
 # Regenerate custom 8KB CHR-ROM sprite/tile sheet (optional, prebuilt in assets/tiles.chr)
 nix develop path:. --command make assets
 
+# Validate and compile arenas/*.json into src/arenas_defs.h & src/arenas_content.h
+nix develop path:. --command make arenas
+
 # Build build/Bowkai.nes (iNES MMC1 ROM, 73,744 bytes)
 nix develop path:. --command make
 
@@ -75,6 +78,9 @@ nix develop path:. --command make dist
 
 # Run automated headless FCEUX verification & 60.0 FPS lag check
 nix develop path:. --command make test
+
+# Launch the web-based NES Arena Editor (Vite + React, opens on http://localhost:3000)
+nix develop path:. --command make editor
 ```
 
 You can launch the ROM interactively in an emulator inside the Nix shell:
@@ -89,7 +95,10 @@ nix develop path:. --command fceux build/Bowkai.nes
 - `crt0.s` — NESlib startup (`USE_NESLIB_EXTRAS = 1`), MMC1 bank switcher, zero-page & Structure-of-Arrays (SoA) bindings, and 6502 hot-path routines (`col_at_px`, `fast_col`, `fast_spr`, `fast_archer_oam`, `fast_move_4_4`, `fast_arrow_hit`, `fast_arrow_pickup`, `fast_dec_timers`, `fast_arrow_load`, `fast_arrow_save`).
 - `src/main.c` — Fixed-bank (`PRG` bank 3) core game loop, physics, archery, hazards, sprite OAM builder, HUD VRAM updates, and round/match state machine.
 - `src/game.h` — Constants, SoA declarations, zero-page symbols (`#pragma zpsym`), and bank function prototypes.
-- `src/arenas.c` — Bank 0 arena layouts and tile/collision loader (`load_arena_b0`, `restore_banner_area_b0`).
+- `arenas/` — JSON arena definitions (`dojo.json`–`castle.json`) and ordered `registry.json` source of truth.
+- `tools/arena_compiler/` — Arena validator (`validate.py` checking NES 2×2 attribute-block alignment, spawn safety, and hazard bounds), compiler (`compile.py` generating `src/arenas_defs.h` & `src/arenas_content.h`), semantic analyzer (`describe.py`), decompiler (`decompile.py`), and CHR-to-PNG exporter (`export_editor_assets.py`).
+- `tools/level_editor/` — Browser-based NES Arena Editor (Vite + React + TypeScript, matching `../kaartenheld/tools/level_editor`) with horizontal symmetry toggle, 2×2 NES attribute-clash highlighter, spawn/powerup/hazard layers, live validation, ROM compilation, and one-click emulator launch.
+- `src/arenas.c` — Bank 0 data-driven arena loader (`load_arena_b0`, `restore_banner_area_b0`) powered by compiled `src/arenas_content.h`.
 - `src/screens.c` / `src/splash_logo_map.h` — Bank 0 Gallia Belgica splash (`draw_splash_screen_b0`), title screen (`draw_title_screen_b0`), match setup screen (`draw_menu_screen_b0`), row-1 HUD renderer (`draw_hud_static_b0`), and round/pause/victory banners (`draw_banner_b0`).
 - `src/sfx.c` / `src/sfx.h` — Bank 0 NES 2A03 APU sound engine and pentatonic music sequencer.
 - `src/bot.c` — Bank 1 CPU archer AI (`bot_update_all_b1`).

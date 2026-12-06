@@ -21,16 +21,7 @@ static const char *bot_diff_label(unsigned char d) {
 }
 
 static const char *arena_opt_label(unsigned char a) {
-    static const char * const labels[7] = {
-        "BAMBOO DOJO ",
-        "TORII SHRINE",
-        "ONI FORTRESS",
-        "MISTY PEAKS ",
-        "CLOUD TEMPLE",
-        "SHADOW KEEP ",
-        "CYCLE ALL   "
-    };
-    return (a < 7) ? labels[a] : labels[6];
+    return arena_menu_label_b0(a);
 }
 
 void draw_splash_screen_b0(void) {

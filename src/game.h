@@ -191,14 +191,8 @@ void __fastcall__ fast_arrow_save(void);
 #define DIR_S          6
 #define DIR_SE         7
 
-/* Arenas */
-#define ARENA_DOJO     0
-#define ARENA_SHRINE   1
-#define ARENA_FORT     2
-#define ARENA_PEAKS    3
-#define ARENA_TEMPLE   4
-#define ARENA_CASTLE   5
-#define ARENA_COUNT    6
+/* Arenas (auto-generated IDs & ARENA_COUNT from arenas/registry.json) */
+#include "arenas_defs.h"
 
 /* Powerups (TowerFall-inspired chest/pedestal pickups) */
 #define PUP_NONE       0
@@ -316,6 +310,7 @@ extern unsigned char winner_id;   /* 0..3, or 255 for draw */
 extern unsigned char frame_cnt;
 extern unsigned char shake_tmr;
 extern unsigned char hud_dirty;
+extern unsigned char arena_has_spikes;
 
 extern unsigned char pad_cur[MAX_PLAYERS];
 extern unsigned char pad_prev[MAX_PLAYERS];
@@ -325,6 +320,7 @@ extern unsigned char pad_trig[MAX_PLAYERS];
 void load_arena_b0(unsigned char idx);
 void restore_banner_area_b0(unsigned char idx);
 const char *arena_name_b0(unsigned char idx);
+const char *arena_menu_label_b0(unsigned char idx);
 
 /* Screen / Menu helpers (Bank 0: src/screens.c) */
 void draw_splash_screen_b0(void);

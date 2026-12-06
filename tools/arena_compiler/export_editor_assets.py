@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Export pixel-exact NES CHR-ROM tile and sprite PNGs for the web level editor."""
+
+import json
+import os
+import sys
+from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tiles import BG_PALETTES, NES_RGB, SPR_PALETTES, TILES
+from validate import REPO_ROOT
+
+CHR_PATH = os.path.join(REPO_ROOT, "assets", "tiles.chr")
+OUT_PUBLIC = os.path.join(REPO_ROOT, "tools", "level_editor", "public")
+OUT_TILES = os.path.join(OUT_PUBLIC, "tiles")
+OUT_SPRITES = os.path.join(OUT_PUBLIC, "sprites")
+
+
+def decode_tile_8x8(chr_data, bank, tile_idx):
+    """Return 8x8 list of 2-bit palette indices (0..3) from 8KB CHR-ROM."""
+    base = bank * 4096 + tile_idx * 16
+    rows = []
+    for y in range(8):
+        b0 = chr_data[base + y]
+        b1 = chr_data[base + y + 8]
+        row = []
+        for x in range(8):
+            bit = 7 - x
+            c = ((b0 >> bit) & 1) | (((b1 >> bit) & 1) << 1)
+            row.append(c)
+        rows.append(row)
+    return rows
+
+
+def render_bg_tile(chr_data, tile_idx, pal_idx):
+    pal = [NES_RGB[c] for c in BG_PALETTES[pal_idx]]
+    grid = decode_tile_8x8(chr_data, 0, tile_idx)
+    im = Image.new("RGBA", (8, 8))
+    px = im.load()
+    for y in range(8):
+        for x in range(8):
+            r, g, b = pal[grid[y][x]]
+            px[x, y] = (r, g, b, 255)
+    return im
+
+
+def render_sprite_8x8(chr_data, tile_idx, pal_idx):
+    pal = [NES_RGB[c] for c in SPR_PALETTES[pal_idx]]
+    grid = decode_tile_8x8(chr_data, 1, tile_idx)
+    im = Image.new("RGBA", (8, 8))
+    px = im.load()
+    for y in range(8):
+        for x in range(8):
+            c = grid[y][x]
+            if c == 0:
+                px[x, y] = (0, 0, 0, 0)
+            else:
+                r, g, b = pal[c]
+                px[x, y] = (r, g, b, 255)
+    return im
+
+
+def render_archer_16x16(chr_data, pal_idx, facing_left=False):
+    pal = [NES_RGB[c] for c in SPR_PALETTES[pal_idx]]
+    im = Image.new("RGBA", (16, 16))
+    px = im.load()
+    # Idle 16x16 metasprite starts at PT1 0x00 (4 quadrants 0x00..0x03)
+    for q in range(4):
+        qx = (q & 1) * 8
+        qy = (q >> 1) * 8
+        grid = decode_tile_8x8(chr_data, 1, q)
+        for y in range(8):
+            for x in range(8):
+                c = grid[y][x]
+                if c != 0:
+                    r, g, b = pal[c]
+                    px[qx + x, qy + y] = (r, g, b, 255)
+    if facing_left:
+        im = im.transpose(Image.FLIP_LEFT_RIGHT)
+    return im
+
+
+def main():
+    with open(CHR_PATH, "rb") as f:
+        chr_data = f.read()
+    assert len(chr_data) == 8192, f"Expected 8192 bytes in {CHR_PATH}, got {len(chr_data)}"
+
+    os.makedirs(OUT_TILES, exist_ok=True)
+    os.makedirs(OUT_SPRITES, exist_ok=True)
+
+    for tile in TILES:
+        im = render_bg_tile(chr_data, tile["pt0"], tile["pal"])
+        im.save(os.path.join(OUT_TILES, f"{tile['id']}.png"))
+
+    # Also export divider bar (0x02), star full/none (0x06/0x07) for faithful HUD preview
+    render_bg_tile(chr_data, 0x02, 0).save(os.path.join(OUT_TILES, "divider.png"))
+    render_bg_tile(chr_data, 0x06, 3).save(os.path.join(OUT_TILES, "star_full.png"))
+    render_bg_tile(chr_data, 0x04, 3).save(os.path.join(OUT_TILES, "ammo_full.png"))
+
+    # Player spawn sprites (P1..P4)
+    for p in range(4):
+        render_archer_16x16(chr_data, p, facing_left=(p % 2 == 1)).save(
+            os.path.join(OUT_SPRITES, f"p{p + 1}.png")
+        )
+
+    # Shuriken hazard + Powerup sprites
+    render_sprite_8x8(chr_data, 0x38, 0).save(os.path.join(OUT_SPRITES, "shuriken.png"))
+    render_sprite_8x8(chr_data, 0x35, 1).save(os.path.join(OUT_SPRITES, "pup_shield.png"))
+    render_sprite_8x8(chr_data, 0x36, 3).save(os.path.join(OUT_SPRITES, "pup_wings.png"))
+    render_sprite_8x8(chr_data, 0x37, 0).save(os.path.join(OUT_SPRITES, "pup_bomb.png"))
+    render_sprite_8x8(chr_data, 0x3B, 2).save(os.path.join(OUT_SPRITES, "pup_bolt.png"))
+
+    # Write palette/tile manifest for the editor frontend
+    manifest = {
+        "tiles": TILES,
+        "bgPalettes": [[f"#{NES_RGB[c][0]:02x}{NES_RGB[c][1]:02x}{NES_RGB[c][2]:02x}" for c in pal] for pal in BG_PALETTES],
+        "sprPalettes": [[f"#{NES_RGB[c][0]:02x}{NES_RGB[c][1]:02x}{NES_RGB[c][2]:02x}" for c in pal] for pal in SPR_PALETTES],
+    }
+    with open(os.path.join(OUT_PUBLIC, "nes_manifest.json"), "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2)
+        f.write("\n")
+
+    print(f"Exported {len(TILES)} tile PNGs and 9 sprite PNGs to {os.path.relpath(OUT_PUBLIC, REPO_ROOT)}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,246 @@
+{
+  "tiles": [
+    {
+      "char": ".",
+      "id": "empty",
+      "name": "Empty",
+      "pt0": 0,
+      "col": "COL_EMPTY",
+      "pal": 0,
+      "group": "empty",
+      "mirror": "."
+    },
+    {
+      "char": "#",
+      "id": "stone_top",
+      "name": "Mossy Turf",
+      "pt0": 16,
+      "col": "COL_SOLID",
+      "pal": 1,
+      "group": "solid",
+      "mirror": "#"
+    },
+    {
+      "char": "%",
+      "id": "stone",
+      "name": "Stone Brick",
+      "pt0": 17,
+      "col": "COL_SOLID",
+      "pal": 1,
+      "group": "solid",
+      "mirror": "%"
+    },
+    {
+      "char": "=",
+      "id": "wood",
+      "name": "Timber Beam",
+      "pt0": 18,
+      "col": "COL_SOLID",
+      "pal": 0,
+      "group": "solid",
+      "mirror": "="
+    },
+    {
+      "char": "|",
+      "id": "pillar",
+      "name": "Steel Panel",
+      "pt0": 22,
+      "col": "COL_SOLID",
+      "pal": 2,
+      "group": "solid",
+      "mirror": "|"
+    },
+    {
+      "char": "-",
+      "id": "bridge",
+      "name": "1-Way Bridge",
+      "pt0": 19,
+      "col": "COL_ONEWAY",
+      "pal": 0,
+      "group": "oneway",
+      "mirror": "-"
+    },
+    {
+      "char": "^",
+      "id": "spike_up",
+      "name": "Floor Spike",
+      "pt0": 20,
+      "col": "COL_SPIKE",
+      "pal": 2,
+      "group": "hazard",
+      "mirror": "^"
+    },
+    {
+      "char": "v",
+      "id": "spike_dn",
+      "name": "Ceil Spike",
+      "pt0": 21,
+      "col": "COL_SPIKE",
+      "pal": 2,
+      "group": "hazard",
+      "mirror": "v"
+    },
+    {
+      "char": "L",
+      "id": "lantern",
+      "name": "Lantern",
+      "pt0": 132,
+      "col": "COL_EMPTY",
+      "pal": 0,
+      "group": "deco",
+      "mirror": "L"
+    },
+    {
+      "char": "B",
+      "id": "bamboo",
+      "name": "Bamboo Stalk",
+      "pt0": 133,
+      "col": "COL_EMPTY",
+      "pal": 1,
+      "group": "deco",
+      "mirror": "B"
+    },
+    {
+      "char": "F",
+      "id": "bamboo_lf",
+      "name": "Grass Bush",
+      "pt0": 134,
+      "col": "COL_EMPTY",
+      "pal": 1,
+      "group": "deco",
+      "mirror": "F"
+    },
+    {
+      "char": "W",
+      "id": "shoji",
+      "name": "Arched Window",
+      "pt0": 135,
+      "col": "COL_EMPTY",
+      "pal": 0,
+      "group": "deco",
+      "mirror": "W"
+    },
+    {
+      "char": "T",
+      "id": "torii_l",
+      "name": "Torii Left",
+      "pt0": 128,
+      "col": "COL_EMPTY",
+      "pal": 0,
+      "group": "torii",
+      "mirror": "R"
+    },
+    {
+      "char": "M",
+      "id": "torii_m",
+      "name": "Torii Beam",
+      "pt0": 129,
+      "col": "COL_EMPTY",
+      "pal": 0,
+      "group": "torii",
+      "mirror": "M"
+    },
+    {
+      "char": "R",
+      "id": "torii_r",
+      "name": "Torii Right",
+      "pt0": 130,
+      "col": "COL_EMPTY",
+      "pal": 0,
+      "group": "torii",
+      "mirror": "T"
+    },
+    {
+      "char": "P",
+      "id": "torii_p",
+      "name": "Torii Pillar",
+      "pt0": 131,
+      "col": "COL_EMPTY",
+      "pal": 0,
+      "group": "torii",
+      "mirror": "P"
+    },
+    {
+      "char": "/",
+      "id": "roof_l",
+      "name": "Pagoda Left",
+      "pt0": 136,
+      "col": "COL_EMPTY",
+      "pal": 0,
+      "group": "torii",
+      "mirror": "\\"
+    },
+    {
+      "char": "\\",
+      "id": "roof_r",
+      "name": "Pagoda Right",
+      "pt0": 137,
+      "col": "COL_EMPTY",
+      "pal": 0,
+      "group": "torii",
+      "mirror": "/"
+    },
+    {
+      "char": "A",
+      "id": "mount",
+      "name": "Mountain Peak",
+      "pt0": 138,
+      "col": "COL_EMPTY",
+      "pal": 1,
+      "group": "deco",
+      "mirror": "A"
+    }
+  ],
+  "bgPalettes": [
+    [
+      "#0a0a0e",
+      "#742408",
+      "#cc3024",
+      "#f8e0b0"
+    ],
+    [
+      "#0a0a0e",
+      "#085418",
+      "#44981c",
+      "#eceeec"
+    ],
+    [
+      "#0a0a0e",
+      "#142484",
+      "#205cd4",
+      "#fcfcfc"
+    ],
+    [
+      "#0a0a0e",
+      "#4c3800",
+      "#e09c18",
+      "#fcfcfc"
+    ]
+  ],
+  "sprPalettes": [
+    [
+      "#0a0a0e",
+      "#0a0a0e",
+      "#cc3024",
+      "#f8e0b0"
+    ],
+    [
+      "#0a0a0e",
+      "#0a0a0e",
+      "#3844e4",
+      "#fcfcfc"
+    ],
+    [
+      "#0a0a0e",
+      "#0a0a0e",
+      "#1ca844",
+      "#f8e0b0"
+    ],
+    [
+      "#0a0a0e",
+      "#0a0a0e",
+      "#e09c18",
+      "#fcfcfc"
+    ]
+  ]
+}

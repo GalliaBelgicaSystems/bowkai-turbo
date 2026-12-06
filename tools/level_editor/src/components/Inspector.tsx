@@ -1,0 +1,235 @@
+import React from 'react';
+import { ARENA_COLS, ARENA_ROWS, ArenaData, LocalValidation, MovingHazard } from '../model/Arena';
+import { ArenaListItem } from '../io/api';
+
+interface InspectorProps {
+  arena: ArenaData;
+  validation: LocalValidation;
+  arenaList: ArenaListItem[];
+  onUpdateMeta: (patch: Partial<Pick<ArenaData, 'id' | 'name'>>) => void;
+  onUpdateSpawn: (idx: number, x: number, y: number) => void;
+  onUpdatePowerup: (idx: number, x: number, y: number) => void;
+  onUpdateHazard: (idx: number, h: MovingHazard) => void;
+  onAddHazard: () => void;
+  onRemoveHazard: (idx: number) => void;
+  onMirrorLeftToRight: () => void;
+  onMirrorRightToLeft: () => void;
+  onMoveInOrder: (id: string, delta: -1 | 1) => void;
+  onDeleteArena: (id: string) => void;
+}
+
+export const Inspector: React.FC<InspectorProps> = ({
+  arena,
+  validation,
+  arenaList,
+  onUpdateMeta,
+  onUpdateSpawn,
+  onUpdatePowerup,
+  onUpdateHazard,
+  onAddHazard,
+  onRemoveHazard,
+  onMirrorLeftToRight,
+  onMirrorRightToLeft,
+  onMoveInOrder,
+  onDeleteArena,
+}) => {
+  const orderIdx = arenaList.findIndex((a) => a.id === arena.id);
+
+  return (
+    <div className="panel inspector-panel">
+      <div className="panel-header">
+        <h3>Inspector</h3>
+        <span className={`status-pill ${validation.ok ? (validation.warnings.length ? 'warn' : 'ok') : 'err'}`}>
+          {validation.ok ? (validation.warnings.length ? `${validation.warnings.length} Warn` : 'NES Valid') : `${validation.errors.length} Err`}
+        </span>
+      </div>
+
+      <div className="inspector-scroll">
+        {/* Arena Identity & Order */}
+        <section className="insp-section">
+          <h4>Arena Metadata</h4>
+          <label className="field">
+            <span>ID (filename &amp; C macro)</span>
+            <input
+              className="text-input"
+              value={arena.id}
+              onChange={(e) => onUpdateMeta({ id: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '') })}
+              maxLength={24}
+            />
+          </label>
+          <label className="field">
+            <span>Display Name (max 12 in menu)</span>
+            <input
+              className="text-input"
+              value={arena.name}
+              onChange={(e) => onUpdateMeta({ name: e.target.value.toUpperCase() })}
+              maxLength={16}
+            />
+          </label>
+
+          {orderIdx >= 0 && (
+            <div className="row-between" style={{ marginTop: 6 }}>
+              <span className="muted">Slot #{orderIdx + 1} of {arenaList.length}</span>
+              <div className="btn-row">
+                <button className="btn-mini" disabled={orderIdx === 0} onClick={() => onMoveInOrder(arena.id, -1)} title="Move Earlier in Cycle">
+                  ⬆️
+                </button>
+                <button className="btn-mini" disabled={orderIdx >= arenaList.length - 1} onClick={() => onMoveInOrder(arena.id, 1)} title="Move Later in Cycle">
+                  ⬇️
+                </button>
+                <button
+                  className="btn-mini danger"
+                  disabled={arenaList.length <= 1}
+                  onClick={() => onDeleteArena(arena.id)}
+                  title="Delete Arena"
+                >
+                  🗑️
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Symmetry Actions */}
+        <section className="insp-section">
+          <h4>Symmetry Helpers</h4>
+          <div className="btn-row">
+            <button className="btn btn-sm" onClick={onMirrorLeftToRight}>
+              Mirror L → R
+            </button>
+            <button className="btn btn-sm" onClick={onMirrorRightToLeft}>
+              Mirror R → L
+            </button>
+          </div>
+        </section>
+
+        {/* Validation & Attribute Clashes */}
+        <section className="insp-section">
+          <h4>NES Hardware Checks</h4>
+          {validation.errors.length === 0 && validation.warnings.length === 0 ? (
+            <div className="check-ok">✓ Zero attribute clashes · All spawns safe</div>
+          ) : (
+            <div className="check-list">
+              {validation.errors.map((err, i) => (
+                <div key={`e${i}`} className="check-item err">✕ {err}</div>
+              ))}
+              {validation.warnings.map((w, i) => (
+                <div key={`w${i}`} className="check-item warn">⚠ {w}</div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Archer Spawns */}
+        <section className="insp-section">
+          <h4>Archer Spawns (Tile X, Y)</h4>
+          <div className="coord-grid">
+            {arena.spawns.map((sp, i) => (
+              <div key={i} className="coord-row">
+                <span className={`player-tag p${i + 1}`}>P{i + 1}</span>
+                <input
+                  type="number"
+                  className="num-input"
+                  min={0}
+                  max={ARENA_COLS - 2}
+                  value={sp.x}
+                  onChange={(e) => onUpdateSpawn(i, Number(e.target.value), sp.y)}
+                />
+                <input
+                  type="number"
+                  className="num-input"
+                  min={0}
+                  max={ARENA_ROWS - 2}
+                  value={sp.y}
+                  onChange={(e) => onUpdateSpawn(i, sp.x, Number(e.target.value))}
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Powerup Pedestals */}
+        <section className="insp-section">
+          <h4>Powerup Pedestals (Tile X, Y)</h4>
+          <div className="coord-grid">
+            {arena.powerups.map((p, i) => (
+              <div key={i} className="coord-row">
+                <span className="pup-tag">PUP{i + 1}</span>
+                <input
+                  type="number"
+                  className="num-input"
+                  min={0}
+                  max={ARENA_COLS - 1}
+                  value={p.x}
+                  onChange={(e) => onUpdatePowerup(i, Number(e.target.value), p.y)}
+                />
+                <input
+                  type="number"
+                  className="num-input"
+                  min={0}
+                  max={ARENA_ROWS - 1}
+                  value={p.y}
+                  onChange={(e) => onUpdatePowerup(i, p.x, Number(e.target.value))}
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Moving Hazards */}
+        <section className="insp-section">
+          <div className="row-between">
+            <h4>Moving Shurikens ({arena.hazards.length}/2)</h4>
+            {arena.hazards.length < 2 && (
+              <button className="btn-mini" onClick={onAddHazard}>
+                + Add
+              </button>
+            )}
+          </div>
+          {arena.hazards.length === 0 ? (
+            <div className="muted">No patrolling shurikens in this arena.</div>
+          ) : (
+            arena.hazards.map((h, i) => (
+              <div key={i} className="hazard-card">
+                <div className="row-between">
+                  <strong>Shuriken H{i + 1}</strong>
+                  <div className="btn-row">
+                    <button
+                      className="btn-mini"
+                      onClick={() =>
+                        onUpdateHazard(i, {
+                          ...h,
+                          vx: h.vx !== 0 ? 0 : 1,
+                          vy: h.vx !== 0 ? 1 : 0,
+                          min_x: h.vx !== 0 ? h.x : Math.max(16, h.x - 48),
+                          max_x: h.vx !== 0 ? h.x : Math.min(232, h.x + 48),
+                          min_y: h.vx !== 0 ? Math.max(16, h.y - 40) : h.y,
+                          max_y: h.vx !== 0 ? Math.min(184, h.y + 40) : h.y,
+                        })
+                      }
+                    >
+                      {h.vx !== 0 ? '↔ Horiz' : '↕ Vert'}
+                    </button>
+                    <button className="btn-mini danger" onClick={() => onRemoveHazard(i)}>
+                      ✕
+                    </button>
+                  </div>
+                </div>
+                <div className="haz-fields">
+                  <label>X <input type="number" className="num-input" min={0} max={248} value={h.x} onChange={(e) => onUpdateHazard(i, { ...h, x: Number(e.target.value) })} /></label>
+                  <label>Y <input type="number" className="num-input" min={0} max={200} value={h.y} onChange={(e) => onUpdateHazard(i, { ...h, y: Number(e.target.value) })} /></label>
+                  <label>VX <input type="number" className="num-input" min={-3} max={3} value={h.vx} onChange={(e) => onUpdateHazard(i, { ...h, vx: Number(e.target.value) })} /></label>
+                  <label>VY <input type="number" className="num-input" min={-3} max={3} value={h.vy} onChange={(e) => onUpdateHazard(i, { ...h, vy: Number(e.target.value) })} /></label>
+                  <label>MinX <input type="number" className="num-input" min={0} max={248} value={h.min_x} onChange={(e) => onUpdateHazard(i, { ...h, min_x: Number(e.target.value) })} /></label>
+                  <label>MaxX <input type="number" className="num-input" min={0} max={248} value={h.max_x} onChange={(e) => onUpdateHazard(i, { ...h, max_x: Number(e.target.value) })} /></label>
+                  <label>MinY <input type="number" className="num-input" min={0} max={200} value={h.min_y} onChange={(e) => onUpdateHazard(i, { ...h, min_y: Number(e.target.value) })} /></label>
+                  <label>MaxY <input type="number" className="num-input" min={0} max={200} value={h.max_y} onChange={(e) => onUpdateHazard(i, { ...h, max_y: Number(e.target.value) })} /></label>
+                </div>
+              </div>
+            ))
+          )}
+        </section>
+      </div>
+    </div>
+  );
+};

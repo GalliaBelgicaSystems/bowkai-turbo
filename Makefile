@@ -13,19 +13,25 @@ all: $(OUT)
 assets: tools/generate_chr.py assets/kenney/tilemap_packed.png assets/gallia_belgica_systems.png
 	python3 tools/generate_chr.py
 
-src/main.o: src/main.c src/game.h src/sfx.h neslib.h
+arenas: arenas/registry.json arenas/*.json tools/arena_compiler/*.py
+	python3 tools/arena_compiler/compile.py
+
+src/arenas_defs.h src/arenas_content.h: arenas/registry.json arenas/*.json tools/arena_compiler/*.py
+	python3 tools/arena_compiler/compile.py
+
+src/main.o: src/main.c src/game.h src/arenas_defs.h src/sfx.h neslib.h
 	$(CC) -c $(CFLAGS) src/main.c -o $@
 
-src/screens.o: src/screens.c src/game.h src/splash_logo_map.h neslib.h
+src/screens.o: src/screens.c src/game.h src/arenas_defs.h src/splash_logo_map.h neslib.h
 	$(CC) -c $(B0FLAGS) src/screens.c -o $@
 
-src/arenas.o: src/arenas.c src/game.h neslib.h
+src/arenas.o: src/arenas.c src/game.h src/arenas_defs.h src/arenas_content.h neslib.h
 	$(CC) -c $(B0FLAGS) src/arenas.c -o $@
 
 src/sfx.o: src/sfx.c src/sfx.h
 	$(CC) -c $(B0FLAGS) src/sfx.c -o $@
 
-src/bot.o: src/bot.c src/game.h neslib.h
+src/bot.o: src/bot.c src/game.h src/arenas_defs.h neslib.h
 	$(CC) -c $(B1FLAGS) src/bot.c -o $@
 
 crt0.o: crt0.s $(CHR) neslib.sinc
@@ -45,4 +51,8 @@ test: $(OUT)
 clean:
 	rm -f $(OBJ) $(OUT) build/*.map build/labels.txt
 
-.PHONY: all assets dist test clean
+editor:
+	python3 tools/arena_compiler/export_editor_assets.py
+	cd tools/level_editor && npm run dev
+
+.PHONY: all assets arenas dist test clean editor

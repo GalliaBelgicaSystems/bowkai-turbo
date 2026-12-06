@@ -1089,40 +1089,75 @@ end
 check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 1 and memory.readbyte(ADV_BASE + 7) == 3,
     "Expected transition to Adventure Stage 2 (ONI CITADEL) with HP=3")
 
--- 7e. Enter Boss 2 Chamber (Shogun Oni, 8 HP) & defeat -> ADVENTURE CLEAR!
-write_u16(ADV_BASE + 0, 880)
-memory.writebyte(ADDR_P_PY, 186)
-memory.writebyte(ADDR_P_GND, 1)
-for _ = 1, 200 do
-    memory.writebyte(ADDR_P_INVULN, 20)
-    step_n(1, { right = true })
-    if memory.readbyte(ADV_BASE + 11) == 1 and read_u16(ADV_BASE + 2) == 768 then break end
-end
-check(memory.readbyte(ADV_BASE + 11) == 1 and memory.readbyte(ADV_BASE + 13) == 1,
-    "Expected Boss 2 (Shogun Oni) active in Stage 2 boss chamber")
-
-local adv_victory = false
-for _ = 1, 300 do
-    local bx = read_u16(ADV_BASE + 19)
-    write_u16(ADV_BASE + 0, bx + 2)
-    memory.writebyte(ADDR_P_PY, 186); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 20)
-    memory.writebyte(ADDR_P_AMMO, 3)
-    memory.writebyte(ADV_BASE + 16, 0)
-    step_n(2, { up = true, B = true })
-    step_n(1, { up = true })
-    step_n(6)
-    if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then
-        adv_victory = true
-        break
+-- 7e. Defeat Boss 2 (Shogun Oni, 8 HP) -> Stage 3 (MIST TEMPLE procedural), then Boss 3 -> Stage 4 (DEMON SPIRE procedural) -> ADVENTURE CLEAR!
+local function run_boss_defeat(stand_py, expect_type, wait_victory)
+    write_u16(ADV_BASE + 0, 880)
+    memory.writebyte(ADDR_P_PY, stand_py)
+    memory.writebyte(ADDR_P_GND, 1)
+    for _ = 1, 200 do
+        memory.writebyte(ADDR_P_INVULN, 20)
+        step_n(1, { right = true })
+        if memory.readbyte(ADV_BASE + 11) == 1 and read_u16(ADV_BASE + 2) == 768 then break end
     end
+    check(memory.readbyte(ADV_BASE + 11) == 1 and memory.readbyte(ADV_BASE + 13) == expect_type,
+        string.format("Expected boss active (lock=%d type=%d exp=%d)",
+            memory.readbyte(ADV_BASE + 11), memory.readbyte(ADV_BASE + 13), expect_type))
+    local done = false
+    for _ = 1, 320 do
+        local bx = read_u16(ADV_BASE + 19)
+        write_u16(ADV_BASE + 0, bx + 2)
+        memory.writebyte(ADDR_P_PY, stand_py); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 20)
+        memory.writebyte(ADDR_P_AMMO, 3)
+        memory.writebyte(ADV_BASE + 16, 0)
+        step_n(2, { up = true, B = true })
+        step_n(1, { up = true })
+        step_n(6)
+        if wait_victory then
+            if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then done = true; break end
+        else
+            if memory.readbyte(ADV_BASE + 10) == 1 then done = true; break end
+        end
+    end
+    return done
 end
+
+check(run_boss_defeat(186, 1, false), "Expected Boss 2 (Shogun Oni) defeated -> Stage 3")
+for _ = 1, 240 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 2 then break end
+    step_n(1)
+end
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 2 and memory.readbyte(ADV_BASE + 7) == 3,
+    "Expected transition to procedural Stage 3 (MIST TEMPLE) with HP=3")
+
+-- Smoke-test sidescrolling on procedural Stage 3 with 0 lag frames
+local stg3_lag = 0
+for _ = 1, 90 do
+    local btn = { right = true }
+    if (memory.readbyte(SYM["_frame_cnt"]) % 22) < 10 then btn.A = true end
+    step_n(1, btn)
+    if emu.lagged() then stg3_lag = stg3_lag + 1 end
+end
+check(stg3_lag == 0 and read_u16(ADV_BASE + 2) > 40,
+    string.format("Expected 0-lag scroll in procedural Stage 3 (lag=%d cam=%d)", stg3_lag, read_u16(ADV_BASE + 2)))
+save_shot("screenshots/adventure_stage3.png")
+
+-- 7f. Defeat Boss 3 (Tengu Warden, 7 HP) -> procedural Stage 4 (DEMON SPIRE) -> Boss 4 (Shogun Oni, 9 HP) -> ADVENTURE CLEAR!
+check(run_boss_defeat(194, 0, false), "Expected Boss 3 defeated -> Stage 4")
+for _ = 1, 240 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 3 then break end
+    step_n(1)
+end
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 3 and memory.readbyte(ADV_BASE + 7) == 3,
+    "Expected transition to procedural Stage 4 (DEMON SPIRE) with HP=3")
+
+local adv_victory = run_boss_defeat(186, 1, true)
 if not adv_victory then
     for _ = 1, 60 do
-        if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then adv_victory = true break end
+        if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then adv_victory = true; break end
         step_n(1)
     end
 end
-check(adv_victory, "Expected ADVENTURE CLEAR! (STATE_MATCH_END) after defeating Shogun Oni")
+check(adv_victory, "Expected ADVENTURE CLEAR! (STATE_MATCH_END) after defeating Stage 4 Shogun Oni")
 local clr_txt = ""
 for x = 4, 27 do clr_txt = clr_txt .. string.char(ppu.readbyte(0x2000 + 12 * 32 + x)) end
 check(clr_txt:find("ADVENTURE CLEAR!"), "Expected 'ADVENTURE CLEAR!' banner, got '" .. clr_txt .. "'")

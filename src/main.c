@@ -1100,7 +1100,7 @@ static void handle_menu_input(void) {
             }
         } else if (menu_cursor == 5) {
             if (game_mode == MODE_ADVENTURE) {
-                adv_stage_opt = !adv_stage_opt;
+                adv_stage_opt = (unsigned char)((adv_stage_opt + ADV_STAGE_COUNT + d) % ADV_STAGE_COUNT);
             } else {
                 arena_opt = (unsigned char)((arena_opt + (ARENA_COUNT + 1) + d) % (ARENA_COUNT + 1));
             }

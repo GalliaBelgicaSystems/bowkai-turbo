@@ -5,7 +5,7 @@ import os
 import time
 from collections import Counter
 
-from tools.compile_adventure import STAGES
+from tools.compile_adventure import all_stages
 from .exporter import export_json, format_stage_c_snippet, rle_encode
 from .generator import generate_stage
 from .physics import TileGrid
@@ -15,8 +15,9 @@ from .visualizer import render_level_png, render_sheet_png
 
 
 def cmd_verify_existing(args: argparse.Namespace) -> int:
+    stages, _ = all_stages()
     all_ok = True
-    for idx, (name, rows) in enumerate(STAGES):
+    for idx, (name, rows) in enumerate(stages):
         grid = TileGrid(rows)
         res = validate_level(grid, start_col=3, goal_col=96)
         print(f"{name}: passed={res.passed} | {res.reason} | ledges={len(res.ledges)} | visited={len(res.visited_indices)}")

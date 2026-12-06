@@ -42,9 +42,16 @@ static const char *variant_label(unsigned char v) {
     return "CLASSIC  ";
 }
 
+static const char * const adv_stage_lbls[ADV_STAGE_COUNT] = {
+    "STAGE 1     ",
+    "STAGE 2     ",
+    "STAGE 3 GEN ",
+    "STAGE 4 GEN "
+};
+
 static const char *arena_opt_label(unsigned char a) {
     if (game_mode == MODE_ADVENTURE) {
-        return (adv_stage_opt == 0) ? "STAGE 1     " : "STAGE 2     ";
+        return adv_stage_lbls[adv_stage_opt & 3];
     }
     return arena_menu_label_b0(a);
 }

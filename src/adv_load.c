@@ -1,5 +1,4 @@
 #include "game.h"
-#include "adventure_levels.h"
 
 /* Bank 2: Adventure Mode Stage Loader, RLE Unpacker, Attr Precompute & Initial VRAM Draw */
 
@@ -20,6 +19,22 @@ typedef struct {
     unsigned int  x;
     unsigned char y;
 } AdvPupDef;
+
+#include "adventure_levels.h"
+
+static const unsigned char * const adv_stage_rles[ADV_STAGE_COUNT] = {
+    adv_stage_0_rle,
+    adv_stage_1_rle,
+    adv_stage_2_rle,
+    adv_stage_3_rle
+};
+
+static const char * const adv_stage_names[ADV_STAGE_COUNT] = {
+    "BAMBOO GAUNTLET",
+    "ONI CITADEL",
+    "MIST TEMPLE",
+    "DEMON SPIRE"
+};
 
 static const AdvEnDef adv_en_tbl[2][8] = {
     {
@@ -75,7 +90,8 @@ static const AdvPupDef adv_pup_tbl[2][5] = {
 };
 
 const char *adv_stage_name_b2(unsigned char stage) {
-    return (stage == 0) ? "BAMBOO GAUNTLET" : "ONI CITADEL";
+    if (stage >= ADV_STAGE_COUNT) stage = 0;
+    return adv_stage_names[stage];
 }
 
 static void adv_char_to_tile_col(char ch, unsigned char *tile, unsigned char *col) {
@@ -136,7 +152,7 @@ void adv_load_stage_b2(unsigned char stage) {
     adv.stage = stage;
     adv.hp = ADV_MAX_HP;
 
-    rle = (stage == 0) ? adv_stage_0_rle : adv_stage_1_rle;
+    rle = adv_stage_rles[stage];
     r = 0; c = 0; off = 0;
     while (*rle) {
         cnt = *rle++;
@@ -201,7 +217,7 @@ void adv_load_stage_b2(unsigned char stage) {
     for (c = 0; c < MAX_HAZARDS; c++) h_active[c] = 0;
 
     for (c = 0; c < 8; c++) {
-        const AdvEnDef *e = &adv_en_tbl[stage][c];
+        const AdvEnDef *e = (stage < 2) ? &adv_en_tbl[stage][c] : &adv_gen_en_tbl[stage - 2][c];
         adv.en_type[c] = e->type;
         adv.en_x[c]    = e->x;
         adv.en_y[c]    = e->y;
@@ -212,8 +228,8 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.en_tmr[c]  = (unsigned char)e->maxx;
     }
     for (c = 0; c < 3; c++) {
-        const AdvEnDef *hz = &adv_haz_tbl[stage][c];
-        adv.ah_active[c] = 1;
+        const AdvEnDef *hz = (stage < 2) ? &adv_haz_tbl[stage][c] : &adv_gen_haz_tbl[stage - 2][c];
+        adv.ah_active[c] = hz->type;
         adv.ah_x[c]      = hz->x;
         adv.ah_y[c]      = hz->y;
         adv.ah_vx[c]     = hz->vx;
@@ -221,16 +237,16 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.ah_maxx[c]   = hz->maxx;
     }
     for (c = 0; c < 5; c++) {
-        const AdvPupDef *pu = &adv_pup_tbl[stage][c];
+        const AdvPupDef *pu = (stage < 2) ? &adv_pup_tbl[stage][c] : &adv_gen_pup_tbl[stage - 2][c];
         adv.ap_type[c] = pu->type;
         adv.ap_x[c]    = pu->x;
         adv.ap_y[c]    = pu->y;
     }
 
-    if (stage == 0) {
+    if ((stage & 1) == 0) {
         adv.boss_type = BOSS_TENGU;
-        adv.boss_hp = 6;
-        adv.boss_max_hp = 6;
+        adv.boss_hp = (stage == 0) ? 6 : 7;
+        adv.boss_max_hp = adv.boss_hp;
         adv.boss_x = 944;
         adv.boss_y = 88;
         adv.boss_vx = -1;
@@ -238,8 +254,8 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.boss_tmr = 50;
     } else {
         adv.boss_type = BOSS_SHOGUN;
-        adv.boss_hp = 8;
-        adv.boss_max_hp = 8;
+        adv.boss_hp = (stage == 1) ? 8 : 9;
+        adv.boss_max_hp = adv.boss_hp;
         adv.boss_x = 952;
         adv.boss_y = 184;
         adv.boss_vx = -1;

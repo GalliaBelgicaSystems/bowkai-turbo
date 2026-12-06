@@ -117,7 +117,7 @@ void sfx_init_b0(void) {
 }
 
 /* Explicit SFX priority tiers (higher value protects active sound from lower-tier clicks) */
-static const unsigned char sfx_prio[21] = {
+static const unsigned char sfx_prio[22] = {
     0, /* SFX_NONE */
     1, /* SFX_JUMP */
     1, /* SFX_DRAW */
@@ -138,7 +138,8 @@ static const unsigned char sfx_prio[21] = {
     1, /* SFX_PORTAL */
     1, /* SFX_BREAK */
     1, /* SFX_CLANG */
-    3  /* SFX_HURT */
+    3, /* SFX_HURT */
+    0  /* SFX_SLIDE */
 };
 
 void sfx_trigger_b0(unsigned char id) {
@@ -170,6 +171,7 @@ void sfx_trigger_b0(unsigned char id) {
         case SFX_BREAK:  sfx_tmr = 10; sfx_per = 300; noise_sfx_tmr = 10; break;
         case SFX_CLANG:  sfx_tmr = 8;  break;
         case SFX_HURT:   sfx_tmr = 12; sfx_per = 220; noise_sfx_tmr = 10; break;
+        case SFX_SLIDE:  sfx_tmr = 5;  noise_sfx_tmr = 5; break;
         default:         sfx_tmr = 6;  break;
     }
 }
@@ -215,6 +217,10 @@ static void step_sfx(void) {
         } else if (sfx_id == SFX_DEATH || sfx_id == SFX_BOMB) {
             APU_NOISE_VOL = 0x30 | (noise_sfx_tmr > 12 ? 12 : noise_sfx_tmr);
             APU_NOISE_LO = (sfx_id == SFX_BOMB) ? 0x0E : 0x0C;
+            APU_NOISE_HI = 0x08;
+        } else if (sfx_id == SFX_SLIDE) {
+            APU_NOISE_VOL = 0x30 | 3;
+            APU_NOISE_LO = 0x05;
             APU_NOISE_HI = 0x08;
         } else {
             APU_NOISE_VOL = 0x30 | 4;

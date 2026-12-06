@@ -276,6 +276,17 @@ static void adv_step_player(void) {
             if (!gnd) wall = 1;
         }
     }
+    if (!gnd && wall == 0) {
+        if ((pad & PAD_LEFT) && (adv_col_at(adv.px - 1, yt) >= COL_SOLID || adv_col_at(adv.px - 1, yb) >= COL_SOLID)) {
+            wall = 1;
+            vx = 0;
+            subx = 0;
+        } else if ((pad & PAD_RIGHT) && (adv_col_at(adv.px + PLR_W, yt) >= COL_SOLID || adv_col_at(adv.px + PLR_W, yb) >= COL_SOLID)) {
+            wall = 2;
+            vx = 0;
+            subx = 15;
+        }
+    }
 
     if (gnd) p_coyote[0] = COYOTE_FRAMES;
     else if (p_coyote[0] > 0) p_coyote[0]--;
@@ -306,20 +317,32 @@ static void adv_step_player(void) {
             p_jbuf[0] = 0;
             adv_spawn_particle(adv.px + 2, py + 10, SPR_PUFF_S, 0);
             play_sfx_fixed(SFX_JUMP);
-        } else if (wall != 0) {
-            dash = 0; p_dash[0] = 0;
-            vy = WALL_JUMP_VY;
-            vx = (wall == 1) ? WALL_JUMP_VX : -WALL_JUMP_VX;
-            p_facing[0] = (wall == 1) ? 0 : 1;
-            p_jbuf[0] = 0;
-            adv_spawn_particle(adv.px + 2, py + 6, SPR_PUFF_S, 0);
-            play_sfx_fixed(SFX_JUMP);
-        } else if (p_wings[0] && p_airjump[0]) {
-            p_airjump[0] = 0;
-            vy = JUMP_VY;
-            p_jbuf[0] = 0;
-            adv_spawn_particle(adv.px + 2, py + 10, SPR_CATCH1, 0);
-            play_sfx_fixed(SFX_JUMP);
+        } else {
+            unsigned char wdir = wall;
+            if (wdir == 0 && !gnd) {
+                if (adv_col_at(adv.px - 3, yt) >= COL_SOLID || adv_col_at(adv.px - 3, yb) >= COL_SOLID) wdir = 1;
+                else if (adv_col_at(adv.px + PLR_W + 2, yt) >= COL_SOLID || adv_col_at(adv.px + PLR_W + 2, yb) >= COL_SOLID) wdir = 2;
+            }
+            if (wdir != 0) {
+                dash = 0; p_dash[0] = 0;
+                vy = WALL_JUMP_VY;
+                if ((wdir == 1 && ((pad & PAD_LEFT) || ((pad & PAD_UP) && !(pad & PAD_RIGHT)))) ||
+                    (wdir == 2 && ((pad & PAD_RIGHT) || ((pad & PAD_UP) && !(pad & PAD_LEFT))))) {
+                    vx = (wdir == 1) ? 10 : -10;
+                } else {
+                    vx = (wdir == 1) ? WALL_JUMP_VX : -WALL_JUMP_VX;
+                    p_facing[0] = (wdir == 1) ? 0 : 1;
+                }
+                p_jbuf[0] = 0;
+                adv_spawn_particle(adv.px + 2, py + 6, SPR_PUFF_S, 0);
+                play_sfx_fixed(SFX_JUMP);
+            } else if (p_wings[0] && p_airjump[0]) {
+                p_airjump[0] = 0;
+                vy = JUMP_VY;
+                p_jbuf[0] = 0;
+                adv_spawn_particle(adv.px + 2, py + 10, SPR_CATCH1, 0);
+                play_sfx_fixed(SFX_JUMP);
+            }
         }
     }
 
@@ -328,8 +351,15 @@ static void adv_step_player(void) {
         vy = 0;
     } else {
         vy += GRAVITY;
-        if (wall != 0 && vy > WALL_SLIDE_VY) vy = WALL_SLIDE_VY;
-        else if (vy > MAX_FALL_VY) vy = MAX_FALL_VY;
+        if (wall != 0 && vy > 0) {
+            if (vy > WALL_SLIDE_VY) vy = WALL_SLIDE_VY;
+            if ((frame_cnt & 7) == 0) {
+                adv_spawn_particle((wall == 1) ? (adv.px - 2) : (adv.px + PLR_W - 4), py + 4, SPR_PUFF_S, 0);
+                play_sfx_fixed(SFX_SLIDE);
+            }
+        } else if (vy > MAX_FALL_VY) {
+            vy = MAX_FALL_VY;
+        }
     }
 
     /* Y movement + vertical collision (no top/bottom pit wrap in Adventure Mode) */

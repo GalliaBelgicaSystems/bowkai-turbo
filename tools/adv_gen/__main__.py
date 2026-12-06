@@ -1,0 +1,138 @@
+"""CLI entrypoint for BOWKAI TURBO Adventure Mode constraint-based level generator."""
+
+import argparse
+import os
+import time
+from collections import Counter
+
+from tools.compile_adventure import STAGES
+from .exporter import export_json, format_stage_c_snippet, rle_encode
+from .generator import generate_stage
+from .physics import TileGrid
+from .scorer import score_trajectory
+from .validator import validate_level
+from .visualizer import render_level_png
+
+
+def cmd_verify_existing(args: argparse.Namespace) -> int:
+    all_ok = True
+    for idx, (name, rows) in enumerate(STAGES):
+        grid = TileGrid(rows)
+        res = validate_level(grid, start_col=3, goal_col=96)
+        print(f"{name}: passed={res.passed} | {res.reason} | ledges={len(res.ledges)} | visited={len(res.visited_indices)}")
+        if args.out_dir:
+            os.makedirs(args.out_dir, exist_ok=True)
+            out_png = os.path.join(args.out_dir, f"{name}_validated.png")
+            render_level_png(rows, res, out_png, stage_idx=idx, title=f"Existing {name}")
+            print(f"  wrote {out_png}")
+        if not res.passed:
+            all_ok = False
+    return 0 if all_ok else 1
+
+
+def cmd_generate(args: argparse.Namespace) -> int:
+    t0 = time.perf_counter()
+    st = generate_stage(seed=args.seed, stage_idx=args.stage)
+    dt_ms = (time.perf_counter() - t0) * 1000.0
+    rle_len = len(rle_encode(st.rows))
+    moves = Counter(t.move_class for t in st.validation.path_edges)
+    hops_d = [score_trajectory(t) for t in st.validation.path_edges]
+    avg_d = sum(hops_d) / max(1, len(hops_d))
+    print(
+        f"Generated stage={args.stage} seed={args.seed} (used={st.used_seed}) in {dt_ms:.1f}ms | "
+        f"RLE={rle_len}B | chunks={[c.name for c in st.placed_chunks]} | "
+        f"en={len(st.enemies)} haz={len(st.hazards)} pup={len(st.pickups)} | "
+        f"avg_diff={avg_d:.2f} | moves={dict(moves)} | {st.validation.reason}"
+    )
+    if args.plot:
+        os.makedirs(os.path.dirname(os.path.abspath(args.plot)), exist_ok=True)
+        render_level_png(
+            st.rows,
+            st.validation,
+            args.plot,
+            enemies=st.enemies,
+            hazards=st.hazards,
+            pickups=st.pickups,
+            stage_idx=args.stage,
+            title=f"Seed {args.seed} Stage {args.stage + 1}",
+        )
+        print(f"Saved plot: {args.plot}")
+    if args.json:
+        export_json(st, args.json)
+        print(f"Saved JSON: {args.json}")
+    if args.c_snippet:
+        print("\n" + format_stage_c_snippet(st, f"adv_gen_{args.stage}_{args.seed}"))
+    return 0
+
+
+def cmd_sweep(args: argparse.Namespace) -> int:
+    t0 = time.perf_counter()
+    passed = 0
+    retry_cnt = 0
+    rle_sizes = []
+    chunk_hist: Counter[str] = Counter()
+    move_hist: Counter[str] = Counter()
+    early_diffs = []
+    late_diffs = []
+
+    for i in range(args.count):
+        seed = args.base_seed + i
+        st = generate_stage(seed=seed, stage_idx=args.stage)
+        passed += 1
+        if st.used_seed != seed:
+            retry_cnt += 1
+        rle_sizes.append(len(rle_encode(st.rows)))
+        for ch in st.placed_chunks:
+            chunk_hist[ch.name] += 1
+        for t in st.validation.path_edges:
+            move_hist[t.move_class] += 1
+            if t.dst.c_start < 48:
+                early_diffs.append(score_trajectory(t))
+            else:
+                late_diffs.append(score_trajectory(t))
+
+    elapsed = time.perf_counter() - t0
+    print(
+        f"Sweep complete: {passed}/{args.count} passed ({100.0 * passed / args.count:.1f}%) in {elapsed:.2f}s "
+        f"| retries={retry_cnt} | avg_RLE={sum(rle_sizes)/len(rle_sizes):.1f}B (max={max(rle_sizes)}B)"
+    )
+    print(
+        f"Difficulty progression: early_avg={sum(early_diffs)/max(1, len(early_diffs)):.3f} -> "
+        f"late_avg={sum(late_diffs)/max(1, len(late_diffs)):.3f}"
+    )
+    print(f"Chunk mix: {dict(chunk_hist)}")
+    print(f"Move mix:  {dict(move_hist)}")
+    return 0 if passed == args.count else 1
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(prog="python3 -m tools.adv_gen")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    p_ver = sub.add_parser("verify-existing", help="Validate existing handcrafted stages in compile_adventure.py")
+    p_ver.add_argument("--out-dir", default="", help="Optional PNG output directory")
+
+    p_gen = sub.add_parser("generate", help="Generate and validate a seeded Adventure stage")
+    p_gen.add_argument("--seed", type=int, default=42)
+    p_gen.add_argument("--stage", type=int, default=0, choices=[0, 1])
+    p_gen.add_argument("--plot", default="")
+    p_gen.add_argument("--json", default="")
+    p_gen.add_argument("--c-snippet", action="store_true")
+
+    p_swp = sub.add_parser("sweep", help="Batch-generate and verify N random seeds")
+    p_swp.add_argument("--count", type=int, default=50)
+    p_swp.add_argument("--base-seed", type=int, default=1)
+    p_swp.add_argument("--stage", type=int, default=0, choices=[0, 1])
+
+    args = p.parse_args()
+    if args.cmd == "verify-existing":
+        return cmd_verify_existing(args)
+    if args.cmd == "generate":
+        return cmd_generate(args)
+    if args.cmd == "sweep":
+        return cmd_sweep(args)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

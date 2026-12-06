@@ -332,6 +332,10 @@ static unsigned char u_j, u_pad, u_trig, u_prev_b, u_gnd, u_wall, u_draw, u_dash
 static unsigned char u_xl, u_xr, u_yt, u_yb, u_px, u_py, u_subx, u_suby, u_c1, u_c2, u_t;
 static signed char u_vx, u_vy;
 
+static unsigned char __fastcall__ solid_wall_at(unsigned char wx) {
+    return (FAST_COL(wx, u_yt) >= COL_SOLID || FAST_COL(wx, u_yb) >= COL_SOLID);
+}
+
 void update_players(void) {
     u_accel = turbo_mode ? 7 : MOVE_ACCEL;
     u_maxvx = turbo_mode ? 32 : MAX_RUN_VX;
@@ -443,7 +447,7 @@ void update_players(void) {
         u_yb = u_py; u_yb += (PLR_H - 2);
 
         if (u_vx > 0) {
-            if (FAST_COL(u_xr, u_yt) >= COL_SOLID || FAST_COL(u_xr, u_yb) >= COL_SOLID) {
+            if (solid_wall_at(u_xr)) {
                 u_px = (unsigned char)(u_xr & 0xF8);
                 u_px -= PLR_W;
                 u_subx = 15;
@@ -451,12 +455,23 @@ void update_players(void) {
                 if (!u_gnd) u_wall = 2;
             }
         } else if (u_vx < 0) {
-            if (FAST_COL(u_xl, u_yt) >= COL_SOLID || FAST_COL(u_xl, u_yb) >= COL_SOLID) {
+            if (solid_wall_at(u_xl)) {
                 u_px = (unsigned char)(u_xl & 0xF8);
                 u_px += 8;
                 u_subx = 0;
                 u_vx = 0;
                 if (!u_gnd) u_wall = 1;
+            }
+        }
+        if (!u_gnd && u_wall == 0) {
+            if ((u_pad & PAD_LEFT) && solid_wall_at((unsigned char)(u_px - 1))) {
+                u_wall = 1;
+                u_vx = 0;
+                u_subx = 0;
+            } else if ((u_pad & PAD_RIGHT) && solid_wall_at((unsigned char)(u_px + PLR_W))) {
+                u_wall = 2;
+                u_vx = 0;
+                u_subx = 15;
             }
         }
 
@@ -498,21 +513,33 @@ void update_players(void) {
                 p_jbuf[u_i] = 0;
                 SPAWN_PARTICLE(u_px + 2, u_py + 10, SPR_PUFF_S, u_i);
                 bank0_sfx(SFX_JUMP);
-            } else if (u_wall != 0) {
-                u_dash = 0;
-                p_dash[u_i] = 0;
-                u_vy = WALL_JUMP_VY;
-                u_vx = (u_wall == 1) ? WALL_JUMP_VX : -WALL_JUMP_VX;
-                p_facing[u_i] = (u_wall == 1) ? 0 : 1;
-                p_jbuf[u_i] = 0;
-                SPAWN_PARTICLE(u_px + 2, u_py + 6, SPR_PUFF_S, u_i);
-                bank0_sfx(SFX_JUMP);
-            } else if (p_wings[u_i] && p_airjump[u_i]) {
-                p_airjump[u_i] = 0;
-                u_vy = JUMP_VY;
-                p_jbuf[u_i] = 0;
-                SPAWN_PARTICLE(u_px + 2, u_py + 10, SPR_CATCH1, u_i);
-                bank0_sfx(SFX_JUMP);
+            } else {
+                if (u_wall == 0 && !u_gnd) {
+                    if (solid_wall_at((unsigned char)(u_px - 3))) u_wall = 1;
+                    else if (solid_wall_at((unsigned char)(u_px + PLR_W + 2))) u_wall = 2;
+                }
+                if (u_wall != 0) {
+                    u_dash = 0;
+                    p_dash[u_i] = 0;
+                    u_vy = WALL_JUMP_VY;
+                    if ((u_wall == 1 && ((u_pad & PAD_LEFT) || ((u_pad & PAD_UP) && !(u_pad & PAD_RIGHT)))) ||
+                        (u_wall == 2 && ((u_pad & PAD_RIGHT) || ((u_pad & PAD_UP) && !(u_pad & PAD_LEFT))))) {
+                        u_vx = (u_wall == 1) ? 10 : -10;
+                    } else {
+                        u_vx = (u_wall == 1) ? WALL_JUMP_VX : -WALL_JUMP_VX;
+                        p_facing[u_i] = (u_wall == 1) ? 0 : 1;
+                    }
+                    p_jbuf[u_i] = 0;
+                    SPAWN_PARTICLE(u_px + 2, u_py + 6, SPR_PUFF_S, u_i);
+                    bank0_sfx(SFX_JUMP);
+                    u_wall = 0;
+                } else if (p_wings[u_i] && p_airjump[u_i]) {
+                    p_airjump[u_i] = 0;
+                    u_vy = JUMP_VY;
+                    p_jbuf[u_i] = 0;
+                    SPAWN_PARTICLE(u_px + 2, u_py + 10, SPR_CATCH1, u_i);
+                    bank0_sfx(SFX_JUMP);
+                }
             }
         }
 
@@ -524,8 +551,15 @@ void update_players(void) {
             u_vy = 0;
         } else {
             u_vy += GRAVITY;
-            if (u_wall != 0 && u_vy > WALL_SLIDE_VY) u_vy = WALL_SLIDE_VY;
-            else if (u_vy > MAX_FALL_VY) u_vy = MAX_FALL_VY;
+            if (u_wall != 0 && u_vy > 0) {
+                if (u_vy > WALL_SLIDE_VY) u_vy = WALL_SLIDE_VY;
+                if (((frame_cnt + u_i) & 7) == 0) {
+                    SPAWN_PARTICLE((u_wall == 1) ? (unsigned char)(u_px - 2) : (unsigned char)(u_px + PLR_W - 4), u_py + 4, SPR_PUFF_S, u_i);
+                    if (p_active[u_i] == SLOT_HUMAN) bank0_sfx(SFX_SLIDE);
+                }
+            } else if (u_vy > MAX_FALL_VY) {
+                u_vy = MAX_FALL_VY;
+            }
         }
 
         /* Y movement via fast 6502 4.4 + wrap + vertical collision */

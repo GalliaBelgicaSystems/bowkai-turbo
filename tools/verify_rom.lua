@@ -954,6 +954,46 @@ check(memory.readbyte(ADV_BASE + 57) == 0, string.format(
     memory.readbyte(ADDR_A_STATE), read_u16(ADV_BASE + 29), memory.readbyte(ADDR_A_PY),
     memory.readbyte(ADDR_P_AMMO)))
 
+-- 7a2. Verify wall-slide slow speed + smoke puff + straight-up vs bounce-right wall-jump on left wall (col 0, px=8)
+local ADDR_PT_TMR  = assert(SYM["_pt_tmr"])
+local ADDR_PT_TILE = assert(SYM["_pt_tile"])
+write_u16(ADV_BASE + 0, 8)
+memory.writebyte(ADDR_P_PY, 120)
+memory.writebyte(ADDR_P_GND, 0)
+memory.writebyte(ADDR_P_VX, 0)
+memory.writebyte(ADDR_P_VY, 24)
+memory.writebyte(ADDR_P_INVULN, 40)
+local saw_puff = false
+for _ = 1, 10 do
+    step_n(1, { left = true })
+    for pi = 0, 5 do
+        if memory.readbyte(ADDR_PT_TMR + pi) > 0 and memory.readbyte(ADDR_PT_TILE + pi) == 0x32 then
+            saw_puff = true
+        end
+    end
+end
+local slide_vy = memory.readbytesigned(ADDR_P_VY)
+check(slide_vy > 0 and slide_vy <= 10, "Expected slow wall-slide vy <= 10, got " .. slide_vy)
+check(saw_puff, "Expected smoke puff particle during wall-slide")
+-- Jump while holding LEFT -> climbs mostly straight up (keeps hugging left wall)
+step_n(1, { left = true, A = true })
+local up_vy = memory.readbytesigned(ADDR_P_VY)
+local up_vx = memory.readbytesigned(ADDR_P_VX)
+check(up_vy < -40 and up_vx <= 10, string.format("Expected straight-up wall jump (vy=%d vx=%d)", up_vy, up_vx))
+-- Latch back onto left wall, then hold RIGHT + jump -> kicks diagonally right
+step_n(8, { left = true })
+write_u16(ADV_BASE + 0, 8)
+memory.writebyte(ADDR_P_PY, 120); memory.writebyte(ADDR_P_GND, 0); memory.writebyte(ADDR_P_VY, 10)
+step_n(2, { left = true })
+step_n(1, { right = true, A = true })
+local kick_vx = memory.readbytesigned(ADDR_P_VX)
+check(kick_vx >= 25, "Expected bounce-right wall-jump vx >= 25, got " .. kick_vx)
+-- Restore P1 onto start terrace cleanly for sidescrolling test
+write_u16(ADV_BASE + 0, 40)
+memory.writebyte(ADDR_P_PY, 186)
+memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0)
+memory.writebyte(ADDR_P_GND, 1)
+
 -- 7b. Run & jump right to verify sidescrolling camera & nametable streaming
 local adv_lag = 0
 for _ = 1, 160 do

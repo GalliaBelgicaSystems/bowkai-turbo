@@ -41,6 +41,7 @@
 #define SFX_BREAK    18
 #define SFX_CLANG    19
 #define SFX_HURT     20
+#define SFX_SLIDE    21
 
 #define BGM_OFF     0
 #define BGM_TITLE   1

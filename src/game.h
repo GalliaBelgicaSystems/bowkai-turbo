@@ -43,7 +43,7 @@
 #define WALL_JUMP_VY   (-52)
 #define GRAVITY        3
 #define MAX_FALL_VY    54
-#define WALL_SLIDE_VY  16
+#define WALL_SLIDE_VY  10
 
 #define COYOTE_FRAMES  5
 #define JUMP_BUF_FRAMES 5

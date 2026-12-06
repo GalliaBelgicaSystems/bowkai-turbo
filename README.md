@@ -1,0 +1,67 @@
+# BOWKAI
+
+**BOWKAI** is an 8-bit NES local-multiplayer archery arena game (`256x240` NTSC) built natively for the NES hardware target using **cc65** and **NESlib** (MMC1 / Mapper 1). Inspired by *TowerFall Ascension*, it combines two-button NES controls, 8-direction aiming, limited-quiver tactical archery, arrow recovery, mid-air arrow catching, headstomps, and Japanese-inspired arenas at a steady 60.0 FPS.
+
+## Features
+
+- **2–4 Player Local Multiplayer + CPU Bots:** Configure each of the four archer slots (`P1`–`P4`) independently as `HUMAN`, `CPU`, or `OFF` on the title screen, with 4-controller NES Four Score polling (`pad_poll4`).
+- **Two-Button Archery Combat:**
+  - 8-direction bow aiming via D-pad (`E, NE, N, NW, W, SW, S, SE`).
+  - Quiver limit of `MAX_AMMO = 3` arrows per player; fired arrows stick into walls and platforms and can be recovered by walking over them.
+  - **Arrow Catching (Parry):** Pressing **B** opens a `CATCH_FRAMES = 12` frame parry window that catches incoming enemy arrows into your quiver (when below `MAX_AMMO`).
+  - **Movement & Platforming:** Fixed-point `4.4` physics with variable jump height, `COYOTE_FRAMES = 5` coyote time, `JUMP_BUF_FRAMES = 5` jump buffer, wall-sliding & wall-jumping, one-way wooden bridge drop-through (`DOWN + A`), vertical screen wrapping, and headstomp eliminations.
+- **3 Japanese-Inspired Arenas (`CYCLE ALL` supported):**
+  1. `BAMBOO DOJO` — Pagoda room with shoji windows, bamboo stalks, and multi-tier bridges.
+  2. `TORII SHRINE` — Sanctuary with torii gates, floor spikes, Mt. Fuji silhouettes, vertical wrap gap, and a patrolling Oni Shuriken.
+  3. `ONI FORTRESS` — Twin-tower stronghold with ceiling & floor spikes, vertical wrap shafts, and dual patrolling Oni Shurikens.
+- **Original 2A03 APU Audio:** Custom Japanese pentatonic BGM (`BGM_TITLE`, `BGM_BATTLE`, `BGM_VICTORY`) and synthesized SFX (`SFX_JUMP`, `SFX_DRAW`, `SFX_SHOOT`, `SFX_STICK`, `SFX_PICKUP`, `SFX_CATCH`, `SFX_DEATH`, `SFX_MENU`, `SFX_ACCEPT`, `SFX_WIN`).
+- **Match Structure:** First-to-3 (`FIRST TO 3`) or first-to-5 (`FIRST TO 5`) last-archer-standing rounds, HUD star/ammo bar on nametable row 1, pause menu, and instant rematch (`START`) or menu return (`SELECT`).
+
+## Controls
+
+| Input | Action |
+|---|---|
+| **D-Pad Left / Right** | Move / wall-slide |
+| **D-Pad (8 directions)** | Aim bow |
+| **A** | Jump (tap for short hop) / Wall-jump |
+| **Down + A** | Drop through one-way wooden bridges |
+| **B** | Hold & release to draw and shoot; press cleanly to parry/catch incoming arrows |
+| **Start** | Start match / Pause / Unpause / Rematch |
+| **Select + Start** (during play) | Return to title screen |
+
+## Building & Testing
+
+This repository includes a reproducible Nix development environment (`flake.nix` / `flake.lock`) matching the `../blockenheld` NES toolchain (`cc65`, `neslib`, `fceux`, `mesen`, `python3`, `pillow`, `xvfb-run`).
+
+```bash
+# Regenerate custom 8KB CHR-ROM sprite/tile sheet (optional, prebuilt in assets/tiles.chr)
+nix develop path:. --command make assets
+
+# Build build/Bowkai.nes (iNES MMC1 ROM, 73,744 bytes)
+nix develop path:. --command make
+
+# Build release copy dist/Bowkai.nes
+nix develop path:. --command make dist
+
+# Run automated headless FCEUX verification & 60.0 FPS lag check
+nix develop path:. --command make test
+```
+
+You can launch the ROM interactively in an emulator inside the Nix shell:
+
+```bash
+nix develop path:. --command fceux build/Bowkai.nes
+```
+
+## ROM & Project Structure
+
+- **Mapper / Memory (`nes.cfg`):** Mapper 1 (MMC1), `4 x 16 KiB` PRG-ROM (`64 KiB`), `1 x 8 KiB` CHR-ROM (`8 KiB`), `8 KiB` WRAM (`$6000–$7FFF`), vertical mirroring, iNES total size `73,744` bytes.
+- `crt0.s` — NESlib startup (`USE_NESLIB_EXTRAS = 1`), MMC1 bank switcher, zero-page & Structure-of-Arrays (SoA) bindings, and 6502 hot-path routines (`col_at_px`, `fast_col`, `fast_spr`, `fast_archer_oam`, `fast_move_4_4`, `fast_arrow_hit`, `fast_arrow_pickup`).
+- `src/main.c` — Fixed-bank (`PRG` bank 3) core game loop, physics, archery, hazards, sprite OAM builder, HUD VRAM updates, and round/match state machine.
+- `src/game.h` — Constants, SoA declarations, zero-page symbols (`#pragma zpsym`), and bank function prototypes.
+- `src/arenas.c` — Bank 0 arena layouts and tile/collision loader (`load_arena_b0`, `restore_banner_area_b0`).
+- `src/screens.c` — Bank 0 title/match setup screen, row-1 HUD renderer (`draw_hud_static_b0`), and round/pause/victory banners (`draw_banner_b0`).
+- `src/sfx.c` / `src/sfx.h` — Bank 0 NES 2A03 APU sound engine and pentatonic music sequencer.
+- `src/bot.c` — Bank 1 CPU archer AI (`bot_update_all_b1`).
+- `tools/generate_chr.py` — Generates `assets/tiles.chr` (8,192 bytes) and `assets/chr_preview.png`.
+- `tools/verify_rom.lua` — Automated headless FCEUX test suite verifying title screen, movement/jump/gravity, 8-dir shooting & arrow recovery, arrow catching & elimination, cycling across all 3 arenas (`BAMBOO DOJO`, `TORII SHRINE`, `ONI FORTRESS`), and `0` lag frames at `60.0` FPS.

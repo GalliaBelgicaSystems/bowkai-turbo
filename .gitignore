@@ -1,0 +1,8 @@
+build/*
+!build/.gitkeep
+*.o
+*.map
+*.sym
+*.lst
+__pycache__/
+*.pyc

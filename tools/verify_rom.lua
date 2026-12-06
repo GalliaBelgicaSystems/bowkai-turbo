@@ -1,0 +1,319 @@
+-- Comprehensive Headless Verification & 60.0 FPS Suite for BOWKAI (NES)
+-- Parses build/labels.txt for exact symbol addresses and runs in headless FCEUX.
+
+emu.speedmode("maximum")
+
+local SCRIPT_DIR = debug.getinfo(1, "S").source:match("^@?(.*[/\\])") or "./"
+local REPO_ROOT = SCRIPT_DIR .. "../"
+
+local function load_labels(path)
+    local syms = {}
+    local f = assert(io.open(path, "r"), "Could not open " .. path)
+    for line in f:lines() do
+        local addr, name = line:match("^al%s+([0-9A-Fa-f]+)%s+%.(.+)$")
+        if addr and name then
+            syms[name] = tonumber(addr, 16)
+        end
+    end
+    f:close()
+    return syms
+end
+
+local SYM = load_labels(REPO_ROOT .. "build/labels.txt")
+local ADDR_STATE   = assert(SYM["_game_state"])
+local ADDR_ARENA   = assert(SYM["_arena_idx"])
+local ADDR_ROUND   = assert(SYM["_round_num"])
+local ADDR_P_ALIVE = assert(SYM["_p_alive"])
+local ADDR_P_PX    = assert(SYM["_p_px"])
+local ADDR_P_PY    = assert(SYM["_p_py"])
+local ADDR_P_AIM   = assert(SYM["_p_aim"])
+local ADDR_P_GND   = assert(SYM["_p_ground"])
+local ADDR_P_AMMO  = assert(SYM["_p_ammo"])
+local ADDR_P_WINS  = assert(SYM["_p_wins"])
+local ADDR_A_STATE = assert(SYM["_a_state"])
+local ADDR_A_DIR   = assert(SYM["_a_dir"])
+
+local STATE_TITLE     = 0
+local STATE_ROUND_IN  = 1
+local STATE_PLAY      = 2
+local STATE_ROUND_END = 3
+local STATE_MATCH_END = 4
+
+local function log(s)
+    io.stdout:write(s .. "\n")
+    io.stdout:flush()
+end
+
+local function check(cond, msg)
+    if not cond then
+        log("FAIL: " .. msg)
+        os.exit(1)
+    end
+end
+
+local function step_n(n, btn1, btn2)
+    for _ = 1, n do
+        joypad.set(1, btn1 or {})
+        joypad.set(2, btn2 or {})
+        emu.frameadvance()
+    end
+end
+
+local function tap(btn, wait)
+    step_n(3, { [btn] = true })
+    step_n(wait or 10)
+end
+
+local function save_shot(name)
+    if gui and gui.savescreenshotas then
+        gui.savescreenshotas(REPO_ROOT .. name)
+    end
+end
+
+-- ============================================================================
+-- 1. Title Screen Verification
+-- ============================================================================
+step_n(20)
+check(memory.readbyte(ADDR_STATE) == STATE_TITLE, "Expected STATE_TITLE on boot")
+
+local title_str = ""
+for i = 0, 15 do
+    title_str = title_str .. string.char(ppu.readbyte(0x2000 + 4 * 32 + 8 + i))
+end
+local cur_tile = ppu.readbyte(0x2000 + 10 * 32 + 6)
+local pal0_bg = ppu.readbyte(0x3F00)
+local pal0_c3 = ppu.readbyte(0x3F03)
+log(string.format("[1/5] TITLE: text='%s' cur=$%02X pal0=($%02X,$%02X)",
+    title_str, cur_tile, pal0_bg, pal0_c3))
+check(title_str == "B  O  W  K  A  I", "Title banner text mismatch: " .. title_str)
+check(cur_tile == 0x03, "Expected menu cursor tile 0x03")
+check(pal0_bg ~= pal0_c3, "Title BG and ink colors match!")
+save_shot("screenshots/title.png")
+
+-- ============================================================================
+-- 2. Phase 1: Movement, Jump, Gravity, Collision (2P Human in Bamboo Dojo)
+-- ============================================================================
+tap("start", 85) -- Start match + load arena + wait out ROUND 1 banner (50 frames)
+local st_after = memory.readbyte(ADDR_STATE)
+check(st_after == STATE_PLAY, "Expected STATE_PLAY after ROUND 1 banner, got " .. st_after)
+while (memory.readbyte(SYM["_frame_cnt"]) % 4) >= 2 do step_n(1) end
+save_shot("screenshots/dojo.png")
+
+local p1_x0 = memory.readbyte(ADDR_P_PX)
+local p1_y0 = memory.readbyte(ADDR_P_PY)
+step_n(12, { right = true })
+local p1_x1 = memory.readbyte(ADDR_P_PX)
+check(p1_x1 > p1_x0, string.format("P1 failed to move right (%d -> %d)", p1_x0, p1_x1))
+
+-- Jump with A
+step_n(8, { A = true })
+local p1_y_air = memory.readbyte(ADDR_P_PY)
+check(p1_y_air < p1_y0, string.format("P1 failed to jump (%d -> %d)", p1_y0, p1_y_air))
+step_n(45) -- Land via gravity
+local p1_y_land = memory.readbyte(ADDR_P_PY)
+local p1_gnd = memory.readbyte(ADDR_P_GND)
+log(string.format("[2/5] PHASE 1 MOVE/JUMP: x:%d->%d y:%d->%d->%d (ground=%d)",
+    p1_x0, p1_x1, p1_y0, p1_y_air, p1_y_land, p1_gnd))
+check(p1_gnd == 1 and p1_y_land >= p1_y0 - 2, "P1 failed to land back on platform")
+
+-- ============================================================================
+-- 3. Phase 2: 8-Dir Aiming, Shooting, Arrow Physics & Stuck State
+-- ============================================================================
+local ammo_before = memory.readbyte(ADDR_P_AMMO)
+check(ammo_before == 3, "Expected starting ammo=3")
+
+-- Aim UP-RIGHT (NE) and draw with B, then release B to fire
+step_n(4, { up = true, right = true, B = true })
+local aim_ne = memory.readbyte(ADDR_P_AIM)
+check(aim_ne == 1, "Expected DIR_NE (1), got " .. aim_ne)
+step_n(2, { up = true, right = true }) -- release B -> shoot!
+
+local ammo_after = memory.readbyte(ADDR_P_AMMO)
+check(ammo_after == 2, "Expected ammo=2 after shooting, got " .. ammo_after)
+local a0_state = memory.readbyte(ADDR_A_STATE)
+local a0_dir   = memory.readbyte(ADDR_A_DIR)
+check(a0_state == 1, "Expected arrow 0 ARROW_FLYING (1), got " .. a0_state)
+
+-- Advance until arrow sticks in wall/platform
+step_n(45)
+local a0_stuck = memory.readbyte(ADDR_A_STATE)
+check(a0_stuck == 2, "Expected arrow 0 ARROW_STUCK (2), got " .. a0_stuck)
+
+local ammo_stuck_test_before = memory.readbyte(ADDR_P_AMMO)
+-- Shoot straight DOWN into the floor directly under P1, then recover the stuck arrow
+step_n(3, { down = true, B = true })
+step_n(2, { down = true })
+local ammo_mid = memory.readbyte(ADDR_P_AMMO)
+check(ammo_mid == ammo_stuck_test_before - 1,
+    string.format("Expected ammo to drop on down shot (%d -> %d)", ammo_stuck_test_before, ammo_mid))
+step_n(8, { left = true })
+step_n(8, { right = true })
+local ammo_recovered = memory.readbyte(ADDR_P_AMMO)
+check(ammo_recovered >= ammo_stuck_test_before,
+    string.format("Expected stuck arrow recovery (%d -> %d)", ammo_mid, ammo_recovered))
+log(string.format("[3/5] PHASE 2 ARCHERY: aim=%d ammo:%d->%d arrow_state:%d->%d recovered:%d->%d",
+    aim_ne, ammo_before, ammo_after, a0_state, a0_stuck, ammo_mid, ammo_recovered))
+
+-- ============================================================================
+-- 4. Phase 3: Arrow Catching, Elimination, Round Win & 3 Arenas
+-- ============================================================================
+-- Move P1 and P2 down to the bottom dojo floor facing each other for catch & kill tests
+local ADDR_A_PX = assert(SYM["_a_px"])
+local ADDR_A_PY = assert(SYM["_a_py"])
+
+for step = 1, 240 do
+    local x1 = memory.readbyte(ADDR_P_PX)
+    local y1 = memory.readbyte(ADDR_P_PY)
+    local x2 = memory.readbyte(ADDR_P_PX + 1)
+    local y2 = memory.readbyte(ADDR_P_PY + 1)
+    local g1 = memory.readbyte(ADDR_P_GND)
+    local g2 = memory.readbyte(ADDR_P_GND + 1)
+
+    if y1 == 210 and y2 == 210 and g1 == 1 and g2 == 1 and (x2 - x1) <= 52 and (x2 - x1) >= 28 then
+        break
+    end
+
+    local b1 = {}
+    local b2 = {}
+    if y1 < 210 then
+        if y1 >= 180 and g1 == 1 then
+            b1.down = true; b1.A = true
+        elseif x1 < 80 then b1.right = true
+        elseif x1 > 92 then b1.left = true
+        end
+    else
+        if x1 < 92 then b1.right = true elseif x1 > 100 then b1.left = true end
+    end
+    if y2 < 210 then
+        if y2 >= 180 and g2 == 1 then
+            b2.down = true; b2.A = true
+        elseif x2 > 168 then b2.left = true
+        elseif x2 < 156 then b2.right = true
+        end
+    else
+        if x2 > 152 then b2.left = true elseif x2 < 140 then b2.right = true end
+    end
+    step_n(1, b1, b2)
+end
+
+local fy1 = memory.readbyte(ADDR_P_PY)
+local fy2 = memory.readbyte(ADDR_P_PY + 1)
+check(fy1 == 210 and fy2 == 210, string.format("Failed to align P1/P2 on floor (y1=%d y2=%d)", fy1, fy2))
+
+-- Have P2 expend 1 arrow UP so P2 has room in quiver to catch P1's arrow
+step_n(3, {}, { up = true, B = true })
+step_n(2, {}, { up = true })
+local p2_ammo_pre = memory.readbyte(ADDR_P_AMMO + 1)
+check(p2_ammo_pre == 2, "Expected P2 ammo=2 before catch, got " .. p2_ammo_pre)
+
+-- Face each other cleanly
+step_n(2, { right = true }, { left = true })
+
+-- P1 fires horizontally RIGHT at P2; P2 presses B when arrow nears to CATCH it!
+step_n(3, { right = true, B = true }, {})
+step_n(1, { right = true }, {})
+local caught = false
+for f = 1, 24 do
+    local p2x = memory.readbyte(ADDR_P_PX + 1)
+    local near = false
+    for a = 0, 7 do
+        if memory.readbyte(ADDR_A_STATE + a) == 1 then
+            local ax = memory.readbyte(ADDR_A_PX + a)
+            if math.abs(ax - (p2x + 6)) <= 16 then near = true end
+        end
+    end
+    step_n(1, {}, near and { up = true, B = true } or { up = true })
+    if memory.readbyte(ADDR_P_AMMO + 1) == 3 then
+        caught = true
+        break
+    end
+end
+check(caught and memory.readbyte(ADDR_P_ALIVE + 1) == 1, "P2 failed to catch P1 arrow cleanly")
+
+-- Release P2 draw harmlessly upward & wait out parry window, then P1 shoots RIGHT to eliminate P2!
+step_n(16, {}, { up = true })
+step_n(3, { right = true, B = true }, {})
+step_n(1, { right = true }, {})
+step_n(55)
+check(memory.readbyte(ADDR_P_ALIVE + 1) == 0, string.format(
+    "Expected P2 eliminated (p1_alive=%d p2_alive=%d p1_ammo=%d p1_x=%d p2_x=%d)",
+    memory.readbyte(ADDR_P_ALIVE), memory.readbyte(ADDR_P_ALIVE + 1),
+    memory.readbyte(ADDR_P_AMMO), memory.readbyte(ADDR_P_PX), memory.readbyte(ADDR_P_PX + 1)))
+check(memory.readbyte(ADDR_P_WINS) == 1, "Expected P1 wins=1 after eliminating P2")
+log("[4/5] PHASE 3 COMBAT: catch=OK elimination=OK p1_wins=1")
+
+-- Wait out round end + Round 2 banner into STATE_PLAY, then return to TITLE for 4-CPU arena test
+for _ = 1, 180 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY then break end
+    step_n(1)
+end
+step_n(3, { select = true, start = true })
+step_n(12)
+check(memory.readbyte(ADDR_STATE) == STATE_TITLE, "Expected return to TITLE via SELECT+START")
+
+-- Set P1..P4 to CPU, ARENA to CYCLE ALL
+tap("right", 6) -- P1: HUMAN -> CPU
+tap("down", 6); tap("right", 6) -- P2: HUMAN -> CPU
+tap("down", 6); tap("left", 6)  -- P3: OFF -> CPU
+tap("down", 6); tap("left", 6)  -- P4: OFF -> CPU
+tap("down", 6); tap("left", 6)  -- ARENA: DOJO -> CYCLE ALL
+tap("start", 60) -- Launch 4-CPU Match!
+
+local seen_arenas = {}
+local lag_frames = 0
+local rounds_seen = 0
+local last_round = 0
+local total_frames = 0
+local MAX_FRAMES = 3600
+
+while total_frames < MAX_FRAMES do
+    local st = memory.readbyte(ADDR_STATE)
+    local ar = memory.readbyte(ADDR_ARENA)
+    local rn = memory.readbyte(ADDR_ROUND)
+
+    if st == STATE_PLAY then
+        if not seen_arenas[ar] then
+            if (memory.readbyte(SYM["_frame_cnt"]) % 4) < 2 then
+                seen_arenas[ar] = true
+                if ar == 1 then save_shot("screenshots/shrine.png")
+                elseif ar == 2 then save_shot("screenshots/fort.png")
+                end
+            end
+        end
+        if rn ~= last_round then
+            last_round = rn
+            rounds_seen = rounds_seen + 1
+        end
+        if emu.lagged() then
+            lag_frames = lag_frames + 1
+        end
+    elseif st == STATE_MATCH_END then
+        -- Rematch to keep cycling arenas if needed
+        tap("start", 60)
+    end
+
+    step_n(1)
+    total_frames = total_frames + 1
+    if seen_arenas[0] and seen_arenas[1] and seen_arenas[2] and total_frames >= 900 then
+        break
+    end
+end
+
+local total_wins = 0
+for i = 0, 3 do
+    total_wins = total_wins + memory.readbyte(ADDR_P_WINS + i)
+end
+
+log(string.format("[4/5] 4-CPU ARENAS: dojo=%s shrine=%s fort=%s rounds=%d",
+    tostring(seen_arenas[0] == true),
+    tostring(seen_arenas[1] == true),
+    tostring(seen_arenas[2] == true),
+    rounds_seen))
+log(string.format("[5/5] 60.0 FPS CHECK: frames=%d lag_frames=%d", total_frames, lag_frames))
+
+check(seen_arenas[0] and seen_arenas[1] and seen_arenas[2], "Did not cycle through all 3 arenas!")
+check(rounds_seen >= 3, "Expected at least 3 rounds completed by CPU combat")
+check(lag_frames == 0, "Lag frames detected: " .. lag_frames)
+
+log("ALL 5 BOWKAI VERIFICATION CHECKS PASSED!")
+os.exit(0)

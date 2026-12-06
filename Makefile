@@ -1,0 +1,48 @@
+CC      = cl65
+CFLAGS  = -C nes.cfg -t nes -O -Cl -I .
+B0FLAGS = $(CFLAGS) --code-name BANK0 --rodata-name RODATA0
+B1FLAGS = $(CFLAGS) --code-name BANK1 --rodata-name RODATA1
+OUT     = build/Bowkai.nes
+DIST    = dist/Bowkai.nes
+CHR     = assets/tiles.chr
+
+OBJ = src/main.o src/screens.o src/arenas.o src/sfx.o src/bot.o crt0.o
+
+all: $(OUT)
+
+assets:
+	python3 tools/generate_chr.py
+
+src/main.o: src/main.c src/game.h src/sfx.h neslib.h
+	$(CC) -c $(CFLAGS) src/main.c -o $@
+
+src/screens.o: src/screens.c src/game.h neslib.h
+	$(CC) -c $(B0FLAGS) src/screens.c -o $@
+
+src/arenas.o: src/arenas.c src/game.h neslib.h
+	$(CC) -c $(B0FLAGS) src/arenas.c -o $@
+
+src/sfx.o: src/sfx.c src/sfx.h
+	$(CC) -c $(B0FLAGS) src/sfx.c -o $@
+
+src/bot.o: src/bot.c src/game.h neslib.h
+	$(CC) -c $(B1FLAGS) src/bot.c -o $@
+
+crt0.o: crt0.s $(CHR) neslib.sinc
+	$(CC) -c $(CFLAGS) crt0.s -o $@
+
+$(OUT): $(OBJ) nes.cfg
+	mkdir -p build
+	$(CC) -o $(OUT) $(CFLAGS) -m build/Bowkai.map -Ln build/labels.txt $(OBJ)
+
+dist: $(OUT)
+	mkdir -p dist
+	cp $(OUT) $(DIST)
+
+test: $(OUT)
+	QT_QPA_PLATFORM=xcb SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a fceux --sound 0 --loadlua tools/verify_rom.lua $(OUT)
+
+clean:
+	rm -f $(OBJ) $(OUT) build/*.map build/labels.txt
+
+.PHONY: all assets dist test clean

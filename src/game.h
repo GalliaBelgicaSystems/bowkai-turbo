@@ -1,0 +1,289 @@
+#ifndef GAME_H
+#define GAME_H
+
+#include "neslib.h"
+
+/* Screen & Arena dimensions (256x240, 32x30 tiles) */
+#define SCREEN_W       256
+#define SCREEN_H       240
+#define ARENA_COLS     32
+#define ARENA_ROWS     26
+#define ARENA_Y_TOP    24   /* Top 3 tile rows (0..2) are HUD */
+#define ARENA_ROW_OFF  3
+
+/* Fast 8-bit array inc/dec macros (avoids cc65 pushax+staspidx and C stack overhead) */
+#define INC_U8(arr, idx) do { zp_tmp = (arr)[idx] + 1; (arr)[idx] = zp_tmp; } while (0)
+#define DEC_U8(arr, idx) do { zp_tmp = (arr)[idx]; if (zp_tmp) (arr)[idx] = zp_tmp - 1; } while (0)
+
+/* Fast 8-bit |a - b| < lim check */
+#define ABS_DIFF_LT(a, b, lim) ((unsigned char)((unsigned char)(a) - (unsigned char)(b) + ((lim) - 1)) < (((lim) << 1) - 1))
+
+/* Fixed-point helpers (8-bit 4.4: 16 subpixels per pixel) */
+#define FP_SHIFT       4
+#define FP_ONE         16
+
+/* Player limits & physics constants (4.4 fixed point, fits in signed char) */
+#define MAX_PLAYERS    4
+#define MAX_AMMO       3
+#define MAX_ARROWS     8
+#define MAX_HAZARDS    2
+#define MAX_PARTICLES  4
+
+#define PLR_W          12   /* Collision hitbox width */
+#define PLR_H          14   /* Collision hitbox height */
+#define PLR_OX         2    /* Hitbox left offset inside 16x16 sprite */
+#define PLR_OY         2    /* Hitbox top offset inside 16x16 sprite */
+
+#define MOVE_ACCEL     5
+#define MOVE_DECEL     6
+#define MAX_RUN_VX     26   /* 1.625 px/frame */
+#define JUMP_VY        (-58) /* -3.625 px/frame */
+#define WALL_JUMP_VX   30
+#define WALL_JUMP_VY   (-52)
+#define GRAVITY        3
+#define MAX_FALL_VY    54
+#define WALL_SLIDE_VY  16
+
+#define COYOTE_FRAMES  5
+#define JUMP_BUF_FRAMES 5
+#define CATCH_FRAMES   12   /* Catch / parry window on pressing B */
+#define ARROW_GRACE    10   /* Frames before own arrow can hit shooter */
+#define ARROW_GRAV_DELAY 12 /* Frames of straight flight before arc */
+
+/* Tile indices — PT0 (Background) */
+#define TILE_EMPTY     0x00
+#define TILE_BG_DOT    0x01
+#define TILE_DIVIDER   0x02
+#define TILE_CURSOR    0x03
+#define TILE_AMMO_FULL 0x04
+#define TILE_AMMO_NONE 0x05
+#define TILE_STAR_FULL 0x06
+#define TILE_STAR_NONE 0x07
+#define TILE_SKULL     0x08
+
+#define TILE_STONE_TOP 0x10
+#define TILE_STONE     0x11
+#define TILE_WOOD      0x12
+#define TILE_BRIDGE    0x13
+#define TILE_SPIKE_UP  0x14
+#define TILE_SPIKE_DN  0x15
+#define TILE_PILLAR    0x16
+#define TILE_PORTAL    0x17
+
+#define TILE_TORII_L   0x80
+#define TILE_TORII_M   0x81
+#define TILE_TORII_R   0x82
+#define TILE_TORII_P   0x83
+#define TILE_LANTERN   0x84
+#define TILE_BAMBOO    0x85
+#define TILE_BAMBOO_LF 0x86
+#define TILE_SHOJI     0x87
+#define TILE_ROOF_L    0x88
+#define TILE_ROOF_R    0x89
+#define TILE_MOUNT     0x8A
+
+/* Tile indices — PT1 (Sprites) */
+#define SPR_IDLE       0x00
+#define SPR_RUN1       0x04
+#define SPR_RUN2       0x08
+#define SPR_JUMP       0x0C
+#define SPR_DRAW       0x10
+#define SPR_WALL       0x14
+#define SPR_DEAD       0x18
+
+#define SPR_ARROW_R    0x20
+#define SPR_ARROW_U    0x21
+#define SPR_ARROW_UR   0x22
+#define SPR_GLINT      0x23
+
+#define SPR_AIM_DOT    0x28
+#define SPR_AIM_R      0x29
+#define SPR_AIM_U      0x2A
+#define SPR_AIM_UR     0x2B
+
+#define SPR_CATCH1     0x30
+#define SPR_CATCH2     0x31
+#define SPR_PUFF_S     0x32
+#define SPR_PUFF_L     0x33
+#define SPR_SPARK      0x34
+
+#define SPR_SHURIKEN1  0x38
+#define SPR_SHURIKEN2  0x39
+#define SPR_CROWN      0x3A
+
+/* Collision types in arena_map (32x26 = 832 bytes at WRAM $6000) */
+#define COL_EMPTY      0
+#define COL_SOLID      1
+#define COL_ONEWAY     2
+#define COL_SPIKE      3
+
+extern unsigned char arena_map[];
+extern unsigned char OAM_BUF[];
+
+extern unsigned char spr_idx;
+extern unsigned char zp_sx;
+extern unsigned char zp_sy;
+extern unsigned char zp_st;
+extern unsigned char zp_sa;
+extern unsigned char zp_px;
+extern unsigned char zp_py;
+extern unsigned char zp_subx;
+extern unsigned char zp_suby;
+extern signed char   zp_vx;
+extern signed char   zp_vy;
+extern unsigned char zp_tmp;
+#pragma zpsym("spr_idx")
+#pragma zpsym("zp_sx")
+#pragma zpsym("zp_sy")
+#pragma zpsym("zp_st")
+#pragma zpsym("zp_sa")
+#pragma zpsym("zp_px")
+#pragma zpsym("zp_py")
+#pragma zpsym("zp_subx")
+#pragma zpsym("zp_suby")
+#pragma zpsym("zp_vx")
+#pragma zpsym("zp_vy")
+#pragma zpsym("zp_tmp")
+
+unsigned char __fastcall__ col_at_px(unsigned char x, unsigned char y);
+unsigned char __fastcall__ fast_col(void);
+#define FAST_COL(x, y) (zp_sx = (x), zp_sy = (y), fast_col())
+void __fastcall__ fast_spr(void);
+void __fastcall__ fast_archer_oam(void);
+void __fastcall__ fast_move_4_4(void);
+unsigned char __fastcall__ fast_arrow_hit(void);
+unsigned char __fastcall__ fast_arrow_pickup(void);
+
+/* Player slot types */
+#define SLOT_OFF       0
+#define SLOT_HUMAN     1
+#define SLOT_CPU       2
+
+/* 8 Aim Directions: 0=E, 1=NE, 2=N, 3=NW, 4=W, 5=SW, 6=S, 7=SE */
+#define DIR_E          0
+#define DIR_NE         1
+#define DIR_N          2
+#define DIR_NW         3
+#define DIR_W          4
+#define DIR_SW         5
+#define DIR_S          6
+#define DIR_SE         7
+
+/* Arenas */
+#define ARENA_DOJO     0
+#define ARENA_SHRINE   1
+#define ARENA_FORT     2
+#define ARENA_COUNT    3
+
+/* Game States */
+#define STATE_TITLE    0
+#define STATE_ROUND_IN 1
+#define STATE_PLAY     2
+#define STATE_ROUND_END 3
+#define STATE_MATCH_END 4
+#define STATE_PAUSED   5
+
+/* Arrow states */
+#define ARROW_FREE     0
+#define ARROW_FLYING   1
+#define ARROW_STUCK    2
+
+/* Players (Structure-of-Arrays for fast 6502 8-bit indexed access) */
+extern unsigned char p_active[MAX_PLAYERS];
+extern unsigned char p_alive[MAX_PLAYERS];
+extern unsigned char p_subx[MAX_PLAYERS];
+extern unsigned char p_suby[MAX_PLAYERS];
+extern unsigned char p_vx[MAX_PLAYERS];
+extern unsigned char p_vy[MAX_PLAYERS];
+extern unsigned char p_px[MAX_PLAYERS];
+extern unsigned char p_py[MAX_PLAYERS];
+extern unsigned char p_facing[MAX_PLAYERS];
+extern unsigned char p_aim[MAX_PLAYERS];
+extern unsigned char p_ground[MAX_PLAYERS];
+extern unsigned char p_wall[MAX_PLAYERS];
+extern unsigned char p_coyote[MAX_PLAYERS];
+extern unsigned char p_jbuf[MAX_PLAYERS];
+extern unsigned char p_drop[MAX_PLAYERS];
+extern unsigned char p_draw[MAX_PLAYERS];
+extern unsigned char p_catch[MAX_PLAYERS];
+extern unsigned char p_ammo[MAX_PLAYERS];
+extern unsigned char p_wins[MAX_PLAYERS];
+extern unsigned char p_anim[MAX_PLAYERS];
+extern unsigned char p_invuln[MAX_PLAYERS];
+extern unsigned char p_aitmr[MAX_PLAYERS];
+extern unsigned char p_aipad[MAX_PLAYERS];
+
+/* Arrows (SoA, 8-bit 4.4 fixed point) */
+extern unsigned char a_state[MAX_ARROWS];
+extern unsigned char a_subx[MAX_ARROWS];
+extern unsigned char a_suby[MAX_ARROWS];
+extern unsigned char a_vx[MAX_ARROWS];
+extern unsigned char a_vy[MAX_ARROWS];
+extern unsigned char a_px[MAX_ARROWS];
+extern unsigned char a_py[MAX_ARROWS];
+extern unsigned char a_owner[MAX_ARROWS];
+extern unsigned char a_grace[MAX_ARROWS];
+extern unsigned char a_dir[MAX_ARROWS];
+extern unsigned char a_age[MAX_ARROWS];
+
+/* Hazards (SoA) */
+extern unsigned char h_active[MAX_HAZARDS];
+extern unsigned char h_x[MAX_HAZARDS];
+extern unsigned char h_y[MAX_HAZARDS];
+extern signed char   h_vx[MAX_HAZARDS];
+extern signed char   h_vy[MAX_HAZARDS];
+extern unsigned char h_minx[MAX_HAZARDS];
+extern unsigned char h_maxx[MAX_HAZARDS];
+extern unsigned char h_miny[MAX_HAZARDS];
+extern unsigned char h_maxy[MAX_HAZARDS];
+
+/* Particles (SoA) */
+extern unsigned char pt_tmr[MAX_PARTICLES];
+extern unsigned char pt_x[MAX_PARTICLES];
+extern unsigned char pt_y[MAX_PARTICLES];
+extern unsigned char pt_tile[MAX_PARTICLES];
+extern unsigned char pt_pal[MAX_PARTICLES];
+
+extern unsigned char game_state;
+extern unsigned char state_timer;
+extern unsigned char round_num;
+extern unsigned char arena_idx;
+extern unsigned char arena_opt;   /* 0=DOJO, 1=SHRINE, 2=FORT, 3=CYCLE */
+extern unsigned char target_wins; /* 3 or 5 */
+extern unsigned char music_on;
+extern unsigned char slot_cfg[MAX_PLAYERS];
+extern unsigned char winner_id;   /* 0..3, or 255 for draw */
+extern unsigned char frame_cnt;
+extern unsigned char shake_tmr;
+extern unsigned char hud_dirty;
+
+extern unsigned char pad_cur[MAX_PLAYERS];
+extern unsigned char pad_prev[MAX_PLAYERS];
+extern unsigned char pad_trig[MAX_PLAYERS];
+
+/* Arena helpers (Bank 0: src/arenas.c) */
+void load_arena_b0(unsigned char idx);
+void restore_banner_area_b0(unsigned char idx);
+const char *arena_name_b0(unsigned char idx);
+
+/* Screen / Menu helpers (Bank 0: src/screens.c) */
+void draw_title_screen_b0(void);
+void update_title_cursor_b0(unsigned char cursor);
+void draw_hud_static_b0(void);
+void draw_banner_b0(const char *line1, const char *line2);
+
+/* Audio helpers (Bank 0: src/sfx.c) */
+void sfx_init_b0(void);
+void sfx_trigger_b0(unsigned char id);
+void bgm_start_b0(unsigned char track);
+void bgm_pause_b0(unsigned char paused);
+void bgm_stop_b0(void);
+void sfx_update_b0(void);
+
+/* CPU Bot (Bank 1: src/bot.c) */
+void bot_update_all_b1(void);
+
+/* Main-bank helpers */
+void spawn_particle(unsigned char x, unsigned char y, unsigned char tile, unsigned char pal);
+
+#endif

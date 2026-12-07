@@ -1277,25 +1277,47 @@ if arch_idx ~= nil then
     for a = 0, 7 do memory.writebyte(ADDR_A_STATE + a, 0) end
     -- Slew camera near Archer so Archer is onscreen (< 304px from cam_x), then trigger fire
     for _ = 1, 50 do
-        write_u16(ADV_BASE + 0, ax - 48)
+        write_u16(ADV_BASE + 0, ax - 58)
         memory.writebyte(ADDR_P_PY, ay + 42); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
         memory.writebyte(ADV_BASE + OFF_EN_TMR + arch_idx, 10)
         step_n(1)
         if (ax + 24 - read_u16(ADV_BASE + 2)) < 260 then break end
     end
     memory.writebyte(ADV_BASE + OFF_EN_TMR + arch_idx, 0)
-    local saw_diag_down = false
+    local bolt_slot = nil
     for _ = 1, 6 do
         step_n(1)
         for a = 0, 7 do
             if memory.readbyte(ADDR_A_STATE + a) == 1 and memory.readbytesigned(SYM["_a_vy"] + a) > 0 then
-                saw_diag_down = true
+                bolt_slot = a
                 break
             end
         end
-        if saw_diag_down then break end
+        if bolt_slot ~= nil then break end
     end
-    check(saw_diag_down, "Expected elevated Archer to fire downward diagonal bolt when player is below")
+    check(bolt_slot ~= nil, "Expected elevated Archer to fire downward diagonal bolt when player is below")
+    -- Verify the downward diagonal bolt clears its own perch (>= 12 frames) and hits P1 on the lower ledge
+    local hp_pre = memory.readbyte(ADV_BASE + 7)
+    memory.writebyte(ADDR_P_INVULN, 0)
+    memory.writebyte(ADDR_P_SHIELD, 0)
+    local survive_frames = 0
+    local hit_player = false
+    for _ = 1, 18 do
+        step_n(1)
+        if memory.readbyte(ADV_BASE + 7) < hp_pre then
+            hit_player = true
+            break
+        end
+        if memory.readbyte(ADDR_A_STATE + bolt_slot) == 1 then
+            survive_frames = survive_frames + 1
+        else
+            break
+        end
+    end
+    check(survive_frames >= 12 and hit_player,
+        string.format("Expected Archer diagonal bolt to clear perch (>=12f) and hit P1 below (f=%d hit=%s hp=%d->%d)",
+            survive_frames, tostring(hit_player), hp_pre, memory.readbyte(ADV_BASE + 7)))
+    memory.writebyte(ADV_BASE + 7, hp_pre)
     for a = 0, 7 do memory.writebyte(ADDR_A_STATE + a, 0) end
 end
 

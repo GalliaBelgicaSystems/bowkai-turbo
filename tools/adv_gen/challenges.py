@@ -445,10 +445,9 @@ def build_sawblade_archer(rng: random.Random, entry_row: int, diff: float, theme
         )
     ]
     enemies: list[EnemySpec] = []
-    # Archer sentry on high perch (cols 8..10, row r-6)
+    # Archer sentry on 1-tile high perch (col 9, row r-6) so diagonal downward bolts clear the ledge
     perch_r = max(4, r - 6)
-    for c in range(8, 11):
-        g[perch_r][c] = "#" if theme == 0 else "="
+    g[perch_r][9] = "#" if theme == 0 else "="
     enemies.append(EnemySpec(EN_ARCHER, 9 * 8, _row_to_py(perch_r), 0, 0, 0, tmr=50))
     if diff >= 0.35:
         enemies.append(EnemySpec(EN_SLIME, 7 * 8, _row_to_py(r), -1, 5 * 8 + 2, 10 * 8 - 14))

@@ -747,7 +747,8 @@ static void adv_step_enemies_boss(void) {
                 adv.en_tmr[i]--;
             } else {
                 unsigned char dir;
-                if (py0 >= 16 && ey < py0 - 16) {
+                if (py0 >= 16 && ey < py0 - 16 &&
+                    adv_col_at((px0 < ex) ? (ex - 4) : (ex + 12), ey + 10) < COL_ONEWAY) {
                     dir = (px0 < ex) ? DIR_SW : DIR_SE;
                 } else if (ey >= 16 && py0 < ey - 16) {
                     dir = (px0 < ex) ? DIR_NW : DIR_NE;

@@ -157,6 +157,34 @@ static const unsigned char bg_pal[16] = {
     0x0F, 0x08, 0x27, 0x30  /* Pal 3: Umber, Gold, White (UI/Stars) */
 };
 
+/* Per-stage Adventure biome palettes: Forest, Oni Citadel, Alpine Ice, Desert Ruins */
+static const unsigned char adv_bg_pals[ADV_STAGE_COUNT][16] = {
+    {   /* Stage 1: Bamboo Forest */
+        0x0F, 0x07, 0x16, 0x37,
+        0x0F, 0x0A, 0x19, 0x20,
+        0x0F, 0x01, 0x11, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 2: Dark Slate Citadel */
+        0x0F, 0x06, 0x16, 0x27,
+        0x0F, 0x00, 0x10, 0x30,
+        0x0F, 0x02, 0x12, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 3: Frozen Mist Alps (Snow & Ice) */
+        0x0F, 0x0C, 0x1C, 0x30,
+        0x0F, 0x11, 0x21, 0x30,
+        0x0F, 0x02, 0x2C, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 4: Scorched Desert & Demon Ruins */
+        0x0F, 0x07, 0x16, 0x37,
+        0x0F, 0x07, 0x17, 0x37,
+        0x0F, 0x04, 0x16, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    }
+};
+
 static const unsigned char spr_pal[16] = {
     0x0F, 0x0F, 0x16, 0x37, /* P1: Crimson */
     0x0F, 0x0F, 0x12, 0x30, /* P2: Cobalt Blue */
@@ -950,6 +978,7 @@ static void start_round(void) {
     char sname[20];
     ppu_off();
     set_vram_update(NULL);
+    pal_bg((game_mode == MODE_ADVENTURE) ? adv_bg_pals[adv_stage_cur & 3] : bg_pal);
     if (game_mode == MODE_ADVENTURE) {
         const char *sp;
         unsigned char k = 0;
@@ -1000,6 +1029,7 @@ static void start_round(void) {
 static void clear_banner_reload_arena(void) {
     ppu_off();
     set_vram_update(NULL);
+    pal_bg((game_mode == MODE_ADVENTURE) ? adv_bg_pals[adv_stage_cur & 3] : bg_pal);
     if (game_mode == MODE_ADVENTURE) {
         mmc1_set_bank(2);
         adv_restore_view_vram_b2();

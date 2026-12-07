@@ -997,11 +997,8 @@ _fast_adv_col_stream:
 	iny
 	.endrepeat
 
-	; Bottom row: arena_map[(25 << 8) + c] == TILE_EMPTY (0) ? TILE_EMPTY (0) : TILE_STONE ($11)
+	; Bottom row: preserve biome solid fill tile from arena_map[(25 << 8) + c] (0 = pit)
 	lda _arena_map+$1900,x
-	beq @bot_empty
-	lda #$11
-@bot_empty:
 	sta (DST),y
 	iny
 
@@ -1035,7 +1032,7 @@ _fast_adv_col_stream:
 	rts
 
 adv_col_lut:
-	.byte 4, 4, 4, 2, 3, 3, 4, 1, 5
+	.byte 4, 4, 4, 2, 3, 3, 4, 1, 5, 4, 4, 4, 4, 4, 4, 3
 
 ; unsigned char __fastcall__ fast_adv_col(unsigned int wx);
 ; Fast Adventure tile->col lookup using _zp_sy = wy and 256-stride _arena_map ($6000..$79FF).
@@ -1079,8 +1076,6 @@ _fast_adv_col:
 	bne @ret_empty
 	txa
 	and #$0F
-	cmp #9
-	bcs @ret_empty
 	tax
 	lda adv_col_lut,x
 	ldx #0

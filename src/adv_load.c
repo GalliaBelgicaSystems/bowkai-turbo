@@ -93,36 +93,44 @@ static const AdvPupDef adv_pup_tbl[2][MAX_ADV_PUPS] = {
     }
 };
 
-static void adv_char_to_tile_col(char ch, unsigned char *tile, unsigned char *col) {
+static const unsigned char biome_top[ADV_STAGE_COUNT] = {
+    TILE_STONE_TOP, TILE_CASTLE_TOP, TILE_SNOW_TOP, TILE_SAND_TOP
+};
+static const unsigned char biome_fill[ADV_STAGE_COUNT] = {
+    TILE_STONE, TILE_CASTLE_FILL, TILE_SNOW_FILL, TILE_SAND_FILL
+};
+
+static unsigned char adv_char_to_tile(unsigned char stage, char ch) {
     switch (ch) {
-        case '#': *tile = TILE_STONE_TOP; *col = COL_SOLID;   break;
-        case '%': *tile = TILE_STONE;     *col = COL_SOLID;   break;
-        case '=': *tile = TILE_WOOD;      *col = COL_SOLID;   break;
-        case '|': *tile = TILE_PILLAR;    *col = COL_SOLID;   break;
-        case '*': *tile = TILE_CRACKED;   *col = COL_CRACKED; break;
-        case '-': *tile = TILE_BRIDGE;    *col = COL_ONEWAY;  break;
-        case '^': *tile = TILE_SPIKE_UP;  *col = COL_SPIKE;   break;
-        case 'v': *tile = TILE_SPIKE_DN;  *col = COL_SPIKE;   break;
-        case 'O': *tile = TILE_PORTAL;    *col = COL_PORTAL;  break;
-        case 'L': *tile = TILE_LANTERN;   *col = COL_EMPTY;   break;
-        case 'B': *tile = TILE_BAMBOO;    *col = COL_EMPTY;   break;
-        case 'F': *tile = TILE_BAMBOO_LF; *col = COL_EMPTY;   break;
-        case 'W': *tile = TILE_SHOJI;     *col = COL_EMPTY;   break;
-        case 'T': *tile = TILE_TORII_L;   *col = COL_EMPTY;   break;
-        case 'M': *tile = TILE_TORII_M;   *col = COL_EMPTY;   break;
-        case 'R': *tile = TILE_TORII_R;   *col = COL_EMPTY;   break;
-        case 'P': *tile = TILE_TORII_P;   *col = COL_EMPTY;   break;
-        case '/': *tile = TILE_ROOF_L;    *col = COL_EMPTY;   break;
-        case '\\':*tile = TILE_ROOF_R;    *col = COL_EMPTY;   break;
-        case 'A': *tile = TILE_MOUNT;     *col = COL_EMPTY;   break;
-        default:  *tile = TILE_EMPTY;     *col = COL_EMPTY;   break;
+        case '#': return biome_top[stage];
+        case '%': return biome_fill[stage];
+        case '=': return TILE_WOOD;
+        case '|': return TILE_PILLAR;
+        case '*': return TILE_CRACKED;
+        case '-': return TILE_BRIDGE;
+        case '^': return TILE_SPIKE_UP;
+        case 'v': return (stage == 2) ? TILE_ICICLE_DN : TILE_SPIKE_DN;
+        case 'O': return TILE_PORTAL;
+        case 'L': return TILE_LANTERN;
+        case 'B': return (stage == 3) ? TILE_CACTUS : TILE_BAMBOO;
+        case 'F': return (stage == 3) ? TILE_CACTUS : TILE_BAMBOO_LF;
+        case 'W': return TILE_SHOJI;
+        case 'T': return TILE_TORII_L;
+        case 'M': return TILE_TORII_M;
+        case 'R': return TILE_TORII_R;
+        case 'P': return TILE_TORII_P;
+        case '/': return TILE_ROOF_L;
+        case '\\':return TILE_ROOF_R;
+        case 'A': return TILE_MOUNT;
+        default:  return TILE_EMPTY;
     }
 }
 
 static unsigned char adv_tile_pal(unsigned char t) {
-    if (t == TILE_STONE_TOP || t == TILE_STONE || t == TILE_CRACKED || t == TILE_BAMBOO || t == TILE_BAMBOO_LF || t == TILE_MOUNT)
+    if (t == TILE_STONE_TOP || t == TILE_STONE || (t >= TILE_CRACKED && t <= TILE_SAND_FILL) ||
+        t == TILE_BAMBOO || t == TILE_BAMBOO_LF || t == TILE_MOUNT)
         return 1;
-    if (t == TILE_SPIKE_UP || t == TILE_SPIKE_DN || t == TILE_PILLAR || t == TILE_PORTAL)
+    if ((t >= TILE_SPIKE_UP && t <= TILE_PORTAL) || t == TILE_ICICLE_DN)
         return 2;
     if (t == TILE_STAR_FULL || t == TILE_AMMO_FULL || t == TILE_HEART_FULL)
         return 3;
@@ -132,7 +140,7 @@ static unsigned char adv_tile_pal(unsigned char t) {
 static unsigned char adv_tile_at_sr(unsigned char sr, unsigned char c) {
     if (sr < ARENA_ROW_OFF) return TILE_EMPTY;
     if (sr == 29) {
-        return (arena_map[(25U << 8) + c] == TILE_EMPTY) ? TILE_EMPTY : TILE_STONE;
+        return arena_map[(25U << 8) + c];
     }
     return arena_map[((unsigned int)(sr - ARENA_ROW_OFF) << 8) + c];
 }
@@ -160,9 +168,8 @@ void adv_load_stage_b2(unsigned char stage) {
     rle = adv_stage_rles[stage];
     r = 0; c = 0;
     while (*rle) {
-        unsigned char dummy_col;
         cnt = *rle++;
-        adv_char_to_tile_col((char)(*rle++), &t, &dummy_col);
+        t = adv_char_to_tile(stage, (char)(*rle++));
         p2 = (t != TILE_EMPTY) ? adv_tile_pal(t) : 0;
         while (cnt-- && r < ARENA_ROWS) {
             arena_map[((unsigned int)r << 8) + c] = t;

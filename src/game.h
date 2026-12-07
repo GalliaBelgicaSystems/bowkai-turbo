@@ -76,6 +76,13 @@
 #define TILE_PILLAR    0x16
 #define TILE_PORTAL    0x17
 #define TILE_CRACKED   0x18
+#define TILE_CASTLE_TOP  0x19
+#define TILE_CASTLE_FILL 0x1A
+#define TILE_SNOW_TOP    0x1B
+#define TILE_SNOW_FILL   0x1C
+#define TILE_SAND_TOP    0x1D
+#define TILE_SAND_FILL   0x1E
+#define TILE_ICICLE_DN   0x1F
 
 #define TILE_TORII_L   0x80
 #define TILE_TORII_M   0x81
@@ -88,6 +95,7 @@
 #define TILE_ROOF_L    0x88
 #define TILE_ROOF_R    0x89
 #define TILE_MOUNT     0x8A
+#define TILE_CACTUS    0x8B
 
 /* Tile indices — PT1 (Sprites) */
 #define SPR_IDLE       0x00

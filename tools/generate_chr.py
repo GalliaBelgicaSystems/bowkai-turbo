@@ -432,6 +432,42 @@ def build_chr():
         "31221223",
         "11112111",
     ]))
+    # 0x19: Biome 1 Castle Slate Top (Kenney stone cap: row 10, col 2)
+    pt0[0x19] = encode_tile(kenney_tile_8x8(
+        sheet, 10, 2,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if y == 0 else (2 if y <= 3 else (2 if (p[0] > 165 or (x + y) % 5 == 0) else 1))),
+    ))
+    # 0x1A: Biome 1 Castle Masonry Interior (Kenney brick block: row 11, col 4)
+    pt0[0x1A] = encode_tile(kenney_tile_8x8(
+        sheet, 11, 4,
+        lambda p, x, y: 0 if p[3] < 128 else (2 if p[0] >= 176 else 1),
+    ))
+    # 0x1B: Biome 2 Snow/Ice Crest Top (Kenney crystal snow cap: row 16, col 2)
+    pt0[0x1B] = encode_tile(kenney_tile_8x8(
+        sheet, 16, 2,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if p[0] >= 220 else (2 if p[0] >= 200 else 1)),
+    ))
+    # 0x1C: Biome 2 Frost Ice Interior (Kenney frost stone: row 3, col 4)
+    pt0[0x1C] = encode_tile(kenney_tile_8x8(
+        sheet, 3, 4,
+        lambda p, x, y: 0 if p[3] < 128 else (2 if p[0] >= 192 else 1),
+    ))
+    # 0x1D: Biome 3 Desert Sandstone Top (Kenney sand top: row 0, col 2)
+    pt0[0x1D] = encode_tile(kenney_tile_8x8(
+        sheet, 0, 2,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if (y <= 1 or p[0] >= 225) else (2 if p[0] >= 198 else 1)),
+    ))
+    # 0x1E: Biome 3 Desert Sandstone Interior (Kenney sand block: row 1, col 4)
+    pt0[0x1E] = encode_tile(kenney_tile_8x8(
+        sheet, 1, 4,
+        lambda p, x, y: 0 if p[3] < 128 else (2 if p[0] >= 198 else 1),
+    ))
+    # 0x1F: Biome 2 Hanging Crystal Icicles DOWN (Kenney icicles: row 19, col 0)
+    pt0[0x1F] = encode_tile(kenney_tile_8x8(
+        sheet, 19, 0,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if p[0] >= 210 else 2),
+        tight_bbox=True, align="top",
+    ))
 
     # --- PT0: Japanese Decorative Background Tiles (0x80..0x8F) ---
     # 0x80: Torii Top Left
@@ -532,6 +568,12 @@ def build_chr():
         "11122111",
         "11111111",
     ]))
+    # 0x8B: Desert Cactus Prop (Kenney cactus: row 0, col 18)
+    pt0[0x8B] = encode_tile(kenney_tile_8x8(
+        sheet, 0, 18,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if p[1] >= 170 else 2),
+        tight_bbox=True, align="bottom",
+    ))
 
     # --- PT0: Gallia Belgica Systems Boot Splash Logo (0x90..0xC6) ---
     splash_shades = {

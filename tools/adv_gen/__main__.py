@@ -15,12 +15,16 @@ from .visualizer import render_level_png, render_sheet_png
 
 
 def cmd_verify_existing(args: argparse.Namespace) -> int:
-    stages, _ = all_stages()
+    stages, gen_objs = all_stages()
     all_ok = True
     for idx, (name, rows) in enumerate(stages):
         grid = TileGrid(rows)
-        res = validate_level(grid, start_col=3, goal_col=96)
-        print(f"{name}: passed={res.passed} | {res.reason} | ledges={len(res.ledges)} | visited={len(res.visited_indices)}")
+        if idx >= 2 and (idx - 2) < len(gen_objs):
+            st = gen_objs[idx - 2]
+            res = validate_level(grid, start_col=3, goal_col=96, enemies=tuple(st.enemies), hazards=tuple(st.hazards))
+        else:
+            res = validate_level(grid, start_col=3, goal_col=96)
+        print(f"{name}: passed={res.passed} | {res.reason} | ledges={len(res.ledges)} | visited={len(res.visited_indices)} | bats_checked={res.bat_checked}")
         if args.out_dir:
             os.makedirs(args.out_dir, exist_ok=True)
             out_png = os.path.join(args.out_dir, f"{name}_validated.png")

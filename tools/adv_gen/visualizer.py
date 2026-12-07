@@ -34,6 +34,8 @@ CHUNK_SHORT = {
     "spike_pit": "SPIKE",
     "wall_chimney": "CHIM",
     "wall_climb": "CLIMB",
+    "vertical_ascent": "UP!",
+    "vertical_descent": "DOWN!",
     "cracked_gate": "CRACK",
     "patrol_bridge": "PATROL",
     "sawblade_archer": "SAW/ARC",
@@ -141,7 +143,12 @@ def render_level_image(
             draw.line([int(e.minx * f), ey + 10, int(e.maxx * f), ey + 10], fill=(80, 200, 80), width=1)
             draw.rectangle([ex, ey, ex + int(12 * f), ey + int(12 * f)], fill=(80, 240, 100), outline=(255, 255, 255))
         elif e.kind == EN_BAT:
-            draw.line([int(e.minx * f), ey + 6, int(e.maxx * f), ey + 6], fill=(160, 90, 220), width=1)
+            if e.vx == 0:
+                y0 = header_h + int((e.minx - ARENA_Y_TOP) * f)
+                y1 = header_h + int((e.maxx - ARENA_Y_TOP) * f)
+                draw.line([ex + 6, y0, ex + 6, y1], fill=(160, 90, 220), width=2)
+            else:
+                draw.line([int(e.minx * f), ey + 6, int(e.maxx * f), ey + 6], fill=(160, 90, 220), width=1)
             draw.ellipse([ex, ey, ex + int(12 * f), ey + int(10 * f)], fill=(190, 110, 255), outline=(255, 255, 255))
         else:
             draw.rectangle([ex, ey, ex + int(12 * f), ey + int(14 * f)], fill=(255, 140, 40), outline=(255, 255, 255))

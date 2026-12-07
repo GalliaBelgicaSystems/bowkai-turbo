@@ -64,6 +64,89 @@ class ValidationResult:
     visited_indices: set[int]
     goal_reached: bool
     reason: str = ""
+    bat_checked: int = 0
+
+
+def _triangle_pos(start: int, vel: int, lo: int, hi: int, steps: int) -> int:
+    if hi <= lo:
+        return start
+    span = hi - lo
+    period = 2 * span
+    cur = max(lo, min(hi, start))
+    if vel >= 0:
+        u = (cur - lo + steps) % period
+    else:
+        u = (period - (cur - lo) + steps) % period
+    return lo + u if u <= span else hi - (u - span)
+
+
+def _bat_period(bat) -> int:
+    if bat.vx == 0:
+        return max(4, 4 * max(1, bat.maxx - bat.minx))
+    return max(4, 2 * max(1, bat.maxx - bat.minx))
+
+
+def _bat_pos_at(bat, frame: int, phase: int) -> tuple[int, int]:
+    t = frame + phase
+    if bat.vx == 0:
+        vy = -1 if bat.tmr else 1
+        by = _triangle_pos(bat.y, vy, bat.minx, bat.maxx, t >> 1)
+        return bat.x, by
+    bx = _triangle_pos(bat.x, bat.vx, bat.minx, bat.maxx, t)
+    by = _triangle_pos(bat.y, -1, bat.y - 4, bat.y + 4, t >> 2)
+    return bx, by
+
+
+def _bat_near_span(bat, src: Ledge, dst: Ledge) -> bool:
+    span_lo = min(src.x_left, dst.x_left) - 16
+    span_hi = max(src.x_right, dst.x_right) + 16
+    if bat.vx == 0:
+        return span_lo <= bat.x + 9 and bat.x <= span_hi
+    return span_lo <= bat.maxx + 9 and bat.minx <= span_hi
+
+
+def _haz_near_span(haz, src: Ledge, dst: Ledge) -> bool:
+    span_lo = min(src.x_left, dst.x_left) - 16
+    span_hi = max(src.x_right, dst.x_right) + 16
+    return span_lo <= haz.maxx + 8 and haz.minx <= span_hi
+
+
+def _hits_active_hazards(
+    px: int,
+    py: int,
+    frame: int,
+    bats: tuple,
+    hazards: tuple,
+    bat_mode: str,
+    phase_frac: float,
+) -> bool:
+    if bat_mode == "NONE":
+        return False
+    for bat in bats:
+        if bat_mode == "SWEPT":
+            if bat.vx == 0:
+                bx0, bx1 = bat.x, bat.x + 9
+                by0, by1 = bat.minx, bat.maxx + 9
+            else:
+                bx0, bx1 = bat.minx, bat.maxx + 9
+                by0, by1 = bat.y - 6, bat.y + 15
+            if px + PLR_W >= bx0 and px <= bx1 and py + PLR_H >= by0 and py <= by1:
+                return True
+        else:
+            phase = int(_bat_period(bat) * phase_frac)
+            bx, by = _bat_pos_at(bat, frame, phase)
+            if px + PLR_W >= bx and px <= bx + 9 and py + PLR_H >= by - 2 and py <= by + 11:
+                return True
+    for haz in hazards:
+        if bat_mode == "SWEPT":
+            if px + PLR_W >= haz.minx and px <= haz.maxx + 8 and py <= haz.y + 6 and py >= haz.y - 12:
+                return True
+        else:
+            period = max(4, 2 * max(1, haz.maxx - haz.minx))
+            hx = _triangle_pos(haz.x, haz.vx, haz.minx, haz.maxx, frame + int(period * phase_frac))
+            if px + PLR_W >= hx and px <= hx + 8 and py <= haz.y + 6 and py >= haz.y - 12:
+                return True
+    return False
 
 
 def _col_standable(grid: TileGrid, r: int, c: int) -> bool:
@@ -125,6 +208,10 @@ def _simulate_script(
     hold_jump_frames: int,
     takeoff_delay: int = 0,
     max_frames: int = 90,
+    bats: tuple = (),
+    hazards: tuple = (),
+    bat_mode: str = "NONE",
+    phase_frac: float = 0.0,
 ) -> Trajectory | None:
     st = PlayerSimState(px=start_px, py=start_py, gnd=1, coyote=5)
     pts = [(st.px + 6, st.py + 7)]
@@ -133,6 +220,9 @@ def _simulate_script(
     dir_right = True
     wj_timer = 0
     best_traj: Trajectory | None = None
+
+    if _hits_active_hazards(st.px, st.py, 0, bats, hazards, bat_mode, phase_frac):
+        return None
 
     for f in range(max_frames):
         left = not dir_right
@@ -199,6 +289,8 @@ def _simulate_script(
 
         if st.hurt_pit or st.hurt_spike:
             return None
+        if _hits_active_hazards(st.px, st.py, f + 1, bats, hazards, bat_mode, phase_frac):
+            return None
 
         on_dst, margin = _is_on_ledge(st, dst)
         if on_dst and f >= 1:
@@ -234,40 +326,54 @@ def _simulate_script(
     return None
 
 
-def find_jump_path(
+def _find_jump_path_mode(
     grid: TileGrid,
     src: Ledge,
     dst: Ledge,
-    allow_walljump: bool = True,
-    allow_dash: bool = True,
+    allow_walljump: bool,
+    allow_dash: bool,
+    bats: tuple,
+    hazards: tuple,
+    bat_mode: str,
 ) -> Trajectory:
-    """Test whether dst_ledge is physically reachable from src_ledge under exact game physics."""
-    # Prune impossible spatial deltas quickly
     dx_gap = dst.x_left - src.x_right
     dy_up = src.row - dst.row  # positive = climbing up
-    if dx_gap > 112:  # > 14 tiles gap unreachable even with dash
-        return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
-    if dst.x_right < src.x_left - 24 and not allow_walljump:
-        return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
-    if dy_up > 5 and not allow_walljump:
-        return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
-
     takeoff_x_edge = max(src.x_left, src.x_right - PLR_W)
     takeoff_x_mid = max(src.x_left, src.x_right - PLR_W - 8)
     start_py = src.stand_py
-
-    # Run-up starting X so player hits top run speed before edge
     runup_x = max(8, max(src.x_left, src.x_right - 36))
+
+    def try_script(sx: int, mode: str, hold: int, delay: int = 0, max_frames: int = 90) -> Trajectory | None:
+        if bat_mode != "DYNAMIC":
+            return _simulate_script(
+                grid, sx, start_py, dst, mode, hold, takeoff_delay=delay, max_frames=max_frames,
+                bats=bats, hazards=hazards, bat_mode=bat_mode, phase_frac=0.0,
+            )
+        # Dynamic patrol check: require at least 2 of 4 cycle phases to be collision-free
+        passing_traj: Trajectory | None = None
+        pass_cnt = 0
+        for p_idx, p_frac in enumerate((0.0, 0.25, 0.50, 0.75)):
+            t = _simulate_script(
+                grid, sx, start_py, dst, mode, hold, takeoff_delay=delay, max_frames=max_frames,
+                bats=bats, hazards=hazards, bat_mode="DYNAMIC", phase_frac=p_frac,
+            )
+            if t is not None:
+                pass_cnt += 1
+                if passing_traj is None:
+                    passing_traj = t
+            elif p_idx == 2 and pass_cnt == 0:
+                return None  # Early exit if first 3 phases all failed
+        return passing_traj if pass_cnt >= 2 else None
 
     # 1. Simple walk / step off / one-way drop
     for sx in (takeoff_x_edge, src.x_left + 2):
-        t = _simulate_script(grid, sx, start_py, dst, "WALK", 0, max_frames=48)
+        t = try_script(sx, "WALK", 0, max_frames=48)
         if t:
             t.src = src
             return t
     if src.kind == COL_ONEWAY and dst.row > src.row and src.c_start <= dst.c_end and src.c_end >= dst.c_start:
         mid_x = max(src.x_left, min(src.x_right - PLR_W, ((max(src.c_start, dst.c_start) + min(src.c_end, dst.c_end)) * 4) - 6))
-        t = _simulate_script(grid, mid_x, start_py, dst, "DROP_R", 0, max_frames=45)
+        t = try_script(mid_x, "DROP_R", 0, max_frames=45)
         if t:
             t.src = src
             return t
@@ -281,7 +387,7 @@ def find_jump_path(
     for delay in delays:
         sx = runup_x if delay != 99 else takeoff_x_edge
         for hold in (24, 16, 10, 4, 0):
-            t = _simulate_script(grid, sx, start_py, dst, "JUMP", hold, takeoff_delay=delay, max_frames=65)
+            t = try_script(sx, "JUMP", hold, delay=delay, max_frames=65)
             if t:
                 t.src = src
                 if t.margin_px >= 6:
@@ -289,10 +395,9 @@ def find_jump_path(
                 if best_prec is None or t.margin_px > best_prec.margin_px:
                     best_prec = t
 
-    # Also test earlier jump from mid-ledge in case of low overhang near ledge edge
     if takeoff_x_mid < takeoff_x_edge:
         for hold in (24, 14, 4, 0):
-            t = _simulate_script(grid, takeoff_x_mid, start_py, dst, "JUMP", hold, takeoff_delay=0, max_frames=65)
+            t = try_script(takeoff_x_mid, "JUMP", hold, delay=0, max_frames=65)
             if t:
                 t.src = src
                 if t.margin_px >= 6:
@@ -306,7 +411,7 @@ def find_jump_path(
     # 3. Dash-jump (needed only for wide chasms 6-9 tiles)
     if allow_dash:
         for sx in (takeoff_x_edge, takeoff_x_mid):
-            t = _simulate_script(grid, sx, start_py, dst, "DASH", 26, takeoff_delay=0, max_frames=75)
+            t = try_script(sx, "DASH", 26, delay=0, max_frames=75)
             if t:
                 t.src = src
                 return t
@@ -315,12 +420,48 @@ def find_jump_path(
     if allow_walljump and (dy_up >= 3 or dx_gap <= 56):
         for sx in (takeoff_x_edge, max(src.x_left, (src.x_left + src.x_right) // 2 - 6)):
             for wmode in ("WALLJUMP", "WALLCLIMB"):
-                t = _simulate_script(grid, sx, start_py, dst, wmode, 22, takeoff_delay=0, max_frames=110)
+                t = try_script(sx, wmode, 22, delay=0, max_frames=110)
                 if t:
                     t.src = src
                     return t
 
     return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
+
+
+def find_jump_path(
+    grid: TileGrid,
+    src: Ledge,
+    dst: Ledge,
+    allow_walljump: bool = True,
+    allow_dash: bool = True,
+    enemies: tuple = (),
+    hazards: tuple = (),
+) -> Trajectory:
+    """Test whether dst_ledge is physically reachable from src_ledge under exact game physics."""
+    dx_gap = dst.x_left - src.x_right
+    dy_up = src.row - dst.row  # positive = climbing up
+    if dx_gap > 112:
+        return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
+    if dst.x_right < src.x_left - 24 and not allow_walljump:
+        return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
+    if dy_up > 5 and not allow_walljump:
+        return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
+
+    local_bats = tuple(e for e in enemies if e.kind == 2 and _bat_near_span(e, src, dst))
+    local_haz = tuple(h for h in hazards if _haz_near_span(h, src, dst))
+
+    base = _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, (), (), "NONE")
+    if not local_bats and not local_haz:
+        return base
+    if not base.reachable:
+        return base
+
+    # Prefer a path that clears the full swept hazard envelope completely;
+    # fall back to dynamic patrol simulation (>= 50% cycle timing window clear).
+    swept = _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, local_bats, local_haz, "SWEPT")
+    if swept.reachable:
+        return swept
+    return _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, local_bats, local_haz, "DYNAMIC")
 
 
 def validate_level(
@@ -331,12 +472,15 @@ def validate_level(
     allow_walljump: bool = True,
     min_col: int = 1,
     max_col: int | None = None,
+    enemies: tuple = (),
+    hazards: tuple = (),
 ) -> ValidationResult:
     """Validate whole level end-to-end by building reachability graph & running BFS from start_col to goal_col."""
+    bat_cnt = sum(1 for e in enemies if e.kind == 2)
     hi_col = min(ADV_COLS - 2, max_col if max_col is not None else goal_col + 8)
     ledges = find_ledges(grid, min_col=min_col, max_col=hi_col)
     if not ledges:
-        return ValidationResult(False, [], [], [], set(), False, "No standable ledges found")
+        return ValidationResult(False, [], [], [], set(), False, "No standable ledges found", bat_checked=bat_cnt)
 
     # Find spawn ledge near col 3 (prefer lowest solid ledge near player start y=186 -> row 22/23)
     spawn_idx = None
@@ -348,7 +492,7 @@ def validate_level(
                 best_score = dist
                 spawn_idx = idx
     if spawn_idx is None:
-        return ValidationResult(False, ledges, [], [], set(), False, f"No spawn ledge covering col {start_col}")
+        return ValidationResult(False, ledges, [], [], set(), False, f"No spawn ledge covering col {start_col}", bat_checked=bat_cnt)
 
     visited: set[int] = {spawn_idx}
     queue: deque[int] = deque([spawn_idx])
@@ -377,7 +521,15 @@ def validate_level(
         candidates.sort(key=lambda item: (max(0, item[1]), item[2]))
         for v, _, _ in candidates:
             lv = ledges[v]
-            traj = find_jump_path(grid, lu, lv, allow_walljump=allow_walljump, allow_dash=allow_dash)
+            traj = find_jump_path(
+                grid,
+                lu,
+                lv,
+                allow_walljump=allow_walljump,
+                allow_dash=allow_dash,
+                enemies=enemies,
+                hazards=hazards,
+            )
             if traj.reachable:
                 visited.add(v)
                 parent_traj[v] = traj
@@ -395,6 +547,7 @@ def validate_level(
             visited_indices=visited,
             goal_reached=False,
             reason=f"BFS stalled at col {max_col_reached} (goal col {goal_col} unreachable)",
+            bat_checked=bat_cnt,
         )
 
     # Reconstruct winning spine path from spawn to goal
@@ -414,4 +567,5 @@ def validate_level(
         visited_indices=visited,
         goal_reached=True,
         reason=f"Goal reached in {len(spine)} validated hops",
+        bat_checked=bat_cnt,
     )

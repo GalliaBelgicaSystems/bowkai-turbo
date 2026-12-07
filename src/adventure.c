@@ -102,6 +102,10 @@ static void adv_fire_arrow(unsigned char owner, unsigned int wx, unsigned char w
         if (a_state[i] == ARROW_STUCK && a_age[i] >= max_age) { max_age = a_age[i]; best = i; }
     }
     if (best == 255) return;
+    if (a_state[best] == ARROW_STUCK && a_owner[best] == 0 && p_ammo[0] < MAX_AMMO) {
+        p_ammo[0]++;
+        hud_dirty |= 1;
+    }
 
     a_state[best] = ARROW_FLYING;
     adv.a_wx[best] = wx;
@@ -446,11 +450,28 @@ static void adv_bomb_splash(unsigned int bx, unsigned char by) {
     play_sfx_fixed(SFX_BOMB);
 }
 
+static unsigned char adv_emit_tile_clear(unsigned char *vbuf, unsigned char vpos, unsigned char cc, unsigned char cr) {
+    unsigned int cadr = ((cc & 32) ? NAMETABLE_B : NAMETABLE_A) + (((unsigned int)(cr + ARENA_ROW_OFF)) << 5) + (cc & 31);
+    vbuf[vpos++] = (unsigned char)(cadr >> 8);
+    vbuf[vpos++] = (unsigned char)(cadr & 0xFF);
+    vbuf[vpos++] = TILE_EMPTY;
+    return vpos;
+}
+
 static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
     unsigned char i, k, dir, kind, c1;
     unsigned char any_stuck_onscreen = 0;
     unsigned int old_x, ax, cam0 = adv.cam_x, px0 = adv.px;
     unsigned char old_y, ay, py0 = p_py[0];
+
+    /* Flush any deferred cracked-tile nametable clears from earlier high-traffic frames */
+    while (adv.crack_q_cnt > 0 && vpos <= 12) {
+        unsigned char qi = --adv.crack_q_cnt;
+        unsigned char qc = adv.crack_q_c[qi];
+        if ((unsigned int)((((unsigned int)qc << 3) + 7) - cam0) < 279) {
+            vpos = adv_emit_tile_clear(vbuf, vpos, qc, adv.crack_q_r[qi]);
+        }
+    }
 
     for (i = 0; i < MAX_ARROWS; i++) {
         if (a_state[i] == ARROW_FREE) continue;
@@ -626,11 +647,14 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
                     unsigned int coff = adv_row_off[cr] + cc;
                     arena_map[coff] = COL_EMPTY;
                     adv_tiles[coff] = TILE_EMPTY;
-                    if ((unsigned int)(ax - cam0) < 256 && vpos <= 12) {
-                        unsigned int cadr = ((cc & 32) ? NAMETABLE_B : NAMETABLE_A) + (((unsigned int)(cr + ARENA_ROW_OFF)) << 5) + (cc & 31);
-                        vbuf[vpos++] = (unsigned char)(cadr >> 8);
-                        vbuf[vpos++] = (unsigned char)(cadr & 0xFF);
-                        vbuf[vpos++] = TILE_EMPTY;
+                    if ((unsigned int)((ax + 7) - cam0) < 279) {
+                        if (vpos <= 12) {
+                            vpos = adv_emit_tile_clear(vbuf, vpos, cc, cr);
+                        } else if (adv.crack_q_cnt < 8) {
+                            adv.crack_q_c[adv.crack_q_cnt] = cc;
+                            adv.crack_q_r[adv.crack_q_cnt] = cr;
+                            adv.crack_q_cnt++;
+                        }
                     }
                     play_sfx_fixed(SFX_BREAK);
                 }
@@ -688,17 +712,31 @@ static void adv_step_enemies_boss(void) {
             }
             adv.en_x[i] = ex;
         } else if (et == EN_BAT) {
-            if (adv.en_vx[i] > 0) {
-                ex++;
-                if (ex >= adv.en_maxx[i]) adv.en_vx[i] = -1;
+            if (adv.en_vx[i] != 0) {
+                if (adv.en_vx[i] > 0) {
+                    ex++;
+                    if (ex >= adv.en_maxx[i]) adv.en_vx[i] = -1;
+                } else {
+                    ex--;
+                    if (ex <= adv.en_minx[i]) adv.en_vx[i] = 1;
+                }
+                adv.en_x[i] = ex;
+                if ((frame_cnt & 3) == 0) {
+                    ey += ((frame_cnt & 32) ? 1 : -1);
+                    adv.en_y[i] = ey;
+                }
             } else {
-                ex--;
-                if (ex <= adv.en_minx[i]) adv.en_vx[i] = 1;
-            }
-            adv.en_x[i] = ex;
-            if ((frame_cnt & 3) == 0) {
-                ey += ((frame_cnt & 32) ? 1 : -1);
-                adv.en_y[i] = ey;
+                /* Vertical-patrol guide bat: en_minx/en_maxx hold min_y/max_y */
+                if ((frame_cnt & 1) == 0) {
+                    if (adv.en_vy[i] >= 0) {
+                        ey++;
+                        if ((unsigned int)ey >= adv.en_maxx[i]) adv.en_vy[i] = -1;
+                    } else {
+                        ey--;
+                        if ((unsigned int)ey <= adv.en_minx[i]) adv.en_vy[i] = 1;
+                    }
+                    adv.en_y[i] = ey;
+                }
             }
         } else {
             if (adv.en_tmr[i] > 0) {

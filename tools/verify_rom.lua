@@ -1094,6 +1094,32 @@ for _ = 1, 255 do
 end
 check(memory.readbyte(ADDR_P_AMMO) == 3, "Expected stuck ceiling arrows to auto-refund to 3 ammo, got " .. memory.readbyte(ADDR_P_AMMO))
 
+-- Verify adv_fire_arrow stuck-arrow recycle refunds player ammo when pool is full
+memory.writebyte(ADDR_P_AMMO, 2)
+for a = 0, 7 do
+    if a == 0 then
+        memory.writebyte(ADDR_A_STATE + a, 2) -- ARROW_STUCK
+        memory.writebyte(SYM["_a_owner"] + a, 0)
+        memory.writebyte(SYM["_a_age"] + a, 20)
+        write_u16(ADV_BASE + 29 + a * 2, 800)
+        memory.writebyte(ADDR_A_PY + a, 180)
+    else
+        memory.writebyte(ADDR_A_STATE + a, 1) -- ARROW_FLYING
+        memory.writebyte(SYM["_a_owner"] + a, 4)
+        write_u16(ADV_BASE + 29 + a * 2, 820)
+        memory.writebyte(ADDR_A_PY + a, 60)
+        memory.writebyte(SYM["_a_vx"] + a, 0)
+        memory.writebyte(SYM["_a_vy"] + a, 0)
+    end
+end
+memory.writebyte(ADV_BASE + 18, 0) -- trigger boss shot immediately on next frame
+memory.writebyte(ADDR_P_INVULN, 20)
+step_n(2)
+check(memory.readbyte(ADDR_P_AMMO) == 3,
+    "Expected recycling oldest stuck player arrow on full MAX_ARROWS to refund ammo 2->3, got " .. memory.readbyte(ADDR_P_AMMO))
+for a = 0, 7 do memory.writebyte(ADDR_A_STATE + a, 0) end
+memory.writebyte(ADDR_P_AMMO, 3)
+
 -- Aim and shoot Boss 1 down cleanly
 local boss1_cleared = false
 for _ = 1, 240 do
@@ -1173,6 +1199,31 @@ end
 check(stg3_lag == 0 and read_u16(ADV_BASE + 2) > 40,
     string.format("Expected 0-lag scroll in procedural Stage 3 (lag=%d cam=%d)", stg3_lag, read_u16(ADV_BASE + 2)))
 save_shot("screenshots/adventure_stage3.png")
+
+-- Verify vertical-guide bat (slot 2, x=300, vx=0, tmr=1) moves vertically UP when onscreen
+local bat_y0 = memory.readbyte(ADV_BASE + 87 + 2)
+write_u16(ADV_BASE + 0, 240)
+memory.writebyte(ADDR_P_PY, 186); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
+step_n(16)
+local bat_y1 = memory.readbyte(ADV_BASE + 87 + 2)
+check(memory.readbyte(ADV_BASE + 57 + 2) == 2 and bat_y1 < bat_y0,
+    string.format("Expected vertical-guide bat in Stage 3 to fly UP (y0=%d -> y1=%d)", bat_y0, bat_y1))
+
+-- Verify deferred cracked-tile queue flushes cleanly to PPU nametable while col 12 is onscreen
+write_u16(ADV_BASE + 0, 40)
+write_u16(ADV_BASE + 2, 0)
+memory.writebyte(ADV_BASE + 25, 0)
+memory.writebyte(ADDR_P_PY, 186); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
+local q_c = 12
+local q_r = 20
+local q_addr = 0x2000 + (q_r + 3) * 32 + q_c
+memory.writebyte(ADV_BASE + 238, q_c)
+memory.writebyte(ADV_BASE + 246, q_r)
+memory.writebyte(ADV_BASE + 237, 1) -- crack_q_cnt = 1
+step_n(2)
+check(memory.readbyte(ADV_BASE + 237) == 0 and ppu.readbyte(q_addr) == 0,
+    string.format("Expected deferred cracked-tile queue to flush and clear PPU $%04X (cnt=%d val=%02X)",
+        q_addr, memory.readbyte(ADV_BASE + 237), ppu.readbyte(q_addr)))
 
 -- 7f. Defeat Boss 3 (Tengu Warden, 7 HP) -> procedural Stage 4 (DEMON SPIRE) -> Boss 4 (Shogun Oni, 9 HP) -> ADVENTURE CLEAR!
 check(run_boss_defeat(194, 0, false), "Expected Boss 3 defeated -> Stage 4")

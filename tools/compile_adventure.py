@@ -9,8 +9,8 @@ if REPO_ROOT not in sys.path:
 OUT_H = os.path.join(REPO_ROOT, "src", "adventure_levels.h")
 
 GENERATED_PRESETS = [
-    ("adv_stage_2", 10, 0),  # Mist Temple (procedural, Tengu Boss)
-    ("adv_stage_3", 77, 1),  # Demon Spire (procedural, Shogun Boss)
+    ("adv_stage_2", 37, 0),  # Mist Temple (procedural, Tengu Boss)
+    ("adv_stage_3", 6, 1),   # Demon Spire (procedural, Shogun Boss)
 ]
 
 STAGES = [

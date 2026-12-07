@@ -477,6 +477,9 @@ typedef struct {
     unsigned char ap_type[MAX_ADV_PUPS];
     unsigned int  ap_x[MAX_ADV_PUPS];
     unsigned char ap_y[MAX_ADV_PUPS];
+    unsigned char crack_q_cnt;
+    unsigned char crack_q_c[8];
+    unsigned char crack_q_r[8];
 } AdvState;
 #define adv (*(AdvState *)0x6D00)
 extern unsigned char adv_stage_opt;

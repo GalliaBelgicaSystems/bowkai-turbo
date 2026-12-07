@@ -221,6 +221,7 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.en_x[c]    = e->x;
         adv.en_y[c]    = e->y;
         adv.en_vx[c]   = e->vx;
+        adv.en_vy[c]   = (e->type == EN_BAT && e->vx == 0 && e->tmr) ? -1 : 1;
         adv.en_hp[c]   = 1;
         adv.en_minx[c] = e->minx;
         adv.en_maxx[c] = e->maxx;

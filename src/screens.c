@@ -363,6 +363,13 @@ void draw_hud_static_b0(void) {
     vram_fill(TILE_DIVIDER, 32);
 }
 
+void adv_clear_arena_nt_b0(void) {
+    vram_adr(NTADR_A(0, 3));
+    vram_fill(TILE_EMPTY, 27 * 32);
+    vram_adr(0x23C8);
+    vram_fill(0x00, 56);
+}
+
 void draw_banner_b0(const char *line1, const char *line2) {
     unsigned char len1 = 0, len2 = 0, x1, x2, i;
     const char *p;

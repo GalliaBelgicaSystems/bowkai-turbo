@@ -176,7 +176,7 @@ static void bank0_sfx(unsigned char id) {
     sfx_trigger_b0(id);
 }
 
-void play_sfx_fixed(unsigned char id) {
+void play_sfx_b1(unsigned char id) {
     mmc1_set_bank(0);
     sfx_trigger_b0(id);
     mmc1_set_bank(1);
@@ -185,6 +185,18 @@ void play_sfx_fixed(unsigned char id) {
 static void bank0_bgm(unsigned char track) {
     mmc1_set_bank(0);
     bgm_start_b0(music_on ? track : BGM_OFF);
+}
+
+static void prep_banner_b0(void) {
+    set_vram_update(NULL);
+    ppu_off();
+    mmc1_set_bank(0);
+}
+
+static void prep_adv_end_banner_b0(void) {
+    oam_clear();
+    prep_banner_b0();
+    adv_clear_arena_nt_b0();
 }
 
 static void break_cracked_at(unsigned char px, unsigned char py, unsigned char with_sfx) {
@@ -1176,10 +1188,13 @@ void main(void) {
 
     while (1) {
         ppu_wait_nmi();
-        if (game_mode == MODE_ADVENTURE && game_state == STATE_PLAY &&
+        if (game_mode == MODE_ADVENTURE &&
+            (game_state == STATE_PLAY || game_state == STATE_PAUSED) &&
             OAM_BUF[1] == SPR_S0_HIT && OAM_BUF[0] < 32) {
             unsigned int sx = (unsigned int)adv.cam_x;
-            if (shake_tmr & 2) sx = (sx >= ADV_BOSS_CAM_X) ? (sx - 2) : (sx + 2);
+            if (game_state == STATE_PLAY && (shake_tmr & 2)) {
+                sx = (sx >= ADV_BOSS_CAM_X) ? (sx - 2) : (sx + 2);
+            }
             split(sx, 0);
         }
         set_vram_update(NULL);
@@ -1187,7 +1202,7 @@ void main(void) {
 
         if (shake_tmr > 0) {
             shake_tmr--;
-            if (game_mode == MODE_ADVENTURE && game_state == STATE_PLAY) {
+            if (game_mode == MODE_ADVENTURE && (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
                 scroll(0, 0);
             } else {
                 scroll((shake_tmr & 2) ? 2 : 0, (shake_tmr & 1) ? 2 : 0);
@@ -1216,7 +1231,13 @@ void main(void) {
                 bgm_pause_b0(1);
                 set_vram_update(NULL);
                 ppu_off();
-                draw_banner_b0("PAUSED", "START:GO   SELECT:MENU");
+                if (game_mode == MODE_ADVENTURE) {
+                    mmc1_set_bank(2);
+                    adv_draw_banner_b2("PAUSED", "START:GO   SELECT:MENU");
+                    render_sprites();
+                } else {
+                    draw_banner_b0("PAUSED", "START:GO   SELECT:MENU");
+                }
                 ppu_on_all();
                 continue;
             }
@@ -1234,9 +1255,7 @@ void main(void) {
                                 adv_stage_cur = adv.stage + 1;
                                 game_state = STATE_ROUND_END;
                                 state_timer = 70;
-                                set_vram_update(NULL);
-                                ppu_off();
-                                mmc1_set_bank(0);
+                                prep_adv_end_banner_b0();
                                 draw_banner_b0("STAGE CLEAR!", "NEXT STAGE...");
                                 ppu_on_all();
                                 bank0_sfx(SFX_WIN);
@@ -1253,9 +1272,7 @@ void main(void) {
                                 abuf[17]='S'; abuf[18]='\0';
                                 winner_id = 0;
                                 game_state = STATE_MATCH_END;
-                                set_vram_update(NULL);
-                                ppu_off();
-                                mmc1_set_bank(0);
+                                prep_adv_end_banner_b0();
                                 draw_award_banner_b0("ADVENTURE CLEAR!", abuf, "START:RETRY  SEL:MENU");
                                 ppu_on_all();
                                 bank0_bgm(BGM_VICTORY);
@@ -1264,9 +1281,7 @@ void main(void) {
                         } else {
                             game_state = STATE_ROUND_END;
                             state_timer = 55;
-                            set_vram_update(NULL);
-                            ppu_off();
-                            mmc1_set_bank(0);
+                            prep_adv_end_banner_b0();
                             draw_banner_b0("TRY AGAIN!", "RETRYING STAGE...");
                             ppu_on_all();
                         }
@@ -1370,9 +1385,7 @@ void main(void) {
                         tbuf[7] = '0' + (trials_sec % 10);
                         winner_id = 0;
                         game_state = STATE_MATCH_END;
-                        set_vram_update(NULL);
-                        ppu_off();
-                        mmc1_set_bank(0);
+                        prep_banner_b0();
                         draw_award_banner_b0("TRIALS CLEAR!", tbuf, "START:RETRY  SEL:MENU");
                         ppu_on_all();
                         refresh_hud_vram();
@@ -1381,9 +1394,7 @@ void main(void) {
                     } else {
                         game_state = STATE_ROUND_END;
                         state_timer = 50;
-                        set_vram_update(NULL);
-                        ppu_off();
-                        mmc1_set_bank(0);
+                        prep_banner_b0();
                         draw_banner_b0("TRY AGAIN!", "RETRYING TRIAL...");
                         ppu_on_all();
                     }
@@ -1402,9 +1413,7 @@ void main(void) {
                                 mmc1_set_bank(2);
                                 build_match_award_b2(abuf);
                                 game_state = STATE_MATCH_END;
-                                set_vram_update(NULL);
-                                ppu_off();
-                                mmc1_set_bank(0);
+                                prep_banner_b0();
                                 draw_award_banner_b0((winner_id == 0) ? "TEAM A CHAMP!" : "TEAM B CHAMP!", abuf, "START:REMATCH SEL:MENU");
                                 ppu_on_all();
                                 refresh_hud_vram();
@@ -1413,9 +1422,7 @@ void main(void) {
                             } else {
                                 game_state = STATE_ROUND_END;
                                 state_timer = turbo_mode ? 60 : 85;
-                                set_vram_update(NULL);
-                                ppu_off();
-                                mmc1_set_bank(0);
+                                prep_banner_b0();
                                 draw_banner_b0((winner_id == 255) ? "ROUND DRAW!" : ((winner_id == 0) ? "TEAM A WINS!" : "TEAM B WINS!"), "NEXT ROUND...");
                                 ppu_on_all();
                                 refresh_hud_vram();
@@ -1434,9 +1441,7 @@ void main(void) {
                                 mmc1_set_bank(2);
                                 build_match_award_b2(abuf);
                                 game_state = STATE_MATCH_END;
-                                set_vram_update(NULL);
-                                ppu_off();
-                                mmc1_set_bank(0);
+                                prep_banner_b0();
                                 draw_award_banner_b0(wbuf, abuf, "START:REMATCH SEL:MENU");
                                 ppu_on_all();
                                 refresh_hud_vram();
@@ -1446,19 +1451,14 @@ void main(void) {
                                 char rbuf[16] = "P1 WINS ROUND!";
                                 game_state = STATE_ROUND_END;
                                 state_timer = turbo_mode ? 60 : 85;
-                                set_vram_update(NULL);
+                                prep_banner_b0();
                                 if (winner_id == 255) {
-                                    ppu_off();
-                                    mmc1_set_bank(0);
                                     draw_banner_b0("ROUND DRAW!", "NEXT ROUND...");
-                                    ppu_on_all();
                                 } else {
                                     rbuf[1] = '1' + winner_id;
-                                    ppu_off();
-                                    mmc1_set_bank(0);
                                     draw_banner_b0(rbuf, "NEXT ROUND...");
-                                    ppu_on_all();
                                 }
+                                ppu_on_all();
                                 refresh_hud_vram();
                                 bank0_sfx(SFX_WIN);
                             }

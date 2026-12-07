@@ -490,10 +490,11 @@ unsigned char __fastcall__ fast_adv_col_stream(unsigned char *vbuf, unsigned cha
 void adv_load_stage_b2(unsigned char stage);
 void adv_draw_init_vram_b2(void);
 void adv_restore_view_vram_b2(void);
+void adv_draw_banner_b2(const char *line1, const char *line2);
 const char *adv_stage_name_b2(unsigned char stage);
 
-/* Fixed PRG3 SFX bridge callable from Bank 1 */
-void play_sfx_fixed(unsigned char id);
+/* Bank 1 -> Bank 0 -> Bank 1 SFX bridge */
+void play_sfx_b1(unsigned char id);
 
 extern unsigned char pad_cur[MAX_PLAYERS];
 extern unsigned char pad_prev[MAX_PLAYERS];
@@ -515,6 +516,7 @@ void build_menu_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsign
 void draw_hud_static_b0(void);
 void draw_banner_b0(const char *line1, const char *line2);
 void draw_award_banner_b0(const char *line1, const char *line2, const char *line3);
+void adv_clear_arena_nt_b0(void);
 
 /* Audio helpers (Bank 0: src/sfx.c) */
 void sfx_init_b0(void);

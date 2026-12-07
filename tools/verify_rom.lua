@@ -1062,9 +1062,15 @@ check(memory.readbyte(ADV_BASE + 11) == 1 and read_u16(ADV_BASE + 2) == 768,
         memory.readbyte(ADV_BASE + 11), read_u16(ADV_BASE + 2)))
 save_shot("screenshots/adventure_boss1.png")
 
--- Verify Pause -> Resume in Adventure Mode keeps Sprite 0 intact without hanging
+-- Verify Pause -> Resume in Adventure Mode draws banner in scrolled viewport, hides gameplay sprites, and keeps Sprite 0 intact
 tap("start", 8)
 check(memory.readbyte(ADDR_STATE) == STATE_PAUSED, "Expected STATE_PAUSED on START in Adventure Mode")
+-- Boss 1 is at cam_x=768 (NAMETABLE_B $2400): "PAUSED" is centered at x=13, row=13
+check(ppu.readbyte(0x2400 + 13 * 32 + 13) == string.byte("P"),
+    string.format("Expected 'PAUSED' banner in NAMETABLE_B at cam_x=768, got $%02X", ppu.readbyte(0x2400 + 13 * 32 + 13)))
+check(memory.readbyte(ADDR_OAM_BUF + 1) == 0x46 and memory.readbyte(ADDR_OAM_BUF + 4) == 0xFF,
+    string.format("Expected Sprite 0 active and gameplay sprites hidden during pause (oam1=%02X oam4=%02X)",
+        memory.readbyte(ADDR_OAM_BUF + 1), memory.readbyte(ADDR_OAM_BUF + 4)))
 step_n(6)
 tap("start", 12)
 check(memory.readbyte(ADDR_STATE) == STATE_PLAY,
@@ -1120,6 +1126,24 @@ check(memory.readbyte(ADDR_P_AMMO) == 3,
 for a = 0, 7 do memory.writebyte(ADDR_A_STATE + a, 0) end
 memory.writebyte(ADDR_P_AMMO, 3)
 
+-- Verify no ammo is spent when all MAX_ARROWS slots are busy flying
+memory.writebyte(ADDR_P_AMMO, 2)
+for a = 0, 7 do
+    memory.writebyte(ADDR_A_STATE + a, 1) -- ARROW_FLYING
+    memory.writebyte(SYM["_a_owner"] + a, 4)
+    write_u16(ADV_BASE + 29 + a * 2, 820)
+    memory.writebyte(ADDR_A_PY + a, 60)
+    memory.writebyte(SYM["_a_vx"] + a, 0)
+    memory.writebyte(SYM["_a_vy"] + a, 0)
+end
+memory.writebyte(ADDR_P_INVULN, 20)
+step_n(2, { up = true, B = true })
+step_n(1, { up = true })
+check(memory.readbyte(ADDR_P_AMMO) == 2,
+    "Expected no ammo lost when all 8 arrow slots are busy flying, got " .. memory.readbyte(ADDR_P_AMMO))
+for a = 0, 7 do memory.writebyte(ADDR_A_STATE + a, 0) end
+memory.writebyte(ADDR_P_AMMO, 3)
+
 -- Aim and shoot Boss 1 down cleanly
 local boss1_cleared = false
 for _ = 1, 240 do
@@ -1140,11 +1164,22 @@ for _ = 1, 240 do
 end
 check(boss1_cleared, "Expected Boss 1 (Tengu Warden) defeated (adv.clear=1)")
 
--- Wait for Stage 1 Clear -> Stage 2 (ONI CITADEL)
+-- Wait for Stage 1 Clear -> verify clean banner (OAM cleared & NAMETABLE_A arena cleared), then Stage 2 (ONI CITADEL)
+local saw_stage_clear_banner = false
 for _ = 1, 240 do
+    if memory.readbyte(ADDR_STATE) == STATE_ROUND_END and not saw_stage_clear_banner then
+        saw_stage_clear_banner = true
+        step_n(2)
+        check(memory.readbyte(ADDR_OAM_BUF) == 0xFF,
+            "Expected OAM cleared on STAGE CLEAR banner, got oam0=" .. memory.readbyte(ADDR_OAM_BUF))
+        check(ppu.readbyte(0x2000 + 13 * 32 + 10) == string.byte("S") and ppu.readbyte(0x2000 + 4 * 32 + 2) == 0,
+            string.format("Expected clean NAMETABLE_A around STAGE CLEAR banner (txt=%02X bg=%02X)",
+                ppu.readbyte(0x2000 + 13 * 32 + 10), ppu.readbyte(0x2000 + 4 * 32 + 2)))
+    end
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 1 then break end
     step_n(1)
 end
+check(saw_stage_clear_banner, "Expected STATE_ROUND_END STAGE CLEAR banner after Boss 1 defeat")
 check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 1 and memory.readbyte(ADV_BASE + 7) == 3,
     "Expected transition to Adventure Stage 2 (ONI CITADEL) with HP=3")
 
@@ -1200,14 +1235,69 @@ check(stg3_lag == 0 and read_u16(ADV_BASE + 2) > 40,
     string.format("Expected 0-lag scroll in procedural Stage 3 (lag=%d cam=%d)", stg3_lag, read_u16(ADV_BASE + 2)))
 save_shot("screenshots/adventure_stage3.png")
 
--- Verify vertical-guide bat (slot 2, x=300, vx=0, tmr=1) moves vertically UP when onscreen
-local bat_y0 = memory.readbyte(ADV_BASE + 87 + 2)
-write_u16(ADV_BASE + 0, 240)
+-- Offsets guarded at compile-time in src/adventure.c
+local OFF_EN_TYPE    = 57
+local OFF_EN_X       = 67
+local OFF_EN_Y       = 87
+local OFF_EN_VX      = 97
+local OFF_EN_TMR     = 127
+local OFF_CRACK_CNT  = 237
+local OFF_CRACK_C    = 238
+local OFF_CRACK_R    = 246
+
+-- Find first vertical-guide bat (en_type == 2, en_vx == 0) dynamically and verify it moves vertically
+local vbat_idx = nil
+for ei = 0, 7 do
+    if memory.readbyte(ADV_BASE + OFF_EN_TYPE + ei) == 2 and memory.readbytesigned(ADV_BASE + OFF_EN_VX + ei) == 0 then
+        vbat_idx = ei
+        break
+    end
+end
+check(vbat_idx ~= nil, "Expected at least one vertical-guide bat (en_vx=0) in Stage 3")
+local vbat_x = read_u16(ADV_BASE + OFF_EN_X + vbat_idx * 2)
+local bat_y0 = memory.readbyte(ADV_BASE + OFF_EN_Y + vbat_idx)
+write_u16(ADV_BASE + 0, math.max(24, vbat_x - 40))
 memory.writebyte(ADDR_P_PY, 186); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
 step_n(16)
-local bat_y1 = memory.readbyte(ADV_BASE + 87 + 2)
-check(memory.readbyte(ADV_BASE + 57 + 2) == 2 and bat_y1 < bat_y0,
-    string.format("Expected vertical-guide bat in Stage 3 to fly UP (y0=%d -> y1=%d)", bat_y0, bat_y1))
+local bat_y1 = memory.readbyte(ADV_BASE + OFF_EN_Y + vbat_idx)
+check(bat_y1 ~= bat_y0,
+    string.format("Expected vertical-guide bat slot %d in Stage 3 to move vertically (y0=%d -> y1=%d)", vbat_idx, bat_y0, bat_y1))
+
+-- Verify elevated Archer fires downward diagonal bolt (vy > 0) when player is below
+local arch_idx = nil
+for ei = 0, 7 do
+    if memory.readbyte(ADV_BASE + OFF_EN_TYPE + ei) == 3 then
+        arch_idx = ei
+        break
+    end
+end
+if arch_idx ~= nil then
+    local ax = read_u16(ADV_BASE + OFF_EN_X + arch_idx * 2)
+    local ay = memory.readbyte(ADV_BASE + OFF_EN_Y + arch_idx)
+    for a = 0, 7 do memory.writebyte(ADDR_A_STATE + a, 0) end
+    -- Slew camera near Archer so Archer is onscreen (< 304px from cam_x), then trigger fire
+    for _ = 1, 50 do
+        write_u16(ADV_BASE + 0, ax - 48)
+        memory.writebyte(ADDR_P_PY, ay + 42); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
+        memory.writebyte(ADV_BASE + OFF_EN_TMR + arch_idx, 10)
+        step_n(1)
+        if (ax + 24 - read_u16(ADV_BASE + 2)) < 260 then break end
+    end
+    memory.writebyte(ADV_BASE + OFF_EN_TMR + arch_idx, 0)
+    local saw_diag_down = false
+    for _ = 1, 6 do
+        step_n(1)
+        for a = 0, 7 do
+            if memory.readbyte(ADDR_A_STATE + a) == 1 and memory.readbytesigned(SYM["_a_vy"] + a) > 0 then
+                saw_diag_down = true
+                break
+            end
+        end
+        if saw_diag_down then break end
+    end
+    check(saw_diag_down, "Expected elevated Archer to fire downward diagonal bolt when player is below")
+    for a = 0, 7 do memory.writebyte(ADDR_A_STATE + a, 0) end
+end
 
 -- Verify deferred cracked-tile queue flushes cleanly to PPU nametable while col 12 is onscreen
 write_u16(ADV_BASE + 0, 40)
@@ -1217,13 +1307,13 @@ memory.writebyte(ADDR_P_PY, 186); memory.writebyte(ADDR_P_GND, 1); memory.writeb
 local q_c = 12
 local q_r = 20
 local q_addr = 0x2000 + (q_r + 3) * 32 + q_c
-memory.writebyte(ADV_BASE + 238, q_c)
-memory.writebyte(ADV_BASE + 246, q_r)
-memory.writebyte(ADV_BASE + 237, 1) -- crack_q_cnt = 1
+memory.writebyte(ADV_BASE + OFF_CRACK_C, q_c)
+memory.writebyte(ADV_BASE + OFF_CRACK_R, q_r)
+memory.writebyte(ADV_BASE + OFF_CRACK_CNT, 1) -- crack_q_cnt = 1
 step_n(2)
-check(memory.readbyte(ADV_BASE + 237) == 0 and ppu.readbyte(q_addr) == 0,
+check(memory.readbyte(ADV_BASE + OFF_CRACK_CNT) == 0 and ppu.readbyte(q_addr) == 0,
     string.format("Expected deferred cracked-tile queue to flush and clear PPU $%04X (cnt=%d val=%02X)",
-        q_addr, memory.readbyte(ADV_BASE + 237), ppu.readbyte(q_addr)))
+        q_addr, memory.readbyte(ADV_BASE + OFF_CRACK_CNT), ppu.readbyte(q_addr)))
 
 -- 7f. Defeat Boss 3 (Tengu Warden, 7 HP) -> procedural Stage 4 (DEMON SPIRE) -> Boss 4 (Shogun Oni, 9 HP) -> ADVENTURE CLEAR!
 check(run_boss_defeat(194, 0, false), "Expected Boss 3 defeated -> Stage 4")

@@ -44,7 +44,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
     hops_d = [score_trajectory(t) for t in st.validation.path_edges]
     avg_d = sum(hops_d) / max(1, len(hops_d))
     print(
-        f"Generated stage={args.stage} seed={args.seed} (used={st.used_seed}) in {dt_ms:.1f}ms | "
+        f"Generated stage={args.stage} seed={args.seed} (used={st.used_seed}, strict={st.strict_passed}) in {dt_ms:.1f}ms | "
         f"RLE={rle_len}B | chunks={[c.name for c in st.placed_chunks]} | "
         f"en={len(st.enemies)} haz={len(st.hazards)} pup={len(st.pickups)} | "
         f"avg_diff={avg_d:.2f} | moves={dict(moves)} | {st.validation.reason}"

@@ -12,7 +12,7 @@ from .challenges import (
     PUP_HEART,
     PickupSpec,
 )
-from .physics import ADV_COLS, ARENA_ROWS, COL_ONEWAY, COL_SOLID, TileGrid
+from .physics import ADV_COLS, ARENA_ROWS, COL_ONEWAY, COL_SOLID, COL_SPIKE, TileGrid
 from .scorer import score_chunk, score_trajectory, target_difficulty
 from .validator import Ledge, ValidationResult, find_jump_path, validate_level
 
@@ -101,6 +101,7 @@ class GeneratedStage:
     pickups: list[PickupSpec]
     placed_chunks: list[PlacedChunk]
     validation: ValidationResult
+    strict_passed: bool = True
 
 
 def _stamp_boss_chamber(canvas: list[list[str]], stage_idx: int) -> None:
@@ -451,16 +452,6 @@ def generate_stage(
                     if canvas[r][c] in ("#", "%", "=", "|", "^", "v", "*"):
                         canvas[r][c] = "."
 
-        # Guarantee at least one PUP_HEART in every generated stage (crucial for 3-HP balance)
-        if not any(p.kind == PUP_HEART for p in pickups) and placed:
-            target_ch = placed[len(placed) // 2]
-            hx = ((target_ch.c_start + target_ch.c_end) // 2) * 8
-            hy = 24 + max(4, target_ch.entry_row - 2) * 8
-            if len(pickups) < MAX_PICKUPS:
-                pickups.append(PickupSpec(PUP_HEART, hx, hy))
-            else:
-                pickups[0] = PickupSpec(PUP_HEART, pickups[0].x, pickups[0].y)
-
         _decorate_background(canvas, rng, stage_idx)
         rows_out = ["".join(r) for r in canvas]
         grid = TileGrid(rows_out)
@@ -477,18 +468,65 @@ def generate_stage(
             last_err = val.reason
             continue
 
-        # Enforce combat chunks, verticality, diversity, & no consecutive repeats in quality gate
-        strict_gate = attempt < (max_attempts - 3)
-        if strict_gate:
-            distinct_types = len({p.name for p in placed})
-            has_vert = did_ascent and did_descent
-            has_consec = any(placed[idx].name == placed[idx + 1].name for idx in range(len(placed) - 1))
-            if combat_count < 2 or len(enemies) < 5 or len(hazards) < 1 or distinct_types < 4 or not has_vert or has_consec:
-                last_err = (
-                    f"Quality gate unmet (combat={combat_count}, en={len(enemies)}, haz={len(hazards)}, "
-                    f"types={distinct_types}, vert={did_ascent}/{did_descent}, consec={has_consec})"
-                )
+        # Guarantee at least one PUP_HEART on a validated standable ledge (non-solid, non-spike)
+        if not any(p.kind == PUP_HEART for p in pickups):
+            cand_hearts: list[tuple[int, int, int, int]] = []
+            for li in val.visited_indices:
+                ld = val.ledges[li]
+                if ld.c_end < 8 or ld.c_start > 88 or ld.row < 4:
+                    continue
+                hr = ld.row - 2
+                for c in range(max(7, ld.c_start), min(92, ld.c_end) + 1):
+                    if grid.col_at_rc(hr, c) >= COL_SPIKE or grid.col_at_rc(hr + 1, c) >= COL_SPIKE:
+                        continue
+                    if grid.col_at_rc(ld.row, c) not in (COL_SOLID, COL_ONEWAY):
+                        continue
+                    hx, hy = c * 8, 24 + hr * 8
+                    haz_near = any(h.minx - 8 <= hx <= h.maxx + 8 and abs(h.y - hy) <= 16 for h in hazards)
+                    cand_hearts.append((1 if haz_near else 0, abs(c - 48), hx, hy))
+            if not cand_hearts:
+                last_err = "No safe standable ledge found for guaranteed heart pickup"
                 continue
+            cand_hearts.sort()
+            _, _, hx, hy = cand_hearts[0]
+            if len(pickups) < MAX_PICKUPS:
+                pickups.append(PickupSpec(PUP_HEART, hx, hy))
+            else:
+                pickups[0] = PickupSpec(PUP_HEART, hx, hy)
+
+        # Validate all pickup positions are clear and reachable above a standable ledge
+        bad_pup = False
+        for p in pickups:
+            pc = p.x >> 3
+            pr = (p.y - 24) >> 3
+            if grid.col_at_rc(pr, pc) >= COL_SPIKE or not any(
+                grid.col_at_rc(pr + dr, pc) in (COL_SOLID, COL_ONEWAY) for dr in range(1, 6)
+            ):
+                bad_pup = True
+                break
+        if bad_pup:
+            last_err = "Pickup placed inside solid/spike or without nearby standable ledge"
+            continue
+
+        distinct_types = len({p.name for p in placed})
+        has_vert = did_ascent and did_descent
+        has_consec = any(placed[idx].name == placed[idx + 1].name for idx in range(len(placed) - 1))
+        meets_strict = (
+            combat_count >= 2
+            and len(enemies) >= 5
+            and len(hazards) >= 1
+            and distinct_types >= 4
+            and has_vert
+            and not has_consec
+        )
+        # Enforce combat chunks, verticality, diversity, & no consecutive repeats unless in final fallback window
+        strict_gate = attempt < (max_attempts - 3)
+        if strict_gate and not meets_strict:
+            last_err = (
+                f"Quality gate unmet (combat={combat_count}, en={len(enemies)}, haz={len(hazards)}, "
+                f"types={distinct_types}, vert={did_ascent}/{did_descent}, consec={has_consec})"
+            )
+            continue
 
         return GeneratedStage(
             seed=seed,
@@ -500,6 +538,7 @@ def generate_stage(
             pickups=pickups,
             placed_chunks=placed,
             validation=val,
+            strict_passed=meets_strict,
         )
 
     raise RuntimeError(f"Failed to validate generated stage for seed={seed} after {max_attempts} attempts: {last_err}")

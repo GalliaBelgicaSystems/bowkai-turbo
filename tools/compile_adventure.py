@@ -99,12 +99,26 @@ def rle_encode(rows):
 
 
 def all_stages():
+    from tools.adv_gen.challenges import PUP_HEART
     from tools.adv_gen.generator import generate_stage
+    from tools.adv_gen.physics import COL_ONEWAY, COL_SOLID, COL_SPIKE, TileGrid
 
     res = list(STAGES)
     gen_objs = []
     for name, seed, sidx in GENERATED_PRESETS:
         st = generate_stage(seed=seed, stage_idx=sidx)
+        assert st.strict_passed, f"{name} (seed={seed}) bypassed strict quality gate"
+        assert len(st.enemies) >= 5, f"{name} has too few enemies ({len(st.enemies)})"
+        assert len(st.hazards) >= 1, f"{name} has no hazards"
+        assert any(p.kind == PUP_HEART for p in st.pickups), f"{name} missing guaranteed heart"
+        grid = TileGrid(st.rows)
+        for p in st.pickups:
+            pc = p.x >> 3
+            pr = (p.y - 24) >> 3
+            assert grid.col_at_rc(pr, pc) < COL_SPIKE, f"{name} pickup {p} embedded in solid/spike"
+            assert any(
+                grid.col_at_rc(pr + dr, pc) in (COL_SOLID, COL_ONEWAY) for dr in range(1, 6)
+            ), f"{name} pickup {p} has no standable ledge below"
         res.append((name, st.rows))
         gen_objs.append(st)
     return res, gen_objs

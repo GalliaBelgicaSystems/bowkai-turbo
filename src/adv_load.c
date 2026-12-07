@@ -310,3 +310,37 @@ void adv_restore_view_vram_b2(void) {
     unsigned char c0 = (unsigned char)(adv.cam_x >> 3);
     adv_write_vram_cols(c0, 34);
 }
+
+static void adv_put_nt_tile(unsigned char col, unsigned char row, unsigned char tile) {
+    unsigned int base = (col & 32) ? NAMETABLE_B : NAMETABLE_A;
+    vram_adr(base + ((unsigned int)row << 5) + (col & 31));
+    vram_put(tile);
+}
+
+void adv_draw_banner_b2(const char *line1, const char *line2) {
+    unsigned char c0 = (unsigned char)(adv.cam_x >> 3);
+    unsigned char len1 = 0, len2 = 0, x1, x2, r, i;
+    const char *p;
+
+    p = line1; while (*p++) len1++;
+    p = line2; while (*p++) len2++;
+
+    for (r = 12; r <= 16; r++) {
+        unsigned char fill = (r == 12 || r == 16) ? TILE_DIVIDER : TILE_EMPTY;
+        for (i = 0; i < 24; i++) {
+            adv_put_nt_tile((unsigned char)(c0 + 4 + i), r, fill);
+        }
+    }
+    if (len1 > 0) {
+        x1 = (32 - len1) >> 1;
+        for (i = 0; i < len1; i++) {
+            adv_put_nt_tile((unsigned char)(c0 + x1 + i), 13, (unsigned char)line1[i]);
+        }
+    }
+    if (len2 > 0) {
+        x2 = (32 - len2) >> 1;
+        for (i = 0; i < len2; i++) {
+            adv_put_nt_tile((unsigned char)(c0 + x2 + i), 15, (unsigned char)line2[i]);
+        }
+    }
+}

@@ -4,6 +4,9 @@
 /* Bank 1: Adventure Mode Runtime — Sidescrolling Parkour, 3-HP Combat, Enemies & End Bosses */
 
 typedef char adv_state_fits[0x201 - sizeof(AdvState)];
+/* Guard exact AdvState byte size (254B) matching offsets in tools/verify_rom.lua */
+typedef char adv_state_sz_lo[1 + sizeof(AdvState) - 254];
+typedef char adv_state_sz_hi[1 + 254 - sizeof(AdvState)];
 
 static const signed char adv_dir_vx[8] = { 60,  42,   0, -42, -60, -42,  0, 42 };
 static const signed char adv_dir_vy[8] = {  0, -42, -60, -42,   0,  42, 60, 42 };
@@ -59,7 +62,7 @@ static void adv_hurt_player(unsigned char is_pit) {
         p_vy[0] = -36;
         shake_tmr = 6;
         adv_spawn_particle(adv.px + 2, p_py[0] + 2, SPR_CATCH2, 1);
-        play_sfx_fixed(SFX_SHIELD);
+        play_sfx_b1(SFX_SHIELD);
         return;
     }
 
@@ -81,7 +84,7 @@ static void adv_hurt_player(unsigned char is_pit) {
         } else {
             p_vy[0] = -42;
         }
-        play_sfx_fixed(SFX_HURT);
+        play_sfx_b1(SFX_HURT);
     } else {
         adv.hp = 0;
         p_alive[0] = 0;
@@ -91,17 +94,17 @@ static void adv_hurt_player(unsigned char is_pit) {
         hud_dirty |= 0x01;
         adv_spawn_particle(adv.px + 4, p_py[0] + 4, SPR_PUFF_L, 0);
         adv_spawn_particle(adv.px, p_py[0], SPR_PUFF_S, 0);
-        play_sfx_fixed(SFX_DEATH);
+        play_sfx_b1(SFX_DEATH);
     }
 }
 
-static void adv_fire_arrow(unsigned char owner, unsigned int wx, unsigned char wy, unsigned char dir, unsigned char kind) {
+static unsigned char adv_fire_arrow(unsigned char owner, unsigned int wx, unsigned char wy, unsigned char dir, unsigned char kind) {
     unsigned char i, best = 255, max_age = 0;
     for (i = 0; i < MAX_ARROWS; i++) {
         if (a_state[i] == ARROW_FREE) { best = i; break; }
         if (a_state[i] == ARROW_STUCK && a_age[i] >= max_age) { max_age = a_age[i]; best = i; }
     }
-    if (best == 255) return;
+    if (best == 255) return 0;
     if (a_state[best] == ARROW_STUCK && a_owner[best] == 0 && p_ammo[0] < MAX_AMMO) {
         p_ammo[0]++;
         hud_dirty |= 1;
@@ -129,6 +132,7 @@ static void adv_fire_arrow(unsigned char owner, unsigned int wx, unsigned char w
     a_age[best] = 0;
     a_kind[best] = kind;
     a_bounce[best] = (kind == ARR_LASER || kind == ARR_DRILL) ? 3 : 0;
+    return 1;
 }
 
 static unsigned char adv_append_hud(unsigned char *vbuf, unsigned char pos) {
@@ -183,7 +187,7 @@ static void adv_step_player(void) {
         p_catch[0] = CATCH_FRAMES;
         if (p_ammo[0] > 0) {
             draw = 1;
-            play_sfx_fixed(SFX_DRAW);
+            play_sfx_b1(SFX_DRAW);
         } else {
             adv_spawn_particle(adv.px + 2, py + 2, SPR_CATCH1, 0);
         }
@@ -191,16 +195,16 @@ static void adv_step_player(void) {
     if (draw && !(pad & PAD_B)) {
         draw = 0;
         if (p_ammo[0] > 0) {
-            unsigned char kind = ARR_NORMAL;
-            p_ammo[0]--;
-            hud_dirty |= 1;
-            if (p_spec_cnt[0] > 0) {
-                kind = p_arrtype[0];
-                p_spec_cnt[0]--;
-                if (p_spec_cnt[0] == 0) p_arrtype[0] = ARR_NORMAL;
+            unsigned char kind = (p_spec_cnt[0] > 0) ? p_arrtype[0] : ARR_NORMAL;
+            if (adv_fire_arrow(0, adv.px + (PLR_W >> 1), py + (PLR_H >> 1) - 1, p_aim[0], kind)) {
+                p_ammo[0]--;
+                hud_dirty |= 1;
+                if (p_spec_cnt[0] > 0) {
+                    p_spec_cnt[0]--;
+                    if (p_spec_cnt[0] == 0) p_arrtype[0] = ARR_NORMAL;
+                }
+                play_sfx_b1(SFX_SHOOT);
             }
-            adv_fire_arrow(0, adv.px + (PLR_W >> 1), py + (PLR_H >> 1) - 1, p_aim[0], kind);
-            play_sfx_fixed(SFX_SHOOT);
         }
     }
 
@@ -217,7 +221,7 @@ static void adv_step_player(void) {
             vy = 0;
             p_facing[0] = (t == 1) ? 1 : 0;
             adv_spawn_particle(adv.px + 2, py + 4, SPR_PUFF_S, 0);
-            play_sfx_fixed(SFX_DASH);
+            play_sfx_b1(SFX_DASH);
         } else {
             p_tap_dir[0] = t;
             p_tap_tmr[0] = DASH_TAP_WIN;
@@ -319,7 +323,7 @@ static void adv_step_player(void) {
             p_coyote[0] = 0;
             p_jbuf[0] = 0;
             adv_spawn_particle(adv.px + 2, py + 10, SPR_PUFF_S, 0);
-            play_sfx_fixed(SFX_JUMP);
+            play_sfx_b1(SFX_JUMP);
         } else {
             unsigned char wdir = wall;
             if (wdir == 0 && !gnd) {
@@ -338,13 +342,13 @@ static void adv_step_player(void) {
                 }
                 p_jbuf[0] = 0;
                 adv_spawn_particle(adv.px + 2, py + 6, SPR_PUFF_S, 0);
-                play_sfx_fixed(SFX_JUMP);
+                play_sfx_b1(SFX_JUMP);
             } else if (p_wings[0] && p_airjump[0]) {
                 p_airjump[0] = 0;
                 vy = JUMP_VY;
                 p_jbuf[0] = 0;
                 adv_spawn_particle(adv.px + 2, py + 10, SPR_CATCH1, 0);
-                play_sfx_fixed(SFX_JUMP);
+                play_sfx_b1(SFX_JUMP);
             }
         }
     }
@@ -358,7 +362,7 @@ static void adv_step_player(void) {
             if (vy > WALL_SLIDE_VY) vy = WALL_SLIDE_VY;
             if ((frame_cnt & 7) == 0) {
                 adv_spawn_particle((wall == 1) ? (adv.px - 2) : (adv.px + PLR_W - 4), py + 4, SPR_PUFF_S, 0);
-                play_sfx_fixed(SFX_SLIDE);
+                play_sfx_b1(SFX_SLIDE);
             }
         } else if (vy > MAX_FALL_VY) {
             vy = MAX_FALL_VY;
@@ -447,7 +451,7 @@ static void adv_bomb_splash(unsigned int bx, unsigned char by) {
         }
     }
     adv_spawn_particle(bx, by, SPR_BLAST, 0);
-    play_sfx_fixed(SFX_BOMB);
+    play_sfx_b1(SFX_BOMB);
 }
 
 static unsigned char adv_emit_tile_clear(unsigned char *vbuf, unsigned char vpos, unsigned char cc, unsigned char cr) {
@@ -496,7 +500,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
                 a_state[i] = ARROW_FREE;
                 hud_dirty |= 1;
                 adv_spawn_particle(ax, ay - 3, SPR_SPARK, 0);
-                play_sfx_fixed(SFX_PICKUP);
+                play_sfx_b1(SFX_PICKUP);
             }
             continue;
         }
@@ -547,7 +551,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
                 a_state[i] = ARROW_FREE;
                 hud_dirty |= 1;
                 adv_spawn_particle(ax, ay - 4, SPR_CATCH2, 0);
-                play_sfx_fixed(SFX_CATCH);
+                play_sfx_b1(SFX_CATCH);
                 continue;
             }
             if (a_owner[i] != 0) {
@@ -571,7 +575,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
                         adv.en_type[k] = EN_NONE;
                         adv_spawn_particle(adv.en_x[k], adv.en_y[k], SPR_PUFF_L, 2);
                     }
-                    play_sfx_fixed(SFX_BREAK);
+                    play_sfx_b1(SFX_BREAK);
                     if (kind == ARR_BOMB) {
                         a_state[i] = ARROW_FREE;
                         adv_bomb_splash(ax, ay);
@@ -598,7 +602,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
                 hud_dirty |= 2;
                 shake_tmr = 6;
                 adv_spawn_particle(adv.boss_x + 4, adv.boss_y + 4, (kind == ARR_BOMB) ? SPR_BLAST : SPR_SPARK, 3);
-                play_sfx_fixed((kind == ARR_BOMB) ? SFX_BOMB : SFX_BREAK);
+                play_sfx_b1((kind == ARR_BOMB) ? SFX_BOMB : SFX_BREAK);
                 /* Drop arrow onto reachable boss arena floor so player never runs dry */
                 a_state[i] = ARROW_STUCK;
                 a_py[i] = ((adv.stage & 1) == 0) ? 204 : 196;
@@ -607,7 +611,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
                     adv.boss_active = 0;
                     adv.clear = 1;
                     adv_spawn_particle(adv.boss_x + 2, adv.boss_y + 2, SPR_PUFF_L, 3);
-                    play_sfx_fixed(SFX_WIN);
+                    play_sfx_b1(SFX_WIN);
                 }
                 continue;
             }
@@ -638,7 +642,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
                           ((a_vy[i] > 24) ? ((a_vx[i] > 24) ? DIR_SE : ((a_vx[i] < -24) ? DIR_SW : DIR_S)) :
                                             ((a_vx[i] >= 0) ? DIR_E : DIR_W));
                     a_dir[i] = dir;
-                    play_sfx_fixed(SFX_CLANG);
+                    play_sfx_b1(SFX_CLANG);
                     continue;
                 }
                 if (c1 == COL_CRACKED) {
@@ -656,7 +660,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
                             adv.crack_q_cnt++;
                         }
                     }
-                    play_sfx_fixed(SFX_BREAK);
+                    play_sfx_b1(SFX_BREAK);
                 }
                 if (kind == ARR_BOMB) {
                     a_state[i] = ARROW_FREE;
@@ -667,7 +671,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
                 a_age[i] = 0;
                 a_vx[i] = 0;
                 a_vy[i] = 0;
-                play_sfx_fixed(SFX_STICK);
+                play_sfx_b1(SFX_STICK);
             }
         } else if (kind == ARR_DRILL && a_bounce[i] == 2) {
             a_bounce[i] = 0;
@@ -742,7 +746,14 @@ static void adv_step_enemies_boss(void) {
             if (adv.en_tmr[i] > 0) {
                 adv.en_tmr[i]--;
             } else {
-                unsigned char dir = (px0 < ex) ? DIR_W : DIR_E;
+                unsigned char dir;
+                if (py0 >= 16 && ey < py0 - 16) {
+                    dir = (px0 < ex) ? DIR_SW : DIR_SE;
+                } else if (ey >= 16 && py0 < ey - 16) {
+                    dir = (px0 < ex) ? DIR_NW : DIR_NE;
+                } else {
+                    dir = (px0 < ex) ? DIR_W : DIR_E;
+                }
                 adv.en_tmr[i] = 95;
                 adv_fire_arrow(4, ex + 4, ey + 3, dir, ARR_BOLT);
             }
@@ -756,7 +767,7 @@ static void adv_step_enemies_boss(void) {
                 p_vy[0] = -46;
                 adv.en_type[i] = EN_NONE;
                 adv_spawn_particle(ex, ey, SPR_PUFF_L, 2);
-                play_sfx_fixed(SFX_BREAK);
+                play_sfx_b1(SFX_BREAK);
             } else {
                 adv_hurt_player(0);
             }
@@ -811,7 +822,7 @@ static void adv_step_enemies_boss(void) {
             }
             adv.ap_type[i] = PUP_NONE;
             adv_spawn_particle(ex, adv.ap_y[i], SPR_SPARK, 3);
-            play_sfx_fixed(SFX_POWERUP);
+            play_sfx_b1(SFX_POWERUP);
         }
     }
 
@@ -898,9 +909,9 @@ static void adv_step_enemies_boss(void) {
                     adv.boss_active = 0;
                     adv.clear = 1;
                     adv_spawn_particle(adv.boss_x + 2, adv.boss_y + 2, SPR_PUFF_L, 3);
-                    play_sfx_fixed(SFX_WIN);
+                    play_sfx_b1(SFX_WIN);
                 } else {
-                    play_sfx_fixed(SFX_BREAK);
+                    play_sfx_b1(SFX_BREAK);
                 }
             } else {
                 adv_hurt_player(0);

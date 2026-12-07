@@ -660,6 +660,11 @@ static void adv_render_sprites_b2(void) {
     unsigned char i, st, sa;
     unsigned int cam0 = adv.cam_x, dx;
 
+    if (game_state == STATE_PAUSED) {
+        /* Keep Sprite 0 active for HUD split while hiding gameplay sprites behind banner */
+        PUT_SPR2(8, 15, SPR_S0_HIT, 0x23);
+        return;
+    }
     if (game_state != STATE_PLAY && game_state != STATE_ROUND_IN) {
         return;
     }

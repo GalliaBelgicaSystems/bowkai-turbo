@@ -111,11 +111,19 @@ def _haz_near_span(haz, src: Ledge, dst: Ledge) -> bool:
     return span_lo <= haz.maxx + 8 and haz.minx <= span_hi
 
 
+def _slime_near_span(slime, src: Ledge, dst: Ledge) -> bool:
+    span_lo = min(src.x_left, dst.x_left) - 8
+    span_hi = max(src.x_right, dst.x_right) + 8
+    return span_lo <= slime.maxx + 9 and slime.minx <= span_hi
+
+
 def _hits_active_hazards(
     px: int,
     py: int,
+    vy: int,
     frame: int,
     bats: tuple,
+    slimes: tuple,
     hazards: tuple,
     bat_mode: str,
     phase_frac: float,
@@ -129,14 +137,26 @@ def _hits_active_hazards(
                 by0, by1 = bat.minx, bat.maxx + 9
             else:
                 bx0, bx1 = bat.minx, bat.maxx + 9
-                by0, by1 = bat.y - 6, bat.y + 15
+                # C bob band is anchored at spawn [y-8..y] or [y..y+8] depending on frame_cnt&32
+                by0, by1 = bat.y - 8, bat.y + 17
             if px + PLR_W >= bx0 and px <= bx1 and py + PLR_H >= by0 and py <= by1:
                 return True
         else:
             phase = int(_bat_period(bat) * phase_frac)
             bx, by = _bat_pos_at(bat, frame, phase)
-            if px + PLR_W >= bx and px <= bx + 9 and py + PLR_H >= by - 2 and py <= by + 11:
+            if px + PLR_W >= bx and px <= bx + 9 and py + PLR_H >= by - 4 and py <= by + 13:
                 return True
+    for sl in slimes:
+        if bat_mode == "SWEPT":
+            if px + PLR_W >= sl.minx and px <= sl.maxx + 9 and py + PLR_H >= sl.y and py <= sl.y + 9:
+                if not (vy > 8 and py + PLR_H <= sl.y + 6):
+                    return True
+        else:
+            period = max(4, 2 * max(1, sl.maxx - sl.minx))
+            sx = _triangle_pos(sl.x, sl.vx, sl.minx, sl.maxx, frame + int(period * phase_frac))
+            if px + PLR_W >= sx and px <= sx + 9 and py + PLR_H >= sl.y and py <= sl.y + 9:
+                if not (vy > 8 and py + PLR_H <= sl.y + 6):
+                    return True
     for haz in hazards:
         if bat_mode == "SWEPT":
             if px + PLR_W >= haz.minx and px <= haz.maxx + 8 and py <= haz.y + 6 and py >= haz.y - 12:
@@ -209,6 +229,7 @@ def _simulate_script(
     takeoff_delay: int = 0,
     max_frames: int = 90,
     bats: tuple = (),
+    slimes: tuple = (),
     hazards: tuple = (),
     bat_mode: str = "NONE",
     phase_frac: float = 0.0,
@@ -221,7 +242,7 @@ def _simulate_script(
     wj_timer = 0
     best_traj: Trajectory | None = None
 
-    if _hits_active_hazards(st.px, st.py, 0, bats, hazards, bat_mode, phase_frac):
+    if _hits_active_hazards(st.px, st.py, st.vy, 0, bats, slimes, hazards, bat_mode, phase_frac):
         return None
 
     for f in range(max_frames):
@@ -289,7 +310,7 @@ def _simulate_script(
 
         if st.hurt_pit or st.hurt_spike:
             return None
-        if _hits_active_hazards(st.px, st.py, f + 1, bats, hazards, bat_mode, phase_frac):
+        if _hits_active_hazards(st.px, st.py, st.vy, f + 1, bats, slimes, hazards, bat_mode, phase_frac):
             return None
 
         on_dst, margin = _is_on_ledge(st, dst)
@@ -333,6 +354,7 @@ def _find_jump_path_mode(
     allow_walljump: bool,
     allow_dash: bool,
     bats: tuple,
+    slimes: tuple,
     hazards: tuple,
     bat_mode: str,
 ) -> Trajectory:
@@ -347,7 +369,7 @@ def _find_jump_path_mode(
         if bat_mode != "DYNAMIC":
             return _simulate_script(
                 grid, sx, start_py, dst, mode, hold, takeoff_delay=delay, max_frames=max_frames,
-                bats=bats, hazards=hazards, bat_mode=bat_mode, phase_frac=0.0,
+                bats=bats, slimes=slimes, hazards=hazards, bat_mode=bat_mode, phase_frac=0.0,
             )
         # Dynamic patrol check: require at least 2 of 4 cycle phases to be collision-free
         passing_traj: Trajectory | None = None
@@ -355,7 +377,7 @@ def _find_jump_path_mode(
         for p_idx, p_frac in enumerate((0.0, 0.25, 0.50, 0.75)):
             t = _simulate_script(
                 grid, sx, start_py, dst, mode, hold, takeoff_delay=delay, max_frames=max_frames,
-                bats=bats, hazards=hazards, bat_mode="DYNAMIC", phase_frac=p_frac,
+                bats=bats, slimes=slimes, hazards=hazards, bat_mode="DYNAMIC", phase_frac=p_frac,
             )
             if t is not None:
                 pass_cnt += 1
@@ -448,20 +470,21 @@ def find_jump_path(
         return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
 
     local_bats = tuple(e for e in enemies if e.kind == 2 and _bat_near_span(e, src, dst))
+    local_slimes = tuple(e for e in enemies if e.kind == 1 and _slime_near_span(e, src, dst))
     local_haz = tuple(h for h in hazards if _haz_near_span(h, src, dst))
 
-    base = _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, (), (), "NONE")
-    if not local_bats and not local_haz:
+    base = _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, (), (), (), "NONE")
+    if not local_bats and not local_slimes and not local_haz:
         return base
     if not base.reachable:
         return base
 
     # Prefer a path that clears the full swept hazard envelope completely;
     # fall back to dynamic patrol simulation (>= 50% cycle timing window clear).
-    swept = _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, local_bats, local_haz, "SWEPT")
+    swept = _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, local_bats, local_slimes, local_haz, "SWEPT")
     if swept.reachable:
         return swept
-    return _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, local_bats, local_haz, "DYNAMIC")
+    return _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, local_bats, local_slimes, local_haz, "DYNAMIC")
 
 
 def validate_level(

@@ -19,6 +19,7 @@ OUT_SPLASH_H = os.path.join(REPO_ROOT, "src", "splash_logo_map.h")
 SPLASH_TILE_BASE = 0x90
 
 KENNEY_SHEET = os.path.join(REPO_ROOT, "assets", "kenney", "tilemap_packed.png")
+SENGOKU_DIR = os.path.join(REPO_ROOT, "assets", "sengoku_bosses")
 TILE_STEP = 21
 
 CHAR_MAP = {'.': 0, ' ': 0, '0': 0, '1': 1, '2': 2, '3': 3}
@@ -1094,6 +1095,68 @@ def build_chr():
         ".323323.",
         "..3333..",
     ]))
+
+    # 0x60..0xDF: Sengoku Pixel Pack 32x32 Boss Metasprites (4 bosses x 2 frames x 16 tiles)
+    def sengoku_boss_32x32(base_idx, filename, dark_thresh=28, bright_thresh=152, trim_px=(0, 0, 0, 0)):
+        im = Image.open(os.path.join(SENGOKU_DIR, filename)).convert("RGBA")
+        bbox = im.getbbox()
+        if bbox:
+            x0, y0, x1, y1 = bbox
+            im = im.crop((
+                x0 + trim_px[0],
+                y0 + trim_px[1],
+                max(x0 + trim_px[0] + 1, x1 - trim_px[2]),
+                max(y0 + trim_px[1] + 1, y1 - trim_px[3]),
+            ))
+        w, h = im.size
+        scale = min(32 / w, 32 / h)
+        nw = max(1, round(w * scale))
+        nh = max(1, round(h * scale))
+        ox = (32 - nw) // 2
+        oy = 32 - nh
+        grid = [[0] * 32 for _ in range(32)]
+        px = im.load()
+        for ty in range(nh):
+            y0 = int(ty * h / nh)
+            y1 = max(y0 + 1, int((ty + 1) * h / nh))
+            for tx in range(nw):
+                x0 = int(tx * w / nw)
+                x1 = max(x0 + 1, int((tx + 1) * w / nw))
+                lums = []
+                for sy in range(y0, min(h, y1)):
+                    for sx in range(x0, min(w, x1)):
+                        r, g, b, a = px[sx, sy]
+                        if a >= 128:
+                            lums.append(0.299 * r + 0.587 * g + 0.114 * b)
+                total = (y1 - y0) * (x1 - x0)
+                if len(lums) * 2 >= total:
+                    avg_lum = sum(lums) / len(lums)
+                    max_lum = max(lums)
+                    if max_lum >= bright_thresh and avg_lum >= bright_thresh - 25:
+                        c = 3
+                    elif avg_lum <= dark_thresh:
+                        c = 1
+                    else:
+                        c = 2
+                    grid[oy + ty][ox + tx] = c
+        # Write row-major 4x4 8x8 tiles into pt1[base_idx + r*4 + c]
+        for r in range(4):
+            for col in range(4):
+                tile = [grid[r * 8 + py][col * 8 : (col + 1) * 8] for py in range(8)]
+                pt1[base_idx + r * 4 + col] = encode_tile(tile)
+
+    # Stage 1: Daitengu (Pal 0: Black/Red/Cream)
+    sengoku_boss_32x32(0x60, "daitengu_idle.png", dark_thresh=26, bright_thresh=150)
+    sengoku_boss_32x32(0x70, "daitengu_atk.png", dark_thresh=26, bright_thresh=150)
+    # Stage 2: Shuten-Doji Oni Warlord (Pal 0: Black/Red/Cream)
+    sengoku_boss_32x32(0x80, "shutendoji_idle.png", dark_thresh=34, bright_thresh=145)
+    sengoku_boss_32x32(0x90, "shutendoji_atk.png", dark_thresh=34, bright_thresh=145)
+    # Stage 3: Yamata-no-Orochi (Pal 2: Black/Jade Green/Cream)
+    sengoku_boss_32x32(0xA0, "orochi_idle.png", dark_thresh=26, bright_thresh=155)
+    sengoku_boss_32x32(0xB0, "orochi_move.png", dark_thresh=26, bright_thresh=155)
+    # Stage 4: Tamamo-no-Mae (Pal 3: Black/Imperial Gold/White)
+    sengoku_boss_32x32(0xC0, "tamamo_idle.png", dark_thresh=45, bright_thresh=165)
+    sengoku_boss_32x32(0xD0, "tamamo_move.png", dark_thresh=45, bright_thresh=165)
 
     chr_data = b"".join(pt0) + b"".join(pt1)
     assert len(chr_data) == 8192, f"Expected 8192 bytes, got {len(chr_data)}"

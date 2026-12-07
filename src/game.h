@@ -139,9 +139,15 @@
 #define SPR_BAT2         0x4B
 #define SPR_SENTRY1      0x4C
 #define SPR_SENTRY2      0x4D
-#define SPR_BOSS_TENGU   0x50
-#define SPR_BOSS_SHOGUN  0x54
-#define SPR_FIREBALL     0x58
+#define SPR_BOSS_TENGU_F0  0x60
+#define SPR_BOSS_TENGU_F1  0x70
+#define SPR_BOSS_SHOGUN_F0 0x80
+#define SPR_BOSS_SHOGUN_F1 0x90
+#define SPR_BOSS_OROCHI_F0 0xA0
+#define SPR_BOSS_OROCHI_F1 0xB0
+#define SPR_BOSS_TAMAMO_F0 0xC0
+#define SPR_BOSS_TAMAMO_F1 0xD0
+#define SPR_FIREBALL       0x58
 
 /* Collision types in arena_map (32x26 = 832 bytes at WRAM $6000) */
 /* Ordering: < COL_SOLID are non-solid; >= COL_SOLID (4, 5) are solid */
@@ -272,6 +278,8 @@ void __fastcall__ fast_arrow_save(void);
 
 #define BOSS_TENGU      0
 #define BOSS_SHOGUN     1
+#define BOSS_OROCHI     2
+#define BOSS_TAMAMO     3
 
 #define VAR_CLASSIC    0
 #define VAR_WINGS      1

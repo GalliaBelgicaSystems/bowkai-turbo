@@ -656,6 +656,22 @@ static const unsigned char adv_arr_tile2[8] = {
     SPR_ARROW_R, SPR_ARROW_UR, SPR_ARROW_U, SPR_ARROW_UR
 };
 
+static const unsigned char adv_boss_base2[4] = {
+    SPR_BOSS_TENGU_F0, SPR_BOSS_SHOGUN_F0, SPR_BOSS_OROCHI_F0, SPR_BOSS_TAMAMO_F0
+};
+static const unsigned char adv_boss_pal2[4] = { 0, 0, 2, 3 };
+
+static void adv_draw_boss_32x32_b2(unsigned char bx, unsigned char by, unsigned char base_tile, unsigned char attr) {
+    unsigned char r, c, ty, flip = attr & OAM_FLIP_H;
+    for (r = 0; r < 4; r++) {
+        ty = by + (r << 3);
+        for (c = 0; c < 4; c++) {
+            unsigned char tc = flip ? (3 - c) : c;
+            PUT_SPR2((unsigned char)(bx + (c << 3)), ty, (unsigned char)(base_tile + (r << 2) + tc), attr);
+        }
+    }
+}
+
 static void adv_render_sprites_b2(void) {
     unsigned char i, st, sa;
     unsigned int cam0 = adv.cam_x, dx;
@@ -675,17 +691,17 @@ static void adv_render_sprites_b2(void) {
     d_idx = 0;
     if (p_active[0]) draw_archer_oam_b2();
 
-    /* End Boss (16x16) */
+    /* End Boss (32x32 Sengoku Pixel Pack metasprite, native left-facing) */
     if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0 &&
         !(adv.boss_inv > 0 && (frame_cnt & 2))) {
         dx = adv.boss_x - cam0;
-        if (dx < 240) {
-            zp_sx = (unsigned char)dx;
-            zp_sy = adv.boss_y;
-            zp_st = (adv.boss_type == BOSS_TENGU) ? SPR_BOSS_TENGU : SPR_BOSS_SHOGUN;
-            zp_sa = (adv.boss_type == BOSS_SHOGUN && adv.boss_phase == 1 && (frame_cnt & 4)) ? 3 : 0;
-            if (adv.boss_dir) zp_sa |= OAM_FLIP_H;
-            fast_archer_oam();
+        if (dx < 224) {
+            unsigned char bt = adv.boss_type & 3;
+            unsigned char atk = (adv.boss_phase == 1 || adv.boss_tmr < 14 || (frame_cnt & 16)) ? 0x10 : 0;
+            sa = adv_boss_pal2[bt];
+            if (bt == BOSS_SHOGUN && adv.boss_phase == 1 && (frame_cnt & 4)) sa = 3;
+            if (!adv.boss_dir) sa |= OAM_FLIP_H;
+            adv_draw_boss_32x32_b2((unsigned char)dx, adv.boss_y, (unsigned char)(adv_boss_base2[bt] + atk), sa);
         }
     }
 

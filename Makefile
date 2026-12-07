@@ -11,7 +11,7 @@ OBJ = src/main.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/adventure.o 
 
 all: $(OUT)
 
-assets: tools/generate_chr.py assets/kenney/tilemap_packed.png assets/gallia_belgica_systems.png
+assets: tools/generate_chr.py assets/kenney/tilemap_packed.png assets/gallia_belgica_systems.png assets/sengoku_bosses/*.png
 	python3 tools/generate_chr.py
 
 arenas: arenas/registry.json arenas/*.json tools/arena_compiler/*.py

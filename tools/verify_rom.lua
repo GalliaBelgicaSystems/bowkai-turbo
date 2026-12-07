@@ -1150,7 +1150,7 @@ for _ = 1, 240 do
     local bx = read_u16(ADV_BASE + 19)
     local by = memory.readbyte(ADV_BASE + 21)
     -- Align below boss and fire UP (or straight if level) with 3-ammo refills
-    write_u16(ADV_BASE + 0, bx + 2)
+    write_u16(ADV_BASE + 0, bx + 12)
     memory.writebyte(ADDR_P_PY, 194); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 20)
     memory.writebyte(ADDR_P_AMMO, 3)
     memory.writebyte(ADV_BASE + 16, 0)
@@ -1162,7 +1162,7 @@ for _ = 1, 240 do
         break
     end
 end
-check(boss1_cleared, "Expected Boss 1 (Tengu Warden) defeated (adv.clear=1)")
+check(boss1_cleared, "Expected Boss 1 (Daitengu) defeated (adv.clear=1)")
 
 -- Wait for Stage 1 Clear -> verify clean banner (OAM cleared & NAMETABLE_A arena cleared), then Stage 2 (ONI CITADEL)
 local saw_stage_clear_banner = false
@@ -1183,7 +1183,7 @@ check(saw_stage_clear_banner, "Expected STATE_ROUND_END STAGE CLEAR banner after
 check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 1 and memory.readbyte(ADV_BASE + 7) == 3,
     "Expected transition to Adventure Stage 2 (ONI CITADEL) with HP=3")
 
--- 7e. Defeat Boss 2 (Shogun Oni, 8 HP) -> Stage 3 (MIST TEMPLE procedural), then Boss 3 -> Stage 4 (DEMON SPIRE procedural) -> ADVENTURE CLEAR!
+-- 7e. Defeat Boss 2 (Shuten-Doji, 8 HP) -> Stage 3 (MIST TEMPLE), then Boss 3 (Orochi, 8 HP) -> Stage 4 (DEMON SPIRE) -> Boss 4 (Tamamo, 10 HP) -> ADVENTURE CLEAR!
 local function run_boss_defeat(stand_py, expect_type, wait_victory)
     write_u16(ADV_BASE + 0, 880)
     memory.writebyte(ADDR_P_PY, stand_py)
@@ -1197,9 +1197,9 @@ local function run_boss_defeat(stand_py, expect_type, wait_victory)
         string.format("Expected boss active (lock=%d type=%d exp=%d)",
             memory.readbyte(ADV_BASE + 11), memory.readbyte(ADV_BASE + 13), expect_type))
     local done = false
-    for _ = 1, 320 do
+    for _ = 1, 360 do
         local bx = read_u16(ADV_BASE + 19)
-        write_u16(ADV_BASE + 0, bx + 2)
+        write_u16(ADV_BASE + 0, bx + 12)
         memory.writebyte(ADDR_P_PY, stand_py); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 20)
         memory.writebyte(ADDR_P_AMMO, 3)
         memory.writebyte(ADV_BASE + 16, 0)
@@ -1215,7 +1215,7 @@ local function run_boss_defeat(stand_py, expect_type, wait_victory)
     return done
 end
 
-check(run_boss_defeat(186, 1, false), "Expected Boss 2 (Shogun Oni) defeated -> Stage 3")
+check(run_boss_defeat(186, 1, false), "Expected Boss 2 (Shuten-Doji) defeated -> Stage 3")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 2 then break end
     step_n(1)
@@ -1337,8 +1337,8 @@ check(memory.readbyte(ADV_BASE + OFF_CRACK_CNT) == 0 and ppu.readbyte(q_addr) ==
     string.format("Expected deferred cracked-tile queue to flush and clear PPU $%04X (cnt=%d val=%02X)",
         q_addr, memory.readbyte(ADV_BASE + OFF_CRACK_CNT), ppu.readbyte(q_addr)))
 
--- 7f. Defeat Boss 3 (Tengu Warden, 7 HP) -> procedural Stage 4 (DEMON SPIRE) -> Boss 4 (Shogun Oni, 9 HP) -> ADVENTURE CLEAR!
-check(run_boss_defeat(194, 0, false), "Expected Boss 3 defeated -> Stage 4")
+-- 7f. Defeat Boss 3 (Orochi, 8 HP) -> procedural Stage 4 (DEMON SPIRE) -> Boss 4 (Tamamo, 10 HP) -> ADVENTURE CLEAR!
+check(run_boss_defeat(194, 2, false), "Expected Boss 3 (Orochi) defeated -> Stage 4")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 3 then break end
     step_n(1)
@@ -1346,7 +1346,7 @@ end
 check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 3 and memory.readbyte(ADV_BASE + 7) == 3,
     "Expected transition to procedural Stage 4 (DEMON SPIRE) with HP=3")
 
-local adv_victory = run_boss_defeat(186, 1, true)
+local adv_victory = run_boss_defeat(186, 3, true)
 if not adv_victory then
     for _ = 1, 60 do
         if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then adv_victory = true; break end

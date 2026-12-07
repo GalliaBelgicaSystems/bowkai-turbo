@@ -591,17 +591,17 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
             }
             if (hit_en) continue;
 
-            /* Player arrows hit End Boss */
+            /* Player arrows hit End Boss (32x32 Sengoku metasprite) */
             if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0 && adv.boss_inv == 0 &&
-                (unsigned int)(ax + 3 - adv.boss_x) <= 19 &&
-                ay >= adv.boss_y && ay <= adv.boss_y + 16) {
+                (unsigned int)(ax + 3 - adv.boss_x) <= 31 &&
+                ay >= adv.boss_y + 2 && ay <= adv.boss_y + 30) {
                 unsigned char dmg = (kind == ARR_BOMB) ? 2 : 1;
                 if (adv.boss_hp > dmg) adv.boss_hp -= dmg;
                 else adv.boss_hp = 0;
                 adv.boss_inv = 20;
                 hud_dirty |= 2;
                 shake_tmr = 6;
-                adv_spawn_particle(adv.boss_x + 4, adv.boss_y + 4, (kind == ARR_BOMB) ? SPR_BLAST : SPR_SPARK, 3);
+                adv_spawn_particle(adv.boss_x + 12, adv.boss_y + 12, (kind == ARR_BOMB) ? SPR_BLAST : SPR_SPARK, 3);
                 play_sfx_b1((kind == ARR_BOMB) ? SFX_BOMB : SFX_BREAK);
                 /* Drop arrow onto reachable boss arena floor so player never runs dry */
                 a_state[i] = ARROW_STUCK;
@@ -610,7 +610,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
                 if (adv.boss_hp == 0) {
                     adv.boss_active = 0;
                     adv.clear = 1;
-                    adv_spawn_particle(adv.boss_x + 2, adv.boss_y + 2, SPR_PUFF_L, 3);
+                    adv_spawn_particle(adv.boss_x + 10, adv.boss_y + 10, SPR_PUFF_L, 3);
                     play_sfx_b1(SFX_WIN);
                 }
                 continue;
@@ -830,60 +830,59 @@ static void adv_step_enemies_boss(void) {
     /* End Boss AI */
     if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0) {
         if (adv.boss_inv > 0) adv.boss_inv--;
-        adv.boss_dir = (adv.px < adv.boss_x) ? 1 : 0;
+        adv.boss_dir = (adv.px + 6 < adv.boss_x + 16) ? 1 : 0;
 
         if (adv.boss_type == BOSS_TENGU) {
-            /* Swooping Tengu Warden: flies horizontally & dips down periodically */
+            /* Swooping Daitengu: flies horizontally & dips down periodically */
             if (adv.boss_vx > 0) {
                 adv.boss_x += 2;
-                if (adv.boss_x >= 992) adv.boss_vx = -1;
+                if (adv.boss_x >= 976) adv.boss_vx = -1;
             } else {
                 adv.boss_x -= 2;
-                if (adv.boss_x <= 792) adv.boss_vx = 1;
+                if (adv.boss_x <= 788) adv.boss_vx = 1;
             }
             if ((frame_cnt & 1) == 0) {
                 if (adv.boss_vy > 0) {
                     adv.boss_y++;
-                    if (adv.boss_y >= 164) adv.boss_vy = -1;
+                    if (adv.boss_y >= 152) adv.boss_vy = -1;
                 } else {
                     adv.boss_y--;
-                    if (adv.boss_y <= 68) adv.boss_vy = 1;
+                    if (adv.boss_y <= 64) adv.boss_vy = 1;
                 }
             }
             if (adv.boss_tmr > 0) adv.boss_tmr--;
             else {
-                unsigned char adir = (adv.boss_y < p_py[0] - 16) ? (adv.boss_dir ? DIR_SW : DIR_SE) : (adv.boss_dir ? DIR_W : DIR_E);
+                unsigned char adir = (adv.boss_y + 12 < p_py[0]) ? (adv.boss_dir ? DIR_SW : DIR_SE) : (adv.boss_dir ? DIR_W : DIR_E);
                 adv.boss_tmr = 65;
-                adv_fire_arrow(4, adv.boss_x + 6, adv.boss_y + 8, adir, ARR_BOLT);
+                adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 14, adir, ARR_BOLT);
             }
-        } else {
-            /* Shogun Oni: patrols, leaps, and dashes across the floor */
+        } else if (adv.boss_type == BOSS_SHOGUN) {
+            /* Shuten-Doji Oni Warlord: patrols, telegraphs, and dashes across the floor */
             if (adv.boss_phase == 0) {
-                /* Patrol + countdown to dash */
                 if (adv.boss_vx > 0) {
                     adv.boss_x++;
-                    if (adv.boss_x >= 992) adv.boss_vx = -1;
+                    if (adv.boss_x >= 976) adv.boss_vx = -1;
                 } else {
                     adv.boss_x--;
-                    if (adv.boss_x <= 792) adv.boss_vx = 1;
+                    if (adv.boss_x <= 788) adv.boss_vx = 1;
                 }
                 if (adv.boss_tmr > 0) adv.boss_tmr--;
                 else {
                     adv.boss_phase = 1; /* telegraph */
                     adv.boss_tmr = 24;
-                    adv.boss_vx = (adv.px < adv.boss_x) ? -3 : 3;
+                    adv.boss_vx = adv.boss_dir ? -3 : 3;
                 }
             } else if (adv.boss_phase == 1) {
                 if (adv.boss_tmr > 0) adv.boss_tmr--;
                 else {
                     adv.boss_phase = 2; /* dash */
                     adv.boss_tmr = 28;
-                    adv_fire_arrow(4, adv.boss_x + 6, adv.boss_y + 6, adv.boss_dir ? DIR_W : DIR_E, ARR_BOLT);
+                    adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 14, adv.boss_dir ? DIR_W : DIR_E, ARR_BOLT);
                 }
             } else {
                 signed int nx = (signed int)adv.boss_x + adv.boss_vx;
-                if (nx < 792) { nx = 792; adv.boss_vx = 1; adv.boss_tmr = 1; }
-                if (nx > 992) { nx = 992; adv.boss_vx = -1; adv.boss_tmr = 1; }
+                if (nx < 788) { nx = 788; adv.boss_vx = 1; adv.boss_tmr = 1; }
+                if (nx > 976) { nx = 976; adv.boss_vx = -1; adv.boss_tmr = 1; }
                 adv.boss_x = (unsigned int)nx;
                 if (adv.boss_tmr > 0) adv.boss_tmr--;
                 else {
@@ -892,24 +891,80 @@ static void adv_step_enemies_boss(void) {
                     adv.boss_vx = (adv.boss_x > 896) ? -1 : 1;
                 }
             }
+        } else if (adv.boss_type == BOSS_OROCHI) {
+            /* Yamata-no-Orochi: slithers and rears up to spit a 2-bolt spread */
+            if (adv.boss_phase == 0) {
+                if (adv.boss_vx > 0) {
+                    adv.boss_x++;
+                    if (adv.boss_x >= 976) adv.boss_vx = -1;
+                } else {
+                    adv.boss_x--;
+                    if (adv.boss_x <= 788) adv.boss_vx = 1;
+                }
+                if (adv.boss_tmr > 0) adv.boss_tmr--;
+                else {
+                    adv.boss_phase = 1;
+                    adv.boss_tmr = 22;
+                }
+            } else {
+                if (adv.boss_tmr > 0) adv.boss_tmr--;
+                else {
+                    unsigned char d0 = adv.boss_dir ? DIR_W : DIR_E;
+                    unsigned char d1 = adv.boss_dir ? DIR_NW : DIR_NE;
+                    adv.boss_phase = 0;
+                    adv.boss_tmr = 52;
+                    adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 10, d0, ARR_BOLT);
+                    adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 8, d1, ARR_BOLT);
+                }
+            }
+        } else {
+            /* Tamamo-no-Mae: swift nine-tailed kitsune that bounds and leaps */
+            signed int nx = (signed int)adv.boss_x + adv.boss_vx;
+            if (nx < 788) { nx = 788; adv.boss_vx = 2; }
+            if (nx > 976) { nx = 976; adv.boss_vx = -2; }
+            adv.boss_x = (unsigned int)nx;
+            if (adv.boss_phase == 0) {
+                if (adv.boss_tmr > 0) adv.boss_tmr--;
+                else {
+                    adv.boss_phase = 1;
+                    adv.boss_vy = -4;
+                    adv.boss_tmr = 0;
+                    adv.boss_vx = adv.boss_dir ? -2 : 2;
+                    adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 14, adv.boss_dir ? DIR_W : DIR_E, ARR_BOLT);
+                }
+            } else {
+                signed int ny = (signed int)adv.boss_y + adv.boss_vy;
+                if (ny >= 168) {
+                    adv.boss_y = 168;
+                    adv.boss_vy = 0;
+                    adv.boss_phase = 0;
+                    adv.boss_tmr = 45;
+                } else {
+                    adv.boss_y = (unsigned char)ny;
+                    if ((frame_cnt & 3) == 0) adv.boss_vy++;
+                    if (adv.boss_vy == 0) {
+                        adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 16, adv.boss_dir ? DIR_SW : DIR_SE, ARR_BOLT);
+                    }
+                }
+            }
         }
 
         /* Player vs Boss collision (headstomp deals 1 damage; body hit hurts player) */
         if (p_alive[0] &&
-            adv.px + PLR_W >= adv.boss_x && adv.px <= adv.boss_x + 16 &&
-            p_py[0] + PLR_H >= adv.boss_y && p_py[0] <= adv.boss_y + 16) {
-            if (p_vy[0] > 8 && p_py[0] + PLR_H <= adv.boss_y + 8 && adv.boss_inv == 0) {
+            adv.px + PLR_W >= adv.boss_x + 2 && adv.px <= adv.boss_x + 28 &&
+            p_py[0] + PLR_H >= adv.boss_y + 2 && p_py[0] <= adv.boss_y + 30) {
+            if (p_vy[0] > 8 && p_py[0] + PLR_H <= adv.boss_y + 10 && adv.boss_inv == 0) {
                 p_vy[0] = -48;
                 if (adv.boss_hp > 1) adv.boss_hp--;
                 else adv.boss_hp = 0;
                 adv.boss_inv = 24;
                 hud_dirty |= 2;
                 shake_tmr = 6;
-                adv_spawn_particle(adv.boss_x + 4, adv.boss_y + 2, SPR_SPARK, 3);
+                adv_spawn_particle(adv.boss_x + 12, adv.boss_y + 4, SPR_SPARK, 3);
                 if (adv.boss_hp == 0) {
                     adv.boss_active = 0;
                     adv.clear = 1;
-                    adv_spawn_particle(adv.boss_x + 2, adv.boss_y + 2, SPR_PUFF_L, 3);
+                    adv_spawn_particle(adv.boss_x + 10, adv.boss_y + 10, SPR_PUFF_L, 3);
                     play_sfx_b1(SFX_WIN);
                 } else {
                     play_sfx_b1(SFX_BREAK);

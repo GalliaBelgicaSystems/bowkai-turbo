@@ -243,24 +243,42 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.ap_y[c]    = pu->y;
     }
 
-    if ((stage & 1) == 0) {
+    if (stage == 0) {
         adv.boss_type = BOSS_TENGU;
-        adv.boss_hp = (stage == 0) ? 6 : 7;
-        adv.boss_max_hp = adv.boss_hp;
-        adv.boss_x = 944;
-        adv.boss_y = 88;
+        adv.boss_hp = 6;
+        adv.boss_max_hp = 6;
+        adv.boss_x = 936;
+        adv.boss_y = 84;
         adv.boss_vx = -1;
         adv.boss_vy = 1;
         adv.boss_tmr = 50;
-    } else {
+    } else if (stage == 1) {
         adv.boss_type = BOSS_SHOGUN;
-        adv.boss_hp = (stage == 1) ? 8 : 9;
-        adv.boss_max_hp = adv.boss_hp;
-        adv.boss_x = 952;
-        adv.boss_y = 184;
+        adv.boss_hp = 8;
+        adv.boss_max_hp = 8;
+        adv.boss_x = 944;
+        adv.boss_y = 168;
         adv.boss_vx = -1;
         adv.boss_vy = 0;
         adv.boss_tmr = 55;
+    } else if (stage == 2) {
+        adv.boss_type = BOSS_OROCHI;
+        adv.boss_hp = 8;
+        adv.boss_max_hp = 8;
+        adv.boss_x = 944;
+        adv.boss_y = 176;
+        adv.boss_vx = -1;
+        adv.boss_vy = 0;
+        adv.boss_tmr = 48;
+    } else {
+        adv.boss_type = BOSS_TAMAMO;
+        adv.boss_hp = 10;
+        adv.boss_max_hp = 10;
+        adv.boss_x = 944;
+        adv.boss_y = 168;
+        adv.boss_vx = -2;
+        adv.boss_vy = 0;
+        adv.boss_tmr = 45;
     }
 }
 

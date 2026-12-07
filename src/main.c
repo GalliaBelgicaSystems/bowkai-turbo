@@ -939,6 +939,10 @@ static void render_sprites(void) {
     render_sprites_b2();
 }
 
+static const unsigned char arena_bgm[ARENA_COUNT] = {
+    BGM_STAGE1, BGM_STAGE3, BGM_STAGE2, BGM_STAGE1, BGM_STAGE3, BGM_STAGE4
+};
+
 static void start_round(void) {
     char rbuf[16];
     char sname[20];
@@ -987,7 +991,7 @@ static void start_round(void) {
     state_timer = turbo_mode ? 34 : 50;
     ppu_on_all();
     refresh_hud_vram();
-    bank0_bgm(BGM_BATTLE);
+    bank0_bgm((game_mode == MODE_ADVENTURE) ? (unsigned char)(BGM_STAGE1 + adv.stage) : arena_bgm[arena_idx]);
     bgm_set_tempo_b0(turbo_mode ? 6 : 7);
 }
 

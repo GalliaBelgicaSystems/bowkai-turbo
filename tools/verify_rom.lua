@@ -911,7 +911,13 @@ log("[6] SPECIAL ARROWS: bolt=OK drill=OK laser_vs_cracked=OK bomb_splash=OK bra
 -- ============================================================================
 -- 7. Adventure Mode: Sidescrolling Parkour, 3-HP System, Enemies & End Bosses
 -- ============================================================================
-local ADV_BASE = 0x6D00
+local ADV_BASE      = 0x7C00
+local OFF_COLS      = 254
+local OFF_BOSS_COL  = 255
+local OFF_BOSS_CAM  = 256
+local OFF_CHK_X     = 260
+local OFF_CHK_Y     = 262
+local OFF_CHK_HIT   = 263
 local function read_u16(addr)
     return memory.readbyte(addr) + memory.readbyte(addr + 1) * 256
 end
@@ -1047,6 +1053,36 @@ check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 7
     string.format("Expected Adventure stage retry with HP restored to 3 (state=%d hp=%d stg=%d cam=%d alive=%d)",
         memory.readbyte(ADDR_STATE), memory.readbyte(ADV_BASE + 7),
         memory.readbyte(ADV_BASE + 9), read_u16(ADV_BASE + 2), memory.readbyte(ADDR_P_ALIVE)))
+
+-- 7c2. Verify Mid-Level Checkpoint Flag raises on passing & persists across death retry!
+local chk_x = read_u16(ADV_BASE + OFF_CHK_X)
+local chk_y = memory.readbyte(ADV_BASE + OFF_CHK_Y)
+check(chk_x == 408 and memory.readbyte(ADV_BASE + OFF_CHK_HIT) == 0,
+    string.format("Expected Stage 1 checkpoint at x=408 unhit (x=%d hit=%d)", chk_x, memory.readbyte(ADV_BASE + OFF_CHK_HIT)))
+write_u16(ADV_BASE + 0, chk_x - 24)
+write_u16(ADV_BASE + 2, chk_x - 104)
+memory.writebyte(ADV_BASE + 25, math.floor((chk_x - 104) / 8))
+memory.writebyte(ADDR_P_PY, chk_y); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
+for _ = 1, 30 do
+    step_n(1, { right = true })
+    if memory.readbyte(ADV_BASE + OFF_CHK_HIT) == 1 then break end
+end
+step_n(14)
+check(memory.readbyte(ADV_BASE + OFF_CHK_HIT) == 1, "Expected Stage 1 checkpoint flag raised on passing")
+-- Die after reaching checkpoint -> verify retry respawns AT checkpoint (not x=24) with flag raised!
+memory.writebyte(ADV_BASE + 7, 1)
+write_u16(ADV_BASE + 0, 146); memory.writebyte(ADDR_P_PY, 196); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 0)
+step_n(2)
+check(memory.readbyte(ADDR_P_ALIVE) == 0, "Expected fatal hit after checkpoint")
+step_n(50)
+for _ = 1, 180 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY then break end
+    step_n(1)
+end
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY and read_u16(ADV_BASE + 0) == chk_x and memory.readbyte(ADV_BASE + OFF_CHK_HIT) == 1,
+    string.format("Expected respawn at checkpoint x=%d hit=1 (got x=%d hit=%d)", chk_x, read_u16(ADV_BASE + 0), memory.readbyte(ADV_BASE + OFF_CHK_HIT)))
+step_n(2)
+save_shot("screenshots/adventure_checkpoint.png")
 
 -- 7d. Enter Boss 1 Chamber (Tengu Warden, 6 HP), verify lock & defeat Boss 1 -> Stage 2
 write_u16(ADV_BASE + 0, 880)
@@ -1186,26 +1222,35 @@ check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9
     "Expected transition to Adventure Stage 2 (ONI CITADEL) with HP=3")
 
 -- 7e. Defeat Boss 2 (Shuten-Doji, 8 HP) -> Stage 3 (MIST TEMPLE), then Boss 3 (Orochi, 8 HP) -> Stage 4 (DEMON SPIRE) -> Boss 4 (Tamamo, 10 HP) -> ADVENTURE CLEAR!
-local function run_boss_defeat(stand_py, expect_type, wait_victory)
-    write_u16(ADV_BASE + 0, 880)
+local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory)
+    local exp_cam = (expect_cols - 32) * 8
+    check(memory.readbyte(ADV_BASE + OFF_COLS) == expect_cols,
+        string.format("Expected stage cols=%d, got %d", expect_cols, memory.readbyte(ADV_BASE + OFF_COLS)))
+    -- Position camera 33 cols left of boss chamber so normal +4px scroll streams every chamber column into VRAM
+    write_u16(ADV_BASE + 2, exp_cam - 272)
+    memory.writebyte(ADV_BASE + 25, math.floor((exp_cam - 272) / 8))
+    write_u16(ADV_BASE + 0, exp_cam + 24)
     memory.writebyte(ADDR_P_PY, stand_py)
     memory.writebyte(ADDR_P_GND, 1)
-    for _ = 1, 200 do
+    for _ = 1, 240 do
         memory.writebyte(ADDR_P_INVULN, 20)
         step_n(1, { right = true })
-        if memory.readbyte(ADV_BASE + 11) == 1 and read_u16(ADV_BASE + 2) == 768 then break end
+        if memory.readbyte(ADV_BASE + 11) == 1 and read_u16(ADV_BASE + 2) == exp_cam then break end
     end
-    check(memory.readbyte(ADV_BASE + 11) == 1 and memory.readbyte(ADV_BASE + 13) == expect_type,
-        string.format("Expected boss active (lock=%d type=%d exp=%d)",
-            memory.readbyte(ADV_BASE + 11), memory.readbyte(ADV_BASE + 13), expect_type))
+    check(memory.readbyte(ADV_BASE + 11) == 1 and read_u16(ADV_BASE + 2) == exp_cam and memory.readbyte(ADV_BASE + 13) == expect_type,
+        string.format("Expected boss active (lock=%d type=%d exp=%d cam=%d/%d)",
+            memory.readbyte(ADV_BASE + 11), memory.readbyte(ADV_BASE + 13), expect_type,
+            read_u16(ADV_BASE + 2), exp_cam))
     memory.writebyte(ADDR_P_INVULN, 0)
-    step_n(2)
+    step_n(12)
     save_shot(string.format("screenshots/adventure_boss%d.png", expect_type + 1))
     local done = false
     for _ = 1, 360 do
         local bx = read_u16(ADV_BASE + 19)
+        local by = memory.readbyte(ADV_BASE + 21)
+        local use_py = (expect_type == 1 and by < 100) and 122 or stand_py
         write_u16(ADV_BASE + 0, bx + 12)
-        memory.writebyte(ADDR_P_PY, stand_py); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 20)
+        memory.writebyte(ADDR_P_PY, use_py); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 20)
         memory.writebyte(ADDR_P_AMMO, 3)
         memory.writebyte(ADV_BASE + 16, 0)
         step_n(2, { up = true, B = true })
@@ -1220,7 +1265,7 @@ local function run_boss_defeat(stand_py, expect_type, wait_victory)
     return done
 end
 
-check(run_boss_defeat(186, 1, false), "Expected Boss 2 (Shuten-Doji) defeated -> Stage 3")
+check(run_boss_defeat(186, 1, 144, false), "Expected Boss 2 (Shuten-Doji) defeated -> Stage 3")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 2 then break end
     step_n(1)
@@ -1252,7 +1297,7 @@ local OFF_CRACK_R    = 246
 
 -- Find first vertical-guide bat (en_type == 2, en_vx == 0) dynamically and verify it moves vertically
 local vbat_idx = nil
-for ei = 0, 7 do
+for ei = 0, 9 do
     if memory.readbyte(ADV_BASE + OFF_EN_TYPE + ei) == 2 and memory.readbytesigned(ADV_BASE + OFF_EN_VX + ei) == 0 then
         vbat_idx = ei
         break
@@ -1270,7 +1315,7 @@ check(bat_y1 ~= bat_y0,
 
 -- Verify elevated Archer fires downward diagonal bolt (vy > 0) when player is below
 local arch_idx = nil
-for ei = 0, 7 do
+for ei = 0, 9 do
     if memory.readbyte(ADV_BASE + OFF_EN_TYPE + ei) == 3 then
         arch_idx = ei
         break
@@ -1343,7 +1388,7 @@ check(memory.readbyte(ADV_BASE + OFF_CRACK_CNT) == 0 and ppu.readbyte(q_addr) ==
         q_addr, memory.readbyte(ADV_BASE + OFF_CRACK_CNT), ppu.readbyte(q_addr)))
 
 -- 7f. Defeat Boss 3 (Orochi, 8 HP) -> procedural Stage 4 (DEMON SPIRE) -> Boss 4 (Tamamo, 10 HP) -> ADVENTURE CLEAR!
-check(run_boss_defeat(194, 2, false), "Expected Boss 3 (Orochi) defeated -> Stage 4")
+check(run_boss_defeat(186, 2, 176, false), "Expected Boss 3 (Orochi) defeated -> Stage 4")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 3 then break end
     step_n(1)
@@ -1351,17 +1396,23 @@ end
 check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 3 and memory.readbyte(ADV_BASE + 7) == 3,
     "Expected transition to procedural Stage 4 (DEMON SPIRE) with HP=3")
 
-local adv_victory = run_boss_defeat(186, 3, true)
+local adv_victory = run_boss_defeat(186, 3, 176, true)
 if not adv_victory then
     for _ = 1, 60 do
         if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then adv_victory = true; break end
         step_n(1)
     end
 end
-check(adv_victory, "Expected ADVENTURE CLEAR! (STATE_MATCH_END) after defeating Stage 4 Shogun Oni")
+check(adv_victory, "Expected ADVENTURE CLEAR! (STATE_MATCH_END) after defeating Stage 4 Boss")
+step_n(2)
 local clr_txt = ""
-for x = 4, 27 do clr_txt = clr_txt .. string.char(ppu.readbyte(0x2000 + 12 * 32 + x)) end
-check(clr_txt:find("ADVENTURE CLEAR!"), "Expected 'ADVENTURE CLEAR!' banner, got '" .. clr_txt .. "'")
+local clr_hex = ""
+for x = 4, 27 do
+    local b = ppu.readbyte(0x2000 + 12 * 32 + x)
+    clr_txt = clr_txt .. string.char(b)
+    clr_hex = clr_hex .. string.format("%02X ", b)
+end
+check(clr_txt:find("ADVENTURE CLEAR!"), "Expected 'ADVENTURE CLEAR!' banner, got '" .. clr_txt .. "' hex=" .. clr_hex)
 log("[7] ADVENTURE MODE: scroll=OK 3hp_hurt=OK enemy_kill=OK boss1=OK stage2=OK boss2=OK clear=OK")
 
 log("ALL 7 BOWKAI VERIFICATION CHECKS PASSED!")

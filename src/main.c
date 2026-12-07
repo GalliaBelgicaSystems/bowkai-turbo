@@ -949,11 +949,11 @@ static void start_round(void) {
         unsigned char k = 0;
         mmc1_set_bank(2);
         adv_load_stage_b2(adv_stage_cur);
-        sp = adv_stage_name_b2(adv.stage);
-        while (sp[k] && k < 19) { sname[k] = sp[k]; k++; }
-        sname[k] = '\0';
         adv_draw_init_vram_b2();
         mmc1_set_bank(0);
+        sp = adv_stage_name_b0(adv.stage);
+        while (sp[k] && k < 19) { sname[k] = sp[k]; k++; }
+        sname[k] = '\0';
         draw_hud_static_b0();
         rbuf[0] = 'S'; rbuf[1] = 'T'; rbuf[2] = 'A'; rbuf[3] = 'G'; rbuf[4] = 'E'; rbuf[5] = ' ';
         rbuf[6] = '1' + adv.stage;
@@ -1024,6 +1024,7 @@ static void start_match(void) {
     }
     round_num = 1;
     adv_stage_cur = adv_stage_opt;
+    adv_cp_active = 0;
     adv_total_hits = 0;
     adv_total_sec = 0;
     arena_idx = (arena_opt < ARENA_COUNT) ? arena_opt : ARENA_DOJO;
@@ -1061,8 +1062,7 @@ static void enter_title(unsigned char start_bgm) {
     scroll(0, 0);
     mmc1_set_bank(0);
     draw_title_screen_b0();
-    mmc1_set_bank(2);
-    init_title_demo_b2();
+    init_title_demo_b0();
     game_state = STATE_TITLE;
     ppu_on_all();
     if (start_bgm) bank0_bgm(BGM_TITLE);
@@ -1193,7 +1193,7 @@ void main(void) {
             OAM_BUF[1] == SPR_S0_HIT && OAM_BUF[0] < 32) {
             unsigned int sx = (unsigned int)adv.cam_x;
             if (game_state == STATE_PLAY && (shake_tmr & 2)) {
-                sx = (sx >= ADV_BOSS_CAM_X) ? (sx - 2) : (sx + 2);
+                sx = (sx >= adv.boss_cam_x) ? (sx - 2) : (sx + 2);
             }
             split(sx, 0);
         }
@@ -1232,8 +1232,7 @@ void main(void) {
                 set_vram_update(NULL);
                 ppu_off();
                 if (game_mode == MODE_ADVENTURE) {
-                    mmc1_set_bank(2);
-                    adv_draw_banner_b2("PAUSED", "START:GO   SELECT:MENU");
+                    adv_draw_banner_b0("PAUSED", "START:GO   SELECT:MENU");
                     render_sprites();
                 } else {
                     draw_banner_b0("PAUSED", "START:GO   SELECT:MENU");
@@ -1252,6 +1251,7 @@ void main(void) {
                             adv_total_hits += adv.hits_taken;
                             adv_total_sec += adv.time_sec;
                             if (adv.stage + 1 < ADV_STAGE_COUNT) {
+                                adv_cp_active = 0;
                                 adv_stage_cur = adv.stage + 1;
                                 game_state = STATE_ROUND_END;
                                 state_timer = 70;
@@ -1410,8 +1410,8 @@ void main(void) {
                             }
                             if (winner_id < 2 && p_wins[winner_id] >= target_wins) {
                                 char abuf[22];
-                                mmc1_set_bank(2);
-                                build_match_award_b2(abuf);
+                                mmc1_set_bank(0);
+                                build_match_award_b0(abuf);
                                 game_state = STATE_MATCH_END;
                                 prep_banner_b0();
                                 draw_award_banner_b0((winner_id == 0) ? "TEAM A CHAMP!" : "TEAM B CHAMP!", abuf, "START:REMATCH SEL:MENU");
@@ -1438,8 +1438,8 @@ void main(void) {
                                 char wbuf[16] = "P1 CHAMPION!";
                                 char abuf[22];
                                 wbuf[1] = '1' + winner_id;
-                                mmc1_set_bank(2);
-                                build_match_award_b2(abuf);
+                                mmc1_set_bank(0);
+                                build_match_award_b0(abuf);
                                 game_state = STATE_MATCH_END;
                                 prep_banner_b0();
                                 draw_award_banner_b0(wbuf, abuf, "START:REMATCH SEL:MENU");

@@ -148,6 +148,10 @@
 #define SPR_BOSS_TAMAMO_F0 0xC0
 #define SPR_BOSS_TAMAMO_F1 0xD0
 #define SPR_FIREBALL       0x58
+#define SPR_FLAG_TOP       0x59
+#define SPR_FLAG_POLE      0x5A
+#define SPR_FLAG_0         0x5B
+#define SPR_FLAG_1         0x5C
 
 /* Collision types in arena_map (32x26 = 832 bytes at WRAM $6000) */
 /* Ordering: < COL_SOLID are non-solid; >= COL_SOLID (4, 5) are solid */
@@ -258,14 +262,11 @@ void __fastcall__ fast_arrow_save(void);
 #define MODE_ADVENTURE 3
 #define MODE_COUNT     4
 
-/* Adventure Mode parameters (128-col scrolling stages + 3 HP + End Bosses) */
-#define ADV_COLS        128
-#define ADV_BOSS_CAM_X  768   /* 96 * 8: last 32 cols are boss chamber */
+/* Adventure Mode parameters (up to 256-col scrolling stages + Checkpoint + Boss Chambers) */
+#define ADV_MAX_COLS    256
 #define ADV_MAX_HP      3
 #define ADV_STAGE_COUNT 4
-#define ADV_TILES_ADDR  0x7000
-#define ADV_ATTRS_ADDR  0x6F00
-#define adv_tiles       ((unsigned char *)ADV_TILES_ADDR)
+#define ADV_ATTRS_ADDR  0x7A00
 #define adv_attrs       ((unsigned char *)ADV_ATTRS_ADDR)
 #define MAX_ADV_ENEMIES 10
 #define MAX_ADV_HAZARDS 4
@@ -434,7 +435,7 @@ extern unsigned char shake_tmr;
 extern unsigned char hud_dirty;
 extern unsigned char arena_has_spikes;
 
-/* Adventure Mode WRAM state ($6D00..$6EFF; $6000..$6CFF holds 128x26 adv_map) */
+/* Adventure Mode WRAM state ($7C00..$7D3F; $6000..$79FF holds 256-stride adv_map; $7A00..$7BFF holds adv_attrs) */
 typedef struct {
     unsigned int  px;
     unsigned int  cam_x;
@@ -488,9 +489,23 @@ typedef struct {
     unsigned char crack_q_cnt;
     unsigned char crack_q_c[8];
     unsigned char crack_q_r[8];
+
+    unsigned char cols;
+    unsigned char boss_col;
+    unsigned int  boss_cam_x;
+    unsigned char boss_gnd;
+    unsigned char boss_drop;
+    unsigned int  chk_x;
+    unsigned char chk_y;
+    unsigned char chk_hit;
+    unsigned char chk_anim;
 } AdvState;
-#define adv (*(AdvState *)0x6D00)
+#define adv (*(AdvState *)0x7C00)
 extern unsigned char adv_stage_opt;
+extern unsigned char adv_cp_active;
+extern unsigned char adv_cp_stage;
+extern unsigned int  adv_cp_x;
+extern unsigned char adv_cp_y;
 
 /* Adventure helpers (Bank 1: src/adventure.c, Bank 2: src/adv_load.c) */
 void adv_step_b1(unsigned char *vbuf);
@@ -498,8 +513,8 @@ unsigned char __fastcall__ fast_adv_col_stream(unsigned char *vbuf, unsigned cha
 void adv_load_stage_b2(unsigned char stage);
 void adv_draw_init_vram_b2(void);
 void adv_restore_view_vram_b2(void);
-void adv_draw_banner_b2(const char *line1, const char *line2);
-const char *adv_stage_name_b2(unsigned char stage);
+void adv_draw_banner_b0(const char *line1, const char *line2);
+const char *adv_stage_name_b0(unsigned char stage);
 
 /* Bank 1 -> Bank 0 -> Bank 1 SFX bridge */
 void play_sfx_b1(unsigned char id);
@@ -524,6 +539,8 @@ void build_menu_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsign
 void draw_hud_static_b0(void);
 void draw_banner_b0(const char *line1, const char *line2);
 void draw_award_banner_b0(const char *line1, const char *line2, const char *line3);
+void build_match_award_b0(char *out);
+void init_title_demo_b0(void);
 void adv_clear_arena_nt_b0(void);
 
 /* Audio helpers (Bank 0: src/sfx.c) */
@@ -545,8 +562,6 @@ extern unsigned char b2_killer[MAX_PLAYERS];
 void update_particles_b2(void);
 void drop_quiver_arrows_b2(unsigned char idx);
 void spawn_bramble_b2(unsigned char bx, unsigned char by, unsigned char owner);
-void build_match_award_b2(char *out);
-void init_title_demo_b2(void);
 void step_title_demo_b2(void);
 void render_sprites_b2(void);
 

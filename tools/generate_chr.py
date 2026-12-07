@@ -1095,6 +1095,47 @@ def build_chr():
         ".323323.",
         "..3333..",
     ]))
+    # 0x59..0x5C: Checkpoint Flagpole (Finial Top, Shaft+Base, 2 Fluttering Flag Frames)
+    pt1[0x59] = encode_tile(parse_8x8([
+        "..22....",
+        ".2332...",
+        "..22....",
+        "..33....",
+        "..33....",
+        "..33....",
+        "..33....",
+        "..33....",
+    ]))
+    pt1[0x5A] = encode_tile(parse_8x8([
+        "..33....",
+        "..33....",
+        "..33....",
+        "..33....",
+        "..33....",
+        ".2332...",
+        "122221..",
+        "111111..",
+    ]))
+    pt1[0x5B] = encode_tile(parse_8x8([
+        "22222...",
+        "2322222.",
+        "22232222",
+        "2322222.",
+        "22222...",
+        "22......",
+        "........",
+        "........",
+    ]))
+    pt1[0x5C] = encode_tile(parse_8x8([
+        "2222....",
+        "2232222.",
+        "22223222",
+        "223222..",
+        "2222....",
+        "22......",
+        "........",
+        "........",
+    ]))
 
     # 0x60..0xDF: Sengoku Pixel Pack 32x32 Boss Metasprites (4 bosses x 2 frames x 16 tiles)
     def sengoku_boss_32x32(base_idx, filename, dark_thresh=28, bright_thresh=152, trim_px=(0, 0, 0, 0)):

@@ -418,3 +418,102 @@ void draw_award_banner_b0(const char *line1, const char *line2, const char *line
     if (l2 > 0) put_str((32 - l2) >> 1, 14, line2);
     if (l3 > 0) put_str((32 - l3) >> 1, 16, line3);
 }
+
+void init_title_demo_b0(void) {
+    static const unsigned char ix[4] = { 28, 76, 168, 212 };
+    unsigned char i;
+    for (i = 0; i < MAX_PLAYERS; i++) {
+        p_active[i] = 1;
+        p_alive[i] = 1;
+        p_px[i] = ix[i];
+        p_py[i] = 170;
+        p_vx[i] = (i < 2) ? 1 : -1;
+        p_vy[i] = 0;
+        p_facing[i] = (i < 2) ? 0 : 1;
+        p_aim[i] = p_facing[i] ? DIR_W : DIR_E;
+        p_ground[i] = 1;
+        p_wall[i] = 0;
+        p_draw[i] = 0;
+        p_duck[i] = 0;
+        p_catch[i] = 0;
+        p_invuln[i] = 0;
+        p_cloak[i] = 0;
+        p_shield[i] = 0;
+        p_wings[i] = 0;
+        p_ammo[i] = 2;
+        p_aitmr[i] = (unsigned char)(12 + (i << 3));
+        p_anim[i] = 0;
+    }
+    for (i = 0; i < MAX_ARROWS; i++) {
+        a_state[i] = ARROW_FREE;
+        a_kind[i] = ARR_NORMAL;
+    }
+    for (i = 0; i < MAX_PARTICLES; i++) pt_tmr[i] = 0;
+}
+
+static const char * const adv_stage_names[ADV_STAGE_COUNT] = {
+    "BAMBOO GAUNTLET",
+    "ONI CITADEL",
+    "MIST TEMPLE",
+    "DEMON SPIRE"
+};
+
+const char *adv_stage_name_b0(unsigned char stage) {
+    if (stage >= ADV_STAGE_COUNT) stage = 0;
+    return adv_stage_names[stage];
+}
+
+static void adv_put_nt_tile_b0(unsigned char col, unsigned char row, unsigned char tile) {
+    unsigned int base = (col & 32) ? NAMETABLE_B : NAMETABLE_A;
+    vram_adr(base + ((unsigned int)row << 5) + (col & 31));
+    vram_put(tile);
+}
+
+void adv_draw_banner_b0(const char *line1, const char *line2) {
+    unsigned char c0 = (unsigned char)(adv.cam_x >> 3);
+    unsigned char len1 = 0, len2 = 0, x1, x2, r, i;
+    const char *p;
+
+    p = line1; while (*p++) len1++;
+    p = line2; while (*p++) len2++;
+
+    for (r = 12; r <= 16; r++) {
+        unsigned char fill = (r == 12 || r == 16) ? TILE_DIVIDER : TILE_EMPTY;
+        for (i = 0; i < 24; i++) {
+            adv_put_nt_tile_b0((unsigned char)(c0 + 4 + i), r, fill);
+        }
+    }
+    if (len1 > 0) {
+        x1 = (32 - len1) >> 1;
+        for (i = 0; i < len1; i++) {
+            adv_put_nt_tile_b0((unsigned char)(c0 + x1 + i), 13, (unsigned char)line1[i]);
+        }
+    }
+    if (len2 > 0) {
+        x2 = (32 - len2) >> 1;
+        for (i = 0; i < len2; i++) {
+            adv_put_nt_tile_b0((unsigned char)(c0 + x2 + i), 15, (unsigned char)line2[i]);
+        }
+    }
+}
+
+void build_match_award_b0(char *out) {
+    unsigned char i, best_c = 0, ci = 0, best_s = 0, si = 0, best_k = 0, ki = 0, best_sh = 0, shi = 0;
+    const char *tag = "SURVIVOR";
+    unsigned char pid = 0;
+    for (i = 0; i < MAX_PLAYERS; i++) {
+        if (!p_active[i]) continue;
+        if (stat_catches[i] > best_c) { best_c = stat_catches[i]; ci = i; }
+        if (stat_stomps[i] > best_s)  { best_s = stat_stomps[i];  si = i; }
+        if (stat_kills[i] > best_k)   { best_k = stat_kills[i];   ki = i; }
+        if (stat_shots[i] > best_sh)  { best_sh = stat_shots[i]; shi = i; }
+    }
+    if (best_s > 0)       { pid = si; tag = "STOMPER"; }
+    else if (best_c > 0)  { pid = ci; tag = "CATCH KING"; }
+    else if (best_k > 0)  { pid = ki; tag = "SHARPSHOOTER"; }
+    else if (best_sh > 0) { pid = shi; tag = "TRIGGER HAPPY"; }
+
+    out[0] = 'P'; out[1] = '1' + pid; out[2] = ':'; out[3] = ' ';
+    for (i = 0; tag[i]; i++) out[4 + i] = tag[i];
+    out[4 + i] = '\0';
+}

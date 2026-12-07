@@ -186,7 +186,7 @@ def _col_standable(grid: TileGrid, r: int, c: int) -> bool:
 def find_ledges(grid: TileGrid, min_col: int = 1, max_col: int = 102) -> list[Ledge]:
     """Extract all contiguous standable horizontal ledges from the tile grid."""
     ledges: list[Ledge] = []
-    max_col = min(max_col, ADV_COLS - 2)
+    max_col = min(max_col, grid.cols - 2)
     for r in range(3, ARENA_ROWS):
         c = min_col
         while c <= max_col:
@@ -500,7 +500,7 @@ def validate_level(
 ) -> ValidationResult:
     """Validate whole level end-to-end by building reachability graph & running BFS from start_col to goal_col."""
     bat_cnt = sum(1 for e in enemies if e.kind == 2)
-    hi_col = min(ADV_COLS - 2, max_col if max_col is not None else goal_col + 8)
+    hi_col = min(grid.cols - 2, max_col if max_col is not None else goal_col + 8)
     ledges = find_ledges(grid, min_col=min_col, max_col=hi_col)
     if not ledges:
         return ValidationResult(False, [], [], [], set(), False, "No standable ledges found", bat_checked=bat_cnt)

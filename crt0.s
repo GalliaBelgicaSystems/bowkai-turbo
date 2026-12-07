@@ -988,35 +988,32 @@ _fast_adv_col_stream:
 	sta (DST),y
 	iny
 
-	; Emit 26 rows from adv_tiles ($7000..$7CFF, 128 bytes/row -> 2 rows/page)
-	ldx <_zp_tmp        ; X = c (0..127)
-	.repeat 13, k
-	lda $7000 + (k * $100),x
-	sta (DST),y
-	iny
-	lda $7080 + (k * $100),x
+	; Emit 26 rows from arena_map ($6000..$79FF, 256 bytes/row -> 1 row/page)
+	ldx <_zp_tmp        ; X = c (0..255)
+	.repeat 26, k
+	lda _arena_map + (k * $100),x
 	sta (DST),y
 	iny
 	.endrepeat
 
-	; Bottom row: arena_map[3200 + c] == COL_EMPTY ? TILE_EMPTY (0) : TILE_STONE ($11)
-	lda _arena_map+$0C80,x
+	; Bottom row: arena_map[(25 << 8) + c] == TILE_EMPTY (0) ? TILE_EMPTY (0) : TILE_STONE ($11)
+	lda _arena_map+$1900,x
 	beq @bot_empty
 	lda #$11
 @bot_empty:
 	sta (DST),y
 	iny
 
-	; Emit 8 attribute bytes from adv_attrs ($6F00..$6FFF, 32 bytes/row)
+	; Emit 8 attribute bytes from adv_attrs ($7A00..$7BFF, 64 bytes/row)
 	lda <_zp_st         ; nc (0..31)
 	lsr a
 	lsr a
 	ora #$C0            ; $C0 + (nc >> 2)
 	sta <_zp_st
-	lda <_zp_tmp        ; c (0..127)
+	lda <_zp_tmp        ; c (0..255)
 	lsr a
 	lsr a
-	tax                 ; X = gcol (0..31)
+	tax                 ; X = gcol (0..63)
 	.repeat 8, k
 	lda <_zp_sa
 	sta (DST),y
@@ -1027,7 +1024,7 @@ _fast_adv_col_stream:
 	.endif
 	sta (DST),y
 	iny
-	lda $6F00 + (k * 32),x
+	lda $7A00 + (k * 64),x
 	sta (DST),y
 	iny
 	.endrepeat

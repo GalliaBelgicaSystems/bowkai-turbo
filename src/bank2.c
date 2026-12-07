@@ -215,38 +215,6 @@ void spawn_bramble_b2(unsigned char bx, unsigned char by, unsigned char owner) {
     br_owner[best] = owner;
 }
 
-void init_title_demo_b2(void) {
-    static const unsigned char ix[4] = { 28, 76, 168, 212 };
-    unsigned char i;
-    for (i = 0; i < MAX_PLAYERS; i++) {
-        p_active[i] = 1;
-        p_alive[i] = 1;
-        p_px[i] = ix[i];
-        p_py[i] = 170;
-        p_vx[i] = (i < 2) ? 1 : -1;
-        p_vy[i] = 0;
-        p_facing[i] = (i < 2) ? 0 : 1;
-        p_aim[i] = p_facing[i] ? DIR_W : DIR_E;
-        p_ground[i] = 1;
-        p_wall[i] = 0;
-        p_draw[i] = 0;
-        p_duck[i] = 0;
-        p_catch[i] = 0;
-        p_invuln[i] = 0;
-        p_cloak[i] = 0;
-        p_shield[i] = 0;
-        p_wings[i] = 0;
-        p_ammo[i] = 2;
-        p_aitmr[i] = (unsigned char)(12 + (i << 3));
-        p_anim[i] = 0;
-    }
-    for (i = 0; i < MAX_ARROWS; i++) {
-        a_state[i] = ARROW_FREE;
-        a_kind[i] = ARR_NORMAL;
-    }
-    for (i = 0; i < MAX_PARTICLES; i++) pt_tmr[i] = 0;
-}
-
 static void demo_ko_b2(unsigned char k) {
     p_alive[k] = 0;
     p_aitmr[k] = 36;
@@ -458,27 +426,6 @@ void step_title_demo_b2(void) {
             }
         }
     }
-}
-
-void build_match_award_b2(char *out) {
-    unsigned char i, best_c = 0, ci = 0, best_s = 0, si = 0, best_k = 0, ki = 0, best_sh = 0, shi = 0;
-    const char *tag = "SURVIVOR";
-    unsigned char pid = 0;
-    for (i = 0; i < MAX_PLAYERS; i++) {
-        if (!p_active[i]) continue;
-        if (stat_catches[i] > best_c) { best_c = stat_catches[i]; ci = i; }
-        if (stat_stomps[i] > best_s)  { best_s = stat_stomps[i];  si = i; }
-        if (stat_kills[i] > best_k)   { best_k = stat_kills[i];   ki = i; }
-        if (stat_shots[i] > best_sh)  { best_sh = stat_shots[i]; shi = i; }
-    }
-    if (best_s > 0)       { pid = si; tag = "STOMPER"; }
-    else if (best_c > 0)  { pid = ci; tag = "CATCH KING"; }
-    else if (best_k > 0)  { pid = ki; tag = "SHARPSHOOTER"; }
-    else if (best_sh > 0) { pid = shi; tag = "TRIGGER HAPPY"; }
-
-    out[0] = 'P'; out[1] = '1' + pid; out[2] = ':'; out[3] = ' ';
-    for (i = 0; tag[i]; i++) out[4 + i] = tag[i];
-    out[4 + i] = '\0';
 }
 
 /* Sprite rendering (moved cleanly to BANK2; all fast_* helpers reside in fixed PRG3) */
@@ -705,8 +652,21 @@ static void adv_render_sprites_b2(void) {
         }
     }
 
+    /* Mid-level Checkpoint Flagpole */
+    dx = adv.chk_x - cam0;
+    if (!adv.boss_lock && dx < 248 && adv.chk_y >= 12) {
+        unsigned char cx = (unsigned char)dx;
+        unsigned char fy = adv.chk_hit ? (unsigned char)(adv.chk_y - 9 + adv.chk_anim) : (unsigned char)(adv.chk_y + 5);
+        st = adv.chk_hit ? ((frame_cnt & 8) ? SPR_FLAG_0 : SPR_FLAG_1) : SPR_FLAG_0;
+        sa = adv.chk_hit ? 0 : 1;
+        PUT_SPR2(cx, (unsigned char)(adv.chk_y - 10), SPR_FLAG_TOP, 3);
+        PUT_SPR2(cx, (unsigned char)(adv.chk_y - 2),  SPR_FLAG_POLE, 3);
+        PUT_SPR2(cx, (unsigned char)(adv.chk_y + 6),  SPR_FLAG_POLE, 3);
+        PUT_SPR2((unsigned char)(cx + 5), fy, st, sa);
+    }
+
     /* Enemies */
-    for (i = 0; i < 8; i++) {
+    for (i = 0; i < MAX_ADV_ENEMIES; i++) {
         unsigned char et = adv.en_type[i];
         if (et == EN_NONE) continue;
         dx = adv.en_x[i] - cam0;
@@ -726,7 +686,7 @@ static void adv_render_sprites_b2(void) {
 
     /* Pickups */
     d_d = (frame_cnt & 8) ? 1 : 0;
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < MAX_ADV_PUPS; i++) {
         unsigned char pt = adv.ap_type[i];
         if (pt == PUP_NONE) continue;
         dx = adv.ap_x[i] - cam0;
@@ -743,7 +703,7 @@ static void adv_render_sprites_b2(void) {
 
     /* Moving Sawblades */
     st = (frame_cnt & 4) ? SPR_SHURIKEN1 : SPR_SHURIKEN2;
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < MAX_ADV_HAZARDS; i++) {
         if (!adv.ah_active[i]) continue;
         dx = adv.ah_x[i] - cam0;
         if (dx >= 248) continue;

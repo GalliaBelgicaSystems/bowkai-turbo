@@ -53,19 +53,21 @@ def char_to_col(ch: str) -> int:
 
 
 class TileGrid:
-    """26x128 tile grid wrapper with fast O(1) collision queries."""
+    """26xN tile grid wrapper with fast O(1) collision queries."""
 
     def __init__(self, rows: list[str]):
-        if len(rows) != ARENA_ROWS or any(len(r) != ADV_COLS for r in rows):
-            raise ValueError(f"Expected {ARENA_ROWS}x{ADV_COLS} grid")
+        if len(rows) != ARENA_ROWS or not rows[0] or any(len(r) != len(rows[0]) for r in rows):
+            raise ValueError(f"Expected {ARENA_ROWS} uniform rows")
+        self.cols = len(rows[0])
+        self.boss_start_col = self.cols - 32
         self.rows = list(rows)
         self.col_map = [[char_to_col(ch) for ch in row] for row in rows]
 
     def col_at(self, wx: int, wy: int, boss_lock: bool = False) -> int:
         col = wx >> 3
-        if col < 0 or col >= ADV_COLS:
+        if col < 0 or col >= self.cols:
             return COL_SOLID
-        if boss_lock and col < BOSS_START_COL:
+        if boss_lock and col < self.boss_start_col:
             return COL_SOLID
         if wy < ARENA_Y_TOP:
             return COL_EMPTY
@@ -78,7 +80,7 @@ class TileGrid:
         return self.rows[r][c]
 
     def col_at_rc(self, r: int, c: int) -> int:
-        if r < 0 or r >= ARENA_ROWS or c < 0 or c >= ADV_COLS:
+        if r < 0 or r >= ARENA_ROWS or c < 0 or c >= self.cols:
             return COL_SOLID
         return self.col_map[r][c]
 
@@ -195,11 +197,12 @@ def step_player(
         dx = sx >> 4
         s.subx = sx & 0x0F
         nx = s.px + dx
+        max_px = (grid.cols * 8) - 20
         if nx < 8:
             s.px = 8
             s.vx = 0
-        elif nx > 1004:
-            s.px = 1004
+        elif nx > max_px:
+            s.px = max_px
             s.vx = 0
         else:
             s.px = nx

@@ -16,58 +16,121 @@ from .physics import ADV_COLS, ARENA_ROWS, COL_ONEWAY, COL_SOLID, COL_SPIKE, Til
 from .scorer import score_chunk, score_trajectory, target_difficulty
 from .validator import Ledge, ValidationResult, find_jump_path, validate_level
 
-MAX_ENEMIES = 8
-MAX_HAZARDS = 3
-MAX_PICKUPS = 5
+MAX_ENEMIES = 10
+MAX_HAZARDS = 4
+MAX_PICKUPS = 6
 
+# Boss Chambers (26x32 each): adapted from multiplayer arenas with zero environmental hazards
+# Stage 1: Daitengu (Flying) — Bamboo Dojo / Peaks style with open upper sky
 BOSS_CHAMBER_0 = [
     "================================",
-    "..............................L%",
-    "...............................%",
-    "........A......................%",
-    ".......AAA.....................%",
-    "...............................%",
-    "...............................%",
-    "...............................%",
-    "...............................%",
-    "..........................TMMMR%",
-    "......----................P...P%",
-    "..................------..W...W%",
-    "...............................%",
-    "...............................%",
-    "...............................%",
-    ".............------......------%",
-    "...............................%",
-    "...............................%",
-    "...............................%",
-    "....L..........................%",
-    "...............................%",
+    "%L............................L%",
+    "%..............................%",
+    "%......AAA............AAA......%",
+    "%.....AAAAA..........AAAAA.....%",
+    "%..............................%",
+    "%..............A...............%",
+    "%.............AAA..............%",
+    "%..............................%",
+    "%.........................TMMMR%",
+    "%.....----................P...P%",
+    "%.................------..W...W%",
+    "%..............................%",
+    "%..L.......................L...%",
+    "%........------................%",
+    "%....................------....%",
+    "%..............................%",
+    "%..............................%",
+    "......----........----.........%",
     "...............................%",
     "...............................%",
+    "...............................%",
+    "...F.B....................B.F..%",
     "################################",
     "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
     "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
 ]
 
+# Stage 2: Shuten-Doji (On-foot) — adapted ONI FORTRESS (no spikes/cracked blocks)
 BOSS_CHAMBER_1 = [
     "||||||||||||||||||||||||||||||||",
-    "..............................L%",
+    "%..L........................L..%",
+    "%..............................%",
+    "%..............................%",
+    "%..............................%",
+    "%....----..............----....%",
+    "%..............................%",
+    "%............######............%",
+    "%............%%%%%%............%",
+    "%..W........................W..%",
+    "%..............................%",
+    "%..-----................-----..%",
+    "%..............................%",
+    "%..L........................L..%",
+    "%...........========...........%",
+    "%..............................%",
+    "%..............................%",
+    "%..............................%",
+    "....------............------...%",
     "...............................%",
     "...............................%",
     "...............................%",
+    "################################",
+    "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
+    "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
+    "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
+]
+
+# Stage 3: Yamata-no-Orochi (On-foot) — adapted TORII SHRINE (no spikes)
+BOSS_CHAMBER_2 = [
+    "================================",
+    "%..L........................L..%",
+    "%...........TMMMMMMR...........%",
+    "%...........P......P...........%",
+    "%...........P......P...........%",
+    "%..............................%",
+    "%...........========...........%",
+    "%....----..............----....%",
+    "%..............................%",
+    "%..............................%",
+    "%..............................%",
+    "%..............................%",
+    "%..-----..TMMMMMMMMMMR..-----..%",
+    "%.........P....LL....P.........%",
+    "%.........P..........P.........%",
+    "%.........P..........P.........%",
+    "%...........========...........%",
+    "%..............................%",
+    "....-----..............-----...%",
     "...............................%",
     "...............................%",
-    "...............................%",
-    "...............................%",
-    "......----.....................%",
-    "..................------.......%",
-    "...............................%",
-    "...............................%",
-    "...............................%",
-    "...............................%",
-    "...........-----..........-----%",
-    "...............................%",
-    "...............................%",
+    "...AA......................AA..%",
+    "################################",
+    "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
+    "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
+    "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
+]
+
+# Stage 4: Tamamo-no-Mae (On-foot) — adapted SHADOW CASTLE (no spikes)
+BOSS_CHAMBER_3 = [
+    "||||||||||||||||||||||||||||||||",
+    "%..L........................L..%",
+    "%..............................%",
+    "%..............................%",
+    "%..............................%",
+    "%....----..............----....%",
+    "%...........TMMMMMMR...........%",
+    "%...........P......P...........%",
+    "%...........P......P...........%",
+    "%...........========...........%",
+    "%..............................%",
+    "%..----..................----..%",
+    "%..W........................W..%",
+    "%..............................%",
+    "%..........----------..........%",
+    "%..............................%",
+    "%..L........................L..%",
+    "%....------..........------....%",
     "...............................%",
     "...............................%",
     "...............................%",
@@ -77,6 +140,8 @@ BOSS_CHAMBER_1 = [
     "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
     "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
 ]
+
+BOSS_CHAMBERS = [BOSS_CHAMBER_0, BOSS_CHAMBER_1, BOSS_CHAMBER_2, BOSS_CHAMBER_3]
 
 
 @dataclass
@@ -95,6 +160,9 @@ class GeneratedStage:
     seed: int
     used_seed: int
     stage_idx: int
+    cols: int
+    boss_col: int
+    checkpoint: tuple[int, int]
     rows: list[str]
     enemies: list[EnemySpec]
     hazards: list[HazardSpec]
@@ -104,11 +172,12 @@ class GeneratedStage:
     strict_passed: bool = True
 
 
-def _stamp_boss_chamber(canvas: list[list[str]], stage_idx: int) -> None:
-    tmpl = BOSS_CHAMBER_0 if stage_idx == 0 else BOSS_CHAMBER_1
+def _stamp_boss_chamber(canvas: list[list[str]], boss_chamber_idx: int, boss_col: int) -> None:
+    tmpl = BOSS_CHAMBERS[boss_chamber_idx]
     for r in range(ARENA_ROWS):
+        assert len(tmpl[r]) == 32, f"BOSS_CHAMBER_{boss_chamber_idx} row {r} len {len(tmpl[r])}"
         for dx, ch in enumerate(tmpl[r]):
-            canvas[r][96 + dx] = ch
+            canvas[r][boss_col + dx] = ch
 
 
 def _stamp_intro(canvas: list[list[str]], stage_idx: int) -> int:
@@ -134,16 +203,16 @@ def _stamp_intro(canvas: list[list[str]], stage_idx: int) -> int:
     return 22
 
 
-def _stamp_chunk(canvas: list[list[str]], chunk: Chunk, c0: int) -> None:
+def _stamp_chunk(canvas: list[list[str]], chunk: Chunk, c0: int, boss_col: int) -> None:
     for r in range(ARENA_ROWS):
         for dx in range(chunk.width):
-            if c0 + dx < 96:
+            if c0 + dx < boss_col:
                 canvas[r][c0 + dx] = chunk.cols[r][dx]
 
 
-def _clear_cols(canvas: list[list[str]], c0: int, c1: int, stage_idx: int) -> None:
+def _clear_cols(canvas: list[list[str]], c0: int, c1: int, stage_idx: int, boss_col: int) -> None:
     ceil_ch = "=" if stage_idx == 0 else "|"
-    for c in range(c0, min(96, c1)):
+    for c in range(c0, min(boss_col, c1)):
         canvas[0][c] = ceil_ch
         for r in range(1, ARENA_ROWS):
             canvas[r][c] = "."
@@ -164,11 +233,14 @@ def _choose_candidate_types(
     did_ascent: bool,
     did_descent: bool,
     combat_count: int,
+    boss_col: int = 96,
 ) -> list[str]:
-    # Force clear verticality arc: climb to upper route around cols 20..44, descend around cols 52..76
-    if not did_ascent and 20 <= cur_col <= 44 and cur_row >= 16:
+    # Force clear verticality arc: climb to upper route around early-mid, descend past midpoint
+    ascent_hi = max(44, (boss_col * 46) // 100)
+    descent_lo = max(52, (boss_col * 54) // 100)
+    if not did_ascent and 20 <= cur_col <= ascent_hi and cur_row >= 16:
         return ["vertical_ascent", "wall_chimney", "wall_climb"]
-    if did_ascent and not did_descent and cur_row <= 14 and cur_col >= 52:
+    if did_ascent and not did_descent and cur_row <= 14 and cur_col >= descent_lo:
         return ["vertical_descent", "oneway_tiers", "gap_jump"]
 
     if need_recovery and chunk_counts.get("recovery", 0) == 0:
@@ -186,12 +258,13 @@ def _choose_candidate_types(
     else:
         pool = ["sawblade_archer", "patrol_bridge", "spike_pit", "cracked_gate", "wall_climb", "wall_chimney", "oneway_tiers", "gap_jump"]
 
-    # Cap repeats per chunk type (max 2, max 1 for recovery/verticals) and disallow consecutive repeats
+    # Cap repeats per chunk type (scales for longer stages) and disallow consecutive repeats
+    max_rep = 3 if boss_col > 120 else 2
     filtered = []
     for p in pool:
         if p == prev_name:
             continue
-        cap = 1 if p in ("recovery", "vertical_ascent", "vertical_descent", "gap_jump") else 2
+        cap = 1 if p in ("recovery", "vertical_ascent", "vertical_descent") else (2 if p == "gap_jump" and boss_col > 120 else (1 if p == "gap_jump" else max_rep))
         if chunk_counts.get(p, 0) < cap:
             filtered.append(p)
     if not filtered:
@@ -206,13 +279,13 @@ def _choose_candidate_types(
     return filtered[:4]
 
 
-def _decorate_background(canvas: list[list[str]], rng: random.Random, stage_idx: int) -> None:
+def _decorate_background(canvas: list[list[str]], rng: random.Random, stage_idx: int, boss_col: int = 96) -> None:
     """Add safe decorative lanterns, bamboo stalks, or backdrop pillars in empty upper sky tiles."""
-    for c in range(10, 92, 11):
+    for c in range(10, boss_col - 4, 11):
         if canvas[1][c] == "." and canvas[2][c] == ".":
             canvas[1][c] = "L"
     if stage_idx == 0:
-        for c in range(14, 90, 26):
+        for c in range(14, boss_col - 6, 26):
             if all(canvas[r][c + dc] == "." for r in range(3, 5) for dc in range(-1, 2)):
                 canvas[3][c] = "A"
                 canvas[4][c - 1] = "A"
@@ -224,20 +297,24 @@ def generate_stage(
     seed: int,
     stage_idx: int = 0,
     max_attempts: int = 20,
+    total_cols: int = ADV_COLS,
+    boss_chamber_idx: int | None = None,
 ) -> GeneratedStage:
-    """Generate a complete validated 26x128 parkour stage deterministically from seed."""
-    boss_row = 23 if stage_idx == 0 else 22
+    """Generate a complete validated 26xN parkour stage deterministically from seed."""
+    boss_col = total_cols - 32
+    bc_idx = stage_idx if boss_chamber_idx is None else boss_chamber_idx
+    boss_row = 23 if bc_idx == 0 else 22
     last_err = ""
 
     for attempt in range(max_attempts):
         sub_seed = seed + attempt * 9973
         rng = random.Random(sub_seed)
-        canvas = [["." for _ in range(ADV_COLS)] for _ in range(ARENA_ROWS)]
-        for c in range(ADV_COLS):
+        canvas = [["." for _ in range(total_cols)] for _ in range(ARENA_ROWS)]
+        for c in range(total_cols):
             canvas[0][c] = "=" if stage_idx == 0 else "|"
 
         cur_row = _stamp_intro(canvas, stage_idx)
-        _stamp_boss_chamber(canvas, stage_idx)
+        _stamp_boss_chamber(canvas, bc_idx, boss_col)
 
         cur_col = 7
         prev_exit_ledge = Ledge(row=cur_row, c_start=1, c_end=6, kind=COL_SOLID)
@@ -254,13 +331,15 @@ def generate_stage(
         did_descent = False
         combat_count = 0
 
-        while cur_col < 86:
-            rem = 96 - cur_col
+        while cur_col < boss_col - 10:
+            rem = boss_col - cur_col
             if rem <= 12:
                 break
 
-            tdiff = target_difficulty(cur_col, gauntlet_end=95, stage_idx=stage_idx)
-            need_rec = (fatigue >= 1.45) or (46 <= cur_col <= 64 and chunk_counts.get("recovery", 0) == 0 and prev_name != "recovery" and did_descent)
+            tdiff = target_difficulty(cur_col, gauntlet_end=boss_col - 1, stage_idx=stage_idx)
+            mid_lo = (boss_col * 48) // 100
+            mid_hi = (boss_col * 68) // 100
+            need_rec = (fatigue >= 1.45) or (mid_lo <= cur_col <= mid_hi and chunk_counts.get("recovery", 0) == 0 and prev_name != "recovery" and did_descent)
             cand_types = _choose_candidate_types(
                 rng,
                 tdiff,
@@ -272,6 +351,7 @@ def generate_stage(
                 did_ascent,
                 did_descent,
                 combat_count,
+                boss_col=boss_col,
             )
 
             best_tuple = None
@@ -279,7 +359,7 @@ def generate_stage(
                 builder = CHALLENGE_BUILDERS[cname]
                 for _sample in range(3):
                     ch = builder(rng, cur_row, tdiff, theme=stage_idx)
-                    if cur_col + ch.width > 94:
+                    if cur_col + ch.width > boss_col - 2:
                         continue
                     if cname in ("recovery", "vertical_ascent", "vertical_descent"):
                         gap_before = 0 if cname == "recovery" else rng.randint(0, 1)
@@ -290,11 +370,11 @@ def generate_stage(
                     else:
                         gap_before = rng.randint(1, 3)
                     place_c = cur_col + gap_before
-                    if place_c + ch.width > 94:
+                    if place_c + ch.width > boss_col - 2:
                         continue
 
-                    _clear_cols(canvas, cur_col, place_c + ch.width, stage_idx)
-                    _stamp_chunk(canvas, ch, place_c)
+                    _clear_cols(canvas, cur_col, place_c + ch.width, stage_idx, boss_col)
+                    _stamp_chunk(canvas, ch, place_c, boss_col)
                     grid_tmp = TileGrid(["".join(r) for r in canvas])
 
                     px_off = place_c * 8
@@ -351,7 +431,6 @@ def generate_stage(
                         fit += 0.35
                     elif cname in COMBAT_CHUNKS and combat_count < 2:
                         fit += 0.15
-                    # Budget guard penalty if exceeding entity slots early
                     if len(enemies) + len(ch.enemies) > MAX_ENEMIES:
                         fit -= 0.15
                     if len(hazards) + len(ch.hazards) > MAX_HAZARDS:
@@ -361,7 +440,7 @@ def generate_stage(
                         best_tuple = (fit, place_c, ch, bridge, entry_ledge, exit_ledge)
 
             if best_tuple is None:
-                _clear_cols(canvas, cur_col, 95, stage_idx)
+                _clear_cols(canvas, cur_col, boss_col - 1, stage_idx, boss_col)
                 if backtracks < 3 and placed:
                     last_p = placed.pop()
                     en_n, hz_n, pu_n, old_prev, old_fat, old_exit = undo_stack.pop()
@@ -375,7 +454,7 @@ def generate_stage(
                     did_descent = any(p.name == "vertical_descent" for p in placed)
                     prev_name = old_prev
                     fatigue = old_fat
-                    _clear_cols(canvas, last_p.c_start, 95, stage_idx)
+                    _clear_cols(canvas, last_p.c_start, boss_col - 1, stage_idx, boss_col)
                     cur_col = last_p.c_start
                     cur_row = last_p.entry_row
                     prev_exit_ledge = old_exit
@@ -384,8 +463,8 @@ def generate_stage(
                 else:
                     fb_name = "recovery" if prev_name == "gap_jump" and chunk_counts.get("recovery", 0) == 0 else "gap_jump"
                     gap_ch = CHALLENGE_BUILDERS[fb_name](rng, cur_row, 0.2, theme=stage_idx)
-                    if cur_col + gap_ch.width <= 94:
-                        _stamp_chunk(canvas, gap_ch, cur_col)
+                    if cur_col + gap_ch.width <= boss_col - 2:
+                        _stamp_chunk(canvas, gap_ch, cur_col, boss_col)
                         best_tuple = (
                             0.5,
                             cur_col,
@@ -398,8 +477,8 @@ def generate_stage(
                         break
 
             _, place_c, ch, bridge, _en, exit_ledge = best_tuple
-            _clear_cols(canvas, cur_col, place_c + ch.width, stage_idx)
-            _stamp_chunk(canvas, ch, place_c)
+            _clear_cols(canvas, cur_col, place_c + ch.width, stage_idx, boss_col)
+            _stamp_chunk(canvas, ch, place_c, boss_col)
             undo_stack.append((len(enemies), len(hazards), len(pickups), prev_name, fatigue, prev_exit_ledge))
 
             px_off = place_c * 8
@@ -439,26 +518,26 @@ def generate_stage(
             cur_col = place_c + ch.width
             prev_exit_ledge = exit_ledge
 
-        # Bridge final gap smoothly from cur_col into Boss Chamber (col 96, boss_row)
-        if cur_col < 96:
+        # Bridge final gap smoothly from cur_col into Boss Chamber (boss_col, boss_row)
+        if cur_col < boss_col:
             bridge_row = max(boss_row - 2, min(23, cur_row))
-            step_c = cur_col + (2 if 96 - cur_col >= 5 else 0)
-            for c in range(step_c, 96):
+            step_c = cur_col + (2 if boss_col - cur_col >= 5 else 0)
+            for c in range(step_c, boss_col):
                 canvas[bridge_row][c] = "#"
                 for r in range(bridge_row + 1, 26):
                     canvas[r][c] = "%"
-            for c in range(max(7, step_c - 1), 98):
+            for c in range(max(7, step_c - 1), boss_col + 2):
                 for r in range(max(1, min(bridge_row, boss_row) - 4), min(bridge_row, boss_row)):
                     if canvas[r][c] in ("#", "%", "=", "|", "^", "v", "*"):
                         canvas[r][c] = "."
 
-        _decorate_background(canvas, rng, stage_idx)
+        _decorate_background(canvas, rng, stage_idx, boss_col=boss_col)
         rows_out = ["".join(r) for r in canvas]
         grid = TileGrid(rows_out)
         val = validate_level(
             grid,
             start_col=3,
-            goal_col=96,
+            goal_col=boss_col,
             allow_dash=True,
             allow_walljump=True,
             enemies=tuple(enemies),
@@ -468,22 +547,46 @@ def generate_stage(
             last_err = val.reason
             continue
 
+        # Select safe mid-level checkpoint near boss_col // 2
+        mid_col = boss_col // 2
+        cand_chk: list[tuple[int, int, int, int]] = []
+        for li in val.visited_indices:
+            ld = val.ledges[li]
+            if ld.c_end < 12 or ld.c_start > boss_col - 12 or ld.row < 6:
+                continue
+            for c in range(max(10, ld.c_start + 1), min(boss_col - 10, ld.c_end - 1) + 1):
+                if any(grid.col_at_rc(ld.row - dr, c) >= COL_SPIKE for dr in range(1, 5)):
+                    continue
+                cx = c * 8
+                cy = 24 + ld.row * 8 - 14
+                haz_near = any(h.minx - 16 <= cx <= h.maxx + 16 and abs(h.y - (cy + 6)) <= 24 for h in hazards)
+                en_near = any(abs(e.x - cx) <= 24 and abs(e.y - cy) <= 20 for e in enemies)
+                if haz_near or en_near:
+                    continue
+                kind_pen = 0 if ld.kind == COL_SOLID else 1
+                cand_chk.append((kind_pen, abs(c - mid_col), cx, cy))
+        if not cand_chk:
+            last_err = "No safe mid-stage checkpoint ledge found"
+            continue
+        cand_chk.sort()
+        _, _, chk_x, chk_y = cand_chk[0]
+
         # Guarantee at least one PUP_HEART on a validated standable ledge (non-solid, non-spike)
         if not any(p.kind == PUP_HEART for p in pickups):
             cand_hearts: list[tuple[int, int, int, int]] = []
             for li in val.visited_indices:
                 ld = val.ledges[li]
-                if ld.c_end < 8 or ld.c_start > 88 or ld.row < 4:
+                if ld.c_end < 8 or ld.c_start > boss_col - 8 or ld.row < 4:
                     continue
                 hr = ld.row - 2
-                for c in range(max(7, ld.c_start), min(92, ld.c_end) + 1):
+                for c in range(max(7, ld.c_start), min(boss_col - 4, ld.c_end) + 1):
                     if grid.col_at_rc(hr, c) >= COL_SPIKE or grid.col_at_rc(hr + 1, c) >= COL_SPIKE:
                         continue
                     if grid.col_at_rc(ld.row, c) not in (COL_SOLID, COL_ONEWAY):
                         continue
                     hx, hy = c * 8, 24 + hr * 8
                     haz_near = any(h.minx - 8 <= hx <= h.maxx + 8 and abs(h.y - hy) <= 16 for h in hazards)
-                    cand_hearts.append((1 if haz_near else 0, abs(c - 48), hx, hy))
+                    cand_hearts.append((1 if haz_near else 0, abs(c - mid_col), hx, hy))
             if not cand_hearts:
                 last_err = "No safe standable ledge found for guaranteed heart pickup"
                 continue
@@ -532,6 +635,9 @@ def generate_stage(
             seed=seed,
             used_seed=sub_seed,
             stage_idx=stage_idx,
+            cols=total_cols,
+            boss_col=boss_col,
+            checkpoint=(chk_x, chk_y),
             rows=rows_out,
             enemies=enemies,
             hazards=hazards,

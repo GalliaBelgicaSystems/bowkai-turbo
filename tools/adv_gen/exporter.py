@@ -62,6 +62,9 @@ def format_stage_c_snippet(stage: GeneratedStage, sym_name: str = "adv_gen_stage
         if h.kind == 2:
             # Firebar packing: minx=center_x, maxx=(radius<<8)|phase0, tmr=balls.
             # Mirrors tools/compile_adventure.py packing + src/adv_load.c decoding.
+            # The runtime arm is fixed at 24px; anything else would silently
+            # diverge from the baked table, so fail loudly here.
+            assert h.radius == 24, f"firebar radius must be 24, got {h.radius}"
             packed = ((h.radius & 0xFF) << 8) | (h.phase & 0xFF)
             lines.append(f"    {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {packed}, {h.balls} }},")
         else:

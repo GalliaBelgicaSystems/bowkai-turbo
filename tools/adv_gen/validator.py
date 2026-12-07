@@ -186,9 +186,10 @@ def _hits_active_hazards(
                     return True
             else:
                 for bx, by in _firebar_balls(haz, frame, phase_frac):
-                    # Same box the runtime uses for every hazard (sawblade too):
-                    # px in [bx-12, bx+8], py in [by-12, by+6].
-                    if px + PLR_W >= bx - 12 and px <= bx + 8 and py + PLR_H >= by - 12 and py <= by + 6:
+                    # Exact runtime box for the drawn 8x8 tip sprite at (bx-4, by-4):
+                    # px in [bx-16, bx+4] (same form as the sawblade test) and
+                    # py in [by-16, by+2] (|py+7-by| <= 9). bx/by is the tip center.
+                    if px + PLR_W >= bx - 4 and px <= bx + 4 and py + PLR_H >= by - 2 and py <= by + 2:
                         return True
             continue
         if bat_mode == "SWEPT":

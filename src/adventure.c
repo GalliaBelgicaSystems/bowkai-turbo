@@ -891,8 +891,11 @@ static void adv_step_enemies_boss(void) {
         } else {
             fb_tick[i] += adv.ah_vx[i];
             ey = (unsigned char)((adv.ah_maxx[i] + (fb_tick[i] >> 3)) & 31);
-            ex = (unsigned int)((int)adv.ah_minx[i] + fb_off[ey]);
-            ay = (unsigned char)((int)adv.ah_y[i] + fb_off[(unsigned char)((ey + 8) & 31)] + 4);
+            /* Top-left of the drawn tip sprite (bank-2 draws it at -4,-4),
+               so the shared sawblade test below lands exactly on the
+               visible ball: px in [tip-16, tip+4], |py+7-tip| <= 9. */
+            ex = (unsigned int)((int)adv.ah_minx[i] + fb_off[ey] - 4);
+            ay = (unsigned char)((int)adv.ah_y[i] + fb_off[(unsigned char)((ey + 8) & 31)]);
         }
         if (p_alive[0] && p_invuln[0] == 0 &&
             (unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 8) &&

@@ -264,6 +264,22 @@ INTRO_TAME_WINDOW = 0.10  # first-seen mechanic sampled at min(diff, unlock+wind
 INTRO_ASSUMED_WINDOW = 0.25
 
 
+def _hz_near_cx(h: HazardSpec, cx: int, cy: int) -> bool:
+    """Checkpoint safety: is pixel (cx, cy) inside any hazard's keep-out zone?"""
+    if h.kind == 2:
+        rr = h.radius or 32
+        return h.x - rr - 16 <= cx <= h.x + rr + 16 and abs(h.y - (cy + 6)) <= rr + 16
+    return h.minx - 16 <= cx <= h.maxx + 16 and abs(h.y - (cy + 6)) <= 24
+
+
+def _hz_near_hx(h: HazardSpec, hx: int, hy: int) -> bool:
+    """Heart-pickup safety: is pixel (hx, hy) inside any hazard's keep-out zone?"""
+    if h.kind == 2:
+        rr = h.radius or 32
+        return h.x - rr - 8 <= hx <= h.x + rr + 8 and abs(h.y - hy) <= rr + 8
+    return h.minx - 8 <= hx <= h.maxx + 8 and abs(h.y - hy) <= 16
+
+
 def _choose_candidate_types(
     rng: random.Random,
     diff: float,
@@ -294,8 +310,11 @@ def _choose_candidate_types(
     if did_ascent and not did_descent and cur_row <= 14 and cur_col >= descent_lo:
         desc = [c for c in ["spike_descend_dash", "vertical_descent", "oneway_tiers", "gap_jump"] if not _locked(c) and c != prev_name]
         if desc:
-            rng.shuffle(desc[:2])
-            return desc
+            # Shuffle a copy of the head pair in place: shuffling the slice
+            # itself would randomize a temporary and change nothing.
+            head = desc[:2]
+            rng.shuffle(head)
+            return head + desc[2:]
 
     if need_recovery and chunk_counts.get("recovery", 0) == 0:
         return ["recovery", "patrol_bridge", "gap_jump"]
@@ -454,9 +473,13 @@ def generate_stage(
                 builder = CHALLENGE_BUILDERS[cname]
                 # Intro-before-reuse: first sighting of a mechanic is sampled tame
                 eff_cap = UNLOCK_D.get(cname, 0.0) + INTRO_TAME_WINDOW
-                eff_diff = min(tdiff, eff_cap) if cname not in introduced and UNLOCK_D.get(cname, 0.0) > 0.0 else tdiff
+                is_intro = cname not in introduced and UNLOCK_D.get(cname, 0.0) > 0.0
+                eff_diff = min(tdiff, eff_cap) if is_intro else tdiff
+                # Force tame explicitly: float caps like 0.5 + 0.1 sit exactly on
+                # the builder's `< 0.60` boundary and must not leak a fast bar.
+                force_tame = is_intro and cname in FIREBAR_CHUNKS
                 for _sample in range(3):
-                    ch = builder(rng, cur_row, eff_diff, theme=stage_idx)
+                    ch = builder(rng, cur_row, eff_diff, theme=stage_idx, **({"tame": True} if force_tame else {}))
                     if cur_col + ch.width > boss_col - 2:
                         continue
                     if cname in ("recovery", "vertical_ascent", "vertical_descent"):
@@ -574,10 +597,10 @@ def generate_stage(
                 else:
                     if prev_name == "gap_jump":
                         fb_name = "recovery" if chunk_counts.get("recovery", 0) == 0 else "patrol_bridge"
-                    elif prev_name == "patrol_bridge":
-                        fb_name = "gap_jump"
                     else:
-                        fb_name = "gap_jump" if prev_name != "gap_jump" else "patrol_bridge"
+                        # Any non-gap previous chunk falls back to a plain gap
+                        # (prev_name == "patrol_bridge" lands here too).
+                        fb_name = "gap_jump"
                     gap_ch = CHALLENGE_BUILDERS[fb_name](rng, cur_row, 0.2, theme=stage_idx)
                     if cur_col + gap_ch.width <= boss_col - 2:
                         _stamp_chunk(canvas, gap_ch, cur_col, boss_col)
@@ -678,12 +701,7 @@ def generate_stage(
                     continue
                 cx = c * 8
                 cy = 24 + ld.row * 8 - 14
-                def _hz_near(h: HazardSpec) -> bool:
-                    if h.kind == 2:
-                        rr = h.radius or 32
-                        return h.x - rr - 16 <= cx <= h.x + rr + 16 and abs(h.y - (cy + 6)) <= rr + 16
-                    return h.minx - 16 <= cx <= h.maxx + 16 and abs(h.y - (cy + 6)) <= 24
-                haz_near = any(_hz_near(h) for h in hazards)
+                haz_near = any(_hz_near_cx(h, cx, cy) for h in hazards)
                 en_near = any(abs(e.x - cx) <= 24 and abs(e.y - cy) <= 20 for e in enemies)
                 if haz_near or en_near:
                     continue
@@ -709,12 +727,7 @@ def generate_stage(
                     if grid.col_at_rc(ld.row, c) not in (COL_SOLID, COL_ONEWAY):
                         continue
                     hx, hy = c * 8, 24 + hr * 8
-                    def _hz_near2(h: HazardSpec) -> bool:
-                        if h.kind == 2:
-                            rr = h.radius or 32
-                            return h.x - rr - 8 <= hx <= h.x + rr + 8 and abs(h.y - hy) <= rr + 8
-                        return h.minx - 8 <= hx <= h.maxx + 8 and abs(h.y - hy) <= 16
-                    haz_near = any(_hz_near2(h) for h in hazards)
+                    haz_near = any(_hz_near_hx(h, hx, hy) for h in hazards)
                     cand_hearts.append((1 if haz_near else 0, abs(c - mid_col), hx, hy))
             if not cand_hearts:
                 last_err = "No safe standable ledge found for guaranteed heart pickup"

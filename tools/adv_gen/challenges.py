@@ -41,9 +41,10 @@ class HazardSpec:
     vx: int
     minx: int
     maxx: int
-    radius: int = 0  # firebar only: arm length in px (24/32/40)
+    radius: int = 0  # firebar only: arm length in px; runtime is fixed at 24
     phase: int = 0  # firebar only: start angle 0..31
-    balls: int = 0  # firebar only: ball count along arm (2 intro, 3 standard)
+    balls: int = 0  # firebar only: ROM ball count tag (2 intro, 3 standard);
+    # every bar renders and collides as ONE tip ball regardless of this tag
 
 
 @dataclass
@@ -925,8 +926,9 @@ def _firebar_spec(cx_px: int, cy_px: int, diff: float, tame: bool = False) -> Ha
     Constant shifts keep the NES runtime division-free: tame vx=1
     (256f/rev), standard vx=2 (128f/rev), fast vx=4 (64f/rev). The arm must
     turn slowly relative to a jump (~30f) so the validator can find a timing
-    window. All bars are 2 balls on a fixed 24px arm (offsets come from a
-    baked table shared with the NES runtime).
+    window. Every bar renders and collides as a single tip ball on a fixed
+    24px arm (offsets come from a baked table shared with the NES runtime);
+    the balls tag only selects the ROM active value (2 intro, 3 standard).
     """
     if tame or diff < 0.55:
         return HazardSpec(HZ_FIREBAR, cx_px, cy_px, 1, cx_px, cx_px, radius=24, phase=0, balls=2)
@@ -935,23 +937,30 @@ def _firebar_spec(cx_px: int, cy_px: int, diff: float, tame: bool = False) -> Ha
     return HazardSpec(HZ_FIREBAR, cx_px, cy_px, 4, cx_px, cx_px, radius=24, phase=16, balls=2)
 
 
-def build_firebar_cross(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
-    """Mario-style rotating firebar: a pivot hangs over a 3-tile gap and the arm
-    periodically sweeps the jump arc. Time the jump for when the arm is up."""
+def build_firebar_cross(rng: random.Random, entry_row: int, diff: float, theme: int = 0, tame: bool | None = None) -> Chunk:
+    """Mario-style rotating firebar: a pivot hangs over a 4-wide trench and the
+    arm periodically sweeps the jump arc. Time the jump for when the arm is up.
+
+    The trench is floored one tile below, so a mistimed jump costs time, not
+    a life -- but the 24px arm still dips into the trench, it is not a safe pit.
+    """
     r = max(12, min(22, entry_row))
     width = 14
     g = _empty_canvas(width, theme)
     _fill_platform(g, 0, 4, r, theme)
     _fill_platform(g, 9, width - 1, r, theme)
-    # Safety floor one tile below the gap so a mistimed jump costs time, not a life
+    # Safety floor one tile below the trench so a mistimed jump costs time, not a life
     _fill_floor_block(g, 5, 8, r + 1, theme)
-    # Pivot beam over the gap center; arm (24-32px) dips into the jump arc
+    # Pivot beam over the trench center; the 24px arm dips into the jump arc
     pivot_c = 6
     pivot_r = r - 4
     for cc in range(5, 8):
         g[pivot_r - 1][cc] = "#" if theme == 0 else "="
     g[pivot_r][pivot_c] = "#" if theme == 0 else "="
-    tame = diff < 0.60
+    # Explicit tame flag from the generator (float caps like 0.5 + 0.1 must not
+    # leak a fast bar through a `< 0.60` boundary test).
+    if tame is None:
+        tame = diff < 0.60
     cx = pivot_c * 8 + 4
     cy = 24 + pivot_r * 8 + 4
     hazards = [_firebar_spec(cx, cy, diff, tame=tame)]
@@ -972,9 +981,13 @@ def build_firebar_cross(rng: random.Random, entry_row: int, diff: float, theme: 
     )
 
 
-def build_firebar_shaft(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
-    """Rung climb with a side-mounted firebar: the left rungs stay safe while the
-    arm sweeps the right half, forcing one timed crossing near the top."""
+def build_firebar_shaft(rng: random.Random, entry_row: int, diff: float, theme: int = 0, tame: bool | None = None) -> Chunk:
+    """Rung climb with a side-mounted firebar: the arm sweeps across the rungs
+    and the validator only keeps crossings with a real timing window.
+
+    The 24px arm reaches x=pivot-24, so outer rung columns are NOT safe by
+    geometry alone -- cross only when the validator says the window exists.
+    """
     base_r = max(15, min(23, entry_row))
     top_r = max(8, base_r - rng.randint(5, 6))
     width = 15
@@ -999,7 +1012,9 @@ def build_firebar_shaft(rng: random.Random, entry_row: int, diff: float, theme: 
     g[pivot_r][pivot_c] = "#" if theme == 0 else "="
     cx = pivot_c * 8 + 4
     cy = 24 + pivot_r * 8 + 4
-    hazards = [_firebar_spec(cx, cy, diff, tame=False)]
+    # Explicit tame flag from the generator; default matches the old behavior
+    # (full speed) for non-intro placements.
+    hazards = [_firebar_spec(cx, cy, diff, tame=False if tame is None else tame)]
     return Chunk(
         name="firebar_shaft",
         width=width,

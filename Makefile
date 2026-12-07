@@ -23,8 +23,10 @@ src/arenas_defs.h src/arenas_content.h: arenas/registry.json arenas/*.json tools
 src/main.o: src/main.c src/game.h src/arenas_defs.h src/sfx.h neslib.h
 	$(CC) -c $(CFLAGS) src/main.c -o $@
 
-# NOTE: no -Cl here on purpose: firebar.o locals live on the C stack, not BSS
-# (only 4 bytes of BSS slack remain system-wide and banked code already needs it).
+# NOTE: no banked segment flags here on purpose: firebar.o must land in fixed
+# PRG3 (CODE/RODATA) so both bank 1 and bank 2 can read the arm table without
+# a bank switch. It holds one const table and no code, so plain C-stack
+# locals would be fine anyway.
 src/firebar.o: src/firebar.c src/game.h neslib.h
 	$(CC) -c -C nes.cfg -t nes -O -I . src/firebar.c -o $@
 

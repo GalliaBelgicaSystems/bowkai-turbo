@@ -437,6 +437,9 @@ void step_title_demo_b2(void) {
     fast_spr(); \
 } while (0)
 
+/* Fixed PRG3: bank 2's own rodata is full (level RLE), and fixed-bank
+   lookups are safe from any bank. */
+#pragma rodata-name (push, "RODATA")
 static const unsigned char aim_px_ox2[8] = { 15, 12, 2, 248, 245, 248, 2, 12 };
 static const unsigned char aim_px_oy2[8] = { 3, 249, 246, 249, 3, 13, 16, 13 };
 static const unsigned char aim_tile2[8] = {
@@ -447,9 +450,6 @@ static const unsigned char aim_flip2[8] = {
     0, 0, 0, OAM_FLIP_H,
     OAM_FLIP_H, OAM_FLIP_H | OAM_FLIP_V, OAM_FLIP_V, OAM_FLIP_V
 };
-/* Fixed PRG3: bank 2's own rodata is full (level RLE), and fixed-bank
-   lookups are safe from any bank. */
-#pragma rodata-name (push, "RODATA")
 static const unsigned char pup_tiles2[9] = {
     0, SPR_PUP_SHIELD, SPR_PUP_WINGS, SPR_PUP_BOMB, SPR_PUP_BOLT,
     SPR_PUP_RICOCHET, SPR_PUP_DRILL, SPR_PUP_BRAMBLE, SPR_PUP_CLOAK

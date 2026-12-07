@@ -15,8 +15,9 @@ from tools.adv_gen.validator import validate_level
 
 # Campaign ramp: difficulties rise monotonically with stage index (D = idx/(N-1)).
 # Stage 1 (hand, 128) is the tutorial, Stage 2 (hand, 144) adds spikes/slimes,
-# Stage 3 (gen, 168, D=0.67) introduces firebars + wall-spike Meat Boy chunks,
-# Stage 4 (gen, 192, D=1.0) reuses everything at full length/density.
+# Stage 3 (gen, 168, D=0.67) introduces firebars + wall-spike Meat Boy chunks
+# (first sightings are forced tame), Stage 4 (gen, 192, D=1.0) reuses
+# everything at full length/density.
 # To add stages 5..N, append seeds here and bump ADV_STAGE_COUNT; the
 # difficulty/length/unlock math in scorer.py + generator.py scales automatically.
 TOTAL_STAGES = 4

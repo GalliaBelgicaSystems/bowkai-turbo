@@ -1423,6 +1423,114 @@ check(memory.readbyte(ADV_BASE + OFF_CRACK_CNT) == 0 and ppu.readbyte(q_addr) ==
     string.format("Expected deferred cracked-tile queue to flush and clear PPU $%04X (cnt=%d val=%02X)",
         q_addr, memory.readbyte(ADV_BASE + OFF_CRACK_CNT), ppu.readbyte(q_addr)))
 
+-- 7e. Firebar golden vectors: tick/phase, tip sprite, hit/no-hit vs the baked table.
+-- Pokes hazard slot 0 as a kind-2 firebar and checks the ROM step, sprite draw,
+-- and validator model agree. Table copy must match tools/adv_gen/validator.py.
+-- Wrapped in a function: FCEUX Lua caps the main chunk at 200 locals.
+local function test_firebar()
+local OFF_AH_ACTIVE = 177
+local OFF_AH_Y      = 189
+local OFF_AH_VX     = 193
+local OFF_AH_MINX   = 197
+local OFF_AH_MAXX   = 205
+local ADDR_FB_TICK  = assert(SYM["_fb_tick"])
+local SPR_FIREBALL_TILE = 0x58
+local FB_OFF = {23,23,21,19,16,13,9,4,0,-5,-10,-14,-17,-20,-22,-24,-24,-24,-22,-20,-17,-14,-10,-5,0,4,9,13,16,19,21,23}
+
+local sv_px = read_u16(ADV_BASE + 0)
+local sv_py = memory.readbyte(ADDR_P_PY)
+local sv_hp = memory.readbyte(ADV_BASE + 7)
+local sv_inv = memory.readbyte(ADDR_P_INVULN)
+local sv_sh = memory.readbyte(ADDR_P_SHIELD)
+local sv_vy = memory.readbytesigned(ADDR_P_VY)
+local sv_en, sv_ar, sv_ah = {}, {}, {}
+for i = 0, 9 do sv_en[i] = memory.readbyte(ADV_BASE + 57 + i); memory.writebyte(ADV_BASE + 57 + i, 0) end
+for i = 0, 7 do sv_ar[i] = memory.readbyte(ADDR_A_STATE + i); memory.writebyte(ADDR_A_STATE + i, 0) end
+for i = 0, 3 do sv_ah[i] = memory.readbyte(ADV_BASE + OFF_AH_ACTIVE + i); memory.writebyte(ADV_BASE + OFF_AH_ACTIVE + i, 0) end
+local sv_hx = read_u16(ADV_BASE + 181)
+local sv_hy = memory.readbyte(ADV_BASE + OFF_AH_Y)
+local sv_hvx = memory.readbytesigned(ADV_BASE + OFF_AH_VX)
+local sv_hminx = read_u16(ADV_BASE + OFF_AH_MINX)
+local sv_hmaxx = read_u16(ADV_BASE + OFF_AH_MAXX)
+local sv_tick = memory.readbyte(ADDR_FB_TICK)
+memory.writebyte(ADDR_P_SHIELD, 0)
+
+local fbcx = read_u16(ADV_BASE + 2) + 120
+local fbcy = 40
+memory.writebyte(ADV_BASE + OFF_AH_ACTIVE, 2)
+write_u16(ADV_BASE + OFF_AH_MINX, fbcx)
+memory.writebyte(ADV_BASE + OFF_AH_Y, fbcy)
+
+local function fb_tip(tick, phase0)
+    local ph = (phase0 + math.floor(tick / 8)) % 32
+    return fbcx + FB_OFF[ph + 1], fbcy + FB_OFF[((ph + 8) % 32) + 1], ph
+end
+local function fb_sprite_at(sx, sy)
+    for e = 0, 63 do
+        local b = ADDR_OAM_BUF + e * 4
+        if memory.readbyte(b + 1) == SPR_FIREBALL_TILE and memory.readbyte(b + 3) == (sx % 256) and memory.readbyte(b) == (sy % 256) then
+            return true
+        end
+    end
+    return false
+end
+
+for _, vx in ipairs({1, 2, 4}) do
+    memory.writebyte(ADV_BASE + OFF_AH_VX, vx)
+    write_u16(ADV_BASE + OFF_AH_MAXX, 0) -- phase0 = 0
+    memory.writebyte(ADDR_FB_TICK, 0)
+    step_n(1)
+    -- Increment-then-use: the first step leaves tick == vx, still phase 0
+    -- (vx >> 3 == 0), so the Lua model and the ROM agree with no skew.
+    check(memory.readbyte(ADDR_FB_TICK) == vx,
+        string.format("Firebar vx=%d: expected tick=%d after 1 step, got %d", vx, vx, memory.readbyte(ADDR_FB_TICK)))
+    local tipx, tipy, ph = fb_tip(vx, 0)
+    check(ph == 0, string.format("Firebar vx=%d: expected phase 0 after 1 step", vx))
+    local camx = read_u16(ADV_BASE + 2)
+    check(fb_sprite_at(tipx - camx - 4, tipy - 4),
+        string.format("Firebar vx=%d: tip sprite missing at screen (%d,%d)", vx, tipx - camx - 4, tipy - 4))
+    -- HIT: player centre exactly on the ball centre, floating for one frame
+    write_u16(ADV_BASE + 0, tipx - 6)
+    memory.writebyte(ADDR_P_PY, tipy - 7)
+    memory.writebyte(ADDR_P_GND, 1)
+    memory.writebyte(ADDR_P_VY, 0)
+    memory.writebyte(ADV_BASE + 7, 3)
+    memory.writebyte(ADDR_P_INVULN, 0)
+    step_n(1)
+    check(memory.readbyte(ADV_BASE + 7) == 2,
+        string.format("Firebar vx=%d: expected HP 3->2 on tip contact, got %d", vx, memory.readbyte(ADV_BASE + 7)))
+    -- MISS: 40px clear must not hurt over several frames
+    memory.writebyte(ADV_BASE + 7, 3)
+    memory.writebyte(ADDR_P_INVULN, 0)
+    write_u16(ADV_BASE + 0, tipx + 40)
+    memory.writebyte(ADDR_P_PY, tipy - 7)
+    memory.writebyte(ADDR_P_GND, 1)
+    memory.writebyte(ADDR_P_VY, 0)
+    step_n(3)
+    check(memory.readbyte(ADV_BASE + 7) == 3,
+        string.format("Firebar vx=%d: spurious hit at +40px, hp=%d", vx, memory.readbyte(ADV_BASE + 7)))
+end
+log("[7d] FIREBAR: tick/phase=tick>>3 OK, tip sprite OK, hit+miss OK (vx 1/2/4)")
+
+for i = 0, 9 do memory.writebyte(ADV_BASE + 57 + i, sv_en[i]) end
+for i = 0, 7 do memory.writebyte(ADDR_A_STATE + i, sv_ar[i]) end
+for i = 0, 3 do memory.writebyte(ADV_BASE + OFF_AH_ACTIVE + i, sv_ah[i]) end
+write_u16(ADV_BASE + 181, sv_hx)
+memory.writebyte(ADV_BASE + OFF_AH_Y, sv_hy)
+memory.writebyte(ADV_BASE + OFF_AH_VX, sv_hvx % 256)
+write_u16(ADV_BASE + OFF_AH_MINX, sv_hminx)
+write_u16(ADV_BASE + OFF_AH_MAXX, sv_hmaxx)
+memory.writebyte(ADDR_FB_TICK, sv_tick)
+write_u16(ADV_BASE + 0, sv_px)
+memory.writebyte(ADDR_P_PY, sv_py)
+memory.writebyte(ADDR_P_GND, 1)
+memory.writebyte(ADDR_P_VY, sv_vy % 256)
+memory.writebyte(ADV_BASE + 7, sv_hp)
+memory.writebyte(ADDR_P_INVULN, sv_inv)
+memory.writebyte(ADDR_P_SHIELD, sv_sh)
+end
+test_firebar()
+
 -- 7f. Defeat Boss 3 (Orochi, 8 HP) -> procedural Stage 4 (DEMON SPIRE) -> Boss 4 (Tamamo, 10 HP) -> ADVENTURE CLEAR!
 check(run_boss_defeat(186, 2, 168, false), "Expected Boss 3 (Orochi) defeated -> Stage 4")
 for _ = 1, 240 do

@@ -1060,6 +1060,8 @@ end
 check(memory.readbyte(ADV_BASE + 11) == 1 and read_u16(ADV_BASE + 2) == 768,
     string.format("Expected Boss 1 chamber lock at cam_x=768 (lock=%d cam=%d)",
         memory.readbyte(ADV_BASE + 11), read_u16(ADV_BASE + 2)))
+memory.writebyte(ADDR_P_INVULN, 0)
+step_n(2)
 save_shot("screenshots/adventure_boss1.png")
 
 -- Verify Pause -> Resume in Adventure Mode draws banner in scrolled viewport, hides gameplay sprites, and keeps Sprite 0 intact
@@ -1196,6 +1198,9 @@ local function run_boss_defeat(stand_py, expect_type, wait_victory)
     check(memory.readbyte(ADV_BASE + 11) == 1 and memory.readbyte(ADV_BASE + 13) == expect_type,
         string.format("Expected boss active (lock=%d type=%d exp=%d)",
             memory.readbyte(ADV_BASE + 11), memory.readbyte(ADV_BASE + 13), expect_type))
+    memory.writebyte(ADDR_P_INVULN, 0)
+    step_n(2)
+    save_shot(string.format("screenshots/adventure_boss%d.png", expect_type + 1))
     local done = false
     for _ = 1, 360 do
         local bx = read_u16(ADV_BASE + 19)

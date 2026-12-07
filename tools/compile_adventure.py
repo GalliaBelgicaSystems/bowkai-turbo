@@ -13,10 +13,16 @@ from tools.adv_gen.generator import BOSS_CHAMBERS, MAX_ENEMIES, MAX_HAZARDS, MAX
 from tools.adv_gen.physics import COL_ONEWAY, COL_SOLID, COL_SPIKE, TileGrid
 from tools.adv_gen.validator import validate_level
 
-# Seeded procedural stages (Stage 3 = 176 cols / Orochi, Stage 4 = 176 cols / Tamamo)
+# Campaign ramp: difficulties rise monotonically with stage index (D = idx/(N-1)).
+# Stage 1 (hand, 128) is the tutorial, Stage 2 (hand, 144) adds spikes/slimes,
+# Stage 3 (gen, 168, D=0.67) introduces firebars + wall-spike Meat Boy chunks,
+# Stage 4 (gen, 192, D=1.0) reuses everything at full length/density.
+# To add stages 5..N, append seeds here and bump ADV_STAGE_COUNT; the
+# difficulty/length/unlock math in scorer.py + generator.py scales automatically.
+TOTAL_STAGES = 4
 GENERATED_PRESETS = [
-    ("adv_stage_2", 9, 0, 176, 2),   # Mist Temple (Torii Shrine boss chamber)
-    ("adv_stage_3", 15, 1, 176, 3),  # Demon Spire (Shadow Castle boss chamber)
+    ("adv_stage_2", 77, 2, 168, 2),  # Mist Temple (Torii Shrine boss chamber)
+    ("adv_stage_3", 15, 3, 192, 3),  # Demon Spire (Shadow Castle boss chamber)
 ]
 
 # Hand-authored Stage 1 (128 cols, baseline) & Stage 2 (144 cols = +16 cols / +16.7% playable)
@@ -128,10 +134,12 @@ def all_stages():
 
     gen_objs = []
     for name, seed, sidx, total_cols, bc_idx in GENERATED_PRESETS:
-        st = generate_stage(seed=seed, stage_idx=sidx, total_cols=total_cols, boss_chamber_idx=bc_idx)
+        st = generate_stage(seed=seed, stage_idx=sidx, total_cols=total_cols, boss_chamber_idx=bc_idx, total_stages=TOTAL_STAGES)
         assert st.strict_passed, f"{name} (seed={seed}) bypassed strict quality gate"
         assert len(st.enemies) >= 5, f"{name} has too few enemies ({len(st.enemies)})"
         assert len(st.hazards) >= 1, f"{name} has no hazards"
+        if sidx == TOTAL_STAGES - 1:
+            assert any(h.kind == 2 for h in st.hazards), f"{name} final stage should showcase a firebar"
         assert any(p.kind == PUP_HEART for p in st.pickups), f"{name} missing guaranteed heart"
         grid = TileGrid(st.rows)
         for p in st.pickups:
@@ -199,7 +207,11 @@ def main():
         for i in range(MAX_HAZARDS):
             if i < len(st.hazards):
                 h = st.hazards[i]
-                lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx}, 0 }},")
+                if h.kind == 2:
+                    packed = ((h.radius & 0xFF) << 8) | (h.phase & 0xFF)
+                    lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {packed}, {h.balls} }},")
+                else:
+                    lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx}, 0 }},")
             else:
                 lines.append("        { 0, 0, 240, 0, 0, 0, 0 },")
         lines.append("    },")

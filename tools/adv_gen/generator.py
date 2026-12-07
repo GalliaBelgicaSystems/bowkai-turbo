@@ -13,7 +13,13 @@ from .challenges import (
     PickupSpec,
 )
 from .physics import ADV_COLS, ARENA_ROWS, COL_ONEWAY, COL_SOLID, COL_SPIKE, TileGrid
-from .scorer import score_chunk, score_trajectory, target_difficulty
+from .scorer import (
+    campaign_difficulty,
+    score_chunk,
+    score_trajectory,
+    stage_length_for_difficulty,
+    target_difficulty,
+)
 from .validator import Ledge, ValidationResult, find_jump_path, validate_level
 
 MAX_ENEMIES = 10
@@ -218,12 +224,44 @@ def _clear_cols(canvas: list[list[str]], c0: int, c1: int, stage_idx: int, boss_
             canvas[r][c] = "."
 
 
-COMBAT_CHUNKS = {"patrol_bridge", "sawblade_archer", "spike_pit", "cracked_gate"}
+COMBAT_CHUNKS = {"patrol_bridge", "sawblade_archer", "spike_pit", "cracked_gate", "cracked_chain"}
 ASCENT_CHUNKS = {"vertical_ascent", "wall_chimney", "wall_climb", "meat_shaft", "spike_kick_pit", "tight_wall_dash_up"}
 DESCENT_CHUNKS = {"vertical_descent", "spike_descend_dash"}
-WALLJUMP_SPIKE_CHUNKS = {"meat_shaft", "spike_kick_pit", "tight_wall_dash_up"}
+WALLJUMP_SPIKE_CHUNKS = {"meat_shaft", "spike_kick_pit", "tight_wall_dash_up", "firebar_shaft"}
 DASH_PRECISION_CHUNKS = {"tight_wall_dash_up", "spike_descend_dash"}
-PRECISION_CHUNKS = {"meat_shaft", "spike_kick_pit", "spike_thread", "tight_wall_dash_up", "spike_descend_dash"}
+PRECISION_CHUNKS = {"meat_shaft", "spike_kick_pit", "spike_thread", "tight_wall_dash_up", "spike_descend_dash", "firebar_cross", "firebar_shaft", "cracked_chain"}
+FIREBAR_CHUNKS = {"firebar_cross", "firebar_shaft"}
+HAZARD_CHUNKS = {"sawblade_archer"} | FIREBAR_CHUNKS
+
+# Monotonic unlock schedule: chunk -> minimum campaign difficulty D (0..1).
+# A mechanic's first appearance is always sampled tame (see generate_stage),
+# so it is introduced in isolation before reuse at full intensity later.
+UNLOCK_D = {
+    "gap_jump": 0.0,
+    "patrol_bridge": 0.0,
+    "recovery": 0.0,
+    "spike_pit": 0.08,
+    "oneway_tiers": 0.08,
+    "wall_chimney": 0.20,
+    "cracked_gate": 0.20,
+    "wall_climb": 0.20,
+    "sawblade_archer": 0.35,
+    "spike_thread": 0.35,
+    "vertical_ascent": 0.35,
+    "vertical_descent": 0.35,
+    "meat_shaft": 0.50,
+    "firebar_cross": 0.50,
+    "cracked_chain": 0.50,
+    "spike_kick_pit": 0.62,
+    "firebar_shaft": 0.62,
+    "tight_wall_dash_up": 0.72,
+    "spike_descend_dash": 0.72,
+}
+INTRO_TAME_WINDOW = 0.10  # first-seen mechanic sampled at min(diff, unlock+window)
+# Mechanics unlocked more than this far below the current difficulty are assumed
+# to have been taught by earlier stages, so the intro queue-jump only forces
+# mechanics from the current campaign band (intro-before-reuse spans stages).
+INTRO_ASSUMED_WINDOW = 0.25
 
 
 def _choose_candidate_types(
@@ -239,18 +277,25 @@ def _choose_candidate_types(
     combat_count: int,
     boss_col: int = 96,
     has_hazard: bool = False,
+    difficulty: float = 0.0,
+    introduced: frozenset[str] | set[str] = frozenset(),
 ) -> list[str]:
+    def _locked(name: str) -> bool:
+        return UNLOCK_D.get(name, 0.0) > difficulty + 1e-9
+
     # Force clear verticality arc: climb to upper route around early-mid, descend past midpoint
     ascent_hi = max(44, (boss_col * 46) // 100)
     descent_lo = max(52, (boss_col * 54) // 100)
     if not did_ascent and 20 <= cur_col <= ascent_hi and cur_row >= 16:
-        asc = ["tight_wall_dash_up", "meat_shaft", "spike_kick_pit", "vertical_ascent"]
-        rng.shuffle(asc)
-        return asc
+        asc = [c for c in ["tight_wall_dash_up", "meat_shaft", "spike_kick_pit", "vertical_ascent"] if not _locked(c) and c != prev_name]
+        if asc:
+            rng.shuffle(asc)
+            return asc
     if did_ascent and not did_descent and cur_row <= 14 and cur_col >= descent_lo:
-        desc = ["spike_descend_dash", "vertical_descent", "oneway_tiers", "gap_jump"]
-        rng.shuffle(desc[:2])
-        return desc
+        desc = [c for c in ["spike_descend_dash", "vertical_descent", "oneway_tiers", "gap_jump"] if not _locked(c) and c != prev_name]
+        if desc:
+            rng.shuffle(desc[:2])
+            return desc
 
     if need_recovery and chunk_counts.get("recovery", 0) == 0:
         return ["recovery", "patrol_bridge", "gap_jump"]
@@ -258,15 +303,19 @@ def _choose_candidate_types(
     has_prec = any(chunk_counts.get(k, 0) > 0 for k in PRECISION_CHUNKS)
     if cur_row <= 14:
         # Upper skyway traversal: keep altitude high and rich with combat/precision obstacles
-        pool = ["patrol_bridge", "sawblade_archer", "spike_thread", "cracked_gate", "oneway_tiers", "gap_jump"]
+        pool = ["patrol_bridge", "sawblade_archer", "spike_thread", "cracked_gate", "cracked_chain", "firebar_cross", "oneway_tiers", "gap_jump"]
         if chunk_counts.get("recovery", 0) == 0 and cur_col >= 38:
             pool.append("recovery")
     elif diff < 0.30:
         pool = ["patrol_bridge", "spike_pit", "cracked_gate", "oneway_tiers", "gap_jump"]
     elif diff < 0.56:
-        pool = ["patrol_bridge", "sawblade_archer", "spike_thread", "spike_pit", "cracked_gate", "tight_wall_dash_up", "meat_shaft", "spike_kick_pit", "wall_chimney"]
+        pool = ["patrol_bridge", "sawblade_archer", "spike_thread", "spike_pit", "cracked_gate", "cracked_chain", "firebar_cross", "tight_wall_dash_up", "meat_shaft", "spike_kick_pit", "wall_chimney", "wall_climb", "oneway_tiers"]
     else:
-        pool = ["tight_wall_dash_up", "spike_descend_dash", "spike_kick_pit", "meat_shaft", "spike_thread", "sawblade_archer", "patrol_bridge", "spike_pit", "cracked_gate", "wall_climb", "wall_chimney"]
+        pool = ["tight_wall_dash_up", "spike_descend_dash", "spike_kick_pit", "meat_shaft", "firebar_shaft", "firebar_cross", "spike_thread", "sawblade_archer", "patrol_bridge", "spike_pit", "cracked_gate", "cracked_chain", "wall_climb", "wall_chimney"]
+    # Monotonic unlock gate: later mechanics simply do not exist early
+    pool = [p for p in pool if not _locked(p)]
+    if not pool:
+        pool = ["gap_jump", "patrol_bridge", "oneway_tiers"]
 
     # Cap repeats per chunk type (scales for longer stages) and disallow consecutive repeats
     max_rep = 3 if boss_col > 120 else 2
@@ -274,16 +323,27 @@ def _choose_candidate_types(
     for p in pool:
         if p == prev_name:
             continue
-        cap = 1 if p in ("recovery", "vertical_ascent", "vertical_descent", "spike_descend_dash", "tight_wall_dash_up") else (2 if p == "gap_jump" and boss_col > 120 else (1 if p == "gap_jump" else max_rep))
+        cap = 1 if p in ("recovery", "vertical_ascent", "vertical_descent", "spike_descend_dash", "tight_wall_dash_up", "firebar_shaft") else (2 if p == "gap_jump" and boss_col > 120 else (1 if p == "gap_jump" else max_rep))
         if chunk_counts.get(p, 0) < cap:
             filtered.append(p)
     if not filtered:
         filtered = [p for p in pool if p != prev_name] or pool
 
     rng.shuffle(filtered)
+    # Intro-before-reuse: a newly unlocked mechanic jumps the queue once so the
+    # player meets it in isolation before it is mixed into the general rotation.
+    unseen = [p for p in filtered if p in UNLOCK_D and UNLOCK_D[p] > 0.0 and p not in introduced]
+    if unseen:
+        unseen.sort(key=lambda p: UNLOCK_D[p])
+        first = unseen[0]
+        filtered = [first] + [p for p in filtered if p != first]
+        return filtered[:4]
     # Bias hazard, Meat Boy precision, and combat chunks ahead of bare terrain
-    if cur_col >= 36 and not has_hazard and "sawblade_archer" in pool and prev_name != "sawblade_archer":
-        filtered = ["sawblade_archer"] + [p for p in filtered if p != "sawblade_archer"]
+    if cur_col >= 36 and not has_hazard and any(p in pool for p in HAZARD_CHUNKS):
+        hz_first = [p for p in filtered if p in HAZARD_CHUNKS]
+        others = [p for p in filtered if p not in HAZARD_CHUNKS]
+        if hz_first:
+            filtered = hz_first + others
     elif cur_col >= 18 and not has_prec:
         prec_first = [p for p in filtered if p in PRECISION_CHUNKS]
         others = [p for p in filtered if p not in PRECISION_CHUNKS]
@@ -313,10 +373,21 @@ def generate_stage(
     seed: int,
     stage_idx: int = 0,
     max_attempts: int = 20,
-    total_cols: int = ADV_COLS,
+    total_cols: int | None = None,
     boss_chamber_idx: int | None = None,
+    total_stages: int = 4,
+    difficulty: float | None = None,
 ) -> GeneratedStage:
-    """Generate a complete validated 26xN parkour stage deterministically from seed."""
+    """Generate a complete validated 26xN parkour stage deterministically from seed.
+
+    difficulty D in [0..1] defaults to stage_idx/(total_stages-1) so the
+    campaign ramps monotonically no matter how many stages exist. When
+    total_cols is None it is derived from D (128 -> 224) for longer later
+    levels; pass an explicit width to override (e.g. hand-tuned stages).
+    """
+    camp_d = difficulty if difficulty is not None else campaign_difficulty(stage_idx, total_stages)
+    if total_cols is None:
+        total_cols = stage_length_for_difficulty(camp_d)
     boss_col = total_cols - 32
     bc_idx = stage_idx if boss_chamber_idx is None else boss_chamber_idx
     boss_row = 23 if bc_idx == 0 else 22
@@ -352,30 +423,40 @@ def generate_stage(
             if rem <= 12:
                 break
 
-            tdiff = target_difficulty(cur_col, gauntlet_end=boss_col - 1, stage_idx=stage_idx)
+            tdiff = target_difficulty(cur_col, gauntlet_end=boss_col - 1, stage_idx=stage_idx, total_stages=total_stages, difficulty=camp_d)
             mid_lo = (boss_col * 48) // 100
             mid_hi = (boss_col * 68) // 100
             need_rec = (fatigue >= 1.45) or (mid_lo <= cur_col <= mid_hi and chunk_counts.get("recovery", 0) == 0 and prev_name != "recovery" and did_descent)
+            introduced = {p.name for p in placed} | {name for name, u in UNLOCK_D.items() if u < camp_d - INTRO_ASSUMED_WINDOW}
             cand_types = _choose_candidate_types(
                 rng,
                 tdiff,
                 prev_name,
-                need_rec,
-                cur_col,
-                cur_row,
-                chunk_counts,
-                did_ascent,
-                did_descent,
-                combat_count,
+                need_recovery=need_rec,
+                cur_col=cur_col,
+                cur_row=cur_row,
+                chunk_counts=chunk_counts,
+                did_ascent=did_ascent,
+                did_descent=did_descent,
+                combat_count=combat_count,
                 boss_col=boss_col,
                 has_hazard=(len(hazards) > 0),
+                difficulty=camp_d,
+                introduced=introduced,
             )
+            # Tutorial: no dash-gated jumps until the player has room to learn them
+            allow_dash_here = (cur_col >= 18) and (camp_d > 0.05 or cur_col >= 40)
 
             best_tuple = None
             for cname in cand_types:
+                if cname == prev_name:
+                    continue
                 builder = CHALLENGE_BUILDERS[cname]
+                # Intro-before-reuse: first sighting of a mechanic is sampled tame
+                eff_cap = UNLOCK_D.get(cname, 0.0) + INTRO_TAME_WINDOW
+                eff_diff = min(tdiff, eff_cap) if cname not in introduced and UNLOCK_D.get(cname, 0.0) > 0.0 else tdiff
                 for _sample in range(3):
-                    ch = builder(rng, cur_row, tdiff, theme=stage_idx)
+                    ch = builder(rng, cur_row, eff_diff, theme=stage_idx)
                     if cur_col + ch.width > boss_col - 2:
                         continue
                     if cname in ("recovery", "vertical_ascent", "vertical_descent"):
@@ -399,10 +480,15 @@ def generate_stage(
                         EnemySpec(e.kind, e.x + px_off, e.y, e.vx, 0 if e.kind == EN_ARCHER else (e.minx + px_off if e.vx != 0 else e.minx), 0 if e.kind == EN_ARCHER else (e.maxx + px_off if e.vx != 0 else e.maxx), tmr=e.tmr)
                         for e in ch.enemies
                     )
-                    ch_haz_shifted = tuple(
-                        HazardSpec(h.kind, h.x + px_off, h.y, h.vx, h.minx + px_off, h.maxx + px_off)
-                        for h in ch.hazards
-                    )
+                    shifted_hazards: list[HazardSpec] = []
+                    for h in ch.hazards:
+                        if h.kind == 2:
+                            shifted_hazards.append(
+                                HazardSpec(h.kind, h.x + px_off, h.y, h.vx, h.minx + px_off, h.maxx + px_off, radius=h.radius, phase=h.phase, balls=h.balls)
+                            )
+                        else:
+                            shifted_hazards.append(HazardSpec(h.kind, h.x + px_off, h.y, h.vx, h.minx + px_off, h.maxx + px_off))
+                    ch_haz_shifted = tuple(shifted_hazards)
 
                     entry_ledge = Ledge(
                         row=ch.entry_row,
@@ -415,7 +501,7 @@ def generate_stage(
                         prev_exit_ledge,
                         entry_ledge,
                         allow_walljump=True,
-                        allow_dash=(cur_col >= 18),
+                        allow_dash=allow_dash_here,
                         enemies=ch_enemies_shifted,
                         hazards=ch_haz_shifted,
                     )
@@ -433,7 +519,7 @@ def generate_stage(
                             grid_tmp,
                             start_col=entry_ledge.c_start,
                             goal_col=exit_ledge.c_start,
-                            allow_dash=(cur_col >= 18),
+                            allow_dash=allow_dash_here,
                             allow_walljump=True,
                             min_col=place_c,
                             max_col=place_c + ch.width,
@@ -448,6 +534,10 @@ def generate_stage(
                         fit += 0.35
                     if cname in DASH_PRECISION_CHUNKS and not any(p.name in DASH_PRECISION_CHUNKS for p in placed):
                         fit += 0.30
+                    if camp_d >= 0.60 and cname in FIREBAR_CHUNKS and not any(p.name in FIREBAR_CHUNKS for p in placed):
+                        # Late stages must showcase a firebar; make the first one sticky
+                        # instead of hoping it wins the fitness lottery.
+                        fit += 0.55
                     if cname in WALLJUMP_SPIKE_CHUNKS and not any(p.name in WALLJUMP_SPIKE_CHUNKS for p in placed):
                         fit += 0.25
                     elif cname in COMBAT_CHUNKS and combat_count < 2:
@@ -482,7 +572,12 @@ def generate_stage(
                     backtracks += 1
                     continue
                 else:
-                    fb_name = "recovery" if prev_name == "gap_jump" and chunk_counts.get("recovery", 0) == 0 else ("spike_thread" if prev_name == "gap_jump" else "gap_jump")
+                    if prev_name == "gap_jump":
+                        fb_name = "recovery" if chunk_counts.get("recovery", 0) == 0 else "patrol_bridge"
+                    elif prev_name == "patrol_bridge":
+                        fb_name = "gap_jump"
+                    else:
+                        fb_name = "gap_jump" if prev_name != "gap_jump" else "patrol_bridge"
                     gap_ch = CHALLENGE_BUILDERS[fb_name](rng, cur_row, 0.2, theme=stage_idx)
                     if cur_col + gap_ch.width <= boss_col - 2:
                         _stamp_chunk(canvas, gap_ch, cur_col, boss_col)
@@ -514,7 +609,10 @@ def generate_stage(
                         enemies.append(EnemySpec(e.kind, e.x + px_off, e.y, e.vx, e.minx + px_off, e.maxx + px_off, tmr=e.tmr))
             for h in ch.hazards:
                 if len(hazards) < MAX_HAZARDS:
-                    hazards.append(HazardSpec(h.kind, h.x + px_off, h.y, h.vx, h.minx + px_off, h.maxx + px_off))
+                    if h.kind == 2:
+                        hazards.append(HazardSpec(h.kind, h.x + px_off, h.y, h.vx, h.minx + px_off, h.maxx + px_off, radius=h.radius, phase=h.phase, balls=h.balls))
+                    else:
+                        hazards.append(HazardSpec(h.kind, h.x + px_off, h.y, h.vx, h.minx + px_off, h.maxx + px_off))
             for p in ch.pickups:
                 if len(pickups) < MAX_PICKUPS:
                     pickups.append(PickupSpec(p.kind, p.x + px_off, p.y))
@@ -580,7 +678,12 @@ def generate_stage(
                     continue
                 cx = c * 8
                 cy = 24 + ld.row * 8 - 14
-                haz_near = any(h.minx - 16 <= cx <= h.maxx + 16 and abs(h.y - (cy + 6)) <= 24 for h in hazards)
+                def _hz_near(h: HazardSpec) -> bool:
+                    if h.kind == 2:
+                        rr = h.radius or 32
+                        return h.x - rr - 16 <= cx <= h.x + rr + 16 and abs(h.y - (cy + 6)) <= rr + 16
+                    return h.minx - 16 <= cx <= h.maxx + 16 and abs(h.y - (cy + 6)) <= 24
+                haz_near = any(_hz_near(h) for h in hazards)
                 en_near = any(abs(e.x - cx) <= 24 and abs(e.y - cy) <= 20 for e in enemies)
                 if haz_near or en_near:
                     continue
@@ -606,7 +709,12 @@ def generate_stage(
                     if grid.col_at_rc(ld.row, c) not in (COL_SOLID, COL_ONEWAY):
                         continue
                     hx, hy = c * 8, 24 + hr * 8
-                    haz_near = any(h.minx - 8 <= hx <= h.maxx + 8 and abs(h.y - hy) <= 16 for h in hazards)
+                    def _hz_near2(h: HazardSpec) -> bool:
+                        if h.kind == 2:
+                            rr = h.radius or 32
+                            return h.x - rr - 8 <= hx <= h.x + rr + 8 and abs(h.y - hy) <= rr + 8
+                        return h.minx - 8 <= hx <= h.maxx + 8 and abs(h.y - hy) <= 16
+                    haz_near = any(_hz_near2(h) for h in hazards)
                     cand_hearts.append((1 if haz_near else 0, abs(c - mid_col), hx, hy))
             if not cand_hearts:
                 last_err = "No safe standable ledge found for guaranteed heart pickup"
@@ -637,22 +745,34 @@ def generate_stage(
         has_consec = any(placed[idx].name == placed[idx + 1].name for idx in range(len(placed) - 1))
         has_prec_chunk = any(p.name in PRECISION_CHUNKS for p in placed)
         has_wj_spike = any(p.name in WALLJUMP_SPIKE_CHUNKS for p in placed)
+        has_firebar = any(p.name in FIREBAR_CHUNKS for p in placed)
+        # Scaled quality gate: tutorial passes easy, late stages must prove density.
+        # Thresholds rise monotonically with campaign difficulty camp_d.
+        need_combat = 0 if camp_d < 0.10 else (1 if camp_d < 0.30 else (2 if camp_d < 0.70 else 3))
+        need_en = 0 if camp_d < 0.10 else (3 if camp_d < 0.30 else (5 if camp_d < 0.70 else 7))
+        need_haz = 0 if camp_d < 0.35 else 1
+        need_types = 2 if camp_d < 0.10 else (3 if camp_d < 0.30 else (4 if camp_d < 0.70 else 5))
+        need_vert = camp_d >= 0.35 and boss_col >= 120
+        need_prec = camp_d >= 0.35
+        need_wj = camp_d >= 0.50
+        need_firebar = camp_d >= 0.60
         meets_strict = (
-            combat_count >= 2
-            and len(enemies) >= 5
-            and len(hazards) >= 1
-            and distinct_types >= 4
-            and has_vert
-            and has_prec_chunk
-            and has_wj_spike
+            combat_count >= need_combat
+            and len(enemies) >= need_en
+            and len(hazards) >= need_haz
+            and distinct_types >= need_types
+            and (has_vert or not need_vert)
+            and (has_prec_chunk or not need_prec)
+            and (has_wj_spike or not need_wj)
+            and (has_firebar or not need_firebar)
             and not has_consec
         )
         # Enforce combat chunks, verticality, diversity, & no consecutive repeats unless in final fallback window
         strict_gate = attempt < (max_attempts - 3)
         if strict_gate and not meets_strict:
             last_err = (
-                f"Quality gate unmet (combat={combat_count}, en={len(enemies)}, haz={len(hazards)}, "
-                f"types={distinct_types}, vert={did_ascent}/{did_descent}, consec={has_consec})"
+                f"Quality gate unmet D={camp_d:.2f} (combat={combat_count}/{need_combat}, en={len(enemies)}/{need_en}, haz={len(hazards)}/{need_haz}, "
+                f"types={distinct_types}/{need_types}, vert={did_ascent}/{did_descent}, firebar={has_firebar}, consec={has_consec})"
             )
             continue
 

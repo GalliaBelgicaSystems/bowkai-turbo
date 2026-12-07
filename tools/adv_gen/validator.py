@@ -105,9 +105,29 @@ def _bat_near_span(bat, src: Ledge, dst: Ledge) -> bool:
     return span_lo <= bat.maxx + 9 and bat.minx <= span_hi
 
 
+# 32-step arm offset table shared with the NES runtime (src/adventure.c, src/bank2.c).
+# Baked (cos*24)//128 for the fixed 24px arm; sin offset = table[(phase+8)&31].
+FIREBAR_STEPS = 32
+_FIREBAR_OFF = [23, 23, 21, 19, 16, 13, 9, 4, 0, -5, -10, -14, -17, -20, -22, -24, -24, -24, -22, -20, -17, -14, -10, -5, 0, 4, 9, 13, 16, 19, 21, 23]
+
+
+def _firebar_balls(haz, frame: int, phase_frac: float = 0.0) -> list[tuple[int, int]]:
+    """Exact ball center for a kind==2 firebar. Matches the NES runtime
+    (src/firebar.c): tick advances by vx per frame, ang = (phase0 +
+    (tick >> 3)) % 32; fixed 24px arm. Only the tip ball exists -- it is
+    drawn and collided against, exactly as the runtime does."""
+    phase0 = getattr(haz, "phase", 0) or 0
+    rate = max(0, min(8, haz.vx))
+    ang = (phase0 + ((frame * rate) >> 3) + int(FIREBAR_STEPS * phase_frac)) % FIREBAR_STEPS
+    return [(haz.x + _FIREBAR_OFF[ang], haz.y + _FIREBAR_OFF[(ang + 8) % FIREBAR_STEPS])]
+
+
 def _haz_near_span(haz, src: Ledge, dst: Ledge) -> bool:
     span_lo = min(src.x_left, dst.x_left) - 16
     span_hi = max(src.x_right, dst.x_right) + 16
+    if getattr(haz, "kind", 1) == 2:
+        radius = getattr(haz, "radius", 0) or 32
+        return span_lo <= haz.x + radius + 8 and haz.x - radius - 8 <= span_hi
     return span_lo <= haz.maxx + 8 and haz.minx <= span_hi
 
 
@@ -158,6 +178,19 @@ def _hits_active_hazards(
                 if not (vy > 8 and py + PLR_H <= sl.y + 6):
                     return True
     for haz in hazards:
+        if getattr(haz, "kind", 1) == 2:
+            if bat_mode == "SWEPT":
+                radius = getattr(haz, "radius", 0) or 32
+                # Conservative swept disc: pivot-centered square covering full rotation
+                if px + PLR_W >= haz.x - radius - 4 and px <= haz.x + radius + 4 and py + PLR_H >= haz.y - radius - 4 and py <= haz.y + radius + 4:
+                    return True
+            else:
+                for bx, by in _firebar_balls(haz, frame, phase_frac):
+                    # Same box the runtime uses for every hazard (sawblade too):
+                    # px in [bx-12, bx+8], py in [by-12, by+6].
+                    if px + PLR_W >= bx - 12 and px <= bx + 8 and py + PLR_H >= by - 12 and py <= by + 6:
+                        return True
+            continue
         if bat_mode == "SWEPT":
             if px + PLR_W >= haz.minx and px <= haz.maxx + 8 and py <= haz.y + 6 and py >= haz.y - 12:
                 return True

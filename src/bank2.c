@@ -447,11 +447,15 @@ static const unsigned char aim_flip2[8] = {
     0, 0, 0, OAM_FLIP_H,
     OAM_FLIP_H, OAM_FLIP_H | OAM_FLIP_V, OAM_FLIP_V, OAM_FLIP_V
 };
+/* Fixed PRG3: bank 2's own rodata is full (level RLE), and fixed-bank
+   lookups are safe from any bank. */
+#pragma rodata-name (push, "RODATA")
 static const unsigned char pup_tiles2[9] = {
     0, SPR_PUP_SHIELD, SPR_PUP_WINGS, SPR_PUP_BOMB, SPR_PUP_BOLT,
     SPR_PUP_RICOCHET, SPR_PUP_DRILL, SPR_PUP_BRAMBLE, SPR_PUP_CLOAK
 };
 static const unsigned char pup_pals2[9] = { 0, 1, 2, 0, 3, 1, 3, 2, 0 };
+#pragma rodata-name (pop)
 
 #define d_idx zp_i
 static unsigned char d_px, d_py, d_sx, d_sy, d_base, d_attr, d_d, d_alive, d_draw;
@@ -767,14 +771,29 @@ static void adv_render_sprites_b2(void) {
         fast_spr();
     }
 
-    /* Moving Sawblades */
+    /* Moving Sawblades (1) & rotating 2-ball Firebars (reuses dx/ph, no new locals) */
     st = (frame_cnt & 4) ? SPR_SHURIKEN1 : SPR_SHURIKEN2;
     for (i = 0; i < MAX_ADV_HAZARDS; i++) {
         if (!adv.ah_active[i]) continue;
-        dx = adv.ah_x[i] - cam0;
-        if (dx >= 248) continue;
-        zp_sx = (unsigned char)dx; zp_sy = adv.ah_y[i]; zp_st = st; zp_sa = 0;
-        fast_spr();
+        if (adv.ah_active[i] == HZ_SAW) {
+            dx = adv.ah_x[i] - cam0;
+            if (dx >= 248) continue;
+            zp_sx = (unsigned char)dx; zp_sy = adv.ah_y[i]; zp_st = st; zp_sa = 0;
+            fast_spr();
+        } else {
+            /* Rotating fireball: tip ball only (matches the validator hitbox;
+               the pivot block in the map anchors it visually). Table fb_off
+               lives in fixed PRG3 (always mapped); dx/ph are dead here. */
+            ph = (unsigned char)((adv.ah_maxx[i] + (fb_tick[i] >> 3)) & 31);
+            dx = adv.ah_minx[i] - cam0 + (unsigned int)fb_off[ph] - 4;
+            if (dx < 244) {
+                zp_sx = (unsigned char)dx;
+                zp_sy = (unsigned char)((int)adv.ah_y[i] + fb_off[(unsigned char)((ph + 8) & 31)] - 4);
+                zp_st = SPR_FIREBALL;
+                zp_sa = 0;
+                fast_spr();
+            }
+        }
     }
 }
 

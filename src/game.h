@@ -286,6 +286,10 @@ void __fastcall__ fast_arrow_save(void);
 #define EN_BAT          2
 #define EN_ARCHER       3
 
+/* Adventure hazard kinds (firebar ROM type stays 2; WRAM active 2/3 = ball count) */
+#define HZ_SAW          1
+#define HZ_FIREBAR      2
+
 #define BOSS_TENGU      0
 #define BOSS_SHOGUN     1
 #define BOSS_OROCHI     2
@@ -523,6 +527,12 @@ unsigned char __fastcall__ fast_adv_col(unsigned int wx);
 void __fastcall__ fast_adv_boss_oam(void);
 extern unsigned char adv_c_cols, adv_c_lock, adv_c_bcol;
 void adv_load_stage_b2(unsigned char stage);
+/* Rotating-firebar baked arm offsets (fixed PRG3, src/firebar.c): (cos*24)//128.
+   Sin offset = table[(phase+8)&31]. Must match tools/adv_gen/validator.py. */
+extern const signed char fb_off[32];
+/* Rotating-firebar tick counters (uchar, wraps; advanced by vx each frame).
+   Lives in adventure.c (ADV_BSS); shared by the bank-1 step and bank-2 draw. */
+extern unsigned char fb_tick[MAX_ADV_HAZARDS];
 void adv_draw_init_vram_b2(void);
 void adv_restore_view_vram_b2(void);
 const char *adv_stage_name_b2(unsigned char stage);

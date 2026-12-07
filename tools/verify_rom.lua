@@ -1424,7 +1424,7 @@ check(memory.readbyte(ADV_BASE + OFF_CRACK_CNT) == 0 and ppu.readbyte(q_addr) ==
         q_addr, memory.readbyte(ADV_BASE + OFF_CRACK_CNT), ppu.readbyte(q_addr)))
 
 -- 7f. Defeat Boss 3 (Orochi, 8 HP) -> procedural Stage 4 (DEMON SPIRE) -> Boss 4 (Tamamo, 10 HP) -> ADVENTURE CLEAR!
-check(run_boss_defeat(186, 2, 176, false), "Expected Boss 3 (Orochi) defeated -> Stage 4")
+check(run_boss_defeat(186, 2, 168, false), "Expected Boss 3 (Orochi) defeated -> Stage 4")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 3 then break end
     step_n(1)
@@ -1432,7 +1432,7 @@ end
 check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 3 and memory.readbyte(ADV_BASE + 7) == 3,
     "Expected transition to procedural Stage 4 (DEMON SPIRE) with HP=3")
 
-local adv_victory = run_boss_defeat(186, 3, 176, true)
+local adv_victory = run_boss_defeat(186, 3, 192, true)
 if not adv_victory then
     for _ = 1, 60 do
         if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then adv_victory = true; break end

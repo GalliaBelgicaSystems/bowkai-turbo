@@ -782,10 +782,15 @@ static void adv_step_boss_platformer(unsigned char jump_vy) {
     }
 }
 
+/* Rotating-firebar tick counters (uchar, wraps every 256 frames; phase =
+   (phase0 + (tick >> 3)) & 31). Shared with the bank-2 draw twin; reset per
+   stage by adv_load (ADV_BSS has room, unlike banked RAM BSS). */
+unsigned char fb_tick[MAX_ADV_HAZARDS];
+
 static void adv_step_enemies_boss(void) {
     unsigned char i;
     unsigned int cam0 = adv.cam_x, px0 = adv.px, ex;
-    unsigned char py0 = p_py[0], ey;
+    unsigned char py0 = p_py[0], ey, ay;
 
     if (!adv.boss_lock) {
     /* Enemies */
@@ -865,23 +870,34 @@ static void adv_step_enemies_boss(void) {
         }
     }
 
-    /* Moving Sawblades */
+    /* Moving Sawblades (ah_active==1) & rotating firebars (ah_active!=0,1).
+       Firebar packing: ah_minx=center_x, ah_y=center_y, ah_vx=tick speed
+       (1/2/4), lo(ah_maxx)=start phase 0..31; fixed 24px arm, tip ball only.
+       Both kinds share one hitbox: hazard top-left in ex, its y+4 in ay
+       (mirrors tools/adv_gen/validator.py; table is in fixed PRG3). */
     for (i = 0; i < MAX_ADV_HAZARDS; i++) {
         if (!adv.ah_active[i]) continue;
-        ex = adv.ah_x[i];
-        if (adv.ah_vx[i] > 0) {
-            ex++;
-            if (ex >= adv.ah_maxx[i]) adv.ah_vx[i] = -1;
+        if (adv.ah_active[i] == HZ_SAW) {
+            ex = adv.ah_x[i];
+            if (adv.ah_vx[i] > 0) {
+                ex++;
+                if (ex >= adv.ah_maxx[i]) adv.ah_vx[i] = -1;
+            } else {
+                ex--;
+                if (ex <= adv.ah_minx[i]) adv.ah_vx[i] = 1;
+            }
+            adv.ah_x[i] = ex;
+            ay = adv.ah_y[i] + 4;
         } else {
-            ex--;
-            if (ex <= adv.ah_minx[i]) adv.ah_vx[i] = 1;
+            fb_tick[i] += adv.ah_vx[i];
+            ey = (unsigned char)((adv.ah_maxx[i] + (fb_tick[i] >> 3)) & 31);
+            ex = (unsigned int)((int)adv.ah_minx[i] + fb_off[ey]);
+            ay = (unsigned char)((int)adv.ah_y[i] + fb_off[(unsigned char)((ey + 8) & 31)] + 4);
         }
-        adv.ah_x[i] = ex;
         if (p_alive[0] && p_invuln[0] == 0 &&
             (unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 8) &&
-            ABS_DIFF_LT(py0 + 7, adv.ah_y[i] + 4, 10)) {
+            ABS_DIFF_LT(py0 + 7, ay, 10))
             adv_hurt_player(0);
-        }
     }
 
     /* Pickups (Heart / Shield / Wings / Special Arrows) */

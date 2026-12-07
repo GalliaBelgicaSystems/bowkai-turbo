@@ -254,8 +254,16 @@ void adv_load_stage_b2(unsigned char stage) {
     }
     for (c = 0; c < MAX_ADV_HAZARDS; c++) {
         const AdvEnDef *hz = (stage < 2) ? &adv_haz_tbl[stage][c] : &adv_gen_haz_tbl[stage - 2][c];
-        adv.ah_active[c] = hz->type;
-        adv.ah_x[c]      = hz->x;
+        /* Firebar ROM packing (kind==2): x/y=pivot, vx=speed 1/2/4, minx=center_x,
+           maxx=(radius<<8)|phase0, tmr=balls. Runtime (src/firebar.c) advances
+           ah_x as tick and derives phase; active 2/3 = ball count. */
+        if (hz->type == HZ_FIREBAR)
+            adv.ah_active[c] = (hz->tmr >= 3) ? 3 : 2;
+        else
+            adv.ah_active[c] = hz->type;
+        /* Firebar tick starts at 0; phase derives from tick + ROM start phase. */
+        adv.ah_x[c]      = (hz->type == HZ_FIREBAR) ? 0 : hz->x;
+        fb_tick[c]       = 0;
         adv.ah_y[c]      = hz->y;
         adv.ah_vx[c]     = hz->vx;
         adv.ah_minx[c]   = hz->minx;

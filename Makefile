@@ -7,7 +7,7 @@ OUT     = build/Bowkai.nes
 DIST    = dist/Bowkai.nes
 CHR     = assets/tiles.chr
 
-OBJ = src/main.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/adventure.o src/adv_load.o src/bank2.o crt0.o
+OBJ = src/main.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/adventure.o src/adv_load.o src/bank2.o src/firebar.o crt0.o
 
 all: $(OUT)
 
@@ -22,6 +22,11 @@ src/arenas_defs.h src/arenas_content.h: arenas/registry.json arenas/*.json tools
 
 src/main.o: src/main.c src/game.h src/arenas_defs.h src/sfx.h neslib.h
 	$(CC) -c $(CFLAGS) src/main.c -o $@
+
+# NOTE: no -Cl here on purpose: firebar.o locals live on the C stack, not BSS
+# (only 4 bytes of BSS slack remain system-wide and banked code already needs it).
+src/firebar.o: src/firebar.c src/game.h neslib.h
+	$(CC) -c -C nes.cfg -t nes -O -I . src/firebar.c -o $@
 
 src/screens.o: src/screens.c src/game.h src/arenas_defs.h src/splash_logo_map.h neslib.h
 	$(CC) -c $(B0FLAGS) src/screens.c -o $@

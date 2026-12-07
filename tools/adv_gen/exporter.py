@@ -17,7 +17,7 @@ PUP_NAMES = {
 
 def rle_encode(rows: list[str]) -> list[int]:
     flat = "".join(rows)
-    assert len(flat) == 26 * 128
+    assert len(flat) == 26 * len(rows[0]), f"non-rectangular rows {len(flat)}"
     out: list[int] = []
     i = 0
     n = len(flat)
@@ -59,7 +59,13 @@ def format_stage_c_snippet(stage: GeneratedStage, sym_name: str = "adv_gen_stage
         hz_padded.append(HazardSpec(0, 0, 240, 0, 0, 0))
     lines.append(f"/* Hazards ({len(stage.hazards)}/{MAX_HAZARDS}) */")
     for h in hz_padded:
-        lines.append(f"    {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx} }},")
+        if h.kind == 2:
+            # Firebar packing: minx=center_x, maxx=(radius<<8)|phase0, tmr=balls.
+            # Mirrors tools/compile_adventure.py packing + src/adv_load.c decoding.
+            packed = ((h.radius & 0xFF) << 8) | (h.phase & 0xFF)
+            lines.append(f"    {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {packed}, {h.balls} }},")
+        else:
+            lines.append(f"    {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx}, 0 }},")
 
     pu_padded: list[PickupSpec] = list(stage.pickups[:MAX_PICKUPS])
     while len(pu_padded) < MAX_PICKUPS:

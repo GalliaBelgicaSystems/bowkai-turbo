@@ -28,6 +28,11 @@ class EnemySpec:
     tmr: int = 0
 
 
+HZ_SAW = 1
+HZ_FIREBAR = 2  # rotating Mario-style firebar: pivot (x,y), vx=speed, radius/phase/balls below
+FIREBAR_STEPS = 32  # angular LUT steps shared with NES runtime + validator
+
+
 @dataclass
 class HazardSpec:
     kind: int
@@ -36,6 +41,9 @@ class HazardSpec:
     vx: int
     minx: int
     maxx: int
+    radius: int = 0  # firebar only: arm length in px (24/32/40)
+    phase: int = 0  # firebar only: start angle 0..31
+    balls: int = 0  # firebar only: ball count along arm (2 intro, 3 standard)
 
 
 @dataclass
@@ -410,6 +418,18 @@ def build_patrol_bridge(rng: random.Random, entry_row: int, diff: float, theme: 
                 p1 * 8,
             )
         )
+    if diff >= 0.60:
+        # Late-campaign double patrol: second slime sweeping the opposite half
+        enemies.append(
+            EnemySpec(
+                EN_SLIME,
+                (p0 + 1) * 8,
+                _row_to_py(r),
+                -1,
+                p0 * 8 + 4,
+                (p0 + plat_w // 2) * 8,
+            )
+        )
 
     return Chunk(
         name="patrol_bridge",
@@ -672,7 +692,7 @@ def build_recovery(rng: random.Random, entry_row: int, diff: float, theme: int =
 def build_spike_thread(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
     """Super Meat Boy tight spike corridor: v ceiling spikes force crisp tap-jumps across 3-tile spike beds."""
     floor_r = max(14, min(22, entry_row))
-    hops = 2 if diff < 0.55 else 3
+    hops = 2 if diff < 0.55 else (3 if diff < 0.75 else 4)
     spike_w = 3
     island_w = 2 if diff < 0.60 else 1
     width = 3 + hops * (spike_w + island_w) + 2
@@ -711,7 +731,7 @@ def build_spike_thread(rng: random.Random, entry_row: int, diff: float, theme: i
         exit_row=floor_r,
         entry_span=(0, 2),
         exit_span=(width - 2 - island_w, width - 1),
-        base_diff=0.68 if hops == 3 else 0.58,
+        base_diff=0.78 if hops >= 4 else (0.68 if hops == 3 else 0.58),
     )
 
 
@@ -898,6 +918,133 @@ def build_spike_descend_dash(rng: random.Random, entry_row: int, diff: float, th
     )
 
 
+def _firebar_spec(cx_px: int, cy_px: int, diff: float, tame: bool = False) -> HazardSpec:
+    """Shared firebar tuning.
+
+    vx = arm speed added to the tick each frame; phase = (tick >> 3) % 32.
+    Constant shifts keep the NES runtime division-free: tame vx=1
+    (256f/rev), standard vx=2 (128f/rev), fast vx=4 (64f/rev). The arm must
+    turn slowly relative to a jump (~30f) so the validator can find a timing
+    window. All bars are 2 balls on a fixed 24px arm (offsets come from a
+    baked table shared with the NES runtime).
+    """
+    if tame or diff < 0.55:
+        return HazardSpec(HZ_FIREBAR, cx_px, cy_px, 1, cx_px, cx_px, radius=24, phase=0, balls=2)
+    if diff < 0.75:
+        return HazardSpec(HZ_FIREBAR, cx_px, cy_px, 2, cx_px, cx_px, radius=24, phase=8, balls=2)
+    return HazardSpec(HZ_FIREBAR, cx_px, cy_px, 4, cx_px, cx_px, radius=24, phase=16, balls=2)
+
+
+def build_firebar_cross(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
+    """Mario-style rotating firebar: a pivot hangs over a 3-tile gap and the arm
+    periodically sweeps the jump arc. Time the jump for when the arm is up."""
+    r = max(12, min(22, entry_row))
+    width = 14
+    g = _empty_canvas(width, theme)
+    _fill_platform(g, 0, 4, r, theme)
+    _fill_platform(g, 9, width - 1, r, theme)
+    # Safety floor one tile below the gap so a mistimed jump costs time, not a life
+    _fill_floor_block(g, 5, 8, r + 1, theme)
+    # Pivot beam over the gap center; arm (24-32px) dips into the jump arc
+    pivot_c = 6
+    pivot_r = r - 4
+    for cc in range(5, 8):
+        g[pivot_r - 1][cc] = "#" if theme == 0 else "="
+    g[pivot_r][pivot_c] = "#" if theme == 0 else "="
+    tame = diff < 0.60
+    cx = pivot_c * 8 + 4
+    cy = 24 + pivot_r * 8 + 4
+    hazards = [_firebar_spec(cx, cy, diff, tame=tame)]
+    enemies: list[EnemySpec] = []
+    if diff >= 0.70:
+        enemies.append(EnemySpec(EN_SLIME, 11 * 8, _row_to_py(r), -1, 9 * 8 + 4, width * 8 - 16))
+    return Chunk(
+        name="firebar_cross",
+        width=width,
+        cols=g,
+        entry_row=r,
+        exit_row=r,
+        entry_span=(0, 4),
+        exit_span=(9, width - 1),
+        hazards=hazards,
+        enemies=enemies,
+        base_diff=0.55 if tame else 0.70,
+    )
+
+
+def build_firebar_shaft(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
+    """Rung climb with a side-mounted firebar: the left rungs stay safe while the
+    arm sweeps the right half, forcing one timed crossing near the top."""
+    base_r = max(15, min(23, entry_row))
+    top_r = max(8, base_r - rng.randint(5, 6))
+    width = 15
+    tower_c = 10
+    g = _empty_canvas(width, theme)
+    _fill_floor_block(g, 0, tower_c - 1, base_r, theme)
+    _fill_floor_block(g, tower_c, width - 1, top_r, theme)
+    wall_ch = "|" if theme == 1 else "%"
+    for rr in range(top_r + 1, 26):
+        g[rr][tower_c] = wall_ch
+    # Left-side one-way rungs climbing the safe side of the shaft
+    r_cur = base_r - 3
+    rung_spans = [(3, 5), (5, 7), (4, 6), (2, 4)]
+    idx = 0
+    while r_cur > top_r + 2:
+        c0, c1 = rung_spans[idx % len(rung_spans)]
+        _put_oneway(g, c0, c1, r_cur)
+        r_cur -= 3
+        idx += 1
+    # Pivot on the tower face at mid-shaft; a 24px arm cannot reach the left rungs
+    pivot_c, pivot_r = tower_c - 1, (base_r + top_r) // 2
+    g[pivot_r][pivot_c] = "#" if theme == 0 else "="
+    cx = pivot_c * 8 + 4
+    cy = 24 + pivot_r * 8 + 4
+    hazards = [_firebar_spec(cx, cy, diff, tame=False)]
+    return Chunk(
+        name="firebar_shaft",
+        width=width,
+        cols=g,
+        entry_row=base_r,
+        exit_row=top_r,
+        entry_span=(0, 4),
+        exit_span=(tower_c, width - 1),
+        hazards=hazards,
+        base_diff=0.76,
+    )
+
+
+def build_cracked_chain(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
+    """Two cracked walls in a row: shoot through (or detour over) twice. Meat Boy attrition."""
+    r = max(9, min(22, entry_row))
+    width = 17
+    g = _empty_canvas(width, theme)
+    _fill_platform(g, 0, width - 1, r, theme)
+    for gate_c in (5, 11):
+        g[r - 3][gate_c - 1] = "#"
+        g[r - 3][gate_c] = "#"
+        g[r - 3][gate_c + 1] = "#"
+        g[r - 2][gate_c] = "*"
+        g[r - 1][gate_c] = "*"
+    _put_oneway(g, 3, 6, r - 4)
+    _put_oneway(g, 9, 12, r - 4)
+    pickups = [PickupSpec(PUP_DRILL if theme == 1 else PUP_BOLT, 8 * 8, 24 + (r - 5) * 8)]
+    enemies = [EnemySpec(EN_SLIME, 8 * 8, _row_to_py(r), 1, 6 * 8 + 4, 10 * 8)]
+    if diff >= 0.60:
+        enemies.append(EnemySpec(EN_BAT, 8 * 8, 24 + max(3, r - 7) * 8, 1, 3 * 8, 13 * 8))
+    return Chunk(
+        name="cracked_chain",
+        width=width,
+        cols=g,
+        entry_row=r,
+        exit_row=r,
+        entry_span=(0, 2),
+        exit_span=(13, width - 1),
+        enemies=enemies,
+        pickups=pickups,
+        base_diff=0.58,
+    )
+
+
 CHALLENGE_BUILDERS = {
     "gap_jump": build_gap_jump,
     "oneway_tiers": build_oneway_tiers,
@@ -912,6 +1059,9 @@ CHALLENGE_BUILDERS = {
     "vertical_ascent": build_vertical_ascent,
     "vertical_descent": build_vertical_descent,
     "cracked_gate": build_cracked_gate,
+    "cracked_chain": build_cracked_chain,
+    "firebar_cross": build_firebar_cross,
+    "firebar_shaft": build_firebar_shaft,
     "patrol_bridge": build_patrol_bridge,
     "sawblade_archer": build_sawblade_archer,
     "recovery": build_recovery,

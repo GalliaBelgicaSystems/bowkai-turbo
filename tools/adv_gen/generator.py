@@ -219,9 +219,11 @@ def _clear_cols(canvas: list[list[str]], c0: int, c1: int, stage_idx: int, boss_
 
 
 COMBAT_CHUNKS = {"patrol_bridge", "sawblade_archer", "spike_pit", "cracked_gate"}
-ASCENT_CHUNKS = {"vertical_ascent", "wall_chimney", "wall_climb", "meat_shaft", "spike_kick_pit"}
-WALLJUMP_SPIKE_CHUNKS = {"meat_shaft", "spike_kick_pit"}
-PRECISION_CHUNKS = {"meat_shaft", "spike_kick_pit", "spike_thread"}
+ASCENT_CHUNKS = {"vertical_ascent", "wall_chimney", "wall_climb", "meat_shaft", "spike_kick_pit", "tight_wall_dash_up"}
+DESCENT_CHUNKS = {"vertical_descent", "spike_descend_dash"}
+WALLJUMP_SPIKE_CHUNKS = {"meat_shaft", "spike_kick_pit", "tight_wall_dash_up"}
+DASH_PRECISION_CHUNKS = {"tight_wall_dash_up", "spike_descend_dash"}
+PRECISION_CHUNKS = {"meat_shaft", "spike_kick_pit", "spike_thread", "tight_wall_dash_up", "spike_descend_dash"}
 
 
 def _choose_candidate_types(
@@ -242,11 +244,13 @@ def _choose_candidate_types(
     ascent_hi = max(44, (boss_col * 46) // 100)
     descent_lo = max(52, (boss_col * 54) // 100)
     if not did_ascent and 20 <= cur_col <= ascent_hi and cur_row >= 16:
-        asc = ["meat_shaft", "spike_kick_pit", "vertical_ascent", "wall_chimney"]
+        asc = ["tight_wall_dash_up", "meat_shaft", "spike_kick_pit", "vertical_ascent"]
         rng.shuffle(asc)
         return asc
     if did_ascent and not did_descent and cur_row <= 14 and cur_col >= descent_lo:
-        return ["vertical_descent", "oneway_tiers", "gap_jump"]
+        desc = ["spike_descend_dash", "vertical_descent", "oneway_tiers", "gap_jump"]
+        rng.shuffle(desc[:2])
+        return desc
 
     if need_recovery and chunk_counts.get("recovery", 0) == 0:
         return ["recovery", "patrol_bridge", "gap_jump"]
@@ -260,9 +264,9 @@ def _choose_candidate_types(
     elif diff < 0.30:
         pool = ["patrol_bridge", "spike_pit", "cracked_gate", "oneway_tiers", "gap_jump"]
     elif diff < 0.56:
-        pool = ["patrol_bridge", "sawblade_archer", "spike_thread", "spike_pit", "cracked_gate", "meat_shaft", "spike_kick_pit", "wall_chimney", "oneway_tiers"]
+        pool = ["patrol_bridge", "sawblade_archer", "spike_thread", "spike_pit", "cracked_gate", "tight_wall_dash_up", "meat_shaft", "spike_kick_pit", "wall_chimney"]
     else:
-        pool = ["spike_kick_pit", "meat_shaft", "spike_thread", "sawblade_archer", "patrol_bridge", "spike_pit", "cracked_gate", "wall_climb", "wall_chimney", "oneway_tiers"]
+        pool = ["tight_wall_dash_up", "spike_descend_dash", "spike_kick_pit", "meat_shaft", "spike_thread", "sawblade_archer", "patrol_bridge", "spike_pit", "cracked_gate", "wall_climb", "wall_chimney"]
 
     # Cap repeats per chunk type (scales for longer stages) and disallow consecutive repeats
     max_rep = 3 if boss_col > 120 else 2
@@ -270,7 +274,7 @@ def _choose_candidate_types(
     for p in pool:
         if p == prev_name:
             continue
-        cap = 1 if p in ("recovery", "vertical_ascent", "vertical_descent") else (2 if p == "gap_jump" and boss_col > 120 else (1 if p == "gap_jump" else max_rep))
+        cap = 1 if p in ("recovery", "vertical_ascent", "vertical_descent", "spike_descend_dash", "tight_wall_dash_up") else (2 if p == "gap_jump" and boss_col > 120 else (1 if p == "gap_jump" else max_rep))
         if chunk_counts.get(p, 0) < cap:
             filtered.append(p)
     if not filtered:
@@ -411,7 +415,7 @@ def generate_stage(
                         prev_exit_ledge,
                         entry_ledge,
                         allow_walljump=True,
-                        allow_dash=(tdiff >= 0.72),
+                        allow_dash=(cur_col >= 18),
                         enemies=ch_enemies_shifted,
                         hazards=ch_haz_shifted,
                     )
@@ -429,7 +433,7 @@ def generate_stage(
                             grid_tmp,
                             start_col=entry_ledge.c_start,
                             goal_col=exit_ledge.c_start,
-                            allow_dash=(tdiff >= 0.72),
+                            allow_dash=(cur_col >= 18),
                             allow_walljump=True,
                             min_col=place_c,
                             max_col=place_c + ch.width,
@@ -440,8 +444,10 @@ def generate_stage(
                             continue
 
                     fit = score_chunk(ch, bridge, tdiff, chunk_counts=chunk_counts) + rng.uniform(-0.08, 0.08)
-                    if cname in ASCENT_CHUNKS or cname == "vertical_descent":
+                    if cname in ASCENT_CHUNKS or cname in DESCENT_CHUNKS:
                         fit += 0.35
+                    if cname in DASH_PRECISION_CHUNKS and not any(p.name in DASH_PRECISION_CHUNKS for p in placed):
+                        fit += 0.30
                     if cname in WALLJUMP_SPIKE_CHUNKS and not any(p.name in WALLJUMP_SPIKE_CHUNKS for p in placed):
                         fit += 0.25
                     elif cname in COMBAT_CHUNKS and combat_count < 2:
@@ -466,7 +472,7 @@ def generate_stage(
                     if last_p.name in COMBAT_CHUNKS:
                         combat_count = max(0, combat_count - 1)
                     did_ascent = any(p.name in ASCENT_CHUNKS for p in placed)
-                    did_descent = any(p.name == "vertical_descent" for p in placed)
+                    did_descent = any(p.name in DESCENT_CHUNKS for p in placed)
                     prev_name = old_prev
                     fatigue = old_fat
                     _clear_cols(canvas, last_p.c_start, boss_col - 1, stage_idx, boss_col)
@@ -518,7 +524,7 @@ def generate_stage(
             chunk_counts[ch.name] = chunk_counts.get(ch.name, 0) + 1
             if ch.name in ASCENT_CHUNKS:
                 did_ascent = True
-            if ch.name == "vertical_descent":
+            if ch.name in DESCENT_CHUNKS:
                 did_descent = True
             if ch.name in COMBAT_CHUNKS:
                 combat_count += 1

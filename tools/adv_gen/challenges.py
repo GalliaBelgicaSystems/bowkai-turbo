@@ -795,6 +795,109 @@ def build_spike_kick_pit(rng: random.Random, entry_row: int, diff: float, theme:
     )
 
 
+def build_tight_wall_dash_up(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
+    """Tight 24-32px lateral-spiked wall-kick chimney leading to a mandatory 10-tile Jump+Dash chasm."""
+    base_r = max(13, min(22, entry_row))
+    top_r = max(6, base_r - 6)
+    gap_dash = 10  # 80px chasm: unjumpable without Jump + Mid-Air Dash
+    width = 9 + gap_dash + 3
+    g = _empty_canvas(width, theme)
+    wall_ch = "|" if theme == 1 else "%"
+    plat_ch = "#" if theme == 0 else "="
+
+    # Entry (0..1) + shaft spike floor (2..4)
+    _fill_floor_block(g, 0, 4, base_r + 1, theme)
+    g[base_r][0] = "#"
+    g[base_r][1] = "#"
+    for c in range(2, 5):
+        g[base_r][c] = "^"
+
+    # Left wall sealed to ceiling above 4-row doorway (base_r-4 .. base_r-1 open)
+    for r in range(1, base_r - 4):
+        g[r][1] = wall_ch
+
+    # Narrow 3-tile open chimney (cols 2..4 = 24px wide -> only 12px wiggle room!)
+    # Right tower at cols 5..8, takeoff perch cols 6..8 at top_r
+    _fill_floor_block(g, 5, 8, top_r, theme)
+    for r in range(top_r + 1, 26):
+        g[r][5] = wall_ch
+    # Lateral/lip spikes guarding chimney margins: upper cliff tooth + low corner spike
+    if top_r >= 4:
+        g[top_r - 1][5] = "^"
+    g[base_r - 1][4] = "^"
+    if top_r >= 4:
+        g[top_r - 3][2] = "v"
+
+    # Wide 10-tile Jump+Dash chasm -> exit landing ledge
+    exit_c0 = 9 + gap_dash
+    _fill_floor_block(g, exit_c0, width - 1, top_r, theme)
+    g[top_r][exit_c0] = plat_ch
+
+    return Chunk(
+        name="tight_wall_dash_up",
+        width=width,
+        cols=g,
+        entry_row=base_r,
+        exit_row=top_r,
+        entry_span=(0, 1),
+        exit_span=(exit_c0, width - 1),
+        base_diff=0.84,
+    )
+
+
+def build_spike_descend_dash(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
+    """Narrow lateral-spiked vertical drop chute with weave ledge into a mandatory 10-tile Jump+Dash trench."""
+    top_r = max(8, min(14, entry_row))
+    bot_r = min(22, top_r + 8)
+    gap_dash = 10  # 80px trench: requires Jump + Mid-Air Dash
+    chute_exit_end = 9
+    width = chute_exit_end + 1 + gap_dash + 3
+    g = _empty_canvas(width, theme)
+    wall_ch = "|" if theme == 1 else "%"
+
+    # Upper entry ledge (0..2)
+    _fill_platform(g, 0, 2, top_r, theme)
+    # Left wall sealing drop shaft below entry (col 2, top_r+1..25)
+    for r in range(top_r + 1, 26):
+        g[r][2] = wall_ch
+
+    # Right chute wall hanging from ceiling down to 4-row exit doorway
+    for r in range(1, bot_r - 4):
+        g[r][7] = wall_ch
+    g[bot_r - 5][7] = "#" if theme == 0 else "="
+
+    # Bottom catch floor: spikes under left half of chute (3..4), safe stone (5..9)
+    _fill_floor_block(g, 3, chute_exit_end, bot_r, theme)
+    g[bot_r][3] = "^"
+    g[bot_r][4] = "^"
+
+    # Lateral spike on right wall (col 6, top_r+2), 1-tile weave ledge (col 3, top_r+4),
+    # and lower lateral spike (col 3, top_r+7) forcing a left-right drop weave
+    g[top_r + 2][6] = "^"
+    g[top_r + 4][3] = "#"
+    if top_r + 7 < bot_r:
+        g[top_r + 7][3] = "^"
+
+    # Wide 10-tile Jump+Dash spike trench -> exit ledge
+    exit_c0 = chute_exit_end + 1 + gap_dash
+    _fill_floor_block(g, chute_exit_end + 1, exit_c0 - 1, bot_r + 1, theme)
+    for c in range(chute_exit_end + 1, exit_c0):
+        if bot_r < 25:
+            g[bot_r][c] = "^"
+    _fill_floor_block(g, exit_c0, width - 1, bot_r, theme)
+
+    return Chunk(
+        name="spike_descend_dash",
+        width=width,
+        cols=g,
+        entry_row=top_r,
+        exit_row=bot_r,
+        entry_span=(0, 2),
+        exit_span=(exit_c0, width - 1),
+        base_diff=0.82,
+    )
+
+
 CHALLENGE_BUILDERS = {
     "gap_jump": build_gap_jump,
     "oneway_tiers": build_oneway_tiers,
@@ -803,6 +906,8 @@ CHALLENGE_BUILDERS = {
     "wall_chimney": build_wall_chimney,
     "meat_shaft": build_meat_shaft,
     "spike_kick_pit": build_spike_kick_pit,
+    "tight_wall_dash_up": build_tight_wall_dash_up,
+    "spike_descend_dash": build_spike_descend_dash,
     "wall_climb": build_wall_climb,
     "vertical_ascent": build_vertical_ascent,
     "vertical_descent": build_vertical_descent,

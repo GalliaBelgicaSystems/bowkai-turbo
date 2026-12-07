@@ -235,6 +235,7 @@ def _simulate_script(
     phase_frac: float = 0.0,
     wj_hold_away: int = 6,
     max_wall_jumps: int = 4,
+    dash_at: int = 0,
 ) -> Trajectory | None:
     st = PlayerSimState(px=start_px, py=start_py, gnd=1, coyote=5)
     pts = [(st.px + 6, st.py + 7)]
@@ -259,10 +260,19 @@ def _simulate_script(
             if f == 0:
                 down = True
                 jump_trig = True
+        elif mode == "DROP_AIM":
+            target_cx = (dst.x_left + dst.x_right) >> 1
+            cx_now = st.px + 6
+            if cx_now < target_cx - 2:
+                left, right = False, True
+            elif cx_now > target_cx + 2:
+                left, right = True, False
+            else:
+                left, right = False, False
         elif mode != "WALK":
             if not did_jump:
                 if f == takeoff_delay or (st.coyote > 0 and not st.gnd and takeoff_delay == 99):
-                    if mode == "DASH":
+                    if mode == "DASH" and dash_at == 0:
                         dash_trig = True
                     jump_trig = True
                     jump_held = True
@@ -270,6 +280,8 @@ def _simulate_script(
             else:
                 if f < takeoff_delay + hold_jump_frames:
                     jump_held = True
+                if mode == "DASH" and dash_at > 0 and f == takeoff_delay + dash_at:
+                    dash_trig = True
 
         # Wall-jump support if hitting wall while airborne
         if mode == "WALLJUMP" and did_jump and st.wall != 0 and wall_jumps < max_wall_jumps and wj_timer == 0:
@@ -378,12 +390,13 @@ def _find_jump_path_mode(
         max_frames: int = 90,
         wj_hold_away: int = 6,
         max_wall_jumps: int = 4,
+        dash_at: int = 0,
     ) -> Trajectory | None:
         if bat_mode != "DYNAMIC":
             return _simulate_script(
                 grid, sx, start_py, dst, mode, hold, takeoff_delay=delay, max_frames=max_frames,
                 bats=bats, slimes=slimes, hazards=hazards, bat_mode=bat_mode, phase_frac=0.0,
-                wj_hold_away=wj_hold_away, max_wall_jumps=max_wall_jumps,
+                wj_hold_away=wj_hold_away, max_wall_jumps=max_wall_jumps, dash_at=dash_at,
             )
         # Dynamic patrol check: require at least 2 of 4 cycle phases to be collision-free
         passing_traj: Trajectory | None = None
@@ -392,7 +405,7 @@ def _find_jump_path_mode(
             t = _simulate_script(
                 grid, sx, start_py, dst, mode, hold, takeoff_delay=delay, max_frames=max_frames,
                 bats=bats, slimes=slimes, hazards=hazards, bat_mode="DYNAMIC", phase_frac=p_frac,
-                wj_hold_away=wj_hold_away, max_wall_jumps=max_wall_jumps,
+                wj_hold_away=wj_hold_away, max_wall_jumps=max_wall_jumps, dash_at=dash_at,
             )
             if t is not None:
                 pass_cnt += 1
@@ -402,12 +415,18 @@ def _find_jump_path_mode(
                 return None  # Early exit if first 3 phases all failed
         return passing_traj if pass_cnt >= 2 else None
 
-    # 1. Simple walk / step off / one-way drop
+    # 1. Simple walk / step off / one-way drop / steered chute drop
     for sx in (takeoff_x_edge, src.x_left + 2):
         t = try_script(sx, "WALK", 0, max_frames=48)
         if t:
             t.src = src
             return t
+    if dst.row > src.row and dx_gap <= 32:
+        for sx in (takeoff_x_edge, src.x_left + 2):
+            t = try_script(sx, "DROP_AIM", 0, max_frames=65)
+            if t:
+                t.src = src
+                return t
     if src.kind == COL_ONEWAY and dst.row > src.row and src.c_start <= dst.c_end and src.c_end >= dst.c_start:
         mid_x = max(src.x_left, min(src.x_right - PLR_W, ((max(src.c_start, dst.c_start) + min(src.c_end, dst.c_end)) * 4) - 6))
         t = try_script(mid_x, "DROP_R", 0, max_frames=45)
@@ -445,26 +464,28 @@ def _find_jump_path_mode(
     if best_prec is not None:
         return best_prec
 
-    # 3. Dash-jump (needed only for wide chasms 6-9 tiles)
+    # 3. Jump + Dash (dash-jump from takeoff OR mid-air jump-then-dash for wide chasms 7-10 tiles)
     if allow_dash:
-        for sx in (takeoff_x_edge, takeoff_x_mid):
-            t = try_script(sx, "DASH", 26, delay=0, max_frames=75)
-            if t:
-                t.src = src
-                return t
+        for dash_at in (0, 14, 18):
+            for sx, dly in ((takeoff_x_edge, 0), (runup_x, est_delay), (takeoff_x_mid, 0)):
+                for hold in (26, 16):
+                    t = try_script(sx, "DASH", hold, delay=dly, max_frames=85, dash_at=dash_at)
+                    if t:
+                        t.src = src
+                        return t
 
     # 4. Wall-jump climb (cross-chimney bounce or single-wall straight-up scale)
-    if allow_walljump and (dy_up >= 3 or dx_gap <= 64):
+    if allow_walljump and (dy_up >= 3 or dx_gap <= 64 or dy_up <= -4):
         for sx in (takeoff_x_edge, max(src.x_left, (src.x_left + src.x_right) // 2 - 6)):
             for wmode in ("WALLJUMP", "WALLCLIMB"):
                 t = try_script(sx, wmode, 22, delay=0, max_frames=110)
                 if t:
                     t.src = src
                     return t
-        # Precision ping-pong chimney across wider shafts / spiked overhangs
+        # Precision ping-pong chimney across tight/spiked shafts (also supports wall-kick descents)
         for sx in (takeoff_x_edge, max(src.x_left, (src.x_left + src.x_right) // 2 - 6)):
-            for w_hold in (22, 14):
-                t = try_script(sx, "WALLJUMP", w_hold, delay=0, max_frames=140, wj_hold_away=18, max_wall_jumps=7)
+            for w_hold in (22, 14, 6):
+                t = try_script(sx, "WALLJUMP", w_hold, delay=0, max_frames=150, wj_hold_away=18, max_wall_jumps=7)
                 if t:
                     t.src = src
                     return t

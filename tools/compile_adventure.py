@@ -15,8 +15,8 @@ from tools.adv_gen.validator import validate_level
 
 # Seeded procedural stages (Stage 3 = 176 cols / Orochi, Stage 4 = 176 cols / Tamamo)
 GENERATED_PRESETS = [
-    ("adv_stage_2", 1, 0, 176, 2),  # Mist Temple (Torii Shrine boss chamber)
-    ("adv_stage_3", 2, 1, 176, 3),  # Demon Spire (Shadow Castle boss chamber)
+    ("adv_stage_2", 5, 0, 176, 2),   # Mist Temple (Torii Shrine boss chamber)
+    ("adv_stage_3", 12, 1, 176, 3),  # Demon Spire (Shadow Castle boss chamber)
 ]
 
 # Hand-authored Stage 1 (128 cols, baseline) & Stage 2 (144 cols = +16 cols / +16.7% playable)

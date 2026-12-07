@@ -219,7 +219,9 @@ def _clear_cols(canvas: list[list[str]], c0: int, c1: int, stage_idx: int, boss_
 
 
 COMBAT_CHUNKS = {"patrol_bridge", "sawblade_archer", "spike_pit", "cracked_gate"}
-ASCENT_CHUNKS = {"vertical_ascent", "wall_chimney", "wall_climb"}
+ASCENT_CHUNKS = {"vertical_ascent", "wall_chimney", "wall_climb", "meat_shaft", "spike_kick_pit"}
+WALLJUMP_SPIKE_CHUNKS = {"meat_shaft", "spike_kick_pit"}
+PRECISION_CHUNKS = {"meat_shaft", "spike_kick_pit", "spike_thread"}
 
 
 def _choose_candidate_types(
@@ -234,29 +236,33 @@ def _choose_candidate_types(
     did_descent: bool,
     combat_count: int,
     boss_col: int = 96,
+    has_hazard: bool = False,
 ) -> list[str]:
     # Force clear verticality arc: climb to upper route around early-mid, descend past midpoint
     ascent_hi = max(44, (boss_col * 46) // 100)
     descent_lo = max(52, (boss_col * 54) // 100)
     if not did_ascent and 20 <= cur_col <= ascent_hi and cur_row >= 16:
-        return ["vertical_ascent", "wall_chimney", "wall_climb"]
+        asc = ["meat_shaft", "spike_kick_pit", "vertical_ascent", "wall_chimney"]
+        rng.shuffle(asc)
+        return asc
     if did_ascent and not did_descent and cur_row <= 14 and cur_col >= descent_lo:
         return ["vertical_descent", "oneway_tiers", "gap_jump"]
 
     if need_recovery and chunk_counts.get("recovery", 0) == 0:
         return ["recovery", "patrol_bridge", "gap_jump"]
 
+    has_prec = any(chunk_counts.get(k, 0) > 0 for k in PRECISION_CHUNKS)
     if cur_row <= 14:
-        # Upper skyway traversal: keep altitude high and rich with combat/obstacles
-        pool = ["patrol_bridge", "sawblade_archer", "cracked_gate", "oneway_tiers", "gap_jump"]
+        # Upper skyway traversal: keep altitude high and rich with combat/precision obstacles
+        pool = ["patrol_bridge", "sawblade_archer", "spike_thread", "cracked_gate", "oneway_tiers", "gap_jump"]
         if chunk_counts.get("recovery", 0) == 0 and cur_col >= 38:
             pool.append("recovery")
     elif diff < 0.30:
         pool = ["patrol_bridge", "spike_pit", "cracked_gate", "oneway_tiers", "gap_jump"]
     elif diff < 0.56:
-        pool = ["patrol_bridge", "sawblade_archer", "spike_pit", "cracked_gate", "oneway_tiers", "wall_chimney", "gap_jump"]
+        pool = ["patrol_bridge", "sawblade_archer", "spike_thread", "spike_pit", "cracked_gate", "meat_shaft", "spike_kick_pit", "wall_chimney", "oneway_tiers"]
     else:
-        pool = ["sawblade_archer", "patrol_bridge", "spike_pit", "cracked_gate", "wall_climb", "wall_chimney", "oneway_tiers", "gap_jump"]
+        pool = ["spike_kick_pit", "meat_shaft", "spike_thread", "sawblade_archer", "patrol_bridge", "spike_pit", "cracked_gate", "wall_climb", "wall_chimney", "oneway_tiers"]
 
     # Cap repeats per chunk type (scales for longer stages) and disallow consecutive repeats
     max_rep = 3 if boss_col > 120 else 2
@@ -271,8 +277,14 @@ def _choose_candidate_types(
         filtered = [p for p in pool if p != prev_name] or pool
 
     rng.shuffle(filtered)
-    # Bias combat chunks ahead of bare gap_jump if combat is still light after opening
-    if cur_col >= 18 and combat_count < 2:
+    # Bias hazard, Meat Boy precision, and combat chunks ahead of bare terrain
+    if cur_col >= 36 and not has_hazard and "sawblade_archer" in pool and prev_name != "sawblade_archer":
+        filtered = ["sawblade_archer"] + [p for p in filtered if p != "sawblade_archer"]
+    elif cur_col >= 18 and not has_prec:
+        prec_first = [p for p in filtered if p in PRECISION_CHUNKS]
+        others = [p for p in filtered if p not in PRECISION_CHUNKS]
+        filtered = prec_first + others
+    elif cur_col >= 18 and combat_count < 2:
         combat_first = [p for p in filtered if p in COMBAT_CHUNKS]
         others = [p for p in filtered if p not in COMBAT_CHUNKS]
         filtered = combat_first + others
@@ -352,6 +364,7 @@ def generate_stage(
                 did_descent,
                 combat_count,
                 boss_col=boss_col,
+                has_hazard=(len(hazards) > 0),
             )
 
             best_tuple = None
@@ -427,8 +440,10 @@ def generate_stage(
                             continue
 
                     fit = score_chunk(ch, bridge, tdiff, chunk_counts=chunk_counts) + rng.uniform(-0.08, 0.08)
-                    if cname in ("vertical_ascent", "vertical_descent"):
+                    if cname in ASCENT_CHUNKS or cname == "vertical_descent":
                         fit += 0.35
+                    if cname in WALLJUMP_SPIKE_CHUNKS and not any(p.name in WALLJUMP_SPIKE_CHUNKS for p in placed):
+                        fit += 0.25
                     elif cname in COMBAT_CHUNKS and combat_count < 2:
                         fit += 0.15
                     if len(enemies) + len(ch.enemies) > MAX_ENEMIES:
@@ -461,7 +476,7 @@ def generate_stage(
                     backtracks += 1
                     continue
                 else:
-                    fb_name = "recovery" if prev_name == "gap_jump" and chunk_counts.get("recovery", 0) == 0 else "gap_jump"
+                    fb_name = "recovery" if prev_name == "gap_jump" and chunk_counts.get("recovery", 0) == 0 else ("spike_thread" if prev_name == "gap_jump" else "gap_jump")
                     gap_ch = CHALLENGE_BUILDERS[fb_name](rng, cur_row, 0.2, theme=stage_idx)
                     if cur_col + gap_ch.width <= boss_col - 2:
                         _stamp_chunk(canvas, gap_ch, cur_col, boss_col)
@@ -614,12 +629,16 @@ def generate_stage(
         distinct_types = len({p.name for p in placed})
         has_vert = did_ascent and did_descent
         has_consec = any(placed[idx].name == placed[idx + 1].name for idx in range(len(placed) - 1))
+        has_prec_chunk = any(p.name in PRECISION_CHUNKS for p in placed)
+        has_wj_spike = any(p.name in WALLJUMP_SPIKE_CHUNKS for p in placed)
         meets_strict = (
             combat_count >= 2
             and len(enemies) >= 5
             and len(hazards) >= 1
             and distinct_types >= 4
             and has_vert
+            and has_prec_chunk
+            and has_wj_spike
             and not has_consec
         )
         # Enforce combat chunks, verticality, diversity, & no consecutive repeats unless in final fallback window

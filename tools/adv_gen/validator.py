@@ -233,6 +233,8 @@ def _simulate_script(
     hazards: tuple = (),
     bat_mode: str = "NONE",
     phase_frac: float = 0.0,
+    wj_hold_away: int = 6,
+    max_wall_jumps: int = 4,
 ) -> Trajectory | None:
     st = PlayerSimState(px=start_px, py=start_py, gnd=1, coyote=5)
     pts = [(st.px + 6, st.py + 7)]
@@ -270,14 +272,14 @@ def _simulate_script(
                     jump_held = True
 
         # Wall-jump support if hitting wall while airborne
-        if mode == "WALLJUMP" and did_jump and st.wall != 0 and wall_jumps < 4 and wj_timer == 0:
+        if mode == "WALLJUMP" and did_jump and st.wall != 0 and wall_jumps < max_wall_jumps and wj_timer == 0:
             jump_trig = True
             jump_held = True
             wall_jumps += 1
             dir_right = (st.wall == 1)  # Bounce away from wall
             left = not dir_right
             right = dir_right
-            wj_timer = 6
+            wj_timer = wj_hold_away
         elif mode == "WALLCLIMB" and did_jump and st.wall != 0 and wall_jumps < 5 and wj_timer == 0:
             jump_trig = True
             jump_held = True
@@ -290,8 +292,11 @@ def _simulate_script(
         elif wj_timer > 0:
             wj_timer -= 1
             jump_held = True
-            if wj_timer == 0 and st.wall == 0:
-                # Re-aim toward destination X
+            # In chimney ping-pong mode (wj_hold_away > 6), only steer toward dst once high enough to clear ledge
+            if st.py <= dst.stand_py - 2 and wj_timer < wj_hold_away - 4:
+                target_cx = (dst.x_left + dst.x_right) >> 1
+                dir_right = (st.px + 6) <= target_cx
+            elif wj_timer == 0 and st.wall == 0:
                 target_cx = (dst.x_left + dst.x_right) >> 1
                 dir_right = (st.px + 6) <= target_cx
 
@@ -365,11 +370,20 @@ def _find_jump_path_mode(
     start_py = src.stand_py
     runup_x = max(8, max(src.x_left, src.x_right - 36))
 
-    def try_script(sx: int, mode: str, hold: int, delay: int = 0, max_frames: int = 90) -> Trajectory | None:
+    def try_script(
+        sx: int,
+        mode: str,
+        hold: int,
+        delay: int = 0,
+        max_frames: int = 90,
+        wj_hold_away: int = 6,
+        max_wall_jumps: int = 4,
+    ) -> Trajectory | None:
         if bat_mode != "DYNAMIC":
             return _simulate_script(
                 grid, sx, start_py, dst, mode, hold, takeoff_delay=delay, max_frames=max_frames,
                 bats=bats, slimes=slimes, hazards=hazards, bat_mode=bat_mode, phase_frac=0.0,
+                wj_hold_away=wj_hold_away, max_wall_jumps=max_wall_jumps,
             )
         # Dynamic patrol check: require at least 2 of 4 cycle phases to be collision-free
         passing_traj: Trajectory | None = None
@@ -378,6 +392,7 @@ def _find_jump_path_mode(
             t = _simulate_script(
                 grid, sx, start_py, dst, mode, hold, takeoff_delay=delay, max_frames=max_frames,
                 bats=bats, slimes=slimes, hazards=hazards, bat_mode="DYNAMIC", phase_frac=p_frac,
+                wj_hold_away=wj_hold_away, max_wall_jumps=max_wall_jumps,
             )
             if t is not None:
                 pass_cnt += 1
@@ -439,10 +454,17 @@ def _find_jump_path_mode(
                 return t
 
     # 4. Wall-jump climb (cross-chimney bounce or single-wall straight-up scale)
-    if allow_walljump and (dy_up >= 3 or dx_gap <= 56):
+    if allow_walljump and (dy_up >= 3 or dx_gap <= 64):
         for sx in (takeoff_x_edge, max(src.x_left, (src.x_left + src.x_right) // 2 - 6)):
             for wmode in ("WALLJUMP", "WALLCLIMB"):
                 t = try_script(sx, wmode, 22, delay=0, max_frames=110)
+                if t:
+                    t.src = src
+                    return t
+        # Precision ping-pong chimney across wider shafts / spiked overhangs
+        for sx in (takeoff_x_edge, max(src.x_left, (src.x_left + src.x_right) // 2 - 6)):
+            for w_hold in (22, 14):
+                t = try_script(sx, "WALLJUMP", w_hold, delay=0, max_frames=140, wj_hold_away=18, max_wall_jumps=7)
                 if t:
                     t.src = src
                     return t

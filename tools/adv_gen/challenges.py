@@ -669,11 +669,140 @@ def build_recovery(rng: random.Random, entry_row: int, diff: float, theme: int =
     )
 
 
+def build_spike_thread(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
+    """Super Meat Boy tight spike corridor: v ceiling spikes force crisp tap-jumps across 3-tile spike beds."""
+    floor_r = max(14, min(22, entry_row))
+    hops = 2 if diff < 0.55 else 3
+    spike_w = 3
+    island_w = 2 if diff < 0.60 else 1
+    width = 3 + hops * (spike_w + island_w) + 2
+    g = _empty_canvas(width, theme)
+
+    _fill_floor_block(g, 0, width - 1, floor_r + 1, theme)
+    _fill_platform(g, 0, 2, floor_r, theme)
+
+    ceil_beam_r = floor_r - 6
+    c = 3
+    for _ in range(hops):
+        for s in range(spike_w):
+            g[floor_r][c + s] = "^"
+        c += spike_w
+        for w in range(island_w):
+            g[floor_r][c + w] = "#"
+        c += island_w
+    for ec in range(c, width):
+        g[floor_r][ec] = "#"
+
+    # Solid overhead mass down to ceil_beam_r + downward spikes 'v' at floor_r-5
+    # (Forces player through the 32px tunnel: full jumps strike 'v', crisp tap-jumps clear 3-tile spikes)
+    if ceil_beam_r >= 1:
+        wall_ch = "|" if theme == 1 else "%"
+        for cc in range(3, width - 2):
+            for rr in range(1, ceil_beam_r):
+                g[rr][cc] = wall_ch
+            g[ceil_beam_r][cc] = "#" if theme == 0 else "="
+            g[ceil_beam_r + 1][cc] = "v"
+
+    return Chunk(
+        name="spike_thread",
+        width=width,
+        cols=g,
+        entry_row=floor_r,
+        exit_row=floor_r,
+        entry_span=(0, 2),
+        exit_span=(width - 2 - island_w, width - 1),
+        base_diff=0.68 if hops == 3 else 0.58,
+    )
+
+
+def build_meat_shaft(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
+    """No-assist opposing-wall chimney above a spike floor with a spiked landing lip."""
+    base_r = max(12, min(23, entry_row))
+    top_r = max(6, base_r - rng.randint(5, 7))
+    width = 12
+    g = _empty_canvas(width, theme)
+
+    # Entry ledge (0..2) + spike pit across shaft bottom (3..6)
+    _fill_floor_block(g, 0, 6, base_r + 1, theme)
+    for c in range(0, 3):
+        g[base_r][c] = "#"
+    for c in range(3, 7):
+        g[base_r][c] = "^"
+
+    # Left vertical wall sealed up to row 1 above 4-row doorway (base_r-4 .. base_r-1 open)
+    # so player cannot vault over the top-left and must wall-kick strictly inside the chimney
+    wall_ch = "|" if theme == 1 else "%"
+    for r in range(1, base_r - 4):
+        g[r][1] = wall_ch
+
+    # Right solid tower (cols 7..11) + spiked upper edge tooth at (col 7, top_r-1)
+    _fill_floor_block(g, 7, width - 1, top_r, theme)
+    for r in range(top_r + 1, 26):
+        g[r][7] = wall_ch
+    if diff >= 0.45 and top_r >= 5:
+        g[top_r - 1][7] = "^"
+
+    return Chunk(
+        name="meat_shaft",
+        width=width,
+        cols=g,
+        entry_row=base_r,
+        exit_row=top_r,
+        entry_span=(0, 2),
+        exit_span=(8, width - 1),
+        base_diff=0.74,
+    )
+
+
+def build_spike_kick_pit(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
+    """Super Meat Boy ping-pong transfer: kick off right wall to spike-topped block, then up onto high ledge."""
+    base_r = max(10, min(22, entry_row))
+    top_r = base_r - 4
+    width = 12
+    g = _empty_canvas(width, theme)
+
+    wall_ch = "|" if theme == 1 else "%"
+    # Entry ledge (0..2) and spike floor bed across cols 3..7
+    _fill_floor_block(g, 0, 7, base_r + 1, theme)
+    for c in range(0, 3):
+        g[base_r][c] = "#"
+    for c in range(3, 8):
+        g[base_r][c] = "^"
+
+    # Floating mid-air kick block (cols 3..4, rows top_r-2 .. base_r-4) capped with spikes '^'
+    for r in range(max(2, top_r - 2), base_r - 3):
+        g[r][3] = wall_ch
+        g[r][4] = "#" if r == max(2, top_r - 2) else wall_ch
+    if top_r - 3 >= 1:
+        g[top_r - 3][3] = "^"
+        g[top_r - 3][4] = "^"
+
+    # Right cliff wall (cols 8..11 at top_r) + 1-tile overhanging lip at (col 7, top_r) blocking straight wallclimb
+    _fill_floor_block(g, 8, width - 1, top_r, theme)
+    for r in range(top_r + 1, 26):
+        g[r][8] = wall_ch
+    g[top_r][7] = "#" if theme == 0 else "="
+
+    return Chunk(
+        name="spike_kick_pit",
+        width=width,
+        cols=g,
+        entry_row=base_r,
+        exit_row=top_r,
+        entry_span=(0, 2),
+        exit_span=(7, width - 1),
+        base_diff=0.78,
+    )
+
+
 CHALLENGE_BUILDERS = {
     "gap_jump": build_gap_jump,
     "oneway_tiers": build_oneway_tiers,
     "spike_pit": build_spike_pit,
+    "spike_thread": build_spike_thread,
     "wall_chimney": build_wall_chimney,
+    "meat_shaft": build_meat_shaft,
+    "spike_kick_pit": build_spike_kick_pit,
     "wall_climb": build_wall_climb,
     "vertical_ascent": build_vertical_ascent,
     "vertical_descent": build_vertical_descent,

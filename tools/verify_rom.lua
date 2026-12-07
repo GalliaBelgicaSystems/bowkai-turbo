@@ -1295,80 +1295,105 @@ local OFF_CRACK_CNT  = 237
 local OFF_CRACK_C    = 238
 local OFF_CRACK_R    = 246
 
--- Find first vertical-guide bat (en_type == 2, en_vx == 0) dynamically and verify it moves vertically
-local vbat_idx = nil
-for ei = 0, 9 do
-    if memory.readbyte(ADV_BASE + OFF_EN_TYPE + ei) == 2 and memory.readbytesigned(ADV_BASE + OFF_EN_VX + ei) == 0 then
-        vbat_idx = ei
-        break
+local function test_vbat()
+    local vbat_idx = nil
+    for ei = 0, 9 do
+        if memory.readbyte(ADV_BASE + OFF_EN_TYPE + ei) == 2 and memory.readbytesigned(ADV_BASE + OFF_EN_VX + ei) == 0 then
+            vbat_idx = ei
+            break
+        end
     end
+    check(vbat_idx ~= nil, "Expected at least one vertical-guide bat (en_vx=0) in Stage 3")
+    local vbat_x = read_u16(ADV_BASE + OFF_EN_X + vbat_idx * 2)
+    -- Slew camera forward near vertical-guide bat so it is onscreen (< 260px from cam_x) before sampling
+    for _ = 1, 300 do
+        write_u16(ADV_BASE + 0, math.max(24, vbat_x - 40))
+        memory.writebyte(ADDR_P_PY, 186); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
+        step_n(1)
+        local cx = read_u16(ADV_BASE + 2)
+        if vbat_x >= cx and (vbat_x + 24 - cx) < 260 then break end
+    end
+    local bat_y0 = memory.readbyte(ADV_BASE + OFF_EN_Y + vbat_idx)
+    write_u16(ADV_BASE + 0, math.max(24, vbat_x - 40))
+    memory.writebyte(ADDR_P_PY, 186); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
+    step_n(16)
+    local bat_y1 = memory.readbyte(ADV_BASE + OFF_EN_Y + vbat_idx)
+    check(bat_y1 ~= bat_y0,
+        string.format("Expected vertical-guide bat slot %d in Stage 3 to move vertically (y0=%d -> y1=%d)", vbat_idx, bat_y0, bat_y1))
 end
-check(vbat_idx ~= nil, "Expected at least one vertical-guide bat (en_vx=0) in Stage 3")
-local vbat_x = read_u16(ADV_BASE + OFF_EN_X + vbat_idx * 2)
-local bat_y0 = memory.readbyte(ADV_BASE + OFF_EN_Y + vbat_idx)
-write_u16(ADV_BASE + 0, math.max(24, vbat_x - 40))
-memory.writebyte(ADDR_P_PY, 186); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
-step_n(16)
-local bat_y1 = memory.readbyte(ADV_BASE + OFF_EN_Y + vbat_idx)
-check(bat_y1 ~= bat_y0,
-    string.format("Expected vertical-guide bat slot %d in Stage 3 to move vertically (y0=%d -> y1=%d)", vbat_idx, bat_y0, bat_y1))
 
--- Verify elevated Archer fires downward diagonal bolt (vy > 0) when player is below
-local arch_idx = nil
-for ei = 0, 9 do
-    if memory.readbyte(ADV_BASE + OFF_EN_TYPE + ei) == 3 then
-        arch_idx = ei
-        break
+local function test_archer()
+    local arch_idx = nil
+    for ei = 0, 9 do
+        if memory.readbyte(ADV_BASE + OFF_EN_TYPE + ei) == 3 then
+            arch_idx = ei
+            break
+        end
     end
-end
-if arch_idx ~= nil then
-    local ax = read_u16(ADV_BASE + OFF_EN_X + arch_idx * 2)
-    local ay = memory.readbyte(ADV_BASE + OFF_EN_Y + arch_idx)
-    for a = 0, 7 do memory.writebyte(ADDR_A_STATE + a, 0) end
-    -- Slew camera near Archer so Archer is onscreen (< 304px from cam_x), then trigger fire
-    for _ = 1, 50 do
-        write_u16(ADV_BASE + 0, ax - 58)
-        memory.writebyte(ADDR_P_PY, ay + 42); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
-        memory.writebyte(ADV_BASE + OFF_EN_TMR + arch_idx, 10)
-        step_n(1)
-        if (ax + 24 - read_u16(ADV_BASE + 2)) < 260 then break end
-    end
-    memory.writebyte(ADV_BASE + OFF_EN_TMR + arch_idx, 0)
-    local bolt_slot = nil
-    for _ = 1, 6 do
-        step_n(1)
-        for a = 0, 7 do
-            if memory.readbyte(ADDR_A_STATE + a) == 1 and memory.readbytesigned(SYM["_a_vy"] + a) > 0 then
-                bolt_slot = a
+    if arch_idx ~= nil then
+        local ax = read_u16(ADV_BASE + OFF_EN_X + arch_idx * 2)
+        local ay = memory.readbyte(ADV_BASE + OFF_EN_Y + arch_idx)
+        for a = 0, 7 do memory.writebyte(ADDR_A_STATE + a, 0) end
+        -- Slew camera near Archer so Archer is onscreen (< 260px from cam_x), then trigger fire
+        for _ = 1, 300 do
+            write_u16(ADV_BASE + 0, ax - 58)
+            memory.writebyte(ADDR_P_PY, ay + 42); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
+            memory.writebyte(ADV_BASE + OFF_EN_TMR + arch_idx, 10)
+            step_n(1)
+            local cx = read_u16(ADV_BASE + 2)
+            if ax >= cx and (ax + 24 - cx) < 260 then break end
+        end
+        memory.writebyte(ADV_BASE + OFF_EN_TMR + arch_idx, 0)
+        local bolt_slot = nil
+        for _ = 1, 6 do
+            step_n(1)
+            for a = 0, 7 do
+                if memory.readbyte(ADDR_A_STATE + a) == 1 and memory.readbytesigned(SYM["_a_vy"] + a) > 0 then
+                    bolt_slot = a
+                    break
+                end
+            end
+            if bolt_slot ~= nil then break end
+        end
+        check(bolt_slot ~= nil, "Expected elevated Archer to fire downward diagonal bolt when player is below")
+        -- Verify the downward diagonal bolt clears its own perch (>= 12 frames) and hits P1 on the lower ledge
+        local hp_pre = memory.readbyte(ADV_BASE + 7)
+        memory.writebyte(ADDR_P_INVULN, 0)
+        memory.writebyte(ADDR_P_SHIELD, 0)
+        local survive_frames = 0
+        local hit_player = false
+        for _ = 1, 18 do
+            step_n(1)
+            if memory.readbyte(ADV_BASE + 7) < hp_pre then
+                hit_player = true
+                break
+            end
+            if memory.readbyte(ADDR_A_STATE + bolt_slot) == 1 then
+                survive_frames = survive_frames + 1
+            else
                 break
             end
         end
-        if bolt_slot ~= nil then break end
+        check(survive_frames >= 12 and hit_player,
+            string.format("Expected Archer diagonal bolt to clear perch (>=12f) and hit P1 below (f=%d hit=%s hp=%d->%d)",
+                survive_frames, tostring(hit_player), hp_pre, memory.readbyte(ADV_BASE + 7)))
+        memory.writebyte(ADV_BASE + 7, hp_pre)
+        for a = 0, 7 do memory.writebyte(ADDR_A_STATE + a, 0) end
     end
-    check(bolt_slot ~= nil, "Expected elevated Archer to fire downward diagonal bolt when player is below")
-    -- Verify the downward diagonal bolt clears its own perch (>= 12 frames) and hits P1 on the lower ledge
-    local hp_pre = memory.readbyte(ADV_BASE + 7)
-    memory.writebyte(ADDR_P_INVULN, 0)
-    memory.writebyte(ADDR_P_SHIELD, 0)
-    local survive_frames = 0
-    local hit_player = false
-    for _ = 1, 18 do
-        step_n(1)
-        if memory.readbyte(ADV_BASE + 7) < hp_pre then
-            hit_player = true
-            break
-        end
-        if memory.readbyte(ADDR_A_STATE + bolt_slot) == 1 then
-            survive_frames = survive_frames + 1
-        else
-            break
-        end
-    end
-    check(survive_frames >= 12 and hit_player,
-        string.format("Expected Archer diagonal bolt to clear perch (>=12f) and hit P1 below (f=%d hit=%s hp=%d->%d)",
-            survive_frames, tostring(hit_player), hp_pre, memory.readbyte(ADV_BASE + 7)))
-    memory.writebyte(ADV_BASE + 7, hp_pre)
-    for a = 0, 7 do memory.writebyte(ADDR_A_STATE + a, 0) end
+end
+
+-- Run vertical-guide bat & elevated Archer checks in left-to-right scroll order
+local first_vbat_x, first_arch_x = 99999, 99999
+for ei = 0, 9 do
+    local et = memory.readbyte(ADV_BASE + OFF_EN_TYPE + ei)
+    local ex = read_u16(ADV_BASE + OFF_EN_X + ei * 2)
+    if et == 2 and memory.readbytesigned(ADV_BASE + OFF_EN_VX + ei) == 0 and first_vbat_x == 99999 then first_vbat_x = ex end
+    if et == 3 and first_arch_x == 99999 then first_arch_x = ex end
+end
+if first_arch_x < first_vbat_x then
+    test_archer(); test_vbat()
+else
+    test_vbat(); test_archer()
 end
 
 -- Verify deferred cracked-tile queue flushes cleanly to PPU nametable while col 12 is onscreen

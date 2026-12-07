@@ -43,7 +43,7 @@
 #define WALL_JUMP_VY   (-52)
 #define GRAVITY        3
 #define MAX_FALL_VY    54
-#define WALL_SLIDE_VY  16
+#define WALL_SLIDE_VY  10
 
 #define COYOTE_FRAMES  5
 #define JUMP_BUF_FRAMES 5
@@ -64,6 +64,8 @@
 #define TILE_STAR_FULL 0x06
 #define TILE_STAR_NONE 0x07
 #define TILE_SKULL     0x08
+#define TILE_HEART_FULL 0x09
+#define TILE_HEART_NONE 0x0A
 
 #define TILE_STONE_TOP 0x10
 #define TILE_STONE     0x11
@@ -74,6 +76,13 @@
 #define TILE_PILLAR    0x16
 #define TILE_PORTAL    0x17
 #define TILE_CRACKED   0x18
+#define TILE_CASTLE_TOP  0x19
+#define TILE_CASTLE_FILL 0x1A
+#define TILE_SNOW_TOP    0x1B
+#define TILE_SNOW_FILL   0x1C
+#define TILE_SAND_TOP    0x1D
+#define TILE_SAND_FILL   0x1E
+#define TILE_ICICLE_DN   0x1F
 
 #define TILE_TORII_L   0x80
 #define TILE_TORII_M   0x81
@@ -86,6 +95,7 @@
 #define TILE_ROOF_L    0x88
 #define TILE_ROOF_R    0x89
 #define TILE_MOUNT     0x8A
+#define TILE_CACTUS    0x8B
 
 /* Tile indices — PT1 (Sprites) */
 #define SPR_IDLE       0x00
@@ -129,6 +139,27 @@
 #define SPR_BRAMBLE      0x43
 #define SPR_GHOST        0x44
 #define SPR_TARGET       0x45
+#define SPR_S0_HIT       0x46
+#define SPR_HEART        0x47
+#define SPR_SLIME1       0x48
+#define SPR_SLIME2       0x49
+#define SPR_BAT1         0x4A
+#define SPR_BAT2         0x4B
+#define SPR_SENTRY1      0x4C
+#define SPR_SENTRY2      0x4D
+#define SPR_BOSS_TENGU_F0  0x60
+#define SPR_BOSS_TENGU_F1  0x70
+#define SPR_BOSS_SHOGUN_F0 0x80
+#define SPR_BOSS_SHOGUN_F1 0x90
+#define SPR_BOSS_OROCHI_F0 0xA0
+#define SPR_BOSS_OROCHI_F1 0xB0
+#define SPR_BOSS_TAMAMO_F0 0xC0
+#define SPR_BOSS_TAMAMO_F1 0xD0
+#define SPR_FIREBALL       0x58
+#define SPR_FLAG_TOP       0x59
+#define SPR_FLAG_POLE      0x5A
+#define SPR_FLAG_0         0x5B
+#define SPR_FLAG_1         0x5C
 
 /* Collision types in arena_map (32x26 = 832 bytes at WRAM $6000) */
 /* Ordering: < COL_SOLID are non-solid; >= COL_SOLID (4, 5) are solid */
@@ -222,6 +253,7 @@ void __fastcall__ fast_arrow_save(void);
 #define PUP_DRILL      6
 #define PUP_BRAMBLE    7
 #define PUP_CLOAK      8
+#define PUP_HEART      9
 
 /* Special arrow types */
 #define ARR_NORMAL     0
@@ -235,6 +267,29 @@ void __fastcall__ fast_arrow_save(void);
 #define MODE_FFA       0
 #define MODE_TEAMS     1
 #define MODE_TRIALS    2
+#define MODE_ADVENTURE 3
+#define MODE_COUNT     4
+#define MP_MODE_COUNT  3
+
+/* Adventure Mode parameters (up to 256-col scrolling stages + Checkpoint + Boss Chambers) */
+#define ADV_MAX_COLS    256
+#define ADV_MAX_HP      3
+#define ADV_STAGE_COUNT 4
+#define ADV_ATTRS_ADDR  0x7A00
+#define adv_attrs       ((unsigned char *)ADV_ATTRS_ADDR)
+#define MAX_ADV_ENEMIES 10
+#define MAX_ADV_HAZARDS 4
+#define MAX_ADV_PUPS    6
+
+#define EN_NONE         0
+#define EN_SLIME        1
+#define EN_BAT          2
+#define EN_ARCHER       3
+
+#define BOSS_TENGU      0
+#define BOSS_SHOGUN     1
+#define BOSS_OROCHI     2
+#define BOSS_TAMAMO     3
 
 #define VAR_CLASSIC    0
 #define VAR_WINGS      1
@@ -378,7 +433,7 @@ extern unsigned char arena_opt;   /* 0..5=arena, ARENA_COUNT(6)=CYCLE */
 extern unsigned char target_wins; /* 3 or 5 */
 extern unsigned char bot_diff;    /* BOT_EASY / BOT_MEDIUM / BOT_HARD */
 extern unsigned char turbo_mode;  /* 1=TURBO, 0=NORMAL */
-extern unsigned char game_mode;   /* MODE_FFA / MODE_TEAMS / MODE_TRIALS */
+extern unsigned char game_mode;   /* MODE_FFA / MODE_TEAMS / MODE_TRIALS / MODE_ADVENTURE */
 extern unsigned char variant_mode;/* VAR_CLASSIC..VAR_ONESHOT */
 extern unsigned char ot_active;   /* 1=Sudden Death Turbo Overtime */
 extern unsigned char music_on;
@@ -389,9 +444,99 @@ extern unsigned char shake_tmr;
 extern unsigned char hud_dirty;
 extern unsigned char arena_has_spikes;
 
+/* Adventure Mode WRAM state ($7C00..$7D3F; $6000..$79FF holds 256-stride adv_map; $7A00..$7BFF holds adv_attrs) */
+typedef struct {
+    unsigned int  px;
+    unsigned int  cam_x;
+    unsigned int  safe_x;
+    unsigned char safe_y;
+    unsigned char hp;
+    unsigned char hits_taken;
+    unsigned char stage;
+    unsigned char clear;
+    unsigned char boss_lock;
+    unsigned char boss_active;
+    unsigned char boss_type;
+    unsigned char boss_hp;
+    unsigned char boss_max_hp;
+    unsigned char boss_inv;
+    unsigned char boss_phase;
+    unsigned char boss_tmr;
+    unsigned int  boss_x;
+    unsigned char boss_y;
+    signed char   boss_vx;
+    signed char   boss_vy;
+    unsigned char boss_dir;
+    unsigned char last_cam_col;
+    unsigned char recharge_tmr;
+    unsigned char time_sub;
+    unsigned char time_sec;
+
+    unsigned int  a_wx[MAX_ARROWS];
+    unsigned int  pt_wx[MAX_PARTICLES];
+
+    unsigned char en_type[MAX_ADV_ENEMIES];
+    unsigned int  en_x[MAX_ADV_ENEMIES];
+    unsigned char en_y[MAX_ADV_ENEMIES];
+    signed char   en_vx[MAX_ADV_ENEMIES];
+    signed char   en_vy[MAX_ADV_ENEMIES];
+    unsigned char en_hp[MAX_ADV_ENEMIES];
+    unsigned char en_tmr[MAX_ADV_ENEMIES];
+    unsigned int  en_minx[MAX_ADV_ENEMIES];
+    unsigned int  en_maxx[MAX_ADV_ENEMIES];
+
+    unsigned char ah_active[MAX_ADV_HAZARDS];
+    unsigned int  ah_x[MAX_ADV_HAZARDS];
+    unsigned char ah_y[MAX_ADV_HAZARDS];
+    signed char   ah_vx[MAX_ADV_HAZARDS];
+    unsigned int  ah_minx[MAX_ADV_HAZARDS];
+    unsigned int  ah_maxx[MAX_ADV_HAZARDS];
+
+    unsigned char ap_type[MAX_ADV_PUPS];
+    unsigned int  ap_x[MAX_ADV_PUPS];
+    unsigned char ap_y[MAX_ADV_PUPS];
+    unsigned char crack_q_cnt;
+    unsigned char crack_q_c[8];
+    unsigned char crack_q_r[8];
+
+    unsigned char cols;
+    unsigned char boss_col;
+    unsigned int  boss_cam_x;
+    unsigned char boss_gnd;
+    unsigned char boss_drop;
+    unsigned int  chk_x;
+    unsigned char chk_y;
+    unsigned char chk_hit;
+    unsigned char chk_anim;
+} AdvState;
+#define adv (*(AdvState *)0x7C00)
+extern unsigned char adv_stage_opt;
+extern unsigned char adv_cp_active;
+extern unsigned char adv_cp_stage;
+extern unsigned int  adv_cp_x;
+extern unsigned char adv_cp_y;
+
+/* Adventure helpers (Bank 1: src/adventure.c, Bank 2: src/adv_load.c) */
+void adv_step_b1(unsigned char *vbuf);
+unsigned char __fastcall__ fast_adv_col_stream(unsigned char *vbuf, unsigned char pos, unsigned char c);
+unsigned char __fastcall__ fast_adv_col(unsigned int wx);
+void __fastcall__ fast_adv_boss_oam(void);
+extern unsigned char adv_c_cols, adv_c_lock, adv_c_bcol;
+void adv_load_stage_b2(unsigned char stage);
+void adv_draw_init_vram_b2(void);
+void adv_restore_view_vram_b2(void);
+const char *adv_stage_name_b2(unsigned char stage);
+void build_match_award_b1(char *out);
+
+/* Bank 1 -> Bank 0 -> Bank 1 SFX bridge */
+void play_sfx_b1(unsigned char id);
+
 extern unsigned char pad_cur[MAX_PLAYERS];
 extern unsigned char pad_prev[MAX_PLAYERS];
 extern unsigned char pad_trig[MAX_PLAYERS];
+extern unsigned char title_sel;
+extern unsigned char menu_cursor;
+extern unsigned char mp_mode;
 
 /* Arena helpers (Bank 0: src/arenas.c) */
 void load_arena_b0(unsigned char idx);
@@ -402,13 +547,15 @@ const char *arena_menu_label_b0(unsigned char idx);
 /* Screen / Menu helpers (Bank 0: src/screens.c) */
 void draw_splash_screen_b0(void);
 void draw_title_screen_b0(void);
-void build_title_blink_b0(unsigned char *buf, unsigned char show);
+void build_title_cur_b0(unsigned char *buf, unsigned char sel);
 void draw_menu_screen_b0(void);
 void update_menu_cursor_b0(unsigned char cursor);
-void build_menu_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsigned char new_cur, unsigned char opt_changed);
+unsigned char handle_menu_b0(unsigned char *buf);
 void draw_hud_static_b0(void);
 void draw_banner_b0(const char *line1, const char *line2);
 void draw_award_banner_b0(const char *line1, const char *line2, const char *line3);
+void init_title_demo_b0(void);
+void adv_clear_arena_nt_b0(void);
 
 /* Audio helpers (Bank 0: src/sfx.c) */
 void sfx_init_b0(void);
@@ -429,8 +576,6 @@ extern unsigned char b2_killer[MAX_PLAYERS];
 void update_particles_b2(void);
 void drop_quiver_arrows_b2(unsigned char idx);
 void spawn_bramble_b2(unsigned char bx, unsigned char by, unsigned char owner);
-void build_match_award_b2(char *out);
-void init_title_demo_b2(void);
 void step_title_demo_b2(void);
 void render_sprites_b2(void);
 

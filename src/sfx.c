@@ -1,19 +1,31 @@
 #include "sfx.h"
 
 /* NTSC 2A03 timer periods split into lo/hi bytes (hi pre-OR'd with $08 length counter) */
-static const unsigned char note_lo[16] = {
+static const unsigned char note_lo[23] = {
     0,
     1015 & 0xFF, 904 & 0xFF, 853 & 0xFF, 677 & 0xFF,
     639 & 0xFF,  507 & 0xFF, 452 & 0xFF, 426 & 0xFF,
     338 & 0xFF,  319 & 0xFF, 253 & 0xFF, 225 & 0xFF,
-    213 & 0xFF,  169 & 0xFF, 159 & 0xFF
+    213 & 0xFF,  169 & 0xFF, 159 & 0xFF,
+    760 & 0xFF,  569 & 0xFF, 380 & 0xFF, 284 & 0xFF,
+    190 & 0xFF,  142 & 0xFF, 126 & 0xFF
 };
-static const unsigned char note_hi[16] = {
+static const unsigned char note_hi[23] = {
     0,
     (1015 >> 8) | 0x08, (904 >> 8) | 0x08, (853 >> 8) | 0x08, (677 >> 8) | 0x08,
     (639 >> 8) | 0x08,  (507 >> 8) | 0x08, (452 >> 8) | 0x08, (426 >> 8) | 0x08,
     (338 >> 8) | 0x08,  (319 >> 8) | 0x08, (253 >> 8) | 0x08, (225 >> 8) | 0x08,
-    (213 >> 8) | 0x08,  (169 >> 8) | 0x08, (159 >> 8) | 0x08
+    (213 >> 8) | 0x08,  (169 >> 8) | 0x08, (159 >> 8) | 0x08,
+    (760 >> 8) | 0x08,  (569 >> 8) | 0x08, (380 >> 8) | 0x08, (284 >> 8) | 0x08,
+    (190 >> 8) | 0x08,  (142 >> 8) | 0x08, (126 >> 8) | 0x08
+};
+
+enum {
+    N_R = 0,
+    N_A2 = 1,  N_B2,  N_C3,  N_E3,  N_F3,
+    N_A3,      N_B3,  N_C4,  N_E4,  N_F4,
+    N_A4,      N_B4,  N_C5,  N_E5,  N_F5,
+    N_D3 = 16, N_G3,  N_D4,  N_G4,  N_D5,  N_G5,  N_A5
 };
 
 /* Title BGM (32 steps, tempo 10 frames/step) */
@@ -37,11 +49,9 @@ static const unsigned char battle_lead[32] = {
     11, 12, 13, 14, 11, 0,  15, 14,
     13, 12, 11, 9,  10, 9,  6,  0
 };
-static const unsigned char battle_harm[32] = {
-    6, 0, 9, 0, 7, 0, 6, 0,
-    8, 0, 9, 0, 10, 0, 7, 0,
-    6, 0, 8, 0, 6, 0, 10, 0,
-    8, 0, 7, 0, 5, 0, 4, 0
+static const unsigned char battle_harm[16] = {
+    6, 9, 7, 6,  8, 9, 10, 7,
+    6, 8, 6, 10, 8, 7, 5,  4
 };
 static const unsigned char battle_bass[32] = {
     6, 6, 0, 6, 9, 6, 7, 6,
@@ -61,6 +71,85 @@ static const unsigned char win_lead[16] = {
     11, 12, 13, 14, 0, 14, 15, 14,
     13, 14, 15, 0, 0, 0, 0, 0
 };
+
+/* Shared Japanese Taiko drum grooves (16 steps = 1 bar) */
+static const unsigned char matsuri_drum[16] = {
+    2, 0, 1, 0,  3, 0, 1, 2,
+    0, 0, 2, 0,  3, 1, 0, 1
+};
+static const unsigned char oni_drum[16] = {
+    2, 0, 1, 0,  3, 0, 2, 1,
+    2, 1, 0, 2,  3, 0, 1, 3
+};
+
+/* Stage 1 (Bamboo Gauntlet / Dojo / Peaks): 120 BPM (7/8 ticks), bright Yo pentatonic */
+static const unsigned char s1_lead[64] = {
+    N_E5, N_R,  N_D5, N_C5,  N_A4, N_R,  N_C5, N_D5,  N_E5, N_R,  N_G5, N_R,  N_E5, N_D5, N_C5, N_R,
+    N_D5, N_R,  N_E5, N_G5,  N_A5, N_R,  N_G5, N_E5,  N_D5, N_C5, N_A4, N_C5, N_D5, N_R,  N_R,  N_R,
+    N_E5, N_R,  N_D5, N_C5,  N_A4, N_R,  N_C5, N_D5,  N_E5, N_G5, N_A5, N_R,  N_G5, N_E5, N_D5, N_R,
+    N_C5, N_D5, N_E5, N_R,   N_D5, N_C5, N_A4, N_G4,  N_A4, N_R,  N_C5, N_R,  N_A4, N_R,  N_R,  N_R
+};
+static const unsigned char s1_harm[16] = {
+    N_A3, N_E4, N_A3, N_E4, N_C4, N_G4, N_C4, N_G4,
+    N_D4, N_A4, N_E4, N_B4, N_G3, N_D4, N_A3, N_E4
+};
+static const unsigned char s1_bass[32] = {
+    N_A2, N_R, N_A3, N_R,  N_A2, N_R, N_A3, N_R,  N_C3, N_R, N_C4, N_R,  N_C3, N_R, N_G3, N_R,
+    N_D3, N_R, N_D4, N_R,  N_E3, N_R, N_E4, N_R,  N_G3, N_R, N_D3, N_R,  N_A2, N_R, N_E3, N_R
+};
+
+/* Stage 2 (Oni Citadel / Fortress): 128.6 BPM (7 ticks), driving Hirajoshi combat groove */
+static const unsigned char s2_lead[64] = {
+    N_A4, N_A4, N_C5, N_R,   N_E5, N_R,  N_F5, N_E5,  N_C5, N_B4, N_A4, N_B4, N_C5, N_R,  N_E5, N_R,
+    N_F5, N_R,  N_E5, N_C5,  N_B4, N_R,  N_C5, N_B4,  N_A4, N_R,  N_F4, N_E4, N_E4, N_R,  N_R,  N_R,
+    N_A4, N_C5, N_E5, N_R,   N_F5, N_E5, N_C5, N_E5,  N_A5, N_R,  N_F5, N_E5, N_C5, N_B4, N_A4, N_R,
+    N_F5, N_R,  N_E5, N_C5,  N_B4, N_C5, N_B4, N_A4,  N_A4, N_R,  N_E5, N_R,  N_A4, N_R,  N_R,  N_R
+};
+static const unsigned char s2_harm[16] = {
+    N_E4, N_C4, N_A4, N_E4, N_F4, N_C4, N_E4, N_B3,
+    N_F4, N_C4, N_E4, N_B3, N_A3, N_E4, N_E4, N_C4
+};
+static const unsigned char s2_bass[32] = {
+    N_A2, N_A2, N_R, N_A3,  N_A2, N_R, N_A3, N_E3,  N_F3, N_F3, N_R, N_F3,  N_E3, N_R, N_B2, N_E3,
+    N_F3, N_F3, N_R, N_C3,  N_E3, N_R, N_B2, N_E3,  N_A2, N_A3, N_E3, N_C3, N_A2, N_R, N_E3, N_R
+};
+
+/* Stage 3 (Mist Temple / Torii Shrine): 120 BPM (7/8 ticks), flowing E-In-sen koto groove */
+static const unsigned char s3_lead[64] = {
+    N_E5, N_R,  N_B4, N_C5,  N_E5, N_R,  N_F5, N_R,   N_E5, N_C5, N_B4, N_A4, N_B4, N_R,  N_R,  N_R,
+    N_C5, N_R,  N_B4, N_A4,  N_F4, N_R,  N_A4, N_B4,  N_C5, N_E5, N_F5, N_E5, N_E5, N_R,  N_R,  N_R,
+    N_A5, N_R,  N_F5, N_E5,  N_C5, N_R,  N_E5, N_F5,  N_E5, N_C5, N_B4, N_C5, N_E5, N_R,  N_R,  N_R,
+    N_F5, N_E5, N_C5, N_B4,  N_A4, N_B4, N_C5, N_A4,  N_B4, N_R,  N_E5, N_R,  N_E5, N_R,  N_R,  N_R
+};
+static const unsigned char s3_harm[16] = {
+    N_E4, N_B4, N_C5, N_B4, N_A4, N_E4, N_F4, N_E4,
+    N_C4, N_G4, N_A4, N_E4, N_F4, N_C5, N_B4, N_E4
+};
+static const unsigned char s3_bass[32] = {
+    N_E3, N_R, N_E4, N_R,  N_C3, N_R, N_C4, N_R,  N_A2, N_R, N_A3, N_R,  N_E3, N_R, N_B2, N_R,
+    N_F3, N_R, N_C3, N_R,  N_A2, N_R, N_E3, N_R,  N_F3, N_R, N_A3, N_R,  N_E3, N_R, N_B2, N_R
+};
+
+/* Stage 4 (Demon Spire / Shadow Castle): 128.6 BPM (7 ticks), heroic Yo climax */
+static const unsigned char s4_lead[64] = {
+    N_D5, N_R,  N_E5, N_G5,  N_A5, N_R,  N_G5, N_E5,  N_D5, N_R,  N_B4, N_D5, N_E5, N_R,  N_R,  N_R,
+    N_G5, N_R,  N_E5, N_D5,  N_C5, N_R,  N_D5, N_E5,  N_D5, N_B4, N_A4, N_G4, N_A4, N_R,  N_R,  N_R,
+    N_D5, N_E5, N_G5, N_R,   N_A5, N_G5, N_E5, N_G5,  N_A5, N_R,  N_G5, N_E5, N_D5, N_B4, N_A4, N_R,
+    N_C5, N_D5, N_E5, N_G5,  N_E5, N_D5, N_B4, N_A4,  N_D5, N_R,  N_A5, N_R,  N_D5, N_R,  N_R,  N_R
+};
+static const unsigned char s4_harm[16] = {
+    N_D4, N_A4, N_D4, N_A4, N_B3, N_G4, N_E4, N_B4,
+    N_C4, N_G4, N_D4, N_A4, N_G3, N_D4, N_A3, N_E4
+};
+static const unsigned char s4_bass[32] = {
+    N_D3, N_D3, N_R, N_D4,  N_D3, N_R, N_A3, N_D4,  N_G3, N_G3, N_R, N_D3,  N_E3, N_R, N_B3, N_E3,
+    N_C3, N_C3, N_R, N_G3,  N_D3, N_R, N_A3, N_D3,  N_G3, N_R, N_D3, N_R,  N_A2, N_R, N_D3, N_R
+};
+
+/* Indexed by track - BGM_STAGE1 (0..3); odd indices use 128.6 BPM & oni_drum */
+static const unsigned char * const stage_lead[4] = { s1_lead, s2_lead, s3_lead, s4_lead };
+static const unsigned char * const stage_harm[4] = { s1_harm, s2_harm, s3_harm, s4_harm };
+static const unsigned char * const stage_bass[4] = { s1_bass, s2_bass, s3_bass, s4_bass };
 
 static unsigned char sfx_id = 0;
 static unsigned char sfx_tmr = 0;
@@ -117,7 +206,7 @@ void sfx_init_b0(void) {
 }
 
 /* Explicit SFX priority tiers (higher value protects active sound from lower-tier clicks) */
-static const unsigned char sfx_prio[20] = {
+static const unsigned char sfx_prio[22] = {
     0, /* SFX_NONE */
     1, /* SFX_JUMP */
     1, /* SFX_DRAW */
@@ -137,7 +226,9 @@ static const unsigned char sfx_prio[20] = {
     2, /* SFX_BOOT */
     1, /* SFX_PORTAL */
     1, /* SFX_BREAK */
-    1  /* SFX_CLANG */
+    1, /* SFX_CLANG */
+    3, /* SFX_HURT */
+    0  /* SFX_SLIDE */
 };
 
 void sfx_trigger_b0(unsigned char id) {
@@ -168,6 +259,8 @@ void sfx_trigger_b0(unsigned char id) {
         case SFX_PORTAL: sfx_tmr = 12; break;
         case SFX_BREAK:  sfx_tmr = 10; sfx_per = 300; noise_sfx_tmr = 10; break;
         case SFX_CLANG:  sfx_tmr = 8;  break;
+        case SFX_HURT:   sfx_tmr = 12; sfx_per = 220; noise_sfx_tmr = 10; break;
+        case SFX_SLIDE:  sfx_tmr = 5;  noise_sfx_tmr = 5; break;
         default:         sfx_tmr = 6;  break;
     }
 }
@@ -213,6 +306,10 @@ static void step_sfx(void) {
         } else if (sfx_id == SFX_DEATH || sfx_id == SFX_BOMB) {
             APU_NOISE_VOL = 0x30 | (noise_sfx_tmr > 12 ? 12 : noise_sfx_tmr);
             APU_NOISE_LO = (sfx_id == SFX_BOMB) ? 0x0E : 0x0C;
+            APU_NOISE_HI = 0x08;
+        } else if (sfx_id == SFX_SLIDE) {
+            APU_NOISE_VOL = 0x30 | 3;
+            APU_NOISE_LO = 0x05;
             APU_NOISE_HI = 0x08;
         } else {
             APU_NOISE_VOL = 0x30 | 4;
@@ -304,6 +401,10 @@ static void step_sfx(void) {
         case SFX_CLANG:
             play_sq1(0xB9, (sfx_tmr > 4) ? 126 : 169);
             break;
+        case SFX_HURT:
+            sfx_per += 38;
+            play_sq1(0xB9, sfx_per);
+            break;
         default:
             break;
     }
@@ -326,12 +427,8 @@ void sfx_update_b0(void) {
     bgm_tick--;
     if (bgm_tick > 0) return;
 
-    if (bgm_track == BGM_TITLE) tempo = 10;
-    else if (bgm_track == BGM_BATTLE) tempo = bgm_battle_tempo;
-    else tempo = 8;
-    bgm_tick = tempo;
-
     if (bgm_track == BGM_TITLE) {
+        bgm_tick = 10;
         n = title_lead[bgm_step];
         if (n) PLAY_SQ2_NOTE(0x75, n);
         else APU_SQ2_VOL = 0x30;
@@ -340,25 +437,68 @@ void sfx_update_b0(void) {
         PLAY_TRI_NOTE(n);
 
         bgm_step = (bgm_step + 1) & 31;
-    } else if (bgm_track == BGM_BATTLE) {
-        n = battle_lead[bgm_step];
+    } else if (bgm_track == BGM_VICTORY) {
+        bgm_tick = 8;
+        n = win_lead[bgm_step];
+        if (n) PLAY_SQ2_NOTE(0xB7, n);
+        else APU_SQ2_VOL = 0x30;
+
+        bgm_step++;
+        if (bgm_step >= 16) {
+            bgm_track = BGM_OFF;
+            APU_SQ2_VOL = 0x30;
+        }
+    } else {
+        const unsigned char *ld;
+        const unsigned char *hm;
+        const unsigned char *bs;
+        const unsigned char *dr;
+        unsigned char s32 = bgm_step & 31;
+        unsigned char dr_step;
+        unsigned char lmask;
+
+        if (bgm_track >= BGM_STAGE1 && bgm_track <= BGM_STAGE4) {
+            unsigned char si = bgm_track - BGM_STAGE1;
+            ld = stage_lead[si];
+            hm = stage_harm[si];
+            bs = stage_bass[si];
+            dr = (si & 1) ? oni_drum : matsuri_drum;
+            lmask = 63;
+            tempo = (si & 1) ? 7 : ((bgm_step & 1) ? 8 : 7);
+            dr_step = bgm_step & 15;
+        } else {
+            ld = battle_lead;
+            hm = battle_harm;
+            bs = battle_bass;
+            dr = battle_drum;
+            lmask = 31;
+            tempo = bgm_battle_tempo;
+            dr_step = s32;
+        }
+        bgm_tick = tempo;
+
+        n = ld[bgm_step];
         if (n) PLAY_SQ2_NOTE(0xB6, n);
         else APU_SQ2_VOL = 0x30;
 
         if (sfx_tmr == 0) {
-            n = battle_harm[bgm_step];
+            n = (bgm_step & 1) ? 0 : hm[(bgm_step >> 1) & 15];
             if (n) PLAY_SQ1_NOTE(0x73, n);
             else APU_SQ1_VOL = 0x30;
         }
 
-        n = battle_bass[bgm_step];
+        n = bs[s32];
         PLAY_TRI_NOTE(n);
 
         if (noise_sfx_tmr == 0) {
-            n = battle_drum[bgm_step];
+            n = dr[dr_step];
             if (n == 2) {
-                APU_NOISE_VOL = 0x35;
-                APU_NOISE_LO = 0x0B;
+                APU_NOISE_VOL = 0x36;
+                APU_NOISE_LO = 0x0C;
+                APU_NOISE_HI = 0x08;
+            } else if (n == 3) {
+                APU_NOISE_VOL = 0x34;
+                APU_NOISE_LO = 0x05;
                 APU_NOISE_HI = 0x08;
             } else if (n == 1) {
                 APU_NOISE_VOL = 0x32;
@@ -369,16 +509,6 @@ void sfx_update_b0(void) {
             }
         }
 
-        bgm_step = (bgm_step + 1) & 31;
-    } else if (bgm_track == BGM_VICTORY) {
-        n = win_lead[bgm_step];
-        if (n) PLAY_SQ2_NOTE(0xB7, n);
-        else APU_SQ2_VOL = 0x30;
-
-        bgm_step++;
-        if (bgm_step >= 16) {
-            bgm_track = BGM_OFF;
-            APU_SQ2_VOL = 0x30;
-        }
+        bgm_step = (bgm_step + 1) & lmask;
     }
 }

@@ -19,6 +19,7 @@ OUT_SPLASH_H = os.path.join(REPO_ROOT, "src", "splash_logo_map.h")
 SPLASH_TILE_BASE = 0x90
 
 KENNEY_SHEET = os.path.join(REPO_ROOT, "assets", "kenney", "tilemap_packed.png")
+SENGOKU_DIR = os.path.join(REPO_ROOT, "assets", "sengoku_bosses")
 TILE_STEP = 21
 
 CHAR_MAP = {'.': 0, ' ': 0, '0': 0, '1': 1, '2': 2, '3': 3}
@@ -350,6 +351,28 @@ def build_chr():
         "........",
         "........",
     ]))
+    # 0x09: HUD Heart Full (Adventure HP)
+    pt0[0x09] = encode_tile(parse_8x8([
+        ".22..22.",
+        "23222222",
+        "23322222",
+        "22222222",
+        ".222222.",
+        "..2222..",
+        "...22...",
+        "........",
+    ]))
+    # 0x0A: HUD Heart Empty (Lost Adventure HP)
+    pt0[0x0A] = encode_tile(parse_8x8([
+        ".11..11.",
+        "1..11..1",
+        "1......1",
+        "1......1",
+        ".1....1.",
+        "..1..1..",
+        "...11...",
+        "........",
+    ]))
 
     # --- PT0: Arena Tiles (0x10..0x1F) sourced from Kenney Platformer Art: Pixel Redux ---
     # 0x10: Solid Turf / Moss Top Block (Kenney grassy top: row 4, col 2)
@@ -409,6 +432,42 @@ def build_chr():
         "31221223",
         "11112111",
     ]))
+    # 0x19: Biome 1 Castle Slate Top (Kenney stone cap: row 10, col 2)
+    pt0[0x19] = encode_tile(kenney_tile_8x8(
+        sheet, 10, 2,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if y == 0 else (2 if y <= 3 else (2 if (p[0] > 165 or (x + y) % 5 == 0) else 1))),
+    ))
+    # 0x1A: Biome 1 Castle Masonry Interior (Kenney brick block: row 11, col 4)
+    pt0[0x1A] = encode_tile(kenney_tile_8x8(
+        sheet, 11, 4,
+        lambda p, x, y: 0 if p[3] < 128 else (2 if p[0] >= 176 else 1),
+    ))
+    # 0x1B: Biome 2 Snow/Ice Crest Top (Kenney crystal snow cap: row 16, col 2)
+    pt0[0x1B] = encode_tile(kenney_tile_8x8(
+        sheet, 16, 2,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if p[0] >= 220 else (2 if p[0] >= 200 else 1)),
+    ))
+    # 0x1C: Biome 2 Frost Ice Interior (Kenney frost stone: row 3, col 4)
+    pt0[0x1C] = encode_tile(kenney_tile_8x8(
+        sheet, 3, 4,
+        lambda p, x, y: 0 if p[3] < 128 else (2 if p[0] >= 192 else 1),
+    ))
+    # 0x1D: Biome 3 Desert Sandstone Top (Kenney sand top: row 0, col 2)
+    pt0[0x1D] = encode_tile(kenney_tile_8x8(
+        sheet, 0, 2,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if (y <= 1 or p[0] >= 225) else (2 if p[0] >= 198 else 1)),
+    ))
+    # 0x1E: Biome 3 Desert Sandstone Interior (Kenney sand block: row 1, col 4)
+    pt0[0x1E] = encode_tile(kenney_tile_8x8(
+        sheet, 1, 4,
+        lambda p, x, y: 0 if p[3] < 128 else (2 if p[0] >= 198 else 1),
+    ))
+    # 0x1F: Biome 2 Hanging Crystal Icicles DOWN (Kenney icicles: row 19, col 0)
+    pt0[0x1F] = encode_tile(kenney_tile_8x8(
+        sheet, 19, 0,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if p[0] >= 210 else 2),
+        tight_bbox=True, align="top",
+    ))
 
     # --- PT0: Japanese Decorative Background Tiles (0x80..0x8F) ---
     # 0x80: Torii Top Left
@@ -509,6 +568,12 @@ def build_chr():
         "11122111",
         "11111111",
     ]))
+    # 0x8B: Desert Cactus Prop (Kenney cactus: row 0, col 18)
+    pt0[0x8B] = encode_tile(kenney_tile_8x8(
+        sheet, 0, 18,
+        lambda p, x, y: 0 if p[3] < 128 else (3 if p[1] >= 170 else 2),
+        tight_bbox=True, align="bottom",
+    ))
 
     # --- PT0: Gallia Belgica Systems Boot Splash Logo (0x90..0xC6) ---
     splash_shades = {
@@ -931,6 +996,250 @@ def build_chr():
         ".322223.",
         "..1111..",
     ]))
+    # 0x46: Sprite 0 Split Trigger Bar (rows 3..5 overlap TILE_DIVIDER)
+    pt1[0x46] = encode_tile(parse_8x8([
+        "........",
+        "........",
+        "........",
+        "33333333",
+        "33333333",
+        "33333333",
+        "........",
+        "........",
+    ]))
+    # 0x47: Adventure Heart Pickup
+    pt1[0x47] = encode_tile(parse_8x8([
+        ".22..22.",
+        "23222222",
+        "23322222",
+        "22222222",
+        ".222222.",
+        "..2222..",
+        "...22...",
+        "........",
+    ]))
+    # 0x48..0x49: Adventure Oni Slime (2 bounce frames)
+    pt1[0x48] = encode_tile(parse_8x8([
+        ".3....3.",
+        ".233332.",
+        ".222222.",
+        "22132132",
+        "22222222",
+        "22322322",
+        ".111111.",
+        "........",
+    ]))
+    pt1[0x49] = encode_tile(parse_8x8([
+        "........",
+        "3......3",
+        ".233332.",
+        "22132132",
+        "22222222",
+        "22322322",
+        "11111111",
+        "........",
+    ]))
+    # 0x4A..0x4B: Adventure Tengu Bat (2 wing flap frames)
+    pt1[0x4A] = encode_tile(parse_8x8([
+        "3......3",
+        "32.33.23",
+        "32322323",
+        ".212212.",
+        "..2332..",
+        "..2..2..",
+        "........",
+        "........",
+    ]))
+    pt1[0x4B] = encode_tile(parse_8x8([
+        "........",
+        "...33...",
+        "..3223..",
+        "32122123",
+        "32233223",
+        ".12..21.",
+        "........",
+        "........",
+    ]))
+    # 0x4C..0x4D: Adventure Oni Sentry Archer (8x8 hooded marksman, 2 aim/draw frames)
+    pt1[0x4C] = encode_tile(parse_8x8([
+        "..3333..",
+        ".322223.",
+        "32132132",
+        ".222222.",
+        "3.2332.3",
+        "3.2222.3",
+        ".11..11.",
+        "........",
+    ]))
+    pt1[0x4D] = encode_tile(parse_8x8([
+        "..3333..",
+        ".322223.",
+        "32132132",
+        ".222222.",
+        ".3233233",
+        ".3222233",
+        ".11..11.",
+        "........",
+    ]))
+    # 0x50..0x53: Boss 1 — Tengu Warden (16x16 winged boss metasprite)
+    def put_16x16_art(base_idx, rows):
+        tl, tr, bl, br = parse_16x16(rows)
+        pt1[base_idx + 0] = encode_tile(tl)
+        pt1[base_idx + 1] = encode_tile(tr)
+        pt1[base_idx + 2] = encode_tile(bl)
+        pt1[base_idx + 3] = encode_tile(br)
+
+    put_16x16_art(0x50, [
+        "3..3........3..3",
+        "33.33.3333.33.33",
+        "3232332222332323",
+        "3222222222222223",
+        ".22221322312222.",
+        ".12221122112221.",
+        "..222233332222..",
+        "..122221122221..",
+        "...2233223322...",
+        "...2222222222...",
+        "..322212212223..",
+        "..322222222223..",
+        "...1222..2221...",
+        "...111....111...",
+        "..331......133..",
+        "................",
+    ])
+    # 0x54..0x57: Boss 2 — Shogun Oni (16x16 horned armored warlord)
+    put_16x16_art(0x54, [
+        ".33..........33.",
+        ".333..3333..333.",
+        "..233322223332..",
+        "..222222222222..",
+        "..122132231221..",
+        "..122112211221..",
+        ".33222233222233.",
+        "3222231111322223",
+        "3222332222332223",
+        ".12222333322221.",
+        "..222222222222..",
+        "..223322223322..",
+        "..12221..12221..",
+        "..2222....2222..",
+        ".3311......1133.",
+        "................",
+    ])
+    # 0x58: Boss Energy Fireball / Orb
+    pt1[0x58] = encode_tile(parse_8x8([
+        "..3333..",
+        ".323323.",
+        "32333323",
+        "33333333",
+        "33333333",
+        "32333323",
+        ".323323.",
+        "..3333..",
+    ]))
+    # 0x59..0x5C: Checkpoint Flagpole (Finial Top, Shaft+Base, 2 Fluttering Flag Frames)
+    pt1[0x59] = encode_tile(parse_8x8([
+        "..22....",
+        ".2332...",
+        "..22....",
+        "..33....",
+        "..33....",
+        "..33....",
+        "..33....",
+        "..33....",
+    ]))
+    pt1[0x5A] = encode_tile(parse_8x8([
+        "..33....",
+        "..33....",
+        "..33....",
+        "..33....",
+        "..33....",
+        ".2332...",
+        "122221..",
+        "111111..",
+    ]))
+    pt1[0x5B] = encode_tile(parse_8x8([
+        "22222...",
+        "2322222.",
+        "22232222",
+        "2322222.",
+        "22222...",
+        "22......",
+        "........",
+        "........",
+    ]))
+    pt1[0x5C] = encode_tile(parse_8x8([
+        "2222....",
+        "2232222.",
+        "22223222",
+        "223222..",
+        "2222....",
+        "22......",
+        "........",
+        "........",
+    ]))
+
+    # 0x60..0xDF: Sengoku Pixel Pack 32x32 Boss Metasprites (4 bosses x 2 frames x 16 tiles)
+    def sengoku_boss_32x32(base_idx, filename, dark_thresh=28, bright_thresh=152, trim_px=(0, 0, 0, 0)):
+        im = Image.open(os.path.join(SENGOKU_DIR, filename)).convert("RGBA")
+        bbox = im.getbbox()
+        if bbox:
+            x0, y0, x1, y1 = bbox
+            im = im.crop((
+                x0 + trim_px[0],
+                y0 + trim_px[1],
+                max(x0 + trim_px[0] + 1, x1 - trim_px[2]),
+                max(y0 + trim_px[1] + 1, y1 - trim_px[3]),
+            ))
+        w, h = im.size
+        scale = min(32 / w, 32 / h)
+        nw = max(1, round(w * scale))
+        nh = max(1, round(h * scale))
+        ox = (32 - nw) // 2
+        oy = 32 - nh
+        grid = [[0] * 32 for _ in range(32)]
+        px = im.load()
+        for ty in range(nh):
+            y0 = int(ty * h / nh)
+            y1 = max(y0 + 1, int((ty + 1) * h / nh))
+            for tx in range(nw):
+                x0 = int(tx * w / nw)
+                x1 = max(x0 + 1, int((tx + 1) * w / nw))
+                lums = []
+                for sy in range(y0, min(h, y1)):
+                    for sx in range(x0, min(w, x1)):
+                        r, g, b, a = px[sx, sy]
+                        if a >= 128:
+                            lums.append(0.299 * r + 0.587 * g + 0.114 * b)
+                total = (y1 - y0) * (x1 - x0)
+                if len(lums) * 2 >= total:
+                    avg_lum = sum(lums) / len(lums)
+                    max_lum = max(lums)
+                    if max_lum >= bright_thresh and avg_lum >= bright_thresh - 25:
+                        c = 3
+                    elif avg_lum <= dark_thresh:
+                        c = 1
+                    else:
+                        c = 2
+                    grid[oy + ty][ox + tx] = c
+        # Write row-major 4x4 8x8 tiles into pt1[base_idx + r*4 + c]
+        for r in range(4):
+            for col in range(4):
+                tile = [grid[r * 8 + py][col * 8 : (col + 1) * 8] for py in range(8)]
+                pt1[base_idx + r * 4 + col] = encode_tile(tile)
+
+    # Stage 1: Daitengu (Pal 0: Black/Red/Cream)
+    sengoku_boss_32x32(0x60, "daitengu_idle.png", dark_thresh=26, bright_thresh=150)
+    sengoku_boss_32x32(0x70, "daitengu_atk.png", dark_thresh=26, bright_thresh=150)
+    # Stage 2: Shuten-Doji Oni Warlord (Pal 0: Black/Red/Cream)
+    sengoku_boss_32x32(0x80, "shutendoji_idle.png", dark_thresh=34, bright_thresh=145)
+    sengoku_boss_32x32(0x90, "shutendoji_atk.png", dark_thresh=34, bright_thresh=145)
+    # Stage 3: Yamata-no-Orochi (Pal 2: Black/Jade Green/Cream)
+    sengoku_boss_32x32(0xA0, "orochi_idle.png", dark_thresh=26, bright_thresh=155)
+    sengoku_boss_32x32(0xB0, "orochi_move.png", dark_thresh=26, bright_thresh=155)
+    # Stage 4: Tamamo-no-Mae (Pal 3: Black/Imperial Gold/White)
+    sengoku_boss_32x32(0xC0, "tamamo_idle.png", dark_thresh=45, bright_thresh=165)
+    sengoku_boss_32x32(0xD0, "tamamo_move.png", dark_thresh=45, bright_thresh=165)
 
     chr_data = b"".join(pt0) + b"".join(pt1)
     assert len(chr_data) == 8192, f"Expected 8192 bytes, got {len(chr_data)}"

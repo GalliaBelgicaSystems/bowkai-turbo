@@ -254,8 +254,10 @@ void bot_update_all_b1(void) {
         if (p_active[b_i] == SLOT_CPU) {
             if (b_i == slot) {
                 bot_step_player();
+                pad_trig[b_i] = (unsigned char)((pad_cur[b_i] ^ pad_prev[b_i]) & pad_cur[b_i]);
             } else {
                 pad_cur[b_i] = p_aipad[b_i];
+                pad_trig[b_i] = 0;
             }
         }
     }

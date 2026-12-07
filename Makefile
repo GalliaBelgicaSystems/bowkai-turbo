@@ -7,11 +7,11 @@ OUT     = build/Bowkai.nes
 DIST    = dist/Bowkai.nes
 CHR     = assets/tiles.chr
 
-OBJ = src/main.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/bank2.o crt0.o
+OBJ = src/main.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/adventure.o src/adv_load.o src/bank2.o crt0.o
 
 all: $(OUT)
 
-assets: tools/generate_chr.py assets/kenney/tilemap_packed.png assets/gallia_belgica_systems.png
+assets: tools/generate_chr.py assets/kenney/tilemap_packed.png assets/gallia_belgica_systems.png assets/sengoku_bosses/*.png
 	python3 tools/generate_chr.py
 
 arenas: arenas/registry.json arenas/*.json tools/arena_compiler/*.py
@@ -35,6 +35,12 @@ src/sfx.o: src/sfx.c src/sfx.h
 src/bot.o: src/bot.c src/game.h src/arenas_defs.h neslib.h
 	$(CC) -c $(B1FLAGS) src/bot.c -o $@
 
+src/adventure.o: src/adventure.c src/game.h src/sfx.h neslib.h
+	$(CC) -c $(B1FLAGS) --bss-name ADV_BSS src/adventure.c -o $@
+
+src/adv_load.o: src/adv_load.c src/adventure_levels.h src/game.h neslib.h
+	$(CC) -c $(B2FLAGS) --bss-name ADV_BSS src/adv_load.c -o $@
+
 src/bank2.o: src/bank2.c src/game.h src/arenas_defs.h src/sfx.h neslib.h
 	$(CC) -c $(B2FLAGS) src/bank2.c -o $@
 
@@ -50,7 +56,8 @@ dist: $(OUT)
 	cp $(OUT) $(DIST)
 
 test: $(OUT)
-	QT_QPA_PLATFORM=xcb SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a fceux --sound 0 --loadlua tools/verify_rom.lua $(OUT)
+	QT_QPA_PLATFORM=xcb SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a fceux --sound 0 --loadlua tools/verify_rom.lua $(OUT) 2>&1 | tee build/test.log; \
+	grep -q "ALL 7 BOWKAI VERIFICATION CHECKS PASSED" build/test.log
 
 clean:
 	rm -f $(OBJ) $(OUT) build/*.map build/labels.txt

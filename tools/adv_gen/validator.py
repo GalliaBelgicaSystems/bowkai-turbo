@@ -1,0 +1,637 @@
+"""Reachability validator and directed-graph BFS over 26x128 parkour grids."""
+
+from collections import deque
+from dataclasses import dataclass, field
+
+from .physics import (
+    ADV_COLS,
+    ARENA_ROWS,
+    ARENA_Y_TOP,
+    COL_EMPTY,
+    COL_ONEWAY,
+    COL_SOLID,
+    COL_SPIKE,
+    PLR_H,
+    PLR_W,
+    PlayerSimState,
+    TileGrid,
+    step_player,
+)
+
+
+@dataclass(frozen=True)
+class Ledge:
+    row: int       # Surface row (tile player stands ON)
+    c_start: int   # First column
+    c_end: int     # Last column (inclusive)
+    kind: int      # COL_SOLID or COL_ONEWAY
+
+    @property
+    def width_tiles(self) -> int:
+        return self.c_end - self.c_start + 1
+
+    @property
+    def stand_py(self) -> int:
+        return ARENA_Y_TOP + self.row * 8 - PLR_H
+
+    @property
+    def x_left(self) -> int:
+        return self.c_start * 8
+
+    @property
+    def x_right(self) -> int:
+        return (self.c_end + 1) * 8
+
+
+@dataclass
+class Trajectory:
+    src: Ledge
+    dst: Ledge
+    reachable: bool
+    move_class: str  # WALK, NORMAL, PRECISION, DASH, WALLJUMP, FAILED
+    points: list[tuple[int, int]] = field(default_factory=list)
+    landing_px: int = 0
+    margin_px: int = 0
+    frames: int = 0
+
+
+@dataclass
+class ValidationResult:
+    passed: bool
+    ledges: list[Ledge]
+    path_edges: list[Trajectory]
+    rejected_edges: list[Trajectory]
+    visited_indices: set[int]
+    goal_reached: bool
+    reason: str = ""
+    bat_checked: int = 0
+
+
+def _triangle_pos(start: int, vel: int, lo: int, hi: int, steps: int) -> int:
+    if hi <= lo:
+        return start
+    span = hi - lo
+    period = 2 * span
+    cur = max(lo, min(hi, start))
+    if vel >= 0:
+        u = (cur - lo + steps) % period
+    else:
+        u = (period - (cur - lo) + steps) % period
+    return lo + u if u <= span else hi - (u - span)
+
+
+def _bat_period(bat) -> int:
+    if bat.vx == 0:
+        return max(4, 4 * max(1, bat.maxx - bat.minx))
+    return max(4, 2 * max(1, bat.maxx - bat.minx))
+
+
+def _bat_pos_at(bat, frame: int, phase: int) -> tuple[int, int]:
+    t = frame + phase
+    if bat.vx == 0:
+        vy = -1 if bat.tmr else 1
+        by = _triangle_pos(bat.y, vy, bat.minx, bat.maxx, t >> 1)
+        return bat.x, by
+    bx = _triangle_pos(bat.x, bat.vx, bat.minx, bat.maxx, t)
+    by = _triangle_pos(bat.y, -1, bat.y - 4, bat.y + 4, t >> 2)
+    return bx, by
+
+
+def _bat_near_span(bat, src: Ledge, dst: Ledge) -> bool:
+    span_lo = min(src.x_left, dst.x_left) - 16
+    span_hi = max(src.x_right, dst.x_right) + 16
+    if bat.vx == 0:
+        return span_lo <= bat.x + 9 and bat.x <= span_hi
+    return span_lo <= bat.maxx + 9 and bat.minx <= span_hi
+
+
+def _haz_near_span(haz, src: Ledge, dst: Ledge) -> bool:
+    span_lo = min(src.x_left, dst.x_left) - 16
+    span_hi = max(src.x_right, dst.x_right) + 16
+    return span_lo <= haz.maxx + 8 and haz.minx <= span_hi
+
+
+def _slime_near_span(slime, src: Ledge, dst: Ledge) -> bool:
+    span_lo = min(src.x_left, dst.x_left) - 8
+    span_hi = max(src.x_right, dst.x_right) + 8
+    return span_lo <= slime.maxx + 9 and slime.minx <= span_hi
+
+
+def _hits_active_hazards(
+    px: int,
+    py: int,
+    vy: int,
+    frame: int,
+    bats: tuple,
+    slimes: tuple,
+    hazards: tuple,
+    bat_mode: str,
+    phase_frac: float,
+) -> bool:
+    if bat_mode == "NONE":
+        return False
+    for bat in bats:
+        if bat_mode == "SWEPT":
+            if bat.vx == 0:
+                bx0, bx1 = bat.x, bat.x + 9
+                by0, by1 = bat.minx, bat.maxx + 9
+            else:
+                bx0, bx1 = bat.minx, bat.maxx + 9
+                # C bob band is anchored at spawn [y-8..y] or [y..y+8] depending on frame_cnt&32
+                by0, by1 = bat.y - 8, bat.y + 17
+            if px + PLR_W >= bx0 and px <= bx1 and py + PLR_H >= by0 and py <= by1:
+                return True
+        else:
+            phase = int(_bat_period(bat) * phase_frac)
+            bx, by = _bat_pos_at(bat, frame, phase)
+            if px + PLR_W >= bx and px <= bx + 9 and py + PLR_H >= by - 4 and py <= by + 13:
+                return True
+    for sl in slimes:
+        if bat_mode == "SWEPT":
+            if px + PLR_W >= sl.minx and px <= sl.maxx + 9 and py + PLR_H >= sl.y and py <= sl.y + 9:
+                if not (vy > 8 and py + PLR_H <= sl.y + 6):
+                    return True
+        else:
+            period = max(4, 2 * max(1, sl.maxx - sl.minx))
+            sx = _triangle_pos(sl.x, sl.vx, sl.minx, sl.maxx, frame + int(period * phase_frac))
+            if px + PLR_W >= sx and px <= sx + 9 and py + PLR_H >= sl.y and py <= sl.y + 9:
+                if not (vy > 8 and py + PLR_H <= sl.y + 6):
+                    return True
+    for haz in hazards:
+        if bat_mode == "SWEPT":
+            if px + PLR_W >= haz.minx and px <= haz.maxx + 8 and py <= haz.y + 6 and py >= haz.y - 12:
+                return True
+        else:
+            period = max(4, 2 * max(1, haz.maxx - haz.minx))
+            hx = _triangle_pos(haz.x, haz.vx, haz.minx, haz.maxx, frame + int(period * phase_frac))
+            if px + PLR_W >= hx and px <= hx + 8 and py <= haz.y + 6 and py >= haz.y - 12:
+                return True
+    return False
+
+
+def _col_standable(grid: TileGrid, r: int, c: int) -> bool:
+    if r < 3 or r >= ARENA_ROWS:
+        return False
+    surf = grid.col_at_rc(r, c)
+    if surf != COL_SOLID and surf != COL_ONEWAY:
+        return False
+    above1 = grid.col_at_rc(r - 1, c)
+    above2 = grid.col_at_rc(r - 2, c)
+    # Require clearance (non-solid, non-spike) in the two tiles directly above feet
+    if above1 >= COL_SPIKE or above2 >= COL_SPIKE:
+        return False
+    return True
+
+
+def find_ledges(grid: TileGrid, min_col: int = 1, max_col: int = 102) -> list[Ledge]:
+    """Extract all contiguous standable horizontal ledges from the tile grid."""
+    ledges: list[Ledge] = []
+    max_col = min(max_col, grid.cols - 2)
+    for r in range(3, ARENA_ROWS):
+        c = min_col
+        while c <= max_col:
+            if _col_standable(grid, r, c):
+                kind = grid.col_at_rc(r, c)
+                c0 = c
+                while c + 1 <= max_col and _col_standable(grid, r, c + 1):
+                    # Split solid vs one-way only if desired; keeping contiguous by standability helps walking across transitions
+                    c += 1
+                ledges.append(Ledge(row=r, c_start=c0, c_end=c, kind=kind))
+                c += 1
+            else:
+                c += 1
+    return ledges
+
+
+def _is_on_ledge(st: PlayerSimState, dst: Ledge) -> tuple[bool, int]:
+    """Check if player is safely grounded on dst and return edge margin in pixels."""
+    if not st.gnd or st.hurt_pit or st.hurt_spike:
+        return False, -99
+    if st.py != dst.stand_py:
+        return False, -99
+    center_x = st.px + (PLR_W >> 1)
+    xl = dst.x_left
+    xr = dst.x_right
+    # Must have player feet within ledge span
+    if st.px + PLR_W - 2 < xl or st.px + 2 > xr:
+        return False, -99
+    margin = min(center_x - xl, xr - center_x)
+    return True, margin
+
+
+def _simulate_script(
+    grid: TileGrid,
+    start_px: int,
+    start_py: int,
+    dst: Ledge,
+    mode: str,
+    hold_jump_frames: int,
+    takeoff_delay: int = 0,
+    max_frames: int = 90,
+    bats: tuple = (),
+    slimes: tuple = (),
+    hazards: tuple = (),
+    bat_mode: str = "NONE",
+    phase_frac: float = 0.0,
+    wj_hold_away: int = 6,
+    max_wall_jumps: int = 4,
+    dash_at: int = 0,
+) -> Trajectory | None:
+    st = PlayerSimState(px=start_px, py=start_py, gnd=1, coyote=5)
+    pts = [(st.px + 6, st.py + 7)]
+    did_jump = False
+    wall_jumps = 0
+    dir_right = True
+    wj_timer = 0
+    best_traj: Trajectory | None = None
+
+    if _hits_active_hazards(st.px, st.py, st.vy, 0, bats, slimes, hazards, bat_mode, phase_frac):
+        return None
+
+    for f in range(max_frames):
+        left = not dir_right
+        right = dir_right
+        jump_trig = False
+        jump_held = False
+        dash_trig = False
+        down = False
+
+        if mode == "DROP_R":
+            if f == 0:
+                down = True
+                jump_trig = True
+        elif mode == "DROP_AIM":
+            target_cx = (dst.x_left + dst.x_right) >> 1
+            cx_now = st.px + 6
+            if cx_now < target_cx - 2:
+                left, right = False, True
+            elif cx_now > target_cx + 2:
+                left, right = True, False
+            else:
+                left, right = False, False
+        elif mode != "WALK":
+            if not did_jump:
+                if f == takeoff_delay or (st.coyote > 0 and not st.gnd and takeoff_delay == 99):
+                    if mode == "DASH" and dash_at == 0:
+                        dash_trig = True
+                    jump_trig = True
+                    jump_held = True
+                    did_jump = True
+            else:
+                if f < takeoff_delay + hold_jump_frames:
+                    jump_held = True
+                if mode == "DASH" and dash_at > 0 and f == takeoff_delay + dash_at:
+                    dash_trig = True
+
+        # Wall-jump support if hitting wall while airborne
+        if mode == "WALLJUMP" and did_jump and st.wall != 0 and wall_jumps < max_wall_jumps and wj_timer == 0:
+            jump_trig = True
+            jump_held = True
+            wall_jumps += 1
+            dir_right = (st.wall == 1)  # Bounce away from wall
+            left = not dir_right
+            right = dir_right
+            wj_timer = wj_hold_away
+        elif mode == "WALLCLIMB" and did_jump and st.wall != 0 and wall_jumps < 5 and wj_timer == 0:
+            jump_trig = True
+            jump_held = True
+            wall_jumps += 1
+            # Keep pressing into wall to jump straight up & scale single vertical wall
+            dir_right = (st.wall == 2)
+            left = not dir_right
+            right = dir_right
+            wj_timer = 10
+        elif wj_timer > 0:
+            wj_timer -= 1
+            jump_held = True
+            # In chimney ping-pong mode (wj_hold_away > 6), only steer toward dst once high enough to clear ledge
+            if st.py <= dst.stand_py - 2 and wj_timer < wj_hold_away - 4:
+                target_cx = (dst.x_left + dst.x_right) >> 1
+                dir_right = (st.px + 6) <= target_cx
+            elif wj_timer == 0 and st.wall == 0:
+                target_cx = (dst.x_left + dst.x_right) >> 1
+                dir_right = (st.px + 6) <= target_cx
+
+        st = step_player(
+            grid,
+            st,
+            left=left,
+            right=right,
+            down=down,
+            jump_held=jump_held,
+            jump_trig=jump_trig,
+            dash_trig=dash_trig,
+            shoot_break=True,
+        )
+        pts.append((st.px + 6, st.py + 7))
+
+        if st.hurt_pit or st.hurt_spike:
+            return None
+        if _hits_active_hazards(st.px, st.py, st.vy, f + 1, bats, slimes, hazards, bat_mode, phase_frac):
+            return None
+
+        on_dst, margin = _is_on_ledge(st, dst)
+        if on_dst and f >= 1:
+            # Classify difficulty of move
+            if mode == "WALK" or mode == "DROP_R":
+                mc = "WALK"
+            elif mode == "DASH":
+                mc = "DASH"
+            elif mode in ("WALLJUMP", "WALLCLIMB") and wall_jumps > 0:
+                mc = "WALLJUMP"
+            elif margin < 6 or dst.width_tiles <= 2:
+                mc = "PRECISION"
+            else:
+                mc = "NORMAL"
+            best_traj = Trajectory(
+                src=dst,  # filled by caller
+                dst=dst,
+                reachable=True,
+                move_class=mc,
+                points=pts,
+                landing_px=st.px,
+                margin_px=margin,
+                frames=f + 1,
+            )
+            return best_traj
+
+        # Abort early if fell well below target and below landing plane without upward momentum
+        if st.gnd and f > takeoff_delay + 2 and (st.px >= dst.x_right or st.py > dst.stand_py + 8):
+            # Grounded somewhere else; unless trying walljump or passing intermediate ground, allow short run? Better stop.
+            if mode != "WALLJUMP":
+                return None
+
+    return None
+
+
+def _find_jump_path_mode(
+    grid: TileGrid,
+    src: Ledge,
+    dst: Ledge,
+    allow_walljump: bool,
+    allow_dash: bool,
+    bats: tuple,
+    slimes: tuple,
+    hazards: tuple,
+    bat_mode: str,
+) -> Trajectory:
+    dx_gap = dst.x_left - src.x_right
+    dy_up = src.row - dst.row  # positive = climbing up
+    takeoff_x_edge = max(src.x_left, src.x_right - PLR_W)
+    takeoff_x_mid = max(src.x_left, src.x_right - PLR_W - 8)
+    start_py = src.stand_py
+    runup_x = max(8, max(src.x_left, src.x_right - 36))
+
+    def try_script(
+        sx: int,
+        mode: str,
+        hold: int,
+        delay: int = 0,
+        max_frames: int = 90,
+        wj_hold_away: int = 6,
+        max_wall_jumps: int = 4,
+        dash_at: int = 0,
+    ) -> Trajectory | None:
+        if bat_mode != "DYNAMIC":
+            return _simulate_script(
+                grid, sx, start_py, dst, mode, hold, takeoff_delay=delay, max_frames=max_frames,
+                bats=bats, slimes=slimes, hazards=hazards, bat_mode=bat_mode, phase_frac=0.0,
+                wj_hold_away=wj_hold_away, max_wall_jumps=max_wall_jumps, dash_at=dash_at,
+            )
+        # Dynamic patrol check: require at least 2 of 4 cycle phases to be collision-free
+        passing_traj: Trajectory | None = None
+        pass_cnt = 0
+        for p_idx, p_frac in enumerate((0.0, 0.25, 0.50, 0.75)):
+            t = _simulate_script(
+                grid, sx, start_py, dst, mode, hold, takeoff_delay=delay, max_frames=max_frames,
+                bats=bats, slimes=slimes, hazards=hazards, bat_mode="DYNAMIC", phase_frac=p_frac,
+                wj_hold_away=wj_hold_away, max_wall_jumps=max_wall_jumps, dash_at=dash_at,
+            )
+            if t is not None:
+                pass_cnt += 1
+                if passing_traj is None:
+                    passing_traj = t
+            elif p_idx == 2 and pass_cnt == 0:
+                return None  # Early exit if first 3 phases all failed
+        return passing_traj if pass_cnt >= 2 else None
+
+    # 1. Simple walk / step off / one-way drop / steered chute drop
+    for sx in (takeoff_x_edge, src.x_left + 2):
+        t = try_script(sx, "WALK", 0, max_frames=48)
+        if t:
+            t.src = src
+            return t
+    if dst.row > src.row and dx_gap <= 32:
+        for sx in (takeoff_x_edge, src.x_left + 2):
+            t = try_script(sx, "DROP_AIM", 0, max_frames=65)
+            if t:
+                t.src = src
+                return t
+    if src.kind == COL_ONEWAY and dst.row > src.row and src.c_start <= dst.c_end and src.c_end >= dst.c_start:
+        mid_x = max(src.x_left, min(src.x_right - PLR_W, ((max(src.c_start, dst.c_start) + min(src.c_end, dst.c_end)) * 4) - 6))
+        t = try_script(mid_x, "DROP_R", 0, max_frames=45)
+        if t:
+            t.src = src
+            return t
+
+    # 2. Normal run + jumps across realistic release timings & takeoff points
+    best_prec: Trajectory | None = None
+    runup_dist = max(0, takeoff_x_edge - runup_x)
+    est_delay = max(0, int(runup_dist / 1.55))
+    delays = sorted({est_delay, max(0, est_delay - 3), max(0, est_delay + 2), 99})
+
+    for delay in delays:
+        sx = runup_x if delay != 99 else takeoff_x_edge
+        for hold in (24, 16, 10, 4, 0):
+            t = try_script(sx, "JUMP", hold, delay=delay, max_frames=65)
+            if t:
+                t.src = src
+                if t.margin_px >= 6:
+                    return t
+                if best_prec is None or t.margin_px > best_prec.margin_px:
+                    best_prec = t
+
+    if takeoff_x_mid < takeoff_x_edge:
+        for hold in (24, 14, 4, 0):
+            t = try_script(takeoff_x_mid, "JUMP", hold, delay=0, max_frames=65)
+            if t:
+                t.src = src
+                if t.margin_px >= 6:
+                    return t
+                if best_prec is None or t.margin_px > best_prec.margin_px:
+                    best_prec = t
+
+    if best_prec is not None:
+        return best_prec
+
+    # 3. Jump + Dash (dash-jump from takeoff OR mid-air jump-then-dash for wide chasms 7-10 tiles)
+    if allow_dash:
+        for dash_at in (0, 14, 18):
+            for sx, dly in ((takeoff_x_edge, 0), (runup_x, est_delay), (takeoff_x_mid, 0)):
+                for hold in (26, 16):
+                    t = try_script(sx, "DASH", hold, delay=dly, max_frames=85, dash_at=dash_at)
+                    if t:
+                        t.src = src
+                        return t
+
+    # 4. Wall-jump climb (cross-chimney bounce or single-wall straight-up scale)
+    if allow_walljump and (dy_up >= 3 or dx_gap <= 64 or dy_up <= -4):
+        for sx in (takeoff_x_edge, max(src.x_left, (src.x_left + src.x_right) // 2 - 6)):
+            for wmode in ("WALLJUMP", "WALLCLIMB"):
+                t = try_script(sx, wmode, 22, delay=0, max_frames=110)
+                if t:
+                    t.src = src
+                    return t
+        # Precision ping-pong chimney across tight/spiked shafts (also supports wall-kick descents)
+        for sx in (takeoff_x_edge, max(src.x_left, (src.x_left + src.x_right) // 2 - 6)):
+            for w_hold in (22, 14, 6):
+                t = try_script(sx, "WALLJUMP", w_hold, delay=0, max_frames=150, wj_hold_away=18, max_wall_jumps=7)
+                if t:
+                    t.src = src
+                    return t
+
+    return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
+
+
+def find_jump_path(
+    grid: TileGrid,
+    src: Ledge,
+    dst: Ledge,
+    allow_walljump: bool = True,
+    allow_dash: bool = True,
+    enemies: tuple = (),
+    hazards: tuple = (),
+) -> Trajectory:
+    """Test whether dst_ledge is physically reachable from src_ledge under exact game physics."""
+    dx_gap = dst.x_left - src.x_right
+    dy_up = src.row - dst.row  # positive = climbing up
+    if dx_gap > 112:
+        return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
+    if dst.x_right < src.x_left - 24 and not allow_walljump:
+        return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
+    if dy_up > 5 and not allow_walljump:
+        return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
+
+    local_bats = tuple(e for e in enemies if e.kind == 2 and _bat_near_span(e, src, dst))
+    local_slimes = tuple(e for e in enemies if e.kind == 1 and _slime_near_span(e, src, dst))
+    local_haz = tuple(h for h in hazards if _haz_near_span(h, src, dst))
+
+    base = _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, (), (), (), "NONE")
+    if not local_bats and not local_slimes and not local_haz:
+        return base
+    if not base.reachable:
+        return base
+
+    # Prefer a path that clears the full swept hazard envelope completely;
+    # fall back to dynamic patrol simulation (>= 50% cycle timing window clear).
+    swept = _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, local_bats, local_slimes, local_haz, "SWEPT")
+    if swept.reachable:
+        return swept
+    return _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, local_bats, local_slimes, local_haz, "DYNAMIC")
+
+
+def validate_level(
+    grid: TileGrid,
+    start_col: int = 3,
+    goal_col: int = 96,
+    allow_dash: bool = True,
+    allow_walljump: bool = True,
+    min_col: int = 1,
+    max_col: int | None = None,
+    enemies: tuple = (),
+    hazards: tuple = (),
+) -> ValidationResult:
+    """Validate whole level end-to-end by building reachability graph & running BFS from start_col to goal_col."""
+    bat_cnt = sum(1 for e in enemies if e.kind == 2)
+    hi_col = min(grid.cols - 2, max_col if max_col is not None else goal_col + 8)
+    ledges = find_ledges(grid, min_col=min_col, max_col=hi_col)
+    if not ledges:
+        return ValidationResult(False, [], [], [], set(), False, "No standable ledges found", bat_checked=bat_cnt)
+
+    # Find spawn ledge near col 3 (prefer lowest solid ledge near player start y=186 -> row 22/23)
+    spawn_idx = None
+    best_score = 9999
+    for idx, ld in enumerate(ledges):
+        if ld.c_start <= start_col <= ld.c_end:
+            dist = abs(ld.row - 23)
+            if dist < best_score:
+                best_score = dist
+                spawn_idx = idx
+    if spawn_idx is None:
+        return ValidationResult(False, ledges, [], [], set(), False, f"No spawn ledge covering col {start_col}", bat_checked=bat_cnt)
+
+    visited: set[int] = {spawn_idx}
+    queue: deque[int] = deque([spawn_idx])
+    parent_traj: dict[int, Trajectory] = {}
+    rejected: list[Trajectory] = []
+    goal_idx: int | None = None
+
+    # Pre-index forward candidate ledges
+    while queue:
+        u = queue.popleft()
+        lu = ledges[u]
+        if lu.c_end >= goal_col:
+            goal_idx = u
+            break
+
+        # Consider candidate ledges ahead (or above via walljump/oneway) within plausible window
+        candidates = []
+        for v, lv in enumerate(ledges):
+            if v in visited or v == u:
+                continue
+            dx = lv.c_start - lu.c_end
+            dy = lu.row - lv.row
+            if -4 <= dx <= 12 and -12 <= dy <= 16:
+                candidates.append((v, dx, abs(dy)))
+
+        candidates.sort(key=lambda item: (max(0, item[1]), item[2]))
+        for v, _, _ in candidates:
+            lv = ledges[v]
+            traj = find_jump_path(
+                grid,
+                lu,
+                lv,
+                allow_walljump=allow_walljump,
+                allow_dash=allow_dash,
+                enemies=enemies,
+                hazards=hazards,
+            )
+            if traj.reachable:
+                visited.add(v)
+                parent_traj[v] = traj
+                queue.append(v)
+            elif 1 <= lv.c_start - lu.c_end <= 9 and -4 <= lu.row - lv.row <= 4:
+                rejected.append(traj)
+
+    if goal_idx is None:
+        max_col_reached = max(ledges[idx].c_end for idx in visited)
+        return ValidationResult(
+            passed=False,
+            ledges=ledges,
+            path_edges=list(parent_traj.values()),
+            rejected_edges=rejected,
+            visited_indices=visited,
+            goal_reached=False,
+            reason=f"BFS stalled at col {max_col_reached} (goal col {goal_col} unreachable)",
+            bat_checked=bat_cnt,
+        )
+
+    # Reconstruct winning spine path from spawn to goal
+    spine: list[Trajectory] = []
+    cur = goal_idx
+    while cur != spawn_idx:
+        t = parent_traj[cur]
+        spine.append(t)
+        cur = ledges.index(t.src)
+    spine.reverse()
+
+    return ValidationResult(
+        passed=True,
+        ledges=ledges,
+        path_edges=spine,
+        rejected_edges=rejected,
+        visited_indices=visited,
+        goal_reached=True,
+        reason=f"Goal reached in {len(spine)} validated hops",
+        bat_checked=bat_cnt,
+    )

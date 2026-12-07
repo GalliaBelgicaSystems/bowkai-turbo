@@ -21,31 +21,9 @@ static const unsigned char adv_dpad_aim[16] = {
     255,   DIR_N, DIR_S,  255
 };
 
-static const unsigned char adv_tile_to_col[9] = {
-    COL_SOLID,   /* 0x10 TILE_STONE_TOP */
-    COL_SOLID,   /* 0x11 TILE_STONE     */
-    COL_SOLID,   /* 0x12 TILE_WOOD      */
-    COL_ONEWAY,  /* 0x13 TILE_BRIDGE    */
-    COL_SPIKE,   /* 0x14 TILE_SPIKE_UP  */
-    COL_SPIKE,   /* 0x15 TILE_SPIKE_DN  */
-    COL_SOLID,   /* 0x16 TILE_PILLAR    */
-    COL_PORTAL,  /* 0x17 TILE_PORTAL    */
-    COL_CRACKED  /* 0x18 TILE_CRACKED   */
-};
+unsigned char adv_c_cols, adv_c_lock, adv_c_bcol;
 
-static unsigned char adv_col_at(unsigned int wx, unsigned char wy) {
-    unsigned char col, row, t;
-    col = (unsigned char)(wx >> 3);
-    if (col >= adv.cols) return COL_SOLID;
-    if (adv.boss_lock && col < adv.boss_col) return COL_SOLID;
-    if (wy < ARENA_Y_TOP) return COL_EMPTY;
-    row = (wy - ARENA_Y_TOP) >> 3;
-    if (row >= ARENA_ROWS) return COL_EMPTY;
-    t = arena_map[((unsigned int)row << 8) + col];
-    if ((t & 0xF0) != 0x10) return COL_EMPTY;
-    t &= 0x0F;
-    return (t < 9) ? adv_tile_to_col[t] : COL_EMPTY;
-}
+#define adv_col_at(wx, wy) (zp_sy = (unsigned char)(wy), fast_adv_col((unsigned int)(wx)))
 
 static void adv_spawn_particle(unsigned int wx, unsigned char wy, unsigned char tile, unsigned char pal) {
     unsigned char i;
@@ -53,6 +31,7 @@ static void adv_spawn_particle(unsigned int wx, unsigned char wy, unsigned char 
         if (pt_tmr[i] == 0) {
             pt_tmr[i] = 12;
             adv.pt_wx[i] = wx;
+            pt_x[i] = (unsigned char)(wx - adv.cam_x);
             pt_y[i] = wy;
             pt_tile[i] = tile;
             pt_pal[i] = pal;
@@ -426,18 +405,18 @@ static void adv_step_player(void) {
     p_draw[0] = draw;
     p_anim[0]++;
 
-    /* Save safe ledge checkpoint when grounded away from spikes & solid underfoot */
-    if (gnd && adv_col_at(adv.px + 6, py + PLR_H + 1) >= COL_SOLID &&
-        adv_col_at(adv.px + 3, py + PLR_H - 2) != COL_SPIKE &&
-        adv_col_at(adv.px + 9, py + PLR_H - 2) != COL_SPIKE) {
-        adv.safe_x = adv.px;
-        adv.safe_y = py;
-    }
-
-    /* Bottom pit fall -> hurt 1 HP & respawn at last safe ledge (fatal on 3rd hit) */
-    if (py >= 216 && adv_col_at(adv.px + 6, 228) == COL_EMPTY) {
-        adv_hurt_player(1);
-        return;
+    /* Save safe ledge checkpoint & pit check only outside locked boss chamber */
+    if (!adv.boss_lock) {
+        if (gnd && adv_col_at(adv.px + 6, py + PLR_H + 1) >= COL_SOLID &&
+            adv_col_at(adv.px + 3, py + PLR_H - 2) != COL_SPIKE &&
+            adv_col_at(adv.px + 9, py + PLR_H - 2) != COL_SPIKE) {
+            adv.safe_x = adv.px;
+            adv.safe_y = py;
+        }
+        if (py >= 216 && adv_col_at(adv.px + 6, 228) == COL_EMPTY) {
+            adv_hurt_player(1);
+            return;
+        }
     }
 
     /* Spike check (3 HP system, hurts 1 HP & bounces up) */
@@ -476,6 +455,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
     unsigned char i, k, dir, kind, c1;
     unsigned char any_stuck_onscreen = 0;
     unsigned int old_x, ax, cam0 = adv.cam_x, px0 = adv.px;
+    unsigned int world_w = (unsigned int)adv.cols << 3;
     unsigned char old_y, ay, py0 = p_py[0];
 
     /* Flush any deferred cracked-tile nametable clears from earlier high-traffic frames */
@@ -516,13 +496,13 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
         }
 
         /* ARROW_FLYING */
-        if (a_grace[i] > 0) a_grace[i]--;
+        if (a_owner[i] == 0 && a_grace[i] > 0) a_grace[i]--;
         if (a_age[i] != 255) a_age[i]++;
         kind = a_kind[i];
         old_x = ax;
         old_y = ay;
 
-        if (a_age[i] > ARROW_GRAV_DELAY && kind != ARR_BOLT && kind != ARR_LASER) {
+        if (kind != ARR_BOLT && kind != ARR_LASER && a_age[i] > ARROW_GRAV_DELAY) {
             if (a_vy[i] < 60) a_vy[i] += 2;
         }
 
@@ -536,7 +516,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
             a_subx[i] = (unsigned char)(sx & 0x0F);
             a_suby[i] = (unsigned char)(sy & 0x0F);
 
-            if (nx < 0 || nx >= (signed int)((unsigned int)adv.cols << 3) || ny < ARENA_Y_TOP || ny >= 232 ||
+            if (nx < 0 || nx >= (signed int)world_w || ny < ARENA_Y_TOP || ny >= 232 ||
                 (unsigned int)(nx + 16 - cam0) >= 296) {
                 a_state[i] = ARROW_FREE;
                 continue;
@@ -544,6 +524,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
             ax = (unsigned int)nx;
             ay = (unsigned char)ny;
             adv.a_wx[i] = ax;
+            a_px[i] = (unsigned char)(ax - cam0);
             a_py[i] = ay;
         }
 
@@ -571,35 +552,37 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
             }
         }
 
-        /* Player arrows hit Enemies */
+        /* Player arrows hit Enemies (skipped in locked boss chambers) */
         if (a_owner[i] == 0) {
             unsigned char hit_en = 0;
-            for (k = 0; k < MAX_ADV_ENEMIES; k++) {
-                if (adv.en_type[k] == EN_NONE) continue;
-                if ((unsigned int)(ax + 3 - adv.en_x[k]) <= 13 &&
-                    ABS_DIFF_LT(ay, adv.en_y[k] + 4, 8)) {
-                    hit_en = 1;
-                    if (adv.en_hp[k] > 1) {
-                        adv.en_hp[k]--;
-                    } else {
-                        adv.en_type[k] = EN_NONE;
-                        adv_spawn_particle(adv.en_x[k], adv.en_y[k], SPR_PUFF_L, 2);
-                    }
-                    play_sfx_b1(SFX_BREAK);
-                    if (kind == ARR_BOMB) {
-                        a_state[i] = ARROW_FREE;
-                        adv_bomb_splash(ax, ay);
-                    } else {
-                        a_state[i] = ARROW_FREE;
-                        if (p_ammo[0] < MAX_AMMO) {
-                            p_ammo[0]++;
-                            hud_dirty |= 1;
+            if (!adv.boss_lock) {
+                for (k = 0; k < MAX_ADV_ENEMIES; k++) {
+                    if (adv.en_type[k] == EN_NONE) continue;
+                    if ((unsigned int)(ax + 3 - adv.en_x[k]) <= 13 &&
+                        ABS_DIFF_LT(ay, adv.en_y[k] + 4, 8)) {
+                        hit_en = 1;
+                        if (adv.en_hp[k] > 1) {
+                            adv.en_hp[k]--;
+                        } else {
+                            adv.en_type[k] = EN_NONE;
+                            adv_spawn_particle(adv.en_x[k], adv.en_y[k], SPR_PUFF_L, 2);
                         }
+                        play_sfx_b1(SFX_BREAK);
+                        if (kind == ARR_BOMB) {
+                            a_state[i] = ARROW_FREE;
+                            adv_bomb_splash(ax, ay);
+                        } else {
+                            a_state[i] = ARROW_FREE;
+                            if (p_ammo[0] < MAX_AMMO) {
+                                p_ammo[0]++;
+                                hud_dirty |= 1;
+                            }
+                        }
+                        break;
                     }
-                    break;
                 }
+                if (hit_en) continue;
             }
-            if (hit_en) continue;
 
             /* Player arrows hit End Boss (32x32 Sengoku metasprite) */
             if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0 && adv.boss_inv == 0 &&
@@ -718,39 +701,39 @@ static void adv_step_boss_platformer(unsigned char jump_vy) {
     unsigned int min_bx = adv.boss_cam_x + 8;
     unsigned int max_bx = adv.boss_cam_x + 216;
     signed int nx, ny;
-    unsigned int xl, xm, xr;
-    unsigned char old_bot, bot, c1, c2, c3, hit;
+    unsigned int xl, xr;
+    unsigned char old_bot, bot, c1, c2, hit;
 
     if (adv.boss_drop > 0) adv.boss_drop--;
 
     /* Horizontal step + solid wall collision */
-    nx = (signed int)adv.boss_x + adv.boss_vx;
-    if (nx < (signed int)min_bx) {
-        adv.boss_x = min_bx;
-        adv.boss_vx = 1;
-    } else if (nx > (signed int)max_bx) {
-        adv.boss_x = max_bx;
-        adv.boss_vx = -1;
-    } else {
-        adv.boss_x = (unsigned int)nx;
-    }
-    if (adv.boss_vx > 0) {
-        xr = adv.boss_x + 29;
-        if (adv_col_at(xr, adv.boss_y + 4) >= COL_SOLID ||
-            adv_col_at(xr, adv.boss_y + 16) >= COL_SOLID ||
-            adv_col_at(xr, adv.boss_y + 28) >= COL_SOLID) {
-            adv.boss_x = (xr & 0xFFF8U) - 30;
-            if (adv.boss_gnd) { adv.boss_vy = -(signed char)jump_vy; adv.boss_gnd = 0; }
-            else adv.boss_vx = -adv.boss_vx;
+    if (adv.boss_vx != 0) {
+        nx = (signed int)adv.boss_x + adv.boss_vx;
+        if (nx < (signed int)min_bx) {
+            adv.boss_x = min_bx;
+            adv.boss_vx = 1;
+        } else if (nx > (signed int)max_bx) {
+            adv.boss_x = max_bx;
+            adv.boss_vx = -1;
+        } else {
+            adv.boss_x = (unsigned int)nx;
         }
-    } else if (adv.boss_vx < 0) {
-        xl = adv.boss_x + 2;
-        if (adv_col_at(xl, adv.boss_y + 4) >= COL_SOLID ||
-            adv_col_at(xl, adv.boss_y + 16) >= COL_SOLID ||
-            adv_col_at(xl, adv.boss_y + 28) >= COL_SOLID) {
-            adv.boss_x = (xl & 0xFFF8U) + 6;
-            if (adv.boss_gnd) { adv.boss_vy = -(signed char)jump_vy; adv.boss_gnd = 0; }
-            else adv.boss_vx = -adv.boss_vx;
+        if (adv.boss_vx > 0) {
+            xr = adv.boss_x + 29;
+            if (adv_col_at(xr, adv.boss_y + 4) >= COL_SOLID ||
+                adv_col_at(xr, adv.boss_y + 26) >= COL_SOLID) {
+                adv.boss_x = (xr & 0xFFF8U) - 30;
+                if (adv.boss_gnd) { adv.boss_vy = -(signed char)jump_vy; adv.boss_gnd = 0; }
+                else adv.boss_vx = -adv.boss_vx;
+            }
+        } else {
+            xl = adv.boss_x + 2;
+            if (adv_col_at(xl, adv.boss_y + 4) >= COL_SOLID ||
+                adv_col_at(xl, adv.boss_y + 26) >= COL_SOLID) {
+                adv.boss_x = (xl & 0xFFF8U) + 6;
+                if (adv.boss_gnd) { adv.boss_vy = -(signed char)jump_vy; adv.boss_gnd = 0; }
+                else adv.boss_vx = -adv.boss_vx;
+            }
         }
     }
 
@@ -763,12 +746,10 @@ static void adv_step_boss_platformer(unsigned char jump_vy) {
     adv.boss_y = (unsigned char)ny;
     adv.boss_gnd = 0;
 
-    xl = adv.boss_x + 6;
-    xm = adv.boss_x + 16;
-    xr = adv.boss_x + 25;
+    xl = adv.boss_x + 4;
+    xr = adv.boss_x + 26;
     if (adv.boss_vy < 0) {
         if (adv_col_at(xl, adv.boss_y + 2) >= COL_SOLID ||
-            adv_col_at(xm, adv.boss_y + 2) >= COL_SOLID ||
             adv_col_at(xr, adv.boss_y + 2) >= COL_SOLID) {
             adv.boss_y = (unsigned char)((((adv.boss_y + 2 - ARENA_Y_TOP) & 0xF8) + ARENA_Y_TOP) + 6);
             adv.boss_vy = 0;
@@ -776,10 +757,9 @@ static void adv_step_boss_platformer(unsigned char jump_vy) {
     } else {
         bot = adv.boss_y + 32;
         c1 = adv_col_at(xl, bot);
-        c2 = adv_col_at(xm, bot);
-        c3 = adv_col_at(xr, bot);
-        hit = (c1 >= COL_SOLID || c2 >= COL_SOLID || c3 >= COL_SOLID);
-        if (!hit && adv.boss_drop == 0 && (c1 == COL_ONEWAY || c2 == COL_ONEWAY || c3 == COL_ONEWAY)) {
+        c2 = adv_col_at(xr, bot);
+        hit = (c1 >= COL_SOLID || c2 >= COL_SOLID);
+        if (!hit && adv.boss_drop == 0 && (c1 == COL_ONEWAY || c2 == COL_ONEWAY)) {
             unsigned char ptop = (unsigned char)(((bot - ARENA_Y_TOP) & 0xF8) + ARENA_Y_TOP + 4);
             if (old_bot <= ptop) hit = 1;
         }
@@ -792,7 +772,7 @@ static void adv_step_boss_platformer(unsigned char jump_vy) {
 
     /* Grounded boss seeks player vertically across arena platforms */
     if (adv.boss_gnd && p_alive[0]) {
-        if (p_py[0] > adv.boss_y + 28 && adv_col_at(xm, adv.boss_y + 33) == COL_ONEWAY && (frame_cnt & 15) == 0) {
+        if (p_py[0] > adv.boss_y + 28 && (frame_cnt & 15) == 0 && adv_col_at(adv.boss_x + 16, adv.boss_y + 33) == COL_ONEWAY) {
             adv.boss_drop = 12;
             adv.boss_gnd = 0;
         } else if (p_py[0] + 18 < adv.boss_y + 16 && (adv.boss_tmr == 18 || adv.boss_tmr == 34)) {
@@ -807,6 +787,7 @@ static void adv_step_enemies_boss(void) {
     unsigned int cam0 = adv.cam_x, px0 = adv.px, ex;
     unsigned char py0 = p_py[0], ey;
 
+    if (!adv.boss_lock) {
     /* Enemies */
     for (i = 0; i < MAX_ADV_ENEMIES; i++) {
         unsigned char et = adv.en_type[i];
@@ -935,12 +916,12 @@ static void adv_step_enemies_boss(void) {
             play_sfx_b1(SFX_POWERUP);
         }
     }
+    } /* !adv.boss_lock */
 
     /* End Boss AI */
     if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0) {
         unsigned int min_bx = adv.boss_cam_x + 12;
         unsigned int max_bx = adv.boss_cam_x + 212;
-        unsigned char adir = adv_aim_8way_to_p1(adv.boss_x + 16, adv.boss_y + 16);
         if (adv.boss_inv > 0) adv.boss_inv--;
         adv.boss_dir = (adv.px + 6 < adv.boss_x + 16) ? 1 : 0;
 
@@ -965,7 +946,8 @@ static void adv_step_enemies_boss(void) {
             if (adv.boss_tmr > 0) adv.boss_tmr--;
             else {
                 adv.boss_tmr = 62;
-                adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 14, adir, ARR_BOLT);
+                adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 14,
+                    adv_aim_8way_to_p1(adv.boss_x + 16, adv.boss_y + 16), ARR_BOLT);
             }
         } else if (adv.boss_type == BOSS_SHOGUN) {
             /* Shuten-Doji: Oni Fortress brawler using player-style jumps, Turbo Dash & 8-way aim */
@@ -986,7 +968,8 @@ static void adv_step_enemies_boss(void) {
                     adv.boss_phase = 2;
                     adv.boss_tmr = 22;
                     adv.boss_vx = adv.boss_dir ? -3 : 3;
-                    adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 14, adir, ARR_BOLT);
+                    adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 14,
+                        adv_aim_8way_to_p1(adv.boss_x + 16, adv.boss_y + 16), ARR_BOLT);
                 }
             } else {
                 adv_step_boss_platformer(5);
@@ -1011,6 +994,7 @@ static void adv_step_enemies_boss(void) {
                 adv_step_boss_platformer(5);
                 if (adv.boss_tmr > 0) adv.boss_tmr--;
                 else {
+                    unsigned char adir = adv_aim_8way_to_p1(adv.boss_x + 16, adv.boss_y + 16);
                     unsigned char adir2 = (unsigned char)((adir + 1) & 7);
                     adv.boss_phase = 0;
                     adv.boss_tmr = 44;
@@ -1029,13 +1013,15 @@ static void adv_step_enemies_boss(void) {
                     if (adv.boss_gnd) { adv.boss_vy = -6; adv.boss_gnd = 0; }
                     adv.boss_vx = adv.boss_dir ? -3 : 3;
                     adv.boss_tmr = 26;
-                    adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 14, adir, ARR_BOLT);
+                    adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 14,
+                        adv_aim_8way_to_p1(adv.boss_x + 16, adv.boss_y + 16), ARR_BOLT);
                 }
             } else {
                 signed char prev_vy = adv.boss_vy;
                 adv_step_boss_platformer(6);
                 if (prev_vy <= 0 && adv.boss_vy > 0) {
-                    adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 14, adir, ARR_BOLT);
+                    adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 14,
+                        adv_aim_8way_to_p1(adv.boss_x + 16, adv.boss_y + 16), ARR_BOLT);
                 }
                 if (adv.boss_tmr > 0) adv.boss_tmr--;
                 if (adv.boss_gnd && adv.boss_tmr == 0) {
@@ -1077,6 +1063,10 @@ void adv_step_b1(unsigned char *vbuf) {
     unsigned int target_cam;
     unsigned char cam_col;
 
+    adv_c_cols = adv.cols;
+    adv_c_lock = adv.boss_lock;
+    adv_c_bcol = adv.boss_col;
+
     adv.time_sub++;
     if (adv.time_sub >= 60) {
         adv.time_sub = 0;
@@ -1107,6 +1097,7 @@ void adv_step_b1(unsigned char *vbuf) {
         if (target_cam >= adv.boss_cam_x) {
             target_cam = adv.boss_cam_x;
             adv.boss_lock = 1;
+            adv_c_lock = 1;
             adv.boss_active = 1;
             hud_dirty |= 2;
         }
@@ -1124,15 +1115,19 @@ void adv_step_b1(unsigned char *vbuf) {
     vpos = adv_step_arrows(vbuf, vpos);
     adv_step_enemies_boss();
 
-    for (i = 0; i < MAX_ARROWS; i++) {
-        if (a_state[i] != ARROW_FREE) {
-            a_px[i] = (unsigned char)(adv.a_wx[i] - adv.cam_x);
+    if (adv.boss_lock && adv.cam_x == adv.boss_cam_x) {
+        fast_step_particles();
+    } else {
+        for (i = 0; i < MAX_ARROWS; i++) {
+            if (a_state[i] != ARROW_FREE) {
+                a_px[i] = (unsigned char)(adv.a_wx[i] - adv.cam_x);
+            }
         }
-    }
-    for (i = 0; i < MAX_PARTICLES; i++) {
-        if (pt_tmr[i] > 0) {
-            pt_tmr[i]--;
-            pt_x[i] = (unsigned char)(adv.pt_wx[i] - adv.cam_x);
+        for (i = 0; i < MAX_PARTICLES; i++) {
+            if (pt_tmr[i] > 0) {
+                pt_tmr[i]--;
+                pt_x[i] = (unsigned char)(adv.pt_wx[i] - adv.cam_x);
+            }
         }
     }
 

@@ -510,6 +510,9 @@ extern unsigned char adv_cp_y;
 /* Adventure helpers (Bank 1: src/adventure.c, Bank 2: src/adv_load.c) */
 void adv_step_b1(unsigned char *vbuf);
 unsigned char __fastcall__ fast_adv_col_stream(unsigned char *vbuf, unsigned char pos, unsigned char c);
+unsigned char __fastcall__ fast_adv_col(unsigned int wx);
+void __fastcall__ fast_adv_boss_oam(void);
+extern unsigned char adv_c_cols, adv_c_lock, adv_c_bcol;
 void adv_load_stage_b2(unsigned char stage);
 void adv_draw_init_vram_b2(void);
 void adv_restore_view_vram_b2(void);

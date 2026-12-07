@@ -5,12 +5,13 @@
 
 	.export _exit,__STARTUP__:absolute=1
 	.export _mmc1_set_bank
-	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col_stream
+	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_stream,_fast_adv_boss_oam
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
 	.import _p_alive,_p_invuln,_p_px,_p_py,_p_ammo,_p_dash,_p_catch,_p_drop,_p_dash_cd,_p_tap_tmr,_p_duck,_p_cloak,_p_portal_cd
 	.import _a_state,_a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age,_a_kind,_a_owner,_a_dir,_frame_cnt
 	.import _pt_tmr,_pt_x,_pt_y,_pt_tile,_pt_pal
+	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol
 
 	; Linker generated symbols
 	.import __RAM_START__   ,__RAM_SIZE__
@@ -1031,6 +1032,148 @@ _fast_adv_col_stream:
 
 	tya
 	ldx #0
+	rts
+
+adv_col_lut:
+	.byte 4, 4, 4, 2, 3, 3, 4, 1, 5
+
+; unsigned char __fastcall__ fast_adv_col(unsigned int wx);
+; Fast Adventure tile->col lookup using _zp_sy = wy and 256-stride _arena_map ($6000..$79FF).
+_fast_adv_col:
+	cpx #8
+	bcs @ret_solid
+	stx <_zp_tmp
+	lsr <_zp_tmp
+	ror a
+	lsr <_zp_tmp
+	ror a
+	lsr <_zp_tmp
+	ror a
+	cmp _adv_c_cols
+	bcs @ret_solid
+	ldx _adv_c_lock
+	beq @chk_y
+	cmp _adv_c_bcol
+	bcc @ret_solid
+@chk_y:
+	tay
+	lda <_zp_sy
+	cmp #24
+	bcc @ret_empty
+	sec
+	sbc #24
+	lsr a
+	lsr a
+	lsr a
+	cmp #26
+	bcs @ret_empty
+	clc
+	adc #$60
+	sta <PTR+1
+	lda #0
+	sta <PTR
+	lda (PTR),y
+	tax
+	and #$F0
+	cmp #$10
+	bne @ret_empty
+	txa
+	and #$0F
+	cmp #9
+	bcs @ret_empty
+	tax
+	lda adv_col_lut,x
+	ldx #0
+	rts
+@ret_solid:
+	lda #4
+	ldx #0
+	rts
+@ret_empty:
+	lda #0
+	ldx #0
+	rts
+
+.segment "BANK2"
+; void __fastcall__ fast_adv_boss_oam(void);
+; Emits 32x32 (16-sprite) boss at (_zp_sx, _zp_sy), base tile _zp_st, attr _zp_sa.
+_fast_adv_boss_oam:
+	ldx <_spr_idx
+	cpx #192
+	bcc @go
+	rts
+@go:
+	lda #4
+	sta <_zp_i
+@row_loop:
+	lda <_zp_sy
+	cmp #239
+	bcs @next_row
+	sta OAM_BUF+0,x
+	sta OAM_BUF+4,x
+	sta OAM_BUF+8,x
+	sta OAM_BUF+12,x
+
+	lda <_zp_sa
+	sta OAM_BUF+2,x
+	sta OAM_BUF+6,x
+	sta OAM_BUF+10,x
+	sta OAM_BUF+14,x
+
+	lda <_zp_sx
+	sta OAM_BUF+3,x
+	clc
+	adc #8
+	sta OAM_BUF+7,x
+	clc
+	adc #8
+	sta OAM_BUF+11,x
+	clc
+	adc #8
+	sta OAM_BUF+15,x
+
+	lda <_zp_sa
+	and #$40
+	bne @flip_row
+	lda <_zp_st
+	sta OAM_BUF+1,x
+	clc
+	adc #1
+	sta OAM_BUF+5,x
+	adc #1
+	sta OAM_BUF+9,x
+	adc #1
+	sta OAM_BUF+13,x
+	jmp @adv_x
+@flip_row:
+	lda <_zp_st
+	sta OAM_BUF+13,x
+	clc
+	adc #1
+	sta OAM_BUF+9,x
+	adc #1
+	sta OAM_BUF+5,x
+	adc #1
+	sta OAM_BUF+1,x
+@adv_x:
+	txa
+	clc
+	adc #16
+	tax
+@next_row:
+	lda <_zp_sy
+	clc
+	adc #8
+	sta <_zp_sy
+	lda <_zp_st
+	clc
+	adc #4
+	sta <_zp_st
+	dec <_zp_i
+	beq @done_boss
+	jmp @row_loop
+@done_boss:
+	stx <_spr_idx
 	rts
 
 .segment "CHARS"

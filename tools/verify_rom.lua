@@ -1425,29 +1425,45 @@ check(memory.readbyte(ADV_BASE + OFF_CRACK_CNT) == 0 and ppu.readbyte(q_addr) ==
 
 -- 7e. Firebar golden vectors: tick/phase, tip sprite, hit/no-hit vs the baked table.
 -- Pokes hazard slot 0 as a kind-2 firebar and checks the ROM step, sprite draw,
--- and validator model agree. Table copy must match tools/adv_gen/validator.py.
+-- and validator model agree. Hazard slots only step while boss_lock == 0, so
+-- this runs mid-stage (boss not yet triggered); that is the only state where
+-- firebars are active by design.
 -- Wrapped in a function: FCEUX Lua caps the main chunk at 200 locals.
 local function test_firebar()
 local OFF_AH_ACTIVE = 177
+local OFF_AH_X      = 181
 local OFF_AH_Y      = 189
 local OFF_AH_VX     = 193
 local OFF_AH_MINX   = 197
 local OFF_AH_MAXX   = 205
 local ADDR_FB_TICK  = assert(SYM["_fb_tick"])
+local ADDR_FB_OFF   = assert(SYM["_fb_off"])
+local ADDR_P_SUBX   = assert(SYM["_p_subx"])
+local ADDR_P_SUBY   = assert(SYM["_p_suby"])
 local SPR_FIREBALL_TILE = 0x58
+-- Hand copy of tools/adv_gen/validator.py _FIREBAR_OFF; pinned against the
+-- ROM table below, and tools/check_adv_offsets.py pins this copy to Python.
 local FB_OFF = {23,23,21,19,16,13,9,4,0,-5,-10,-14,-17,-20,-22,-24,-24,-24,-22,-20,-17,-14,-10,-5,0,4,9,13,16,19,21,23}
+for i = 0, 31 do
+    check(memory.readbytesigned(ADDR_FB_OFF + i) == FB_OFF[i + 1],
+        string.format("Firebar LUT mismatch at step %d: ROM=%d model=%d", i, memory.readbytesigned(ADDR_FB_OFF + i), FB_OFF[i + 1]))
+end
+check(memory.readbyte(ADV_BASE + 11) == 0, "Firebar test needs boss_lock == 0 (mid-stage)")
 
 local sv_px = read_u16(ADV_BASE + 0)
 local sv_py = memory.readbyte(ADDR_P_PY)
+local sv_gnd = memory.readbyte(ADDR_P_GND)
 local sv_hp = memory.readbyte(ADV_BASE + 7)
 local sv_inv = memory.readbyte(ADDR_P_INVULN)
 local sv_sh = memory.readbyte(ADDR_P_SHIELD)
 local sv_vy = memory.readbytesigned(ADDR_P_VY)
+local sv_sux = memory.readbyte(ADDR_P_SUBX)
+local sv_suy = memory.readbyte(ADDR_P_SUBY)
 local sv_en, sv_ar, sv_ah = {}, {}, {}
 for i = 0, 9 do sv_en[i] = memory.readbyte(ADV_BASE + 57 + i); memory.writebyte(ADV_BASE + 57 + i, 0) end
 for i = 0, 7 do sv_ar[i] = memory.readbyte(ADDR_A_STATE + i); memory.writebyte(ADDR_A_STATE + i, 0) end
 for i = 0, 3 do sv_ah[i] = memory.readbyte(ADV_BASE + OFF_AH_ACTIVE + i); memory.writebyte(ADV_BASE + OFF_AH_ACTIVE + i, 0) end
-local sv_hx = read_u16(ADV_BASE + 181)
+local sv_hx = read_u16(ADV_BASE + OFF_AH_X)
 local sv_hy = memory.readbyte(ADV_BASE + OFF_AH_Y)
 local sv_hvx = memory.readbytesigned(ADV_BASE + OFF_AH_VX)
 local sv_hminx = read_u16(ADV_BASE + OFF_AH_MINX)
@@ -1456,16 +1472,35 @@ local sv_tick = memory.readbyte(ADDR_FB_TICK)
 memory.writebyte(ADDR_P_SHIELD, 0)
 
 local fbcx = read_u16(ADV_BASE + 2) + 120
-local fbcy = 40
+-- High enough that even the top edge probes (tip-17) stay at/below y=24:
+-- the engine clamps py up to ARENA_Y_TOP, which would silently move the
+-- player into the box and fake a hit.
+local fbcy = 80
 memory.writebyte(ADV_BASE + OFF_AH_ACTIVE, 2)
 write_u16(ADV_BASE + OFF_AH_MINX, fbcx)
 memory.writebyte(ADV_BASE + OFF_AH_Y, fbcy)
+-- Clear the probe airspace in the collision map ($6000 + row*256 + col) so no
+-- platform can push the player out of the exact probe position mid-step.
+-- Physics reads this map; VRAM keeps its tiles, so this is invisible.
+-- Rows 0..11 cover every probe box (py 43..120); restore afterwards.
+local map_c0 = math.floor((fbcx - 48) / 8)
+local map_c1 = math.floor((fbcx + 72) / 8)
+local sv_map = {}
+for r = 0, 11 do
+    for c = map_c0, map_c1 do
+        local a = 0x6000 + r * 256 + c
+        sv_map[a] = memory.readbyte(a)
+        memory.writebyte(a, 0)
+    end
+end
 
 local function fb_tip(tick, phase0)
     local ph = (phase0 + math.floor(tick / 8)) % 32
     return fbcx + FB_OFF[ph + 1], fbcy + FB_OFF[((ph + 8) % 32) + 1], ph
 end
 local function fb_sprite_at(sx, sy)
+    -- Exact OAM-byte match: fast_spr stores zp_sy/zp_sx verbatim, so any
+    -- future Y-1 convention change in fast_spr must update this golden test.
     for e = 0, 63 do
         local b = ADDR_OAM_BUF + e * 4
         if memory.readbyte(b + 1) == SPR_FIREBALL_TILE and memory.readbyte(b + 3) == (sx % 256) and memory.readbyte(b) == (sy % 256) then
@@ -1473,6 +1508,32 @@ local function fb_sprite_at(sx, sy)
         end
     end
     return false
+end
+-- Probes take tip-relative offsets and re-read the tick every time: the arm
+-- keeps turning between probes, so a stale tip would drift out from under us.
+local function fb_probe(vx, dx, dy, expect_hit, what)
+    -- Collision uses the post-step tick (increment-then-use), so predict from
+    -- tick + vx, not the currently stored tick.
+    local tick = memory.readbyte(ADDR_FB_TICK) + vx
+    local tipx, tipy = fb_tip(tick, 0)
+    write_u16(ADV_BASE + 0, tipx + dx)
+    memory.writebyte(ADDR_P_PY, tipy + dy)
+    memory.writebyte(ADDR_P_GND, 1)
+    memory.writebyte(ADDR_P_VY, 0)
+    -- Residual subpixels (e.g. hurt knockback) plus one frame of gravity can
+    -- carry across a pixel boundary and shift the probe by 1px: zero them.
+    memory.writebyte(ADDR_P_SUBX, 0)
+    memory.writebyte(ADDR_P_SUBY, 0)
+    memory.writebyte(ADV_BASE + 7, 3)
+    memory.writebyte(ADDR_P_INVULN, 0)
+    step_n(1)
+    local hp = memory.readbyte(ADV_BASE + 7)
+    check((hp == 2) == expect_hit,
+        string.format("Firebar %s: tip-off (%d,%d) tick=%d expected %s, hp=%d", what, dx, dy, tick, expect_hit and "HIT" or "MISS", hp))
+    -- The probe position must survive the frame verbatim (no clamp, no push,
+    -- no gravity step); otherwise the hit verdict proves nothing.
+    check(memory.readbyte(ADDR_P_PY) == (tipy + dy) % 256,
+        string.format("Firebar %s: player moved during probe (py=%d want %d)", what, memory.readbyte(ADDR_P_PY), (tipy + dy) % 256))
 end
 
 for _, vx in ipairs({1, 2, 4}) do
@@ -1489,49 +1550,61 @@ for _, vx in ipairs({1, 2, 4}) do
     local camx = read_u16(ADV_BASE + 2)
     check(fb_sprite_at(tipx - camx - 4, tipy - 4),
         string.format("Firebar vx=%d: tip sprite missing at screen (%d,%d)", vx, tipx - camx - 4, tipy - 4))
-    -- HIT: player centre exactly on the ball centre, floating for one frame
-    write_u16(ADV_BASE + 0, tipx - 6)
-    memory.writebyte(ADDR_P_PY, tipy - 7)
-    memory.writebyte(ADDR_P_GND, 1)
-    memory.writebyte(ADDR_P_VY, 0)
-    memory.writebyte(ADV_BASE + 7, 3)
-    memory.writebyte(ADDR_P_INVULN, 0)
-    step_n(1)
-    check(memory.readbyte(ADV_BASE + 7) == 2,
-        string.format("Firebar vx=%d: expected HP 3->2 on tip contact, got %d", vx, memory.readbyte(ADV_BASE + 7)))
-    -- MISS: 40px clear must not hurt over several frames
-    memory.writebyte(ADV_BASE + 7, 3)
-    memory.writebyte(ADDR_P_INVULN, 0)
-    write_u16(ADV_BASE + 0, tipx + 40)
-    memory.writebyte(ADDR_P_PY, tipy - 7)
-    memory.writebyte(ADDR_P_GND, 1)
-    memory.writebyte(ADDR_P_VY, 0)
-    step_n(3)
-    check(memory.readbyte(ADV_BASE + 7) == 3,
-        string.format("Firebar vx=%d: spurious hit at +40px, hp=%d", vx, memory.readbyte(ADV_BASE + 7)))
+    -- Centre hit, then the four box edges (px in [tip-16, tip+4],
+    -- py in [tip-16, tip+2]), then one pixel past each edge must miss.
+    -- A centre-only test would not have caught the old (+4,+4) offset.
+    fb_probe(vx, -6, -7, true, string.format("vx=%d centre", vx))
+    fb_probe(vx, -16, -7, true, string.format("vx=%d left edge", vx))
+    fb_probe(vx, 4, -7, true, string.format("vx=%d right edge", vx))
+    fb_probe(vx, -6, -16, true, string.format("vx=%d top edge", vx))
+    fb_probe(vx, -6, 2, true, string.format("vx=%d bottom edge", vx))
+    fb_probe(vx, -17, -7, false, string.format("vx=%d past left", vx))
+    fb_probe(vx, 5, -7, false, string.format("vx=%d past right", vx))
+    fb_probe(vx, -6, -17, false, string.format("vx=%d past top", vx))
+    fb_probe(vx, -6, 3, false, string.format("vx=%d past bottom", vx))
 end
-log("[7d] FIREBAR: tick/phase=tick>>3 OK, tip sprite OK, hit+miss OK (vx 1/2/4)")
+-- Asymmetric phase (tick 32 + 1 step of vx=1 -> phase 4): off[4]=16 and
+-- off[12]=-17 pin the table indexing and the y-sign extension. Phase 0 has
+-- off[8]==off[24]==0 and would hide a y-sign or axis-swap bug.
+memory.writebyte(ADV_BASE + OFF_AH_VX, 1)
+write_u16(ADV_BASE + OFF_AH_MAXX, 0)
+memory.writebyte(ADDR_FB_TICK, 32)
+step_n(1)
+check(memory.readbyte(ADDR_FB_TICK) == 33, "Firebar: expected tick=33 after stepping from 32")
+local atipx, atipy, aph = fb_tip(33, 0)
+check(aph == 4 and atipx == fbcx + 16 and atipy == fbcy - 17,
+    string.format("Firebar: expected phase-4 tip (%d,%d), model gave (%d,%d) ph=%d", fbcx + 16, fbcy - 17, atipx, atipy, aph))
+local acamx = read_u16(ADV_BASE + 2)
+check(fb_sprite_at(atipx - acamx - 4, atipy - 4), "Firebar: phase-4 tip sprite missing")
+fb_probe(1, -6, -7, true, "phase 4 centre")
+log("[7e] FIREBAR: LUT OK, tick/phase OK, tip sprite OK, edges+phase4 OK (vx 1/2/4)")
 
 for i = 0, 9 do memory.writebyte(ADV_BASE + 57 + i, sv_en[i]) end
 for i = 0, 7 do memory.writebyte(ADDR_A_STATE + i, sv_ar[i]) end
 for i = 0, 3 do memory.writebyte(ADV_BASE + OFF_AH_ACTIVE + i, sv_ah[i]) end
-write_u16(ADV_BASE + 181, sv_hx)
+write_u16(ADV_BASE + OFF_AH_X, sv_hx)
 memory.writebyte(ADV_BASE + OFF_AH_Y, sv_hy)
 memory.writebyte(ADV_BASE + OFF_AH_VX, sv_hvx % 256)
 write_u16(ADV_BASE + OFF_AH_MINX, sv_hminx)
 write_u16(ADV_BASE + OFF_AH_MAXX, sv_hmaxx)
 memory.writebyte(ADDR_FB_TICK, sv_tick)
+for a, v in pairs(sv_map) do memory.writebyte(a, v) end
 write_u16(ADV_BASE + 0, sv_px)
 memory.writebyte(ADDR_P_PY, sv_py)
-memory.writebyte(ADDR_P_GND, 1)
+memory.writebyte(ADDR_P_GND, sv_gnd)
 memory.writebyte(ADDR_P_VY, sv_vy % 256)
+memory.writebyte(ADDR_P_SUBX, sv_sux)
+memory.writebyte(ADDR_P_SUBY, sv_suy)
 memory.writebyte(ADV_BASE + 7, sv_hp)
 memory.writebyte(ADDR_P_INVULN, sv_inv)
 memory.writebyte(ADDR_P_SHIELD, sv_sh)
 end
 test_firebar()
 
--- 7f. Defeat Boss 3 (Orochi, 8 HP) -> procedural Stage 4 (DEMON SPIRE) -> Boss 4 (Tamamo, 10 HP) -> ADVENTURE CLEAR!
+-- 7f. Defeat Boss 3 (Orochi, 8 HP) -> Stage 4 (DEMON SPIRE, 184 cols) ->
+-- Boss 4 (Tamamo, 10 HP) -> Stage 5 (ASHEN MARKET, Nobunaga) ->
+-- Boss 6 (Kenshin, 8 HP) -> Stage 7 (TIGER LAIR, Shingen) ->
+-- Boss 8 (Yukimura, 12 HP) -> ADVENTURE CLEAR! (8-stage campaign)
 check(run_boss_defeat(186, 2, 168, false), "Expected Boss 3 (Orochi) defeated -> Stage 4")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 3 then break end
@@ -1540,7 +1613,39 @@ end
 check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 3 and memory.readbyte(ADV_BASE + 7) == 3,
     "Expected transition to procedural Stage 4 (DEMON SPIRE) with HP=3")
 
-local adv_victory = run_boss_defeat(186, 3, 192, true)
+check(run_boss_defeat(186, 3, 184, false), "Expected Boss 4 (Tamamo) defeated -> Stage 5 (ASHEN MARKET)")
+for _ = 1, 240 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 4 then break end
+    step_n(1)
+end
+check(memory.readbyte(ADV_BASE + 9) == 4 and memory.readbyte(ADV_BASE + 7) == 3,
+    "Expected transition to Stage 5 (ASHEN MARKET) with HP=3")
+
+check(run_boss_defeat(186, 4, 192, false), "Expected Boss 5 (Nobunaga) defeated -> Stage 6 (SKY SHRINE)")
+for _ = 1, 240 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 5 then break end
+    step_n(1)
+end
+check(memory.readbyte(ADV_BASE + 9) == 5 and memory.readbyte(ADV_BASE + 7) == 3,
+    "Expected transition to Stage 6 (SKY SHRINE) with HP=3")
+
+check(run_boss_defeat(186, 5, 200, false), "Expected Boss 6 (Kenshin) defeated -> Stage 7 (TIGER LAIR)")
+for _ = 1, 240 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 6 then break end
+    step_n(1)
+end
+check(memory.readbyte(ADV_BASE + 9) == 6 and memory.readbyte(ADV_BASE + 7) == 3,
+    "Expected transition to Stage 7 (TIGER LAIR) with HP=3")
+
+check(run_boss_defeat(186, 6, 208, false), "Expected Boss 7 (Shingen) defeated -> Stage 8 (CRIMSON KEEP)")
+for _ = 1, 240 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 7 then break end
+    step_n(1)
+end
+check(memory.readbyte(ADV_BASE + 9) == 7 and memory.readbyte(ADV_BASE + 7) == 3,
+    "Expected transition to Stage 8 (CRIMSON KEEP) with HP=3")
+
+local adv_victory = run_boss_defeat(186, 7, 216, true)
 if not adv_victory then
     for _ = 1, 60 do
         if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then adv_victory = true; break end

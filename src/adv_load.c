@@ -25,12 +25,9 @@ unsigned char adv_cp_y;
 
 #include "adventure_levels.h"
 
-static const unsigned char * const adv_stage_rles[ADV_STAGE_COUNT] = {
-    adv_stage_0_rle,
-    adv_stage_1_rle,
-    adv_stage_2_rle,
-    adv_stage_3_rle
-};
+/* Stage RLE lives in BANK4 (src/adv_rle.c); decoded via fixed-bank
+   adv_decode_rle_fixed() which maps BANK4, unpacks into arena_map/attrs,
+   then restores BANK2. No direct RLE pointers here. */
 
 static const AdvEnDef adv_en_tbl[2][MAX_ADV_ENEMIES] = {
     {
@@ -94,10 +91,12 @@ static const AdvPupDef adv_pup_tbl[2][MAX_ADV_PUPS] = {
 };
 
 static const unsigned char biome_top[ADV_STAGE_COUNT] = {
-    TILE_STONE_TOP, TILE_CASTLE_TOP, TILE_SNOW_TOP, TILE_SAND_TOP
+    TILE_STONE_TOP, TILE_CASTLE_TOP, TILE_SNOW_TOP, TILE_SAND_TOP,
+    TILE_CASTLE_TOP, TILE_STONE_TOP, TILE_SNOW_TOP, TILE_SAND_TOP
 };
 static const unsigned char biome_fill[ADV_STAGE_COUNT] = {
-    TILE_STONE, TILE_CASTLE_FILL, TILE_SNOW_FILL, TILE_SAND_FILL
+    TILE_STONE, TILE_CASTLE_FILL, TILE_SNOW_FILL, TILE_SAND_FILL,
+    TILE_CASTLE_FILL, TILE_STONE, TILE_SNOW_FILL, TILE_SAND_FILL
 };
 
 static unsigned char adv_char_to_tile(unsigned char stage, char ch) {
@@ -146,8 +145,7 @@ static unsigned char adv_tile_at_sr(unsigned char sr, unsigned char c) {
 }
 
 void adv_load_stage_b2(unsigned char stage) {
-    const unsigned char *rle;
-    unsigned char r, c, t, cnt, p2, sr, sh, ncols;
+    unsigned char c, ncols, sh;
     unsigned char *p;
     unsigned int off = 0, aidx;
 
@@ -165,24 +163,8 @@ void adv_load_stage_b2(unsigned char stage) {
     adv.chk_x = adv_stage_chk_x[stage];
     adv.chk_y = adv_stage_chk_y[stage];
 
-    rle = adv_stage_rles[stage];
-    r = 0; c = 0;
-    while (*rle) {
-        cnt = *rle++;
-        t = adv_char_to_tile(stage, (char)(*rle++));
-        p2 = (t != TILE_EMPTY) ? adv_tile_pal(t) : 0;
-        while (cnt-- && r < ARENA_ROWS) {
-            arena_map[((unsigned int)r << 8) + c] = t;
-            if (p2 != 0) {
-                sr = r + ARENA_ROW_OFF;
-                sh = (unsigned char)(((sr & 2) << 1) | (c & 2));
-                aidx = (((unsigned int)sr >> 2) << 6) | (c >> 2);
-                adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | (p2 << sh));
-            }
-            c++;
-            if (c == ncols) { c = 0; r++; }
-        }
-    }
+    /* Banked decode: fixed-bank helper maps BANK4 (RLE), unpacks, restores BANK2. */
+    adv_decode_rle_fixed(stage, ncols);
 
     /* Bottom row 29 border sits in top quadrant of attr row 7 matching row 25 solid floor (Pal 1) */
     off = 25U << 8;
@@ -307,7 +289,7 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.boss_vy = 0;
         adv.boss_tmr = 42;
         adv.boss_gnd = 1;
-    } else {
+    } else if (stage == 3) {
         adv.boss_type = BOSS_TAMAMO;
         adv.boss_hp = 10;
         adv.boss_max_hp = 10;
@@ -315,6 +297,47 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.boss_vx = -2;
         adv.boss_vy = 0;
         adv.boss_tmr = 35;
+        adv.boss_gnd = 1;
+    } else if (stage == 4) {
+        /* Oda Nobunaga: Shuten-Doji art, relentless brawler (fast dash cycle) */
+        adv.boss_type = BOSS_NOBUNAGA;
+        adv.boss_hp = 10;
+        adv.boss_max_hp = 10;
+        adv.boss_y = 168;
+        adv.boss_vx = -2;
+        adv.boss_vy = 0;
+        adv.boss_tmr = 38;
+        adv.boss_gnd = 1;
+    } else if (stage == 5) {
+        /* Uesugi Kenshin: Daitengu art, swift aerial duelist */
+        adv.boss_type = BOSS_KENSHIN;
+        adv.boss_hp = 8;
+        adv.boss_max_hp = 8;
+        adv.boss_x = adv.boss_cam_x + 168;
+        adv.boss_y = 84;
+        adv.boss_vx = -2;
+        adv.boss_vy = 1;
+        adv.boss_tmr = 44;
+        adv.boss_gnd = 0;
+    } else if (stage == 6) {
+        /* Takeda Shingen: Orochi art, patient hunter with faster volleys */
+        adv.boss_type = BOSS_SHINGEN;
+        adv.boss_hp = 10;
+        adv.boss_max_hp = 10;
+        adv.boss_y = 168;
+        adv.boss_vx = -2;
+        adv.boss_vy = 0;
+        adv.boss_tmr = 36;
+        adv.boss_gnd = 1;
+    } else {
+        /* Sanada Yukimura: Tamamo art, final master duelist */
+        adv.boss_type = BOSS_YUKIMURA;
+        adv.boss_hp = 12;
+        adv.boss_max_hp = 12;
+        adv.boss_y = 168;
+        adv.boss_vx = -2;
+        adv.boss_vy = 0;
+        adv.boss_tmr = 30;
         adv.boss_gnd = 1;
     }
 }
@@ -371,7 +394,11 @@ static const char * const adv_stage_names[ADV_STAGE_COUNT] = {
     "BAMBOO GAUNTLET",
     "ONI CITADEL",
     "MIST TEMPLE",
-    "DEMON SPIRE"
+    "DEMON SPIRE",
+    "ASHEN MARKET",
+    "SKY SHRINE",
+    "TIGER LAIR",
+    "CRIMSON KEEP"
 };
 
 const char *adv_stage_name_b2(unsigned char stage) {

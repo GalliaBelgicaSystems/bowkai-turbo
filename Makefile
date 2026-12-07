@@ -3,11 +3,12 @@ CFLAGS  = -C nes.cfg -t nes -O -Cl -I .
 B0FLAGS = $(CFLAGS) --code-name BANK0 --rodata-name RODATA0
 B1FLAGS = $(CFLAGS) --code-name BANK1 --rodata-name RODATA1
 B2FLAGS = $(CFLAGS) --code-name BANK2 --rodata-name RODATA2
+B4FLAGS = $(CFLAGS) --code-name BANK4 --rodata-name RODATA4
 OUT     = build/Bowkai.nes
 DIST    = dist/Bowkai.nes
 CHR     = assets/tiles.chr
 
-OBJ = src/main.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/adventure.o src/adv_load.o src/bank2.o src/firebar.o crt0.o
+OBJ = src/main.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/adventure.o src/adv_load.o src/bank2.o src/firebar.o src/adv_rle.o src/adv_unpack.o src/adv_decode.o crt0.o
 
 all: $(OUT)
 
@@ -51,6 +52,17 @@ src/adv_load.o: src/adv_load.c src/adventure_levels.h src/game.h neslib.h
 src/bank2.o: src/bank2.c src/game.h src/arenas_defs.h src/sfx.h neslib.h
 	$(CC) -c $(B2FLAGS) src/bank2.c -o $@
 
+src/adv_rle.o: src/adv_rle.c
+	$(CC) -c $(B4FLAGS) src/adv_rle.c -o $@
+
+# No -Cl here: static locals would bloat BSS (RAM is 7B over); the unpacker is
+# a leaf, so its locals live on the shared C stack instead.
+src/adv_unpack.o: src/adv_unpack.c src/game.h neslib.h
+	$(CC) -c -C nes.cfg -t nes -O -I . --code-name BANK4 --rodata-name RODATA4 src/adv_unpack.c -o $@
+
+src/adv_decode.o: src/adv_decode.c src/game.h neslib.h
+	$(CC) -c $(CFLAGS) src/adv_decode.c -o $@
+
 crt0.o: crt0.s $(CHR) neslib.sinc
 	$(CC) -c $(CFLAGS) crt0.s -o $@
 
@@ -63,6 +75,7 @@ dist: $(OUT)
 	cp $(OUT) $(DIST)
 
 test: $(OUT)
+	python3 tools/check_adv_offsets.py
 	QT_QPA_PLATFORM=xcb SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a fceux --sound 0 --loadlua tools/verify_rom.lua $(OUT) 2>&1 | tee build/test.log; \
 	grep -q "ALL 7 BOWKAI VERIFICATION CHECKS PASSED" build/test.log
 

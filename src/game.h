@@ -274,7 +274,7 @@ void __fastcall__ fast_arrow_save(void);
 /* Adventure Mode parameters (up to 256-col scrolling stages + Checkpoint + Boss Chambers) */
 #define ADV_MAX_COLS    256
 #define ADV_MAX_HP      3
-#define ADV_STAGE_COUNT 4
+#define ADV_STAGE_COUNT 8
 #define ADV_ATTRS_ADDR  0x7A00
 #define adv_attrs       ((unsigned char *)ADV_ATTRS_ADDR)
 #define MAX_ADV_ENEMIES 10
@@ -294,6 +294,10 @@ void __fastcall__ fast_arrow_save(void);
 #define BOSS_SHOGUN     1
 #define BOSS_OROCHI     2
 #define BOSS_TAMAMO     3
+#define BOSS_NOBUNAGA   4
+#define BOSS_KENSHIN    5
+#define BOSS_SHINGEN    6
+#define BOSS_YUKIMURA   7
 
 #define VAR_CLASSIC    0
 #define VAR_WINGS      1
@@ -536,6 +540,17 @@ extern unsigned char fb_tick[MAX_ADV_HAZARDS];
 void adv_draw_init_vram_b2(void);
 void adv_restore_view_vram_b2(void);
 const char *adv_stage_name_b2(unsigned char stage);
+/* Banked stage RLE (fixed-decode trampoline reads BANK4 while caller is BANK2) */
+void adv_decode_rle_fixed(unsigned char stage, unsigned char ncols);
+void adv_decode_bank4(unsigned char stage, unsigned char ncols);
+extern const unsigned char adv_stage_0_rle[];
+extern const unsigned char adv_stage_1_rle[];
+extern const unsigned char adv_stage_2_rle[];
+extern const unsigned char adv_stage_3_rle[];
+extern const unsigned char adv_stage_4_rle[];
+extern const unsigned char adv_stage_5_rle[];
+extern const unsigned char adv_stage_6_rle[];
+extern const unsigned char adv_stage_7_rle[];
 void build_match_award_b1(char *out);
 
 /* Bank 1 -> Bank 0 -> Bank 1 SFX bridge */

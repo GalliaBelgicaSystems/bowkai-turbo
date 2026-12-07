@@ -944,7 +944,11 @@ static void adv_step_enemies_boss(void) {
         if (adv.boss_inv > 0) adv.boss_inv--;
         adv.boss_dir = (adv.px + 6 < adv.boss_x + 16) ? 1 : 0;
 
-        if (adv.boss_type == BOSS_TENGU) {
+        { unsigned char bt = (unsigned char)(adv.boss_type & 3);
+        if (bt == BOSS_TENGU) {
+            /* Daitengu / Kenshin (types 0/5 share art): airborne boss soaring
+               above the arena; Kenshin's faster cycle comes from its load-time
+               tmr (see adv_load.c), so no extra code here. */
             /* Swooping Daitengu: airborne boss soaring above Dojo platforms */
             if (adv.boss_vx > 0) {
                 adv.boss_x += 2;
@@ -968,7 +972,7 @@ static void adv_step_enemies_boss(void) {
                 adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 14,
                     adv_aim_8way_to_p1(adv.boss_x + 16, adv.boss_y + 16), ARR_BOLT);
             }
-        } else if (adv.boss_type == BOSS_SHOGUN) {
+        } else if (bt == BOSS_SHOGUN) {
             /* Shuten-Doji: Oni Fortress brawler using player-style jumps, Turbo Dash & 8-way aim */
             if (adv.boss_phase == 0) {
                 adv.boss_vx = adv.boss_dir ? -1 : 1;
@@ -998,7 +1002,7 @@ static void adv_step_enemies_boss(void) {
                     adv.boss_tmr = 48;
                 }
             }
-        } else if (adv.boss_type == BOSS_OROCHI) {
+        } else if (bt == BOSS_OROCHI) {
             /* Yamata-no-Orochi: Torii Shrine agile hunter that leaps tiers and fires 2-bolt volleys */
             if (adv.boss_phase == 0) {
                 adv.boss_vx = adv.boss_dir ? -1 : 1;
@@ -1022,7 +1026,9 @@ static void adv_step_enemies_boss(void) {
                 }
             }
         } else {
-            /* Tamamo-no-Mae: Shadow Castle master duelist with fast leaps, dashes & mid-air 8-way shots */
+            /* Tamamo-no-Mae / Yukimura (types 3/7 share art): master duelists
+               with fast leaps, dashes & mid-air 8-way shots; Yukimura's edge
+               comes from load-time HP/tmr (see adv_load.c). */
             if (adv.boss_phase == 0) {
                 adv.boss_vx = adv.boss_dir ? -2 : 2;
                 adv_step_boss_platformer(6);
@@ -1049,6 +1055,7 @@ static void adv_step_enemies_boss(void) {
                 }
             }
         }
+        } /* shared art handlers selected by (boss_type & 3) */
 
         /* Player vs Boss collision (headstomp deals 1 damage; body hit hurts player) */
         if (p_alive[0] &&

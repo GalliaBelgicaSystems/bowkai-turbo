@@ -182,6 +182,30 @@ static const unsigned char adv_bg_pals[ADV_STAGE_COUNT][16] = {
         0x0F, 0x07, 0x17, 0x37,
         0x0F, 0x04, 0x16, 0x30,
         0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 5: Ashen Market (Nobunaga ember fortress) */
+        0x0F, 0x06, 0x16, 0x27,
+        0x0F, 0x07, 0x16, 0x30,
+        0x0F, 0x02, 0x12, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 6: Sky Shrine (Kenshin alpine duel) */
+        0x0F, 0x0C, 0x1C, 0x30,
+        0x0F, 0x0A, 0x19, 0x20,
+        0x0F, 0x01, 0x11, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 7: Tiger Lair (Shingen forest hunt) */
+        0x0F, 0x07, 0x16, 0x37,
+        0x0F, 0x0A, 0x1A, 0x20,
+        0x0F, 0x01, 0x11, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 8: Crimson Keep (Yukimura final) */
+        0x0F, 0x06, 0x16, 0x37,
+        0x0F, 0x04, 0x14, 0x30,
+        0x0F, 0x02, 0x12, 0x30,
+        0x0F, 0x08, 0x27, 0x30
     }
 };
 
@@ -978,7 +1002,7 @@ static void start_round(void) {
     char sname[20];
     ppu_off();
     set_vram_update(NULL);
-    pal_bg((game_mode == MODE_ADVENTURE) ? adv_bg_pals[adv_stage_cur & 3] : bg_pal);
+    pal_bg((game_mode == MODE_ADVENTURE) ? adv_bg_pals[adv_stage_cur & 7] : bg_pal);
     if (game_mode == MODE_ADVENTURE) {
         const char *sp;
         unsigned char k = 0;
@@ -1022,14 +1046,15 @@ static void start_round(void) {
     state_timer = turbo_mode ? 34 : 50;
     ppu_on_all();
     refresh_hud_vram();
-    bank0_bgm((game_mode == MODE_ADVENTURE) ? (unsigned char)(BGM_STAGE1 + adv.stage) : arena_bgm[arena_idx]);
+    /* 8 stages share the 4 stage tracks (Nobunaga reuses STAGE1, Kenshin STAGE2, ...). */
+    bank0_bgm((game_mode == MODE_ADVENTURE) ? (unsigned char)(BGM_STAGE1 + (adv.stage & 3)) : arena_bgm[arena_idx]);
     bgm_set_tempo_b0(turbo_mode ? 6 : 7);
 }
 
 static void clear_banner_reload_arena(void) {
     ppu_off();
     set_vram_update(NULL);
-    pal_bg((game_mode == MODE_ADVENTURE) ? adv_bg_pals[adv_stage_cur & 3] : bg_pal);
+    pal_bg((game_mode == MODE_ADVENTURE) ? adv_bg_pals[adv_stage_cur & 7] : bg_pal);
     if (game_mode == MODE_ADVENTURE) {
         mmc1_set_bank(2);
         adv_restore_view_vram_b2();

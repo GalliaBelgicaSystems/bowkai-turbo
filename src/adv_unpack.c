@@ -1,0 +1,84 @@
+/* BANK4: Adventure RLE unpacker — executes from the same switchable bank
+   that holds the stage RLE (src/adv_rle.c), so it reads data directly with
+   no bank switch inside. Invoked via the tiny fixed-bank trampoline
+   adv_decode_rle_fixed() which maps BANK4, calls here, then restores BANK2. */
+#include "game.h"
+/* Unpacker static-locals live in WRAM (ADV_BSS has ~480B free); main RAM is full. */
+#pragma bss-name (push, "ADV_BSS")
+
+static const unsigned char u_biome_top[ADV_STAGE_COUNT] = {
+    TILE_STONE_TOP, TILE_CASTLE_TOP, TILE_SNOW_TOP, TILE_SAND_TOP,
+    TILE_CASTLE_TOP, TILE_STONE_TOP, TILE_SNOW_TOP, TILE_SAND_TOP
+};
+static const unsigned char u_biome_fill[ADV_STAGE_COUNT] = {
+    TILE_STONE, TILE_CASTLE_FILL, TILE_SNOW_FILL, TILE_SAND_FILL,
+    TILE_CASTLE_FILL, TILE_STONE, TILE_SNOW_FILL, TILE_SAND_FILL
+};
+
+static const unsigned char * const u_rle_tbl[ADV_STAGE_COUNT] = {
+    adv_stage_0_rle, adv_stage_1_rle, adv_stage_2_rle, adv_stage_3_rle,
+    adv_stage_4_rle, adv_stage_5_rle, adv_stage_6_rle, adv_stage_7_rle
+};
+
+static unsigned char u_char_to_tile(unsigned char stage, char ch) {
+    switch (ch) {
+        case '#': return u_biome_top[stage & 7];
+        case '%': return u_biome_fill[stage & 7];
+        case '=': return TILE_WOOD;
+        case '|': return TILE_PILLAR;
+        case '*': return TILE_CRACKED;
+        case '-': return TILE_BRIDGE;
+        case '^': return TILE_SPIKE_UP;
+        case 'v': return (stage == 2 || stage == 6) ? TILE_ICICLE_DN : TILE_SPIKE_DN;
+        case 'O': return TILE_PORTAL;
+        case 'L': return TILE_LANTERN;
+        case 'B': return ((stage & 3) == 3) ? TILE_CACTUS : TILE_BAMBOO;
+        case 'F': return ((stage & 3) == 3) ? TILE_CACTUS : TILE_BAMBOO_LF;
+        case 'W': return TILE_SHOJI;
+        case 'T': return TILE_TORII_L;
+        case 'M': return TILE_TORII_M;
+        case 'R': return TILE_TORII_R;
+        case 'P': return TILE_TORII_P;
+        case '/': return TILE_ROOF_L;
+        case '\\':return TILE_ROOF_R;
+        case 'A': return TILE_MOUNT;
+        default:  return TILE_EMPTY;
+    }
+}
+
+static unsigned char u_tile_pal(unsigned char t) {
+    if (t == TILE_STONE_TOP || t == TILE_STONE || (t >= TILE_CRACKED && t <= TILE_SAND_FILL) ||
+        t == TILE_BAMBOO || t == TILE_BAMBOO_LF || t == TILE_MOUNT)
+        return 1;
+    if ((t >= TILE_SPIKE_UP && t <= TILE_PORTAL) || t == TILE_ICICLE_DN)
+        return 2;
+    if (t == TILE_STAR_FULL || t == TILE_AMMO_FULL || t == TILE_HEART_FULL)
+        return 3;
+    return 0;
+}
+
+void adv_decode_bank4(unsigned char stage, unsigned char ncols) {
+    const unsigned char *rle;
+    unsigned char r, c, t, cnt, p2, sr, sh;
+    unsigned int aidx;
+    if (stage >= ADV_STAGE_COUNT) stage = 0;
+    rle = u_rle_tbl[stage];
+    r = 0; c = 0;
+    while (*rle) {
+        cnt = *rle++;
+        t = u_char_to_tile(stage, (char)(*rle++));
+        p2 = (t != TILE_EMPTY) ? u_tile_pal(t) : 0;
+        while (cnt-- && r < ARENA_ROWS) {
+            arena_map[((unsigned int)r << 8) + c] = t;
+            if (p2 != 0) {
+                sr = r + ARENA_ROW_OFF;
+                sh = (unsigned char)(((sr & 2) << 1) | (c & 2));
+                aidx = (((unsigned int)sr >> 2) << 6) | (c >> 2);
+                adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | (p2 << sh));
+            }
+            c++;
+            if (c == ncols) { c = 0; r++; }
+        }
+    }
+}
+#pragma bss-name (pop)

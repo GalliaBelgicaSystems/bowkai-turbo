@@ -607,10 +607,15 @@ static const unsigned char adv_arr_tile2[8] = {
     SPR_ARROW_R, SPR_ARROW_UR, SPR_ARROW_U, SPR_ARROW_UR
 };
 
-static const unsigned char adv_boss_base2[4] = {
-    SPR_BOSS_TENGU_F0, SPR_BOSS_SHOGUN_F0, SPR_BOSS_OROCHI_F0, SPR_BOSS_TAMAMO_F0
+/* 8 warlord variants reuse the 4 sengoku metasprite pairs (PT1 0x60-0xDF is
+   full): entries 4-7 are palette/AI remixes — Nobunaga (Shogun art, gold
+   flash), Kenshin (Tengu art, silver), Shingen (Orochi art, ember), Yukimura
+   (Tamamo art, crimson). Base index is boss_type & 3 in the draw below. */
+static const unsigned char adv_boss_base2[8] = {
+    SPR_BOSS_TENGU_F0, SPR_BOSS_SHOGUN_F0, SPR_BOSS_OROCHI_F0, SPR_BOSS_TAMAMO_F0,
+    SPR_BOSS_SHOGUN_F0, SPR_BOSS_TENGU_F0, SPR_BOSS_OROCHI_F0, SPR_BOSS_TAMAMO_F0
 };
-static const unsigned char adv_boss_pal2[4] = { 0, 0, 2, 3 };
+static const unsigned char adv_boss_pal2[8] = { 0, 0, 2, 3, 3, 1, 1, 2 };
 
 static void adv_draw_boss_spr_b2(unsigned int cam0) {
     unsigned int dx;
@@ -619,10 +624,10 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
     if (adv.boss_inv > 0 && (frame_cnt & 2)) return;
     dx = adv.boss_x - cam0;
     if (dx >= 224) return;
-    bt = adv.boss_type & 3;
+    bt = adv.boss_type & 7;
     atk = (adv.boss_phase == 1 || adv.boss_tmr < 14 || (frame_cnt & 16)) ? 0x10 : 0;
     sa = adv_boss_pal2[bt];
-    if (bt == BOSS_SHOGUN && adv.boss_phase == 1 && (frame_cnt & 4)) sa = 3;
+    if ((bt == BOSS_SHOGUN || bt == BOSS_NOBUNAGA) && adv.boss_phase == 1 && (frame_cnt & 4)) sa = 3;
     if (!adv.boss_dir) sa |= OAM_FLIP_H;
     zp_sx = (unsigned char)dx;
     zp_sy = adv.boss_y;
@@ -771,7 +776,8 @@ static void adv_render_sprites_b2(void) {
         fast_spr();
     }
 
-    /* Moving Sawblades (1) & rotating 2-ball Firebars (reuses dx/ph, no new locals) */
+    /* Moving Sawblades (1) & rotating single-ball Firebars (tip ball only;
+       reuses dx/ph, no new locals) */
     st = (frame_cnt & 4) ? SPR_SHURIKEN1 : SPR_SHURIKEN2;
     for (i = 0; i < MAX_ADV_HAZARDS; i++) {
         if (!adv.ah_active[i]) continue;

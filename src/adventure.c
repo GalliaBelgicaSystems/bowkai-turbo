@@ -1153,3 +1153,25 @@ void adv_step_b1(unsigned char *vbuf) {
         set_vram_update(vbuf);
     }
 }
+
+void build_match_award_b1(char *out) {
+    unsigned char i, pid = 0, best_s = 0, best_c = 0, best_k = 0, best_sh = 0;
+    unsigned char si = 0, ci = 0, ki = 0, shi = 0;
+    const char *tag = "SURVIVOR";
+    char *p;
+    for (i = 0; i < MAX_PLAYERS; i++) {
+        if (!p_active[i]) continue;
+        if (stat_catches[i] > best_c) { best_c = stat_catches[i]; ci = i; }
+        if (stat_stomps[i] > best_s)  { best_s = stat_stomps[i];  si = i; }
+        if (stat_kills[i] > best_k)   { best_k = stat_kills[i];   ki = i; }
+        if (stat_shots[i] > best_sh)  { best_sh = stat_shots[i]; shi = i; }
+    }
+    if (best_s)       { pid = si; tag = "STOMPER"; }
+    else if (best_c)  { pid = ci; tag = "CATCH KING"; }
+    else if (best_k)  { pid = ki; tag = "SHARPSHOOTER"; }
+    else if (best_sh) { pid = shi; tag = "TRIGGER HAPPY"; }
+    out[0] = 'P'; out[1] = '1' + pid; out[2] = ':'; out[3] = ' ';
+    p = out + 4;
+    while (*tag) *p++ = *tag++;
+    *p = '\0';
+}

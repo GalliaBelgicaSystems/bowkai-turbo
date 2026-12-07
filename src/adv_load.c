@@ -349,3 +349,15 @@ void adv_restore_view_vram_b2(void) {
     unsigned char c0 = (unsigned char)(adv.cam_x >> 3);
     adv_write_vram_cols(c0, 34);
 }
+
+static const char * const adv_stage_names[ADV_STAGE_COUNT] = {
+    "BAMBOO GAUNTLET",
+    "ONI CITADEL",
+    "MIST TEMPLE",
+    "DEMON SPIRE"
+};
+
+const char *adv_stage_name_b2(unsigned char stage) {
+    if (stage >= ADV_STAGE_COUNT) stage = 0;
+    return adv_stage_names[stage];
+}

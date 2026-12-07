@@ -261,6 +261,7 @@ void __fastcall__ fast_arrow_save(void);
 #define MODE_TRIALS    2
 #define MODE_ADVENTURE 3
 #define MODE_COUNT     4
+#define MP_MODE_COUNT  3
 
 /* Adventure Mode parameters (up to 256-col scrolling stages + Checkpoint + Boss Chambers) */
 #define ADV_MAX_COLS    256
@@ -516,8 +517,8 @@ extern unsigned char adv_c_cols, adv_c_lock, adv_c_bcol;
 void adv_load_stage_b2(unsigned char stage);
 void adv_draw_init_vram_b2(void);
 void adv_restore_view_vram_b2(void);
-void adv_draw_banner_b0(const char *line1, const char *line2);
-const char *adv_stage_name_b0(unsigned char stage);
+const char *adv_stage_name_b2(unsigned char stage);
+void build_match_award_b1(char *out);
 
 /* Bank 1 -> Bank 0 -> Bank 1 SFX bridge */
 void play_sfx_b1(unsigned char id);
@@ -525,6 +526,9 @@ void play_sfx_b1(unsigned char id);
 extern unsigned char pad_cur[MAX_PLAYERS];
 extern unsigned char pad_prev[MAX_PLAYERS];
 extern unsigned char pad_trig[MAX_PLAYERS];
+extern unsigned char title_sel;
+extern unsigned char menu_cursor;
+extern unsigned char mp_mode;
 
 /* Arena helpers (Bank 0: src/arenas.c) */
 void load_arena_b0(unsigned char idx);
@@ -535,14 +539,13 @@ const char *arena_menu_label_b0(unsigned char idx);
 /* Screen / Menu helpers (Bank 0: src/screens.c) */
 void draw_splash_screen_b0(void);
 void draw_title_screen_b0(void);
-void build_title_blink_b0(unsigned char *buf, unsigned char show);
+void build_title_cur_b0(unsigned char *buf, unsigned char sel);
 void draw_menu_screen_b0(void);
 void update_menu_cursor_b0(unsigned char cursor);
-void build_menu_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsigned char new_cur, unsigned char opt_changed);
+unsigned char handle_menu_b0(unsigned char *buf);
 void draw_hud_static_b0(void);
 void draw_banner_b0(const char *line1, const char *line2);
 void draw_award_banner_b0(const char *line1, const char *line2, const char *line3);
-void build_match_award_b0(char *out);
 void init_title_demo_b0(void);
 void adv_clear_arena_nt_b0(void);
 

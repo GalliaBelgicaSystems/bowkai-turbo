@@ -131,18 +131,26 @@ local turbo_str = ""
 for i = 0, 18 do
     turbo_str = turbo_str .. string.char(ppu.readbyte(0x2000 + 8 * 32 + 6 + i))
 end
-local press_str = ""
+local adv_opt, mp_opt = "", ""
+for i = 0, 13 do
+    adv_opt = adv_opt .. string.char(ppu.readbyte(0x2000 + 14 * 32 + 9 + i))
+end
 for i = 0, 10 do
-    press_str = press_str .. string.char(ppu.readbyte(0x2000 + 15 * 32 + 10 + i))
+    mp_opt = mp_opt .. string.char(ppu.readbyte(0x2000 + 16 * 32 + 9 + i))
 end
 check(ppu.readbyte(0x2000 + 5 * 32 + 6) == 0xC7, "Expected beveled BOWKAI title logo tile 0xC7")
 check(turbo_str == "*  T  U  R  B  O  *", "Expected TURBO banner text, got '" .. turbo_str .. "'")
-check(press_str == "PRESS START", "Expected 'PRESS START' prompt on title screen, got '" .. press_str .. "'")
+check(adv_opt == "ADVENTURE MODE", "Expected 'ADVENTURE MODE' option on title screen, got '" .. adv_opt .. "'")
+check(mp_opt == "MULTIPLAYER", "Expected 'MULTIPLAYER' option on title screen, got '" .. mp_opt .. "'")
+check(ppu.readbyte(0x2000 + 14 * 32 + 7) == 0x03, "Expected default title cursor on ADVENTURE MODE row 14")
 save_shot("screenshots/title.png")
 
--- Press START on title screen to enter Match Setup Menu
+-- Select MULTIPLAYER on title screen (DOWN -> cursor row 16 -> START)
+tap("down", 6)
+check(ppu.readbyte(0x2000 + 14 * 32 + 7) == 0x00 and ppu.readbyte(0x2000 + 16 * 32 + 7) == 0x03,
+    "Expected title cursor moved to MULTIPLAYER row 16")
 tap("start", 8)
-check(memory.readbyte(ADDR_STATE) == STATE_MENU, "Expected STATE_MENU after pressing START on title")
+check(memory.readbyte(ADDR_STATE) == STATE_MENU, "Expected STATE_MENU (Multiplayer setup) after pressing START on MULTIPLAYER")
 
 local title_str = ""
 for i = 0, 15 do
@@ -158,7 +166,7 @@ check(cur_tile == 0x03, "Expected menu cursor tile 0x03 on row 9")
 check(pal0_bg ~= pal0_c3, "Menu BG and ink colors match!")
 save_shot("screenshots/menu.png")
 
--- Verify flicker-free menu cursor movement & option toggling (MODE first, then P1..P4, 1P-only Trials lock)
+-- Verify flicker-free menu cursor movement & Multiplayer mode cycling (FFA -> TEAMS 2V2 -> TRIALS -> FFA)
 local menu_ppu_off_count = 0
 local function on_ppu_mask_write(addr, size, val)
     if bit.band(val, 0x18) == 0 then
@@ -166,7 +174,7 @@ local function on_ppu_mask_write(addr, size, val)
     end
 end
 memory.registerwrite(0x2001, 1, on_ppu_mask_write)
--- Row 9 (cursor 0) is MODE: cycle FFA -> TEAMS 2V2 -> TRIALS
+-- Row 9 (cursor 0) is MODE: cycle FFA -> TEAMS 2V2 -> TRIALS -> FFA (no ADVENTURE in Multiplayer menu)
 tap("right", 4)
 check(memory.readbyte(ADDR_MODE) == 1, "Expected MODE=TEAMS (1)")
 tap("right", 4)
@@ -183,12 +191,7 @@ check(ppu.readbyte(0x2000 + 15 * 32 + 6) == 0x03, "Expected TRIALS DOWN to skip 
 tap("up", 4)
 check(ppu.readbyte(0x2000 + 9 * 32 + 6) == 0x03, "Expected TRIALS UP to skip back to MODE row 9")
 tap("right", 4)
-check(memory.readbyte(ADDR_MODE) == 3, "Expected MODE=ADVENTURE (3)")
-local adv_st = ""
-for i = 0, 6 do adv_st = adv_st .. string.char(ppu.readbyte(0x2000 + 15 * 32 + 16 + i)) end
-check(adv_st == "STAGE 1", "Expected ARENA row to show 'STAGE 1' in ADVENTURE, got '" .. adv_st .. "'")
-tap("right", 4)
-check(memory.readbyte(ADDR_MODE) == 0, "Expected MODE restored to FFA (0)")
+check(memory.readbyte(ADDR_MODE) == 0, "Expected Multiplayer MODE to wrap TRIALS (2) -> FFA (0)")
 
 -- Navigate down to P2 (row 12, cursor 2) and toggle HUMAN -> CPU -> HUMAN
 tap("down", 4)
@@ -745,8 +748,8 @@ check(memory.readbyte(SYM["_trials_rem"]) == 6, "Expected trials_rem=6 at start 
 step_n(3, { select = true, start = true })
 step_n(12)
 check(memory.readbyte(ADDR_STATE) == STATE_MENU, "Expected return to menu for Special Arrow tests")
--- MODE (0): TRIALS (2) -> ADVENTURE (3) -> FFA (0)
-tap("right", 3); tap("right", 3)
+-- MODE (0): TRIALS (2) -> FFA (0) directly (ADVENTURE is separate on Title screen)
+tap("right", 3)
 check(memory.readbyte(ADDR_MODE) == 0, "Expected MODE=FFA (0)")
 -- Set P1=HUMAN (from CPU), P2=HUMAN (from CPU), P3=OFF, P4=OFF, ARENA=FORT (2)
 tap("down", 3); tap("left", 3)  -- P1 (row 11): CPU -> HUMAN
@@ -928,11 +931,18 @@ end
 
 step_n(3, { select = true, start = true })
 step_n(12)
-check(memory.readbyte(ADDR_STATE) == STATE_MENU, "Expected return to menu for Adventure test")
--- Move cursor from ARENA (5) up to MODE (0), then left wraps FFA (0) -> ADVENTURE (3)
-for _ = 1, 5 do tap("up", 3) end
-tap("left", 4)
-check(memory.readbyte(ADDR_MODE) == 3, "Expected MODE=ADVENTURE (3), got " .. memory.readbyte(ADDR_MODE))
+check(memory.readbyte(ADDR_STATE) == STATE_MENU, "Expected return to Multiplayer setup for Adventure switch")
+-- Back to Title (B), select ADVENTURE MODE (UP -> START), verify Adventure setup screen, then launch Stage 1
+tap("B", 8)
+check(memory.readbyte(ADDR_STATE) == STATE_TITLE, "Expected STATE_TITLE after pressing B in menu")
+tap("up", 6)
+check(ppu.readbyte(0x2000 + 14 * 32 + 7) == 0x03, "Expected title cursor back on ADVENTURE MODE row 14")
+tap("start", 8)
+check(memory.readbyte(ADDR_STATE) == STATE_MENU and memory.readbyte(ADDR_MODE) == 3,
+    "Expected Adventure Setup menu (MODE=ADVENTURE) after selecting ADVENTURE MODE")
+local adv_st = ""
+for i = 0, 6 do adv_st = adv_st .. string.char(ppu.readbyte(0x2000 + 11 * 32 + 16 + i)) end
+check(adv_st == "STAGE 1", "Expected STAGE row to show 'STAGE 1' in Adventure setup, got '" .. adv_st .. "'")
 tap("start", 10)
 for _ = 1, 120 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY then break end
@@ -1019,6 +1029,7 @@ save_shot("screenshots/adventure1.png")
 
 -- 7c. Verify 3-HP damage system: hurt 1 -> hurt 2 -> hurt 3 (death + Stage retry)
 -- Stage 1 row 23 col 18 has '^' spike at y=208..215 (py=196 puts feet at 208)
+memory.writebyte(ADV_BASE + 7, 3)
 write_u16(ADV_BASE + 0, 146)
 memory.writebyte(ADDR_P_PY, 196)
 memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0)

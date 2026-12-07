@@ -56,7 +56,8 @@ dist: $(OUT)
 	cp $(OUT) $(DIST)
 
 test: $(OUT)
-	QT_QPA_PLATFORM=xcb SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a fceux --sound 0 --loadlua tools/verify_rom.lua $(OUT)
+	QT_QPA_PLATFORM=xcb SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a fceux --sound 0 --loadlua tools/verify_rom.lua $(OUT) 2>&1 | tee build/test.log; \
+	grep -q "ALL 7 BOWKAI VERIFICATION CHECKS PASSED" build/test.log
 
 clean:
 	rm -f $(OBJ) $(OUT) build/*.map build/labels.txt

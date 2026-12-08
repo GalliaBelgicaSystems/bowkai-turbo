@@ -200,9 +200,25 @@ void adv_load_stage_b2(unsigned char stage) {
         }
     }
     adv.boss_cam_y = (adv.boss_floor_y > 240) ? adv.boss_floor_y - 240 : 0;
-    /* Preserve HUD top-row Palette 3 (low nibble = $F) across all 256-stride streamed columns */
-    for (c = 0; c < 64; c++) {
-        adv_attrs[c] = (unsigned char)((adv_attrs[c] & 0xF0) | 0x0F);
+    if (nrows > 26) {
+        /* Tall: keep the locked camera inside [ARENA_Y_TOP, max_camy] (and
+           tile-aligned) so the 30-row nametable cycle stays exact; the flat
+           formula above can yield 0, which would show shaft rows at the top
+           of the boss screen. */
+        signed int m = ((signed int)nrows * 8 - 216) & ~7;
+        signed int want = (signed int)adv.boss_floor_y - 240;
+        if (want < (signed int)ARENA_Y_TOP) want = ARENA_Y_TOP;
+        if (want > m) want = m;
+        adv.boss_cam_y = (unsigned int)(want & ~7);
+    }
+    /* Preserve HUD top-row Palette 3 (low nibble = $F) across all 256-stride
+       streamed columns. Flat-only: tall stages use adv_attrs as the full
+       2x8x8 attribute table, so forcing the low nibble here would paint
+       NT-A's whole table palette 3. */
+    if (nrows <= 26) {
+        for (c = 0; c < 64; c++) {
+            adv_attrs[c] = (unsigned char)((adv_attrs[c] & 0xF0) | 0x0F);
+        }
     }
 
     if (adv_cp_active && adv_cp_stage == stage) {
@@ -268,9 +284,9 @@ void adv_load_stage_b2(unsigned char stage) {
             : &adv_gen_haz_tbl[stage - 2][c];
         /* Firebar ROM packing (kind==2): x/y=pivot, vx=tick speed 1/2/4,
            minx=center_x, maxx=(radius<<8)|phase0, tmr=balls tag. The runtime
-           (src/adventure.c) advances fb_tick and derives the phase; firebar.c
-           holds only the baked arm table. Active 2/3 = ROM ball-count tag;
-           every bar renders and collides as one tip ball. */
+           (src/adv_actors_b5.c) advances fb_tick and derives the phase;
+           firebar.c holds only the baked arm table. Active 2/3 = ROM
+           ball-count tag; every bar renders and collides as one tip ball. */
         if (hz->type == HZ_FIREBAR)
             adv.ah_active[c] = (hz->tmr >= 3) ? 3 : 2;
         else
@@ -420,16 +436,17 @@ static void adv_write_vram_cols(unsigned char c_start, unsigned char count) {
     }
 }
 
-/* Tall init: the nametable is a 32-row circular buffer, so filling the whole
-   cycle with 32 consecutive world rows keeps every 240px window (plus both
-   partial edge rows) resident until the next tile step streams one row. */
+/* Tall init: the nametable tile area is a 30-row cycle (rows 30-31 are the
+   attribute table), so exactly one 30-row window starting at tall_win_row()
+   is drawn; a 32-row fill would write tile bytes into NT rows 30-31 and
+   stomp the attributes, and could overwrite the two visible top rows. */
 static void adv_draw_init_tall_b2(void) {
     unsigned char c, w, R;
     unsigned char c0 = (unsigned char)(adv.cam_x >> 3);
     unsigned char r0 = (adv.cam_y >= ARENA_Y_TOP) ? (unsigned char)((adv.cam_y - ARENA_Y_TOP) >> 3) : 0;
     unsigned char ncols = 34;
-    if ((unsigned int)r0 + 32 > adv.rows) {
-        r0 = (adv.rows <= 32) ? 0 : (unsigned char)(adv.rows - 32);
+    if ((unsigned int)r0 + 30 > adv.rows) {
+        r0 = (adv.rows <= 30) ? 0 : (unsigned char)(adv.rows - 30);
     }
     vram_adr(NAMETABLE_A);
     vram_fill(TILE_EMPTY, 960);
@@ -439,13 +456,12 @@ static void adv_draw_init_tall_b2(void) {
     vram_write(adv_attrs, 64);
     vram_adr(0x27C0);
     vram_write(adv_attrs + 64, 64);
-    for (w = r0; (unsigned int)w < (unsigned int)r0 + 32; w++) {
-        unsigned char ww = (w < adv.rows) ? w : (unsigned char)(adv.rows - 1);
-        R = (unsigned char)((w + ARENA_ROW_OFF) & 31);
+    for (w = r0; (unsigned int)w < (unsigned int)r0 + 30; w++) {
+        R = (unsigned char)(((unsigned int)w + ARENA_ROW_OFF) % 30);
         for (c = c0; (unsigned int)c < (unsigned int)c0 + ncols && c < adv.cols; c++) {
             unsigned int base = (c & 32) ? NAMETABLE_B : NAMETABLE_A;
             vram_adr(base + ((unsigned int)R << 5) + (c & 31));
-            vram_put(arena_map[((unsigned int)ww << 6) + c]);
+            vram_put(arena_map[((unsigned int)w << 6) + c]);
         }
     }
     adv.last_cam_col = c0;

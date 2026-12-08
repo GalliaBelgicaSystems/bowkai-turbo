@@ -62,7 +62,7 @@ src/adv_load.o: src/adv_load.c src/adventure_levels.h src/game.h neslib.h
 src/bank2.o: src/bank2.c src/game.h src/arenas_defs.h src/sfx.h neslib.h
 	$(CC) -c $(B2FLAGS) --bss-name ADV_BSS src/bank2.c -o $@
 
-src/adv_rle.o: src/adv_rle.c
+src/adv_rle.o: src/adv_rle.c src/game.h
 	$(CC) -c $(B4FLAGS) src/adv_rle.c -o $@
 
 # No -Cl here: static locals would bloat BSS (RAM is 7B over); the unpacker
@@ -74,8 +74,10 @@ src/adv_unpack.o: src/adv_unpack.c src/game.h neslib.h
 src/adv_decode.o: src/adv_decode.c src/game.h neslib.h
 	$(CC) -c $(CFLAGS) src/adv_decode.c -o $@
 
+# --bss-name ADV_BSS: tall statics (e.g. tall_stream_col's seen[]) live in
+# WRAM, not main RAM (which is already ~7B over).
 src/adv_tall_b5.o: src/adv_tall_b5.c src/game.h neslib.h
-	$(CC) -c $(B5FLAGS) src/adv_tall_b5.c -o $@
+	$(CC) -c $(B5FLAGS) --bss-name ADV_BSS src/adv_tall_b5.c -o $@
 
 src/adv_actors_b5.o: src/adv_actors_b5.c src/game.h src/sfx.h neslib.h
 	$(CC) -c $(B5FLAGS) --bss-name ADV_BSS src/adv_actors_b5.c -o $@

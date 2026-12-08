@@ -10,10 +10,7 @@
 #include "game.h"
 #include "sfx.h"
 
-/* Rotating-firebar tick counters (uchar, wraps every 256 frames; phase =
-   (phase0 + (tick >> 3)) & 31). Shared with the bank-2 draw twin; reset per
-   stage by adv_load (ADV_BSS has room, unlike banked RAM BSS). */
-unsigned char fb_tick[MAX_ADV_HAZARDS];
+/* fb_tick is defined once below (next to the boss AI that steps it). */
 
 static unsigned char b5_clip_sx(unsigned int wx, unsigned int camx) {
     if (wx < camx) return 255;

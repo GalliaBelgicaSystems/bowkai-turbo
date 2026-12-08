@@ -890,6 +890,9 @@ static void start_round(void) {
     char sname[20];
     ppu_off();
     set_vram_update(NULL);
+    /* adv_bg_pal_b0 lives in BANK0: map it explicitly instead of relying on
+       whatever bank the menu happened to leave behind. */
+    mmc1_set_bank(0);
     pal_bg((game_mode == MODE_ADVENTURE) ? adv_bg_pal_b0(adv_stage_cur) : bg_pal);
     if (game_mode == MODE_ADVENTURE) {
         const char *sp;
@@ -947,6 +950,8 @@ static void start_round(void) {
 static void clear_banner_reload_arena(void) {
     ppu_off();
     set_vram_update(NULL);
+    /* BANK0 table: map explicitly (see start_round). */
+    mmc1_set_bank(0);
     pal_bg((game_mode == MODE_ADVENTURE) ? adv_bg_pal_b0(adv_stage_cur) : bg_pal);
     if (game_mode == MODE_ADVENTURE) {
         mmc1_set_bank(2);

@@ -585,7 +585,8 @@ void adv_load_stage_b2(unsigned char stage);
    Sin offset = table[(phase+8)&31]. Must match tools/adv_gen/validator.py. */
 extern const signed char fb_off[32];
 /* Rotating-firebar tick counters (uchar, wraps; advanced by vx each frame).
-   Lives in adventure.c (ADV_BSS); shared by the bank-1 step and bank-2 draw. */
+   Defined in adv_actors_b5.c (ADV_BSS); stepped by BANK5 actors, drawn by
+   bank-2, reset per stage by the BANK2 loader. */
 extern unsigned char fb_tick[MAX_ADV_HAZARDS];
 void adv_draw_init_vram_b2(void);
 void adv_restore_view_vram_b2(void);

@@ -30,12 +30,14 @@ static const unsigned char adv_dpad_aim[16] = {
 
 unsigned char adv_c_cols, adv_c_lock, adv_c_bcol, adv_c_rows;
 
-/* Collision fast paths: the flat ASM helper lives in the fixed bank, so both
-   BANK1 and BANK5 call it directly with zero bank-switch overhead (exactly
-   the pre-tall cost). Only tall stages pay the BANK5 round trip, and only
-   from BANK1 (BANK5 actors call fast_adv_col_tall directly). This keeps the
-   flat-stage frame budget identical to the original: every query through the
-   fixed-bank wrapper costs two MMC1 switches and lagged the game. */
+/* Collision fast paths: the flat ASM helper lives in BANK1 (crt0.s BANK1
+   segment), so BANK1 calls it directly with zero switch overhead. Tall
+   collision lives in BANK5: BANK1 reaches it through the fixed-bank
+   bank_adv_col wrapper, and BANK5 actors call fast_adv_col_tall directly.
+   BANK5 must never call fast_adv_col directly: the wrong bank would be
+   mapped and the CPU would execute garbage (hard reset). The wrapper costs
+   two MMC1 switches per query, which is why the hot flat path stays direct
+   here. */
 #define adv_col_at(wx, wy) ((adv.rows > 26) ? bank_adv_col(1, (unsigned int)(wx), (unsigned int)(wy), 1) : (zp_sy = (unsigned char)(wy), fast_adv_col((unsigned int)(wx))))
 
 /* World->screen clipping: 255 hides the sprite (OAM y=255 is offscreen).
@@ -91,18 +93,28 @@ void adv_hurt_player_b1(unsigned char is_pit) {
         if (is_pit) {
             adv.px = adv.safe_x;
             adv.py = adv.safe_y;
-            /* Snap the camera to the safe ledge so the retry is framed. */
-            adv.cam_x = (adv.safe_x > 104) ? (adv.safe_x - 104) : 0;
-            if (adv.cam_x > (unsigned int)adv.cols * 8 - 256) adv.cam_x = (unsigned int)adv.cols * 8 - 256;
-            adv.cam_y = (adv.safe_y > 120) ? (adv.safe_y - 120) : 0;
-            if (adv.rows > 26) {
-                signed int mx = ((signed int)adv.rows * 8 - 216) & ~7;
-                if ((signed int)adv.cam_y > mx) adv.cam_y = (unsigned int)mx;
-                if ((signed int)adv.cam_y < ARENA_Y_TOP) adv.cam_y = ARENA_Y_TOP;
-            } else {
-                adv.cam_y = 0;
+            /* Snap the camera to the safe ledge only when the jump fits what
+               the per-frame streamer can reheal (<= 1 tile per axis; the
+               flat column and tall row/col streamers emit one edge per
+               frame). Bigger jumps are left to the smooth follow: an
+               instant multi-tile snap would leave stale columns/rows on
+               screen, as the streamer only fires while the camera moves. */
+            {
+                unsigned int nx = (adv.safe_x > 104) ? (adv.safe_x - 104) : 0;
+                unsigned int max_cx = (unsigned int)adv.cols * 8 - 256;
+                unsigned int ny = (adv.safe_y > 120) ? (adv.safe_y - 120) : 0;
+                if (nx > max_cx) nx = max_cx;
+                if (adv.rows > 26) {
+                    signed int mx = ((signed int)adv.rows * 8 - 216) & ~7;
+                    if ((signed int)ny > mx) ny = (unsigned int)mx;
+                    if ((signed int)ny < ARENA_Y_TOP) ny = ARENA_Y_TOP;
+                } else {
+                    ny = 0;
+                }
+                ny &= ~7;
+                if ((nx >= adv.cam_x ? nx - adv.cam_x : adv.cam_x - nx) <= 8) adv.cam_x = nx;
+                if ((ny >= adv.cam_y ? ny - adv.cam_y : adv.cam_y - ny) <= 8) adv.cam_y = ny;
             }
-            adv.cam_y &= ~7;
             p_px[0] = adv_clip_sx(adv.px, adv.cam_x);
             p_py[0] = adv_clip_sy(adv.py, adv.cam_y);
             p_vx[0] = 0;
@@ -802,8 +814,14 @@ void adv_step_b1(unsigned char *vbuf) {
             target_camy = tall ? (signed int)ARENA_Y_TOP : 0;
         target_camy &= ~7;
         if (target_camy > max_camy) target_camy = max_camy;
+        /* Tall boss_cam_x is 0, so the x test always passes there: also
+           require the player to have reached the arena (past the lock band)
+           so shaft platforms below the arena cannot trigger the lock (which
+           would embed the player, as every column < boss_col then reads
+           solid). */
         if (target_cam >= adv.boss_cam_x &&
-            (!tall || ((signed int)adv.py + PLR_H >= (signed int)adv.boss_floor_y - 200 &&
+            (!tall || (adv.px >= (unsigned int)adv.boss_col * 8 &&
+                        (signed int)adv.py + PLR_H >= (signed int)adv.boss_floor_y - 200 &&
                         (signed int)adv.py <= (signed int)adv.boss_floor_y + 8))) {
             target_cam = adv.boss_cam_x;
             adv.boss_lock = 1;
@@ -815,10 +833,12 @@ void adv_step_b1(unsigned char *vbuf) {
         else if (target_cam + 4 < adv.cam_x) adv.cam_x -= 4;
         else adv.cam_x = target_cam;
         /* Down is a chase (8px/frame: faster than MAX_FALL_VY, so a long fall
-           stays framed and the landing is visible). Up eases one tile so
-           climbs stay readable. Both land on the 8px grid. */
+           stays framed and the landing is visible; one tile row per frame
+           is also all tall_stream_b5 emits, so a bigger step would skip
+           rows and leave them stale). Up eases one tile so climbs stay
+           readable. Both land on the 8px grid. */
         if (target_camy > (signed int)adv.cam_y) {
-            adv.cam_y += 16;
+            adv.cam_y += 8;
             if ((signed int)adv.cam_y > target_camy) adv.cam_y = (unsigned int)target_camy;
         } else if ((signed int)adv.cam_y > target_camy + 8) {
             adv.cam_y -= 8;
@@ -830,7 +850,7 @@ void adv_step_b1(unsigned char *vbuf) {
             if (adv.cam_x > adv.boss_cam_x) adv.cam_x = adv.boss_cam_x;
         }
         if (adv.cam_y < adv.boss_cam_y) {
-            adv.cam_y += 16;
+            adv.cam_y += 8;
             if (adv.cam_y > adv.boss_cam_y) adv.cam_y = adv.boss_cam_y;
         } else if (adv.cam_y > adv.boss_cam_y + 8) {
             adv.cam_y -= 8;

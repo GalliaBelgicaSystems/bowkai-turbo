@@ -9,6 +9,9 @@ Checks:
      `_FIREBAR_OFF`.
   4. The built ROM's bytes at SYM `_fb_off` (fixed PRG3, last 16K bank)
      match `_FIREBAR_OFF`.
+  5. The three collision-class tables agree: crt0 `adv_col_lut` (BANK1
+     flat path), `tall_col_lut` (BANK5 tall path) and the loader-local
+     table in `adv_tile_solid_b2` (BANK2 floor scan).
 
 Run: python3 tools/check_adv_offsets.py  (also wired into `make test`)
 """
@@ -163,8 +166,26 @@ def main() -> int:
     if rom_tab != py_tab:
         return fail(f"ROM fb_off != _FIREBAR_OFF:\n rom={rom_tab}\n py ={py_tab}")
 
+    # 5. Collision LUTs agree across the three copies.
+    def lut16(pat: str, text: str, what: str) -> list[int]:
+        m = re.search(pat, text, re.S)
+        assert m, f"{what} table not found"
+        nums = [int(x) for x in re.findall(r"\d+", m.group(1))]
+        assert len(nums) == 16, f"{what} table has {len(nums)} entries, want 16"
+        return nums
+
+    crt_text = open(os.path.join(REPO_ROOT, "crt0.s")).read()
+    tall_text = open(os.path.join(REPO_ROOT, "src", "adv_tall_b5.c")).read()
+    load_text = open(os.path.join(REPO_ROOT, "src", "adv_load.c")).read()
+    lut_crt = lut16(r"adv_col_lut:\s*\.byte\s+([0-9,\s]+)", crt_text, "crt0 adv_col_lut")
+    lut_tall = lut16(r"tall_col_lut\[\d+\]\s*=\s*\{([^}]*)\}", tall_text, "tall_col_lut")
+    lut_load = lut16(r"static const unsigned char lut\[\d+\]\s*=\s*\{([^}]*)\}",
+                      load_text, "adv_tile_solid_b2 lut")
+    if not (lut_crt == lut_tall == lut_load):
+        return fail(f"collision LUTs disagree:\n crt0={lut_crt}\n tall={lut_tall}\n load={lut_load}")
+
     print(f"offset check OK: {len(want)} OFFs, SPR_FIREBALL=0x{defines['SPR_FIREBALL']:02X}, "
-          f"FB_OFF==validator==ROM({_fb_off_addr(addr)})")
+          f"FB_OFF==validator==ROM({_fb_off_addr(addr)}), collision LUTs agree")
     return 0
 
 

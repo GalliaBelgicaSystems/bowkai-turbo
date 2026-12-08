@@ -1,0 +1,1070 @@
+{
+ "format": "retro-daw",
+ "version": 4,
+ "transport": {
+  "bpm": 156.0,
+  "gate": 0.5
+ },
+ "master": 0.8,
+ "tracks": [
+  {
+   "name": "RIFF",
+   "kind": "melodic",
+   "engine": "chipsys",
+   "chip": "nes",
+   "volume": 0.6,
+   "psg": {
+    "waveform": "pulse",
+    "duty": 0.25,
+    "attack": 0.003,
+    "decay": 0.15,
+    "sustain": 0.7,
+    "release": 0.08
+   }
+  },
+  {
+   "name": "CHOP",
+   "kind": "melodic",
+   "engine": "chipsys",
+   "chip": "nes",
+   "volume": 0.45,
+   "psg": {
+    "waveform": "pulse",
+    "duty": 0.125,
+    "attack": 0.003,
+    "decay": 0.12,
+    "sustain": 0.6,
+    "release": 0.06
+   }
+  },
+  {
+   "name": "BASS",
+   "kind": "melodic",
+   "engine": "chipsys",
+   "chip": "nes",
+   "volume": 0.7,
+   "psg": {
+    "waveform": "triangle"
+   }
+  },
+  {
+   "name": "DRUMS",
+   "kind": "drums",
+   "engine": "chip",
+   "volume": 0.8
+  }
+ ],
+ "patterns": [
+  {
+   "name": "A",
+   "length": 16,
+   "tracks": [
+    {},
+    {},
+    {},
+    {
+     "drums": [
+      {
+       "sound": "KICK",
+       "steps": "x.....x.x.....x."
+      },
+      {
+       "sound": "SNARE",
+       "steps": "....x.......x..."
+      },
+      {
+       "sound": "C-HAT",
+       "steps": "x.x.x.x.x.x.x.x."
+      },
+      {
+       "sound": "O-HAT",
+       "steps": "......x........."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "B",
+   "length": 16,
+   "tracks": [
+    {},
+    {},
+    {},
+    {
+     "drums": [
+      {
+       "sound": "KICK",
+       "steps": "x.....x.x.....x."
+      },
+      {
+       "sound": "SNARE",
+       "steps": "....x.......x..."
+      },
+      {
+       "sound": "C-HAT",
+       "steps": "x.x.x.x.x.x.x.x."
+      },
+      {
+       "sound": "O-HAT",
+       "steps": "......x........."
+      },
+      {
+       "sound": "O-HAT",
+       "steps": "x..............."
+      },
+      {
+       "sound": "TOM L",
+       "steps": "............xxxx"
+      },
+      {
+       "sound": "TOM H",
+       "steps": "............xxxx"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "arrangement": {
+  "song_mode": true,
+  "chain": [
+   "A",
+   "A",
+   "A",
+   "B",
+   "A",
+   "A",
+   "A",
+   "B"
+  ],
+  "edit": "A"
+ },
+ "timeline": {
+  "clips": [
+   {
+    "name": "Riff",
+    "len": 3072,
+    "notes": [
+     {
+      "note": 83,
+      "tick": 0,
+      "len": 96,
+      "velocity": 112
+     },
+     {
+      "note": 84,
+      "tick": 96,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 83,
+      "tick": 144,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 82,
+      "tick": 192,
+      "len": 96,
+      "velocity": 112
+     },
+     {
+      "note": 83,
+      "tick": 288,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 81,
+      "tick": 336,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 83,
+      "tick": 384,
+      "len": 96,
+      "velocity": 112
+     },
+     {
+      "note": 84,
+      "tick": 480,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 83,
+      "tick": 528,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 82,
+      "tick": 576,
+      "len": 96,
+      "velocity": 112
+     },
+     {
+      "note": 83,
+      "tick": 672,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 82,
+      "tick": 720,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 83,
+      "tick": 768,
+      "len": 96,
+      "velocity": 112
+     },
+     {
+      "note": 84,
+      "tick": 864,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 82,
+      "tick": 912,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 84,
+      "tick": 960,
+      "len": 96,
+      "velocity": 112
+     },
+     {
+      "note": 85,
+      "tick": 1056,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 84,
+      "tick": 1104,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 83,
+      "tick": 1152,
+      "len": 96,
+      "velocity": 112
+     },
+     {
+      "note": 84,
+      "tick": 1248,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 82,
+      "tick": 1296,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 84,
+      "tick": 1344,
+      "len": 96,
+      "velocity": 112
+     },
+     {
+      "note": 85,
+      "tick": 1440,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 85,
+      "tick": 1488,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 82,
+      "tick": 1536,
+      "len": 96,
+      "velocity": 112
+     },
+     {
+      "note": 84,
+      "tick": 1632,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 85,
+      "tick": 1680,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 84,
+      "tick": 1728,
+      "len": 96,
+      "velocity": 112
+     },
+     {
+      "note": 85,
+      "tick": 1824,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 85,
+      "tick": 1872,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 82,
+      "tick": 1920,
+      "len": 96,
+      "velocity": 112
+     },
+     {
+      "note": 84,
+      "tick": 2016,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 85,
+      "tick": 2064,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 84,
+      "tick": 2112,
+      "len": 96,
+      "velocity": 112
+     },
+     {
+      "note": 85,
+      "tick": 2208,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 82,
+      "tick": 2256,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 84,
+      "tick": 2304,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 85,
+      "tick": 2352,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 85,
+      "tick": 2400,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 85,
+      "tick": 2448,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 85,
+      "tick": 2496,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 85,
+      "tick": 2544,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 83,
+      "tick": 2592,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 84,
+      "tick": 2640,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 84,
+      "tick": 2688,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 85,
+      "tick": 2736,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 85,
+      "tick": 2784,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 85,
+      "tick": 2832,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 85,
+      "tick": 2880,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 85,
+      "tick": 2928,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 83,
+      "tick": 2976,
+      "len": 48,
+      "velocity": 112
+     },
+     {
+      "note": 85,
+      "tick": 3024,
+      "len": 48,
+      "velocity": 112
+     }
+    ]
+   },
+   {
+    "name": "Chop",
+    "len": 3072,
+    "notes": [
+     {
+      "note": 52,
+      "tick": 48,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 59,
+      "tick": 144,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 52,
+      "tick": 240,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 59,
+      "tick": 336,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 52,
+      "tick": 432,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 59,
+      "tick": 528,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 52,
+      "tick": 624,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 59,
+      "tick": 720,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 60,
+      "tick": 816,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 67,
+      "tick": 912,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 60,
+      "tick": 1008,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 67,
+      "tick": 1104,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 59,
+      "tick": 1200,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 66,
+      "tick": 1296,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 59,
+      "tick": 1392,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 66,
+      "tick": 1488,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 60,
+      "tick": 1584,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 67,
+      "tick": 1680,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 60,
+      "tick": 1776,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 67,
+      "tick": 1872,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 60,
+      "tick": 1968,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 67,
+      "tick": 2064,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 60,
+      "tick": 2160,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 67,
+      "tick": 2256,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 59,
+      "tick": 2352,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 66,
+      "tick": 2448,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 59,
+      "tick": 2544,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 66,
+      "tick": 2640,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 59,
+      "tick": 2736,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 66,
+      "tick": 2832,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 59,
+      "tick": 2928,
+      "len": 40,
+      "velocity": 92
+     },
+     {
+      "note": 66,
+      "tick": 3024,
+      "len": 40,
+      "velocity": 92
+     }
+    ]
+   },
+   {
+    "name": "Bass",
+    "len": 3072,
+    "notes": [
+     {
+      "note": 40,
+      "tick": 0,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 52,
+      "tick": 48,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 40,
+      "tick": 96,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 52,
+      "tick": 144,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 40,
+      "tick": 192,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 52,
+      "tick": 240,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 40,
+      "tick": 288,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 52,
+      "tick": 336,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 40,
+      "tick": 384,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 52,
+      "tick": 432,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 40,
+      "tick": 480,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 52,
+      "tick": 528,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 40,
+      "tick": 576,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 52,
+      "tick": 624,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 40,
+      "tick": 672,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 52,
+      "tick": 720,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 48,
+      "tick": 768,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 60,
+      "tick": 816,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 48,
+      "tick": 864,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 60,
+      "tick": 912,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 48,
+      "tick": 960,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 60,
+      "tick": 1008,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 48,
+      "tick": 1056,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 60,
+      "tick": 1104,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 47,
+      "tick": 1152,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 59,
+      "tick": 1200,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 47,
+      "tick": 1248,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 59,
+      "tick": 1296,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 47,
+      "tick": 1344,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 59,
+      "tick": 1392,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 47,
+      "tick": 1440,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 59,
+      "tick": 1488,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 48,
+      "tick": 1536,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 60,
+      "tick": 1584,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 48,
+      "tick": 1632,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 60,
+      "tick": 1680,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 48,
+      "tick": 1728,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 60,
+      "tick": 1776,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 48,
+      "tick": 1824,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 60,
+      "tick": 1872,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 48,
+      "tick": 1920,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 60,
+      "tick": 1968,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 48,
+      "tick": 2016,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 60,
+      "tick": 2064,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 48,
+      "tick": 2112,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 60,
+      "tick": 2160,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 48,
+      "tick": 2208,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 60,
+      "tick": 2256,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 47,
+      "tick": 2304,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 59,
+      "tick": 2352,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 47,
+      "tick": 2400,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 59,
+      "tick": 2448,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 47,
+      "tick": 2496,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 59,
+      "tick": 2544,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 47,
+      "tick": 2592,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 59,
+      "tick": 2640,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 47,
+      "tick": 2688,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 59,
+      "tick": 2736,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 47,
+      "tick": 2784,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 59,
+      "tick": 2832,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 47,
+      "tick": 2880,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 59,
+      "tick": 2928,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 47,
+      "tick": 2976,
+      "len": 44,
+      "velocity": 102
+     },
+     {
+      "note": 59,
+      "tick": 3024,
+      "len": 44,
+      "velocity": 102
+     }
+    ]
+   }
+  ],
+  "regions": [
+   {
+    "track": 0,
+    "start": 0,
+    "clip": 0
+   },
+   {
+    "track": 1,
+    "start": 0,
+    "clip": 1
+   },
+   {
+    "track": 2,
+    "start": 0,
+    "clip": 2
+   }
+  ]
+ }
+}

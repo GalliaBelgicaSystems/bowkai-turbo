@@ -31,3 +31,17 @@ Files per track: `.rdaw` (source), `.h` (NES period + note tables,
 
 Re-render: `retrodaw --render music/<name>.rdaw out.wav`
 (`--check` first; `SONG_ROWS` = bars × 16, 6 frames/row @60Hz).
+
+## Multiplayer arena fights (short loops, ~11-13s)
+
+Instant-energy 8-bar loops: stabbing pulse RIFF + offbeat CHOP, driving
+triangle bass, dense taiko/noise drums with hats and crash fills. No flute.
+
+| File | Arena | BPM | Length |
+|------|-------|-----|--------|
+| `fight_dojo` | Bamboo Dojo | 160 | ~12s |
+| `fight_torii` | Torii Shrine | 156 | ~12s |
+| `fight_oni` | Oni Fortress | 172 | ~11s |
+| `fight_peaks` | Misty Peaks | 164 | ~12s |
+| `fight_temple` | Cloud Temple | 168 | ~11s |
+| `fight_keep` | Shadow Keep | 176 | ~11s |

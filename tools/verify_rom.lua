@@ -1624,6 +1624,11 @@ fb_probe(1, -16, -7, true, "phase 16 left edge")
 memory.writebyte(ADV_BASE + OFF_AH_VX, 4)
 write_u16(ADV_BASE + OFF_AH_MAXX, 0)
 memory.writebyte(ADDR_FB_TICK, 252)
+-- Pre-wrap state: tick 252 >> 3 = 31, adjacent to phase 0 and sharing its
+-- off[] value (23), which is what makes the wrap continuous instead of a jump.
+local pretipx, pretipy, preph = fb_tip(252, 0)
+check(preph == 31 and pretipx == fbcx + 23 and pretipy == fbcy + 4,
+    string.format("Firebar pre-wrap: expected phase-31 tip (%d,%d), model gave (%d,%d) ph=%d", fbcx + 23, fbcy + 4, pretipx, pretipy, preph))
 step_n(1)
 check(memory.readbyte(ADDR_FB_TICK) == 0,
     string.format("Firebar wrap: tick 252 + vx 4 should wrap to 0, got %d", memory.readbyte(ADDR_FB_TICK)))
@@ -1672,7 +1677,7 @@ test_firebar()
 -- Boss 4 (Tamamo, 10 HP) -> Stage 5 (ASHEN MARKET, Nobunaga) ->
 -- Boss 6 (Kenshin, 8 HP) -> Stage 7 (TIGER LAIR, Shingen) ->
 -- Boss 8 (Yukimura, 12 HP) -> ADVENTURE CLEAR! (8-stage campaign)
-check(run_boss_defeat(186, 2, 168, false), "Expected Boss 3 (Orochi) defeated -> Stage 4")
+check(run_boss_defeat(186, 2, 168, false, false), "Expected Boss 3 (Orochi) defeated -> Stage 4")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 3 then break end
     step_n(1)

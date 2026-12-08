@@ -140,11 +140,16 @@ def all_stages():
         res.append((name, total_cols, chk_xy, rows))
 
     gen_objs = []
+    firebar_seen = False
     for name, seed, sidx, total_cols, bc_idx in GENERATED_PRESETS:
-        st = generate_stage(seed=seed, stage_idx=sidx, total_cols=total_cols, boss_chamber_idx=bc_idx, total_stages=TOTAL_STAGES)
+        st = generate_stage(seed=seed, stage_idx=sidx, total_cols=total_cols, boss_chamber_idx=bc_idx, total_stages=TOTAL_STAGES,
+                            firebar_seen=firebar_seen)
+        firebar_seen = firebar_seen or any(h.kind == 2 for h in st.hazards)
         assert st.strict_passed, f"{name} (seed={seed}) bypassed strict quality gate"
         assert len(st.enemies) >= 5, f"{name} has too few enemies ({len(st.enemies)})"
         assert len(st.hazards) >= 1, f"{name} has no hazards"
+        if sidx >= 5:
+            assert len(st.pickups) >= 2, f"{name} late stage ships only {len(st.pickups)} pickup(s)"
         if sidx == TOTAL_STAGES - 1:
             assert any(h.kind == 2 for h in st.hazards), f"{name} final stage should showcase a firebar"
         assert any(p.kind == PUP_HEART for p in st.pickups), f"{name} missing guaranteed heart"

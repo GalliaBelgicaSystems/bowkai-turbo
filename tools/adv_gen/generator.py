@@ -9,6 +9,7 @@ from .challenges import (
     EN_ARCHER,
     EnemySpec,
     HazardSpec,
+    PUP_BOLT,
     PUP_HEART,
     PickupSpec,
 )
@@ -521,6 +522,7 @@ def generate_stage(
     boss_chamber_idx: int | None = None,
     total_stages: int = 4,
     difficulty: float | None = None,
+    firebar_seen: bool = False,
 ) -> GeneratedStage:
     """Generate a complete validated 26xN parkour stage deterministically from seed.
 
@@ -561,6 +563,9 @@ def generate_stage(
         did_ascent = False
         did_descent = False
         combat_count = 0
+        # Once the campaign's first firebar is placed, this stage ships no
+        # further hazards: the intro bar stands alone.
+        solo_bar = False
 
         while cur_col < boss_col - 10:
             rem = boss_col - cur_col
@@ -596,22 +601,30 @@ def generate_stage(
                 if cname == prev_name:
                     continue
                 builder = CHALLENGE_BUILDERS[cname]
-                # Intro-before-reuse: first sighting of a mechanic is sampled tame
+                # Intro-before-reuse: first sighting of a mechanic is sampled tame.
+                # The campaign's first firebar is always that tame intro: a lone
+                # slow bar so the player learns the timing before meeting fast
+                # ones. Later stages showcase full-speed bars instead.
                 eff_cap = UNLOCK_D.get(cname, 0.0) + INTRO_TAME_WINDOW
                 is_intro = cname not in introduced and UNLOCK_D.get(cname, 0.0) > 0.0
-                # The campaign's first late-stage bar is the showcase: force it
-                # off the tame path (and above the fast threshold) so shipped
-                # content actually exercises vx>1 instead of only the golden test.
+                first_bar_stage = (cname in FIREBAR_CHUNKS and not firebar_seen
+                                   and not any(p.name in FIREBAR_CHUNKS for p in placed))
                 showcase = (cname in FIREBAR_CHUNKS and camp_d >= 0.60
+                            and not first_bar_stage
                             and not any(p.name in FIREBAR_CHUNKS for p in placed))
                 eff_diff = min(tdiff, eff_cap) if is_intro else tdiff
                 if showcase:
                     eff_diff = max(eff_diff, 0.80)
                 # Force tame explicitly: float caps like 0.5 + 0.1 sit exactly on
                 # the builder's `< 0.60` boundary and must not leak a fast bar.
-                force_tame = is_intro and cname in FIREBAR_CHUNKS and not showcase
+                force_tame = ((is_intro or first_bar_stage) and cname in FIREBAR_CHUNKS
+                              and not showcase)
                 for _sample in range(3):
                     ch = builder(rng, cur_row, eff_diff, theme=stage_idx, **({"tame": True} if force_tame else {}))
+                    # The intro bar stands alone: skip hazard-bearing chunks for
+                    # the rest of its stage.
+                    if solo_bar and ch.hazards:
+                        continue
                     if cur_col + ch.width > boss_col - 2:
                         continue
                     if cname in ("recovery", "vertical_ascent", "vertical_descent"):
@@ -718,6 +731,7 @@ def generate_stage(
                         combat_count = max(0, combat_count - 1)
                     did_ascent = any(p.name in ASCENT_CHUNKS for p in placed)
                     did_descent = any(p.name in DESCENT_CHUNKS for p in placed)
+                    solo_bar = not firebar_seen and any(h.kind == 2 for h in hazards)
                     prev_name = old_prev
                     fatigue = old_fat
                     _clear_cols(canvas, last_p.c_start, boss_col - 1, stage_idx, boss_col)
@@ -762,10 +776,18 @@ def generate_stage(
                         enemies.append(EnemySpec(e.kind, e.x + px_off, e.y, 0, e.minx, e.maxx, tmr=e.tmr))
                     else:
                         enemies.append(EnemySpec(e.kind, e.x + px_off, e.y, e.vx, e.minx + px_off, e.maxx + px_off, tmr=e.tmr))
+            firebars_before = sum(1 for h in hazards if h.kind == 2)
             for h in ch.hazards:
                 if len(hazards) < MAX_HAZARDS:
                     if h.kind == 2:
-                        hazards.append(HazardSpec(h.kind, h.x + px_off, h.y, h.vx, h.minx + px_off, h.maxx + px_off, radius=h.radius, phase=h.phase, balls=h.balls))
+                        first_ever = not firebar_seen and firebars_before == 0
+                        # Showcase bars vary their start phase by stage so the
+                        # shipped fast bars do not all sweep in lockstep; the
+                        # intro bar keeps phase 0.
+                        phase = h.phase if (first_ever or camp_d < 0.60) else (stage_idx * 8) % 32
+                        hazards.append(HazardSpec(h.kind, h.x + px_off, h.y, h.vx, h.minx + px_off, h.maxx + px_off, radius=h.radius, phase=phase, balls=h.balls))
+                        if first_ever:
+                            solo_bar = True
                     else:
                         hazards.append(HazardSpec(h.kind, h.x + px_off, h.y, h.vx, h.minx + px_off, h.maxx + px_off))
             for p in ch.pickups:
@@ -845,9 +867,10 @@ def generate_stage(
         cand_chk.sort()
         _, _, chk_x, chk_y = cand_chk[0]
 
-        # Guarantee at least one PUP_HEART on a validated standable ledge (non-solid, non-spike)
-        if not any(p.kind == PUP_HEART for p in pickups):
-            cand_hearts: list[tuple[int, int, int, int]] = []
+        # Safe standable ledges for guaranteed pickups, best-first: (hazard
+        # penalty, distance from mid-stage, x, y).
+        def _safe_ledge_spots() -> list[tuple[int, int, int, int]]:
+            spots: list[tuple[int, int, int, int]] = []
             for li in val.visited_indices:
                 ld = val.ledges[li]
                 if ld.c_end < 8 or ld.c_start > boss_col - 8 or ld.row < 4:
@@ -860,16 +883,37 @@ def generate_stage(
                         continue
                     hx, hy = c * 8, 24 + hr * 8
                     haz_near = any(_hz_near_hx(h, hx, hy) for h in hazards)
-                    cand_hearts.append((1 if haz_near else 0, abs(c - mid_col), hx, hy))
+                    spots.append((1 if haz_near else 0, abs(c - mid_col), hx, hy))
+            spots.sort()
+            return spots
+
+        used_px = {p.x for p in pickups}
+        # Guarantee at least one PUP_HEART on a validated standable ledge (non-solid, non-spike)
+        if not any(p.kind == PUP_HEART for p in pickups):
+            cand_hearts = _safe_ledge_spots()
             if not cand_hearts:
                 last_err = "No safe standable ledge found for guaranteed heart pickup"
                 continue
-            cand_hearts.sort()
             _, _, hx, hy = cand_hearts[0]
+            used_px.add(hx)
             if len(pickups) < MAX_PICKUPS:
                 pickups.append(PickupSpec(PUP_HEART, hx, hy))
             else:
                 pickups[0] = PickupSpec(PUP_HEART, hx, hy)
+        # Deliberate call, not seed luck: the longest stages (D>=0.70) ship at
+        # least two pickups, a heart plus one special, so the hardest stretch
+        # is never the stingiest.
+        if camp_d >= 0.70 and len(pickups) < 2:
+            cand_extra = [s for s in _safe_ledge_spots() if s[2] not in used_px]
+            if not cand_extra:
+                last_err = "No second safe standable ledge found for late-stage pickup"
+                continue
+            _, _, ex, ey = cand_extra[0]
+            if len(pickups) < MAX_PICKUPS:
+                pickups.append(PickupSpec(PUP_BOLT, ex, ey))
+            else:
+                last_err = "No pickup slot left for late-stage second pickup"
+                continue
 
         # Validate all pickup positions are clear and reachable above a standable ledge
         bad_pup = False

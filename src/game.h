@@ -298,10 +298,10 @@ void __fastcall__ fast_arrow_save(void);
 #define BOSS_NOBUNAGA   (BOSS_SHOGUN + 4)
 #define BOSS_SHINGEN    (BOSS_OROCHI + 4)
 #define BOSS_YUKIMURA   (BOSS_TAMAMO + 4)
-typedef char boss_family_ok[1 - ((BOSS_KENSHIN & 3) - BOSS_TENGU) * ((BOSS_KENSHIN & 3) - BOSS_TENGU)
-                              - ((BOSS_NOBUNAGA & 3) - BOSS_SHOGUN) * ((BOSS_NOBUNAGA & 3) - BOSS_SHOGUN)
-                              - ((BOSS_SHINGEN & 3) - BOSS_OROCHI) * ((BOSS_SHINGEN & 3) - BOSS_OROCHI)
-                              - ((BOSS_YUKIMURA & 3) - BOSS_TAMAMO) * ((BOSS_YUKIMURA & 3) - BOSS_TAMAMO)];
+typedef char boss_family_ok[1 - 2 * (((BOSS_KENSHIN & 3) - BOSS_TENGU) * ((BOSS_KENSHIN & 3) - BOSS_TENGU)
+                              + ((BOSS_NOBUNAGA & 3) - BOSS_SHOGUN) * ((BOSS_NOBUNAGA & 3) - BOSS_SHOGUN)
+                              + ((BOSS_SHINGEN & 3) - BOSS_OROCHI) * ((BOSS_SHINGEN & 3) - BOSS_OROCHI)
+                              + ((BOSS_YUKIMURA & 3) - BOSS_TAMAMO) * ((BOSS_YUKIMURA & 3) - BOSS_TAMAMO))];
 
 #define VAR_CLASSIC    0
 #define VAR_WINGS      1

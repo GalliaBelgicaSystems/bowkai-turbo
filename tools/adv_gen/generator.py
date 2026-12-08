@@ -200,9 +200,9 @@ BOSS_CHAMBER_5 = [
     "......----........----.........%",
     "...............................%",
     "...............................%",
-    "...............................%",
     "...AA......................AA..%",
     "################################",
+    "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
     "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
     "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
 ]
@@ -302,6 +302,9 @@ class GeneratedStage:
 def _stamp_boss_chamber(canvas: list[list[str]], boss_chamber_idx: int, boss_col: int) -> None:
     tmpl = BOSS_CHAMBERS[boss_chamber_idx]
     assert len(tmpl) == ARENA_ROWS, f"BOSS_CHAMBER_{boss_chamber_idx} has {len(tmpl)} rows, want {ARENA_ROWS}"
+    floor = [r for r, t in enumerate(tmpl) if t == "#" * 32]
+    want_floor = [23] if boss_chamber_idx == 0 else [22]
+    assert floor == want_floor, f"BOSS_CHAMBER_{boss_chamber_idx} floor at {floor}, want {want_floor}"
     for r in range(ARENA_ROWS):
         assert len(tmpl[r]) == 32, f"BOSS_CHAMBER_{boss_chamber_idx} row {r} len {len(tmpl[r])}"
         for dx, ch in enumerate(tmpl[r]):

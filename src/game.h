@@ -294,8 +294,11 @@ void __fastcall__ fast_arrow_save(void);
 #define BOSS_SHOGUN     1
 #define BOSS_OROCHI     2
 #define BOSS_TAMAMO     3
-#define BOSS_NOBUNAGA   4
-#define BOSS_KENSHIN    5
+/* NOTE: KENSHIN=4 / NOBUNAGA=5 is deliberate, not a typo: the AI dispatch
+   uses (boss_type & 3), so Kenshin (4&3=0) flies as Tengu and Nobunaga
+   (5&3=1) brawls as Shogun, matching their art entries. */
+#define BOSS_KENSHIN    4
+#define BOSS_NOBUNAGA   5
 #define BOSS_SHINGEN    6
 #define BOSS_YUKIMURA   7
 

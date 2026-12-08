@@ -1621,7 +1621,7 @@ end
 check(memory.readbyte(ADV_BASE + 9) == 4 and memory.readbyte(ADV_BASE + 7) == 3,
     "Expected transition to Stage 5 (ASHEN MARKET) with HP=3")
 
-check(run_boss_defeat(186, 4, 192, false), "Expected Boss 5 (Nobunaga) defeated -> Stage 6 (SKY SHRINE)")
+check(run_boss_defeat(186, 5, 192, false), "Expected Boss 5 (Nobunaga) defeated -> Stage 6 (SKY SHRINE)")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 5 then break end
     step_n(1)
@@ -1629,7 +1629,7 @@ end
 check(memory.readbyte(ADV_BASE + 9) == 5 and memory.readbyte(ADV_BASE + 7) == 3,
     "Expected transition to Stage 6 (SKY SHRINE) with HP=3")
 
-check(run_boss_defeat(186, 5, 200, false), "Expected Boss 6 (Kenshin) defeated -> Stage 7 (TIGER LAIR)")
+check(run_boss_defeat(186, 4, 200, false), "Expected Boss 6 (Kenshin) defeated -> Stage 7 (TIGER LAIR)")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 6 then break end
     step_n(1)

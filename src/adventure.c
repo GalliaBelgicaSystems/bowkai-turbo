@@ -20,6 +20,10 @@ static const unsigned char adv_dpad_aim[16] = {
     DIR_E, DIR_NE, DIR_SE, DIR_E,
     255,   DIR_N, DIR_S,  255
 };
+/* Boss AI family: Kenshin(4)&3=0 flies as Tengu, Nobunaga(5)&3=1 brawls as
+   Shogun, Shingen(6)&3=2 hunts as Orochi, Yukimura(7)&3=3 duels as Tamamo —
+   matching adv_boss_base2 art in bank2.c. IDs are numbered to make the
+   plain & 3 work (see game.h); PRG1 has no room for a lookup table. */
 
 unsigned char adv_c_cols, adv_c_lock, adv_c_bcol;
 
@@ -944,12 +948,9 @@ static void adv_step_enemies_boss(void) {
         if (adv.boss_inv > 0) adv.boss_inv--;
         adv.boss_dir = (adv.px + 6 < adv.boss_x + 16) ? 1 : 0;
 
-        /* Warlord variants reuse the 4 base handlers: Nobunaga fights as
-           Shogun, Kenshin flies as Tengu, Shingen hunts as Orochi, Yukimura
-           duels as Tamamo (matches adv_boss_base2 art in bank2.c). A plain
-           & 3 would swap Nobunaga/Kenshin, so map through boss_family. */
-        static const unsigned char boss_family[8] = { 0, 1, 2, 3, 1, 0, 2, 3 };
-        { unsigned char bt = boss_family[adv.boss_type & 7];
+        /* Warlord variants reuse the 4 base handlers: Kenshin(4)->Tengu,
+           Nobunaga(5)->Shogun via the plain & 3 (IDs chosen for this). */
+        { unsigned char bt = (unsigned char)(adv.boss_type & 3);
         if (bt == BOSS_TENGU) {
             /* Daitengu / Kenshin (types 0/5 share Tengu art): airborne boss
                soaring above the arena; Kenshin's only edge is load-time HP/
@@ -1060,7 +1061,7 @@ static void adv_step_enemies_boss(void) {
                 }
             }
         }
-        } /* shared art handlers selected via boss_family[boss_type & 7] */
+        } /* shared art handlers selected by (boss_type & 3); warlord IDs alias it */
 
         /* Player vs Boss collision (headstomp deals 1 damage; body hit hurts player) */
         if (p_alive[0] &&

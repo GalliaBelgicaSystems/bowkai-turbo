@@ -609,14 +609,15 @@ static const unsigned char adv_arr_tile2[8] = {
 
 /* 8 warlord variants reuse the 4 sengoku metasprite pairs (PT1 0x60-0xDF is
    full): entries 4-7 are palette/stat remixes sharing the base-4 handlers —
-   Nobunaga (Shogun art, gold flash), Kenshin (Tengu art, silver), Shingen
+   Kenshin (Tengu art, silver), Nobunaga (Shogun art, gold flash), Shingen
    (Orochi art, ember), Yukimura (Tamamo art, crimson). Indexed by
-   boss_type & 7; AI family mapping lives in adventure.c (boss_family). */
+   boss_type & 7; IDs are numbered so (boss_type & 3) also selects the
+   matching AI handler (see BOSS_KENSHIN/BOSS_NOBUNAGA in game.h). */
 static const unsigned char adv_boss_base2[8] = {
     SPR_BOSS_TENGU_F0, SPR_BOSS_SHOGUN_F0, SPR_BOSS_OROCHI_F0, SPR_BOSS_TAMAMO_F0,
-    SPR_BOSS_SHOGUN_F0, SPR_BOSS_TENGU_F0, SPR_BOSS_OROCHI_F0, SPR_BOSS_TAMAMO_F0
+    SPR_BOSS_TENGU_F0, SPR_BOSS_SHOGUN_F0, SPR_BOSS_OROCHI_F0, SPR_BOSS_TAMAMO_F0
 };
-static const unsigned char adv_boss_pal2[8] = { 0, 0, 2, 3, 3, 1, 1, 2 };
+static const unsigned char adv_boss_pal2[8] = { 0, 0, 2, 3, 1, 3, 1, 2 };
 
 static void adv_draw_boss_spr_b2(unsigned int cam0) {
     unsigned int dx;

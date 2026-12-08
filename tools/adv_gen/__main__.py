@@ -17,11 +17,11 @@ from .visualizer import render_level_png, render_sheet_png
 def cmd_verify_existing(args: argparse.Namespace) -> int:
     stages, gen_objs = all_stages()
     all_ok = True
-    for idx, (name, cols, _chk, rows) in enumerate(stages):
+    for idx, (name, cols, _chk, rows, boss_col) in enumerate(stages):
         grid = TileGrid(rows)
         if idx >= 2 and (idx - 2) < len(gen_objs):
             st = gen_objs[idx - 2]
-            res = validate_level(grid, start_col=3, goal_col=cols - 32, enemies=tuple(st.enemies), hazards=tuple(st.hazards))
+            res = validate_level(grid, start_col=3, goal_col=boss_col + 6 if len(rows) > 26 else cols - 32, enemies=tuple(st.enemies), hazards=tuple(st.hazards))
         else:
             res = validate_level(grid, start_col=3, goal_col=cols - 32)
         print(f"{name}: passed={res.passed} | {res.reason} | ledges={len(res.ledges)} | visited={len(res.visited_indices)} | bats_checked={res.bat_checked}")

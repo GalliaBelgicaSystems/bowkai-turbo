@@ -92,29 +92,34 @@ static const AdvPupDef adv_pup_tbl[2][MAX_ADV_PUPS] = {
 };
 
 /* One uniform pointer table per entity kind, so the loader has no stage-index
-   chains: 0-1 hand-authored, 2-7 generated, 8 the tall proof ascent. */
+   chains: 0-1 hand-authored, 2-10 generated (8-10 are the tall mixed snakes),
+   11 the tall proof ascent. */
 static const AdvEnDef * const adv_stage_en[ADV_STAGE_COUNT] = {
     adv_en_tbl[0], adv_en_tbl[1],
     adv_gen_en_tbl[0], adv_gen_en_tbl[1], adv_gen_en_tbl[2],
     adv_gen_en_tbl[3], adv_gen_en_tbl[4], adv_gen_en_tbl[5],
+    adv_gen_en_tbl[6], adv_gen_en_tbl[7], adv_gen_en_tbl[8],
     adv_proof_en_tbl
 };
 static const AdvEnDef * const adv_stage_haz[ADV_STAGE_COUNT] = {
     adv_haz_tbl[0], adv_haz_tbl[1],
     adv_gen_haz_tbl[0], adv_gen_haz_tbl[1], adv_gen_haz_tbl[2],
     adv_gen_haz_tbl[3], adv_gen_haz_tbl[4], adv_gen_haz_tbl[5],
+    adv_gen_haz_tbl[6], adv_gen_haz_tbl[7], adv_gen_haz_tbl[8],
     adv_proof_haz_tbl
 };
 static const AdvPupDef * const adv_stage_pup[ADV_STAGE_COUNT] = {
     adv_pup_tbl[0], adv_pup_tbl[1],
     adv_gen_pup_tbl[0], adv_gen_pup_tbl[1], adv_gen_pup_tbl[2],
     adv_gen_pup_tbl[3], adv_gen_pup_tbl[4], adv_gen_pup_tbl[5],
+    adv_gen_pup_tbl[6], adv_gen_pup_tbl[7], adv_gen_pup_tbl[8],
     adv_proof_pup_tbl
 };
 
 /* Boss init: type, HP, x offset from boss_cam_x, y, vx, vy, opening timer,
-   grounded, y-from-floor. The proof ascent (stage 8) hangs its boss over the
-   scanned arena floor instead of a fixed y. */
+   grounded, y-from-floor. Tall stages (mixed snakes 8-10, proof ascent 11)
+   hang their bosses over the scanned arena floor instead of a fixed y, so
+   grounded rematches drop onto the arena floor wherever it scanned. */
 typedef struct {
     unsigned char type;
     unsigned char hp;
@@ -143,12 +148,12 @@ static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
     { BOSS_SHINGEN,  10, 176, 168, -2, 0, 36, BOSS_F_GND },
     /* Yukimura: Tamamo art, Tamamo-duelist stats */
     { BOSS_YUKIMURA, 12, 176, 168, -2, 0, 30, BOSS_F_GND },
-    /* Shingen rematch: full 12 HP with a faster opener */
-    { BOSS_SHINGEN,  12, 176, 168, -2, 0, 32, BOSS_F_GND },
-    /* Nobunaga rematch: full 12 HP with a faster opener */
-    { BOSS_NOBUNAGA, 12, 176, 168, -2, 0, 30, BOSS_F_GND },
-    /* Yukimura rematch: the fastest opener of the campaign */
-    { BOSS_YUKIMURA, 12, 176, 168, -2, 0, 24, BOSS_F_GND },
+    /* Shingen rematch: full 12 HP with a faster opener (tall arena floor) */
+    { BOSS_SHINGEN,  12, 176, 168, -2, 0, 32, BOSS_F_GND | BOSS_F_YFLOOR },
+    /* Nobunaga rematch: full 12 HP with a faster opener (tall arena floor) */
+    { BOSS_NOBUNAGA, 12, 176, 168, -2, 0, 30, BOSS_F_GND | BOSS_F_YFLOOR },
+    /* Yukimura rematch: the fastest opener of the campaign (tall arena floor) */
+    { BOSS_YUKIMURA, 12, 176, 168, -2, 0, 24, BOSS_F_GND | BOSS_F_YFLOOR },
     /* Proof ascent: Kenshin art over the scanned summit floor */
     { BOSS_KENSHIN,  8,  120, 0,   -2, 1, 44, BOSS_F_YFLOOR }
 };
@@ -242,7 +247,10 @@ void adv_load_stage_b2(unsigned char stage) {
         signed char r;
         adv.boss_floor_y = (unsigned int)nrows * 8 + 16;
         if (nrows > 26) {
-            for (r = 0; r < (signed char)nrows; r++) {
+            /* Tall: skip the HUD/backdrop rows 0-2 (row 0 carries the "|"
+               pillar trim, which is solid and would stop the scan at the
+               top). The arena is the summit/depths floor far below. */
+            for (r = 3; r < (signed char)nrows; r++) {
                 unsigned char rr = (unsigned char)r;
                 unsigned char t = arena_map[((unsigned int)rr << 6) + bc];
                 if (adv_tile_solid_b2(t)) {

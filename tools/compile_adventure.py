@@ -10,13 +10,15 @@ OUT_H = os.path.join(REPO_ROOT, "src", "adventure_levels.h")
 OUT_RLE = os.path.join(REPO_ROOT, "src", "adv_rle.c")
 
 from tools.adv_gen.challenges import HZ_FIREBAR, PUP_HEART
-from tools.adv_gen.generator import BOSS_CHAMBERS, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS, generate_stage
+from tools.adv_gen.generator import BOSS_CHAMBERS, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS, generate_mixed_stage, generate_stage
 from tools.adv_gen.physics import COL_ONEWAY, COL_SOLID, COL_SPIKE, TileGrid
 from tools.adv_gen.validator import validate_level
 
 # Campaign ramp: difficulties rise monotonically with stage index (D = idx/(N-1)).
-# Stages 1-2 hand-authored; stages 3-11 generated with rising length/density;
-# stage 12 is the hand-authored proof ascent.
+# Stages 1-2 hand-authored; stages 3-8 generated flat with rising
+# length/density; stages 9-11 are generated mixed tall stages (vertical snake
+# + horizontal traverses + end arena); stage 12 is the hand-authored proof
+# ascent.
 # Bosses 1-4: Daitengu/Shuten-Doji/Orochi/Tamamo; 5-8: Nobunaga/Kenshin/
 # Shingen/Yukimura warlord stat variants (HP/palette/opening timer, same 4
 # handlers) since PT1 holds exactly 4 boss
@@ -31,9 +33,16 @@ GENERATED_PRESETS = [
     ("adv_stage_5", 137, 5, 200, 5),  # Sky Shrine (Kenshin duel)
     ("adv_stage_6", 8, 6, 208, 6),  # Tiger Lair (Shingen hunt)
     ("adv_stage_7", 7, 7, 216, 7),  # Crimson Keep (Yukimura final)
-    ("adv_stage_8", 8, 8, 224, 6),  # Iron Pagoda (Shingen rematch)
-    ("adv_stage_9", 6, 9, 232, 4),  # Ember Dunes (Nobunaga rematch)
-    ("adv_stage_10", 9, 10, 240, 7),  # Winter Palace (Yukimura rematch)
+    # Mixed snakes ship one skeleton ban each so the three stages play
+    # differently by construction without leaving singleton phase pools:
+    # 8 is the classic traverse (no ember), 9 always runs the new ember
+    # skyway (no classic traverse), 10 never coasts (no plain high_road).
+    # Seeds picked so each pair differs in 2+ snake slots (UP climb, HIGH
+    # traverse, DOWN drop, LOW depths): 8 = shaft/traverse/drop/depth_b,
+    # 9 = cavern/ember/well/depth_b, 10 = cavern/traverse/well/depth(saw).
+    ("adv_stage_8", 5, 8, 60, 6, "mixed", frozenset({"ember_skyway"})),
+    ("adv_stage_9", 6, 9, 60, 4, "mixed", frozenset({"firebar_traverse"})),
+    ("adv_stage_10", 3, 10, 60, 7, "mixed", frozenset({"high_road"}))
 ]
 
 # Hand-authored Stage 1 (128 cols, baseline) & Stage 2 (144 cols = +16 cols / +16.7% playable)
@@ -254,7 +263,7 @@ def validate_proof(rows):
 
 
 def all_stages():
-    res = []  # (name, cols, chk_xy, rows)
+    res = []  # (name, cols, chk_xy, rows, boss_col)
     for name, total_cols, chk_xy, bc_idx, prefix_rows in HAND_STAGES:
         boss_col = total_cols - 32
         assert len(prefix_rows) == 26
@@ -264,14 +273,23 @@ def all_stages():
         grid = TileGrid(rows)
         val = validate_level(grid, start_col=3, goal_col=boss_col, allow_dash=True, allow_walljump=True)
         assert val.passed, f"{name} failed reachability: {val.reason}"
-        res.append((name, total_cols, chk_xy, rows))
+        res.append((name, total_cols, chk_xy, rows, total_cols - 32))
 
     gen_objs = []
     firebar_seen = False
-    for name, seed, sidx, total_cols, bc_idx in GENERATED_PRESETS:
+    for preset in GENERATED_PRESETS:
+        name, seed, sidx, total_cols, bc_idx = preset[:5]
+        layout = preset[5] if len(preset) > 5 else "flat"
         # Flat stages scale over TOTAL-1 (the proof ascent is unscaled).
-        st = generate_stage(seed=seed, stage_idx=sidx, total_cols=total_cols, boss_chamber_idx=bc_idx, total_stages=TOTAL_STAGES - 1,
-                            firebar_seen=firebar_seen)
+        if layout == "mixed":
+            ban = preset[6] if len(preset) > 6 else frozenset()
+            st = generate_mixed_stage(seed=seed, stage_idx=sidx, cols=total_cols, total_stages=TOTAL_STAGES - 1,
+                                      firebar_seen=firebar_seen, ban=ban)
+            assert len(st.rows) == 48 and st.cols <= 64, f"{name} mixed layout must be 48x<=64"
+        else:
+            st = generate_stage(seed=seed, stage_idx=sidx, total_cols=total_cols, boss_chamber_idx=bc_idx, total_stages=TOTAL_STAGES - 1,
+                                firebar_seen=firebar_seen)
+            assert len(st.rows) == 26, f"{name} flat layout must be 26 rows"
         firebar_seen = firebar_seen or any(h.kind == HZ_FIREBAR for h in st.hazards)
         assert st.strict_passed, f"{name} (seed={seed}) bypassed strict quality gate"
         assert len(st.enemies) >= 5, f"{name} has too few enemies ({len(st.enemies)})"
@@ -282,7 +300,7 @@ def all_stages():
         if sidx >= 5:
             assert len(st.pickups) >= 2, f"{name} late stage ships only {len(st.pickups)} pickup(s)"
         if sidx == TOTAL_STAGES - 2:
-            assert any(h.kind == HZ_FIREBAR for h in st.hazards), f"{name} final flat stage should showcase a firebar"
+            assert any(h.kind == HZ_FIREBAR for h in st.hazards), f"{name} final stage should showcase a firebar"
         assert any(p.kind == PUP_HEART for p in st.pickups), f"{name} missing guaranteed heart"
         grid = TileGrid(st.rows)
         for p in st.pickups:
@@ -292,7 +310,7 @@ def all_stages():
             assert any(
                 grid.col_at_rc(pr + dr, pc) in (COL_SOLID, COL_ONEWAY) for dr in range(1, 6)
             ), f"{name} pickup {p} has no standable ledge below"
-        res.append((name, st.cols, st.checkpoint, st.rows))
+        res.append((name, st.cols, st.checkpoint, st.rows, st.boss_col))
         gen_objs.append(st)
 
     # Proof vertical stage (hand-authored, machine-validated climb).
@@ -307,7 +325,7 @@ def all_stages():
             grid.col_at_rc(pr + dr, pc) in (COL_SOLID, COL_ONEWAY) for dr in range(1, 6)
         ), f"proof pickup {(kind, x, y)} has no standable ledge below"
     assert any(k == PUP_HEART for k, _, _ in p["pickups"]), "proof missing guaranteed heart"
-    res.append((p["name"], p["cols"], p["chk"], p["rows"]))
+    res.append((p["name"], p["cols"], p["chk"], p["rows"], p["boss_col"]))
     return res, gen_objs
 
 
@@ -333,7 +351,7 @@ def main():
         "#include \"game.h\"",
         "",
     ]
-    for name, cols, chk_xy, rows in stages:
+    for name, cols, chk_xy, rows, _boss_col in stages:
         enc = rle_encode(rows, cols, len(rows))
         rle_lines.append(f"const unsigned char {name}_rle[{len(enc)}] = {{")
         for off in range(0, len(enc), 16):
@@ -355,7 +373,7 @@ def main():
     nrows = [len(s[3]) for s in stages]
     # Spawn contract (also hardcoded in adv_load_stage_b2): every flat stage
     # spawns at (24,186); the proof ascent spawns at PROOF_STAGE["spawn"].
-    boss_col = [PROOF_STAGE["boss_col"] if s[0] == PROOF_STAGE["name"] else s[1] - 32 for s in stages]
+    boss_col = [s[4] for s in stages]
     lines.append(f"static const unsigned char adv_stage_cols[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[1]) for s in stages) + " };")
     lines.append(f"static const unsigned char adv_stage_rows[{TOTAL_STAGES}] = {{ " + ", ".join(str(n) for n in nrows) + " };")
     lines.append(f"static const unsigned int  adv_stage_chk_x[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[2][0]) for s in stages) + " };")

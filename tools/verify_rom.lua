@@ -1276,21 +1276,27 @@ check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + O
     "Expected transition to Adventure Stage 2 (ONI CITADEL) with HP=3")
 
 -- 7e. Defeat Boss 2 (Shuten-Doji, 8 HP) -> Stage 3 (MIST TEMPLE), then Boss 3 (Orochi, 8 HP) -> Stage 4 (DEMON SPIRE) -> Boss 4 (Tamamo, 10 HP) -> ADVENTURE CLEAR!
-local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory, expect_air)
+local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory, expect_air, tall)
     local exp_cam = (expect_cols - 32) * 8
     check(memory.readbyte(ADV_BASE + OFF_COLS) == expect_cols,
         string.format("Expected stage cols=%d, got %d", expect_cols, memory.readbyte(ADV_BASE + OFF_COLS)))
-    -- Position camera 33 cols left of boss chamber so normal +4px scroll streams every chamber column into VRAM
-    write_u16(ADV_BASE + OFF_CAM_X, exp_cam - 272)
-    memory.writebyte(ADV_BASE + OFF_LAST_CAM_COL, math.floor((exp_cam - 272) / 8))
-    write_u16(ADV_BASE + OFF_PX, exp_cam + 24)
-    write_u16(ADV_BASE + OFF_PY, stand_py)
+    -- Flat: position camera 33 cols left of boss chamber so normal +4px scroll
+    -- streams every chamber column into VRAM. Tall mixed: teleport into the
+    -- arena approach shaft (high above the depths) and drop in; the arena
+    -- floor height varies per seed so combat tracks the boss instead.
+    local tele_px, tele_py, init_cam = exp_cam + 24, stand_py, exp_cam - 272
+    if tall then tele_px, tele_py, init_cam = 352, 40, 128 end
+    write_u16(ADV_BASE + OFF_CAM_X, init_cam)
+    memory.writebyte(ADV_BASE + OFF_LAST_CAM_COL, math.floor(init_cam / 8))
+    write_u16(ADV_BASE + OFF_PX, tele_px)
+    write_u16(ADV_BASE + OFF_PY, tele_py)
     memory.writebyte(ADDR_P_GND, 1)
     for _ = 1, 240 do
         memory.writebyte(ADDR_P_INVULN, 20)
         step_n(1, { right = true })
         if memory.readbyte(ADV_BASE + OFF_BOSS_LOCK) == 1 and read_u16(ADV_BASE + OFF_CAM_X) == exp_cam then break end
     end
+
     check(memory.readbyte(ADV_BASE + OFF_BOSS_LOCK) == 1 and read_u16(ADV_BASE + OFF_CAM_X) == exp_cam and memory.readbyte(ADV_BASE + OFF_BOSS_TYPE) == expect_type,
         string.format("Expected boss active (lock=%d type=%d exp=%d cam=%d/%d)",
             memory.readbyte(ADV_BASE + OFF_BOSS_LOCK), memory.readbyte(ADV_BASE + OFF_BOSS_TYPE), expect_type,
@@ -1325,7 +1331,9 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
     for _ = 1, 360 do
         local bx = read_u16(ADV_BASE + OFF_BOSS_X)
         local by = read_u16(ADV_BASE + OFF_BOSS_Y)
-        local use_py = (expect_type == 1 and by < 100) and 122 or stand_py
+        -- Tall: stand on the arena floor 18px under the boss (the same lane
+        -- a flat-stage duelist sits on) so rising arrows meet it.
+        local use_py = tall and (by + 18) or ((expect_type == 1 and by < 100) and 122 or stand_py)
         write_u16(ADV_BASE + OFF_PX, bx + 12)
         write_u16(ADV_BASE + OFF_PY, use_py); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 20)
         memory.writebyte(ADDR_P_AMMO, 3)
@@ -1772,7 +1780,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 8 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 9 (IRON PAGODA) with HP=3")
 
-check(run_boss_defeat(186, 6, 224, false), "Expected Boss 9 (Shingen rematch) defeated -> Stage 10 (EMBER DUNES)")
+check(run_boss_defeat(186, 6, 60, false, nil, true), "Expected Boss 9 (Shingen rematch) defeated -> Stage 10 (EMBER DUNES)")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 9 then break end
     step_n(1)
@@ -1780,7 +1788,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 9 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 10 (EMBER DUNES) with HP=3")
 
-check(run_boss_defeat(186, 5, 232, false, false), "Expected Boss 10 (Nobunaga rematch) defeated -> Stage 11 (WINTER PALACE)")
+check(run_boss_defeat(186, 5, 60, false, nil, true), "Expected Boss 10 (Nobunaga rematch) defeated -> Stage 11 (WINTER PALACE)")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 10 then break end
     step_n(1)
@@ -1788,7 +1796,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 10 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 11 (WINTER PALACE) with HP=3")
 
-local adv_victory = run_boss_defeat(186, 7, 240, true)
+local adv_victory = run_boss_defeat(186, 7, 60, true, nil, true)
 if not adv_victory then
     for _ = 1, 60 do
         if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then adv_victory = true; break end
@@ -1796,15 +1804,22 @@ if not adv_victory then
     end
 end
 check(adv_victory, "Expected ADVENTURE CLEAR! (STATE_MATCH_END) after defeating Stage 11 Boss")
-step_n(2)
-local clr_txt = ""
-local clr_hex = ""
-for x = 4, 27 do
-    local b = ppu.readbyte(0x2000 + 12 * 32 + x)
-    clr_txt = clr_txt .. string.char(b)
-    clr_hex = clr_hex .. string.format("%02X ", b)
+step_n(30)
+-- The last campaign boss is a tall mixed stage, so the banner is drawn
+-- camera-relative (put_tall_b0: nametable from cam_x, row shifted by the
+-- arena row offset). Scan every nametable row of both halves for the text.
+local clr_txt, clr_hex = "", ""
+for _, base in ipairs({ 0x2000, 0x2400 }) do
+    for row = 10, 20 do
+        local t = ""
+        for x = 2, 29 do
+            t = t .. string.char(ppu.readbyte(base + row * 32 + x))
+        end
+        if t:find("ADVENTURE CLEAR!") then clr_txt = t end
+        if row == 13 then clr_hex = clr_hex .. t .. "|" end
+    end
 end
-check(clr_txt:find("ADVENTURE CLEAR!"), "Expected 'ADVENTURE CLEAR!' banner, got '" .. clr_txt .. "' hex=" .. clr_hex)
+check(clr_txt:find("ADVENTURE CLEAR!"), "Expected 'ADVENTURE CLEAR!' banner, rows 10-20 hex=" .. clr_hex)
 log("[7] ADVENTURE MODE: scroll=OK 3hp_hurt=OK enemy_kill=OK boss1=OK stage2=OK boss2=OK clear=OK")
 end
 

@@ -169,7 +169,7 @@ def main():
     from tools.compile_adventure import GENERATED_PRESETS
     gen_iter = iter(gen_objs)
     os.makedirs(OUT_DIR, exist_ok=True)
-    for i, (name, cols, chk, rows) in enumerate(stages):
+    for i, (name, cols, chk, rows, _boss_col) in enumerate(stages):
         stg_no = i + 1
         title = f"STAGE {stg_no}: {STAGE_NAMES[i]}"
         out = os.path.join(OUT_DIR, f"stage_map_{stg_no:02d}.png")

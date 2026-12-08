@@ -337,18 +337,18 @@ def _stamp_intro(canvas: list[list[str]], stage_idx: int) -> int:
     return 22
 
 
-def _stamp_chunk(canvas: list[list[str]], chunk: Chunk, c0: int, boss_col: int) -> None:
-    for r in range(ARENA_ROWS):
+def _stamp_chunk(canvas: list[list[str]], chunk: Chunk, c0: int, boss_col: int, nrows: int = ARENA_ROWS) -> None:
+    for r in range(nrows):
         for dx in range(chunk.width):
-            if c0 + dx < boss_col:
+            if c0 + dx < boss_col and r < len(chunk.cols):
                 canvas[r][c0 + dx] = chunk.cols[r][dx]
 
 
-def _clear_cols(canvas: list[list[str]], c0: int, c1: int, stage_idx: int, boss_col: int) -> None:
+def _clear_cols(canvas: list[list[str]], c0: int, c1: int, stage_idx: int, boss_col: int, nrows: int = ARENA_ROWS) -> None:
     ceil_ch = "=" if stage_idx == 0 else "|"
     for c in range(c0, min(boss_col, c1)):
         canvas[0][c] = ceil_ch
-        for r in range(1, ARENA_ROWS):
+        for r in range(1, nrows):
             canvas[r][c] = "."
 
 
@@ -358,7 +358,19 @@ DESCENT_CHUNKS = {"vertical_descent", "spike_descend_dash"}
 WALLJUMP_SPIKE_CHUNKS = {"meat_shaft", "spike_kick_pit", "tight_wall_dash_up", "firebar_shaft"}
 DASH_PRECISION_CHUNKS = {"tight_wall_dash_up", "spike_descend_dash"}
 PRECISION_CHUNKS = {"meat_shaft", "spike_kick_pit", "spike_thread", "tight_wall_dash_up", "spike_descend_dash", "firebar_cross", "firebar_shaft", "cracked_chain"}
-FIREBAR_CHUNKS = {"firebar_cross", "firebar_shaft"}
+FIREBAR_CHUNKS = {"firebar_cross", "firebar_shaft", "firebar_traverse", "ember_skyway"}
+# Mixed tall-stage phase pools (left-to-right snake: climb, traverse high,
+# drop, run the depths, climb again into the arena drop-shaft).
+MIXED_UP = {"shaft_up", "cavern_climb"}
+MIXED_HIGH = {"high_road", "firebar_traverse", "ember_skyway"}
+MIXED_DOWN = {"drop_shaft", "spike_well"}
+MIXED_LOW = {"depth_run", "depth_run_b"}
+MIXED_ALL = MIXED_UP | MIXED_HIGH | MIXED_DOWN | MIXED_LOW
+MIXED_COLS = 60
+MIXED_ROWS = 48
+MIXED_ARENA_C0 = 46
+MIXED_BOSS_COL = 47
+MIXED_GOAL_COL = 53
 HAZARD_CHUNKS = {"sawblade_archer"} | FIREBAR_CHUNKS
 
 # Monotonic unlock schedule: chunk -> minimum campaign difficulty D (0..1).
@@ -384,6 +396,15 @@ UNLOCK_D = {
     "firebar_shaft": 0.62,
     "tight_wall_dash_up": 0.72,
     "spike_descend_dash": 0.72,
+    "shaft_up": 0.75,
+    "cavern_climb": 0.75,
+    "high_road": 0.75,
+    "drop_shaft": 0.78,
+    "ember_skyway": 0.78,
+    "spike_well": 0.80,
+    "depth_run": 0.80,
+    "depth_run_b": 0.80,
+    "firebar_traverse": 0.80,
 }
 INTRO_TAME_WINDOW = 0.10  # first-seen mechanic sampled at min(diff, unlock+window)
 # Mechanics unlocked more than this far below the current difficulty are assumed
@@ -562,6 +583,8 @@ class _Placement:
     introduced: set[str]
     solo_bar: bool
     firebar_seen: bool
+    nrows: int = ARENA_ROWS
+    tight: bool = False
 
 
 def _chunk_tuning(
@@ -622,7 +645,9 @@ def _select_chunk(st: _Placement, cand_types: list[str]):
                 continue
             if st.cur_col + ch.width > st.boss_col - 2:
                 continue
-            if cname in ("recovery", "vertical_ascent", "vertical_descent"):
+            if st.tight:
+                gap_before = st.rng.randint(0, 1)
+            elif cname in ("recovery", "vertical_ascent", "vertical_descent"):
                 gap_before = 0 if cname == "recovery" else st.rng.randint(0, 1)
             elif st.cur_col < 32:
                 gap_before = 1 if st.cur_col > 8 else 0
@@ -634,8 +659,8 @@ def _select_chunk(st: _Placement, cand_types: list[str]):
             if place_c + ch.width > st.boss_col - 2:
                 continue
 
-            _clear_cols(st.canvas, st.cur_col, place_c + ch.width, st.stage_idx, st.boss_col)
-            _stamp_chunk(st.canvas, ch, place_c, st.boss_col)
+            _clear_cols(st.canvas, st.cur_col, place_c + ch.width, st.stage_idx, st.boss_col, st.nrows)
+            _stamp_chunk(st.canvas, ch, place_c, st.boss_col, st.nrows)
             grid_tmp = TileGrid(["".join(r) for r in st.canvas])
 
             px_off = place_c * 8
@@ -1104,3 +1129,308 @@ def generate_stage(
         )
 
     raise RuntimeError(f"Failed to validate generated stage for seed={seed} after {max_attempts} attempts: {last_err}")
+
+
+def _mixed_phase(cur_col: int) -> str:
+    if cur_col < 16:
+        return "UP"
+    if cur_col < 26:
+        return "HIGH"
+    if cur_col < 34:
+        return "DOWN"
+    return "LOW"
+
+
+_MIXED_POOLS = {
+    "UP": ["shaft_up", "cavern_climb"],
+    "HIGH": ["high_road", "firebar_traverse", "ember_skyway"],
+    "DOWN": ["drop_shaft", "spike_well"],
+    "LOW": ["depth_run", "depth_run_b"],
+}
+
+
+def _mixed_candidates(rng: random.Random, phase: str, prev_name: str,
+                      chunk_counts: dict[str, int], camp_d: float,
+                      firebar_placed: bool,
+                      ban: frozenset[str] = frozenset()) -> list[str]:
+    pool = [p for p in _MIXED_POOLS[phase]
+            if p != prev_name and chunk_counts.get(p, 0) < 2 and p not in ban]
+    if not pool:
+        pool = ([p for p in _MIXED_POOLS[phase] if p != prev_name and p not in ban]
+                or [p for p in _MIXED_POOLS[phase] if p not in ban]
+                or [p for p in _MIXED_POOLS[phase] if p != prev_name]
+                or _MIXED_POOLS[phase])
+    rng.shuffle(pool)
+    if phase == "HIGH" and camp_d >= 0.60 and not firebar_placed:
+        fb = [p for p in pool if p in FIREBAR_CHUNKS]
+        if fb:
+            pool = fb + [p for p in pool if p not in FIREBAR_CHUNKS]
+    if phase == "LOW" and firebar_placed:
+        # A hazard is already placed: prefer the saw-less traverse so the
+        # run does not hinge on a second patrol-timing validation.
+        nobar = [p for p in pool if p == "depth_run_b"]
+        if nobar:
+            pool = nobar + [p for p in pool if p != "depth_run_b"]
+    return pool[:4]
+
+
+def _stamp_mixed_intro(canvas: list[list[str]], stage_idx: int) -> int:
+    """Safe start room for mixed stages: floor row 22, solid below, left wall."""
+    for c in range(0, 7):
+        canvas[0][c] = "|"
+        canvas[22][c] = "#"
+        for r in range(23, MIXED_ROWS):
+            canvas[r][c] = "%"
+    for r in range(1, 22):
+        canvas[r][0] = "%"
+    canvas[1][3] = "L"
+    canvas[21][2] = "W"
+    canvas[21][4] = "L"
+    return 22
+
+
+def _stamp_mixed_arena(canvas: list[list[str]], floor_row: int) -> int:
+    """Compact end arena: open drop shaft above, flat floor, solid right edge.
+    The boss-floor scan takes the topmost solid at boss_col+4, so every row
+    above the floor stays empty in the arena columns."""
+    floor_row = max(28, min(38, floor_row))
+    for c in range(MIXED_ARENA_C0 - 3, MIXED_COLS):
+        if c >= MIXED_ARENA_C0:
+            for r in range(1, floor_row):
+                canvas[r][c] = "."
+        canvas[floor_row][c] = "#"
+        for r in range(floor_row + 1, MIXED_ROWS):
+            canvas[r][c] = "%"
+    for r in range(1, MIXED_ROWS):
+        canvas[r][MIXED_COLS - 1] = "%"
+    return floor_row
+
+
+def generate_mixed_stage(seed: int, stage_idx: int = 8, max_attempts: int = 20,
+                          cols: int = MIXED_COLS, total_stages: int = 11,
+                          firebar_seen: bool = True,
+                          ban: frozenset[str] | set[str] = frozenset()) -> GeneratedStage:
+    """Generate a validated mixed tall stage: climb, traverse high, drop,
+    run the depths, then fall into a compact end arena (48x60).
+
+    Same left-to-right probe machinery as flat stages, but the pools follow a
+    vertical snake schedule and the finale is a stamped arena instead of the
+    32-column boss chamber. `ban` excludes chunk types from every phase pool
+    so shipped stages can lock distinct skeletons by construction."""
+    assert cols <= 64, "tall 64-stride map caps mixed stages at 64 cols"
+    camp_d = campaign_difficulty(stage_idx, total_stages)
+    assert camp_d >= 0.75, "mixed pools unlock at D>=0.75"
+    arena_c0, boss_col, goal_col = MIXED_ARENA_C0, MIXED_BOSS_COL, MIXED_GOAL_COL
+    last_err = ""
+
+    for attempt in range(max_attempts):
+        sub_seed = seed + attempt * 9973
+        rng = random.Random(sub_seed)
+        canvas = [["." for _ in range(cols)] for _ in range(MIXED_ROWS)]
+        for c in range(cols):
+            canvas[0][c] = "|"
+
+        cur_row = _stamp_mixed_intro(canvas, stage_idx)
+        cur_col = 7
+        prev_exit_ledge = Ledge(row=cur_row, c_start=1, c_end=6, kind=COL_SOLID)
+        placed: list[PlacedChunk] = []
+        enemies: list[EnemySpec] = []
+        hazards: list[HazardSpec] = []
+        pickups: list[PickupSpec] = []
+        undo_stack: list[tuple[int, int, int, str, Ledge]] = []
+        chunk_counts: dict[str, int] = {}
+        prev_name = ""
+        backtracks = 0
+
+        while cur_col < 40:
+            phase = _mixed_phase(cur_col)
+            # Per-phase end caps keep each snake segment inside its zone so
+            # the next phase always has room (probe bound = cap + 2).
+            cap = {"UP": 18, "HIGH": 29, "DOWN": 37, "LOW": 47}[phase]
+            tdiff = target_difficulty(cur_col, gauntlet_end=arena_c0 - 1,
+                                      stage_idx=stage_idx, total_stages=total_stages,
+                                      difficulty=camp_d)
+            introduced = {p.name for p in placed} | {name for name, u in UNLOCK_D.items() if u < camp_d - INTRO_ASSUMED_WINDOW}
+            allow_dash_here = cur_col >= 18
+            firebar_placed = any(h.kind == HZ_FIREBAR for h in hazards)
+            cand_types = _mixed_candidates(rng, phase, prev_name, chunk_counts, camp_d, firebar_placed, ban)
+            best_tuple = _select_chunk(
+                _Placement(
+                    canvas=canvas,
+                    rng=rng,
+                    stage_idx=stage_idx,
+                    camp_d=camp_d,
+                    tdiff=tdiff,
+                    cur_col=cur_col,
+                    cur_row=cur_row,
+                    prev_name=prev_name,
+                    prev_exit_ledge=prev_exit_ledge,
+                    allow_dash_here=allow_dash_here,
+                    nrows=MIXED_ROWS,
+                    tight=True,
+                    boss_col=cap + 2,
+                    placed=placed,
+                    chunk_counts=chunk_counts,
+                    enemies=enemies,
+                    hazards=hazards,
+                    combat_count=0,
+                    introduced=introduced,
+                    solo_bar=False,
+                    firebar_seen=firebar_seen,
+                ),
+                cand_types,
+            )
+
+            if best_tuple is None:
+                _clear_cols(canvas, cur_col, arena_c0 - 1, stage_idx, arena_c0 + 3, MIXED_ROWS)
+                if backtracks < 3 and placed:
+                    last_p = placed.pop()
+                    en_n, hz_n, pu_n, old_prev, old_exit = undo_stack.pop()
+                    enemies = enemies[:en_n]
+                    hazards = hazards[:hz_n]
+                    pickups = pickups[:pu_n]
+                    chunk_counts[last_p.name] = max(0, chunk_counts.get(last_p.name, 1) - 1)
+                    prev_name = old_prev
+                    _clear_cols(canvas, last_p.c_start, arena_c0 - 1, stage_idx, arena_c0 + 3, MIXED_ROWS)
+                    cur_col = last_p.c_start
+                    cur_row = last_p.entry_row
+                    prev_exit_ledge = old_exit
+                    backtracks += 1
+                    continue
+                else:
+                    fb = None
+                    for _fb_try in range(5):
+                        cand = CHALLENGE_BUILDERS["depth_run_b"](rng, cur_row, 0.3)
+                        if cur_col + cand.width <= arena_c0 - 1:
+                            fb = cand
+                            break
+                    if fb is not None:
+                        _stamp_chunk(canvas, fb, cur_col, arena_c0 + 1, MIXED_ROWS)
+                        best_tuple = (
+                            0.5,
+                            cur_col,
+                            fb,
+                            find_jump_path(TileGrid(["".join(r) for r in canvas]), prev_exit_ledge, Ledge(fb.entry_row, cur_col, cur_col + fb.entry_span[1], COL_SOLID)),
+                            None,
+                            Ledge(fb.exit_row, cur_col + fb.exit_span[0], cur_col + fb.exit_span[1], COL_SOLID),
+                        )
+                    else:
+                        break
+
+            _, place_c, ch, bridge, _en, exit_ledge = best_tuple
+            _clear_cols(canvas, cur_col, place_c + ch.width, stage_idx, arena_c0 + 3, MIXED_ROWS)
+            _stamp_chunk(canvas, ch, place_c, arena_c0 + 3, MIXED_ROWS)
+            undo_stack.append((len(enemies), len(hazards), len(pickups), prev_name, prev_exit_ledge))
+
+            px_off = place_c * 8
+            for e in ch.enemies:
+                if len(enemies) < MAX_ENEMIES:
+                    se = _shift_enemy(e, px_off)
+                    if se.kind == EN_ARCHER and not se.tmr:
+                        se = replace(se, tmr=50)
+                    enemies.append(se)
+            firebars_before = sum(1 for h in hazards if h.kind == HZ_FIREBAR)
+            for h in ch.hazards:
+                if len(hazards) < MAX_HAZARDS:
+                    if h.kind == HZ_FIREBAR:
+                        first_ever = not firebar_seen and firebars_before == 0
+                        phase_h = h.phase if (first_ever or camp_d < 0.60) else (stage_idx * 8) % 32
+                        hazards.append(_shift_hazard(h, px_off, phase=phase_h))
+                    else:
+                        hazards.append(_shift_hazard(h, px_off))
+            for p in ch.pickups:
+                if len(pickups) < MAX_PICKUPS:
+                    pickups.append(PickupSpec(p.kind, p.x + px_off, p.y))
+
+            real_d = 0.65 * ch.base_diff + 0.35 * score_trajectory(bridge)
+            placed.append(PlacedChunk(ch.name, place_c, place_c + ch.width - 1, ch.entry_row, ch.exit_row, tdiff, real_d))
+            prev_name = ch.name
+            cur_row = ch.exit_row
+            cur_col = place_c + ch.width
+            prev_exit_ledge = exit_ledge
+            chunk_counts[ch.name] = chunk_counts.get(ch.name, 0) + 1
+
+        if not placed or placed[-1].name not in MIXED_LOW or cur_col < 36:
+            last_err = (f"Snake incomplete (last={[p.name for p in placed[-1:]]} cur={cur_col}); retry")
+            continue
+
+        arena_floor = _stamp_mixed_arena(canvas, cur_row)
+        rows_out = ["".join(r) for r in canvas]
+        grid = TileGrid(rows_out)
+        val = validate_level(
+            grid,
+            start_col=3,
+            goal_col=goal_col,
+            allow_dash=True,
+            allow_walljump=True,
+            enemies=tuple(enemies),
+            hazards=tuple(hazards),
+        )
+        if not val.passed:
+            last_err = val.reason
+            continue
+
+        chk_spot = _pick_checkpoint(grid, val, goal_col, hazards, enemies)
+        if chk_spot is None:
+            last_err = "No safe mid-stage checkpoint ledge found"
+            continue
+        chk_x, chk_y = chk_spot
+
+        pup_err = _place_guaranteed_pickups(pickups, grid, val, goal_col, hazards, camp_d)
+        if pup_err is not None:
+            last_err = pup_err
+            continue
+
+        up_climbed = any(p.name in MIXED_UP and p.exit_row <= 12 for p in placed)
+        down_dropped = any(p.name in MIXED_DOWN and p.exit_row >= 26 for p in placed)
+        has_high = any(p.name in MIXED_HIGH for p in placed)
+        has_low = any(p.name in MIXED_LOW for p in placed)
+        has_firebar = any(h.kind == HZ_FIREBAR for h in hazards)
+        distinct_types = len({p.name for p in placed})
+        has_consec = any(placed[i].name == placed[i + 1].name for i in range(len(placed) - 1))
+        meets_strict = (
+            len(enemies) >= 7
+            and len(hazards) >= 1
+            and any(p.kind == PUP_HEART for p in pickups)
+            and len(pickups) >= 2
+            and up_climbed
+            and down_dropped
+            and has_high
+            and has_low
+            and has_firebar
+            and distinct_types >= 4
+            and not has_consec
+        )
+        strict_gate = attempt < (max_attempts - 3)
+        if strict_gate and not meets_strict:
+            last_err = (
+                f"Mixed gate unmet D={camp_d:.2f} (en={len(enemies)}/7, haz={len(hazards)}/1, "
+                f"types={distinct_types}/4, up={up_climbed} down={down_dropped} "
+                f"high={has_high} low={has_low} firebar={has_firebar})"
+            )
+            continue
+
+        return GeneratedStage(
+            seed=seed,
+            used_seed=sub_seed,
+            stage_idx=stage_idx,
+            cols=cols,
+            boss_col=boss_col,
+            checkpoint=(chk_x, chk_y),
+            rows=rows_out,
+            enemies=enemies,
+            hazards=hazards,
+            pickups=pickups,
+            placed_chunks=placed,
+            validation=val,
+            strict_passed=meets_strict,
+        )
+
+    try:
+        with open("/tmp/mixed_fail.txt", "w") as f:
+            f.write(f"seed={seed} err={last_err}\n")
+            f.write(f"placed={[(p.name, p.c_start, p.c_end) for p in placed]}\n")
+            f.write("\n".join("".join(r) for r in canvas))
+    except Exception:
+        pass
+    raise RuntimeError(f"Failed to validate mixed stage for seed={seed} after {max_attempts} attempts: {last_err}")

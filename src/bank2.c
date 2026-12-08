@@ -607,10 +607,9 @@ static const unsigned char adv_arr_tile2[8] = {
     SPR_ARROW_R, SPR_ARROW_UR, SPR_ARROW_U, SPR_ARROW_UR
 };
 
-/* 8 bosses share 4 sengoku metasprite pairs (PT1 0x60-0xDF is full):
-   entries 0-3 are the base four, 4-7 the warlord remixes. */
-static const unsigned char adv_boss_base2[8] = {
-    SPR_BOSS_TENGU_F0, SPR_BOSS_SHOGUN_F0, SPR_BOSS_OROCHI_F0, SPR_BOSS_TAMAMO_F0,
+/* 8 bosses share 4 sengoku metasprite pairs (PT1 0x60-0xDF is full), so the
+   base tile is indexed by BOSS_FAMILY; only the palette row is per boss. */
+static const unsigned char adv_boss_base2[4] = {
     SPR_BOSS_TENGU_F0, SPR_BOSS_SHOGUN_F0, SPR_BOSS_OROCHI_F0, SPR_BOSS_TAMAMO_F0
 };
 static const unsigned char adv_boss_pal2[8] = { 0, 0, 2, 3, 1, 3, 1, 2 };
@@ -627,30 +626,35 @@ static void adv_draw_hud_spr_b2(void) {
         if (i < n) PUT_SPR2((unsigned char)(44 + (i << 3)), 8, SPR_HUD_AMMO, 0);
     }
     if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0) {
+        /* Two rows of 8: 12 max-HP (Yukimura) on one scanline would exceed
+           the 8-sprites-per-scanline limit and flicker/drop. */
         m = (adv.boss_max_hp > 12) ? 12 : adv.boss_max_hp;
         for (i = 0; i < m; i++) {
-            PUT_SPR2((unsigned char)(248 - (i << 3)), 17, (i < adv.boss_hp) ? SPR_HEART : SPR_HUD_NONE, 0);
+            unsigned char bx = (i < 8) ? (unsigned char)(248 - (i << 3))
+                                      : (unsigned char)(248 - ((i - 8) << 3));
+            PUT_SPR2(bx, (i < 8) ? 17 : 25, (i < adv.boss_hp) ? SPR_HEART : SPR_HUD_NONE, 0);
         }
     }
 }
 
 static void adv_draw_boss_spr_b2(unsigned int cam0) {
     unsigned int dx, sy;
-    unsigned char bt, atk, sa;
+    unsigned char bt, bf, atk, sa;
     if (!adv.boss_lock || !adv.boss_active || adv.boss_hp == 0) return;
     if (adv.boss_inv > 0 && (frame_cnt & 2)) return;
     dx = adv.boss_x - cam0;
     if (dx >= 224) return;
     sy = adv.boss_y - adv.cam_y;
     if (sy >= 224) return;
-    bt = adv.boss_type & 7;
+    bt = (unsigned char)(adv.boss_type & 7);   /* palette row */
+    bf = (unsigned char)BOSS_FAMILY(adv.boss_type);  /* metasprite pair */
     atk = (adv.boss_phase == 1 || adv.boss_tmr < 14 || (frame_cnt & 16)) ? 0x10 : 0;
     sa = adv_boss_pal2[bt];
-    if ((bt == BOSS_SHOGUN || bt == BOSS_NOBUNAGA) && adv.boss_phase == 1 && (frame_cnt & 4)) sa = 3;
+    if (bf == BOSS_SHOGUN && adv.boss_phase == 1 && (frame_cnt & 4)) sa = 3;
     if (!adv.boss_dir) sa |= OAM_FLIP_H;
     zp_sx = (unsigned char)dx;
     zp_sy = (unsigned char)sy;
-    zp_st = (unsigned char)(adv_boss_base2[bt] + atk);
+    zp_st = (unsigned char)(adv_boss_base2[bf] + atk);
     zp_sa = sa;
     fast_adv_boss_oam();
 }

@@ -9,9 +9,11 @@ Checks:
      `_FIREBAR_OFF`.
   4. The built ROM's bytes at SYM `_fb_off` (fixed PRG3, last 16K bank)
      match `_FIREBAR_OFF`.
-  5. The three collision-class tables agree: crt0 `adv_col_lut` (BANK1
-     flat path), `tall_col_lut` (BANK5 tall path) and the loader-local
-     table in `adv_tile_solid_b2` (BANK2 floor scan).
+  5. The generated collision-class LUT (src/adv_col_lut.h for C,
+     src/adv_col_lut.inc for crt0's flat asm table) still matches
+     tools/gen_col_lut.py, its single source of truth.
+  6. tools/verify_rom.lua `run_boss_defeat` width arguments match
+     `adv_stage_cols` in src/adventure_levels.h for the stages they walk into.
 
 Run: python3 tools/check_adv_offsets.py  (also wired into `make test`)
 """
@@ -166,26 +168,45 @@ def main() -> int:
     if rom_tab != py_tab:
         return fail(f"ROM fb_off != _FIREBAR_OFF:\n rom={rom_tab}\n py ={py_tab}")
 
-    # 5. Collision LUTs agree across the three copies.
-    def lut16(pat: str, text: str, what: str) -> list[int]:
-        m = re.search(pat, text, re.S)
-        assert m, f"{what} table not found"
+    # 5. Generated collision LUT still matches its generator (single source
+    #    for crt0's asm table and the three C consumers).
+    if REPO_ROOT not in sys.path:
+        sys.path.insert(0, REPO_ROOT)
+    from tools.gen_col_lut import COL_LUT
+
+    def lut16(pat: str, path: str) -> list[int]:
+        m = re.search(pat, open(path).read(), re.S)
+        assert m, f"LUT not found in {path}"
         nums = [int(x) for x in re.findall(r"\d+", m.group(1))]
-        assert len(nums) == 16, f"{what} table has {len(nums)} entries, want 16"
+        assert len(nums) == 16, f"{path}: {len(nums)} entries, want 16"
         return nums
 
-    crt_text = open(os.path.join(REPO_ROOT, "crt0.s")).read()
-    tall_text = open(os.path.join(REPO_ROOT, "src", "adv_tall_b5.c")).read()
-    load_text = open(os.path.join(REPO_ROOT, "src", "adv_load.c")).read()
-    lut_crt = lut16(r"adv_col_lut:\s*\.byte\s+([0-9,\s]+)", crt_text, "crt0 adv_col_lut")
-    lut_tall = lut16(r"tall_col_lut\[\d+\]\s*=\s*\{([^}]*)\}", tall_text, "tall_col_lut")
-    lut_load = lut16(r"static const unsigned char lut\[\d+\]\s*=\s*\{([^}]*)\}",
-                      load_text, "adv_tile_solid_b2 lut")
-    if not (lut_crt == lut_tall == lut_load):
-        return fail(f"collision LUTs disagree:\n crt0={lut_crt}\n tall={lut_tall}\n load={lut_load}")
+    lut_h = lut16(r"adv_col_lut_class\[16\]\s*=\s*\{([^}]*)\}",
+                  os.path.join(REPO_ROOT, "src", "adv_col_lut.h"))
+    lut_asm = lut16(r"\.byte\s+([0-9,\s]+)",
+                    os.path.join(REPO_ROOT, "src", "adv_col_lut.inc"))
+    if not (lut_h == lut_asm == COL_LUT):
+        return fail(f"generated collision LUTs disagree:\n header={lut_h}\n asm={lut_asm}\n py={COL_LUT}")
+
+    # 6. Boss-defeat walk tests hard-code the next stage's width; those numbers
+    #    live in the generated header, so check every call in order.
+    levels = open(os.path.join(REPO_ROOT, "src", "adventure_levels.h")).read()
+    mc = re.search(r"adv_stage_cols\[\d+\]\s*=\s*\{([^}]*)\}", levels)
+    if not mc:
+        return fail("adv_stage_cols not found in adventure_levels.h")
+    stage_cols = [int(x) for x in mc.group(1).split(",")]
+    calls = re.findall(r"run_boss_defeat\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)", lua_text)
+    if len(calls) != len(stage_cols) - 2:
+        return fail(f"{len(calls)} run_boss_defeat calls, expected {len(stage_cols) - 2}")
+    for i, (_py, _type, cols) in enumerate(calls, start=1):
+        if int(cols) != stage_cols[i]:
+            return fail(
+                f"run_boss_defeat call {i} uses cols={cols}, but adv_stage_cols[{i}] = {stage_cols[i]}"
+            )
 
     print(f"offset check OK: {len(want)} OFFs, SPR_FIREBALL=0x{defines['SPR_FIREBALL']:02X}, "
-          f"FB_OFF==validator==ROM({_fb_off_addr(addr)}), collision LUTs agree")
+          f"FB_OFF==validator==ROM({_fb_off_addr(addr)}), collision LUT==generator, "
+          f"boss widths==adv_stage_cols")
     return 0
 
 

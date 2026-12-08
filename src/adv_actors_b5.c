@@ -2,52 +2,23 @@
    AI. Split out of src/adventure.c (BANK1) because the world-Y (16-bit)
    conversion pushed a single 16K bank over budget.
 
-   Cross-bank calls go through the small wrappers below: particle spawning is
-   duplicated because it only touches WRAM/ZP, while player damage, arrow
-   spawning and SFX live elsewhere and are reached by switching banks and
-   switching back to BANK5. Tall collision needs no switch (it is in this
-   bank); flat collision is the BANK1 asm fast path. */
+   Cross-bank calls go through the fixed-bank wrappers (bank_hurt_player,
+   bank_fire_arrow, bank_sfx, bank_adv_col). Tall collision needs no switch
+   (fast_adv_col_tall is in this bank); flat collision is the BANK1 asm fast
+   path, so it must go through the wrapper -- calling fast_adv_col directly
+   while BANK5 is mapped executes garbage and resets the machine. */
 #include "game.h"
 #include "sfx.h"
 
+/* Tall collision is bank-local here; only flat needs the wrapper. */
+#define ADV_COL_IN_BANK5
+#include "adv_common.h"
+
 /* fb_tick is defined once below (next to the boss AI that steps it). */
 
-static unsigned char b5_clip_sx(unsigned int wx, unsigned int camx) {
-    if (wx < camx) return 255;
-    if (wx - camx > 255) return 255;
-    return (unsigned char)(wx - camx);
-}
-static unsigned char b5_clip_sy(unsigned int wy, unsigned int camy) {
-    if (wy < camy) return 255;
-    if (wy - camy >= 240) return 255;
-    return (unsigned char)(wy - camy);
-}
-
-static void adv_spawn_particle(unsigned int wx, unsigned int wy, unsigned char tile, unsigned char pal) {
-    unsigned char i;
-    for (i = 0; i < MAX_PARTICLES; i++) {
-        if (pt_tmr[i] == 0) {
-            pt_tmr[i] = 12;
-            adv_pwx[i] = wx;
-            adv_pwy[i] = wy;
-            pt_x[i] = b5_clip_sx(wx, adv.cam_x);
-            pt_y[i] = b5_clip_sy(wy, adv.cam_y);
-            pt_tile[i] = tile;
-            pt_pal[i] = pal;
-            return;
-        }
-    }
-}
-
-/* Tall collision lives in this bank (direct call); flat collision lives in
-   BANK1 (crt0.s BANK1 segment), so it must go through the fixed-bank
-   wrapper which maps BANK1 and restores BANK5. Calling fast_adv_col
-   directly while BANK5 is mapped executes garbage and resets the machine. */
-#define adv_col_at(wx, wy) ((adv.rows > 26) ? (zp_sy = (unsigned char)(wy), zp_st = (unsigned char)((unsigned int)(wy) >> 8), fast_adv_col_tall((unsigned int)(wx))) : bank_adv_col(5, (unsigned int)(wx), (unsigned int)(wy), 0))
-
-#define adv_hurt_player(is_pit) bank_hurt_player(5, (is_pit))
-#define adv_fire_arrow(owner, wx, wy, dir, kind) bank_fire_arrow(5, (owner), (wx), (wy), (dir), (kind))
-#define adv_sfx(id) bank_sfx(5, (id))
+#define adv_hurt_player(is_pit) bank_hurt_player((is_pit))
+#define adv_fire_arrow(owner, wx, wy, dir, kind) bank_fire_arrow((owner), (wx), (wy), (dir), (kind))
+#define adv_sfx(id) bank_sfx((id))
 
 /* Closest 8-way aim direction from (ox, oy) toward player center */
 static unsigned char adv_aim_8way_to_p1(unsigned int ox, unsigned int oy) {
@@ -236,9 +207,10 @@ void adv_step_enemies_boss_b5(void) {
         }
     }
 
-    /* Moving Sawblades (ah_active==1) & rotating firebars (ah_active!=0,1).
-       Firebar packing: ah_minx=center_x, ah_y=center_y, ah_vx=tick speed
-       (1/2/4), lo(ah_maxx)=start phase 0..31; fixed 24px arm, tip ball only.
+    /* Moving Sawblades (ah_active==HZ_SAW) & rotating firebars (any other
+       non-zero type). Firebar packing: ah_minx=center_x, ah_y=center_y,
+       ah_vx=tick speed (1/2/4), ah_maxx=start phase 0..31; fixed 24px arm,
+       tip ball only.
        Both kinds share one hitbox: hazard top-left in ex, its y+4 in ay
        (mirrors tools/adv_gen/validator.py; table is in fixed PRG3). */
     for (i = 0; i < MAX_ADV_HAZARDS; i++) {
@@ -310,7 +282,7 @@ void adv_step_enemies_boss_b5(void) {
         if (adv.boss_inv > 0) adv.boss_inv--;
         adv.boss_dir = (adv.px + 6 < adv.boss_x + 16) ? 1 : 0;
 
-        { unsigned char bt = (unsigned char)(adv.boss_type & 3);
+        { unsigned char bt = (unsigned char)BOSS_FAMILY(adv.boss_type);
         if (bt == BOSS_TENGU) {
             /* Daitengu / Kenshin share Tengu art: airborne boss soaring above
                the arena; Kenshin differs only by load-time HP/palette/opening

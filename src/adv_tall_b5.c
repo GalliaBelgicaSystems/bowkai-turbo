@@ -11,16 +11,19 @@
    needs.
    Called from bank 1 through a bank-switch wrapper; reads WRAM/ZP only. */
 #include "game.h"
+#include "adv_col_lut.h"
 
 /* Resident window: 30 rows (the whole NT cycle) x 34 cols (32 + 2 slack). */
 #define TALL_WIN_ROWS 30
 #define TALL_WIN_COLS 34
+/* vram_buf is 96 bytes (main.c). Worst single packet: a split column is
+   3+30 tiles + 6 header + 8x4 attr = 68 bytes; a row is 6+34 tiles +
+   6+16 attr = 62. Defer (don't advance last_*) when it wouldn't fit. */
+#define TALL_VBUF_SIZE 96
+#define TALL_STREAM_MAX 68
 
-/* Collision classes mirror crt0 adv_col_lut (only low nibble of 0x10-tiles). */
-static const unsigned char tall_col_lut[16] = {
-    4, 4, 4, 2, 3, 3, 4, 1, 5, 4, 4, 4, 4, 4, 4, 3
-};
-
+/* adv_col_lut_class (generated, shared with crt0's flat asm table) maps only
+   the low nibble of 0x10-tiles. */
 /* wx in A/X (__fastcall__), wy lo/hi in zp_sy/zp_st (set by the bank-1 wrapper). */
 unsigned char __fastcall__ fast_adv_col_tall(unsigned int wx) {
     unsigned int wy;
@@ -34,7 +37,7 @@ unsigned char __fastcall__ fast_adv_col_tall(unsigned int wx) {
     if (r >= adv_c_rows) return COL_EMPTY;
     t = arena_map[((unsigned int)r << 6) + c];
     if ((t & 0xF0) != 0x10) return COL_EMPTY;
-    return tall_col_lut[t & 0x0F];
+    return adv_col_lut_class[t & 0x0F];
 }
 
 /* Tall attr buffer lives at adv_attrs[0..127]:
@@ -54,42 +57,50 @@ static unsigned char tall_win_col(void) {
     return (unsigned char)(adv.cam_x >> 3);
 }
 
-static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, unsigned char c) {
-    unsigned char r0, i, nt, R, ar, seen[8], nseen, total, n1, w;
-    unsigned int base;
+/* emit_attr: only the newly exposed edge column's 4-wide group needs its
+   attr bytes; when scrolling within a group the resident byte is already
+   correct (level attrs are static). Groups are NT-aligned, so the seam
+   can never split one. */
+static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, unsigned char c, unsigned char emit_attr) {
+    unsigned char r0, i, nt, R, n1;
+    unsigned int base, prow;
     r0 = tall_win_row();
     nt = (c & 32) ? 1 : 0;
     base = nt ? NAMETABLE_B : NAMETABLE_A;
-    /* Tiles: one vertical run per contiguous NT stretch across the row seam. */
-    R = (unsigned char)((r0 + ARENA_ROW_OFF) % 30);
+    /* Tiles: one vertical run per NT stretch across the row seam. R counts
+       NT rows 0..29 upward (one % to seed, then compare-and-reset), and the
+       map pointer strides one 64-byte row per tile. */
+    R = (unsigned char)(r0 + ARENA_ROW_OFF);
+    if (R >= 30) R = (unsigned char)(R - 30);
     n1 = (unsigned char)(30 - R);
-    total = TALL_WIN_ROWS;
-    w = r0;
-    if (n1 > total) n1 = total;
+    prow = ((unsigned int)r0 << 6) + c;
     vbuf[pos++] = (unsigned char)((base >> 8) | NT_UPD_VERT);
     vbuf[pos++] = (unsigned char)(((unsigned int)R << 5) + (c & 31));
     vbuf[pos++] = n1;
-    for (i = 0; i < n1; i++, w++) vbuf[pos++] = arena_map[((unsigned int)w << 6) + c];
-    total -= n1;
-    if (total > 0) {
+    for (i = 0; i < n1; i++, prow += 64) {
+        vbuf[pos++] = arena_map[prow];
+        if (++R == 30) R = 0;
+    }
+    if (n1 < TALL_WIN_ROWS) {
+        unsigned char n2 = (unsigned char)(TALL_WIN_ROWS - n1);
         vbuf[pos++] = (unsigned char)((base >> 8) | NT_UPD_VERT);
         vbuf[pos++] = (unsigned char)(c & 31);
-        vbuf[pos++] = total;
-        for (i = 0; i < total; i++, w++) vbuf[pos++] = arena_map[((unsigned int)w << 6) + c];
+        vbuf[pos++] = n2;
+        for (i = 0; i < n2; i++, prow += 64) {
+            vbuf[pos++] = arena_map[prow];
+            if (++R == 30) R = 0;
+        }
     }
-    /* Attrs: one single-byte update per distinct attr row in the window. */
-    nseen = 0;
-    for (i = 0; i < TALL_WIN_ROWS; i++) {
-        unsigned char k, found = 0;
-        R = (unsigned char)((r0 + i + ARENA_ROW_OFF) % 30);
-        ar = (unsigned char)(R >> 2);
-        for (k = 0; k < nseen; k++) if (seen[k] == ar) { found = 1; break; }
-        if (found) continue;
-        seen[nseen++] = ar;
-        vbuf[pos++] = (unsigned char)((((nt ? 0x27C0 : 0x23C0) + ((unsigned int)ar << 3)) >> 8) | NT_UPD_HORZ);
-        vbuf[pos++] = (unsigned char)((((nt ? 0x27C0 : 0x23C0) + ((unsigned int)ar << 3)) & 0xFF) + (unsigned char)((c >> 2) & 7));
-        vbuf[pos++] = 1;
-        vbuf[pos++] = TALL_ATTR(nt, ar, (c >> 2) & 7);
+    /* Attrs: the 30-row window always covers NT rows 0..29, i.e. attr rows
+       0..7 exactly once each, so no dedupe pass is needed. */
+    if (emit_attr) {
+        unsigned char g = (unsigned char)((c >> 2) & 7);
+        for (i = 0; i < 8; i++) {
+            vbuf[pos++] = (unsigned char)((((nt ? 0x27C0 : 0x23C0) + ((unsigned int)i << 3)) >> 8) | NT_UPD_HORZ);
+            vbuf[pos++] = (unsigned char)((((nt ? 0x27C0 : 0x23C0) + ((unsigned int)i << 3)) & 0xFF) + g);
+            vbuf[pos++] = 1;
+            vbuf[pos++] = TALL_ATTR(nt, i, g);
+        }
     }
     return pos;
 }
@@ -98,7 +109,9 @@ static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, uns
 static unsigned char tall_stream_row(unsigned char *vbuf, unsigned char pos, unsigned char w) {
     unsigned char c0, i, R, ar, c1, n1, nt0;
     unsigned int rowoff;
-    R = (unsigned char)((w + ARENA_ROW_OFF) % 30);
+    /* w < 53, so one conditional subtract replaces a runtime modulo. */
+    R = (unsigned char)(w + ARENA_ROW_OFF);
+    if (R >= 30) R = (unsigned char)(R - 30);
     ar = (unsigned char)(R >> 2);
     c0 = tall_win_col();
     rowoff = (unsigned int)w << 6;
@@ -139,21 +152,31 @@ static unsigned char tall_stream_row(unsigned char *vbuf, unsigned char pos, uns
     return pos;
 }
 
-/* Stream one pending row or column per call (columns win ties on even frames). */
+/* Stream one pending row or column per call (columns win ties on even frames).
+   Bounds-checked: if the worst-case packet wouldn't fit, skip this frame and
+   retry next frame (last_* untouched) instead of overflowing vbuf. The
+   per-frame camera step (<= 1 tile) is smaller than the stream rate, so a
+   deferral always catches up. */
 unsigned char __fastcall__ tall_stream_b5(unsigned char *vbuf, unsigned char pos) {
     unsigned char cam_col = tall_win_col();
     unsigned char cam_row = tall_win_row();
+    if (pos > TALL_VBUF_SIZE - TALL_STREAM_MAX) return pos;
     if (cam_col != adv.last_cam_col && (cam_row == adv.last_cam_row || (frame_cnt & 1) == 0)) {
-        unsigned char col;
-        /* Right: build the newly exposed right edge. Left: the new left edge. */
+        unsigned char col, emit;
+        /* Right: build the newly exposed right edge. Left: the new left edge.
+           Attr bytes go out only when the edge opens a new 4-column group
+           ((col&3)==0 right, ==3 left); otherwise the resident byte for that
+           group is already correct. */
         if (cam_col > adv.last_cam_col) {
             col = (unsigned char)(cam_col + TALL_WIN_COLS - 1);
             if (col >= adv.cols) col = (unsigned char)(adv.cols - 1);
+            emit = (unsigned char)((col & 3) == 0);
         } else {
             col = cam_col;
+            emit = (unsigned char)((col & 3) == 3);
         }
         adv.last_cam_col = cam_col;
-        return tall_stream_col(vbuf, pos, col);
+        return tall_stream_col(vbuf, pos, col, emit);
     }
     if (cam_row != adv.last_cam_row) {
         unsigned char old = adv.last_cam_row;

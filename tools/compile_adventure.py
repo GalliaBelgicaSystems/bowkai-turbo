@@ -9,7 +9,7 @@ if REPO_ROOT not in sys.path:
 OUT_H = os.path.join(REPO_ROOT, "src", "adventure_levels.h")
 OUT_RLE = os.path.join(REPO_ROOT, "src", "adv_rle.c")
 
-from tools.adv_gen.challenges import PUP_HEART
+from tools.adv_gen.challenges import HZ_FIREBAR, PUP_HEART
 from tools.adv_gen.generator import BOSS_CHAMBERS, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS, generate_stage
 from tools.adv_gen.physics import COL_ONEWAY, COL_SOLID, COL_SPIKE, TileGrid
 from tools.adv_gen.validator import validate_level
@@ -238,9 +238,9 @@ def validate_proof(rows):
             if max(dx, dx2) > 14 or not -16 <= dy <= 16:
                 continue
             # Zigzag shaft: steer toward the target from either flank.
-            traj = find_jump_path(grid, lu, lv, allow_walljump=True, allow_dash=True, dir=1)
+            traj = find_jump_path(grid, lu, lv, allow_walljump=True, allow_dash=True, direction=1)
             if not traj.reachable:
-                traj = find_jump_path(grid, lu, lv, allow_walljump=True, allow_dash=True, dir=-1)
+                traj = find_jump_path(grid, lu, lv, allow_walljump=True, allow_dash=True, direction=-1)
             if traj.reachable:
                 visited.add(v)
                 queue.append(v)
@@ -268,14 +268,14 @@ def all_stages():
         # proof ascent is unscaled); the 12-level campaign retunes this anyway.
         st = generate_stage(seed=seed, stage_idx=sidx, total_cols=total_cols, boss_chamber_idx=bc_idx, total_stages=TOTAL_STAGES - 1,
                             firebar_seen=firebar_seen)
-        firebar_seen = firebar_seen or any(h.kind == 2 for h in st.hazards)
+        firebar_seen = firebar_seen or any(h.kind == HZ_FIREBAR for h in st.hazards)
         assert st.strict_passed, f"{name} (seed={seed}) bypassed strict quality gate"
         assert len(st.enemies) >= 5, f"{name} has too few enemies ({len(st.enemies)})"
         assert len(st.hazards) >= 1, f"{name} has no hazards"
         if sidx >= 5:
             assert len(st.pickups) >= 2, f"{name} late stage ships only {len(st.pickups)} pickup(s)"
         if sidx == TOTAL_STAGES - 2:
-            assert any(h.kind == 2 for h in st.hazards), f"{name} final flat stage should showcase a firebar"
+            assert any(h.kind == HZ_FIREBAR for h in st.hazards), f"{name} final flat stage should showcase a firebar"
         assert any(p.kind == PUP_HEART for p in st.pickups), f"{name} missing guaranteed heart"
         grid = TileGrid(st.rows)
         for p in st.pickups:
@@ -376,9 +376,10 @@ def main():
         for i in range(MAX_HAZARDS):
             if i < len(st.hazards):
                 h = st.hazards[i]
-                if h.kind == 2:
-                    packed = ((h.radius & 0xFF) << 8) | (h.phase & 0xFF)
-                    lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {packed}, {h.balls} }},")
+                if h.kind == HZ_FIREBAR:
+                    # maxx = start phase (0..31); the 24px arm is baked into
+                    # fb_off and the tip-ball runtime (src/adv_actors_b5.c).
+                    lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.phase}, 0 }},")
                 else:
                     lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx}, 0 }},")
             else:

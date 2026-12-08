@@ -6,14 +6,20 @@
    stack (compiled without -Cl; see Makefile). */
 #include "game.h"
 
+/* Per-stage biome decoration, indexed by stage (no stage-number tests). */
 static const unsigned char u_biome_top[ADV_STAGE_COUNT] = {
     TILE_STONE_TOP, TILE_CASTLE_TOP, TILE_SNOW_TOP, TILE_SAND_TOP,
-    TILE_CASTLE_TOP, TILE_STONE_TOP, TILE_SNOW_TOP, TILE_SAND_TOP
+    TILE_CASTLE_TOP, TILE_STONE_TOP, TILE_SNOW_TOP, TILE_SAND_TOP,
+    TILE_STONE_TOP
 };
 static const unsigned char u_biome_fill[ADV_STAGE_COUNT] = {
     TILE_STONE, TILE_CASTLE_FILL, TILE_SNOW_FILL, TILE_SAND_FILL,
-    TILE_CASTLE_FILL, TILE_STONE, TILE_SNOW_FILL, TILE_SAND_FILL
+    TILE_CASTLE_FILL, TILE_STONE, TILE_SNOW_FILL, TILE_SAND_FILL,
+    TILE_STONE
 };
+/* Ceiling icicles (snow) and cactus picks (desert) per stage. */
+static const unsigned char u_icicle[ADV_STAGE_COUNT] = { 0, 0, 1, 0, 0, 0, 1, 0, 0 };
+static const unsigned char u_cactus[ADV_STAGE_COUNT] = { 0, 0, 0, 1, 0, 0, 0, 1, 0 };
 
 /* Stage RLE lives in BANK4 with this unpacker; only this file may read it.
    (Declared here instead of game.h so no other bank can touch it.) */
@@ -35,18 +41,18 @@ static const unsigned char * const u_rle_tbl[ADV_STAGE_COUNT] = {
 
 static unsigned char u_char_to_tile(unsigned char stage, char ch) {
     switch (ch) {
-        case '#': return u_biome_top[stage & 7];
-        case '%': return u_biome_fill[stage & 7];
+        case '#': return u_biome_top[stage];
+        case '%': return u_biome_fill[stage];
         case '=': return TILE_WOOD;
         case '|': return TILE_PILLAR;
         case '*': return TILE_CRACKED;
         case '-': return TILE_BRIDGE;
         case '^': return TILE_SPIKE_UP;
-        case 'v': return (stage == 2 || stage == 6) ? TILE_ICICLE_DN : TILE_SPIKE_DN;
+        case 'v': return u_icicle[stage] ? TILE_ICICLE_DN : TILE_SPIKE_DN;
         case 'O': return TILE_PORTAL;
         case 'L': return TILE_LANTERN;
-        case 'B': return ((stage & 3) == 3) ? TILE_CACTUS : TILE_BAMBOO;
-        case 'F': return ((stage & 3) == 3) ? TILE_CACTUS : TILE_BAMBOO_LF;
+        case 'B': return u_cactus[stage] ? TILE_CACTUS : TILE_BAMBOO;
+        case 'F': return u_cactus[stage] ? TILE_CACTUS : TILE_BAMBOO_LF;
         case 'W': return TILE_SHOJI;
         case 'T': return TILE_TORII_L;
         case 'M': return TILE_TORII_M;

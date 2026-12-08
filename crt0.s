@@ -7,6 +7,7 @@
 	.export _mmc1_set_bank
 	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_stream,_fast_adv_boss_oam
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
+	.exportzp _mmc1_bank
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
 	.import _p_alive,_p_invuln,_p_px,_p_py,_p_ammo,_p_dash,_p_catch,_p_drop,_p_dash_cd,_p_tap_tmr,_p_duck,_p_cloak,_p_portal_cd
 	.import _a_state,_a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age,_a_kind,_a_owner,_a_dir,_frame_cnt
@@ -99,6 +100,7 @@ _zp_vx:			.res 1
 _zp_vy:			.res 1
 _zp_tmp:		.res 1
 _zp_i:			.res 1
+_mmc1_bank:		.res 1		; shadow of the PRG bank mapped at $8000-$BFFF
 
 
 
@@ -142,6 +144,7 @@ _exit:
     sta $a000
     sta $a000
     ; PRG bank 0 -> $E000 (bit 4=0 enables 8KB battery WRAM at $6000-$7FFF)
+    lda #0
     jsr _mmc1_set_bank
     ldx #0
     stx PPU_MASK
@@ -263,7 +266,9 @@ detectNTSC:
 
 .segment "CODE"
 ; Switch 16KB MMC1 PRG bank at $8000-$BFFF (A = bank 0..2, bit 4=0 keeps WRAM enabled)
+; Keeps a shadow in zero page so wrappers can save/restore without a `back` arg.
 _mmc1_set_bank:
+	sta <_mmc1_bank
 	sta $e000
 	lsr a
 	sta $e000
@@ -1032,7 +1037,7 @@ _fast_adv_col_stream:
 	rts
 
 adv_col_lut:
-	.byte 4, 4, 4, 2, 3, 3, 4, 1, 5, 4, 4, 4, 4, 4, 4, 3
+	.include "src/adv_col_lut.inc"   ; shared with the C copies (tools/gen_col_lut.py)
 
 ; unsigned char __fastcall__ fast_adv_col(unsigned int wx);
 ; Fast Adventure tile->col lookup using _zp_sy = wy and 256-stride _arena_map ($6000..$79FF).

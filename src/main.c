@@ -183,9 +183,10 @@ static void bank0_sfx(unsigned char id) {
 }
 
 void play_sfx_b1(unsigned char id) {
+    unsigned char back = mmc1_bank;
     mmc1_set_bank(0);
     sfx_trigger_b0(id);
-    mmc1_set_bank(1);
+    mmc1_set_bank(back);
 }
 
 static void bank0_bgm(unsigned char track) {
@@ -1158,7 +1159,7 @@ void main(void) {
                             adv_total_sec += adv.time_sec;
                             /* 8-stage campaign (stages 0..7); the index-8 proof ascent is
                                reached via stage select, not sequential progression. */
-                            if (adv.stage + 1 < ADV_STAGE_COUNT - 1) {
+                            if (adv.stage + 1 < ADV_CAMPAIGN_COUNT) {
                                 adv_cp_active = 0;
                                 adv_stage_cur = adv.stage + 1;
                                 game_state = STATE_ROUND_END;
@@ -1203,7 +1204,7 @@ void main(void) {
             }
 
             if (game_mode != MODE_TRIALS) {
-                bank_bot_update(game_mode == MODE_ADVENTURE ? 1 : 0);
+                bank_bot_update();
             }
             for (i = 0; i < MAX_PLAYERS; i++) {
                 if (p_active[i] && p_alive[i]) {

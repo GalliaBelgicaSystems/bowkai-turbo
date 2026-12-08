@@ -1,4 +1,5 @@
 #include "game.h"
+#include "adv_col_lut.h"
 
 /* Bank 2: Adventure Mode Stage Loader, RLE Unpacker, Attr Precompute & Initial VRAM Draw */
 
@@ -90,14 +91,67 @@ static const AdvPupDef adv_pup_tbl[2][MAX_ADV_PUPS] = {
     }
 };
 
+/* One uniform pointer table per entity kind, so the loader has no stage-index
+   chains: 0-1 hand-authored, 2-7 generated, 8 the tall proof ascent. */
+static const AdvEnDef * const adv_stage_en[ADV_STAGE_COUNT] = {
+    adv_en_tbl[0], adv_en_tbl[1],
+    adv_gen_en_tbl[0], adv_gen_en_tbl[1], adv_gen_en_tbl[2],
+    adv_gen_en_tbl[3], adv_gen_en_tbl[4], adv_gen_en_tbl[5],
+    adv_proof_en_tbl
+};
+static const AdvEnDef * const adv_stage_haz[ADV_STAGE_COUNT] = {
+    adv_haz_tbl[0], adv_haz_tbl[1],
+    adv_gen_haz_tbl[0], adv_gen_haz_tbl[1], adv_gen_haz_tbl[2],
+    adv_gen_haz_tbl[3], adv_gen_haz_tbl[4], adv_gen_haz_tbl[5],
+    adv_proof_haz_tbl
+};
+static const AdvPupDef * const adv_stage_pup[ADV_STAGE_COUNT] = {
+    adv_pup_tbl[0], adv_pup_tbl[1],
+    adv_gen_pup_tbl[0], adv_gen_pup_tbl[1], adv_gen_pup_tbl[2],
+    adv_gen_pup_tbl[3], adv_gen_pup_tbl[4], adv_gen_pup_tbl[5],
+    adv_proof_pup_tbl
+};
+
+/* Boss init: type, HP, x offset from boss_cam_x, y, vx, vy, opening timer,
+   grounded, y-from-floor. The proof ascent (stage 8) hangs its boss over the
+   scanned arena floor instead of a fixed y. */
+typedef struct {
+    unsigned char type;
+    unsigned char hp;
+    unsigned char xo;
+    unsigned char y;
+    signed char   vx;
+    signed char   vy;
+    unsigned char tmr;
+    unsigned char gnd;
+    unsigned char yfloor;
+} AdvBossDef;
+
+static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
+    /* Daitengu: airborne opener */
+    { BOSS_TENGU,    6,  168, 84,  -1, 1, 50, 0, 0 },
+    { BOSS_SHOGUN,   8,  176, 168, -1, 0, 45, 1, 0 },
+    { BOSS_OROCHI,   8,  176, 168, -1, 0, 42, 1, 0 },
+    { BOSS_TAMAMO,   10, 176, 168, -2, 0, 35, 1, 0 },
+    /* Nobunaga: Shuten-Doji art, Shogun-brawler stats */
+    { BOSS_NOBUNAGA, 10, 176, 168, -2, 0, 38, 1, 0 },
+    /* Kenshin: Daitengu art, Tengu-flyer stats */
+    { BOSS_KENSHIN,  8,  168, 84,  -2, 1, 44, 0, 0 },
+    /* Shingen: Orochi art, Orochi-hunter stats */
+    { BOSS_SHINGEN,  10, 176, 168, -2, 0, 36, 1, 0 },
+    /* Yukimura: Tamamo art, Tamamo-duelist stats */
+    { BOSS_YUKIMURA, 12, 176, 168, -2, 0, 30, 1, 0 },
+    /* Proof ascent: Kenshin art over the scanned summit floor */
+    { BOSS_KENSHIN,  8,  120, 0,   -2, 1, 44, 0, 1 }
+};
+
 /* Tile mapping lives in the BANK4 unpacker (src/adv_unpack.c: u_char_to_tile /
    u_tile_pal / u_biome_*); the banked RLE decode is the single converter so
    the two copies cannot drift. Only the row-29 VRAM helper stays here. */
-/* Tile solidity mirrors the collision LUT (crt0 adv_col_lut): classes 4/5. */
+/* Tile solidity uses the shared collision LUT (classes 4/5 are solid). */
 static unsigned char adv_tile_solid_b2(unsigned char t) {
-    static const unsigned char lut[16] = { 4, 4, 4, 2, 3, 3, 4, 1, 5, 4, 4, 4, 4, 4, 4, 3 };
     if ((t & 0xF0) != 0x10) return 0;
-    return lut[t & 0x0F] >= COL_SOLID;
+    return adv_col_lut_class[t & 0x0F] >= COL_SOLID;
 }
 
 /* Snap the camera to the player (used at spawn and pit respawn). Tall stages
@@ -132,6 +186,9 @@ void adv_load_stage_b2(unsigned char stage) {
     unsigned char c, ncols, nrows, sh;
     unsigned char *p;
     unsigned int off = 0, aidx;
+    const AdvEnDef *ets;
+    const AdvPupDef *pus;
+    const AdvBossDef *bs;
 
     p = (unsigned char *)0x7C00;
     for (off = 0; off < sizeof(AdvState); off++) p[off] = 0;
@@ -263,10 +320,9 @@ void adv_load_stage_b2(unsigned char stage) {
     for (c = 0; c < MAX_PARTICLES; c++) pt_tmr[c] = 0;
     for (c = 0; c < MAX_HAZARDS; c++) h_active[c] = 0;
 
+    ets = adv_stage_en[stage];
     for (c = 0; c < MAX_ADV_ENEMIES; c++) {
-        const AdvEnDef *e = (stage < 2) ? &adv_en_tbl[stage][c]
-            : (stage == ADV_STAGE_COUNT - 1) ? &adv_proof_en_tbl[c]
-            : &adv_gen_en_tbl[stage - 2][c];
+        const AdvEnDef *e = &ets[c];
         if (adv.chk_hit && e->type != EN_NONE && (e->x + 16 < adv_cp_x)) continue;
         adv.en_type[c] = e->type;
         adv.en_x[c]    = e->x;
@@ -278,19 +334,15 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.en_maxx[c] = e->maxx;
         adv.en_tmr[c]  = e->tmr;
     }
+    ets = adv_stage_haz[stage];
     for (c = 0; c < MAX_ADV_HAZARDS; c++) {
-        const AdvEnDef *hz = (stage < 2) ? &adv_haz_tbl[stage][c]
-            : (stage == ADV_STAGE_COUNT - 1) ? &adv_proof_haz_tbl[c]
-            : &adv_gen_haz_tbl[stage - 2][c];
-        /* Firebar ROM packing (kind==2): x/y=pivot, vx=tick speed 1/2/4,
-           minx=center_x, maxx=(radius<<8)|phase0, tmr=balls tag. The runtime
+        const AdvEnDef *hz = &ets[c];
+        /* Firebar ROM packing (kind==HZ_FIREBAR): y=pivot y, vx=tick speed
+           1/2/4, minx=center_x, maxx=start phase 0..31. The runtime
            (src/adv_actors_b5.c) advances fb_tick and derives the phase;
-           firebar.c holds only the baked arm table. Active 2/3 = ROM
-           ball-count tag; every bar renders and collides as one tip ball. */
-        if (hz->type == HZ_FIREBAR)
-            adv.ah_active[c] = (hz->tmr >= 3) ? 3 : 2;
-        else
-            adv.ah_active[c] = hz->type;
+           firebar.c holds only the baked 24px arm table. ah_active is the
+           hazard type, so every bar renders and collides as one tip ball. */
+        adv.ah_active[c] = hz->type;
         /* Firebar tick starts at 0; phase derives from tick + ROM start phase. */
         adv.ah_x[c]      = (hz->type == HZ_FIREBAR) ? 0 : hz->x;
         fb_tick[c]       = 0;
@@ -299,108 +351,25 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.ah_minx[c]   = hz->minx;
         adv.ah_maxx[c]   = hz->maxx;
     }
+    pus = adv_stage_pup[stage];
     for (c = 0; c < MAX_ADV_PUPS; c++) {
-        const AdvPupDef *pu = (stage < 2) ? &adv_pup_tbl[stage][c]
-            : (stage == ADV_STAGE_COUNT - 1) ? &adv_proof_pup_tbl[c]
-            : &adv_gen_pup_tbl[stage - 2][c];
+        const AdvPupDef *pu = &pus[c];
         adv.ap_type[c] = pu->type;
         adv.ap_x[c]    = pu->x;
         adv.ap_y[c]    = pu->y;
     }
 
-    adv.boss_x = adv.boss_cam_x + 176;
-    if (stage == 0) {
-        adv.boss_type = BOSS_TENGU;
-        adv.boss_hp = 6;
-        adv.boss_max_hp = 6;
-        adv.boss_x = adv.boss_cam_x + 168;
-        adv.boss_y = 84;
-        adv.boss_vx = -1;
-        adv.boss_vy = 1;
-        adv.boss_tmr = 50;
-        adv.boss_gnd = 0;
-    } else if (stage == 1) {
-        adv.boss_type = BOSS_SHOGUN;
-        adv.boss_hp = 8;
-        adv.boss_max_hp = 8;
-        adv.boss_y = 168;
-        adv.boss_vx = -1;
-        adv.boss_vy = 0;
-        adv.boss_tmr = 45;
-        adv.boss_gnd = 1;
-    } else if (stage == 2) {
-        adv.boss_type = BOSS_OROCHI;
-        adv.boss_hp = 8;
-        adv.boss_max_hp = 8;
-        adv.boss_y = 168;
-        adv.boss_vx = -1;
-        adv.boss_vy = 0;
-        adv.boss_tmr = 42;
-        adv.boss_gnd = 1;
-    } else if (stage == 3) {
-        adv.boss_type = BOSS_TAMAMO;
-        adv.boss_hp = 10;
-        adv.boss_max_hp = 10;
-        adv.boss_y = 168;
-        adv.boss_vx = -2;
-        adv.boss_vy = 0;
-        adv.boss_tmr = 35;
-        adv.boss_gnd = 1;
-    } else if (stage == 4) {
-        /* Oda Nobunaga: Shuten-Doji art; Shogun-brawler stat variant (HP/palette/opening timer) */
-        adv.boss_type = BOSS_NOBUNAGA;
-        adv.boss_hp = 10;
-        adv.boss_max_hp = 10;
-        adv.boss_y = 168;
-        adv.boss_vx = -2;
-        adv.boss_vy = 0;
-        adv.boss_tmr = 38;
-        adv.boss_gnd = 1;
-    } else if (stage == 5) {
-        /* Uesugi Kenshin: Daitengu art; Tengu-flyer stat variant (HP/palette/opening timer) */
-        adv.boss_type = BOSS_KENSHIN;
-        adv.boss_hp = 8;
-        adv.boss_max_hp = 8;
-        adv.boss_x = adv.boss_cam_x + 168;
-        adv.boss_y = 84;
-        adv.boss_vx = -2;
-        adv.boss_vy = 1;
-        adv.boss_tmr = 44;
-        adv.boss_gnd = 0;
-    } else if (stage == 6) {
-        /* Takeda Shingen: Orochi art; Orochi-hunter stat variant (HP/palette/opening timer) */
-        adv.boss_type = BOSS_SHINGEN;
-        adv.boss_hp = 10;
-        adv.boss_max_hp = 10;
-        adv.boss_y = 168;
-        adv.boss_vx = -2;
-        adv.boss_vy = 0;
-        adv.boss_tmr = 36;
-        adv.boss_gnd = 1;
-    } else if (stage == 8) {
-        /* Proof-ascent boss: Kenshin art; Tengu-flyer stat variant with a
-           shorter HP bar for the first vertical duel. The altitude band
-           derives from the scanned arena floor, so no per-stage tuning. */
-        adv.boss_type = BOSS_KENSHIN;
-        adv.boss_hp = 8;
-        adv.boss_max_hp = 8;
-        adv.boss_x = adv.boss_cam_x + 120;
-        adv.boss_y = (adv.boss_floor_y > 96) ? adv.boss_floor_y - 96 : 48;
-        adv.boss_vx = -2;
-        adv.boss_vy = 1;
-        adv.boss_tmr = 44;
-        adv.boss_gnd = 0;
-    } else {
-        /* Sanada Yukimura: Tamamo art; Tamamo-duelist stat variant (HP/palette/opening timer) */
-        adv.boss_type = BOSS_YUKIMURA;
-        adv.boss_hp = 12;
-        adv.boss_max_hp = 12;
-        adv.boss_y = 168;
-        adv.boss_vx = -2;
-        adv.boss_vy = 0;
-        adv.boss_tmr = 30;
-        adv.boss_gnd = 1;
-    }
+    bs = &adv_boss_tbl[stage];
+    adv.boss_type = bs->type;
+    adv.boss_hp = bs->hp;
+    adv.boss_max_hp = bs->hp;
+    adv.boss_x = adv.boss_cam_x + bs->xo;
+    adv.boss_y = bs->yfloor ? ((adv.boss_floor_y > 96) ? (unsigned int)(adv.boss_floor_y - 96) : 48)
+                            : (unsigned int)bs->y;
+    adv.boss_vx = bs->vx;
+    adv.boss_vy = bs->vy;
+    adv.boss_tmr = bs->tmr;
+    adv.boss_gnd = bs->gnd;
 }
 
 static void adv_write_vram_cols(unsigned char c_start, unsigned char count) {

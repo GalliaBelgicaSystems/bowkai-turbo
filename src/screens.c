@@ -571,13 +571,17 @@ static unsigned char adv_bg_pal_buf[16];
 const unsigned char *adv_bg_pal_b0(unsigned char stage) {
     unsigned char i;
     const unsigned char *s;
-    s = adv_bg_pals[stage & 7];
+    /* Direct index: stage 8 (proof ascent) has its own palette row; the old
+       & 7 alias sent it to stage 0's palette. */
+    s = adv_bg_pals[(stage >= ADV_STAGE_COUNT) ? 0 : stage];
     for (i = 0; i < 16; i++) adv_bg_pal_buf[i] = s[i];
     return adv_bg_pal_buf;
 }
 
 /* Adventure pause/summary banner: draws around the scrolled view. Lives here
-   (BANK3) so the fixed bank keeps room for the main loop. */
+   (BANK0, this file) so the fixed bank keeps room for the main loop.
+   Callers must have BANK0 mapped (start_round, pause and end-of-round paths
+   all establish it explicitly). */
 static void adv_put_nt_tile(unsigned char col, unsigned char row, unsigned char tile) {
     unsigned int base = (col & 32) ? NAMETABLE_B : NAMETABLE_A;
     vram_adr(base + ((unsigned int)row << 5) + (col & 31));

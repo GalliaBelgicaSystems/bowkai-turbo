@@ -1,14 +1,16 @@
 """Seeded constraint-based procedural parkour level generator for BOWKAI Adventure Mode."""
 
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .challenges import (
     CHALLENGE_BUILDERS,
     Chunk,
     EN_ARCHER,
     EnemySpec,
+    FIREBAR_ARM_PX,
     HazardSpec,
+    HZ_FIREBAR,
     PUP_BOLT,
     PUP_HEART,
     PickupSpec,
@@ -392,18 +394,40 @@ INTRO_ASSUMED_WINDOW = 0.25
 
 def _hz_near_cx(h: HazardSpec, cx: int, cy: int) -> bool:
     """Checkpoint safety: is pixel (cx, cy) inside any hazard's keep-out zone?"""
-    if h.kind == 2:
-        rr = h.radius or 32
+    if h.kind == HZ_FIREBAR:
+        rr = FIREBAR_ARM_PX
         return h.x - rr - 16 <= cx <= h.x + rr + 16 and abs(h.y - (cy + 6)) <= rr + 16
     return h.minx - 16 <= cx <= h.maxx + 16 and abs(h.y - (cy + 6)) <= 24
 
 
 def _hz_near_hx(h: HazardSpec, hx: int, hy: int) -> bool:
     """Heart-pickup safety: is pixel (hx, hy) inside any hazard's keep-out zone?"""
-    if h.kind == 2:
-        rr = h.radius or 32
+    if h.kind == HZ_FIREBAR:
+        rr = FIREBAR_ARM_PX
         return h.x - rr - 8 <= hx <= h.x + rr + 8 and abs(h.y - hy) <= rr + 8
     return h.minx - 8 <= hx <= h.maxx + 8 and abs(h.y - hy) <= 16
+
+
+def _shift_enemy(e: EnemySpec, px_off: int) -> EnemySpec:
+    """Move a chunk-local enemy to stage coordinates.
+
+    Archers have no patrol bounds and vertical-patrol bats store world Y (not
+    X) in minx/maxx, so only horizontal patrols shift their bounds.
+    """
+    if e.kind == EN_ARCHER:
+        return replace(e, x=e.x + px_off, minx=0, maxx=0)
+    if e.vx == 0:
+        return replace(e, x=e.x + px_off)
+    return replace(e, x=e.x + px_off, minx=e.minx + px_off, maxx=e.maxx + px_off)
+
+
+def _shift_hazard(h: HazardSpec, px_off: int, phase: int | None = None) -> HazardSpec:
+    """Move a chunk-local hazard to stage coordinates, optionally overriding a
+    firebar's start phase (bars vary it by stage so they don't sweep in lockstep)."""
+    h = replace(h, x=h.x + px_off, minx=h.minx + px_off, maxx=h.maxx + px_off)
+    if phase is None or h.kind != HZ_FIREBAR:
+        return h
+    return replace(h, phase=phase)
 
 
 def _choose_candidate_types(
@@ -514,6 +538,277 @@ def _decorate_background(canvas: list[list[str]], rng: random.Random, stage_idx:
                 canvas[4][c + 1] = "A"
 
 
+@dataclass
+class _Placement:
+    """Inputs for one candidate-chunk scan. The scan stamps and clears
+    `canvas` while probing, so the buffer is shared rather than copied."""
+
+    canvas: list[list[str]]
+    rng: random.Random
+    stage_idx: int
+    boss_col: int
+    camp_d: float
+    tdiff: float
+    cur_col: int
+    cur_row: int
+    prev_name: str
+    prev_exit_ledge: Ledge
+    allow_dash_here: bool
+    placed: list[PlacedChunk]
+    chunk_counts: dict[str, int]
+    enemies: list[EnemySpec]
+    hazards: list[HazardSpec]
+    combat_count: int
+    introduced: set[str]
+    solo_bar: bool
+    firebar_seen: bool
+
+
+def _chunk_tuning(
+    cname: str,
+    tdiff: float,
+    introduced: set[str],
+    camp_d: float,
+    placed: list[PlacedChunk],
+    firebar_seen: bool,
+) -> tuple[float, bool]:
+    """Difficulty for one candidate chunk, plus whether it must be sampled tame.
+
+    Intro-before-reuse: the first sighting of a mechanic is sampled tame. The
+    campaign's first firebar is always that tame intro -- a lone slow bar so
+    the player learns the timing before meeting fast ones. Later stages
+    showcase full-speed bars instead.
+    """
+    eff_cap = UNLOCK_D.get(cname, 0.0) + INTRO_TAME_WINDOW
+    is_intro = cname not in introduced and UNLOCK_D.get(cname, 0.0) > 0.0
+    first_bar_stage = cname in FIREBAR_CHUNKS and not firebar_seen and not any(
+        p.name in FIREBAR_CHUNKS for p in placed
+    )
+    showcase = (
+        cname in FIREBAR_CHUNKS
+        and camp_d >= 0.60
+        and not first_bar_stage
+        and not any(p.name in FIREBAR_CHUNKS for p in placed)
+    )
+    eff_diff = min(tdiff, eff_cap) if is_intro else tdiff
+    if showcase:
+        eff_diff = max(eff_diff, 0.80)
+    # Force tame explicitly: float caps like 0.5 + 0.1 sit exactly on the
+    # builder's `< 0.60` boundary and must not leak a fast bar.
+    force_tame = (is_intro or first_bar_stage) and cname in FIREBAR_CHUNKS and not showcase
+    return eff_diff, force_tame
+
+
+def _select_chunk(st: _Placement, cand_types: list[str]):
+    """Probe every candidate chunk type and keep the best-fitting placement.
+
+    Returns (fit, place_c, chunk, bridge, entry_ledge, exit_ledge) or None.
+    Probes stamp and clear st.canvas in place; the winner is re-stamped by the
+    caller.
+    """
+    best_tuple = None
+    for cname in cand_types:
+        if cname == st.prev_name:
+            continue
+        builder = CHALLENGE_BUILDERS[cname]
+        eff_diff, force_tame = _chunk_tuning(
+            cname, st.tdiff, st.introduced, st.camp_d, st.placed, st.firebar_seen
+        )
+        for _sample in range(3):
+            ch = builder(st.rng, st.cur_row, eff_diff, theme=st.stage_idx, **({"tame": True} if force_tame else {}))
+            # The intro bar stands alone: skip hazard-bearing chunks for the
+            # rest of its stage.
+            if st.solo_bar and ch.hazards:
+                continue
+            if st.cur_col + ch.width > st.boss_col - 2:
+                continue
+            if cname in ("recovery", "vertical_ascent", "vertical_descent"):
+                gap_before = 0 if cname == "recovery" else st.rng.randint(0, 1)
+            elif st.cur_col < 32:
+                gap_before = 1 if st.cur_col > 8 else 0
+            elif st.tdiff < 0.60:
+                gap_before = st.rng.randint(1, 2)
+            else:
+                gap_before = st.rng.randint(1, 3)
+            place_c = st.cur_col + gap_before
+            if place_c + ch.width > st.boss_col - 2:
+                continue
+
+            _clear_cols(st.canvas, st.cur_col, place_c + ch.width, st.stage_idx, st.boss_col)
+            _stamp_chunk(st.canvas, ch, place_c, st.boss_col)
+            grid_tmp = TileGrid(["".join(r) for r in st.canvas])
+
+            px_off = place_c * 8
+            ch_enemies_shifted = tuple(_shift_enemy(e, px_off) for e in ch.enemies)
+            ch_haz_shifted = tuple(_shift_hazard(h, px_off) for h in ch.hazards)
+
+            entry_ledge = Ledge(
+                row=ch.entry_row,
+                c_start=place_c + ch.entry_span[0],
+                c_end=place_c + ch.entry_span[1],
+                kind=COL_SOLID,
+            )
+            bridge = find_jump_path(
+                grid_tmp,
+                st.prev_exit_ledge,
+                entry_ledge,
+                allow_walljump=True,
+                allow_dash=st.allow_dash_here,
+                enemies=ch_enemies_shifted,
+                hazards=ch_haz_shifted,
+            )
+            if not bridge.reachable:
+                continue
+
+            exit_ledge = Ledge(
+                row=ch.exit_row,
+                c_start=place_c + ch.exit_span[0],
+                c_end=place_c + ch.exit_span[1],
+                kind=COL_SOLID,
+            )
+            if ch.entry_span != ch.exit_span or ch.entry_row != ch.exit_row:
+                sub_val = validate_level(
+                    grid_tmp,
+                    start_col=entry_ledge.c_start,
+                    goal_col=exit_ledge.c_start,
+                    allow_dash=st.allow_dash_here,
+                    allow_walljump=True,
+                    min_col=place_c,
+                    max_col=place_c + ch.width,
+                    enemies=ch_enemies_shifted,
+                    hazards=ch_haz_shifted,
+                )
+                if not sub_val.passed:
+                    continue
+
+            fit = score_chunk(ch, bridge, st.tdiff, chunk_counts=st.chunk_counts) + st.rng.uniform(-0.08, 0.08)
+            if cname in ASCENT_CHUNKS or cname in DESCENT_CHUNKS:
+                fit += 0.35
+            if cname in DASH_PRECISION_CHUNKS and not any(p.name in DASH_PRECISION_CHUNKS for p in st.placed):
+                fit += 0.30
+            if st.camp_d >= 0.60 and cname in FIREBAR_CHUNKS and not any(p.name in FIREBAR_CHUNKS for p in st.placed):
+                # Late stages must showcase a firebar; make the first one sticky
+                # instead of hoping it wins the fitness lottery.
+                fit += 0.55
+            if cname in WALLJUMP_SPIKE_CHUNKS and not any(p.name in WALLJUMP_SPIKE_CHUNKS for p in st.placed):
+                fit += 0.25
+            elif cname in COMBAT_CHUNKS and st.combat_count < 2:
+                fit += 0.15
+            if len(st.enemies) + len(ch.enemies) > MAX_ENEMIES:
+                fit -= 0.15
+            if len(st.hazards) + len(ch.hazards) > MAX_HAZARDS:
+                fit -= 0.15
+
+            if best_tuple is None or fit > best_tuple[0]:
+                best_tuple = (fit, place_c, ch, bridge, entry_ledge, exit_ledge)
+    return best_tuple
+
+
+def _pick_checkpoint(
+    grid: TileGrid,
+    val: ValidationResult,
+    boss_col: int,
+    hazards: list[HazardSpec],
+    enemies: list[EnemySpec],
+) -> tuple[int, int] | None:
+    """Safest mid-stage checkpoint ledge, in world pixels, or None."""
+    mid_col = boss_col // 2
+    cand_chk: list[tuple[int, int, int, int]] = []
+    for li in val.visited_indices:
+        ld = val.ledges[li]
+        if ld.c_end < 12 or ld.c_start > boss_col - 12 or ld.row < 6:
+            continue
+        for c in range(max(10, ld.c_start + 1), min(boss_col - 10, ld.c_end - 1) + 1):
+            if any(grid.col_at_rc(ld.row - dr, c) >= COL_SPIKE for dr in range(1, 5)):
+                continue
+            cx = c * 8
+            cy = 24 + ld.row * 8 - 14
+            haz_near = any(_hz_near_cx(h, cx, cy) for h in hazards)
+            en_near = any(abs(e.x - cx) <= 24 and abs(e.y - cy) <= 20 for e in enemies)
+            if haz_near or en_near:
+                continue
+            kind_pen = 0 if ld.kind == COL_SOLID else 1
+            cand_chk.append((kind_pen, abs(c - mid_col), cx, cy))
+    if not cand_chk:
+        return None
+    cand_chk.sort()
+    _, _, chk_x, chk_y = cand_chk[0]
+    return chk_x, chk_y
+
+
+def _safe_ledge_spots(
+    grid: TileGrid,
+    val: ValidationResult,
+    boss_col: int,
+    hazards: list[HazardSpec],
+    mid_col: int,
+) -> list[tuple[int, int, int, int]]:
+    """Safe standable ledges for guaranteed pickups, best-first:
+    (hazard penalty, distance from mid-stage, x, y)."""
+    spots: list[tuple[int, int, int, int]] = []
+    for li in val.visited_indices:
+        ld = val.ledges[li]
+        if ld.c_end < 8 or ld.c_start > boss_col - 8 or ld.row < 4:
+            continue
+        hr = ld.row - 2
+        for c in range(max(7, ld.c_start), min(boss_col - 4, ld.c_end) + 1):
+            if grid.col_at_rc(hr, c) >= COL_SPIKE or grid.col_at_rc(hr + 1, c) >= COL_SPIKE:
+                continue
+            if grid.col_at_rc(ld.row, c) not in (COL_SOLID, COL_ONEWAY):
+                continue
+            hx, hy = c * 8, 24 + hr * 8
+            haz_near = any(_hz_near_hx(h, hx, hy) for h in hazards)
+            spots.append((1 if haz_near else 0, abs(c - mid_col), hx, hy))
+    spots.sort()
+    return spots
+
+
+def _place_guaranteed_pickups(
+    pickups: list[PickupSpec],
+    grid: TileGrid,
+    val: ValidationResult,
+    boss_col: int,
+    hazards: list[HazardSpec],
+    camp_d: float,
+) -> str | None:
+    """Guarantee a heart on a validated ledge, plus a second pickup on long
+    stages. Returns an error string when no safe ledge exists, else None."""
+    mid_col = boss_col // 2
+    used_px = {p.x for p in pickups}
+    # At least one PUP_HEART on a validated standable ledge (non-solid, non-spike).
+    if not any(p.kind == PUP_HEART for p in pickups):
+        cand_hearts = _safe_ledge_spots(grid, val, boss_col, hazards, mid_col)
+        if not cand_hearts:
+            return "No safe standable ledge found for guaranteed heart pickup"
+        _, _, hx, hy = cand_hearts[0]
+        used_px.add(hx)
+        if len(pickups) < MAX_PICKUPS:
+            pickups.append(PickupSpec(PUP_HEART, hx, hy))
+        else:
+            pickups[0] = PickupSpec(PUP_HEART, hx, hy)
+    # Deliberate call, not seed luck: the longest stages (D>=0.70) ship at least
+    # two pickups, a heart plus one special, so the hardest stretch is never
+    # the stingiest.
+    if camp_d >= 0.70 and len(pickups) < 2:
+        cand_extra = [s for s in _safe_ledge_spots(grid, val, boss_col, hazards, mid_col) if s[2] not in used_px]
+        if not cand_extra:
+            return "No second safe standable ledge found for late-stage pickup"
+        _, _, ex, ey = cand_extra[0]
+        if len(pickups) >= MAX_PICKUPS:
+            return "No pickup slot left for late-stage second pickup"
+        pickups.append(PickupSpec(PUP_BOLT, ex, ey))
+
+    # Every pickup must sit clear of solid/spike tiles and above a standable ledge.
+    for p in pickups:
+        pc = p.x >> 3
+        pr = (p.y - 24) >> 3
+        if grid.col_at_rc(pr, pc) >= COL_SPIKE or not any(
+            grid.col_at_rc(pr + dr, pc) in (COL_SOLID, COL_ONEWAY) for dr in range(1, 6)
+        ):
+            return "Pickup placed inside solid/spike or without nearby standable ledge"
+    return None
+
+
 def generate_stage(
     seed: int,
     stage_idx: int = 0,
@@ -596,127 +891,30 @@ def generate_stage(
             # Tutorial: no dash-gated jumps until the player has room to learn them
             allow_dash_here = (cur_col >= 18) and (camp_d > 0.05 or cur_col >= 40)
 
-            best_tuple = None
-            for cname in cand_types:
-                if cname == prev_name:
-                    continue
-                builder = CHALLENGE_BUILDERS[cname]
-                # Intro-before-reuse: first sighting of a mechanic is sampled tame.
-                # The campaign's first firebar is always that tame intro: a lone
-                # slow bar so the player learns the timing before meeting fast
-                # ones. Later stages showcase full-speed bars instead.
-                eff_cap = UNLOCK_D.get(cname, 0.0) + INTRO_TAME_WINDOW
-                is_intro = cname not in introduced and UNLOCK_D.get(cname, 0.0) > 0.0
-                first_bar_stage = (cname in FIREBAR_CHUNKS and not firebar_seen
-                                   and not any(p.name in FIREBAR_CHUNKS for p in placed))
-                showcase = (cname in FIREBAR_CHUNKS and camp_d >= 0.60
-                            and not first_bar_stage
-                            and not any(p.name in FIREBAR_CHUNKS for p in placed))
-                eff_diff = min(tdiff, eff_cap) if is_intro else tdiff
-                if showcase:
-                    eff_diff = max(eff_diff, 0.80)
-                # Force tame explicitly: float caps like 0.5 + 0.1 sit exactly on
-                # the builder's `< 0.60` boundary and must not leak a fast bar.
-                force_tame = ((is_intro or first_bar_stage) and cname in FIREBAR_CHUNKS
-                              and not showcase)
-                for _sample in range(3):
-                    ch = builder(rng, cur_row, eff_diff, theme=stage_idx, **({"tame": True} if force_tame else {}))
-                    # The intro bar stands alone: skip hazard-bearing chunks for
-                    # the rest of its stage.
-                    if solo_bar and ch.hazards:
-                        continue
-                    if cur_col + ch.width > boss_col - 2:
-                        continue
-                    if cname in ("recovery", "vertical_ascent", "vertical_descent"):
-                        gap_before = 0 if cname == "recovery" else rng.randint(0, 1)
-                    elif cur_col < 32:
-                        gap_before = 1 if cur_col > 8 else 0
-                    elif tdiff < 0.60:
-                        gap_before = rng.randint(1, 2)
-                    else:
-                        gap_before = rng.randint(1, 3)
-                    place_c = cur_col + gap_before
-                    if place_c + ch.width > boss_col - 2:
-                        continue
-
-                    _clear_cols(canvas, cur_col, place_c + ch.width, stage_idx, boss_col)
-                    _stamp_chunk(canvas, ch, place_c, boss_col)
-                    grid_tmp = TileGrid(["".join(r) for r in canvas])
-
-                    px_off = place_c * 8
-                    ch_enemies_shifted = tuple(
-                        EnemySpec(e.kind, e.x + px_off, e.y, e.vx, 0 if e.kind == EN_ARCHER else (e.minx + px_off if e.vx != 0 else e.minx), 0 if e.kind == EN_ARCHER else (e.maxx + px_off if e.vx != 0 else e.maxx), tmr=e.tmr)
-                        for e in ch.enemies
-                    )
-                    shifted_hazards: list[HazardSpec] = []
-                    for h in ch.hazards:
-                        if h.kind == 2:
-                            shifted_hazards.append(
-                                HazardSpec(h.kind, h.x + px_off, h.y, h.vx, h.minx + px_off, h.maxx + px_off, radius=h.radius, phase=h.phase, balls=h.balls)
-                            )
-                        else:
-                            shifted_hazards.append(HazardSpec(h.kind, h.x + px_off, h.y, h.vx, h.minx + px_off, h.maxx + px_off))
-                    ch_haz_shifted = tuple(shifted_hazards)
-
-                    entry_ledge = Ledge(
-                        row=ch.entry_row,
-                        c_start=place_c + ch.entry_span[0],
-                        c_end=place_c + ch.entry_span[1],
-                        kind=COL_SOLID,
-                    )
-                    bridge = find_jump_path(
-                        grid_tmp,
-                        prev_exit_ledge,
-                        entry_ledge,
-                        allow_walljump=True,
-                        allow_dash=allow_dash_here,
-                        enemies=ch_enemies_shifted,
-                        hazards=ch_haz_shifted,
-                    )
-                    if not bridge.reachable:
-                        continue
-
-                    exit_ledge = Ledge(
-                        row=ch.exit_row,
-                        c_start=place_c + ch.exit_span[0],
-                        c_end=place_c + ch.exit_span[1],
-                        kind=COL_SOLID,
-                    )
-                    if ch.entry_span != ch.exit_span or ch.entry_row != ch.exit_row:
-                        sub_val = validate_level(
-                            grid_tmp,
-                            start_col=entry_ledge.c_start,
-                            goal_col=exit_ledge.c_start,
-                            allow_dash=allow_dash_here,
-                            allow_walljump=True,
-                            min_col=place_c,
-                            max_col=place_c + ch.width,
-                            enemies=ch_enemies_shifted,
-                            hazards=ch_haz_shifted,
-                        )
-                        if not sub_val.passed:
-                            continue
-
-                    fit = score_chunk(ch, bridge, tdiff, chunk_counts=chunk_counts) + rng.uniform(-0.08, 0.08)
-                    if cname in ASCENT_CHUNKS or cname in DESCENT_CHUNKS:
-                        fit += 0.35
-                    if cname in DASH_PRECISION_CHUNKS and not any(p.name in DASH_PRECISION_CHUNKS for p in placed):
-                        fit += 0.30
-                    if camp_d >= 0.60 and cname in FIREBAR_CHUNKS and not any(p.name in FIREBAR_CHUNKS for p in placed):
-                        # Late stages must showcase a firebar; make the first one sticky
-                        # instead of hoping it wins the fitness lottery.
-                        fit += 0.55
-                    if cname in WALLJUMP_SPIKE_CHUNKS and not any(p.name in WALLJUMP_SPIKE_CHUNKS for p in placed):
-                        fit += 0.25
-                    elif cname in COMBAT_CHUNKS and combat_count < 2:
-                        fit += 0.15
-                    if len(enemies) + len(ch.enemies) > MAX_ENEMIES:
-                        fit -= 0.15
-                    if len(hazards) + len(ch.hazards) > MAX_HAZARDS:
-                        fit -= 0.15
-
-                    if best_tuple is None or fit > best_tuple[0]:
-                        best_tuple = (fit, place_c, ch, bridge, entry_ledge, exit_ledge)
+            best_tuple = _select_chunk(
+                _Placement(
+                    canvas=canvas,
+                    rng=rng,
+                    stage_idx=stage_idx,
+                    boss_col=boss_col,
+                    camp_d=camp_d,
+                    tdiff=tdiff,
+                    cur_col=cur_col,
+                    cur_row=cur_row,
+                    prev_name=prev_name,
+                    prev_exit_ledge=prev_exit_ledge,
+                    allow_dash_here=allow_dash_here,
+                    placed=placed,
+                    chunk_counts=chunk_counts,
+                    enemies=enemies,
+                    hazards=hazards,
+                    combat_count=combat_count,
+                    introduced=introduced,
+                    solo_bar=solo_bar,
+                    firebar_seen=firebar_seen,
+                ),
+                cand_types,
+            )
 
             if best_tuple is None:
                 _clear_cols(canvas, cur_col, boss_col - 1, stage_idx, boss_col)
@@ -731,7 +929,7 @@ def generate_stage(
                         combat_count = max(0, combat_count - 1)
                     did_ascent = any(p.name in ASCENT_CHUNKS for p in placed)
                     did_descent = any(p.name in DESCENT_CHUNKS for p in placed)
-                    solo_bar = not firebar_seen and any(h.kind == 2 for h in hazards)
+                    solo_bar = not firebar_seen and any(h.kind == HZ_FIREBAR for h in hazards)
                     prev_name = old_prev
                     fatigue = old_fat
                     _clear_cols(canvas, last_p.c_start, boss_col - 1, stage_idx, boss_col)
@@ -769,27 +967,24 @@ def generate_stage(
             px_off = place_c * 8
             for e in ch.enemies:
                 if len(enemies) < MAX_ENEMIES:
-                    if e.kind == EN_ARCHER:
-                        enemies.append(EnemySpec(e.kind, e.x + px_off, e.y, e.vx, 0, 0, tmr=e.tmr or 50))
-                    elif e.vx == 0:
-                        # Vertical-patrol bat: minx/maxx store world Y bounds, not X!
-                        enemies.append(EnemySpec(e.kind, e.x + px_off, e.y, 0, e.minx, e.maxx, tmr=e.tmr))
-                    else:
-                        enemies.append(EnemySpec(e.kind, e.x + px_off, e.y, e.vx, e.minx + px_off, e.maxx + px_off, tmr=e.tmr))
-            firebars_before = sum(1 for h in hazards if h.kind == 2)
+                    se = _shift_enemy(e, px_off)
+                    if se.kind == EN_ARCHER and not se.tmr:
+                        se = replace(se, tmr=50)
+                    enemies.append(se)
+            firebars_before = sum(1 for h in hazards if h.kind == HZ_FIREBAR)
             for h in ch.hazards:
                 if len(hazards) < MAX_HAZARDS:
-                    if h.kind == 2:
+                    if h.kind == HZ_FIREBAR:
                         first_ever = not firebar_seen and firebars_before == 0
                         # Showcase bars vary their start phase by stage so the
                         # shipped fast bars do not all sweep in lockstep; the
                         # intro bar keeps phase 0.
                         phase = h.phase if (first_ever or camp_d < 0.60) else (stage_idx * 8) % 32
-                        hazards.append(HazardSpec(h.kind, h.x + px_off, h.y, h.vx, h.minx + px_off, h.maxx + px_off, radius=h.radius, phase=phase, balls=h.balls))
+                        hazards.append(_shift_hazard(h, px_off, phase=phase))
                         if first_ever:
                             solo_bar = True
                     else:
-                        hazards.append(HazardSpec(h.kind, h.x + px_off, h.y, h.vx, h.minx + px_off, h.maxx + px_off))
+                        hazards.append(_shift_hazard(h, px_off))
             for p in ch.pickups:
                 if len(pickups) < MAX_PICKUPS:
                     pickups.append(PickupSpec(p.kind, p.x + px_off, p.y))
@@ -843,90 +1038,15 @@ def generate_stage(
             last_err = val.reason
             continue
 
-        # Select safe mid-level checkpoint near boss_col // 2
-        mid_col = boss_col // 2
-        cand_chk: list[tuple[int, int, int, int]] = []
-        for li in val.visited_indices:
-            ld = val.ledges[li]
-            if ld.c_end < 12 or ld.c_start > boss_col - 12 or ld.row < 6:
-                continue
-            for c in range(max(10, ld.c_start + 1), min(boss_col - 10, ld.c_end - 1) + 1):
-                if any(grid.col_at_rc(ld.row - dr, c) >= COL_SPIKE for dr in range(1, 5)):
-                    continue
-                cx = c * 8
-                cy = 24 + ld.row * 8 - 14
-                haz_near = any(_hz_near_cx(h, cx, cy) for h in hazards)
-                en_near = any(abs(e.x - cx) <= 24 and abs(e.y - cy) <= 20 for e in enemies)
-                if haz_near or en_near:
-                    continue
-                kind_pen = 0 if ld.kind == COL_SOLID else 1
-                cand_chk.append((kind_pen, abs(c - mid_col), cx, cy))
-        if not cand_chk:
+        chk_spot = _pick_checkpoint(grid, val, boss_col, hazards, enemies)
+        if chk_spot is None:
             last_err = "No safe mid-stage checkpoint ledge found"
             continue
-        cand_chk.sort()
-        _, _, chk_x, chk_y = cand_chk[0]
+        chk_x, chk_y = chk_spot
 
-        # Safe standable ledges for guaranteed pickups, best-first: (hazard
-        # penalty, distance from mid-stage, x, y).
-        def _safe_ledge_spots() -> list[tuple[int, int, int, int]]:
-            spots: list[tuple[int, int, int, int]] = []
-            for li in val.visited_indices:
-                ld = val.ledges[li]
-                if ld.c_end < 8 or ld.c_start > boss_col - 8 or ld.row < 4:
-                    continue
-                hr = ld.row - 2
-                for c in range(max(7, ld.c_start), min(boss_col - 4, ld.c_end) + 1):
-                    if grid.col_at_rc(hr, c) >= COL_SPIKE or grid.col_at_rc(hr + 1, c) >= COL_SPIKE:
-                        continue
-                    if grid.col_at_rc(ld.row, c) not in (COL_SOLID, COL_ONEWAY):
-                        continue
-                    hx, hy = c * 8, 24 + hr * 8
-                    haz_near = any(_hz_near_hx(h, hx, hy) for h in hazards)
-                    spots.append((1 if haz_near else 0, abs(c - mid_col), hx, hy))
-            spots.sort()
-            return spots
-
-        used_px = {p.x for p in pickups}
-        # Guarantee at least one PUP_HEART on a validated standable ledge (non-solid, non-spike)
-        if not any(p.kind == PUP_HEART for p in pickups):
-            cand_hearts = _safe_ledge_spots()
-            if not cand_hearts:
-                last_err = "No safe standable ledge found for guaranteed heart pickup"
-                continue
-            _, _, hx, hy = cand_hearts[0]
-            used_px.add(hx)
-            if len(pickups) < MAX_PICKUPS:
-                pickups.append(PickupSpec(PUP_HEART, hx, hy))
-            else:
-                pickups[0] = PickupSpec(PUP_HEART, hx, hy)
-        # Deliberate call, not seed luck: the longest stages (D>=0.70) ship at
-        # least two pickups, a heart plus one special, so the hardest stretch
-        # is never the stingiest.
-        if camp_d >= 0.70 and len(pickups) < 2:
-            cand_extra = [s for s in _safe_ledge_spots() if s[2] not in used_px]
-            if not cand_extra:
-                last_err = "No second safe standable ledge found for late-stage pickup"
-                continue
-            _, _, ex, ey = cand_extra[0]
-            if len(pickups) < MAX_PICKUPS:
-                pickups.append(PickupSpec(PUP_BOLT, ex, ey))
-            else:
-                last_err = "No pickup slot left for late-stage second pickup"
-                continue
-
-        # Validate all pickup positions are clear and reachable above a standable ledge
-        bad_pup = False
-        for p in pickups:
-            pc = p.x >> 3
-            pr = (p.y - 24) >> 3
-            if grid.col_at_rc(pr, pc) >= COL_SPIKE or not any(
-                grid.col_at_rc(pr + dr, pc) in (COL_SOLID, COL_ONEWAY) for dr in range(1, 6)
-            ):
-                bad_pup = True
-                break
-        if bad_pup:
-            last_err = "Pickup placed inside solid/spike or without nearby standable ledge"
+        pup_err = _place_guaranteed_pickups(pickups, grid, val, boss_col, hazards, camp_d)
+        if pup_err is not None:
+            last_err = pup_err
             continue
 
         distinct_types = len({p.name for p in placed})

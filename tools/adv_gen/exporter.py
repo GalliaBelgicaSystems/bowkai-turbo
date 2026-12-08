@@ -1,7 +1,7 @@
 """Export generated Adventure Mode stages to RLE C headers and JSON metadata."""
 
 import json
-from .challenges import EnemySpec, HazardSpec, PickupSpec
+from .challenges import EnemySpec, HazardSpec, HZ_FIREBAR, PickupSpec
 from .generator import GeneratedStage, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS
 
 EN_NAMES = {1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER"}
@@ -59,14 +59,10 @@ def format_stage_c_snippet(stage: GeneratedStage, sym_name: str = "adv_gen_stage
         hz_padded.append(HazardSpec(0, 0, 240, 0, 0, 0))
     lines.append(f"/* Hazards ({len(stage.hazards)}/{MAX_HAZARDS}) */")
     for h in hz_padded:
-        if h.kind == 2:
-            # Firebar packing: minx=center_x, maxx=(radius<<8)|phase0, tmr=balls.
+        if h.kind == HZ_FIREBAR:
+            # Firebar packing: minx=center_x, maxx=start phase.
             # Mirrors tools/compile_adventure.py packing + src/adv_load.c decoding.
-            # The runtime arm is fixed at 24px; anything else would silently
-            # diverge from the baked table, so fail loudly here.
-            assert h.radius == 24, f"firebar radius must be 24, got {h.radius}"
-            packed = ((h.radius & 0xFF) << 8) | (h.phase & 0xFF)
-            lines.append(f"    {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {packed}, {h.balls} }},")
+            lines.append(f"    {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.phase}, 0 }},")
         else:
             lines.append(f"    {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx}, 0 }},")
 

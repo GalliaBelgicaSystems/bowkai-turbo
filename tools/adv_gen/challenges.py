@@ -29,8 +29,9 @@ class EnemySpec:
 
 
 HZ_SAW = 1
-HZ_FIREBAR = 2  # rotating Mario-style firebar: pivot (x,y), vx=speed, radius/phase/balls below
+HZ_FIREBAR = 2  # rotating Mario-style firebar: pivot (x,y), vx=arm speed, phase=start angle
 FIREBAR_STEPS = 32  # angular LUT steps shared with NES runtime + validator
+FIREBAR_ARM_PX = 24  # fixed arm length; src/firebar.c bakes it into fb_off
 
 
 @dataclass
@@ -41,10 +42,8 @@ class HazardSpec:
     vx: int
     minx: int
     maxx: int
-    radius: int = 0  # firebar only: arm length in px; runtime is fixed at 24
-    phase: int = 0  # firebar only: start angle 0..31
-    balls: int = 0  # firebar only: ROM ball count tag (2 intro, 3 standard);
-    # every bar renders and collides as ONE tip ball regardless of this tag
+    phase: int = 0  # firebar only: start angle 0..31; the arm is FIREBAR_ARM_PX and
+    # every bar renders and collides as ONE tip ball
 
 
 @dataclass
@@ -930,14 +929,14 @@ def _firebar_spec(cx_px: int, cy_px: int, diff: float, tame: bool = False) -> Ha
     (256f/rev), standard vx=2 (128f/rev), fast vx=4 (64f/rev). The arm must
     turn slowly relative to a jump (~30f) so the validator can find a timing
     window. Every bar renders and collides as a single tip ball on a fixed
-    24px arm (offsets come from a baked table shared with the NES runtime);
-    the balls tag only selects the ROM active value (2 intro, 3 standard).
+    FIREBAR_ARM_PX arm (offsets come from a baked table shared with the NES
+    runtime).
     """
     if tame or diff < 0.55:
-        return HazardSpec(HZ_FIREBAR, cx_px, cy_px, 1, cx_px, cx_px, radius=24, phase=0, balls=2)
+        return HazardSpec(HZ_FIREBAR, cx_px, cy_px, 1, cx_px, cx_px, phase=0)
     if diff < 0.75:
-        return HazardSpec(HZ_FIREBAR, cx_px, cy_px, 2, cx_px, cx_px, radius=24, phase=8, balls=2)
-    return HazardSpec(HZ_FIREBAR, cx_px, cy_px, 4, cx_px, cx_px, radius=24, phase=16, balls=2)
+        return HazardSpec(HZ_FIREBAR, cx_px, cy_px, 2, cx_px, cx_px, phase=8)
+    return HazardSpec(HZ_FIREBAR, cx_px, cy_px, 4, cx_px, cx_px, phase=16)
 
 
 def build_firebar_cross(rng: random.Random, entry_row: int, diff: float, theme: int = 0, tame: bool | None = None) -> Chunk:

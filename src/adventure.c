@@ -1,5 +1,6 @@
 #include "game.h"
 #include "sfx.h"
+#include "adv_common.h"
 
 /* Bank 1: Adventure Mode Runtime — Sidescrolling Parkour, 3-HP Combat, Enemies & End Bosses */
 
@@ -30,38 +31,14 @@ static const unsigned char adv_dpad_aim[16] = {
 
 unsigned char adv_c_cols, adv_c_lock, adv_c_bcol, adv_c_rows;
 
-/* Collision fast paths: the flat ASM helper lives in BANK1 (crt0.s BANK1
-   segment), so BANK1 calls it directly with zero switch overhead. Tall
-   collision lives in BANK5: BANK1 reaches it through the fixed-bank
-   bank_adv_col wrapper, and BANK5 actors call fast_adv_col_tall directly.
-   BANK5 must never call fast_adv_col directly: the wrong bank would be
-   mapped and the CPU would execute garbage (hard reset). The wrapper costs
-   two MMC1 switches per query, which is why the hot flat path stays direct
-   here. */
-#define adv_col_at(wx, wy) ((adv.rows > 26) ? bank_adv_col(1, (unsigned int)(wx), (unsigned int)(wy), 1) : (zp_sy = (unsigned char)(wy), fast_adv_col((unsigned int)(wx))))
+/* adv_col_at, adv_clip_sx/sy and the particle body are shared with BANK5
+   through src/adv_common.h. BANK1 owns the flat ASM collision fast path
+   (crt0.s BANK1 segment), so the header calls it directly here; tall stages
+   go through the fixed-bank bank_adv_col wrapper. */
 
-/* World->screen clipping: 255 hides the sprite (OAM y=255 is offscreen).
-   Macros, not functions: the flat-stage frame is right at the NMI budget
-   (a call per sprite per frame overflowed it and halved the game speed).
-   Unsigned wrap makes one subtraction cover both the underflow and the
-   range check. All call-site args are side-effect-free. */
-#define adv_clip_sx(wx, camx) ((unsigned int)((wx) - (camx)) > 255U ? 255 : (unsigned char)((wx) - (camx)))
-#define adv_clip_sy(wy, camy) ((unsigned int)((wy) - (camy)) >= 240U ? 255 : (unsigned char)((wy) - (camy)))
-
+/* One shared body, called ~15x per frame: keep it a function in this bank. */
 static void adv_spawn_particle(unsigned int wx, unsigned int wy, unsigned char tile, unsigned char pal) {
-    unsigned char i;
-    for (i = 0; i < MAX_PARTICLES; i++) {
-        if (pt_tmr[i] == 0) {
-            pt_tmr[i] = 12;
-            adv_pwx[i] = wx;
-            adv_pwy[i] = wy;
-            pt_x[i] = adv_clip_sx(wx, adv.cam_x);
-            pt_y[i] = adv_clip_sy(wy, adv.cam_y);
-            pt_tile[i] = tile;
-            pt_pal[i] = pal;
-            return;
-        }
-    }
+    ADV_SPAWN_PARTICLE(wx, wy, tile, pal);
 }
 
 /* Exported for BANK5 actors: player damage mutates the camera/checkpoint
@@ -866,7 +843,7 @@ void adv_step_b1(unsigned char *vbuf) {
 
     vpos = adv_step_arrows(vbuf, vpos);
     /* Enemies/hazards/pickups/boss live in BANK5 with the tall helpers. */
-    bank_adv_actors(1);
+    bank_adv_actors();
 
     if (adv.boss_lock && adv.cam_x == adv.boss_cam_x) {
         fast_step_particles();
@@ -887,7 +864,7 @@ void adv_step_b1(unsigned char *vbuf) {
     }
 
     /* Tall stages stream one pending row or column per frame (BANK5). */
-    if (tall) vpos = bank_tall_stream(1, vbuf, vpos);
+    if (tall) vpos = bank_tall_stream(vbuf, vpos);
 
     /* Stream 1 nametable column when camera crosses an 8px tile boundary */
     if (!tall) {

@@ -193,6 +193,9 @@ extern signed char   zp_vx;
 extern signed char   zp_vy;
 extern unsigned char zp_tmp;
 extern unsigned char zp_i;
+/* Shadow of the PRG bank mapped at $8000-$BFFF, kept by mmc1_set_bank.
+   Read it to save the current bank; never write it directly. */
+extern unsigned char mmc1_bank;
 #pragma zpsym("spr_idx")
 #pragma zpsym("zp_sx")
 #pragma zpsym("zp_sy")
@@ -206,6 +209,7 @@ extern unsigned char zp_i;
 #pragma zpsym("zp_vy")
 #pragma zpsym("zp_tmp")
 #pragma zpsym("zp_i")
+#pragma zpsym("mmc1_bank")
 
 unsigned char __fastcall__ col_at_px(unsigned char x, unsigned char y);
 unsigned char __fastcall__ fast_col(void);
@@ -282,6 +286,8 @@ void __fastcall__ fast_arrow_save(void);
 #define ADV_MAX_COLS    256
 #define ADV_MAX_HP      3
 #define ADV_STAGE_COUNT 9
+/* Playable campaign stages; the last one is the tall proof ascent. */
+#define ADV_CAMPAIGN_COUNT (ADV_STAGE_COUNT - 1)
 #define ADV_ATTRS_ADDR  0x7A00
 #define adv_attrs       ((unsigned char *)ADV_ATTRS_ADDR)
 #define MAX_ADV_ENEMIES 10
@@ -293,7 +299,8 @@ void __fastcall__ fast_arrow_save(void);
 #define EN_BAT          2
 #define EN_ARCHER       3
 
-/* Adventure hazard kinds (firebar ROM type stays 2; WRAM active 2/3 = ball count) */
+/* Adventure hazard kinds; ah_active holds the type, so a firebar is exactly
+   HZ_FIREBAR (every bar renders and collides as one tip ball). */
 #define HZ_SAW          1
 #define HZ_FIREBAR      2
 
@@ -305,10 +312,13 @@ void __fastcall__ fast_arrow_save(void);
 #define BOSS_NOBUNAGA   (BOSS_SHOGUN + 4)
 #define BOSS_SHINGEN    (BOSS_OROCHI + 4)
 #define BOSS_YUKIMURA   (BOSS_TAMAMO + 4)
-typedef char boss_family_ok[1 - 2 * (((BOSS_KENSHIN & 3) - BOSS_TENGU) * ((BOSS_KENSHIN & 3) - BOSS_TENGU)
-                              + ((BOSS_NOBUNAGA & 3) - BOSS_SHOGUN) * ((BOSS_NOBUNAGA & 3) - BOSS_SHOGUN)
-                              + ((BOSS_SHINGEN & 3) - BOSS_OROCHI) * ((BOSS_SHINGEN & 3) - BOSS_OROCHI)
-                              + ((BOSS_YUKIMURA & 3) - BOSS_TAMAMO) * ((BOSS_YUKIMURA & 3) - BOSS_TAMAMO))];
+/* AI handler + metasprite family: PT1 holds exactly 4 boss pairs, so the four
+   warlord remixes reuse the base bosses' art and code. */
+#define BOSS_FAMILY(t)  ((t) & 3)
+typedef char boss_family_ok[1 - 2 * ((BOSS_FAMILY(BOSS_KENSHIN) - BOSS_TENGU) * (BOSS_FAMILY(BOSS_KENSHIN) - BOSS_TENGU)
+                              + (BOSS_FAMILY(BOSS_NOBUNAGA) - BOSS_SHOGUN) * (BOSS_FAMILY(BOSS_NOBUNAGA) - BOSS_SHOGUN)
+                              + (BOSS_FAMILY(BOSS_SHINGEN) - BOSS_OROCHI) * (BOSS_FAMILY(BOSS_SHINGEN) - BOSS_OROCHI)
+                              + (BOSS_FAMILY(BOSS_YUKIMURA) - BOSS_TAMAMO) * (BOSS_FAMILY(BOSS_YUKIMURA) - BOSS_TAMAMO))];
 
 #define VAR_CLASSIC    0
 #define VAR_WINGS      1
@@ -567,15 +577,16 @@ void adv_hurt_player_b1(unsigned char is_pit);
 unsigned char adv_fire_arrow_b1(unsigned char owner, unsigned int wx, unsigned int wy, unsigned char dir, unsigned char kind);
 
 /* Fixed-bank cross-bank call wrappers (src/bank_x.c): they switch, call the
-   banked target, and restore `back` from stable code. */
-unsigned char bank_adv_col(unsigned char back, unsigned int wx, unsigned int wy, unsigned char tall);
-unsigned char bank_tall_stream(unsigned char back, unsigned char *vbuf, unsigned char pos);
-void bank_adv_actors(unsigned char back);
-void bank_hurt_player(unsigned char back, unsigned char is_pit);
-unsigned char bank_fire_arrow(unsigned char back, unsigned char owner, unsigned int wx, unsigned int wy,
+   banked target, and restore the caller's bank from the mmc1_bank shadow in
+   stable code. */
+unsigned char bank_adv_col(unsigned int wx, unsigned int wy, unsigned char tall);
+unsigned char bank_tall_stream(unsigned char *vbuf, unsigned char pos);
+void bank_adv_actors(void);
+void bank_hurt_player(unsigned char is_pit);
+unsigned char bank_fire_arrow(unsigned char owner, unsigned int wx, unsigned int wy,
                               unsigned char dir, unsigned char kind);
-void bank_sfx(unsigned char back, unsigned char id);
-void bank_bot_update(unsigned char back);
+void bank_sfx(unsigned char id);
+void bank_bot_update(void);
 void bank_arena_load(unsigned char idx);
 void bank_arena_restore(unsigned char idx);
 void bank_arena_name(unsigned char idx, char *out, unsigned char max);

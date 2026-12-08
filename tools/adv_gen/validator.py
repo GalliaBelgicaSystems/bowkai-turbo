@@ -3,6 +3,7 @@
 from collections import deque
 from dataclasses import dataclass, field
 
+from .challenges import FIREBAR_ARM_PX, HZ_FIREBAR
 from .physics import (
     ADV_COLS,
     ARENA_ROWS,
@@ -125,8 +126,8 @@ def _firebar_balls(haz, frame: int, phase_frac: float = 0.0) -> list[tuple[int, 
 def _haz_near_span(haz, src: Ledge, dst: Ledge) -> bool:
     span_lo = min(src.x_left, dst.x_left) - 16
     span_hi = max(src.x_right, dst.x_right) + 16
-    if getattr(haz, "kind", 1) == 2:
-        radius = getattr(haz, "radius", 0) or 32
+    if getattr(haz, "kind", 1) == HZ_FIREBAR:
+        radius = FIREBAR_ARM_PX
         return span_lo <= haz.x + radius + 8 and haz.x - radius - 8 <= span_hi
     return span_lo <= haz.maxx + 8 and haz.minx <= span_hi
 
@@ -178,9 +179,9 @@ def _hits_active_hazards(
                 if not (vy > 8 and py + PLR_H <= sl.y + 6):
                     return True
     for haz in hazards:
-        if getattr(haz, "kind", 1) == 2:
+        if getattr(haz, "kind", 1) == HZ_FIREBAR:
             if bat_mode == "SWEPT":
-                radius = getattr(haz, "radius", 0) or 32
+                radius = FIREBAR_ARM_PX
                 # Conservative swept disc: pivot-centered square covering full rotation
                 if px + PLR_W >= haz.x - radius - 4 and px <= haz.x + radius + 4 and py + PLR_H >= haz.y - radius - 4 and py <= haz.y + radius + 4:
                     return True
@@ -456,8 +457,9 @@ def _find_jump_path_mode(
         wj_hold_away: int = 6,
         max_wall_jumps: int = 4,
         dash_at: int = 0,
-        dir_right: bool = True,
     ) -> Trajectory | None:
+        # Direction comes from the enclosing call: a per-call default used to
+        # silently send every attempt rightward.
         if bat_mode != "DYNAMIC":
             return _simulate_script(
                 grid, sx, start_py, dst, mode, hold, takeoff_delay=delay, max_frames=max_frames,
@@ -485,13 +487,13 @@ def _find_jump_path_mode(
 
     # 1. Simple walk / step off / one-way drop / steered chute drop
     for sx in (takeoff_x_edge, walk_sx):
-        t = try_script(sx, "WALK", 0, max_frames=48, dir_right=dir_right)
+        t = try_script(sx, "WALK", 0, max_frames=48)
         if t:
             t.src = src
             return t
     if dst.row > src.row and dx_gap <= 32:
         for sx in (takeoff_x_edge, walk_sx):
-            t = try_script(sx, "DROP_AIM", 0, max_frames=65, dir_right=dir_right)
+            t = try_script(sx, "DROP_AIM", 0, max_frames=65)
             if t:
                 t.src = src
                 return t
@@ -506,7 +508,7 @@ def _find_jump_path_mode(
     if dst.x_left < src.x_right - 4 and dst.x_right > src.x_left + 4 and 1 <= dy_up <= 6:
         rise_x = (dst.x_left + dst.x_right) // 2 - (PLR_W >> 1)
         rise_x = min(max(rise_x, src.x_left), src.x_right - PLR_W)
-        t = try_script(rise_x, "RISE", 24, delay=2, max_frames=65, dir_right=dir_right)
+        t = try_script(rise_x, "RISE", 24, delay=2, max_frames=65)
         if t:
             t.src = src
             return t
@@ -520,7 +522,7 @@ def _find_jump_path_mode(
     for delay in delays:
         sx = runup_x if delay != 99 else takeoff_x_edge
         for hold in (24, 16, 10, 4, 0):
-            t = try_script(sx, "JUMP", hold, delay=delay, max_frames=65, dir_right=dir_right)
+            t = try_script(sx, "JUMP", hold, delay=delay, max_frames=65)
             if t:
                 t.src = src
                 if t.margin_px >= 6:
@@ -530,7 +532,7 @@ def _find_jump_path_mode(
 
     if (takeoff_x_mid < takeoff_x_edge) if dir_right else (takeoff_x_mid > takeoff_x_edge):
         for hold in (24, 14, 4, 0):
-            t = try_script(takeoff_x_mid, "JUMP", hold, delay=0, max_frames=65, dir_right=dir_right)
+            t = try_script(takeoff_x_mid, "JUMP", hold, delay=0, max_frames=65)
             if t:
                 t.src = src
                 if t.margin_px >= 6:
@@ -546,7 +548,7 @@ def _find_jump_path_mode(
         for dash_at in (0, 14, 18):
             for sx, dly in ((takeoff_x_edge, 0), (runup_x, est_delay), (takeoff_x_mid, 0)):
                 for hold in (26, 16):
-                    t = try_script(sx, "DASH", hold, delay=dly, max_frames=85, dash_at=dash_at, dir_right=dir_right)
+                    t = try_script(sx, "DASH", hold, delay=dly, max_frames=85, dash_at=dash_at)
                     if t:
                         t.src = src
                         return t
@@ -555,14 +557,14 @@ def _find_jump_path_mode(
     if allow_walljump and (dy_up >= 3 or dx_gap <= 64 or dy_up <= -4):
         for sx in (takeoff_x_edge, wall_sx):
             for wmode in ("WALLJUMP", "WALLCLIMB"):
-                t = try_script(sx, wmode, 22, delay=0, max_frames=110, dir_right=dir_right)
+                t = try_script(sx, wmode, 22, delay=0, max_frames=110)
                 if t:
                     t.src = src
                     return t
         # Precision ping-pong chimney across tight/spiked shafts (also supports wall-kick descents)
         for sx in (takeoff_x_edge, wall_sx):
             for w_hold in (22, 14, 6):
-                t = try_script(sx, "WALLJUMP", w_hold, delay=0, max_frames=150, wj_hold_away=18, max_wall_jumps=7, dir_right=dir_right)
+                t = try_script(sx, "WALLJUMP", w_hold, delay=0, max_frames=150, wj_hold_away=18, max_wall_jumps=7)
                 if t:
                     t.src = src
                     return t
@@ -578,7 +580,7 @@ def find_jump_path(
     allow_dash: bool = True,
     enemies: tuple = (),
     hazards: tuple = (),
-    dir: int = 1,
+    direction: int = 1,
 ) -> Trajectory:
     """Test whether dst_ledge is physically reachable from src_ledge under exact game physics."""
     dx_gap = dst.x_left - src.x_right
@@ -594,7 +596,7 @@ def find_jump_path(
     local_slimes = tuple(e for e in enemies if e.kind == 1 and _slime_near_span(e, src, dst))
     local_haz = tuple(h for h in hazards if _haz_near_span(h, src, dst))
 
-    base = _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, (), (), (), "NONE", dir_right=(dir >= 0))
+    base = _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, (), (), (), "NONE", dir_right=(direction >= 0))
     if not local_bats and not local_slimes and not local_haz:
         return base
     if not base.reachable:
@@ -602,10 +604,10 @@ def find_jump_path(
 
     # Prefer a path that clears the full swept hazard envelope completely;
     # fall back to dynamic patrol simulation (>= 50% cycle timing window clear).
-    swept = _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, local_bats, local_slimes, local_haz, "SWEPT", dir_right=(dir >= 0))
+    swept = _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, local_bats, local_slimes, local_haz, "SWEPT", dir_right=(direction >= 0))
     if swept.reachable:
         return swept
-    return _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, local_bats, local_slimes, local_haz, "DYNAMIC", dir_right=(dir >= 0))
+    return _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, local_bats, local_slimes, local_haz, "DYNAMIC", dir_right=(direction >= 0))
 
 
 def validate_level(

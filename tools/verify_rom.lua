@@ -1565,10 +1565,10 @@ end
 -- keeps turning between probes, so a stale tip would drift out from under us.
 local function fb_probe(vx, dx, dy, expect_hit, what)
     -- Collision uses the post-step tick (increment-then-use), so predict from
-    -- tick + vx, not the currently stored tick. phase0 comes from the packed
-    -- low byte of ah_maxx so probes work for non-zero start phases too.
+    -- tick + vx, not the currently stored tick. phase0 is stored directly in
+    -- ah_maxx, so probes work for non-zero start phases too.
     local tick = memory.readbyte(ADDR_FB_TICK) + vx
-    local ph0 = read_u16(ADV_BASE + OFF_AH_MAXX) % 256
+    local ph0 = read_u16(ADV_BASE + OFF_AH_MAXX)
     local tipx, tipy = fb_tip(tick, ph0)
     write_u16(ADV_BASE + OFF_PX, tipx + dx)
     write_u16(ADV_BASE + OFF_PY, tipy + dy)
@@ -1665,8 +1665,8 @@ check(wph == 0 and wtipx == fbcx + FB_OFF[1] and wtipy == fbcy + FB_OFF[9],
 check(fb_sprite_at(wtipx - read_u16(ADV_BASE + OFF_CAM_X) - 4, wtipy - 4), "Firebar wrap: tip sprite missing after tick wrap")
 fb_probe(4, -6, -7, true, "post-wrap centre")
 
--- Non-zero phase0 packed in ah_maxx lo byte: start phase 24 plus 8 steps wraps
--- the phase index through & 31 back to 0 -> tip right of the pivot, y offset 0.
+-- Non-zero start phase (stored directly in ah_maxx): phase 24 plus 8 steps
+-- wraps the phase index through & 31 back to 0 -> tip right of the pivot.
 memory.writebyte(ADV_BASE + OFF_AH_VX, 1)
 write_u16(ADV_BASE + OFF_AH_MAXX, 24)
 memory.writebyte(ADDR_FB_TICK, 64)
@@ -1766,6 +1766,67 @@ end
 
 test_adventure()
 
+-- ============================================================================
+-- 8. Tall proof stage (index 8, SKY ASCENT): load, scroll, pause/resume
+-- ============================================================================
+-- Tall mode has no coverage in section 7 (stages 0-7 only). This is a smoke
+-- test through the full tall path: 64-stride load, row/column streamer,
+-- full-view init/restore on pause round-trip. No lag assertion: tall column
+-- streams are NMI-heavy by design.
+local function test_tall()
+local ADV_BASE      = 0x7C00
+local function r16(a) return memory.readbyte(a) + memory.readbyte(a + 1) * 256 end
+local OFF_PX        = 0
+local OFF_CAM_X     = 4
+local OFF_CAM_Y     = 6
+local OFF_HP        = 12
+local OFF_STAGE     = 14
+local OFF_LOCK      = 16
+local OFF_COLS      = 253
+local OFF_ROWS      = 254
+-- Relaunch from the ADVENTURE CLEAR screen on the proof stage.
+check(memory.readbyte(ADDR_STATE) == STATE_MATCH_END, "Expected STATE_MATCH_END before tall test")
+memory.writebyte(SYM["_adv_stage_opt"], 8)
+tap("start", 10)
+for _ = 1, 150 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY then break end
+    step_n(1)
+end
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY, "Expected STATE_PLAY on proof stage")
+check(memory.readbyte(ADV_BASE + OFF_STAGE) == 8, "Expected proof Stage index 8")
+check(memory.readbyte(ADV_BASE + OFF_ROWS) == 52 and memory.readbyte(ADV_BASE + OFF_COLS) == 32,
+    string.format("Expected tall geometry rows=52 cols=32, got rows=%d cols=%d",
+        memory.readbyte(ADV_BASE + OFF_ROWS), memory.readbyte(ADV_BASE + OFF_COLS)))
+local px0 = r16(ADV_BASE + OFF_PX)
+for _ = 1, 60 do
+    local btn = { right = true }
+    if (memory.readbyte(SYM["_frame_cnt"]) % 22) < 10 then btn.A = true end
+    memory.writebyte(ADDR_P_INVULN, 40)
+    step_n(1, btn)
+    check(memory.readbyte(ADDR_STATE) == STATE_PLAY,
+        string.format("Expected no reset while scrolling tall stage (state=%d)", memory.readbyte(ADDR_STATE)))
+end
+check(r16(ADV_BASE + OFF_PX) ~= px0, "Expected horizontal movement on tall stage")
+local camy = r16(ADV_BASE + OFF_CAM_Y)
+check(camy >= 24 and camy <= 200,
+    string.format("Expected tall cam_y in [24,200], got %d", camy))
+save_shot("screenshots/adventure_stage8.png")
+-- Pause/resume round-trips the full 30-row view; allow time for the redraw.
+tap("start", 8)
+check(memory.readbyte(ADDR_STATE) == STATE_PAUSED, "Expected STATE_PAUSED on tall stage")
+tap("start", 12)
+for _ = 1, 60 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY then break end
+    step_n(1)
+end
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY, "Expected STATE_PLAY on resume from tall pause")
+for _ = 1, 10 do memory.writebyte(ADDR_P_INVULN, 40) step_n(1, { right = true }) end
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_HP) >= 1,
+    "Expected clean tall state after resume")
+log("[8] TALL STAGE: load=OK scroll=OK pause=OK")
+end
+
+test_tall()
 
 log("ALL 7 BOWKAI VERIFICATION CHECKS PASSED!")
 os.exit(0)

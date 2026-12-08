@@ -16,8 +16,7 @@ MOVE_CLASS_COST = {
 # Campaign difficulty model: D in [0..1] is the stage's position along the
 # full campaign (0 = tutorial, 1 = final). Intra-level progress t in [0..1]
 # rides on top so both the floor AND the ceiling rise monotonically with D.
-# Designed for a ~12-stage campaign; works for any total_stages >= 1.
-CAMPAIGN_LENGTH_DEFAULT = 12
+# Works for any total_stages >= 1.
 MIN_COLS = 128
 MAX_COLS = 224
 

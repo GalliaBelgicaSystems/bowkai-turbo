@@ -598,6 +598,28 @@ static const unsigned char adv_bg_pals[ADV_STAGE_COUNT][16] = {
     }
 };
 
+/* Stage names live in BANK0 with the other menu/banner strings: BANK2's
+   rodata is full, and start_round reads the name after mapping bank 0. */
+static const char * const adv_stage_names[ADV_STAGE_COUNT] = {
+    "BAMBOO GAUNTLET",
+    "ONI CITADEL",
+    "MIST TEMPLE",
+    "DEMON SPIRE",
+    "ASHEN MARKET",
+    "SKY SHRINE",
+    "TIGER LAIR",
+    "CRIMSON KEEP",
+    "IRON PAGODA",
+    "EMBER DUNES",
+    "WINTER PALACE",
+    "SKY ASCENT"
+};
+
+const char *adv_stage_name_b0(unsigned char stage) {
+    if (stage >= ADV_STAGE_COUNT) stage = 0;
+    return adv_stage_names[stage];
+}
+
 /* biome palette for the stage; copied to RAM because pal_bg() runs with the
    caller's bank mapped, not this one. */
 static unsigned char adv_bg_pal_buf[16];

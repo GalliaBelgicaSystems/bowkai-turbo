@@ -123,32 +123,34 @@ typedef struct {
     signed char   vx;
     signed char   vy;
     unsigned char tmr;
-    unsigned char gnd;
-    unsigned char yfloor;
+    /* flags: bit 0 = grounded brawler, bit 1 = y derives from the arena floor */
+    unsigned char flags;
 } AdvBossDef;
+#define BOSS_F_GND    0x01
+#define BOSS_F_YFLOOR 0x02
 
 static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
     /* Daitengu: airborne opener */
-    { BOSS_TENGU,    6,  168, 84,  -1, 1, 50, 0, 0 },
-    { BOSS_SHOGUN,   8,  176, 168, -1, 0, 45, 1, 0 },
-    { BOSS_OROCHI,   8,  176, 168, -1, 0, 42, 1, 0 },
-    { BOSS_TAMAMO,   10, 176, 168, -2, 0, 35, 1, 0 },
+    { BOSS_TENGU,    6,  168, 84,  -1, 1, 50, 0 },
+    { BOSS_SHOGUN,   8,  176, 168, -1, 0, 45, BOSS_F_GND },
+    { BOSS_OROCHI,   8,  176, 168, -1, 0, 42, BOSS_F_GND },
+    { BOSS_TAMAMO,   10, 176, 168, -2, 0, 35, BOSS_F_GND },
     /* Nobunaga: Shuten-Doji art, Shogun-brawler stats */
-    { BOSS_NOBUNAGA, 10, 176, 168, -2, 0, 38, 1, 0 },
+    { BOSS_NOBUNAGA, 10, 176, 168, -2, 0, 38, BOSS_F_GND },
     /* Kenshin: Daitengu art, Tengu-flyer stats */
-    { BOSS_KENSHIN,  8,  168, 84,  -2, 1, 44, 0, 0 },
+    { BOSS_KENSHIN,  8,  168, 84,  -2, 1, 44, 0 },
     /* Shingen: Orochi art, Orochi-hunter stats */
-    { BOSS_SHINGEN,  10, 176, 168, -2, 0, 36, 1, 0 },
+    { BOSS_SHINGEN,  10, 176, 168, -2, 0, 36, BOSS_F_GND },
     /* Yukimura: Tamamo art, Tamamo-duelist stats */
-    { BOSS_YUKIMURA, 12, 176, 168, -2, 0, 30, 1, 0 },
+    { BOSS_YUKIMURA, 12, 176, 168, -2, 0, 30, BOSS_F_GND },
     /* Shingen rematch: full 12 HP with a faster opener */
-    { BOSS_SHINGEN,  12, 176, 168, -2, 0, 32, 1, 0 },
+    { BOSS_SHINGEN,  12, 176, 168, -2, 0, 32, BOSS_F_GND },
     /* Nobunaga rematch: full 12 HP with a faster opener */
-    { BOSS_NOBUNAGA, 12, 176, 168, -2, 0, 30, 1, 0 },
+    { BOSS_NOBUNAGA, 12, 176, 168, -2, 0, 30, BOSS_F_GND },
     /* Yukimura rematch: the fastest opener of the campaign */
-    { BOSS_YUKIMURA, 12, 176, 168, -2, 0, 24, 1, 0 },
+    { BOSS_YUKIMURA, 12, 176, 168, -2, 0, 24, BOSS_F_GND },
     /* Proof ascent: Kenshin art over the scanned summit floor */
-    { BOSS_KENSHIN,  8,  120, 0,   -2, 1, 44, 0, 1 }
+    { BOSS_KENSHIN,  8,  120, 0,   -2, 1, 44, BOSS_F_YFLOOR }
 };
 
 /* Tile mapping lives in the BANK4 unpacker (src/adv_unpack.c: u_char_to_tile /
@@ -295,8 +297,11 @@ void adv_load_stage_b2(unsigned char stage) {
         p_py[0] = (unsigned char)(adv.py - adv.cam_y);
         adv.chk_hit = 1;
     } else {
-        adv.px = adv_stage_spawn_x[stage];
-        adv.py = adv_stage_spawn_y[stage];
+        /* Every flat stage spawns at (24,186); only the proof ascent differs.
+           (Mirrors tools/compile_adventure.py; keeps two u16 tables out of
+           BANK2, whose rodata is full.) */
+        adv.px = 24;
+        adv.py = (stage == ADV_CAMPAIGN_COUNT) ? 394 : 186;
         adv.safe_x = adv.px;
         adv.safe_y = adv.py;
         adv_snap_cam_b2();
@@ -370,12 +375,12 @@ void adv_load_stage_b2(unsigned char stage) {
     adv.boss_hp = bs->hp;
     adv.boss_max_hp = bs->hp;
     adv.boss_x = adv.boss_cam_x + bs->xo;
-    adv.boss_y = bs->yfloor ? ((adv.boss_floor_y > 96) ? (unsigned int)(adv.boss_floor_y - 96) : 48)
-                            : (unsigned int)bs->y;
+    adv.boss_y = (bs->flags & BOSS_F_YFLOOR) ? ((adv.boss_floor_y > 96) ? (unsigned int)(adv.boss_floor_y - 96) : 48)
+                                                 : (unsigned int)bs->y;
     adv.boss_vx = bs->vx;
     adv.boss_vy = bs->vy;
     adv.boss_tmr = bs->tmr;
-    adv.boss_gnd = bs->gnd;
+    adv.boss_gnd = (unsigned char)(bs->flags & BOSS_F_GND);
 }
 
 static void adv_write_vram_cols(unsigned char c_start, unsigned char count) {
@@ -462,22 +467,3 @@ void adv_restore_view_vram_b2(void) {
     adv_write_vram_cols(c0, 34);
 }
 
-static const char * const adv_stage_names[ADV_STAGE_COUNT] = {
-    "BAMBOO GAUNTLET",
-    "ONI CITADEL",
-    "MIST TEMPLE",
-    "DEMON SPIRE",
-    "ASHEN MARKET",
-    "SKY SHRINE",
-    "TIGER LAIR",
-    "CRIMSON KEEP",
-    "IRON PAGODA",
-    "EMBER DUNES",
-    "WINTER PALACE",
-    "SKY ASCENT"
-};
-
-const char *adv_stage_name_b2(unsigned char stage) {
-    if (stage >= ADV_STAGE_COUNT) stage = 0;
-    return adv_stage_names[stage];
-}

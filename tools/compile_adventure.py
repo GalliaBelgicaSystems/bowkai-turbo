@@ -25,15 +25,15 @@ from tools.adv_gen.validator import validate_level
 # Difficulty/length/unlock math in scorer.py + generator.py scales automatically.
 TOTAL_STAGES = 12
 GENERATED_PRESETS = [
-    ("adv_stage_2", 1, 2, 168, 2),  # Mist Temple (Torii Shrine boss chamber)
-    ("adv_stage_3", 5, 3, 184, 3),  # Demon Spire (Shadow Castle boss chamber)
-    ("adv_stage_4", 42, 4, 192, 4),  # Ashen Market (Nobunaga fortress)
+    ("adv_stage_2", 202, 2, 168, 2),  # Mist Temple (Torii Shrine boss chamber)
+    ("adv_stage_3", 10, 3, 184, 3),  # Demon Spire (Shadow Castle boss chamber)
+    ("adv_stage_4", 3, 4, 192, 4),  # Ashen Market (Nobunaga fortress)
     ("adv_stage_5", 137, 5, 200, 5),  # Sky Shrine (Kenshin duel)
-    ("adv_stage_6", 2, 6, 208, 6),  # Tiger Lair (Shingen hunt)
+    ("adv_stage_6", 8, 6, 208, 6),  # Tiger Lair (Shingen hunt)
     ("adv_stage_7", 7, 7, 216, 7),  # Crimson Keep (Yukimura final)
-    ("adv_stage_8", 11, 8, 224, 6),  # Iron Pagoda (Shingen rematch)
-    ("adv_stage_9", 19, 9, 232, 4),  # Ember Dunes (Nobunaga rematch)
-    ("adv_stage_10", 31, 10, 240, 7),  # Winter Palace (Yukimura rematch)
+    ("adv_stage_8", 8, 8, 224, 6),  # Iron Pagoda (Shingen rematch)
+    ("adv_stage_9", 6, 9, 232, 4),  # Ember Dunes (Nobunaga rematch)
+    ("adv_stage_10", 9, 10, 240, 7),  # Winter Palace (Yukimura rematch)
 ]
 
 # Hand-authored Stage 1 (128 cols, baseline) & Stage 2 (144 cols = +16 cols / +16.7% playable)
@@ -275,7 +275,10 @@ def all_stages():
         firebar_seen = firebar_seen or any(h.kind == HZ_FIREBAR for h in st.hazards)
         assert st.strict_passed, f"{name} (seed={seed}) bypassed strict quality gate"
         assert len(st.enemies) >= 5, f"{name} has too few enemies ({len(st.enemies)})"
-        assert len(st.hazards) >= 1, f"{name} has no hazards"
+        # Hazard chunks unlock at D=0.28, so the D=0.2 opener ships hazard-free
+        # by design (the strict gate already requires one wherever unlocked).
+        if sidx >= 3:
+            assert len(st.hazards) >= 1, f"{name} has no hazards"
         if sidx >= 5:
             assert len(st.pickups) >= 2, f"{name} late stage ships only {len(st.pickups)} pickup(s)"
         if sidx == TOTAL_STAGES - 2:
@@ -350,14 +353,15 @@ def main():
     ]
     assert len(stages) == TOTAL_STAGES, f"emitting {len(stages)} stages, want TOTAL_STAGES={TOTAL_STAGES}"
     nrows = [len(s[3]) for s in stages]
-    spawn = [PROOF_STAGE["spawn"] if s[0] == PROOF_STAGE["name"] else (24, 186) for s in stages]
+    # Spawn contract (also hardcoded in adv_load_stage_b2): every flat stage
+    # spawns at (24,186); the proof ascent spawns at PROOF_STAGE["spawn"].
     boss_col = [PROOF_STAGE["boss_col"] if s[0] == PROOF_STAGE["name"] else s[1] - 32 for s in stages]
     lines.append(f"static const unsigned char adv_stage_cols[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[1]) for s in stages) + " };")
     lines.append(f"static const unsigned char adv_stage_rows[{TOTAL_STAGES}] = {{ " + ", ".join(str(n) for n in nrows) + " };")
     lines.append(f"static const unsigned int  adv_stage_chk_x[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[2][0]) for s in stages) + " };")
     lines.append(f"static const unsigned int  adv_stage_chk_y[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[2][1]) for s in stages) + " };")
-    lines.append(f"static const unsigned int  adv_stage_spawn_x[{TOTAL_STAGES}] = {{ " + ", ".join(str(p[0]) for p in spawn) + " };")
-    lines.append(f"static const unsigned int  adv_stage_spawn_y[{TOTAL_STAGES}] = {{ " + ", ".join(str(p[1]) for p in spawn) + " };")
+    # No spawn tables: every flat stage spawns at (24,186) and only the proof
+    # differs (24,394); the loader hardcodes that (BANK2 rodata is full).
     lines.append(f"static const unsigned char adv_stage_boss_col[{TOTAL_STAGES}] = {{ " + ", ".join(str(b) for b in boss_col) + " };")
     lines.append("")
 

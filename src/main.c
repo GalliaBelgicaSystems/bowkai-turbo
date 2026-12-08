@@ -901,10 +901,11 @@ static void start_round(void) {
         mmc1_set_bank(2);
         adv_load_stage_b2(adv_stage_cur);
         adv_draw_init_vram_b2();
-        sp = adv_stage_name_b2(adv.stage);
+        mmc1_set_bank(0);
+        /* Stage names live in BANK0 (BANK2 rodata is full). */
+        sp = adv_stage_name_b0(adv.stage);
         while (sp[k] && k < 19) { sname[k] = sp[k]; k++; }
         sname[k] = '\0';
-        mmc1_set_bank(0);
         /* Tall stages draw the HUD as sprites; leave NT rows 0-2 empty. */
         if (adv.rows <= 26) draw_hud_static_b0();
         rbuf[0] = 'S'; rbuf[1] = 'T'; rbuf[2] = 'A'; rbuf[3] = 'G'; rbuf[4] = 'E'; rbuf[5] = ' ';

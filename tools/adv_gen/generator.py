@@ -1059,7 +1059,9 @@ def generate_stage(
         # Thresholds rise monotonically with campaign difficulty camp_d.
         need_combat = 0 if camp_d < 0.10 else (1 if camp_d < 0.30 else (2 if camp_d < 0.70 else 3))
         need_en = 0 if camp_d < 0.10 else (5 if camp_d < 0.70 else 7)
-        need_haz = 0 if camp_d < 0.10 else 1
+        # Hazard chunks unlock at 0.28 (sawblade) / 0.50 (firebar), so early
+        # tutorial stages legitimately ship hazard-free.
+        need_haz = 0 if camp_d < 0.30 else 1
         need_types = 2 if camp_d < 0.10 else (3 if camp_d < 0.30 else (4 if camp_d < 0.70 else 5))
         need_vert = camp_d >= 0.35 and boss_col >= 120
         need_prec = camp_d >= 0.35

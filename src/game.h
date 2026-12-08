@@ -592,6 +592,7 @@ void bank_arena_restore(unsigned char idx);
 void bank_arena_name(unsigned char idx, char *out, unsigned char max);
 void bank_arena_label(unsigned char idx, char *out, unsigned char max);
 void adv_load_stage_b2(unsigned char stage);
+const char *adv_stage_name_b0(unsigned char stage);
 /* Rotating-firebar baked arm offsets (fixed PRG3, src/firebar.c): (cos*24)//128.
    Sin offset = table[(phase+8)&31]. Must match tools/adv_gen/validator.py. */
 extern const signed char fb_off[32];
@@ -601,7 +602,7 @@ extern const signed char fb_off[32];
 extern unsigned char fb_tick[MAX_ADV_HAZARDS];
 void adv_draw_init_vram_b2(void);
 void adv_restore_view_vram_b2(void);
-const char *adv_stage_name_b2(unsigned char stage);
+const char *adv_stage_name_b0(unsigned char stage);
 /* Banked stage RLE (fixed-decode trampoline reads BANK4 while caller is BANK2) */
 void adv_decode_rle_fixed(unsigned char stage, unsigned char ncols, unsigned char nrows);
 void adv_decode_bank4(unsigned char stage, unsigned char ncols, unsigned char nrows);

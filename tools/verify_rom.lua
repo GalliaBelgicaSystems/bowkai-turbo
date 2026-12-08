@@ -1350,11 +1350,27 @@ end
 check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 2 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to procedural Stage 3 (MIST TEMPLE) with HP=3")
 
--- Smoke-test sidescrolling on procedural Stage 3 with 0 lag frames
+-- Smoke-test sidescrolling on procedural Stage 3 with 0 lag frames.
+-- The bot jumps gaps like a player: it taps JUMP when the map column ahead
+-- of its feet has no ground (blind periodic hopping kept dying in the first
+-- inter-chunk pit, which sits exactly on the camera-scroll threshold).
 local stg3_lag = 0
-for _ = 1, 90 do
+local stg3_jump_cd = 0
+for _ = 1, 150 do
+    local px = read_u16(ADV_BASE + OFF_PX)
+    local py = read_u16(ADV_BASE + OFF_PY)
     local btn = { right = true }
-    if (memory.readbyte(SYM["_frame_cnt"]) % 22) < 10 then btn.A = true end
+    local feet_r = math.floor((py + 14 - 24) / 8)
+    local ahead_c = math.floor((px + 14) / 8)
+    local gap = true
+    for rr = feet_r, math.min(feet_r + 3, 25) do
+        if memory.readbyte(0x6000 + rr * 256 + ahead_c) ~= 0 then gap = false; break end
+    end
+    if stg3_jump_cd > 0 then stg3_jump_cd = stg3_jump_cd - 1 end
+    if gap and memory.readbyte(ADDR_P_GND) == 1 and stg3_jump_cd == 0 then
+        btn.A = true
+        stg3_jump_cd = 12
+    end
     step_n(1, btn)
     if emu.lagged() then stg3_lag = stg3_lag + 1 end
 end
@@ -1703,7 +1719,11 @@ test_firebar()
 -- 7f. Defeat Boss 3 (Orochi, 8 HP) -> Stage 4 (DEMON SPIRE, 184 cols) ->
 -- Boss 4 (Tamamo, 10 HP) -> Stage 5 (ASHEN MARKET, Nobunaga) ->
 -- Boss 6 (Kenshin, 8 HP) -> Stage 7 (TIGER LAIR, Shingen) ->
--- Boss 8 (Yukimura, 12 HP) -> ADVENTURE CLEAR! (8-stage campaign)
+-- Boss 7 (Shingen, 10 HP) -> Stage 8 (CRIMSON KEEP, Yukimura) ->
+-- Boss 8 (Yukimura, 12 HP) -> Stage 9 (IRON PAGODA, Shingen rematch) ->
+-- Boss 9 (Shingen, 12 HP) -> Stage 10 (EMBER DUNES, Nobunaga rematch) ->
+-- Boss 10 (Nobunaga, 12 HP) -> Stage 11 (WINTER PALACE, Yukimura rematch) ->
+-- Boss 11 (Yukimura, 12 HP) -> ADVENTURE CLEAR! (11-stage campaign)
 check(run_boss_defeat(186, 2, 168, false, false), "Expected Boss 3 (Orochi) defeated -> Stage 4")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 3 then break end
@@ -1744,14 +1764,38 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 7 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 8 (CRIMSON KEEP) with HP=3")
 
-local adv_victory = run_boss_defeat(186, 7, 216, true)
+check(run_boss_defeat(186, 7, 216, false), "Expected Boss 8 (Yukimura) defeated -> Stage 9 (IRON PAGODA)")
+for _ = 1, 240 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 8 then break end
+    step_n(1)
+end
+check(memory.readbyte(ADV_BASE + OFF_STAGE) == 8 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
+    "Expected transition to Stage 9 (IRON PAGODA) with HP=3")
+
+check(run_boss_defeat(186, 6, 224, false), "Expected Boss 9 (Shingen rematch) defeated -> Stage 10 (EMBER DUNES)")
+for _ = 1, 240 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 9 then break end
+    step_n(1)
+end
+check(memory.readbyte(ADV_BASE + OFF_STAGE) == 9 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
+    "Expected transition to Stage 10 (EMBER DUNES) with HP=3")
+
+check(run_boss_defeat(186, 5, 232, false, false), "Expected Boss 10 (Nobunaga rematch) defeated -> Stage 11 (WINTER PALACE)")
+for _ = 1, 240 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 10 then break end
+    step_n(1)
+end
+check(memory.readbyte(ADV_BASE + OFF_STAGE) == 10 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
+    "Expected transition to Stage 11 (WINTER PALACE) with HP=3")
+
+local adv_victory = run_boss_defeat(186, 7, 240, true)
 if not adv_victory then
     for _ = 1, 60 do
         if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then adv_victory = true; break end
         step_n(1)
     end
 end
-check(adv_victory, "Expected ADVENTURE CLEAR! (STATE_MATCH_END) after defeating Stage 4 Boss")
+check(adv_victory, "Expected ADVENTURE CLEAR! (STATE_MATCH_END) after defeating Stage 11 Boss")
 step_n(2)
 local clr_txt = ""
 local clr_hex = ""
@@ -1767,9 +1811,9 @@ end
 test_adventure()
 
 -- ============================================================================
--- 8. Tall proof stage (index 8, SKY ASCENT): load, scroll, pause/resume
+-- 8. Tall proof stage (index 11, SKY ASCENT): load, scroll, pause/resume
 -- ============================================================================
--- Tall mode has no coverage in section 7 (stages 0-7 only). This is a smoke
+-- Tall mode has no coverage in section 7 (stages 0-10 only). This is a smoke
 -- test through the full tall path: 64-stride load, row/column streamer,
 -- full-view init/restore on pause round-trip. No lag assertion: tall column
 -- streams are NMI-heavy by design.
@@ -1786,14 +1830,14 @@ local OFF_COLS      = 253
 local OFF_ROWS      = 254
 -- Relaunch from the ADVENTURE CLEAR screen on the proof stage.
 check(memory.readbyte(ADDR_STATE) == STATE_MATCH_END, "Expected STATE_MATCH_END before tall test")
-memory.writebyte(SYM["_adv_stage_opt"], 8)
+memory.writebyte(SYM["_adv_stage_opt"], 11)
 tap("start", 10)
 for _ = 1, 150 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY then break end
     step_n(1)
 end
 check(memory.readbyte(ADDR_STATE) == STATE_PLAY, "Expected STATE_PLAY on proof stage")
-check(memory.readbyte(ADV_BASE + OFF_STAGE) == 8, "Expected proof Stage index 8")
+check(memory.readbyte(ADV_BASE + OFF_STAGE) == 11, "Expected proof Stage index 11")
 check(memory.readbyte(ADV_BASE + OFF_ROWS) == 52 and memory.readbyte(ADV_BASE + OFF_COLS) == 32,
     string.format("Expected tall geometry rows=52 cols=32, got rows=%d cols=%d",
         memory.readbyte(ADV_BASE + OFF_ROWS), memory.readbyte(ADV_BASE + OFF_COLS)))
@@ -1810,7 +1854,7 @@ check(r16(ADV_BASE + OFF_PX) ~= px0, "Expected horizontal movement on tall stage
 local camy = r16(ADV_BASE + OFF_CAM_Y)
 check(camy >= 24 and camy <= 200,
     string.format("Expected tall cam_y in [24,200], got %d", camy))
-save_shot("screenshots/adventure_stage8.png")
+save_shot("screenshots/adventure_stage11.png")
 -- Pause/resume round-trips the full 30-row view; allow time for the redraw.
 tap("start", 8)
 check(memory.readbyte(ADDR_STATE) == STATE_PAUSED, "Expected STATE_PAUSED on tall stage")

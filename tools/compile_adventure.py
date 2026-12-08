@@ -23,11 +23,11 @@ from tools.adv_gen.validator import validate_level
 # Difficulty/length/unlock math in scorer.py + generator.py scales automatically.
 TOTAL_STAGES = 8
 GENERATED_PRESETS = [
-    ("adv_stage_2", 81, 2, 168, 2),  # Mist Temple (Torii Shrine boss chamber)
-    ("adv_stage_3", 91, 3, 184, 3),  # Demon Spire (Shadow Castle boss chamber)
+    ("adv_stage_2", 1, 2, 168, 2),  # Mist Temple (Torii Shrine boss chamber)
+    ("adv_stage_3", 5, 3, 184, 3),  # Demon Spire (Shadow Castle boss chamber)
     ("adv_stage_4", 42, 4, 192, 4),  # Ashen Market (Nobunaga fortress)
-    ("adv_stage_5", 91, 5, 200, 5),  # Sky Shrine (Kenshin duel)
-    ("adv_stage_6", 123, 6, 208, 6),  # Tiger Lair (Shingen hunt)
+    ("adv_stage_5", 137, 5, 200, 5),  # Sky Shrine (Kenshin duel)
+    ("adv_stage_6", 2, 6, 208, 6),  # Tiger Lair (Shingen hunt)
     ("adv_stage_7", 7, 7, 216, 7),  # Crimson Keep (Yukimura final)
 ]
 
@@ -143,9 +143,8 @@ def all_stages():
     for name, seed, sidx, total_cols, bc_idx in GENERATED_PRESETS:
         st = generate_stage(seed=seed, stage_idx=sidx, total_cols=total_cols, boss_chamber_idx=bc_idx, total_stages=TOTAL_STAGES)
         assert st.strict_passed, f"{name} (seed={seed}) bypassed strict quality gate"
-        assert len(st.enemies) >= 3, f"{name} has too few enemies ({len(st.enemies)})"
-        if st.stage_idx >= 3:
-            assert len(st.hazards) >= 1, f"{name} has no hazards"
+        assert len(st.enemies) >= 5, f"{name} has too few enemies ({len(st.enemies)})"
+        assert len(st.hazards) >= 1, f"{name} has no hazards"
         if sidx == TOTAL_STAGES - 1:
             assert any(h.kind == 2 for h in st.hazards), f"{name} final stage should showcase a firebar"
         assert any(p.kind == PUP_HEART for p in st.pickups), f"{name} missing guaranteed heart"

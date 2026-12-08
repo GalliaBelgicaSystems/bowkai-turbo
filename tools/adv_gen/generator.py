@@ -370,7 +370,7 @@ UNLOCK_D = {
     "wall_chimney": 0.20,
     "cracked_gate": 0.20,
     "wall_climb": 0.20,
-    "sawblade_archer": 0.35,
+    "sawblade_archer": 0.28,
     "spike_thread": 0.35,
     "vertical_ascent": 0.35,
     "vertical_descent": 0.35,
@@ -451,7 +451,7 @@ def _choose_candidate_types(
         if chunk_counts.get("recovery", 0) == 0 and cur_col >= 38:
             pool.append("recovery")
     elif diff < 0.30:
-        pool = ["patrol_bridge", "spike_pit", "cracked_gate", "oneway_tiers", "gap_jump"]
+        pool = ["patrol_bridge", "sawblade_archer", "spike_pit", "cracked_gate", "wall_chimney", "oneway_tiers", "gap_jump"]
     elif diff < 0.56:
         pool = ["patrol_bridge", "sawblade_archer", "spike_thread", "spike_pit", "cracked_gate", "cracked_chain", "firebar_cross", "tight_wall_dash_up", "meat_shaft", "spike_kick_pit", "wall_chimney", "wall_climb", "oneway_tiers"]
     else:
@@ -599,10 +599,17 @@ def generate_stage(
                 # Intro-before-reuse: first sighting of a mechanic is sampled tame
                 eff_cap = UNLOCK_D.get(cname, 0.0) + INTRO_TAME_WINDOW
                 is_intro = cname not in introduced and UNLOCK_D.get(cname, 0.0) > 0.0
+                # The campaign's first late-stage bar is the showcase: force it
+                # off the tame path (and above the fast threshold) so shipped
+                # content actually exercises vx>1 instead of only the golden test.
+                showcase = (cname in FIREBAR_CHUNKS and camp_d >= 0.60
+                            and not any(p.name in FIREBAR_CHUNKS for p in placed))
                 eff_diff = min(tdiff, eff_cap) if is_intro else tdiff
+                if showcase:
+                    eff_diff = max(eff_diff, 0.80)
                 # Force tame explicitly: float caps like 0.5 + 0.1 sit exactly on
                 # the builder's `< 0.60` boundary and must not leak a fast bar.
-                force_tame = is_intro and cname in FIREBAR_CHUNKS
+                force_tame = is_intro and cname in FIREBAR_CHUNKS and not showcase
                 for _sample in range(3):
                     ch = builder(rng, cur_row, eff_diff, theme=stage_idx, **({"tame": True} if force_tame else {}))
                     if cur_col + ch.width > boss_col - 2:
@@ -887,8 +894,8 @@ def generate_stage(
         # Scaled quality gate: tutorial passes easy, late stages must prove density.
         # Thresholds rise monotonically with campaign difficulty camp_d.
         need_combat = 0 if camp_d < 0.10 else (1 if camp_d < 0.30 else (2 if camp_d < 0.70 else 3))
-        need_en = 0 if camp_d < 0.10 else (3 if camp_d < 0.30 else (5 if camp_d < 0.70 else 7))
-        need_haz = 0 if camp_d < 0.35 else 1
+        need_en = 0 if camp_d < 0.10 else (5 if camp_d < 0.70 else 7)
+        need_haz = 0 if camp_d < 0.10 else 1
         need_types = 2 if camp_d < 0.10 else (3 if camp_d < 0.30 else (4 if camp_d < 0.70 else 5))
         need_vert = camp_d >= 0.35 and boss_col >= 120
         need_prec = camp_d >= 0.35

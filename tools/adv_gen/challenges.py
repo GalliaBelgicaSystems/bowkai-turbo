@@ -318,7 +318,10 @@ def build_wall_chimney(rng: random.Random, entry_row: int, diff: float, theme: i
     enemies: list[EnemySpec] = [
         EnemySpec(EN_SLIME, 9 * 8, _row_to_py(top_r), 1, 7 * 8 + 4, width * 8 - 16),
     ]
-    if diff >= 0.35:
+    # Guide bat appears from the chimney's tame intro onward: the shaft is the
+    # earliest chunk that teaches the vertical-patrol bat, and the intro sample
+    # is capped at unlock + 0.10 (0.30), so a 0.35 gate would hide it for good.
+    if diff >= 0.28:
         enemies.append(
             EnemySpec(
                 EN_BAT,

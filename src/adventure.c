@@ -20,10 +20,7 @@ static const unsigned char adv_dpad_aim[16] = {
     DIR_E, DIR_NE, DIR_SE, DIR_E,
     255,   DIR_N, DIR_S,  255
 };
-/* Boss AI family: Kenshin(4)&3=0 flies as Tengu, Nobunaga(5)&3=1 brawls as
-   Shogun, Shingen(6)&3=2 hunts as Orochi, Yukimura(7)&3=3 duels as Tamamo —
-   matching adv_boss_base2 art in bank2.c. IDs are numbered to make the
-   plain & 3 work (see game.h); PRG1 has no room for a lookup table. */
+/* Boss AI handlers: each also covers its warlord variant (BOSS_* aliases in game.h). */
 
 unsigned char adv_c_cols, adv_c_lock, adv_c_bcol;
 
@@ -948,13 +945,11 @@ static void adv_step_enemies_boss(void) {
         if (adv.boss_inv > 0) adv.boss_inv--;
         adv.boss_dir = (adv.px + 6 < adv.boss_x + 16) ? 1 : 0;
 
-        /* Warlord variants reuse the 4 base handlers: Kenshin(4)->Tengu,
-           Nobunaga(5)->Shogun via the plain & 3 (IDs chosen for this). */
         { unsigned char bt = (unsigned char)(adv.boss_type & 3);
         if (bt == BOSS_TENGU) {
-            /* Daitengu / Kenshin (types 0/5 share Tengu art): airborne boss
-               soaring above the arena; Kenshin's only edge is load-time HP/
-               palette/first-timer (see adv_load.c), so no extra code here. */
+            /* Daitengu / Kenshin share Tengu art: airborne boss soaring above
+               the arena; Kenshin differs only by load-time HP/palette/opening
+               timer, so no extra code here. */
             /* Swooping Daitengu: airborne boss soaring above Dojo platforms */
             if (adv.boss_vx > 0) {
                 adv.boss_x += 2;
@@ -1032,9 +1027,9 @@ static void adv_step_enemies_boss(void) {
                 }
             }
         } else {
-            /* Tamamo-no-Mae / Yukimura (types 3/7 share Tamamo art): duelists
-               with fast leaps, dashes & mid-air 8-way shots; Yukimura differs
-               only by load-time HP/palette/opening timer (see adv_load.c). */
+            /* Tamamo-no-Mae / Yukimura share Tamamo art: duelists with fast
+               leaps, dashes & mid-air 8-way shots; Yukimura differs only by
+               load-time HP/palette/opening timer. */
             if (adv.boss_phase == 0) {
                 adv.boss_vx = adv.boss_dir ? -2 : 2;
                 adv_step_boss_platformer(6);
@@ -1061,7 +1056,7 @@ static void adv_step_enemies_boss(void) {
                 }
             }
         }
-        } /* shared art handlers selected by (boss_type & 3); warlord IDs alias it */
+        }
 
         /* Player vs Boss collision (headstomp deals 1 damage; body hit hurts player) */
         if (p_alive[0] &&

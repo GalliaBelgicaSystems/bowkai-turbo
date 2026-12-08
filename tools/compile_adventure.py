@@ -18,8 +18,7 @@ from tools.adv_gen.validator import validate_level
 # Stages 1-2 hand-authored; stages 3-8 generated with rising length/density.
 # Bosses 1-4: Daitengu/Shuten-Doji/Orochi/Tamamo; 5-8: Nobunaga/Kenshin/
 # Shingen/Yukimura warlord stat variants (HP/palette/opening timer, same 4
-# handlers — IDs numbered so (boss_type & 3) dispatches, see game.h) since
-# PT1 holds exactly 4 boss
+# handlers) since PT1 holds exactly 4 boss
 # metasprite pairs.
 # Difficulty/length/unlock math in scorer.py + generator.py scales automatically.
 TOTAL_STAGES = 8

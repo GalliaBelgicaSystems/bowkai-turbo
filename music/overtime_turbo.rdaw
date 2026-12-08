@@ -2,7 +2,7 @@
  "format": "retro-daw",
  "version": 4,
  "transport": {
-  "bpm": 168.0,
+  "bpm": 180.0,
   "gate": 0.5
  },
  "master": 0.8,

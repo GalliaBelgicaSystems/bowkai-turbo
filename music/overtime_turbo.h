@@ -8,7 +8,7 @@
 #include <stdint.h>
 
 #define SONG_ROWS 448
-#define SONG_BPM 168
+#define SONG_BPM 180
 #define SONG_ROW_FRAMES_60HZ 5
 #define SONG_TRACKS 3
 #define NOTE_FIRST_MIDI 24

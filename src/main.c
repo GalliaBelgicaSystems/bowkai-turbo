@@ -908,8 +908,18 @@ static void start_round(void) {
         /* Tall stages draw the HUD as sprites; leave NT rows 0-2 empty. */
         if (adv.rows <= 26) draw_hud_static_b0();
         rbuf[0] = 'S'; rbuf[1] = 'T'; rbuf[2] = 'A'; rbuf[3] = 'G'; rbuf[4] = 'E'; rbuf[5] = ' ';
-        rbuf[6] = '1' + adv.stage;
-        rbuf[7] = '\0';
+        {
+            /* Two digits: the campaign runs to stage 12. */
+            unsigned char sn = (unsigned char)(adv.stage + 1);
+            if (sn >= 10) {
+                rbuf[6] = '1';
+                rbuf[7] = (unsigned char)('0' + (sn - 10));
+                rbuf[8] = '\0';
+            } else {
+                rbuf[6] = (unsigned char)('0' + sn);
+                rbuf[7] = '\0';
+            }
+        }
         draw_banner_b0(rbuf, sname);
     } else {
         mmc1_set_bank(0);
@@ -1157,7 +1167,7 @@ void main(void) {
                         if (adv.clear) {
                             adv_total_hits += adv.hits_taken;
                             adv_total_sec += adv.time_sec;
-                            /* 8-stage campaign (stages 0..7); the index-8 proof ascent is
+                            /* 11-stage campaign (stages 0..10); the index-11 proof ascent is
                                reached via stage select, not sequential progression. */
                             if (adv.stage + 1 < ADV_CAMPAIGN_COUNT) {
                                 adv_cp_active = 0;

@@ -285,7 +285,7 @@ void __fastcall__ fast_arrow_save(void);
 /* Adventure Mode parameters (up to 256-col scrolling stages + Checkpoint + Boss Chambers) */
 #define ADV_MAX_COLS    256
 #define ADV_MAX_HP      3
-#define ADV_STAGE_COUNT 9
+#define ADV_STAGE_COUNT 12
 /* Playable campaign stages; the last one is the tall proof ascent. */
 #define ADV_CAMPAIGN_COUNT (ADV_STAGE_COUNT - 1)
 #define ADV_ATTRS_ADDR  0x7A00

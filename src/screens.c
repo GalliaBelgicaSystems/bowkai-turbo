@@ -450,7 +450,16 @@ void draw_hud_static_b0(void) {
         vram_put(TILE_EMPTY);
         for (i = 0; i < MAX_AMMO; i++) vram_put(TILE_AMMO_FULL);
         put_str(11, 1, "STG ");
-        vram_put('1' + adv.stage);
+        {
+            /* Two digits: the campaign runs to stage 12. */
+            unsigned char sn = (unsigned char)(adv.stage + 1);
+            if (sn >= 10) {
+                vram_put('1');
+                vram_put((unsigned char)('0' + (sn - 10)));
+            } else {
+                vram_put((unsigned char)('0' + sn));
+            }
+        }
     } else if (game_mode == MODE_TRIALS) {
         put_str(0, 1, "P1");
         vram_put(TILE_STAR_FULL);
@@ -562,6 +571,30 @@ static const unsigned char adv_bg_pals[ADV_STAGE_COUNT][16] = {
         0x0F, 0x04, 0x14, 0x30,
         0x0F, 0x02, 0x12, 0x30,
         0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 9: Iron Pagoda (castle) */
+        0x0F, 0x06, 0x16, 0x27,
+        0x0F, 0x07, 0x16, 0x30,
+        0x0F, 0x02, 0x12, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 10: Ember Dunes (desert) */
+        0x0F, 0x07, 0x16, 0x37,
+        0x0F, 0x07, 0x17, 0x37,
+        0x0F, 0x04, 0x16, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 11: Winter Palace (snow) */
+        0x0F, 0x0C, 0x1C, 0x30,
+        0x0F, 0x11, 0x21, 0x30,
+        0x0F, 0x02, 0x2C, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 12: Sky Ascent (tall stone climb) */
+        0x0F, 0x0C, 0x1C, 0x30,
+        0x0F, 0x0A, 0x19, 0x20,
+        0x0F, 0x01, 0x11, 0x30,
+        0x0F, 0x08, 0x27, 0x30
     }
 };
 
@@ -571,8 +604,9 @@ static unsigned char adv_bg_pal_buf[16];
 const unsigned char *adv_bg_pal_b0(unsigned char stage) {
     unsigned char i;
     const unsigned char *s;
-    /* Direct index: stage 8 (proof ascent) has its own palette row; the old
-       & 7 alias sent it to stage 0's palette. */
+    /* Direct index: every stage (including the proof ascent) has its own
+       palette row; the old & 7 alias sent stage 8 to stage 0's palette and
+       left the proof row all zero. */
     s = adv_bg_pals[(stage >= ADV_STAGE_COUNT) ? 0 : stage];
     for (i = 0; i < 16; i++) adv_bg_pal_buf[i] = s[i];
     return adv_bg_pal_buf;

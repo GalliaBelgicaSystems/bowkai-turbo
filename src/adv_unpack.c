@@ -10,16 +10,18 @@
 static const unsigned char u_biome_top[ADV_STAGE_COUNT] = {
     TILE_STONE_TOP, TILE_CASTLE_TOP, TILE_SNOW_TOP, TILE_SAND_TOP,
     TILE_CASTLE_TOP, TILE_STONE_TOP, TILE_SNOW_TOP, TILE_SAND_TOP,
+    TILE_CASTLE_TOP, TILE_SAND_TOP, TILE_SNOW_TOP,
     TILE_STONE_TOP
 };
 static const unsigned char u_biome_fill[ADV_STAGE_COUNT] = {
     TILE_STONE, TILE_CASTLE_FILL, TILE_SNOW_FILL, TILE_SAND_FILL,
     TILE_CASTLE_FILL, TILE_STONE, TILE_SNOW_FILL, TILE_SAND_FILL,
+    TILE_CASTLE_FILL, TILE_SAND_FILL, TILE_SNOW_FILL,
     TILE_STONE
 };
 /* Ceiling icicles (snow) and cactus picks (desert) per stage. */
-static const unsigned char u_icicle[ADV_STAGE_COUNT] = { 0, 0, 1, 0, 0, 0, 1, 0, 0 };
-static const unsigned char u_cactus[ADV_STAGE_COUNT] = { 0, 0, 0, 1, 0, 0, 0, 1, 0 };
+static const unsigned char u_icicle[ADV_STAGE_COUNT] = { 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0 };
+static const unsigned char u_cactus[ADV_STAGE_COUNT] = { 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0 };
 
 /* Stage RLE lives in BANK4 with this unpacker; only this file may read it.
    (Declared here instead of game.h so no other bank can touch it.) */
@@ -32,11 +34,14 @@ extern const unsigned char adv_stage_5_rle[];
 extern const unsigned char adv_stage_6_rle[];
 extern const unsigned char adv_stage_7_rle[];
 extern const unsigned char adv_stage_8_rle[];
+extern const unsigned char adv_stage_9_rle[];
+extern const unsigned char adv_stage_10_rle[];
+extern const unsigned char adv_stage_11_rle[];
 
 static const unsigned char * const u_rle_tbl[ADV_STAGE_COUNT] = {
     adv_stage_0_rle, adv_stage_1_rle, adv_stage_2_rle, adv_stage_3_rle,
     adv_stage_4_rle, adv_stage_5_rle, adv_stage_6_rle, adv_stage_7_rle,
-    adv_stage_8_rle
+    adv_stage_8_rle, adv_stage_9_rle, adv_stage_10_rle, adv_stage_11_rle
 };
 
 static unsigned char u_char_to_tile(unsigned char stage, char ch) {

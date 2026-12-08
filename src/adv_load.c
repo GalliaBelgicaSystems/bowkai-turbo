@@ -141,6 +141,12 @@ static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
     { BOSS_SHINGEN,  10, 176, 168, -2, 0, 36, 1, 0 },
     /* Yukimura: Tamamo art, Tamamo-duelist stats */
     { BOSS_YUKIMURA, 12, 176, 168, -2, 0, 30, 1, 0 },
+    /* Shingen rematch: full 12 HP with a faster opener */
+    { BOSS_SHINGEN,  12, 176, 168, -2, 0, 32, 1, 0 },
+    /* Nobunaga rematch: full 12 HP with a faster opener */
+    { BOSS_NOBUNAGA, 12, 176, 168, -2, 0, 30, 1, 0 },
+    /* Yukimura rematch: the fastest opener of the campaign */
+    { BOSS_YUKIMURA, 12, 176, 168, -2, 0, 24, 1, 0 },
     /* Proof ascent: Kenshin art over the scanned summit floor */
     { BOSS_KENSHIN,  8,  120, 0,   -2, 1, 44, 0, 1 }
 };
@@ -465,6 +471,9 @@ static const char * const adv_stage_names[ADV_STAGE_COUNT] = {
     "SKY SHRINE",
     "TIGER LAIR",
     "CRIMSON KEEP",
+    "IRON PAGODA",
+    "EMBER DUNES",
+    "WINTER PALACE",
     "SKY ASCENT"
 };
 

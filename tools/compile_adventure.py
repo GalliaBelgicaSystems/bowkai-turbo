@@ -15,13 +15,15 @@ from tools.adv_gen.physics import COL_ONEWAY, COL_SOLID, COL_SPIKE, TileGrid
 from tools.adv_gen.validator import validate_level
 
 # Campaign ramp: difficulties rise monotonically with stage index (D = idx/(N-1)).
-# Stages 1-2 hand-authored; stages 3-8 generated with rising length/density.
+# Stages 1-2 hand-authored; stages 3-11 generated with rising length/density;
+# stage 12 is the hand-authored proof ascent.
 # Bosses 1-4: Daitengu/Shuten-Doji/Orochi/Tamamo; 5-8: Nobunaga/Kenshin/
 # Shingen/Yukimura warlord stat variants (HP/palette/opening timer, same 4
 # handlers) since PT1 holds exactly 4 boss
-# metasprite pairs.
+# metasprite pairs; stages 9-11 rematch Shingen/Nobunaga/Yukimura at full
+# 12 HP with faster openers before the proof ascent.
 # Difficulty/length/unlock math in scorer.py + generator.py scales automatically.
-TOTAL_STAGES = 9
+TOTAL_STAGES = 12
 GENERATED_PRESETS = [
     ("adv_stage_2", 1, 2, 168, 2),  # Mist Temple (Torii Shrine boss chamber)
     ("adv_stage_3", 5, 3, 184, 3),  # Demon Spire (Shadow Castle boss chamber)
@@ -29,6 +31,9 @@ GENERATED_PRESETS = [
     ("adv_stage_5", 137, 5, 200, 5),  # Sky Shrine (Kenshin duel)
     ("adv_stage_6", 2, 6, 208, 6),  # Tiger Lair (Shingen hunt)
     ("adv_stage_7", 7, 7, 216, 7),  # Crimson Keep (Yukimura final)
+    ("adv_stage_8", 11, 8, 224, 6),  # Iron Pagoda (Shingen rematch)
+    ("adv_stage_9", 19, 9, 232, 4),  # Ember Dunes (Nobunaga rematch)
+    ("adv_stage_10", 31, 10, 240, 7),  # Winter Palace (Yukimura rematch)
 ]
 
 # Hand-authored Stage 1 (128 cols, baseline) & Stage 2 (144 cols = +16 cols / +16.7% playable)
@@ -179,7 +184,7 @@ def _build_proof_rows():
 
 
 PROOF_STAGE = {
-    "name": "adv_stage_8",
+    "name": "adv_stage_11",
     "cols": PROOF_COLS,
     "spawn": (24, 394),
     "chk": (24, 250),
@@ -264,8 +269,7 @@ def all_stages():
     gen_objs = []
     firebar_seen = False
     for name, seed, sidx, total_cols, bc_idx in GENERATED_PRESETS:
-        # Flat stages keep the shipped 8-stage difficulty ramp (TOTAL-1: the
-        # proof ascent is unscaled); the 12-level campaign retunes this anyway.
+        # Flat stages scale over TOTAL-1 (the proof ascent is unscaled).
         st = generate_stage(seed=seed, stage_idx=sidx, total_cols=total_cols, boss_chamber_idx=bc_idx, total_stages=TOTAL_STAGES - 1,
                             firebar_seen=firebar_seen)
         firebar_seen = firebar_seen or any(h.kind == HZ_FIREBAR for h in st.hazards)

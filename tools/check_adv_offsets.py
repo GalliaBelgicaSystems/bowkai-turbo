@@ -45,8 +45,11 @@ def adv_state_offsets(game_h: str, defines: dict[str, int]) -> dict[str, int]:
         line = line.split("//")[0].strip().rstrip(";").strip()
         if not line:
             continue
-        mm = re.match(r"(unsigned int|unsigned char|signed char|char|int)\s+(\w+)(?:\[(\w+)\])?", line)
-        assert mm, f"unparsed member line: {line!r}"
+        # Anchored on purpose: a multi-declarator line ("unsigned int a, b;")
+        # or a bitfield would otherwise be counted as a single member and
+        # silently shift every later offset. Fail loudly instead.
+        mm = re.match(r"(unsigned int|unsigned char|signed char|char|int)\s+([A-Za-z_]\w*)(?:\[(\w+)\])?$", line)
+        assert mm, f"unparsed member line (multi-declarator or bitfield?): {line!r}"
         typ, name, arr = mm.group(1), mm.group(2), mm.group(3)
         size = 2 if typ in ("unsigned int", "int") else 1
         if arr:
@@ -89,13 +92,26 @@ def main() -> int:
         "OFF_AH_VX": offs["ah_vx"],
         "OFF_AH_MINX": offs["ah_minx"],
         "OFF_AH_MAXX": offs["ah_maxx"],
+        "OFF_BOSS_Y": offs["boss_y"],
+        "OFF_BOSS_GND": offs["boss_gnd"],
     }
     for name, expected in want.items():
-        m = re.search(rf"local {name}\s*=\s*(\d+)", lua_text)
-        if not m:
+        # Every definition must agree (the same name may be scoped to a Lua
+        # function), so a stale copy cannot hide behind a correct one.
+        got = [int(v) for v in re.findall(rf"local {name}\s*=\s*(\d+)", lua_text)]
+        if not got:
             return fail(f"{name} not found in verify_rom.lua")
-        if int(m.group(1)) != expected:
-            return fail(f"{name}: lua={m.group(1)} game.h={expected}")
+        if [v for v in got if v != expected]:
+            return fail(f"{name}: lua={got} game.h={expected}")
+
+    # 1b. Raw `ADV_BASE + N` literals (firebar and boss tests use these) must
+    #     name a real AdvState member offset, so a struct change cannot leave
+    #     a silently wrong number behind.
+    valid = set(offs.values())
+    for lit in re.finditer(r"ADV_BASE \+ (\d+)\b", lua_text):
+        n = int(lit.group(1))
+        if n not in valid:
+            return fail(f"verify_rom.lua: ADV_BASE + {n} is not an AdvState member offset")
 
     # 2. Fireball tile constant.
     m = re.search(r"local SPR_FIREBALL_TILE\s*=\s*(0x[0-9A-Fa-f]+|\d+)", lua_text)

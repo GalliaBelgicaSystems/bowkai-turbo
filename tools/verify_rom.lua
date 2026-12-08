@@ -1233,7 +1233,9 @@ check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9
     "Expected transition to Adventure Stage 2 (ONI CITADEL) with HP=3")
 
 -- 7e. Defeat Boss 2 (Shuten-Doji, 8 HP) -> Stage 3 (MIST TEMPLE), then Boss 3 (Orochi, 8 HP) -> Stage 4 (DEMON SPIRE) -> Boss 4 (Tamamo, 10 HP) -> ADVENTURE CLEAR!
-local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory)
+local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory, expect_air)
+    local OFF_BOSS_Y   = 21
+    local OFF_BOSS_GND = 258
     local exp_cam = (expect_cols - 32) * 8
     check(memory.readbyte(ADV_BASE + OFF_COLS) == expect_cols,
         string.format("Expected stage cols=%d, got %d", expect_cols, memory.readbyte(ADV_BASE + OFF_COLS)))
@@ -1255,6 +1257,29 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory)
     memory.writebyte(ADDR_P_INVULN, 0)
     step_n(12)
     save_shot(string.format("screenshots/adventure_boss%d.png", expect_type + 1))
+    -- Runtime proof that the loader paired this ID with the matching AI: the
+    -- Tengu flyer never reports ground contact and stays in its y=56..152
+    -- band; the ground brawler reports contact every frame at its floor.
+    if expect_air ~= nil then
+        local air, ymin, ymax = 0, 255, 0
+        for _ = 1, 24 do
+            memory.writebyte(ADDR_P_INVULN, 20)
+            step_n(1)
+            if memory.readbyte(ADV_BASE + OFF_BOSS_GND) == 0 then air = air + 1 end
+            local by = memory.readbyte(ADV_BASE + OFF_BOSS_Y)
+            if by < ymin then ymin = by end
+            if by > ymax then ymax = by end
+        end
+        if expect_air then
+            check(air == 24 and ymin >= 56 and ymax <= 152, string.format(
+                "Boss %d should stay airborne (grounded frames=%d/24 y=%d..%d)",
+                expect_type, 24 - air, ymin, ymax))
+        else
+            check(air == 0 and ymax <= 176, string.format(
+                "Boss %d should stay grounded (air frames=%d y=%d..%d)",
+                expect_type, air, ymin, ymax))
+        end
+    end
     local done = false
     for _ = 1, 360 do
         local bx = read_u16(ADV_BASE + 19)
@@ -1513,9 +1538,11 @@ end
 -- keeps turning between probes, so a stale tip would drift out from under us.
 local function fb_probe(vx, dx, dy, expect_hit, what)
     -- Collision uses the post-step tick (increment-then-use), so predict from
-    -- tick + vx, not the currently stored tick.
+    -- tick + vx, not the currently stored tick. phase0 comes from the packed
+    -- low byte of ah_maxx so probes work for non-zero start phases too.
     local tick = memory.readbyte(ADDR_FB_TICK) + vx
-    local tipx, tipy = fb_tip(tick, 0)
+    local ph0 = read_u16(ADV_BASE + OFF_AH_MAXX) % 256
+    local tipx, tipy = fb_tip(tick, ph0)
     write_u16(ADV_BASE + 0, tipx + dx)
     memory.writebyte(ADDR_P_PY, tipy + dy)
     memory.writebyte(ADDR_P_GND, 1)
@@ -1577,7 +1604,47 @@ check(aph == 4 and atipx == fbcx + 16 and atipy == fbcy - 17,
 local acamx = read_u16(ADV_BASE + 2)
 check(fb_sprite_at(atipx - acamx - 4, atipy - 4), "Firebar: phase-4 tip sprite missing")
 fb_probe(1, -6, -7, true, "phase 4 centre")
-log("[7e] FIREBAR: LUT OK, tick/phase OK, tip sprite OK, edges+phase4 OK (vx 1/2/4)")
+
+-- Negative-x arm: phase 16 gives off[16]=-24 with off[24]=0, so the tip sits
+-- left of the pivot with no vertical offset. Every earlier probe used phases
+-- with a non-negative x offset, which cannot catch a sign-extension bug.
+memory.writebyte(ADV_BASE + OFF_AH_VX, 1)
+write_u16(ADV_BASE + OFF_AH_MAXX, 0)
+memory.writebyte(ADDR_FB_TICK, 127)
+step_n(1)
+local ntipx, ntipy, nph = fb_tip(128, 0)
+check(nph == 16 and ntipx == fbcx - 24 and ntipy == fbcy,
+    string.format("Firebar: expected phase-16 tip (%d,%d), model gave (%d,%d) ph=%d", fbcx - 24, fbcy, ntipx, ntipy, nph))
+check(fb_sprite_at(ntipx - read_u16(ADV_BASE + 2) - 4, ntipy - 4), "Firebar: phase-16 tip sprite missing")
+fb_probe(1, -6, -7, true, "phase 16 centre")
+fb_probe(1, -16, -7, true, "phase 16 left edge")
+
+-- 8-bit tick wrap at vx=4: 252 + 4 overflows uchar to 0. Phases 31 and 0 are
+-- adjacent and share off[] = 23, so the arm must stay continuous, not glitch.
+memory.writebyte(ADV_BASE + OFF_AH_VX, 4)
+write_u16(ADV_BASE + OFF_AH_MAXX, 0)
+memory.writebyte(ADDR_FB_TICK, 252)
+step_n(1)
+check(memory.readbyte(ADDR_FB_TICK) == 0,
+    string.format("Firebar wrap: tick 252 + vx 4 should wrap to 0, got %d", memory.readbyte(ADDR_FB_TICK)))
+local wtipx, wtipy, wph = fb_tip(0, 0)
+check(wph == 0 and wtipx == fbcx + FB_OFF[1] and wtipy == fbcy + FB_OFF[9],
+    string.format("Firebar wrap: expected phase-0 tip (%d,%d), model gave (%d,%d) ph=%d", fbcx + FB_OFF[1], fbcy + FB_OFF[9], wtipx, wtipy, wph))
+check(fb_sprite_at(wtipx - read_u16(ADV_BASE + 2) - 4, wtipy - 4), "Firebar wrap: tip sprite missing after tick wrap")
+fb_probe(4, -6, -7, true, "post-wrap centre")
+
+-- Non-zero phase0 packed in ah_maxx lo byte: start phase 24 plus 8 steps wraps
+-- the phase index through & 31 back to 0 -> tip right of the pivot, y offset 0.
+memory.writebyte(ADV_BASE + OFF_AH_VX, 1)
+write_u16(ADV_BASE + OFF_AH_MAXX, 24)
+memory.writebyte(ADDR_FB_TICK, 64)
+step_n(1)
+local ptipx, ptipy, pph = fb_tip(65, 24)
+check(pph == 0 and ptipx == fbcx + 23 and ptipy == fbcy,
+    string.format("Firebar phase0=24: expected tip (%d,%d), model gave (%d,%d) ph=%d", fbcx + 23, fbcy, ptipx, ptipy, pph))
+check(fb_sprite_at(ptipx - read_u16(ADV_BASE + 2) - 4, ptipy - 4), "Firebar phase0=24: tip sprite missing")
+fb_probe(1, -6, -7, true, "phase0=24 centre")
+log("[7e] FIREBAR: LUT OK, tick/phase OK, tip sprite OK, edges+phase4+phase16 OK, wrap OK, phase0 OK (vx 1/2/4)")
 
 for i = 0, 9 do memory.writebyte(ADV_BASE + 57 + i, sv_en[i]) end
 for i = 0, 7 do memory.writebyte(ADDR_A_STATE + i, sv_ar[i]) end
@@ -1621,7 +1688,7 @@ end
 check(memory.readbyte(ADV_BASE + 9) == 4 and memory.readbyte(ADV_BASE + 7) == 3,
     "Expected transition to Stage 5 (ASHEN MARKET) with HP=3")
 
-check(run_boss_defeat(186, 5, 192, false), "Expected Boss 5 (Nobunaga) defeated -> Stage 6 (SKY SHRINE)")
+check(run_boss_defeat(186, 5, 192, false, false), "Expected Boss 5 (Nobunaga) defeated -> Stage 6 (SKY SHRINE)")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 5 then break end
     step_n(1)
@@ -1629,7 +1696,7 @@ end
 check(memory.readbyte(ADV_BASE + 9) == 5 and memory.readbyte(ADV_BASE + 7) == 3,
     "Expected transition to Stage 6 (SKY SHRINE) with HP=3")
 
-check(run_boss_defeat(186, 4, 200, false), "Expected Boss 6 (Kenshin) defeated -> Stage 7 (TIGER LAIR)")
+check(run_boss_defeat(186, 4, 200, false, true), "Expected Boss 6 (Kenshin) defeated -> Stage 7 (TIGER LAIR)")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 6 then break end
     step_n(1)

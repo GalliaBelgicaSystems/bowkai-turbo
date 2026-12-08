@@ -2,9 +2,13 @@
 #ifndef ADVENTURE_LEVELS_H
 #define ADVENTURE_LEVELS_H
 
-static const unsigned char adv_stage_cols[8] = { 128, 144, 168, 184, 192, 200, 208, 216 };
-static const unsigned int  adv_stage_chk_x[8] = { 408, 536, 664, 608, 640, 688, 624, 712 };
-static const unsigned char adv_stage_chk_y[8] = { 186, 186, 82, 90, 90, 82, 106, 154 };
+static const unsigned char adv_stage_cols[9] = { 128, 144, 168, 184, 192, 200, 208, 216, 32 };
+static const unsigned char adv_stage_rows[9] = { 26, 26, 26, 26, 26, 26, 26, 26, 52 };
+static const unsigned int  adv_stage_chk_x[9] = { 408, 536, 664, 608, 640, 688, 624, 712, 24 };
+static const unsigned int  adv_stage_chk_y[9] = { 186, 186, 82, 90, 90, 82, 106, 154, 250 };
+static const unsigned int  adv_stage_spawn_x[9] = { 24, 24, 24, 24, 24, 24, 24, 24, 24 };
+static const unsigned int  adv_stage_spawn_y[9] = { 186, 186, 186, 186, 186, 186, 186, 186, 394 };
+static const unsigned char adv_stage_boss_col[9] = { 96, 112, 136, 152, 160, 168, 176, 184, 8 };
 
 static const AdvEnDef adv_gen_en_tbl[6][10] = {
     {
@@ -169,6 +173,35 @@ static const AdvPupDef adv_gen_pup_tbl[6][6] = {
         { PUP_NONE, 0, 240 },
         { PUP_NONE, 0, 240 },
     },
+};
+
+static const AdvEnDef adv_proof_en_tbl[10] = {
+    { EN_SLIME, 56, 400, 1, 40, 120, 0 },
+    { EN_SLIME, 32, 328, 1, 24, 48, 0 },
+    { EN_BAT, 128, 280, 1, 96, 208, 0 },
+    { EN_ARCHER, 40, 184, 0, 0, 0, 45 },
+    { 0, 0, 240, 0, 0, 0, 0 },
+    { 0, 0, 240, 0, 0, 0, 0 },
+    { 0, 0, 240, 0, 0, 0, 0 },
+    { 0, 0, 240, 0, 0, 0, 0 },
+    { 0, 0, 240, 0, 0, 0, 0 },
+    { 0, 0, 240, 0, 0, 0, 0 },
+};
+
+static const AdvEnDef adv_proof_haz_tbl[4] = {
+    { 1, 96, 400, 1, 64, 152, 0 },
+    { 0, 0, 240, 0, 0, 0, 0 },
+    { 0, 0, 240, 0, 0, 0, 0 },
+    { 0, 0, 240, 0, 0, 0, 0 },
+};
+
+static const AdvPupDef adv_proof_pup_tbl[6] = {
+    { PUP_SHIELD, 40, 392 },
+    { PUP_HEART, 40, 248 },
+    { PUP_BOLT, 40, 152 },
+    { PUP_NONE, 0, 240 },
+    { PUP_NONE, 0, 240 },
+    { PUP_NONE, 0, 240 },
 };
 
 #endif /* ADVENTURE_LEVELS_H */

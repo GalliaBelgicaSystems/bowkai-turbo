@@ -141,6 +141,8 @@
 #define SPR_TARGET       0x45
 #define SPR_S0_HIT       0x46
 #define SPR_HEART        0x47
+#define SPR_HUD_NONE     0x4E
+#define SPR_HUD_AMMO     0x4F
 #define SPR_SLIME1       0x48
 #define SPR_SLIME2       0x49
 #define SPR_BAT1         0x4A
@@ -171,6 +173,11 @@
 #define COL_CRACKED    5
 
 extern unsigned char arena_map[];
+/* Shared VRAM update buffer (WRAM, ADV_BSS): main builds it, screens fills it. */
+extern unsigned char vram_buf[];
+/* Deferred cracked-tile nametable clears (main produces, screens flushes). */
+extern unsigned int tile_upd_adr[4];
+extern unsigned char tile_upd_cnt;
 extern unsigned char OAM_BUF[];
 
 extern unsigned char spr_idx;
@@ -274,7 +281,7 @@ void __fastcall__ fast_arrow_save(void);
 /* Adventure Mode parameters (up to 256-col scrolling stages + Checkpoint + Boss Chambers) */
 #define ADV_MAX_COLS    256
 #define ADV_MAX_HP      3
-#define ADV_STAGE_COUNT 8
+#define ADV_STAGE_COUNT 9
 #define ADV_ATTRS_ADDR  0x7A00
 #define adv_attrs       ((unsigned char *)ADV_ATTRS_ADDR)
 #define MAX_ADV_ENEMIES 10
@@ -456,12 +463,19 @@ extern unsigned char shake_tmr;
 extern unsigned char hud_dirty;
 extern unsigned char arena_has_spikes;
 
-/* Adventure Mode WRAM state ($7C00..$7D3F; $6000..$79FF holds 256-stride adv_map; $7A00..$7BFF holds adv_attrs) */
+/* Adventure Mode WRAM state ($7C00..$7D3F; $6000..$79FF holds the adv_map;
+   horizontal stages use a 256-stride map (26 rows), tall stages a 64-stride
+   map (32 cols max on screen, up to 52 rows). $7A00..$7BFF holds adv_attrs.
+   Y fields below are WORLD pixels (HUD offset included, like before);
+   screen y = world - cam_y. Tall stages scroll the full screen
+   (scroll cam_x/cam_y, no split) and draw the HUD as sprites. */
 typedef struct {
     unsigned int  px;
+    unsigned int  py;
     unsigned int  cam_x;
+    unsigned int  cam_y;
     unsigned int  safe_x;
-    unsigned char safe_y;
+    unsigned int  safe_y;
     unsigned char hp;
     unsigned char hits_taken;
     unsigned char stage;
@@ -475,21 +489,19 @@ typedef struct {
     unsigned char boss_phase;
     unsigned char boss_tmr;
     unsigned int  boss_x;
-    unsigned char boss_y;
+    unsigned int  boss_y;
     signed char   boss_vx;
     signed char   boss_vy;
     unsigned char boss_dir;
     unsigned char last_cam_col;
+    unsigned char last_cam_row;
     unsigned char recharge_tmr;
     unsigned char time_sub;
     unsigned char time_sec;
 
-    unsigned int  a_wx[MAX_ARROWS];
-    unsigned int  pt_wx[MAX_PARTICLES];
-
     unsigned char en_type[MAX_ADV_ENEMIES];
     unsigned int  en_x[MAX_ADV_ENEMIES];
-    unsigned char en_y[MAX_ADV_ENEMIES];
+    unsigned int  en_y[MAX_ADV_ENEMIES];
     signed char   en_vx[MAX_ADV_ENEMIES];
     signed char   en_vy[MAX_ADV_ENEMIES];
     unsigned char en_hp[MAX_ADV_ENEMIES];
@@ -499,41 +511,75 @@ typedef struct {
 
     unsigned char ah_active[MAX_ADV_HAZARDS];
     unsigned int  ah_x[MAX_ADV_HAZARDS];
-    unsigned char ah_y[MAX_ADV_HAZARDS];
+    unsigned int  ah_y[MAX_ADV_HAZARDS];
     signed char   ah_vx[MAX_ADV_HAZARDS];
     unsigned int  ah_minx[MAX_ADV_HAZARDS];
     unsigned int  ah_maxx[MAX_ADV_HAZARDS];
 
     unsigned char ap_type[MAX_ADV_PUPS];
     unsigned int  ap_x[MAX_ADV_PUPS];
-    unsigned char ap_y[MAX_ADV_PUPS];
+    unsigned int  ap_y[MAX_ADV_PUPS];
     unsigned char crack_q_cnt;
     unsigned char crack_q_c[8];
     unsigned char crack_q_r[8];
 
     unsigned char cols;
+    unsigned char rows;
     unsigned char boss_col;
     unsigned int  boss_cam_x;
     unsigned char boss_gnd;
     unsigned char boss_drop;
+    unsigned int  boss_floor_y; // world y of arena floor top (lock/camera bands)
+    unsigned int  boss_cam_y;   // camera y target once boss locked
     unsigned int  chk_x;
-    unsigned char chk_y;
+    unsigned int  chk_y;
     unsigned char chk_hit;
     unsigned char chk_anim;
 } AdvState;
 #define adv (*(AdvState *)0x7C00)
+/* Adventure arrow/particle world coords (ADV_BSS; readable from any bank).
+   They live outside AdvState so it still ends before $7D40. */
+extern unsigned int adv_ax[MAX_ARROWS];
+extern unsigned int adv_ay[MAX_ARROWS];
+extern unsigned int adv_pwx[MAX_PARTICLES];
+extern unsigned int adv_pwy[MAX_PARTICLES];
 extern unsigned char adv_stage_opt;
 extern unsigned char adv_cp_active;
 extern unsigned char adv_cp_stage;
 extern unsigned int  adv_cp_x;
-extern unsigned char adv_cp_y;
+extern unsigned int  adv_cp_y;
 
+/* Tall helpers live in BANK5 (src/adv_tall_b5.c); horizontal paths stay in place. */
 /* Adventure helpers (Bank 1: src/adventure.c, Bank 2: src/adv_load.c) */
 void adv_step_b1(unsigned char *vbuf);
 unsigned char __fastcall__ fast_adv_col_stream(unsigned char *vbuf, unsigned char pos, unsigned char c);
 unsigned char __fastcall__ fast_adv_col(unsigned int wx);
+/* Tall-map (64-stride) collision, BANK5: wx in A/X, wy lo/hi in zp_sy/zp_st */
+unsigned char __fastcall__ fast_adv_col_tall(unsigned int wx);
 void __fastcall__ fast_adv_boss_oam(void);
-extern unsigned char adv_c_cols, adv_c_lock, adv_c_bcol;
+extern unsigned char adv_c_cols, adv_c_lock, adv_c_bcol, adv_c_rows;
+/* Tall-mode stream scheduler (BANK5): streams one pending row or column */
+unsigned char __fastcall__ tall_stream_b5(unsigned char *vbuf, unsigned char pos);
+/* Adventure actors (BANK5): enemies, hazards, pickups, boss AI */
+void adv_step_enemies_boss_b5(void);
+/* BANK1 re-entry points used by BANK5 actors (reached via src/bank_x.c) */
+void adv_hurt_player_b1(unsigned char is_pit);
+unsigned char adv_fire_arrow_b1(unsigned char owner, unsigned int wx, unsigned int wy, unsigned char dir, unsigned char kind);
+
+/* Fixed-bank cross-bank call wrappers (src/bank_x.c): they switch, call the
+   banked target, and restore `back` from stable code. */
+unsigned char bank_adv_col(unsigned char back, unsigned int wx, unsigned int wy, unsigned char tall);
+unsigned char bank_tall_stream(unsigned char back, unsigned char *vbuf, unsigned char pos);
+void bank_adv_actors(unsigned char back);
+void bank_hurt_player(unsigned char back, unsigned char is_pit);
+unsigned char bank_fire_arrow(unsigned char back, unsigned char owner, unsigned int wx, unsigned int wy,
+                              unsigned char dir, unsigned char kind);
+void bank_sfx(unsigned char back, unsigned char id);
+void bank_bot_update(unsigned char back);
+void bank_arena_load(unsigned char idx);
+void bank_arena_restore(unsigned char idx);
+void bank_arena_name(unsigned char idx, char *out, unsigned char max);
+void bank_arena_label(unsigned char idx, char *out, unsigned char max);
 void adv_load_stage_b2(unsigned char stage);
 /* Rotating-firebar baked arm offsets (fixed PRG3, src/firebar.c): (cos*24)//128.
    Sin offset = table[(phase+8)&31]. Must match tools/adv_gen/validator.py. */
@@ -545,8 +591,8 @@ void adv_draw_init_vram_b2(void);
 void adv_restore_view_vram_b2(void);
 const char *adv_stage_name_b2(unsigned char stage);
 /* Banked stage RLE (fixed-decode trampoline reads BANK4 while caller is BANK2) */
-void adv_decode_rle_fixed(unsigned char stage, unsigned char ncols);
-void adv_decode_bank4(unsigned char stage, unsigned char ncols);
+void adv_decode_rle_fixed(unsigned char stage, unsigned char ncols, unsigned char nrows);
+void adv_decode_bank4(unsigned char stage, unsigned char ncols, unsigned char nrows);
 void build_match_award_b1(char *out);
 
 /* Bank 1 -> Bank 0 -> Bank 1 SFX bridge */
@@ -559,11 +605,11 @@ extern unsigned char title_sel;
 extern unsigned char menu_cursor;
 extern unsigned char mp_mode;
 
-/* Arena helpers (Bank 0: src/arenas.c) */
-void load_arena_b0(unsigned char idx);
-void restore_banner_area_b0(unsigned char idx);
-const char *arena_name_b0(unsigned char idx);
-const char *arena_menu_label_b0(unsigned char idx);
+/* Arena helpers (Bank 3: src/arenas.c) */
+void load_arena_b3(unsigned char idx);
+void restore_banner_area_b3(unsigned char idx);
+void arena_name_b3(unsigned char idx, char *out, unsigned char max);
+void arena_menu_label_b3(unsigned char idx, char *out, unsigned char max);
 
 /* Screen / Menu helpers (Bank 0: src/screens.c) */
 void draw_splash_screen_b0(void);
@@ -573,7 +619,10 @@ void draw_menu_screen_b0(void);
 void update_menu_cursor_b0(unsigned char cursor);
 unsigned char handle_menu_b0(unsigned char *buf);
 void draw_hud_static_b0(void);
+void refresh_hud_vram_b0(void);
 void draw_banner_b0(const char *line1, const char *line2);
+void adv_draw_banner_b0(const char *line1, const char *line2);
+const unsigned char *adv_bg_pal_b0(unsigned char stage);
 void draw_award_banner_b0(const char *line1, const char *line2, const char *line3);
 void init_title_demo_b0(void);
 void adv_clear_arena_nt_b0(void);
@@ -587,8 +636,8 @@ void bgm_stop_b0(void);
 void bgm_set_tempo_b0(unsigned char tempo);
 void sfx_update_b0(void);
 
-/* CPU Bot (Bank 1: src/bot.c) */
-void bot_update_all_b1(void);
+/* CPU Bot (Bank 6: src/bot.c) */
+void bot_update_all_b6(void);
 
 /* Secondary Mechanics & Sprites (Bank 2: src/bank2.c) */
 unsigned char step_world_b2(unsigned char double_haz);

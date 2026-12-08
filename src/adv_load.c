@@ -5,7 +5,7 @@
 typedef struct {
     unsigned char type;
     unsigned int  x;
-    unsigned char y;
+    unsigned int  y;
     signed char   vx;
     unsigned int  minx;
     unsigned int  maxx;
@@ -15,13 +15,13 @@ typedef struct {
 typedef struct {
     unsigned char type;
     unsigned int  x;
-    unsigned char y;
+    unsigned int  y;
 } AdvPupDef;
 
 unsigned char adv_cp_active;
 unsigned char adv_cp_stage;
 unsigned int  adv_cp_x;
-unsigned char adv_cp_y;
+unsigned int  adv_cp_y;
 
 #include "adventure_levels.h"
 
@@ -93,6 +93,33 @@ static const AdvPupDef adv_pup_tbl[2][MAX_ADV_PUPS] = {
 /* Tile mapping lives in the BANK4 unpacker (src/adv_unpack.c: u_char_to_tile /
    u_tile_pal / u_biome_*); the banked RLE decode is the single converter so
    the two copies cannot drift. Only the row-29 VRAM helper stays here. */
+/* Tile solidity mirrors the collision LUT (crt0 adv_col_lut): classes 4/5. */
+static unsigned char adv_tile_solid_b2(unsigned char t) {
+    static const unsigned char lut[16] = { 4, 4, 4, 2, 3, 3, 4, 1, 5, 4, 4, 4, 4, 4, 4, 3 };
+    if ((t & 0xF0) != 0x10) return 0;
+    return lut[t & 0x0F] >= COL_SOLID;
+}
+
+/* Snap the camera to the player (used at spawn and pit respawn). Tall stages
+   keep cam_y on the tile grid inside [ARENA_Y_TOP, rows*8-216] so the 30-row
+   nametable cycle stays exact. */
+static void adv_snap_cam_b2(void) {
+    unsigned int max_cx = (unsigned int)adv.cols * 8 - 256;
+    signed int max_cy = ((signed int)adv.rows * 8 - 216) & ~7;
+    adv.cam_x = (adv.px > 104) ? (adv.px - 104) : 0;
+    if (adv.cam_x > max_cx) adv.cam_x = max_cx;
+    adv.cam_y = (adv.py > 120) ? (adv.py - 120) : 0;
+    if (adv.rows > 26) {
+        if ((signed int)adv.cam_y > max_cy) adv.cam_y = (unsigned int)max_cy;
+        if ((signed int)adv.cam_y < ARENA_Y_TOP) adv.cam_y = ARENA_Y_TOP;
+    } else {
+        adv.cam_y = 0;
+    }
+    adv.cam_y &= ~7;
+    p_px[0] = (adv.px >= adv.cam_x) ? (unsigned char)(adv.px - adv.cam_x) : 255;
+    p_py[0] = (adv.py >= adv.cam_y) ? (unsigned char)(adv.py - adv.cam_y) : 255;
+}
+
 static unsigned char adv_tile_at_sr(unsigned char sr, unsigned char c) {
     if (sr < ARENA_ROW_OFF) return TILE_EMPTY;
     if (sr == 29) {
@@ -102,7 +129,7 @@ static unsigned char adv_tile_at_sr(unsigned char sr, unsigned char c) {
 }
 
 void adv_load_stage_b2(unsigned char stage) {
-    unsigned char c, ncols, sh;
+    unsigned char c, ncols, nrows, sh;
     unsigned char *p;
     unsigned int off = 0, aidx;
 
@@ -114,24 +141,65 @@ void adv_load_stage_b2(unsigned char stage) {
     adv.stage = stage;
     adv.hp = ADV_MAX_HP;
     ncols = adv_stage_cols[stage];
+    nrows = adv_stage_rows[stage];
     adv.cols = ncols;
-    adv.boss_col = (unsigned char)(ncols - 32);
-    adv.boss_cam_x = ((unsigned int)adv.boss_col) << 3;
+    adv.rows = nrows;
+    adv.boss_col = adv_stage_boss_col[stage];
+    {
+        unsigned int max_cx = (unsigned int)ncols * 8 - 256;
+        unsigned int want_cx = ((unsigned int)adv.boss_col) << 3;
+        adv.boss_cam_x = (want_cx > max_cx) ? max_cx : want_cx;
+    }
     adv.chk_x = adv_stage_chk_x[stage];
     adv.chk_y = adv_stage_chk_y[stage];
 
     /* Banked decode: fixed-bank helper maps BANK4 (RLE), unpacks, restores BANK2. */
-    adv_decode_rle_fixed(stage, ncols);
+    adv_decode_rle_fixed(stage, ncols, nrows);
 
-    /* Bottom row 29 border sits in top quadrant of attr row 7 matching row 25 solid floor (Pal 1) */
-    off = 25U << 8;
-    for (c = 0; c < ncols; c++) {
-        if (arena_map[off + c] != TILE_EMPTY) {
-            sh = (unsigned char)(c & 2);
-            aidx = (7U << 6) | (c >> 2);
-            adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | (1 << sh));
+    /* Bottom row 29 border sits in top quadrant of attr row 7 matching row 25 solid floor (Pal 1).
+       Flat-only: tall rows map to VRAM directly, so the unpacker attrs are complete. */
+    if (nrows <= 26) {
+        off = 25U << 8;
+        for (c = 0; c < ncols; c++) {
+            if (arena_map[off + c] != TILE_EMPTY) {
+                sh = (unsigned char)(c & 2);
+                aidx = (7U << 6) | (c >> 2);
+                adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | (1 << sh));
+            }
         }
     }
+    /* Arena floor: solid-top in column boss_col+4 (drives the lock band, the
+       Tengu altitude band and boss-arrow drops). Flat stages scan up from the
+       bottom (the arena sits on the ground line); tall stages scan down from
+       the top, because the arena is the summit the player climbed to. */
+    {
+        unsigned char bc = (adv.boss_col + 4 < ncols) ? (unsigned char)(adv.boss_col + 4) : (unsigned char)(ncols - 1);
+        signed char r;
+        adv.boss_floor_y = (unsigned int)nrows * 8 + 16;
+        if (nrows > 26) {
+            for (r = 0; r < (signed char)nrows; r++) {
+                unsigned char rr = (unsigned char)r;
+                unsigned char t = arena_map[((unsigned int)rr << 6) + bc];
+                if (adv_tile_solid_b2(t)) {
+                    adv.boss_floor_y = (unsigned int)ARENA_Y_TOP + ((unsigned int)rr << 3);
+                    break;
+                }
+            }
+        } else {
+            for (r = (signed char)(nrows - 1); r >= 0; r--) {
+                unsigned char rr = (unsigned char)r;
+                unsigned char t = arena_map[((unsigned int)rr << 8) + bc];
+                if (adv_tile_solid_b2(t)) {
+                    unsigned char above = (r == 0) ? TILE_EMPTY : arena_map[((unsigned int)(unsigned char)(r - 1) << 8) + bc];
+                    if (!adv_tile_solid_b2(above)) {
+                        adv.boss_floor_y = (unsigned int)ARENA_Y_TOP + ((unsigned int)rr << 3);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    adv.boss_cam_y = (adv.boss_floor_y > 240) ? adv.boss_floor_y - 240 : 0;
     /* Preserve HUD top-row Palette 3 (low nibble = $F) across all 256-stride streamed columns */
     for (c = 0; c < 64; c++) {
         adv_attrs[c] = (unsigned char)((adv_attrs[c] & 0xF0) | 0x0F);
@@ -139,19 +207,20 @@ void adv_load_stage_b2(unsigned char stage) {
 
     if (adv_cp_active && adv_cp_stage == stage) {
         adv.px = adv_cp_x;
+        adv.py = adv_cp_y;
         adv.safe_x = adv_cp_x;
         adv.safe_y = adv_cp_y;
-        p_py[0] = adv_cp_y;
-        adv.cam_x = (adv_cp_x > 104) ? (adv_cp_x - 104) : 0;
-        if (adv.cam_x >= adv.boss_cam_x) adv.cam_x = adv.boss_cam_x - 8;
+        adv_snap_cam_b2();
+        if (nrows <= 26 && adv.cam_x >= adv.boss_cam_x) adv.cam_x = adv.boss_cam_x - 8;
         p_px[0] = (unsigned char)(adv.px - adv.cam_x);
+        p_py[0] = (unsigned char)(adv.py - adv.cam_y);
         adv.chk_hit = 1;
     } else {
-        adv.px = 24;
-        adv.safe_x = 24;
-        adv.safe_y = 186;
-        p_px[0] = 24;
-        p_py[0] = 186;
+        adv.px = adv_stage_spawn_x[stage];
+        adv.py = adv_stage_spawn_y[stage];
+        adv.safe_x = adv.px;
+        adv.safe_y = adv.py;
+        adv_snap_cam_b2();
     }
     p_active[0] = SLOT_HUMAN;
     p_alive[0] = 1;
@@ -179,7 +248,9 @@ void adv_load_stage_b2(unsigned char stage) {
     for (c = 0; c < MAX_HAZARDS; c++) h_active[c] = 0;
 
     for (c = 0; c < MAX_ADV_ENEMIES; c++) {
-        const AdvEnDef *e = (stage < 2) ? &adv_en_tbl[stage][c] : &adv_gen_en_tbl[stage - 2][c];
+        const AdvEnDef *e = (stage < 2) ? &adv_en_tbl[stage][c]
+            : (stage == ADV_STAGE_COUNT - 1) ? &adv_proof_en_tbl[c]
+            : &adv_gen_en_tbl[stage - 2][c];
         if (adv.chk_hit && e->type != EN_NONE && (e->x + 16 < adv_cp_x)) continue;
         adv.en_type[c] = e->type;
         adv.en_x[c]    = e->x;
@@ -192,7 +263,9 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.en_tmr[c]  = e->tmr;
     }
     for (c = 0; c < MAX_ADV_HAZARDS; c++) {
-        const AdvEnDef *hz = (stage < 2) ? &adv_haz_tbl[stage][c] : &adv_gen_haz_tbl[stage - 2][c];
+        const AdvEnDef *hz = (stage < 2) ? &adv_haz_tbl[stage][c]
+            : (stage == ADV_STAGE_COUNT - 1) ? &adv_proof_haz_tbl[c]
+            : &adv_gen_haz_tbl[stage - 2][c];
         /* Firebar ROM packing (kind==2): x/y=pivot, vx=tick speed 1/2/4,
            minx=center_x, maxx=(radius<<8)|phase0, tmr=balls tag. The runtime
            (src/adventure.c) advances fb_tick and derives the phase; firebar.c
@@ -211,7 +284,9 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.ah_maxx[c]   = hz->maxx;
     }
     for (c = 0; c < MAX_ADV_PUPS; c++) {
-        const AdvPupDef *pu = (stage < 2) ? &adv_pup_tbl[stage][c] : &adv_gen_pup_tbl[stage - 2][c];
+        const AdvPupDef *pu = (stage < 2) ? &adv_pup_tbl[stage][c]
+            : (stage == ADV_STAGE_COUNT - 1) ? &adv_proof_pup_tbl[c]
+            : &adv_gen_pup_tbl[stage - 2][c];
         adv.ap_type[c] = pu->type;
         adv.ap_x[c]    = pu->x;
         adv.ap_y[c]    = pu->y;
@@ -286,6 +361,19 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.boss_vy = 0;
         adv.boss_tmr = 36;
         adv.boss_gnd = 1;
+    } else if (stage == 8) {
+        /* Proof-ascent boss: Kenshin art; Tengu-flyer stat variant with a
+           shorter HP bar for the first vertical duel. The altitude band
+           derives from the scanned arena floor, so no per-stage tuning. */
+        adv.boss_type = BOSS_KENSHIN;
+        adv.boss_hp = 8;
+        adv.boss_max_hp = 8;
+        adv.boss_x = adv.boss_cam_x + 120;
+        adv.boss_y = (adv.boss_floor_y > 96) ? adv.boss_floor_y - 96 : 48;
+        adv.boss_vx = -2;
+        adv.boss_vy = 1;
+        adv.boss_tmr = 44;
+        adv.boss_gnd = 0;
     } else {
         /* Sanada Yukimura: Tamamo art; Tamamo-duelist stat variant (HP/palette/opening timer) */
         adv.boss_type = BOSS_YUKIMURA;
@@ -332,8 +420,42 @@ static void adv_write_vram_cols(unsigned char c_start, unsigned char count) {
     }
 }
 
-void adv_draw_init_vram_b2(void) {
+/* Tall init: the nametable is a 32-row circular buffer, so filling the whole
+   cycle with 32 consecutive world rows keeps every 240px window (plus both
+   partial edge rows) resident until the next tile step streams one row. */
+static void adv_draw_init_tall_b2(void) {
+    unsigned char c, w, R;
     unsigned char c0 = (unsigned char)(adv.cam_x >> 3);
+    unsigned char r0 = (adv.cam_y >= ARENA_Y_TOP) ? (unsigned char)((adv.cam_y - ARENA_Y_TOP) >> 3) : 0;
+    unsigned char ncols = 34;
+    if ((unsigned int)r0 + 32 > adv.rows) {
+        r0 = (adv.rows <= 32) ? 0 : (unsigned char)(adv.rows - 32);
+    }
+    vram_adr(NAMETABLE_A);
+    vram_fill(TILE_EMPTY, 960);
+    vram_adr(NAMETABLE_B);
+    vram_fill(TILE_EMPTY, 960);
+    vram_adr(0x23C0);
+    vram_write(adv_attrs, 64);
+    vram_adr(0x27C0);
+    vram_write(adv_attrs + 64, 64);
+    for (w = r0; (unsigned int)w < (unsigned int)r0 + 32; w++) {
+        unsigned char ww = (w < adv.rows) ? w : (unsigned char)(adv.rows - 1);
+        R = (unsigned char)((w + ARENA_ROW_OFF) & 31);
+        for (c = c0; (unsigned int)c < (unsigned int)c0 + ncols && c < adv.cols; c++) {
+            unsigned int base = (c & 32) ? NAMETABLE_B : NAMETABLE_A;
+            vram_adr(base + ((unsigned int)R << 5) + (c & 31));
+            vram_put(arena_map[((unsigned int)ww << 6) + c]);
+        }
+    }
+    adv.last_cam_col = c0;
+    adv.last_cam_row = r0;
+}
+
+void adv_draw_init_vram_b2(void) {
+    unsigned char c0;
+    if (adv.rows > 26) { adv_draw_init_tall_b2(); return; }
+    c0 = (unsigned char)(adv.cam_x >> 3);
     vram_adr(NAMETABLE_B);
     vram_fill(TILE_EMPTY, 960);
     vram_adr(NTADR_B(0, 2));
@@ -343,7 +465,9 @@ void adv_draw_init_vram_b2(void) {
 }
 
 void adv_restore_view_vram_b2(void) {
-    unsigned char c0 = (unsigned char)(adv.cam_x >> 3);
+    unsigned char c0;
+    if (adv.rows > 26) { adv_draw_init_tall_b2(); return; }
+    c0 = (unsigned char)(adv.cam_x >> 3);
     adv_write_vram_cols(c0, 34);
 }
 
@@ -355,7 +479,8 @@ static const char * const adv_stage_names[ADV_STAGE_COUNT] = {
     "ASHEN MARKET",
     "SKY SHRINE",
     "TIGER LAIR",
-    "CRIMSON KEEP"
+    "CRIMSON KEEP",
+    "SKY ASCENT"
 };
 
 const char *adv_stage_name_b2(unsigned char stage) {

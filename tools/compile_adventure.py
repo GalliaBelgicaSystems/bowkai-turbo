@@ -21,7 +21,7 @@ from tools.adv_gen.validator import validate_level
 # handlers) since PT1 holds exactly 4 boss
 # metasprite pairs.
 # Difficulty/length/unlock math in scorer.py + generator.py scales automatically.
-TOTAL_STAGES = 8
+TOTAL_STAGES = 9
 GENERATED_PRESETS = [
     ("adv_stage_2", 1, 2, 168, 2),  # Mist Temple (Torii Shrine boss chamber)
     ("adv_stage_3", 5, 3, 184, 3),  # Demon Spire (Shadow Castle boss chamber)
@@ -105,12 +105,12 @@ HAND_STAGES = [
 ]
 
 
-def rle_encode(rows, cols):
-    assert len(rows) == 26
+def rle_encode(rows, cols, nrows):
+    assert len(rows) == nrows
     for r in rows:
         assert len(r) == cols, f"Row len {len(r)} != {cols}"
     flat = "".join(rows)
-    assert len(flat) == 26 * cols
+    assert len(flat) == nrows * cols
     out = []
     i = 0
     n = len(flat)
@@ -124,6 +124,128 @@ def rle_encode(rows, cols):
         i += cnt
     out.append(0)
     return out
+
+
+# Proof vertical stage: 32 cols x 52 rows. A left-hand shaft climbs in 3-row
+# zigzag steps of overlapping one-way platforms (a straight-up jump always
+# connects two neighbours), tops out on the Kenshin arena floor at row 13, and
+# the same open shaft is the way back down: fall off the arena edge and the
+# 2D camera chases you past each platform until you land, or miss them all and
+# drop to the floor.
+PROOF_COLS = 32
+PROOF_ROWS = 52
+PROOF_ARENA_ROW = 13
+PROOF_FLOOR_ROW = 48
+PROOF_STEP = 3
+PROOF_SPAN_LEFT = (2, 7)
+PROOF_SPAN_RIGHT = (4, 9)
+
+
+def _build_proof_rows():
+    cols, nrows = PROOF_COLS, PROOF_ROWS
+    g = [["."] * cols for _ in range(nrows)]
+    for r in range(nrows):
+        g[r][0] = "#"
+        g[r][cols - 1] = "#"
+    # Arena: solid plateau on the right half, entering from the shaft at col 8.
+    for c in range(8, cols - 1):
+        g[PROOF_ARENA_ROW][c] = "#"
+        g[PROOF_ARENA_ROW + 1][c] = "%"
+    # Shrine dressing above the arena (decor tiles are non-solid).
+    for c, t in enumerate("TMMMMR", start=19):
+        g[9][c] = t
+    g[10][19] = "P"
+    g[10][24] = "P"
+    g[11][19] = "W"
+    g[11][21] = "L"
+    g[11][22] = "L"
+    g[11][24] = "W"
+    g[7][11] = "L"
+    # Zigzag ladder in the shaft: rows 15..45, one platform every 3 rows.
+    r = PROOF_FLOOR_ROW - PROOF_STEP
+    left = True
+    while r > PROOF_ARENA_ROW + 1:
+        c0, c1 = PROOF_SPAN_LEFT if left else PROOF_SPAN_RIGHT
+        for c in range(c0, c1 + 1):
+            g[r][c] = "-"
+        left = not left
+        r -= PROOF_STEP
+    # Ground floor + pit fill.
+    for c in range(1, cols - 1):
+        g[PROOF_FLOOR_ROW][c] = "#"
+        for r in range(PROOF_FLOOR_ROW + 1, nrows):
+            g[r][c] = "%"
+    return ["".join(row) for row in g]
+
+
+PROOF_STAGE = {
+    "name": "adv_stage_8",
+    "cols": PROOF_COLS,
+    "spawn": (24, 394),
+    "chk": (24, 250),
+    "boss_col": 8,
+    "rows": _build_proof_rows(),
+    # (type, x, y, vx, minx, maxx, tmr): 1=slime 2=bat 3=archer
+    "enemies": [
+        (1, 56, 400, 1, 40, 120, 0),
+        (1, 32, 328, 1, 24, 48, 0),
+        (2, 128, 280, 1, 96, 208, 0),
+        (3, 40, 184, 0, 0, 0, 45),
+    ],
+    # (type, x, y, vx, minx, maxx, tmr): 1=saw
+    "hazards": [
+        (1, 96, 400, 1, 64, 152, 0),
+    ],
+    # (kind, x, y): 9=heart 1=shield 5=bolt
+    "pickups": [
+        (1, 40, 392),
+        (9, 40, 248),
+        (5, 40, 152),
+    ],
+}
+
+
+def validate_proof(rows):
+    """Vertical BFS over the physics-sim jump graph: spawn ledge to arena floor."""
+    from collections import deque
+    from tools.adv_gen.validator import find_jump_path, find_ledges
+    grid = TileGrid(rows)
+    ledges = find_ledges(grid, min_col=0, max_col=31)
+    spawn_idx = None
+    for idx, ld in enumerate(ledges):
+        if ld.c_start <= 2 <= ld.c_end and (spawn_idx is None or ld.row > ledges[spawn_idx].row):
+            spawn_idx = idx
+    assert spawn_idx is not None, "proof: no spawn ledge covering col 2"
+    goal_idx = None
+    for idx, ld in enumerate(ledges):
+        if ld.row <= 13 and ld.c_end >= 8:
+            goal_idx = idx
+            break
+    assert goal_idx is not None, "proof: no arena ledge at row<=13 covering col>=8"
+    visited = {spawn_idx}
+    queue = deque([spawn_idx])
+    while queue:
+        u = queue.popleft()
+        if u == goal_idx:
+            return
+        lu = ledges[u]
+        for v, lv in enumerate(ledges):
+            if v in visited:
+                continue
+            dx = lv.c_start - lu.c_end
+            dx2 = lu.c_start - lv.c_end
+            dy = lu.row - lv.row
+            if max(dx, dx2) > 14 or not -16 <= dy <= 16:
+                continue
+            # Zigzag shaft: steer toward the target from either flank.
+            traj = find_jump_path(grid, lu, lv, allow_walljump=True, allow_dash=True, dir=1)
+            if not traj.reachable:
+                traj = find_jump_path(grid, lu, lv, allow_walljump=True, allow_dash=True, dir=-1)
+            if traj.reachable:
+                visited.add(v)
+                queue.append(v)
+    reached = sorted((ledges[i].row, ledges[i].c_start) for i in visited)
+    raise AssertionError(f"proof: arena unreachable (visited {len(visited)} ledges, lowest {reached[-3:]})")
 
 
 def all_stages():
@@ -142,7 +264,9 @@ def all_stages():
     gen_objs = []
     firebar_seen = False
     for name, seed, sidx, total_cols, bc_idx in GENERATED_PRESETS:
-        st = generate_stage(seed=seed, stage_idx=sidx, total_cols=total_cols, boss_chamber_idx=bc_idx, total_stages=TOTAL_STAGES,
+        # Flat stages keep the shipped 8-stage difficulty ramp (TOTAL-1: the
+        # proof ascent is unscaled); the 12-level campaign retunes this anyway.
+        st = generate_stage(seed=seed, stage_idx=sidx, total_cols=total_cols, boss_chamber_idx=bc_idx, total_stages=TOTAL_STAGES - 1,
                             firebar_seen=firebar_seen)
         firebar_seen = firebar_seen or any(h.kind == 2 for h in st.hazards)
         assert st.strict_passed, f"{name} (seed={seed}) bypassed strict quality gate"
@@ -150,8 +274,8 @@ def all_stages():
         assert len(st.hazards) >= 1, f"{name} has no hazards"
         if sidx >= 5:
             assert len(st.pickups) >= 2, f"{name} late stage ships only {len(st.pickups)} pickup(s)"
-        if sidx == TOTAL_STAGES - 1:
-            assert any(h.kind == 2 for h in st.hazards), f"{name} final stage should showcase a firebar"
+        if sidx == TOTAL_STAGES - 2:
+            assert any(h.kind == 2 for h in st.hazards), f"{name} final flat stage should showcase a firebar"
         assert any(p.kind == PUP_HEART for p in st.pickups), f"{name} missing guaranteed heart"
         grid = TileGrid(st.rows)
         for p in st.pickups:
@@ -163,6 +287,20 @@ def all_stages():
             ), f"{name} pickup {p} has no standable ledge below"
         res.append((name, st.cols, st.checkpoint, st.rows))
         gen_objs.append(st)
+
+    # Proof vertical stage (hand-authored, machine-validated climb).
+    p = PROOF_STAGE
+    assert len(p["rows"]) == 52 and all(len(r) == p["cols"] for r in p["rows"])
+    validate_proof(p["rows"])
+    grid = TileGrid(p["rows"])
+    for kind, x, y in p["pickups"]:
+        pc, pr = x >> 3, (y - 24) >> 3
+        assert grid.col_at_rc(pr, pc) < COL_SPIKE, f"proof pickup {(kind, x, y)} embedded in solid/spike"
+        assert any(
+            grid.col_at_rc(pr + dr, pc) in (COL_SOLID, COL_ONEWAY) for dr in range(1, 6)
+        ), f"proof pickup {(kind, x, y)} has no standable ledge below"
+    assert any(k == PUP_HEART for k, _, _ in p["pickups"]), "proof missing guaranteed heart"
+    res.append((p["name"], p["cols"], p["chk"], p["rows"]))
     return res, gen_objs
 
 
@@ -189,14 +327,14 @@ def main():
         "",
     ]
     for name, cols, chk_xy, rows in stages:
-        enc = rle_encode(rows, cols)
+        enc = rle_encode(rows, cols, len(rows))
         rle_lines.append(f"const unsigned char {name}_rle[{len(enc)}] = {{")
         for off in range(0, len(enc), 16):
             chunk = ", ".join(f"0x{b:02X}" for b in enc[off:off + 16])
             rle_lines.append(f"    {chunk},")
         rle_lines.append("};")
         rle_lines.append("")
-        print(f"{name}: {26 * cols} -> {len(enc)} bytes RLE (cols={cols}, chk={chk_xy})")
+        print(f"{name}: {len(rows) * cols} -> {len(enc)} bytes RLE (cols={cols} rows={len(rows)} chk={chk_xy})")
     with open(OUT_RLE, "w") as f:
         f.write("\n".join(rle_lines) + "\n")
 
@@ -207,9 +345,16 @@ def main():
         "",
     ]
     assert len(stages) == TOTAL_STAGES, f"emitting {len(stages)} stages, want TOTAL_STAGES={TOTAL_STAGES}"
+    nrows = [len(s[3]) for s in stages]
+    spawn = [PROOF_STAGE["spawn"] if s[0] == PROOF_STAGE["name"] else (24, 186) for s in stages]
+    boss_col = [PROOF_STAGE["boss_col"] if s[0] == PROOF_STAGE["name"] else s[1] - 32 for s in stages]
     lines.append(f"static const unsigned char adv_stage_cols[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[1]) for s in stages) + " };")
+    lines.append(f"static const unsigned char adv_stage_rows[{TOTAL_STAGES}] = {{ " + ", ".join(str(n) for n in nrows) + " };")
     lines.append(f"static const unsigned int  adv_stage_chk_x[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[2][0]) for s in stages) + " };")
-    lines.append(f"static const unsigned char adv_stage_chk_y[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[2][1]) for s in stages) + " };")
+    lines.append(f"static const unsigned int  adv_stage_chk_y[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[2][1]) for s in stages) + " };")
+    lines.append(f"static const unsigned int  adv_stage_spawn_x[{TOTAL_STAGES}] = {{ " + ", ".join(str(p[0]) for p in spawn) + " };")
+    lines.append(f"static const unsigned int  adv_stage_spawn_y[{TOTAL_STAGES}] = {{ " + ", ".join(str(p[1]) for p in spawn) + " };")
+    lines.append(f"static const unsigned char adv_stage_boss_col[{TOTAL_STAGES}] = {{ " + ", ".join(str(b) for b in boss_col) + " };")
     lines.append("")
 
     lines.append(f"static const AdvEnDef adv_gen_en_tbl[{len(gen_objs)}][{MAX_ENEMIES}] = {{")
@@ -252,6 +397,36 @@ def main():
             else:
                 lines.append("        { PUP_NONE, 0, 240 },")
         lines.append("    },")
+    lines.append("};")
+    lines.append("")
+
+    # Proof vertical stage entity tables (hand-authored; AdvEnDef/AdvPupDef
+    # come from src/adv_load.c, same as the generated tables above).
+    lines.append(f"static const AdvEnDef adv_proof_en_tbl[{MAX_ENEMIES}] = {{")
+    for i in range(MAX_ENEMIES):
+        if i < len(PROOF_STAGE["enemies"]):
+            e = PROOF_STAGE["enemies"][i]
+            lines.append(f"    {{ {en_names[e[0]]}, {e[1]}, {e[2]}, {e[3]}, {e[4]}, {e[5]}, {e[6]} }},")
+        else:
+            lines.append("    { 0, 0, 240, 0, 0, 0, 0 },")
+    lines.append("};")
+    lines.append("")
+    lines.append(f"static const AdvEnDef adv_proof_haz_tbl[{MAX_HAZARDS}] = {{")
+    for i in range(MAX_HAZARDS):
+        if i < len(PROOF_STAGE["hazards"]):
+            h = PROOF_STAGE["hazards"][i]
+            lines.append(f"    {{ {h[0]}, {h[1]}, {h[2]}, {h[3]}, {h[4]}, {h[5]}, 0 }},")
+        else:
+            lines.append("    { 0, 0, 240, 0, 0, 0, 0 },")
+    lines.append("};")
+    lines.append("")
+    lines.append(f"static const AdvPupDef adv_proof_pup_tbl[{MAX_PICKUPS}] = {{")
+    for i in range(MAX_PICKUPS):
+        if i < len(PROOF_STAGE["pickups"]):
+            k, x, y = PROOF_STAGE["pickups"][i]
+            lines.append(f"    {{ {pup_names[k]}, {x}, {y} }},")
+        else:
+            lines.append("    { PUP_NONE, 0, 240 },")
     lines.append("};")
     lines.append("")
 

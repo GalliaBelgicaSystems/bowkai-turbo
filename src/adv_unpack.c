@@ -25,10 +25,12 @@ extern const unsigned char adv_stage_4_rle[];
 extern const unsigned char adv_stage_5_rle[];
 extern const unsigned char adv_stage_6_rle[];
 extern const unsigned char adv_stage_7_rle[];
+extern const unsigned char adv_stage_8_rle[];
 
 static const unsigned char * const u_rle_tbl[ADV_STAGE_COUNT] = {
     adv_stage_0_rle, adv_stage_1_rle, adv_stage_2_rle, adv_stage_3_rle,
-    adv_stage_4_rle, adv_stage_5_rle, adv_stage_6_rle, adv_stage_7_rle
+    adv_stage_4_rle, adv_stage_5_rle, adv_stage_6_rle, adv_stage_7_rle,
+    adv_stage_8_rle
 };
 
 static unsigned char u_char_to_tile(unsigned char stage, char ch) {
@@ -68,23 +70,39 @@ static unsigned char u_tile_pal(unsigned char t) {
     return 0;
 }
 
-void adv_decode_bank4(unsigned char stage, unsigned char ncols) {
+void adv_decode_bank4(unsigned char stage, unsigned char ncols, unsigned char nrows) {
     const unsigned char *rle;
     unsigned char r, c, t, cnt, p2, sr, sh;
     unsigned int aidx;
+    unsigned char tall;
     if (stage >= ADV_STAGE_COUNT) stage = 0;
     rle = u_rle_tbl[stage];
+    tall = (nrows > 26);
     r = 0; c = 0;
     while (*rle) {
         cnt = *rle++;
         t = u_char_to_tile(stage, (char)(*rle++));
         p2 = (t != TILE_EMPTY) ? u_tile_pal(t) : 0;
-        while (cnt-- && r < ARENA_ROWS) {
-            arena_map[((unsigned int)r << 8) + c] = t;
+        while (cnt-- && r < nrows) {
+            if (tall) arena_map[((unsigned int)r << 6) + c] = t;
+            else arena_map[((unsigned int)r << 8) + c] = t;
             if (p2 != 0) {
-                sr = r + ARENA_ROW_OFF;
-                sh = (unsigned char)(((sr & 2) << 1) | (c & 2));
-                aidx = (((unsigned int)sr >> 2) << 6) | (c >> 2);
+                if (tall) {
+                    /* World row r lives at NT row (r+3)%30. The tile area is
+                       only 30 rows (rows 30-31 are the attribute table), so
+                       the tall camera stays tile-aligned and shows exactly 30
+                       consecutive rows -- the cycle is exact, no seam row.
+                       Attrs mirror the tall 64-byte-per-NT buffer
+                       (nt*64 + arow*8 + acol). */
+                    sr = (unsigned char)((r + ARENA_ROW_OFF) % 30);
+                    sh = (unsigned char)(((sr & 2) << 1) | (c & 2));
+                    aidx = (((unsigned int)(sr >> 2) & 7) << 3) | ((c & 31) >> 2) |
+                           ((c & 32) ? 64 : 0);
+                } else {
+                    sr = r + ARENA_ROW_OFF;
+                    sh = (unsigned char)(((sr & 2) << 1) | (c & 2));
+                    aidx = (((unsigned int)sr >> 2) << 6) | (c >> 2);
+                }
                 adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | (p2 << sh));
             }
             c++;

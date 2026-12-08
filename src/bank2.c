@@ -615,20 +615,41 @@ static const unsigned char adv_boss_base2[8] = {
 };
 static const unsigned char adv_boss_pal2[8] = { 0, 0, 2, 3, 1, 3, 1, 2 };
 
+/* Tall sprite HUD: hearts/ammo pinned top-left, boss bar top-right.
+   Only compiled for tall stages (flat keeps the tile HUD + sprite-0 split). */
+static void adv_draw_hud_spr_b2(void) {
+    unsigned char i, n, m;
+    for (i = 0; i < ADV_MAX_HP; i++) {
+        PUT_SPR2((unsigned char)(8 + (i << 3)), 8, (i < adv.hp) ? SPR_HEART : SPR_HUD_NONE, 0);
+    }
+    n = (p_ammo[0] > MAX_AMMO) ? MAX_AMMO : p_ammo[0];
+    for (i = 0; i < MAX_AMMO; i++) {
+        if (i < n) PUT_SPR2((unsigned char)(44 + (i << 3)), 8, SPR_HUD_AMMO, 0);
+    }
+    if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0) {
+        m = (adv.boss_max_hp > 12) ? 12 : adv.boss_max_hp;
+        for (i = 0; i < m; i++) {
+            PUT_SPR2((unsigned char)(248 - (i << 3)), 17, (i < adv.boss_hp) ? SPR_HEART : SPR_HUD_NONE, 0);
+        }
+    }
+}
+
 static void adv_draw_boss_spr_b2(unsigned int cam0) {
-    unsigned int dx;
+    unsigned int dx, sy;
     unsigned char bt, atk, sa;
     if (!adv.boss_lock || !adv.boss_active || adv.boss_hp == 0) return;
     if (adv.boss_inv > 0 && (frame_cnt & 2)) return;
     dx = adv.boss_x - cam0;
     if (dx >= 224) return;
+    sy = adv.boss_y - adv.cam_y;
+    if (sy >= 224) return;
     bt = adv.boss_type & 7;
     atk = (adv.boss_phase == 1 || adv.boss_tmr < 14 || (frame_cnt & 16)) ? 0x10 : 0;
     sa = adv_boss_pal2[bt];
     if ((bt == BOSS_SHOGUN || bt == BOSS_NOBUNAGA) && adv.boss_phase == 1 && (frame_cnt & 4)) sa = 3;
     if (!adv.boss_dir) sa |= OAM_FLIP_H;
     zp_sx = (unsigned char)dx;
-    zp_sy = adv.boss_y;
+    zp_sy = (unsigned char)sy;
     zp_st = (unsigned char)(adv_boss_base2[bt] + atk);
     zp_sa = sa;
     fast_adv_boss_oam();
@@ -640,10 +661,11 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
     for (k = 0; k < MAX_ARROWS; k++) {
         i = (unsigned char)((k + rot) & 7);
         if (a_state[i] == ARROW_FREE) continue;
+        if (a_py[i] >= 232) continue;
         if (adv.boss_lock && adv.cam_x == adv.boss_cam_x) {
             sx8 = (unsigned char)(a_px[i] - 4);
         } else {
-            dx = (adv.a_wx[i] + 4) - cam0;
+            dx = (adv_ax[i] + 4) - cam0;
             if (dx >= 256) continue;
             sx8 = (unsigned char)(dx - 8);
         }
@@ -674,7 +696,8 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
     }
     for (i = 0; i < MAX_PARTICLES; i++) {
         if (pt_tmr[i] == 0) continue;
-        dx = adv.pt_wx[i] - cam0;
+        if (pt_y[i] >= 232) continue;
+        dx = adv_pwx[i] - cam0;
         if (dx >= 248) continue;
         zp_sx = (unsigned char)dx;
         zp_sy = pt_y[i];
@@ -686,7 +709,8 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
 
 static void adv_render_sprites_b2(void) {
     unsigned char i, st, sa, ph;
-    unsigned int cam0 = adv.cam_x, dx;
+    unsigned int cam0 = adv.cam_x, cam1 = adv.cam_y, dx;
+    unsigned char tall = (adv.rows > 26);
 
     if (game_state == STATE_PAUSED) {
         /* Keep Sprite 0 active for HUD split while hiding gameplay sprites behind banner */
@@ -697,8 +721,10 @@ static void adv_render_sprites_b2(void) {
         return;
     }
 
-    /* Sprite 0: invisible behind-BG trigger bar on scanline 20 (TILE_DIVIDER) for split() */
-    PUT_SPR2(8, 15, SPR_S0_HIT, 0x23);
+    /* Sprite 0: invisible behind-BG trigger bar on scanline 20 (TILE_DIVIDER) for split().
+       Tall stages scroll the full screen and draw the HUD as sprites instead. */
+    if (!tall) PUT_SPR2(8, 15, SPR_S0_HIT, 0x23);
+    else adv_draw_hud_spr_b2();
 
     d_idx = 0;
     /* Rotate OAM priority across Player/Boss/Arrows (4-phase) for 8-sprites/scanline fairness */
@@ -725,15 +751,19 @@ static void adv_render_sprites_b2(void) {
 
     /* Mid-level Checkpoint Flagpole */
     dx = adv.chk_x - cam0;
-    if (dx < 248 && adv.chk_y >= 12) {
-        unsigned char cx = (unsigned char)dx;
-        unsigned char fy = adv.chk_hit ? (unsigned char)(adv.chk_y - 9 + adv.chk_anim) : (unsigned char)(adv.chk_y + 5);
-        st = adv.chk_hit ? ((frame_cnt & 8) ? SPR_FLAG_0 : SPR_FLAG_1) : SPR_FLAG_0;
-        sa = adv.chk_hit ? 0 : 1;
-        PUT_SPR2(cx, (unsigned char)(adv.chk_y - 10), SPR_FLAG_TOP, 3);
-        PUT_SPR2(cx, (unsigned char)(adv.chk_y - 2),  SPR_FLAG_POLE, 3);
-        PUT_SPR2(cx, (unsigned char)(adv.chk_y + 6),  SPR_FLAG_POLE, 3);
-        PUT_SPR2((unsigned char)(cx + 5), fy, st, sa);
+    if (dx < 248) {
+        unsigned int sy = adv.chk_y - cam1;
+        if (sy >= 12 && sy < 224) {
+            unsigned char cx = (unsigned char)dx;
+            unsigned char cys = (unsigned char)sy;
+            unsigned char fy = adv.chk_hit ? (unsigned char)(cys - 9 + adv.chk_anim) : (unsigned char)(cys + 5);
+            st = adv.chk_hit ? ((frame_cnt & 8) ? SPR_FLAG_0 : SPR_FLAG_1) : SPR_FLAG_0;
+            sa = adv.chk_hit ? 0 : 1;
+            PUT_SPR2(cx, (unsigned char)(cys - 10), SPR_FLAG_TOP, 3);
+            PUT_SPR2(cx, (unsigned char)(cys - 2),  SPR_FLAG_POLE, 3);
+            PUT_SPR2(cx, (unsigned char)(cys + 6),  SPR_FLAG_POLE, 3);
+            PUT_SPR2((unsigned char)(cx + 5), fy, st, sa);
+        }
     }
 
     /* Enemies */
@@ -742,6 +772,7 @@ static void adv_render_sprites_b2(void) {
         if (et == EN_NONE) continue;
         dx = adv.en_x[i] - cam0;
         if (dx >= 248) continue;
+        { unsigned int esy = adv.en_y[i] - cam1; if (esy >= 224) continue; zp_sy = (unsigned char)esy; }
         if (et == EN_SLIME) {
             st = (frame_cnt & 8) ? SPR_SLIME1 : SPR_SLIME2;
             sa = 2;
@@ -752,7 +783,7 @@ static void adv_render_sprites_b2(void) {
             st = (adv.en_tmr[i] < 18) ? SPR_SENTRY2 : SPR_SENTRY1;
             sa = (adv.px < adv.en_x[i]) ? OAM_FLIP_H : 0;
         }
-        zp_sx = (unsigned char)dx; zp_sy = adv.en_y[i]; zp_st = st; zp_sa = sa;
+        zp_sx = (unsigned char)dx; zp_st = st; zp_sa = sa;
         fast_spr();
     }
 
@@ -763,6 +794,7 @@ static void adv_render_sprites_b2(void) {
         if (pt == PUP_NONE) continue;
         dx = adv.ap_x[i] - cam0;
         if (dx >= 248) continue;
+        { unsigned int psy = adv.ap_y[i] - cam1; if (psy >= 224) continue; zp_sy = (unsigned char)(psy - d_d); }
         if (pt == PUP_HEART) {
             st = SPR_HEART;
             sa = 0;
@@ -770,7 +802,7 @@ static void adv_render_sprites_b2(void) {
             st = pup_tiles2[pt];
             sa = pup_pals2[pt];
         }
-        zp_sx = (unsigned char)dx; zp_sy = (unsigned char)(adv.ap_y[i] - d_d); zp_st = st; zp_sa = sa;
+        zp_sx = (unsigned char)dx; zp_st = st; zp_sa = sa;
         fast_spr();
     }
 
@@ -780,9 +812,12 @@ static void adv_render_sprites_b2(void) {
     for (i = 0; i < MAX_ADV_HAZARDS; i++) {
         if (!adv.ah_active[i]) continue;
         if (adv.ah_active[i] == HZ_SAW) {
+            unsigned int hsy;
             dx = adv.ah_x[i] - cam0;
             if (dx >= 248) continue;
-            zp_sx = (unsigned char)dx; zp_sy = adv.ah_y[i]; zp_st = st; zp_sa = 0;
+            hsy = adv.ah_y[i] - cam1;
+            if (hsy >= 224) continue;
+            zp_sx = (unsigned char)dx; zp_sy = (unsigned char)hsy; zp_st = st; zp_sa = 0;
             fast_spr();
         } else {
             /* Rotating fireball: tip ball only (matches the validator hitbox;
@@ -790,13 +825,14 @@ static void adv_render_sprites_b2(void) {
                lives in fixed PRG3 (always mapped); dx/ph are dead here. */
             ph = (unsigned char)((adv.ah_maxx[i] + (fb_tick[i] >> 3)) & 31);
             dx = adv.ah_minx[i] - cam0 + (unsigned int)fb_off[ph] - 4;
-            if (dx < 244) {
+            { unsigned int fsy = (unsigned int)((int)adv.ah_y[i] + fb_off[(unsigned char)((ph + 8) & 31)] - 4) - cam1;
+            if (dx < 244 && fsy < 232) {
                 zp_sx = (unsigned char)dx;
-                zp_sy = (unsigned char)((int)adv.ah_y[i] + fb_off[(unsigned char)((ph + 8) & 31)] - 4);
+                zp_sy = (unsigned char)fsy;
                 zp_st = SPR_FIREBALL;
                 zp_sa = 0;
                 fast_spr();
-            }
+            } }
         }
     }
 }

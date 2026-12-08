@@ -124,8 +124,8 @@ unsigned char adv_stage_opt = 0;
 static unsigned char adv_stage_cur = 0;
 static unsigned int  adv_total_sec = 0;
 static unsigned char adv_total_hits = 0;
-static unsigned int tile_upd_adr[4];
-static unsigned char tile_upd_cnt = 0;
+unsigned int tile_upd_adr[4];
+unsigned char tile_upd_cnt = 0;
 
 unsigned char pad_cur[MAX_PLAYERS];
 unsigned char pad_prev[MAX_PLAYERS];
@@ -139,7 +139,10 @@ static unsigned char play_sec = 0;
 static unsigned char ot_ammo_tmr = 0;
 static unsigned char u_dash_len;
 static signed char u_accel, u_maxvx, u_neg_maxvx;
-static unsigned char vram_buf[96];
+/* VRAM update buffer lives in WRAM (ADV_BSS) to keep main-RAM BSS small. */
+#pragma bss-name (push, "ADV_BSS")
+unsigned char vram_buf[96];
+#pragma bss-name (pop)
 static const unsigned char bit_mask[4] = { 1, 2, 4, 8 };
 
 /* Palettes */
@@ -157,57 +160,6 @@ static const unsigned char bg_pal[16] = {
     0x0F, 0x08, 0x27, 0x30  /* Pal 3: Umber, Gold, White (UI/Stars) */
 };
 
-/* Per-stage Adventure biome palettes: Forest, Oni Citadel, Alpine Ice, Desert Ruins */
-static const unsigned char adv_bg_pals[ADV_STAGE_COUNT][16] = {
-    {   /* Stage 1: Bamboo Forest */
-        0x0F, 0x07, 0x16, 0x37,
-        0x0F, 0x0A, 0x19, 0x20,
-        0x0F, 0x01, 0x11, 0x30,
-        0x0F, 0x08, 0x27, 0x30
-    },
-    {   /* Stage 2: Dark Slate Citadel */
-        0x0F, 0x06, 0x16, 0x27,
-        0x0F, 0x00, 0x10, 0x30,
-        0x0F, 0x02, 0x12, 0x30,
-        0x0F, 0x08, 0x27, 0x30
-    },
-    {   /* Stage 3: Frozen Mist Alps (Snow & Ice) */
-        0x0F, 0x0C, 0x1C, 0x30,
-        0x0F, 0x11, 0x21, 0x30,
-        0x0F, 0x02, 0x2C, 0x30,
-        0x0F, 0x08, 0x27, 0x30
-    },
-    {   /* Stage 4: Scorched Desert & Demon Ruins */
-        0x0F, 0x07, 0x16, 0x37,
-        0x0F, 0x07, 0x17, 0x37,
-        0x0F, 0x04, 0x16, 0x30,
-        0x0F, 0x08, 0x27, 0x30
-    },
-    {   /* Stage 5: Ashen Market (Nobunaga ember fortress) */
-        0x0F, 0x06, 0x16, 0x27,
-        0x0F, 0x07, 0x16, 0x30,
-        0x0F, 0x02, 0x12, 0x30,
-        0x0F, 0x08, 0x27, 0x30
-    },
-    {   /* Stage 6: Sky Shrine (Kenshin alpine duel) */
-        0x0F, 0x0C, 0x1C, 0x30,
-        0x0F, 0x0A, 0x19, 0x20,
-        0x0F, 0x01, 0x11, 0x30,
-        0x0F, 0x08, 0x27, 0x30
-    },
-    {   /* Stage 7: Tiger Lair (Shingen forest hunt) */
-        0x0F, 0x07, 0x16, 0x37,
-        0x0F, 0x0A, 0x1A, 0x20,
-        0x0F, 0x01, 0x11, 0x30,
-        0x0F, 0x08, 0x27, 0x30
-    },
-    {   /* Stage 8: Crimson Keep (Yukimura final) */
-        0x0F, 0x06, 0x16, 0x37,
-        0x0F, 0x04, 0x14, 0x30,
-        0x0F, 0x02, 0x12, 0x30,
-        0x0F, 0x08, 0x27, 0x30
-    }
-};
 
 static const unsigned char spr_pal[16] = {
     0x0F, 0x0F, 0x16, 0x37, /* P1: Crimson */
@@ -923,70 +875,6 @@ void update_arrows(void) {
     }
 }
 
-static const unsigned char hud_nt_lsb[4] = { 0x23, 0x2B, 0x33, 0x3B };
-
-static void refresh_hud_vram(void) {
-    static unsigned char r_i, r_pos, r_mask, r_am;
-    if (!hud_dirty) return;
-    r_mask = hud_dirty;
-    hud_dirty = 0;
-    r_pos = 0;
-
-    if (game_mode == MODE_TRIALS) {
-        if (r_mask & 0x41) {
-            vram_buf[r_pos++] = 0x20 | NT_UPD_HORZ;
-            vram_buf[r_pos++] = 0x23;
-            vram_buf[r_pos++] = 4;
-            vram_buf[r_pos++] = '0' + trials_rem;
-            r_am = p_ammo[0];
-            vram_buf[r_pos++] = (r_am > 0) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
-            vram_buf[r_pos++] = (r_am > 1) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
-            vram_buf[r_pos++] = (r_am > 2) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
-
-            vram_buf[r_pos++] = 0x20;
-            vram_buf[r_pos++] = 0x35;
-            vram_buf[r_pos++] = '0' + trials_rem;
-
-            vram_buf[r_pos++] = 0x20 | NT_UPD_HORZ;
-            vram_buf[r_pos++] = 0x3A;
-            vram_buf[r_pos++] = 2;
-            vram_buf[r_pos++] = '0' + (trials_sec / 10);
-            vram_buf[r_pos++] = '0' + (trials_sec % 10);
-        }
-    } else {
-        for (r_i = 0; r_i < MAX_PLAYERS; r_i++) {
-            if (!(r_mask & bit_mask[r_i]) || slot_cfg[r_i] == SLOT_OFF) continue;
-
-            /* Row 1: NTADR_A((i<<3)+3, 1) is always $20xx */
-            vram_buf[r_pos++] = 0x20 | NT_UPD_HORZ;
-            vram_buf[r_pos++] = hud_nt_lsb[r_i];
-            vram_buf[r_pos++] = 4;
-            vram_buf[r_pos++] = '0' + p_wins[r_i];
-            if (!p_alive[r_i]) {
-                vram_buf[r_pos++] = TILE_SKULL;
-                vram_buf[r_pos++] = TILE_EMPTY;
-                vram_buf[r_pos++] = TILE_EMPTY;
-            } else {
-                r_am = p_ammo[r_i];
-                vram_buf[r_pos++] = (r_am > 0) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
-                vram_buf[r_pos++] = (r_am > 1) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
-                vram_buf[r_pos++] = (r_am > 2) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
-            }
-        }
-    }
-
-    while (tile_upd_cnt > 0) {
-        tile_upd_cnt--;
-        vram_buf[r_pos++] = (unsigned char)(tile_upd_adr[tile_upd_cnt] >> 8);
-        vram_buf[r_pos++] = (unsigned char)(tile_upd_adr[tile_upd_cnt] & 0xFF);
-        vram_buf[r_pos++] = TILE_EMPTY;
-    }
-
-    if (r_pos > 0) {
-        vram_buf[r_pos] = NT_UPD_EOF;
-        set_vram_update(vram_buf);
-    }
-}
 
 static void render_sprites(void) {
     mmc1_set_bank(2);
@@ -1002,7 +890,7 @@ static void start_round(void) {
     char sname[20];
     ppu_off();
     set_vram_update(NULL);
-    pal_bg((game_mode == MODE_ADVENTURE) ? adv_bg_pals[adv_stage_cur & 7] : bg_pal);
+    pal_bg((game_mode == MODE_ADVENTURE) ? adv_bg_pal_b0(adv_stage_cur) : bg_pal);
     if (game_mode == MODE_ADVENTURE) {
         const char *sp;
         unsigned char k = 0;
@@ -1013,7 +901,8 @@ static void start_round(void) {
         while (sp[k] && k < 19) { sname[k] = sp[k]; k++; }
         sname[k] = '\0';
         mmc1_set_bank(0);
-        draw_hud_static_b0();
+        /* Tall stages draw the HUD as sprites; leave NT rows 0-2 empty. */
+        if (adv.rows <= 26) draw_hud_static_b0();
         rbuf[0] = 'S'; rbuf[1] = 'T'; rbuf[2] = 'A'; rbuf[3] = 'G'; rbuf[4] = 'E'; rbuf[5] = ' ';
         rbuf[6] = '1' + adv.stage;
         rbuf[7] = '\0';
@@ -1021,7 +910,7 @@ static void start_round(void) {
     } else {
         mmc1_set_bank(0);
         draw_hud_static_b0();
-        load_arena_b0(arena_idx);
+        bank_arena_load(arena_idx);
         rbuf[0] = 'R'; rbuf[1] = 'O'; rbuf[2] = 'U'; rbuf[3] = 'N'; rbuf[4] = 'D'; rbuf[5] = ' ';
         if (round_num >= 10) {
             rbuf[6] = '0' + (round_num / 10);
@@ -1031,7 +920,11 @@ static void start_round(void) {
             rbuf[6] = '0' + round_num;
             rbuf[7] = '\0';
         }
-        draw_banner_b0(rbuf, arena_name_b0(arena_idx));
+        {
+            char aname[20];
+            bank_arena_name(arena_idx, aname, sizeof(aname));
+            draw_banner_b0(rbuf, aname);
+        }
     }
     tile_upd_cnt = 0;
     hud_dirty = (game_mode == MODE_ADVENTURE) ? 0 : 0x0F;
@@ -1045,7 +938,7 @@ static void start_round(void) {
     game_state = STATE_ROUND_IN;
     state_timer = turbo_mode ? 34 : 50;
     ppu_on_all();
-    refresh_hud_vram();
+    refresh_hud_vram_b0();
     /* 8 stages share the 4 stage tracks (Nobunaga reuses STAGE1, Kenshin STAGE2, ...). */
     bank0_bgm((game_mode == MODE_ADVENTURE) ? (unsigned char)(BGM_STAGE1 + (adv.stage & 3)) : arena_bgm[arena_idx]);
     bgm_set_tempo_b0(turbo_mode ? 6 : 7);
@@ -1054,13 +947,12 @@ static void start_round(void) {
 static void clear_banner_reload_arena(void) {
     ppu_off();
     set_vram_update(NULL);
-    pal_bg((game_mode == MODE_ADVENTURE) ? adv_bg_pals[adv_stage_cur & 7] : bg_pal);
+    pal_bg((game_mode == MODE_ADVENTURE) ? adv_bg_pal_b0(adv_stage_cur) : bg_pal);
     if (game_mode == MODE_ADVENTURE) {
         mmc1_set_bank(2);
         adv_restore_view_vram_b2();
     } else {
-        mmc1_set_bank(0);
-        restore_banner_area_b0(arena_idx);
+        bank_arena_restore(arena_idx);
     }
     ppu_on_all();
 }
@@ -1108,35 +1000,6 @@ static void enter_splash(void) {
     splash_timer = 0;
     game_state = STATE_SPLASH;
     ppu_on_all();
-}
-
-static void adv_put_nt_tile(unsigned char col, unsigned char row, unsigned char tile) {
-    unsigned int base = (col & 32) ? NAMETABLE_B : NAMETABLE_A;
-    vram_adr(base + ((unsigned int)row << 5) + (col & 31));
-    vram_put(tile);
-}
-
-static void adv_draw_nt_str(unsigned char c0, unsigned char row, const char *s) {
-    unsigned char len = 0, x, i;
-    while (s[len]) len++;
-    if (!len) return;
-    x = (32 - len) >> 1;
-    for (i = 0; i < len; i++) {
-        adv_put_nt_tile((unsigned char)(c0 + x + i), row, (unsigned char)s[i]);
-    }
-}
-
-static void adv_draw_banner(const char *line1, const char *line2) {
-    unsigned char c0 = (unsigned char)(adv.cam_x >> 3);
-    unsigned char r, i;
-    for (r = 12; r <= 16; r++) {
-        unsigned char fill = (r == 12 || r == 16) ? TILE_DIVIDER : TILE_EMPTY;
-        for (i = 0; i < 24; i++) {
-            adv_put_nt_tile((unsigned char)(c0 + 4 + i), r, fill);
-        }
-    }
-    adv_draw_nt_str(c0, 13, line1);
-    adv_draw_nt_str(c0, 15, line2);
 }
 
 static void begin_ui_screen(void) {
@@ -1213,7 +1076,9 @@ void main(void) {
 
     while (1) {
         ppu_wait_nmi();
-        if (game_mode == MODE_ADVENTURE &&
+        /* Flat stages split the HUD (scroll 0,0) from the playfield; tall
+           stages scroll the full screen, so no split and no sprite 0. */
+        if (game_mode == MODE_ADVENTURE && adv.rows <= 26 &&
             (game_state == STATE_PLAY || game_state == STATE_PAUSED) &&
             OAM_BUF[1] == SPR_S0_HIT && OAM_BUF[0] < 32) {
             unsigned int sx = (unsigned int)adv.cam_x;
@@ -1227,11 +1092,22 @@ void main(void) {
 
         if (shake_tmr > 0) {
             shake_tmr--;
-            if (game_mode == MODE_ADVENTURE && (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
+            if (game_mode == MODE_ADVENTURE && adv.rows > 26 &&
+                (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
+                /* Tall: shake the 2D scroll around the camera. */
+                unsigned int scx = adv.cam_x, scy = adv.cam_y;
+                scx = (shake_tmr & 2) ? scx + 2 : (scx >= 2 ? scx - 2 : 0);
+                scy = (shake_tmr & 1) ? scy + 2 : (scy >= 2 ? scy - 2 : 0);
+                scroll(scx, scy);
+            } else if (game_mode == MODE_ADVENTURE && (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
                 scroll(0, 0);
             } else {
                 scroll((shake_tmr & 2) ? 2 : 0, (shake_tmr & 1) ? 2 : 0);
             }
+        } else if (game_mode == MODE_ADVENTURE && adv.rows > 26 &&
+                   (game_state == STATE_PLAY || game_state == STATE_PAUSED ||
+                    game_state == STATE_ROUND_IN || game_state == STATE_ROUND_END)) {
+            scroll(adv.cam_x, adv.cam_y);
         } else {
             scroll(0, 0);
         }
@@ -1257,7 +1133,7 @@ void main(void) {
                 set_vram_update(NULL);
                 ppu_off();
                 if (game_mode == MODE_ADVENTURE) {
-                    adv_draw_banner("PAUSED", "START:GO   SELECT:MENU");
+                    adv_draw_banner_b0("PAUSED", "START:GO   SELECT:MENU");
                     render_sprites();
                 } else {
                     draw_banner_b0("PAUSED", "START:GO   SELECT:MENU");
@@ -1275,7 +1151,9 @@ void main(void) {
                         if (adv.clear) {
                             adv_total_hits += adv.hits_taken;
                             adv_total_sec += adv.time_sec;
-                            if (adv.stage + 1 < ADV_STAGE_COUNT) {
+                            /* 8-stage campaign (stages 0..7); the index-8 proof ascent is
+                               reached via stage select, not sequential progression. */
+                            if (adv.stage + 1 < ADV_STAGE_COUNT - 1) {
                                 adv_cp_active = 0;
                                 adv_stage_cur = adv.stage + 1;
                                 game_state = STATE_ROUND_END;
@@ -1320,8 +1198,7 @@ void main(void) {
             }
 
             if (game_mode != MODE_TRIALS) {
-                mmc1_set_bank(1);
-                bot_update_all_b1();
+                bank_bot_update(game_mode == MODE_ADVENTURE ? 1 : 0);
             }
             for (i = 0; i < MAX_PLAYERS; i++) {
                 if (p_active[i] && p_alive[i]) {
@@ -1393,7 +1270,9 @@ void main(void) {
                 mmc1_set_bank(2);
                 update_particles_b2();
             }
-            refresh_hud_vram();
+            mmc1_set_bank(0);
+            refresh_hud_vram_b0();
+            mmc1_set_bank(2);
             if (!round_done) {
                 if (u_t || b2_kill_mask) mmc1_set_bank(2);
                 render_sprites_b2();
@@ -1413,7 +1292,7 @@ void main(void) {
                         prep_banner_b0();
                         draw_award_banner_b0("TRIALS CLEAR!", tbuf, "START:RETRY  SEL:MENU");
                         ppu_on_all();
-                        refresh_hud_vram();
+                        refresh_hud_vram_b0();
                         bank0_bgm(BGM_VICTORY);
                         bank0_sfx(SFX_WIN);
                     } else {
@@ -1441,7 +1320,7 @@ void main(void) {
                                 prep_banner_b0();
                                 draw_award_banner_b0((winner_id == 0) ? "TEAM A CHAMP!" : "TEAM B CHAMP!", abuf, "START:REMATCH SEL:MENU");
                                 ppu_on_all();
-                                refresh_hud_vram();
+                                refresh_hud_vram_b0();
                                 bank0_bgm(BGM_VICTORY);
                                 bank0_sfx(SFX_WIN);
                             } else {
@@ -1450,7 +1329,7 @@ void main(void) {
                                 prep_banner_b0();
                                 draw_banner_b0((winner_id == 255) ? "ROUND DRAW!" : ((winner_id == 0) ? "TEAM A WINS!" : "TEAM B WINS!"), "NEXT ROUND...");
                                 ppu_on_all();
-                                refresh_hud_vram();
+                                refresh_hud_vram_b0();
                                 bank0_sfx(SFX_WIN);
                             }
                         } else {
@@ -1469,7 +1348,7 @@ void main(void) {
                                 prep_banner_b0();
                                 draw_award_banner_b0(wbuf, abuf, "START:REMATCH SEL:MENU");
                                 ppu_on_all();
-                                refresh_hud_vram();
+                                refresh_hud_vram_b0();
                                 bank0_bgm(BGM_VICTORY);
                                 bank0_sfx(SFX_WIN);
                             } else {
@@ -1484,7 +1363,7 @@ void main(void) {
                                     draw_banner_b0(rbuf, "NEXT ROUND...");
                                 }
                                 ppu_on_all();
-                                refresh_hud_vram();
+                                refresh_hud_vram_b0();
                                 bank0_sfx(SFX_WIN);
                             }
                         }

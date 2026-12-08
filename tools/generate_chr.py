@@ -1018,6 +1018,28 @@ def build_chr():
         "...22...",
         "........",
     ]))
+    # 0x4E: Tall-mode HUD empty heart (outline of 0x47; paired with SPR_HUD_NONE)
+    pt1[0x4E] = encode_tile(parse_8x8([
+        ".22..22.",
+        "23.22..2",
+        "23.....2",
+        "2......2",
+        ".2....2.",
+        "..2..2..",
+        "...22...",
+        "........",
+    ]))
+    # 0x4F: Tall-mode HUD ammo pip (paired with SPR_HUD_AMMO)
+    pt1[0x4F] = encode_tile(parse_8x8([
+        "...3....",
+        "..333...",
+        "..333...",
+        "...3....",
+        "........",
+        "........",
+        "........",
+        "........",
+    ]))
     # 0x48..0x49: Adventure Oni Slime (2 bounce frames)
     pt1[0x48] = encode_tile(parse_8x8([
         ".3....3.",

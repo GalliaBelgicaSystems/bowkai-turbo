@@ -72,6 +72,21 @@ def main() -> int:
 
     # 1. OFF_* constants used by the Lua adventure section.
     want = {
+        "OFF_PX": offs["px"],
+        "OFF_PY": offs["py"],
+        "OFF_CAM_X": offs["cam_x"],
+        "OFF_CAM_Y": offs["cam_y"],
+        "OFF_HP": offs["hp"],
+        "OFF_STAGE": offs["stage"],
+        "OFF_CLEAR": offs["clear"],
+        "OFF_BOSS_LOCK": offs["boss_lock"],
+        "OFF_BOSS_ACTIVE": offs["boss_active"],
+        "OFF_BOSS_TYPE": offs["boss_type"],
+        "OFF_BOSS_INV": offs["boss_inv"],
+        "OFF_BOSS_TMR": offs["boss_tmr"],
+        "OFF_BOSS_X": offs["boss_x"],
+        "OFF_LAST_CAM_COL": offs["last_cam_col"],
+        "OFF_ROWS": offs["rows"],
         "OFF_COLS": offs["cols"],
         "OFF_BOSS_COL": offs["boss_col"],
         "OFF_BOSS_CAM": offs["boss_cam_x"],

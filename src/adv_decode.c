@@ -6,8 +6,8 @@
    start_round) runs with rendering off. */
 #include "game.h"
 
-void adv_decode_rle_fixed(unsigned char stage, unsigned char ncols) {
+void adv_decode_rle_fixed(unsigned char stage, unsigned char ncols, unsigned char nrows) {
     mmc1_set_bank(4);
-    adv_decode_bank4(stage, ncols);
+    adv_decode_bank4(stage, ncols, nrows);
     mmc1_set_bank(2);
 }

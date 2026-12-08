@@ -19,7 +19,7 @@ Voices: `FLUTE` = triangle, `DRONE` = pulse 50%, `BASS` = triangle,
 | 5 | `stage3_torii_nagare` | Stage 3 | E Insen | 112 | 20 | ~43s |
 | 6 | `stage4_shadow_iwato` | Stage 4 | D Iwato | 120 | 20 | ~40s |
 | 7 | `victory_gagaku` | Victory (ceremonial) | C Hirajoshi | 100 | 16 | ~38s |
-| 8 | `overtime_turbo` | Sudden-death overtime | A Iwato | 140 | 24 | ~41s |
+| 8 | `overtime_turbo` | Sudden-death overtime (drum assault) | A Iwato | 168 | 28 | ~40s |
 | 9 | `trials_kaze` | Trials time attack | D Hirajoshi | 144 | 24 | ~40s |
 | 10 | `menu_chaya` | Menu / lobby | A Insen (low) | 96 | 16 | ~40s |
 | 11 | `boss_shogun` | Boss / final | E Hirajoshi (low) | 120 | 20 | ~40s |

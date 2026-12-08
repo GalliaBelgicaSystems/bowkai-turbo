@@ -1,10 +1,10 @@
 /* BANK4: Adventure RLE unpacker — executes from the same switchable bank
    that holds the stage RLE (src/adv_rle.c), so it reads data directly with
    no bank switch inside. Invoked via the tiny fixed-bank trampoline
-   adv_decode_rle_fixed() which maps BANK4, calls here, then restores BANK2. */
+   adv_decode_rle_fixed() which maps BANK4, calls here, then restores BANK2.
+   Tables below are const (RODATA4); function autos live on the shared C
+   stack (compiled without -Cl; see Makefile). */
 #include "game.h"
-/* Unpacker static-locals live in WRAM (ADV_BSS has ~480B free); main RAM is full. */
-#pragma bss-name (push, "ADV_BSS")
 
 static const unsigned char u_biome_top[ADV_STAGE_COUNT] = {
     TILE_STONE_TOP, TILE_CASTLE_TOP, TILE_SNOW_TOP, TILE_SAND_TOP,
@@ -14,6 +14,17 @@ static const unsigned char u_biome_fill[ADV_STAGE_COUNT] = {
     TILE_STONE, TILE_CASTLE_FILL, TILE_SNOW_FILL, TILE_SAND_FILL,
     TILE_CASTLE_FILL, TILE_STONE, TILE_SNOW_FILL, TILE_SAND_FILL
 };
+
+/* Stage RLE lives in BANK4 with this unpacker; only this file may read it.
+   (Declared here instead of game.h so no other bank can touch it.) */
+extern const unsigned char adv_stage_0_rle[];
+extern const unsigned char adv_stage_1_rle[];
+extern const unsigned char adv_stage_2_rle[];
+extern const unsigned char adv_stage_3_rle[];
+extern const unsigned char adv_stage_4_rle[];
+extern const unsigned char adv_stage_5_rle[];
+extern const unsigned char adv_stage_6_rle[];
+extern const unsigned char adv_stage_7_rle[];
 
 static const unsigned char * const u_rle_tbl[ADV_STAGE_COUNT] = {
     adv_stage_0_rle, adv_stage_1_rle, adv_stage_2_rle, adv_stage_3_rle,
@@ -81,4 +92,3 @@ void adv_decode_bank4(unsigned char stage, unsigned char ncols) {
         }
     }
 }
-#pragma bss-name (pop)

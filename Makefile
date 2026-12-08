@@ -55,8 +55,9 @@ src/bank2.o: src/bank2.c src/game.h src/arenas_defs.h src/sfx.h neslib.h
 src/adv_rle.o: src/adv_rle.c
 	$(CC) -c $(B4FLAGS) src/adv_rle.c -o $@
 
-# No -Cl here: static locals would bloat BSS (RAM is 7B over); the unpacker is
-# a leaf, so its locals live on the shared C stack instead.
+# No -Cl here: static locals would bloat BSS (RAM is 7B over); the unpacker
+# calls only two tiny static helpers, so its auto locals live on the shared
+# C stack instead.
 src/adv_unpack.o: src/adv_unpack.c src/game.h neslib.h
 	$(CC) -c -C nes.cfg -t nes -O -I . --code-name BANK4 --rodata-name RODATA4 src/adv_unpack.c -o $@
 

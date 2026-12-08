@@ -944,11 +944,16 @@ static void adv_step_enemies_boss(void) {
         if (adv.boss_inv > 0) adv.boss_inv--;
         adv.boss_dir = (adv.px + 6 < adv.boss_x + 16) ? 1 : 0;
 
-        { unsigned char bt = (unsigned char)(adv.boss_type & 3);
+        /* Warlord variants reuse the 4 base handlers: Nobunaga fights as
+           Shogun, Kenshin flies as Tengu, Shingen hunts as Orochi, Yukimura
+           duels as Tamamo (matches adv_boss_base2 art in bank2.c). A plain
+           & 3 would swap Nobunaga/Kenshin, so map through boss_family. */
+        static const unsigned char boss_family[8] = { 0, 1, 2, 3, 1, 0, 2, 3 };
+        { unsigned char bt = boss_family[adv.boss_type & 7];
         if (bt == BOSS_TENGU) {
-            /* Daitengu / Kenshin (types 0/5 share art): airborne boss soaring
-               above the arena; Kenshin's faster cycle comes from its load-time
-               tmr (see adv_load.c), so no extra code here. */
+            /* Daitengu / Kenshin (types 0/5 share Tengu art): airborne boss
+               soaring above the arena; Kenshin's only edge is load-time HP/
+               palette/first-timer (see adv_load.c), so no extra code here. */
             /* Swooping Daitengu: airborne boss soaring above Dojo platforms */
             if (adv.boss_vx > 0) {
                 adv.boss_x += 2;
@@ -1026,9 +1031,9 @@ static void adv_step_enemies_boss(void) {
                 }
             }
         } else {
-            /* Tamamo-no-Mae / Yukimura (types 3/7 share art): master duelists
-               with fast leaps, dashes & mid-air 8-way shots; Yukimura's edge
-               comes from load-time HP/tmr (see adv_load.c). */
+            /* Tamamo-no-Mae / Yukimura (types 3/7 share Tamamo art): duelists
+               with fast leaps, dashes & mid-air 8-way shots; Yukimura differs
+               only by load-time HP/palette/opening timer (see adv_load.c). */
             if (adv.boss_phase == 0) {
                 adv.boss_vx = adv.boss_dir ? -2 : 2;
                 adv_step_boss_platformer(6);
@@ -1055,7 +1060,7 @@ static void adv_step_enemies_boss(void) {
                 }
             }
         }
-        } /* shared art handlers selected by (boss_type & 3) */
+        } /* shared art handlers selected via boss_family[boss_type & 7] */
 
         /* Player vs Boss collision (headstomp deals 1 damage; body hit hurts player) */
         if (p_alive[0] &&

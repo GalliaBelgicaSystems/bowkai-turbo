@@ -543,14 +543,6 @@ const char *adv_stage_name_b2(unsigned char stage);
 /* Banked stage RLE (fixed-decode trampoline reads BANK4 while caller is BANK2) */
 void adv_decode_rle_fixed(unsigned char stage, unsigned char ncols);
 void adv_decode_bank4(unsigned char stage, unsigned char ncols);
-extern const unsigned char adv_stage_0_rle[];
-extern const unsigned char adv_stage_1_rle[];
-extern const unsigned char adv_stage_2_rle[];
-extern const unsigned char adv_stage_3_rle[];
-extern const unsigned char adv_stage_4_rle[];
-extern const unsigned char adv_stage_5_rle[];
-extern const unsigned char adv_stage_6_rle[];
-extern const unsigned char adv_stage_7_rle[];
 void build_match_award_b1(char *out);
 
 /* Bank 1 -> Bank 0 -> Bank 1 SFX bridge */

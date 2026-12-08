@@ -205,7 +205,6 @@ BOSS_CHAMBER_5 = [
     "################################",
     "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
     "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
-    "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
 ]
 
 # Stage 7: Takeda Shingen (On-foot hunter) — Tiger-Lair remix (no spikes)
@@ -302,6 +301,7 @@ class GeneratedStage:
 
 def _stamp_boss_chamber(canvas: list[list[str]], boss_chamber_idx: int, boss_col: int) -> None:
     tmpl = BOSS_CHAMBERS[boss_chamber_idx]
+    assert len(tmpl) == ARENA_ROWS, f"BOSS_CHAMBER_{boss_chamber_idx} has {len(tmpl)} rows, want {ARENA_ROWS}"
     for r in range(ARENA_ROWS):
         assert len(tmpl[r]) == 32, f"BOSS_CHAMBER_{boss_chamber_idx} row {r} len {len(tmpl[r])}"
         for dx, ch in enumerate(tmpl[r]):

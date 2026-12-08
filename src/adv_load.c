@@ -90,52 +90,9 @@ static const AdvPupDef adv_pup_tbl[2][MAX_ADV_PUPS] = {
     }
 };
 
-static const unsigned char biome_top[ADV_STAGE_COUNT] = {
-    TILE_STONE_TOP, TILE_CASTLE_TOP, TILE_SNOW_TOP, TILE_SAND_TOP,
-    TILE_CASTLE_TOP, TILE_STONE_TOP, TILE_SNOW_TOP, TILE_SAND_TOP
-};
-static const unsigned char biome_fill[ADV_STAGE_COUNT] = {
-    TILE_STONE, TILE_CASTLE_FILL, TILE_SNOW_FILL, TILE_SAND_FILL,
-    TILE_CASTLE_FILL, TILE_STONE, TILE_SNOW_FILL, TILE_SAND_FILL
-};
-
-static unsigned char adv_char_to_tile(unsigned char stage, char ch) {
-    switch (ch) {
-        case '#': return biome_top[stage];
-        case '%': return biome_fill[stage];
-        case '=': return TILE_WOOD;
-        case '|': return TILE_PILLAR;
-        case '*': return TILE_CRACKED;
-        case '-': return TILE_BRIDGE;
-        case '^': return TILE_SPIKE_UP;
-        case 'v': return (stage == 2) ? TILE_ICICLE_DN : TILE_SPIKE_DN;
-        case 'O': return TILE_PORTAL;
-        case 'L': return TILE_LANTERN;
-        case 'B': return (stage == 3) ? TILE_CACTUS : TILE_BAMBOO;
-        case 'F': return (stage == 3) ? TILE_CACTUS : TILE_BAMBOO_LF;
-        case 'W': return TILE_SHOJI;
-        case 'T': return TILE_TORII_L;
-        case 'M': return TILE_TORII_M;
-        case 'R': return TILE_TORII_R;
-        case 'P': return TILE_TORII_P;
-        case '/': return TILE_ROOF_L;
-        case '\\':return TILE_ROOF_R;
-        case 'A': return TILE_MOUNT;
-        default:  return TILE_EMPTY;
-    }
-}
-
-static unsigned char adv_tile_pal(unsigned char t) {
-    if (t == TILE_STONE_TOP || t == TILE_STONE || (t >= TILE_CRACKED && t <= TILE_SAND_FILL) ||
-        t == TILE_BAMBOO || t == TILE_BAMBOO_LF || t == TILE_MOUNT)
-        return 1;
-    if ((t >= TILE_SPIKE_UP && t <= TILE_PORTAL) || t == TILE_ICICLE_DN)
-        return 2;
-    if (t == TILE_STAR_FULL || t == TILE_AMMO_FULL || t == TILE_HEART_FULL)
-        return 3;
-    return 0;
-}
-
+/* Tile mapping lives in the BANK4 unpacker (src/adv_unpack.c: u_char_to_tile /
+   u_tile_pal / u_biome_*); the banked RLE decode is the single converter so
+   the two copies cannot drift. Only the row-29 VRAM helper stays here. */
 static unsigned char adv_tile_at_sr(unsigned char sr, unsigned char c) {
     if (sr < ARENA_ROW_OFF) return TILE_EMPTY;
     if (sr == 29) {
@@ -299,7 +256,7 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.boss_tmr = 35;
         adv.boss_gnd = 1;
     } else if (stage == 4) {
-        /* Oda Nobunaga: Shuten-Doji art, relentless brawler (fast dash cycle) */
+        /* Oda Nobunaga: Shuten-Doji art; Shogun-brawler stat variant (HP/palette/opening timer) */
         adv.boss_type = BOSS_NOBUNAGA;
         adv.boss_hp = 10;
         adv.boss_max_hp = 10;
@@ -309,7 +266,7 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.boss_tmr = 38;
         adv.boss_gnd = 1;
     } else if (stage == 5) {
-        /* Uesugi Kenshin: Daitengu art, swift aerial duelist */
+        /* Uesugi Kenshin: Daitengu art; Tengu-flyer stat variant (HP/palette/opening timer) */
         adv.boss_type = BOSS_KENSHIN;
         adv.boss_hp = 8;
         adv.boss_max_hp = 8;
@@ -320,7 +277,7 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.boss_tmr = 44;
         adv.boss_gnd = 0;
     } else if (stage == 6) {
-        /* Takeda Shingen: Orochi art, patient hunter with faster volleys */
+        /* Takeda Shingen: Orochi art; Orochi-hunter stat variant (HP/palette/opening timer) */
         adv.boss_type = BOSS_SHINGEN;
         adv.boss_hp = 10;
         adv.boss_max_hp = 10;
@@ -330,7 +287,7 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.boss_tmr = 36;
         adv.boss_gnd = 1;
     } else {
-        /* Sanada Yukimura: Tamamo art, final master duelist */
+        /* Sanada Yukimura: Tamamo art; Tamamo-duelist stat variant (HP/palette/opening timer) */
         adv.boss_type = BOSS_YUKIMURA;
         adv.boss_hp = 12;
         adv.boss_max_hp = 12;

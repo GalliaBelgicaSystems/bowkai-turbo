@@ -17,8 +17,9 @@ from tools.adv_gen.validator import validate_level
 # Campaign ramp: difficulties rise monotonically with stage index (D = idx/(N-1)).
 # Stages 1-2 hand-authored; stages 3-8 generated with rising length/density.
 # Bosses 1-4: Daitengu/Shuten-Doji/Orochi/Tamamo; 5-8: Nobunaga/Kenshin/
-# Shingen/Yukimura warlord variants reusing the sengoku sprite set with
-# tougher AI (see adv_load.c) since PT1 holds exactly 4 boss metasprite pairs.
+# Shingen/Yukimura warlord stat variants (HP/palette/opening timer, same 4
+# handlers — see boss_family in adventure.c) since PT1 holds exactly 4 boss
+# metasprite pairs.
 # Difficulty/length/unlock math in scorer.py + generator.py scales automatically.
 TOTAL_STAGES = 8
 GENERATED_PRESETS = [
@@ -130,6 +131,7 @@ def all_stages():
     for name, total_cols, chk_xy, bc_idx, prefix_rows in HAND_STAGES:
         boss_col = total_cols - 32
         assert len(prefix_rows) == 26
+        assert len(BOSS_CHAMBERS[bc_idx]) == 26, f"BOSS_CHAMBER_{bc_idx} has {len(BOSS_CHAMBERS[bc_idx])} rows"
         rows = [prefix_rows[r] + BOSS_CHAMBERS[bc_idx][r] for r in range(26)]
         assert all(len(row) == total_cols for row in rows)
         grid = TileGrid(rows)
@@ -200,9 +202,10 @@ def main():
         "#define ADVENTURE_LEVELS_H",
         "",
     ]
-    lines.append("static const unsigned char adv_stage_cols[8] = { " + ", ".join(str(s[1]) for s in stages) + " };")
-    lines.append("static const unsigned int  adv_stage_chk_x[8] = { " + ", ".join(str(s[2][0]) for s in stages) + " };")
-    lines.append("static const unsigned char adv_stage_chk_y[8] = { " + ", ".join(str(s[2][1]) for s in stages) + " };")
+    assert len(stages) == TOTAL_STAGES, f"emitting {len(stages)} stages, want TOTAL_STAGES={TOTAL_STAGES}"
+    lines.append(f"static const unsigned char adv_stage_cols[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[1]) for s in stages) + " };")
+    lines.append(f"static const unsigned int  adv_stage_chk_x[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[2][0]) for s in stages) + " };")
+    lines.append(f"static const unsigned char adv_stage_chk_y[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[2][1]) for s in stages) + " };")
     lines.append("")
 
     lines.append(f"static const AdvEnDef adv_gen_en_tbl[{len(gen_objs)}][{MAX_ENEMIES}] = {{")

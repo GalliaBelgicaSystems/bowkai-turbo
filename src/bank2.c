@@ -608,9 +608,10 @@ static const unsigned char adv_arr_tile2[8] = {
 };
 
 /* 8 warlord variants reuse the 4 sengoku metasprite pairs (PT1 0x60-0xDF is
-   full): entries 4-7 are palette/AI remixes — Nobunaga (Shogun art, gold
-   flash), Kenshin (Tengu art, silver), Shingen (Orochi art, ember), Yukimura
-   (Tamamo art, crimson). Base index is boss_type & 3 in the draw below. */
+   full): entries 4-7 are palette/stat remixes sharing the base-4 handlers —
+   Nobunaga (Shogun art, gold flash), Kenshin (Tengu art, silver), Shingen
+   (Orochi art, ember), Yukimura (Tamamo art, crimson). Indexed by
+   boss_type & 7; AI family mapping lives in adventure.c (boss_family). */
 static const unsigned char adv_boss_base2[8] = {
     SPR_BOSS_TENGU_F0, SPR_BOSS_SHOGUN_F0, SPR_BOSS_OROCHI_F0, SPR_BOSS_TAMAMO_F0,
     SPR_BOSS_SHOGUN_F0, SPR_BOSS_TENGU_F0, SPR_BOSS_OROCHI_F0, SPR_BOSS_TAMAMO_F0

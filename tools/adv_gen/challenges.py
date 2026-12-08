@@ -1565,3 +1565,41 @@ CHALLENGE_BUILDERS = {
     "ember_skyway": build_ember_skyway,
     "spike_well": build_spike_well,
 }
+
+
+# Chunk role vocabulary: which gameplay each chunk delivers. Lives here
+# (beside the builders) so the generator, fingerprint, similarity, and
+# archetype modules share one definition instead of drifting apart.
+COMBAT_CHUNKS = {"patrol_bridge", "sawblade_archer", "spike_pit", "cracked_gate", "cracked_chain"}
+ASCENT_CHUNKS = {"vertical_ascent", "wall_chimney", "wall_climb", "meat_shaft", "spike_kick_pit", "tight_wall_dash_up"}
+DESCENT_CHUNKS = {"vertical_descent", "spike_descend_dash"}
+WALLJUMP_SPIKE_CHUNKS = {"meat_shaft", "spike_kick_pit", "tight_wall_dash_up", "firebar_shaft"}
+DASH_PRECISION_CHUNKS = {"tight_wall_dash_up", "spike_descend_dash"}
+PRECISION_CHUNKS = {"meat_shaft", "spike_kick_pit", "spike_thread", "tight_wall_dash_up", "spike_descend_dash", "firebar_cross", "firebar_shaft", "cracked_chain"}
+FIREBAR_CHUNKS = {"firebar_cross", "firebar_shaft", "firebar_traverse", "ember_skyway"}
+# Mixed tall-stage phase pools (left-to-right snake: climb, traverse high,
+# drop, run the depths, climb again into the arena drop-shaft).
+MIXED_UP = {"shaft_up", "cavern_climb"}
+MIXED_HIGH = {"high_road", "firebar_traverse", "ember_skyway"}
+MIXED_DOWN = {"drop_shaft", "spike_well"}
+MIXED_LOW = {"depth_run", "depth_run_b"}
+MIXED_ALL = MIXED_UP | MIXED_HIGH | MIXED_DOWN | MIXED_LOW
+MIXED_COLS = 60
+MIXED_ROWS = 48
+MIXED_ARENA_C0 = 46
+MIXED_BOSS_COL = 47
+MIXED_GOAL_COL = 53
+HAZARD_CHUNKS = {"sawblade_archer"} | FIREBAR_CHUNKS
+
+
+def chunk_role(name: str) -> str:
+    """Coarse gameplay role of one chunk for composition fingerprints."""
+    if name == "recovery":
+        return "recovery"
+    if name in COMBAT_CHUNKS:
+        return "combat"
+    if name in PRECISION_CHUNKS:
+        return "precision"
+    if name in ASCENT_CHUNKS or name in DESCENT_CHUNKS:
+        return "vertical"
+    return "traversal"

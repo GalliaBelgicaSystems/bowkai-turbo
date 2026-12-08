@@ -3,8 +3,27 @@
 import random
 from dataclasses import dataclass, field, replace
 
+from .archetypes import fit_bonus, front_for, mixed_preferences, pick_archetype
 from .challenges import (
+    ASCENT_CHUNKS,
     CHALLENGE_BUILDERS,
+    COMBAT_CHUNKS,
+    DASH_PRECISION_CHUNKS,
+    DESCENT_CHUNKS,
+    FIREBAR_CHUNKS,
+    HAZARD_CHUNKS,
+    MIXED_ALL,
+    MIXED_ARENA_C0,
+    MIXED_BOSS_COL,
+    MIXED_COLS,
+    MIXED_DOWN,
+    MIXED_GOAL_COL,
+    MIXED_HIGH,
+    MIXED_LOW,
+    MIXED_ROWS,
+    MIXED_UP,
+    PRECISION_CHUNKS,
+    WALLJUMP_SPIKE_CHUNKS,
     Chunk,
     EN_ARCHER,
     EnemySpec,
@@ -15,7 +34,9 @@ from .challenges import (
     PUP_HEART,
     PickupSpec,
 )
+from .fingerprint import StageFingerprint, ensure_fingerprint, extract_fingerprint
 from .physics import ADV_COLS, ARENA_ROWS, COL_ONEWAY, COL_SOLID, COL_SPIKE, TileGrid
+from .similarity import novelty
 from .scorer import (
     campaign_difficulty,
     score_chunk,
@@ -300,6 +321,7 @@ class GeneratedStage:
     placed_chunks: list[PlacedChunk]
     validation: ValidationResult
     strict_passed: bool = True
+    archetype: str = ""
 
 
 def _stamp_boss_chamber(canvas: list[list[str]], boss_chamber_idx: int, boss_col: int) -> None:
@@ -352,26 +374,8 @@ def _clear_cols(canvas: list[list[str]], c0: int, c1: int, stage_idx: int, boss_
             canvas[r][c] = "."
 
 
-COMBAT_CHUNKS = {"patrol_bridge", "sawblade_archer", "spike_pit", "cracked_gate", "cracked_chain"}
-ASCENT_CHUNKS = {"vertical_ascent", "wall_chimney", "wall_climb", "meat_shaft", "spike_kick_pit", "tight_wall_dash_up"}
-DESCENT_CHUNKS = {"vertical_descent", "spike_descend_dash"}
-WALLJUMP_SPIKE_CHUNKS = {"meat_shaft", "spike_kick_pit", "tight_wall_dash_up", "firebar_shaft"}
-DASH_PRECISION_CHUNKS = {"tight_wall_dash_up", "spike_descend_dash"}
-PRECISION_CHUNKS = {"meat_shaft", "spike_kick_pit", "spike_thread", "tight_wall_dash_up", "spike_descend_dash", "firebar_cross", "firebar_shaft", "cracked_chain"}
-FIREBAR_CHUNKS = {"firebar_cross", "firebar_shaft", "firebar_traverse", "ember_skyway"}
-# Mixed tall-stage phase pools (left-to-right snake: climb, traverse high,
-# drop, run the depths, climb again into the arena drop-shaft).
-MIXED_UP = {"shaft_up", "cavern_climb"}
-MIXED_HIGH = {"high_road", "firebar_traverse", "ember_skyway"}
-MIXED_DOWN = {"drop_shaft", "spike_well"}
-MIXED_LOW = {"depth_run", "depth_run_b"}
-MIXED_ALL = MIXED_UP | MIXED_HIGH | MIXED_DOWN | MIXED_LOW
-MIXED_COLS = 60
-MIXED_ROWS = 48
-MIXED_ARENA_C0 = 46
-MIXED_BOSS_COL = 47
-MIXED_GOAL_COL = 53
-HAZARD_CHUNKS = {"sawblade_archer"} | FIREBAR_CHUNKS
+# Chunk role vocabulary lives in challenges.py (beside the builders); the
+# plain import above keeps every name importable from this module too.
 
 # Monotonic unlock schedule: chunk -> minimum campaign difficulty D (0..1).
 # A mechanic's first appearance is always sampled tame (see generate_stage),
@@ -466,6 +470,7 @@ def _choose_candidate_types(
     has_hazard: bool = False,
     difficulty: float = 0.0,
     introduced: frozenset[str] | set[str] = frozenset(),
+    archetype: str = "",
 ) -> list[str]:
     def _locked(name: str) -> bool:
         return UNLOCK_D.get(name, 0.0) > difficulty + 1e-9
@@ -520,6 +525,14 @@ def _choose_candidate_types(
         filtered = [p for p in pool if p != prev_name] or pool
 
     rng.shuffle(filtered)
+    # Campaign-history archetype steering: front this stage's structural
+    # pools (early vs late) without touching unlocks, caps, or the
+    # intro-isolation and hazard/combat/precision priorities below.
+    if archetype:
+        t = cur_col / max(1, boss_col)
+        ordered = [p for p in front_for(archetype, t) if p in filtered]
+        if ordered:
+            filtered = ordered + [p for p in filtered if p not in ordered]
     # Intro-before-reuse: a newly unlocked mechanic jumps the queue once so the
     # player meets it in isolation before it is mixed into the general rotation.
     unseen = [p for p in filtered if p in UNLOCK_D and UNLOCK_D[p] > 0.0 and p not in introduced]
@@ -585,6 +598,8 @@ class _Placement:
     firebar_seen: bool
     nrows: int = ARENA_ROWS
     tight: bool = False
+    # Soft per-chunk fitness nudges from the campaign-history archetype.
+    arch_fit: dict = field(default_factory=dict)
 
 
 def _chunk_tuning(
@@ -719,6 +734,9 @@ def _select_chunk(st: _Placement, cand_types: list[str]):
                 fit += 0.25
             elif cname in COMBAT_CHUNKS and st.combat_count < 2:
                 fit += 0.15
+            # Campaign-history archetype steering: soft fitness nudge only.
+            # Unlocks, validation, and difficulty matching still decide.
+            fit += st.arch_fit.get(cname, 0.0)
             if len(st.enemies) + len(ch.enemies) > MAX_ENEMIES:
                 fit -= 0.15
             if len(st.hazards) + len(ch.hazards) > MAX_HAZARDS:
@@ -843,6 +861,9 @@ def generate_stage(
     total_stages: int = 4,
     difficulty: float | None = None,
     firebar_seen: bool = False,
+    history: list | None = None,
+    archetype: str | None = None,
+    novelty_picks: int = 1,
 ) -> GeneratedStage:
     """Generate a complete validated 26xN parkour stage deterministically from seed.
 
@@ -850,6 +871,12 @@ def generate_stage(
     campaign ramps monotonically no matter how many stages exist. When
     total_cols is None it is derived from D (128 -> 224) for longer later
     levels; pass an explicit width to override (e.g. hand-tuned stages).
+
+    history (GeneratedStage list or fingerprints) makes the generator
+    campaign-aware: it steers this stage toward the least-used eligible
+    gameplay archetype and, with novelty_picks > 1, keeps the most novel
+    of the first strict-passing candidates. Deterministic and optional --
+    without history the generator behaves exactly as before.
     """
     camp_d = difficulty if difficulty is not None else campaign_difficulty(stage_idx, total_stages)
     if total_cols is None:
@@ -858,6 +885,10 @@ def generate_stage(
     bc_idx = stage_idx if boss_chamber_idx is None else boss_chamber_idx
     boss_row = 23 if bc_idx == 0 else 22
     last_err = ""
+    hist_fps = [ensure_fingerprint(h) for h in history] if history else []
+    arch = archetype or pick_archetype(hist_fps, camp_d, "flat", stage_idx, seed)
+    arch_fit = fit_bonus(arch)
+    winners: list[tuple[bool, float, GeneratedStage]] = []
 
     for attempt in range(max_attempts):
         sub_seed = seed + attempt * 9973
@@ -912,6 +943,7 @@ def generate_stage(
                 has_hazard=(len(hazards) > 0),
                 difficulty=camp_d,
                 introduced=introduced,
+                archetype=arch,
             )
             # Tutorial: no dash-gated jumps until the player has room to learn them
             allow_dash_here = (cur_col >= 18) and (camp_d > 0.05 or cur_col >= 40)
@@ -937,6 +969,7 @@ def generate_stage(
                     introduced=introduced,
                     solo_bar=solo_bar,
                     firebar_seen=firebar_seen,
+                    arch_fit=arch_fit,
                 ),
                 cand_types,
             )
@@ -1112,7 +1145,7 @@ def generate_stage(
             )
             continue
 
-        return GeneratedStage(
+        stage = GeneratedStage(
             seed=seed,
             used_seed=sub_seed,
             stage_idx=stage_idx,
@@ -1126,8 +1159,20 @@ def generate_stage(
             placed_chunks=placed,
             validation=val,
             strict_passed=meets_strict,
+            archetype=arch,
         )
+        if not hist_fps:
+            return stage
+        # Campaign-aware: keep the most novel of the first strict passes.
+        # Novelty never overrides playability -- validation and the strict
+        # gate already passed; this only chooses among playable winners.
+        winners.append((meets_strict, novelty(extract_fingerprint(stage), hist_fps), stage))
+        if len(winners) >= max(1, novelty_picks):
+            break
 
+    if winners:
+        winners.sort(key=lambda w: (w[0], w[1]), reverse=True)
+        return winners[0][2]
     raise RuntimeError(f"Failed to validate generated stage for seed={seed} after {max_attempts} attempts: {last_err}")
 
 
@@ -1209,19 +1254,38 @@ def _stamp_mixed_arena(canvas: list[list[str]], floor_row: int) -> int:
 def generate_mixed_stage(seed: int, stage_idx: int = 8, max_attempts: int = 20,
                           cols: int = MIXED_COLS, total_stages: int = 11,
                           firebar_seen: bool = True,
-                          ban: frozenset[str] | set[str] = frozenset()) -> GeneratedStage:
+                          ban: frozenset[str] | set[str] = frozenset(),
+                          history: list | None = None,
+                          archetype: str | None = None,
+                          novelty_picks: int = 1) -> GeneratedStage:
     """Generate a validated mixed tall stage: climb, traverse high, drop,
     run the depths, then fall into a compact end arena (48x60).
 
     Same left-to-right probe machinery as flat stages, but the pools follow a
     vertical snake schedule and the finale is a stamped arena instead of the
     32-column boss chamber. `ban` excludes chunk types from every phase pool
-    so shipped stages can lock distinct skeletons by construction."""
+    so shipped stages can lock distinct skeletons by construction.
+
+    `history` (GeneratedStage list or fingerprints) steers phase picks
+    toward the least-used chunks via soft fitness nudges and, with
+    novelty_picks > 1, keeps the most novel of the first strict passes.
+    """
     assert cols <= 64, "tall 64-stride map caps mixed stages at 64 cols"
     camp_d = campaign_difficulty(stage_idx, total_stages)
     assert camp_d >= 0.75, "mixed pools unlock at D>=0.75"
     arena_c0, boss_col, goal_col = MIXED_ARENA_C0, MIXED_BOSS_COL, MIXED_GOAL_COL
     last_err = ""
+    hist_fps = [ensure_fingerprint(h) for h in history] if history else []
+    # Least-used chunk per phase first: soft nudge, bans/unlocks still rule.
+    _prefs = mixed_preferences(hist_fps)
+    arch_fit: dict[str, float] = {}
+    for _phase, _pool in (("UP", MIXED_UP), ("HIGH", MIXED_HIGH),
+                          ("DOWN", MIXED_DOWN), ("LOW", MIXED_LOW)):
+        _ordered = _prefs.get(_phase, list(_pool))
+        _n = len(_ordered)
+        for _rank, _nm in enumerate(_ordered):
+            arch_fit[_nm] = 0.08 * (1.0 - _rank / max(1, _n - 1))
+    winners: list[tuple[bool, float, GeneratedStage]] = []
 
     for attempt in range(max_attempts):
         sub_seed = seed + attempt * 9973
@@ -1277,6 +1341,7 @@ def generate_mixed_stage(seed: int, stage_idx: int = 8, max_attempts: int = 20,
                     introduced=introduced,
                     solo_bar=False,
                     firebar_seen=firebar_seen,
+                    arch_fit=arch_fit,
                 ),
                 cand_types,
             )
@@ -1410,7 +1475,8 @@ def generate_mixed_stage(seed: int, stage_idx: int = 8, max_attempts: int = 20,
             )
             continue
 
-        return GeneratedStage(
+        _high = [p.name for p in placed if p.name in MIXED_HIGH]
+        stage = GeneratedStage(
             seed=seed,
             used_seed=sub_seed,
             stage_idx=stage_idx,
@@ -1424,8 +1490,20 @@ def generate_mixed_stage(seed: int, stage_idx: int = 8, max_attempts: int = 20,
             placed_chunks=placed,
             validation=val,
             strict_passed=meets_strict,
+            archetype=archetype or (f"mixed:{_high[0]}" if _high else "mixed"),
         )
+        if not hist_fps:
+            return stage
+        # Campaign-aware: keep the most novel of the first strict passes;
+        # validation and the strict gate already passed, so playability
+        # is never traded for novelty.
+        winners.append((meets_strict, novelty(extract_fingerprint(stage), hist_fps), stage))
+        if len(winners) >= max(1, novelty_picks):
+            break
 
+    if winners:
+        winners.sort(key=lambda w: (w[0], w[1]), reverse=True)
+        return winners[0][2]
     try:
         with open("/tmp/mixed_fail.txt", "w") as f:
             f.write(f"seed={seed} err={last_err}\n")

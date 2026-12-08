@@ -7,9 +7,11 @@ from collections import Counter
 
 from tools.compile_adventure import all_stages
 from .exporter import export_json, format_stage_c_snippet, rle_encode
-from .generator import generate_stage
+from .fingerprint import extract_fingerprint
+from .generator import generate_mixed_stage, generate_stage
 from .physics import TileGrid
 from .scorer import score_trajectory
+from .similarity import nearest, pairwise_report
 from .validator import validate_level
 from .visualizer import render_level_png, render_sheet_png
 
@@ -130,6 +132,65 @@ def cmd_sheet(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_novelty_report(args: argparse.Namespace) -> int:
+    """Audit the shipped campaign for repeated gameplay, then prove the
+    history-aware generator differentiates fresh candidates from it."""
+    t0 = time.perf_counter()
+    stages, gen_objs = all_stages()
+    fps = [extract_fingerprint(st) for st in gen_objs]
+    names = [f"idx{st.stage_idx}/{st.archetype or 'flat'}" for st in gen_objs]
+    print(f"Campaign: {len(fps)} generated stages "
+          f"({sum(1 for f in fps if f.kind == 'flat')} flat, "
+          f"{sum(1 for f in fps if f.kind == 'mixed')} mixed)")
+    print("Archetypes:", {a: sum(1 for f in fps if f.archetype == a) for a in sorted({f.archetype for f in fps})})
+    print("\nPer-stage nearest campaign neighbor (higher = more distinct):")
+    for i, fp in enumerate(fps):
+        others = fps[:i] + fps[i + 1:]
+        d, j = nearest(fp, others)
+        # Map back to the true stage index for readability.
+        jj = j if j < i else j + 1
+        print(f"  gen[{i}] {names[i]:28s} chunks={list(fp.chunk_hist)} "
+              f"nn_dist={d:.3f} nearest=gen[{jj}] ({names[jj]})")
+    rep = pairwise_report(fps)
+    print(f"\nCampaign nearest-neighbor: min={rep['min_nn']:.3f} mean={rep['mean_nn']:.3f}")
+    print("Closest pairs (dist, a, b):", rep["pairs"][:6])
+    # Repeated chunk bigrams across the campaign.
+    bigram_use: dict[str, int] = {}
+    for fp in fps:
+        for b in fp.bigrams:
+            bigram_use[b] = bigram_use.get(b, 0) + 1
+    repeats = sorted(((c, b) for b, c in bigram_use.items() if c > 1), reverse=True)
+    print(f"Chunk bigrams reused across stages: {len(repeats)} (showing worst): {repeats[:8]}")
+
+    print(f"\nFresh-candidate batch vs campaign history "
+          f"(stages={args.stages} seeds={args.seeds} picks={args.novelty_picks}):")
+    # Chain history: each candidate joins the comparison set for the next,
+    # mirroring sequential campaign extension (each new stage avoids ALL
+    # previous patterns, not just the shipped campaign).
+    chain_hist: list = list(fps)
+    batch_fps = []
+    for sidx in args.stages:
+        for seed in args.seeds:
+            if sidx >= 8:
+                st = generate_mixed_stage(seed=seed, stage_idx=sidx, history=chain_hist,
+                                          novelty_picks=args.novelty_picks)
+            else:
+                st = generate_stage(seed=seed, stage_idx=sidx, history=chain_hist,
+                                    novelty_picks=args.novelty_picks)
+            fp = extract_fingerprint(st)
+            batch_fps.append(fp)
+            d, j = nearest(fp, fps)
+            print(f"  idx={sidx} seed={seed} arch={fp.archetype:22s} "
+                  f"strict={st.strict_passed} novelty_vs_campaign={d:.3f} "
+                  f"nearest=gen[{j}] ({names[j]})")
+            chain_hist.append(fp)
+    if len(batch_fps) > 1:
+        brep = pairwise_report(batch_fps)
+        print(f"\nBatch inter-novelty: min_nn={brep['min_nn']:.3f} mean_nn={brep['mean_nn']:.3f}")
+    print(f"\nDone in {time.perf_counter() - t0:.1f}s")
+    return 0
+
+
 def main() -> int:
     p = argparse.ArgumentParser(prog="python3 -m tools.adv_gen")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -154,6 +215,12 @@ def main() -> int:
     p_sh.add_argument("--stage", type=int, default=0, choices=[0, 1])
     p_sh.add_argument("--out", default="screenshots/adv_gen_sheet.png")
 
+    p_nov = sub.add_parser("novelty-report", help="Campaign similarity audit + history-aware batch test")
+    p_nov.add_argument("--stages", type=int, nargs="+", default=[3, 5, 7, 8],
+                       help="Stage indices for the fresh-candidate batch (8+ = mixed)")
+    p_nov.add_argument("--seeds", type=int, nargs="+", default=[501, 502])
+    p_nov.add_argument("--novelty-picks", type=int, default=3)
+
     args = p.parse_args()
     if args.cmd == "verify-existing":
         return cmd_verify_existing(args)
@@ -163,6 +230,8 @@ def main() -> int:
         return cmd_sweep(args)
     if args.cmd == "sheet":
         return cmd_sheet(args)
+    if args.cmd == "novelty-report":
+        return cmd_novelty_report(args)
     return 1
 
 

@@ -10,6 +10,7 @@ OUT_H = os.path.join(REPO_ROOT, "src", "adventure_levels.h")
 OUT_RLE = os.path.join(REPO_ROOT, "src", "adv_rle.c")
 
 from tools.adv_gen.challenges import HZ_FIREBAR, PUP_HEART
+from tools.adv_gen.fingerprint import extract_fingerprint
 from tools.adv_gen.generator import BOSS_CHAMBERS, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS, generate_mixed_stage, generate_stage
 from tools.adv_gen.physics import COL_ONEWAY, COL_SOLID, COL_SPIKE, TileGrid
 from tools.adv_gen.validator import validate_level
@@ -276,20 +277,27 @@ def all_stages():
         res.append((name, total_cols, chk_xy, rows, total_cols - 32))
 
     gen_objs = []
+    history = []  # fingerprints of generated stages, in campaign order
     firebar_seen = False
     for preset in GENERATED_PRESETS:
         name, seed, sidx, total_cols, bc_idx = preset[:5]
         layout = preset[5] if len(preset) > 5 else "flat"
         # Flat stages scale over TOTAL-1 (the proof ascent is unscaled).
+        # Campaign history flows forward: each generated stage sees the
+        # fingerprints of the ones before it, so archetype choice and the
+        # novelty pick actively avoid repeating earlier gameplay.
         if layout == "mixed":
             ban = preset[6] if len(preset) > 6 else frozenset()
             st = generate_mixed_stage(seed=seed, stage_idx=sidx, cols=total_cols, total_stages=TOTAL_STAGES - 1,
-                                      firebar_seen=firebar_seen, ban=ban)
+                                      firebar_seen=firebar_seen, ban=ban,
+                                      history=history, novelty_picks=3)
             assert len(st.rows) == 48 and st.cols <= 64, f"{name} mixed layout must be 48x<=64"
         else:
             st = generate_stage(seed=seed, stage_idx=sidx, total_cols=total_cols, boss_chamber_idx=bc_idx, total_stages=TOTAL_STAGES - 1,
-                                firebar_seen=firebar_seen)
+                                firebar_seen=firebar_seen,
+                                history=history, novelty_picks=3)
             assert len(st.rows) == 26, f"{name} flat layout must be 26 rows"
+        history.append(extract_fingerprint(st))
         firebar_seen = firebar_seen or any(h.kind == HZ_FIREBAR for h in st.hazards)
         assert st.strict_passed, f"{name} (seed={seed}) bypassed strict quality gate"
         assert len(st.enemies) >= 5, f"{name} has too few enemies ({len(st.enemies)})"

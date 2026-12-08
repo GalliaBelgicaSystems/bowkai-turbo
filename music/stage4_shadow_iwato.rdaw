@@ -12,7 +12,7 @@
    "kind": "melodic",
    "engine": "chipsys",
    "chip": "nes",
-   "volume": 0.7,
+   "volume": 0.6,
    "psg": {
     "waveform": "triangle",
     "attack": 0.2,
@@ -150,415 +150,253 @@
     "len": 7680,
     "notes": [
      {
-      "note": 79,
+      "note": 70,
       "tick": 0,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 80,
-      "tick": 24,
-      "len": 168,
+      "len": 192,
       "velocity": 100
      },
      {
-      "note": 79,
+      "note": 70,
       "tick": 192,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 80,
-      "tick": 216,
-      "len": 168,
+      "len": 192,
       "velocity": 100
      },
      {
-      "note": 86,
+      "note": 74,
       "tick": 384,
       "len": 96,
       "velocity": 100
      },
      {
-      "note": 67,
+      "note": 63,
       "tick": 480,
       "len": 96,
       "velocity": 100
      },
      {
-      "note": 70,
+      "note": 68,
       "tick": 576,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 74,
-      "tick": 600,
-      "len": 168,
+      "len": 192,
       "velocity": 100
      },
      {
-      "note": 79,
+      "note": 70,
       "tick": 768,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 80,
-      "tick": 792,
-      "len": 168,
+      "len": 192,
       "velocity": 100
      },
      {
-      "note": 79,
+      "note": 70,
       "tick": 960,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 80,
-      "tick": 984,
-      "len": 168,
+      "len": 192,
       "velocity": 100
      },
      {
-      "note": 79,
+      "note": 68,
       "tick": 1152,
       "len": 96,
       "velocity": 100
      },
      {
-      "note": 82,
+      "note": 74,
       "tick": 1248,
       "len": 96,
       "velocity": 100
      },
      {
-      "note": 70,
+      "note": 74,
       "tick": 1344,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 74,
-      "tick": 1368,
-      "len": 168,
+      "len": 192,
       "velocity": 100
      },
      {
-      "note": 79,
+      "note": 70,
       "tick": 1536,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 80,
-      "tick": 1560,
-      "len": 360,
+      "len": 384,
       "velocity": 100
      },
      {
-      "note": 70,
+      "note": 68,
       "tick": 1920,
-      "len": 24,
-      "velocity": 106
+      "len": 192,
+      "velocity": 100
      },
      {
-      "note": 74,
-      "tick": 1944,
-      "len": 168,
+      "note": 68,
+      "tick": 2112,
+      "len": 192,
       "velocity": 100
      },
      {
       "note": 70,
-      "tick": 2112,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 74,
-      "tick": 2136,
-      "len": 168,
-      "velocity": 100
-     },
-     {
-      "note": 79,
       "tick": 2304,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 80,
-      "tick": 2328,
-      "len": 168,
+      "len": 192,
       "velocity": 100
      },
      {
-      "note": 79,
+      "note": 70,
       "tick": 2496,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 80,
-      "tick": 2520,
-      "len": 168,
+      "len": 192,
       "velocity": 100
      },
      {
-      "note": 75,
+      "note": 67,
       "tick": 2688,
       "len": 96,
       "velocity": 100
      },
      {
-      "note": 80,
+      "note": 70,
       "tick": 2784,
       "len": 96,
       "velocity": 100
      },
      {
-      "note": 70,
-      "tick": 2880,
-      "len": 24,
-      "velocity": 106
-     },
-     {
       "note": 74,
-      "tick": 2904,
-      "len": 168,
+      "tick": 2880,
+      "len": 192,
       "velocity": 100
      },
      {
-      "note": 75,
+      "note": 67,
       "tick": 3072,
       "len": 96,
       "velocity": 100
      },
      {
-      "note": 80,
+      "note": 70,
       "tick": 3168,
       "len": 96,
       "velocity": 100
      },
      {
-      "note": 79,
+      "note": 70,
       "tick": 3264,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 80,
-      "tick": 3288,
-      "len": 168,
+      "len": 192,
       "velocity": 100
      },
      {
-      "note": 70,
+      "note": 68,
       "tick": 3456,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 74,
-      "tick": 3480,
-      "len": 168,
+      "len": 192,
       "velocity": 100
      },
      {
-      "note": 70,
+      "note": 68,
       "tick": 3648,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 74,
-      "tick": 3672,
-      "len": 168,
+      "len": 192,
       "velocity": 100
      },
      {
-      "note": 79,
+      "note": 70,
       "tick": 3840,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 80,
-      "tick": 3864,
-      "len": 360,
+      "len": 384,
       "velocity": 100
      },
      {
-      "note": 70,
+      "note": 68,
       "tick": 4224,
-      "len": 24,
-      "velocity": 106
+      "len": 192,
+      "velocity": 100
      },
      {
       "note": 74,
-      "tick": 4248,
-      "len": 168,
+      "tick": 4416,
+      "len": 192,
       "velocity": 100
      },
      {
       "note": 70,
-      "tick": 4416,
-      "len": 24,
-      "velocity": 106
+      "tick": 4608,
+      "len": 192,
+      "velocity": 100
+     },
+     {
+      "note": 70,
+      "tick": 4800,
+      "len": 192,
+      "velocity": 100
      },
      {
       "note": 74,
-      "tick": 4440,
-      "len": 168,
-      "velocity": 100
-     },
-     {
-      "note": 79,
-      "tick": 4608,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 80,
-      "tick": 4632,
-      "len": 168,
-      "velocity": 100
-     },
-     {
-      "note": 79,
-      "tick": 4800,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 80,
-      "tick": 4824,
-      "len": 168,
-      "velocity": 100
-     },
-     {
-      "note": 86,
       "tick": 4992,
       "len": 96,
       "velocity": 100
      },
      {
-      "note": 80,
+      "note": 68,
       "tick": 5088,
       "len": 96,
       "velocity": 100
      },
      {
-      "note": 70,
+      "note": 68,
       "tick": 5184,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 74,
-      "tick": 5208,
-      "len": 168,
+      "len": 192,
       "velocity": 100
      },
      {
-      "note": 74,
+      "note": 68,
       "tick": 5376,
       "len": 96,
       "velocity": 100
      },
      {
-      "note": 82,
+      "note": 74,
       "tick": 5472,
       "len": 96,
       "velocity": 100
      },
      {
-      "note": 79,
+      "note": 70,
       "tick": 5568,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 80,
-      "tick": 5592,
-      "len": 168,
+      "len": 192,
       "velocity": 100
      },
      {
-      "note": 70,
+      "note": 68,
       "tick": 5760,
-      "len": 24,
-      "velocity": 106
+      "len": 192,
+      "velocity": 100
      },
      {
       "note": 74,
-      "tick": 5784,
-      "len": 168,
+      "tick": 5952,
+      "len": 192,
       "velocity": 100
      },
      {
       "note": 70,
-      "tick": 5952,
-      "len": 24,
-      "velocity": 106
+      "tick": 6144,
+      "len": 192,
+      "velocity": 100
+     },
+     {
+      "note": 70,
+      "tick": 6336,
+      "len": 192,
+      "velocity": 100
      },
      {
       "note": 74,
-      "tick": 5976,
-      "len": 168,
-      "velocity": 100
-     },
-     {
-      "note": 79,
-      "tick": 6144,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 80,
-      "tick": 6168,
-      "len": 168,
-      "velocity": 100
-     },
-     {
-      "note": 79,
-      "tick": 6336,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 80,
-      "tick": 6360,
-      "len": 168,
-      "velocity": 100
-     },
-     {
-      "note": 86,
       "tick": 6528,
       "len": 96,
       "velocity": 100
      },
      {
-      "note": 67,
+      "note": 63,
       "tick": 6624,
       "len": 96,
       "velocity": 100
      },
      {
-      "note": 70,
+      "note": 68,
       "tick": 6720,
-      "len": 24,
-      "velocity": 106
-     },
-     {
-      "note": 74,
-      "tick": 6744,
-      "len": 168,
+      "len": 192,
       "velocity": 100
      },
      {
-      "note": 81,
+      "note": 69,
       "tick": 6912,
       "len": 384,
       "velocity": 100

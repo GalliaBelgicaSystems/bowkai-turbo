@@ -278,3 +278,26 @@ unsigned char __fastcall__ tall_stream_b5(unsigned char *vbuf, unsigned char pos
     }
     return pos;
 }
+
+/* Gated scroll store (BANK5: called at the end of bank_adv_work while bank 5
+   is mapped; fixed main.c only calls scroll() for banners/menus now).
+   Clamp the fine camera into the resident window instead of snapping to
+   it: displayed rows [S/8-3, S/8+26] must lie inside resident
+   [last, last+30), i.e. floor(S/8) == last+3 for Y (X has slack: 34
+   resident cols vs 32 shown). In sync this equals the raw camera (smooth);
+   when the streamer deferred, the display waits instead of showing
+   wrapped stale rows. last_cam only advances on emitted units. */
+void tall_store_scroll_b5(void) {
+    unsigned int scx = adv.cam_x, scy = adv.cam_y;
+    unsigned int lox = (unsigned int)adv.last_cam_col << 3;
+    unsigned int loy = ((unsigned int)adv.last_cam_row + ARENA_ROW_OFF) << 3;
+    if (scx < lox) scx = lox;
+    if (scx > lox + 23) scx = lox + 23;
+    if (scy < loy) scy = loy;
+    if (scy > loy + 7) scy = loy + 7;
+    if (shake_tmr > 0) {
+        scx = (shake_tmr & 2) ? scx + 2 : (scx >= 2 ? scx - 2 : 0);
+        scy = (shake_tmr & 1) ? scy + 2 : (scy >= 2 ? scy - 2 : 0);
+    }
+    scroll(scx, scy);
+}

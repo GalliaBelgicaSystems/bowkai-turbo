@@ -46,13 +46,14 @@ unsigned char bank_adv_col(unsigned int wx, unsigned int wy, unsigned char tall)
     return c;
 }
 
-/* BANK5 tall VRAM streamer: one pending row or column per frame. */
-unsigned char bank_tall_stream(unsigned char *vbuf, unsigned char pos) {
-    unsigned char r, back = mmc1_bank;
+/* BANK5 gated scroll store (tall PLAY only; banners/menus use scroll()
+   directly from fixed code). Lives in BANK5 (free space); the fixed
+   caller only pays the switch pair on round-in/unpause transitions. */
+void bank_tall_scroll(void) {
+    unsigned char back = mmc1_bank;
     mmc1_set_bank(5);
-    r = tall_stream_b5(vbuf, pos);
+    tall_store_scroll_b5();
     mmc1_set_bank(back);
-    return r;
 }
 
 /* BANK5 adventure actors: enemies, hazards, pickups, boss AI. */
@@ -66,12 +67,15 @@ void bank_adv_actors(void) {
 /* BANK5 combined work: actors + optional tall streamer in one switch pair.
    adv_step_b1 calls actors every frame and the streamer when vram_ok; doing
    both under one BANK5 mapping saves a full switch pair (~200+ cycles) per
-   scrolling frame. Returns updated vpos (unchanged when nothing emitted). */
+   scrolling frame. Returns updated vpos (unchanged when nothing emitted).
+   Stores the gated scroll last (same mapping, no extra switch): it must be
+   stored every logic frame so a mid-logic NMI applies complete values. */
 unsigned char bank_adv_work(unsigned char *vbuf, unsigned char pos, unsigned char do_stream) {
     unsigned char back = mmc1_bank;
     mmc1_set_bank(5);
     adv_step_enemies_boss_b5();
     if (do_stream) pos = tall_stream_b5(vbuf, pos);
+    tall_store_scroll_b5();
     mmc1_set_bank(back);
     return pos;
 }

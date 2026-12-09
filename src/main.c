@@ -1109,6 +1109,10 @@ static void poll_all_pads(void) {
     }
 }
 
+/* Tall gated scroll lives in BANK5 now (see tall_store_scroll_b5, called
+   at the end of bank_adv_work while bank 5 is mapped): fixed main.c only
+   calls scroll() for banners/menus. */
+
 void main(void) {
     unsigned char i;
 
@@ -1154,12 +1158,13 @@ void main(void) {
         if (adv_vram_ack == adv_vram_seq) set_vram_update(NULL);
         frame_cnt++;
 
-        if (shake_tmr > 0) {
-            shake_tmr--;
-            /* Tall scroll (play + shake) moved after game logic + render
-               (see below): scroll/OAM/VRAM must all come from the same
-               camera or sprites sit a frame off the background. Flat and
-               versus keep the old top-of-loop scroll. */
+        /* Tall PLAY owns its scroll in bank_adv_work (BANK5, end of adv_step):
+           store nothing here so a mid-logic NMI (overrun frame) re-applies
+           last frame's complete scroll instead of flashing (0,0). Banner
+           states still set scroll (0,0) below. */
+        if (shake_tmr > 0) shake_tmr--;
+        if (game_mode == MODE_ADVENTURE && adv.rows > 26 && game_state == STATE_PLAY) {
+        } else if (shake_tmr > 0) {
             if (game_mode == MODE_ADVENTURE && (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
                 scroll(0, 0);
             } else {
@@ -1255,35 +1260,11 @@ void main(void) {
                     }
                 }
                 render_sprites();
-                /* Tall scroll AFTER logic+render (not top of loop): scroll,
-                   OAM and VRAM must all come from the same camera, or the
-                   NMI shows sprites from cam(N) over background cam(N-1)
-                   (8px player-vs-platform jump + garbage top row).
-                   Gated on the streamed window (last_cam), not the camera
-                   target: if the streamer deferred a row (column tie, or
-                   vram_ok false), the display waits instead of showing
-                   wrapped stale rows at the edge. last_cam only advances
-                   on emitted units, so displayed == resident. */
-                if (adv.rows > 26) {
-                    /* Fine scroll clamped into the resident window: the
-                       camera eases <=4px/frame while the streamer advances
-                       whole rows, so clamp instead of snapping. Displayed
-                       rows [S/8-3, S/8+26] must lie inside resident
-                       [last, last+30): floor(S/8) == last+3 for Y
-                       (X has slack: 34 resident cols vs 32 shown). */
-                    unsigned int scx = adv.cam_x, scy = adv.cam_y;
-                    unsigned int lox = (unsigned int)adv.last_cam_col << 3;
-                    unsigned int loy = ((unsigned int)adv.last_cam_row + ARENA_ROW_OFF) << 3;
-                    if (scx < lox) scx = lox;
-                    if (scx > lox + 23) scx = lox + 23;
-                    if (scy < loy) scy = loy;
-                    if (scy > loy + 7) scy = loy + 7;
-                    if (shake_tmr > 0) {
-                        scx = (shake_tmr & 2) ? scx + 2 : (scx >= 2 ? scx - 2 : 0);
-                        scy = (shake_tmr & 1) ? scy + 2 : (scy >= 2 ? scy - 2 : 0);
-                    }
-                    scroll(scx, scy);
-                }
+                /* Tall scroll is stored by bank_adv_work (BANK5) at the end
+                   of adv_step_b1, from the same camera the OAM and VRAM
+                   units were built with -- never here, and never at the top
+                   of the loop (a mid-logic NMI must re-apply last frame's
+                   complete scroll, not a half-built one or (0,0)). */
                 mmc1_set_bank(0);
                 sfx_update_b0();
                 continue;
@@ -1511,6 +1492,7 @@ void main(void) {
                 ppu_wait_nmi();
                 poll_all_pads();
                 game_state = STATE_PLAY;
+                if (game_mode == MODE_ADVENTURE && adv.rows > 26) bank_tall_scroll();
                 render_sprites();
                 mmc1_set_bank(0);
                 sfx_update_b0();
@@ -1543,6 +1525,7 @@ void main(void) {
                 bgm_pause_b0(0);
                 clear_banner_reload_arena();
                 game_state = STATE_PLAY;
+                if (game_mode == MODE_ADVENTURE && adv.rows > 26) bank_tall_scroll();
             } else if (pad_trig[0] & PAD_SELECT) {
                 enter_menu(1);
             }

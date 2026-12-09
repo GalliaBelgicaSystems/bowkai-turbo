@@ -584,6 +584,8 @@ void __fastcall__ fast_adv_boss_oam(void);
 extern unsigned char adv_c_cols, adv_c_lock, adv_c_bcol, adv_c_rows;
 /* Tall-mode stream scheduler (BANK5): streams one pending row or column */
 unsigned char __fastcall__ tall_stream_b5(unsigned char *vbuf, unsigned char pos);
+/* Tall-mode gated scroll store (BANK5): clamps camera into streamed window */
+void tall_store_scroll_b5(void);
 /* Adventure actors (BANK5): enemies, hazards, pickups, boss AI */
 void adv_step_enemies_boss_b5(void);
 /* BANK1 re-entry points used by BANK5 actors (reached via src/bank_x.c) */
@@ -595,9 +597,9 @@ unsigned char adv_fire_arrow_b1(unsigned char owner, unsigned int wx, unsigned i
    banked target, and restore the caller's bank from the mmc1_bank shadow in
    stable code. */
 unsigned char bank_adv_col(unsigned int wx, unsigned int wy, unsigned char tall);
-unsigned char bank_tall_stream(unsigned char *vbuf, unsigned char pos);
 void bank_adv_actors(void);
 unsigned char bank_adv_work(unsigned char *vbuf, unsigned char pos, unsigned char do_stream);
+void bank_tall_scroll(void);
 void bank_adv_hud(void);
 void bank_hurt_player(unsigned char is_pit);
 unsigned char bank_fire_arrow(unsigned char owner, unsigned int wx, unsigned int wy,

@@ -19,8 +19,13 @@ assets: tools/generate_chr.py assets/kenney/tilemap_packed.png assets/gallia_bel
 arenas: arenas/registry.json arenas/*.json tools/arena_compiler/*.py
 	python3 tools/arena_compiler/compile.py
 
-src/arenas_defs.h src/arenas_content.h: arenas/registry.json arenas/*.json tools/arena_compiler/*.py
+# Same one-recipe pattern as the LUT below: the content header rides along
+# with the defs header so parallel make never runs the recipe twice.
+src/arenas_defs.h: arenas/registry.json arenas/*.json tools/arena_compiler/*.py
 	python3 tools/arena_compiler/compile.py
+
+src/arenas_content.h: src/arenas_defs.h
+	@test -f $@ || python3 tools/arena_compiler/compile.py
 
 # One collision-class table for asm + C (crt0, bank_x, adv_tall_b5, adv_load).
 # NOTE: not a grouped (&:) target on purpose -- stock macOS make is 3.81 and
@@ -30,7 +35,11 @@ src/adv_col_lut.h: tools/gen_col_lut.py
 	python3 tools/gen_col_lut.py
 
 src/adv_col_lut.inc: src/adv_col_lut.h
-	@test -f $@
+	@test -f $@ || python3 tools/gen_col_lut.py
+
+# First build has no .d files yet, so spell the generated-header ordering
+# explicitly instead of relying on --create-dep side effects.
+$(OBJ): | src/adv_col_lut.h
 
 # --- Per-object flags -------------------------------------------------------
 # Fixed bank (PRG3) on purpose: the bank switch/restore must execute from a
@@ -71,6 +80,7 @@ dist: $(OUT)
 
 test: $(OUT)
 	python3 tools/check_adv_offsets.py
+	python3 tools/check_gen_determinism.py
 	QT_QPA_PLATFORM=xcb SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a fceux --sound 0 --loadlua tools/verify_rom.lua $(OUT) 2>&1 | tee build/test.log; \
 	grep -q "ALL 8 BOWKAI VERIFICATION CHECKS PASSED" build/test.log
 
@@ -83,4 +93,7 @@ editor:
 
 -include $(OBJ:.o=.o.d)
 
-.PHONY: all assets arenas dist test clean editor
+size: $(OUT)
+	python3 tools/bank_sizes.py
+
+.PHONY: all assets arenas dist test size clean editor

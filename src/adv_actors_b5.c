@@ -237,7 +237,7 @@ void adv_step_enemies_boss_b5(void) {
         }
         if (p_alive[0] && p_invuln[0] == 0 &&
             (unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 8) &&
-            ABS_DIFF_LT(py0 + 7, ay, 10))
+            ABS_DIFF16_LT(py0 + 7, ay, 10))
             adv_hurt_player(0);
     }
 
@@ -248,7 +248,7 @@ void adv_step_enemies_boss_b5(void) {
         ex = adv.ap_x[i];
         if (p_alive[0] &&
             (unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 10) &&
-            ABS_DIFF_LT(py0 + 7, adv.ap_y[i] + 4, 12)) {
+            ABS_DIFF16_LT(py0 + 7, adv.ap_y[i] + 4, 12)) {
             if (pt == PUP_HEART) {
                 if (adv.hp >= ADV_MAX_HP) continue;
                 adv.hp++;
@@ -318,7 +318,7 @@ void adv_step_enemies_boss_b5(void) {
             /* Shuten-Doji: Oni Fortress brawler using player-style jumps, Turbo Dash & 8-way aim */
             if (adv.boss_phase == 0) {
                 adv.boss_vx = adv.boss_dir ? -1 : 1;
-                if (ABS_DIFF_LT(adv.px + 6, adv.boss_x + 16, 40) && adv.boss_gnd) adv.boss_vx = 0;
+                if (ABS_DIFF16_LT(adv.px + 6, adv.boss_x + 16, 40) && adv.boss_gnd) adv.boss_vx = 0;
                 adv_step_boss_platformer(5);
                 if (adv.boss_tmr > 0) adv.boss_tmr--;
                 else {

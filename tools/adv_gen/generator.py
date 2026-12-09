@@ -409,12 +409,24 @@ UNLOCK_D = {
     "depth_run": 0.80,
     "depth_run_b": 0.80,
     "firebar_traverse": 0.80,
+    "spire_chimney": 0.78,
+    "cinder_hop": 0.78,
+    "ash_causeway": 0.82,
+    "ember_drop": 0.82,
+    "low_nest": 0.84,
+    "twin_spikes": 0.84,
 }
 INTRO_TAME_WINDOW = 0.10  # first-seen mechanic sampled at min(diff, unlock+window)
 # Mechanics unlocked more than this far below the current difficulty are assumed
 # to have been taught by earlier stages, so the intro queue-jump only forces
 # mechanics from the current campaign band (intro-before-reuse spans stages).
 INTRO_ASSUMED_WINDOW = 0.25
+
+# Minimum nearest-history distance for a shipped stage. Below this the stage
+# feels like a reskin of an earlier one, so the sampler keeps trying (the
+# attempt loop still bounds the cost, and the last attempts accept the best
+# found rather than failing the build).
+MIN_NOVELTY = 0.12
 
 
 def _hz_near_cx(h: HazardSpec, cx: int, cy: int) -> bool:
@@ -653,7 +665,11 @@ def _select_chunk(st: _Placement, cand_types: list[str]):
             cname, st.tdiff, st.introduced, st.camp_d, st.placed, st.firebar_seen
         )
         for _sample in range(3):
-            ch = builder(st.rng, st.cur_row, eff_diff, theme=st.stage_idx, **({"tame": True} if force_tame else {}))
+            if st.tight:
+                ch = builder(st.rng, st.cur_row, eff_diff, theme=st.stage_idx, nrows=st.nrows,
+                             **({"tame": True} if force_tame else {}))
+            else:
+                ch = builder(st.rng, st.cur_row, eff_diff, theme=st.stage_idx, **({"tame": True} if force_tame else {}))
             # The intro bar stands alone: skip hazard-bearing chunks for the
             # rest of its stage.
             if st.solo_bar and ch.hazards:
@@ -1168,7 +1184,14 @@ def generate_stage(
         # gate already passed; this only chooses among playable winners.
         winners.append((meets_strict, novelty(extract_fingerprint(stage), hist_fps), stage))
         if len(winners) >= max(1, novelty_picks):
-            break
+            winners.sort(key=lambda w: (w[0], w[1]), reverse=True)
+            # Novelty floor: a winner that echoes history too closely sends
+            # the sampler back for another attempt (bounded by the for
+            # loop). Validation and the strict gate already passed, so this
+            # only spends attempts, never ships a worse stage.
+            if winners[0][1] >= MIN_NOVELTY or attempt >= max_attempts - 1:
+                break
+            winners.pop()
 
     if winners:
         winners.sort(key=lambda w: (w[0], w[1]), reverse=True)
@@ -1176,21 +1199,23 @@ def generate_stage(
     raise RuntimeError(f"Failed to validate generated stage for seed={seed} after {max_attempts} attempts: {last_err}")
 
 
-def _mixed_phase(cur_col: int) -> str:
-    if cur_col < 16:
+def _mixed_phase(cur_col: int, up_end: int = 16, high_end: int = 26, down_end: int = 34) -> str:
+    """Snake phase by column. Ends scale with stage width (and spine: a
+    sky-spine stage stretches HIGH, a depths-spine stage starts LOW early)."""
+    if cur_col < up_end:
         return "UP"
-    if cur_col < 26:
+    if cur_col < high_end:
         return "HIGH"
-    if cur_col < 34:
+    if cur_col < down_end:
         return "DOWN"
     return "LOW"
 
 
 _MIXED_POOLS = {
-    "UP": ["shaft_up", "cavern_climb"],
-    "HIGH": ["high_road", "firebar_traverse", "ember_skyway"],
-    "DOWN": ["drop_shaft", "spike_well"],
-    "LOW": ["depth_run", "depth_run_b"],
+    "UP": ["shaft_up", "cavern_climb", "spire_chimney"],
+    "HIGH": ["high_road", "firebar_traverse", "ember_skyway", "cinder_hop", "ash_causeway"],
+    "DOWN": ["drop_shaft", "spike_well", "ember_drop"],
+    "LOW": ["depth_run", "depth_run_b", "low_nest", "twin_spikes"],
 }
 
 
@@ -1219,64 +1244,78 @@ def _mixed_candidates(rng: random.Random, phase: str, prev_name: str,
     return pool[:4]
 
 
-def _stamp_mixed_intro(canvas: list[list[str]], stage_idx: int) -> int:
-    """Safe start room for mixed stages: floor row 22, solid below, left wall."""
+def _stamp_mixed_intro(canvas: list[list[str]], stage_idx: int, nrows: int = MIXED_ROWS) -> int:
+    """Safe start room for mixed stages: floor row nrows-26, solid below,
+    left wall."""
+    floor = nrows - 26
     for c in range(0, 7):
         canvas[0][c] = "|"
-        canvas[22][c] = "#"
-        for r in range(23, MIXED_ROWS):
+        canvas[floor][c] = "#"
+        for r in range(floor + 1, nrows):
             canvas[r][c] = "%"
-    for r in range(1, 22):
+    for r in range(1, floor):
         canvas[r][0] = "%"
     canvas[1][3] = "L"
-    canvas[21][2] = "W"
-    canvas[21][4] = "L"
-    return 22
+    canvas[floor - 1][2] = "W"
+    canvas[floor - 1][4] = "L"
+    return floor
 
 
-def _stamp_mixed_arena(canvas: list[list[str]], floor_row: int) -> int:
+def _stamp_mixed_arena(canvas: list[list[str]], floor_row: int, arena_c0: int = MIXED_ARENA_C0, ncols: int = MIXED_COLS, nrows: int = MIXED_ROWS) -> int:
     """Compact end arena: open drop shaft above, flat floor, solid right edge.
     The boss-floor scan takes the topmost solid at boss_col+4, so every row
     above the floor stays empty in the arena columns."""
-    floor_row = max(28, min(38, floor_row))
-    for c in range(MIXED_ARENA_C0 - 3, MIXED_COLS):
-        if c >= MIXED_ARENA_C0:
+    floor_row = max(nrows - 20, min(nrows - 10, floor_row))
+    for c in range(arena_c0 - 3, ncols):
+        if c >= arena_c0:
             for r in range(1, floor_row):
                 canvas[r][c] = "."
         canvas[floor_row][c] = "#"
-        for r in range(floor_row + 1, MIXED_ROWS):
+        for r in range(floor_row + 1, nrows):
             canvas[r][c] = "%"
-    for r in range(1, MIXED_ROWS):
-        canvas[r][MIXED_COLS - 1] = "%"
+    for r in range(1, nrows):
+        canvas[r][ncols - 1] = "%"
     return floor_row
 
 
 def generate_mixed_stage(seed: int, stage_idx: int = 8, max_attempts: int = 20,
-                          cols: int = MIXED_COLS, total_stages: int = 11,
+                          cols: int = MIXED_COLS, rows: int = MIXED_ROWS, total_stages: int = 11,
                           firebar_seen: bool = True,
                           ban: frozenset[str] | set[str] = frozenset(),
                           history: list | None = None,
                           archetype: str | None = None,
-                          novelty_picks: int = 1) -> GeneratedStage:
+                          novelty_picks: int = 1,
+                          bands: tuple[int, int, int] | None = None) -> GeneratedStage:
     """Generate a validated mixed tall stage: climb, traverse high, drop,
-    run the depths, then fall into a compact end arena (48x60).
+    run the depths, then fall into a compact end arena.
 
     Same left-to-right probe machinery as flat stages, but the pools follow a
     vertical snake schedule and the finale is a stamped arena instead of the
     32-column boss chamber. `ban` excludes chunk types from every phase pool
-    so shipped stages can lock distinct skeletons by construction.
+    so shipped stages can lock distinct skeletons by construction. `rows`
+    scales the map vertically (64-stride buffer caps both axes at 64) and
+    `bands` sets the (UP, HIGH, DOWN) phase ends: a sky spine stretches HIGH,
+    a depths spine starts LOW early.
 
     `history` (GeneratedStage list or fingerprints) steers phase picks
     toward the least-used chunks via soft fitness nudges and, with
     novelty_picks > 1, keeps the most novel of the first strict passes.
     """
     assert cols <= 64, "tall 64-stride map caps mixed stages at 64 cols"
+    assert rows <= 64, "tall 64-stride map caps mixed stages at 64 rows"
     camp_d = campaign_difficulty(stage_idx, total_stages)
     assert camp_d >= 0.75, "mixed pools unlock at D>=0.75"
-    arena_c0, boss_col, goal_col = MIXED_ARENA_C0, MIXED_BOSS_COL, MIXED_GOAL_COL
+    arena_c0, boss_col, goal_col = cols - 14, cols - 13, cols - 7
+    # Classic 60-wide ends (16/26/34, caps +2) reproduce exactly at cols=60;
+    # wider/narrower stages scale proportionally unless bands override.
+    up_end, high_end, down_end = bands if bands is not None else (
+        round(cols * 16 / 60), round(cols * 26 / 60), round(cols * 34 / 60))
     last_err = ""
     hist_fps = [ensure_fingerprint(h) for h in history] if history else []
     # Least-used chunk per phase first: soft nudge, bans/unlocks still rule.
+    # Weighted to beat sampling noise (uniform +/-0.08): without this the
+    # fitness landscape converges every seed onto the same skeleton and the
+    # novelty floor can never be satisfied.
     _prefs = mixed_preferences(hist_fps)
     arch_fit: dict[str, float] = {}
     for _phase, _pool in (("UP", MIXED_UP), ("HIGH", MIXED_HIGH),
@@ -1284,17 +1323,17 @@ def generate_mixed_stage(seed: int, stage_idx: int = 8, max_attempts: int = 20,
         _ordered = _prefs.get(_phase, list(_pool))
         _n = len(_ordered)
         for _rank, _nm in enumerate(_ordered):
-            arch_fit[_nm] = 0.08 * (1.0 - _rank / max(1, _n - 1))
+            arch_fit[_nm] = 0.30 * (1.0 - _rank / max(1, _n - 1))
     winners: list[tuple[bool, float, GeneratedStage]] = []
 
     for attempt in range(max_attempts):
         sub_seed = seed + attempt * 9973
         rng = random.Random(sub_seed)
-        canvas = [["." for _ in range(cols)] for _ in range(MIXED_ROWS)]
+        canvas = [["." for _ in range(cols)] for _ in range(rows)]
         for c in range(cols):
             canvas[0][c] = "|"
 
-        cur_row = _stamp_mixed_intro(canvas, stage_idx)
+        cur_row = _stamp_mixed_intro(canvas, stage_idx, rows)
         cur_col = 7
         prev_exit_ledge = Ledge(row=cur_row, c_start=1, c_end=6, kind=COL_SOLID)
         placed: list[PlacedChunk] = []
@@ -1306,11 +1345,11 @@ def generate_mixed_stage(seed: int, stage_idx: int = 8, max_attempts: int = 20,
         prev_name = ""
         backtracks = 0
 
-        while cur_col < 40:
-            phase = _mixed_phase(cur_col)
+        while cur_col < arena_c0 - 6:
+            phase = _mixed_phase(cur_col, up_end, high_end, down_end)
             # Per-phase end caps keep each snake segment inside its zone so
             # the next phase always has room (probe bound = cap + 2).
-            cap = {"UP": 18, "HIGH": 29, "DOWN": 37, "LOW": 47}[phase]
+            cap = {"UP": up_end + 2, "HIGH": high_end + 2, "DOWN": down_end + 2, "LOW": arena_c0 + 1}[phase]
             tdiff = target_difficulty(cur_col, gauntlet_end=arena_c0 - 1,
                                       stage_idx=stage_idx, total_stages=total_stages,
                                       difficulty=camp_d)
@@ -1330,7 +1369,7 @@ def generate_mixed_stage(seed: int, stage_idx: int = 8, max_attempts: int = 20,
                     prev_name=prev_name,
                     prev_exit_ledge=prev_exit_ledge,
                     allow_dash_here=allow_dash_here,
-                    nrows=MIXED_ROWS,
+                    nrows=rows,
                     tight=True,
                     boss_col=cap + 2,
                     placed=placed,
@@ -1347,7 +1386,7 @@ def generate_mixed_stage(seed: int, stage_idx: int = 8, max_attempts: int = 20,
             )
 
             if best_tuple is None:
-                _clear_cols(canvas, cur_col, arena_c0 - 1, stage_idx, arena_c0 + 3, MIXED_ROWS)
+                _clear_cols(canvas, cur_col, arena_c0 - 1, stage_idx, arena_c0 + 3, rows)
                 if backtracks < 3 and placed:
                     last_p = placed.pop()
                     en_n, hz_n, pu_n, old_prev, old_exit = undo_stack.pop()
@@ -1356,7 +1395,7 @@ def generate_mixed_stage(seed: int, stage_idx: int = 8, max_attempts: int = 20,
                     pickups = pickups[:pu_n]
                     chunk_counts[last_p.name] = max(0, chunk_counts.get(last_p.name, 1) - 1)
                     prev_name = old_prev
-                    _clear_cols(canvas, last_p.c_start, arena_c0 - 1, stage_idx, arena_c0 + 3, MIXED_ROWS)
+                    _clear_cols(canvas, last_p.c_start, arena_c0 - 1, stage_idx, arena_c0 + 3, rows)
                     cur_col = last_p.c_start
                     cur_row = last_p.entry_row
                     prev_exit_ledge = old_exit
@@ -1370,7 +1409,7 @@ def generate_mixed_stage(seed: int, stage_idx: int = 8, max_attempts: int = 20,
                             fb = cand
                             break
                     if fb is not None:
-                        _stamp_chunk(canvas, fb, cur_col, arena_c0 + 1, MIXED_ROWS)
+                        _stamp_chunk(canvas, fb, cur_col, arena_c0 + 1, rows)
                         best_tuple = (
                             0.5,
                             cur_col,
@@ -1383,8 +1422,8 @@ def generate_mixed_stage(seed: int, stage_idx: int = 8, max_attempts: int = 20,
                         break
 
             _, place_c, ch, bridge, _en, exit_ledge = best_tuple
-            _clear_cols(canvas, cur_col, place_c + ch.width, stage_idx, arena_c0 + 3, MIXED_ROWS)
-            _stamp_chunk(canvas, ch, place_c, arena_c0 + 3, MIXED_ROWS)
+            _clear_cols(canvas, cur_col, place_c + ch.width, stage_idx, arena_c0 + 3, rows)
+            _stamp_chunk(canvas, ch, place_c, arena_c0 + 3, rows)
             undo_stack.append((len(enemies), len(hazards), len(pickups), prev_name, prev_exit_ledge))
 
             px_off = place_c * 8
@@ -1415,11 +1454,11 @@ def generate_mixed_stage(seed: int, stage_idx: int = 8, max_attempts: int = 20,
             prev_exit_ledge = exit_ledge
             chunk_counts[ch.name] = chunk_counts.get(ch.name, 0) + 1
 
-        if not placed or placed[-1].name not in MIXED_LOW or cur_col < 36:
+        if not placed or placed[-1].name not in MIXED_LOW or cur_col < arena_c0 - 10:
             last_err = (f"Snake incomplete (last={[p.name for p in placed[-1:]]} cur={cur_col}); retry")
             continue
 
-        arena_floor = _stamp_mixed_arena(canvas, cur_row)
+        arena_floor = _stamp_mixed_arena(canvas, cur_row, arena_c0, cols, rows)
         rows_out = ["".join(r) for r in canvas]
         grid = TileGrid(rows_out)
         val = validate_level(
@@ -1432,7 +1471,7 @@ def generate_mixed_stage(seed: int, stage_idx: int = 8, max_attempts: int = 20,
             hazards=tuple(hazards),
         )
         if not val.passed:
-            last_err = val.reason
+            last_err = val.reason + f" (snake={[p.name for p in placed]})"
             continue
 
         chk_spot = _pick_checkpoint(grid, val, goal_col, hazards, enemies)
@@ -1446,8 +1485,12 @@ def generate_mixed_stage(seed: int, stage_idx: int = 8, max_attempts: int = 20,
             last_err = pup_err
             continue
 
-        up_climbed = any(p.name in MIXED_UP and p.exit_row <= 12 for p in placed)
-        down_dropped = any(p.name in MIXED_DOWN and p.exit_row >= 26 for p in placed)
+        # Climb bar scales with map height (intro floor sits at rows-26, so
+        # rows-36 always means "10 rows above the start floor"). A fixed
+        # row-12 bar passes at 48 rows but is unreachable from the deeper
+        # 52/56-row starts, whose builders climb a fixed 10-14 rows.
+        up_climbed = any(p.name in MIXED_UP and p.exit_row <= rows - 36 for p in placed)
+        down_dropped = any(p.name in MIXED_DOWN and p.exit_row >= rows - 22 for p in placed)
         has_high = any(p.name in MIXED_HIGH for p in placed)
         has_low = any(p.name in MIXED_LOW for p in placed)
         has_firebar = any(h.kind == HZ_FIREBAR for h in hazards)
@@ -1499,7 +1542,14 @@ def generate_mixed_stage(seed: int, stage_idx: int = 8, max_attempts: int = 20,
         # is never traded for novelty.
         winners.append((meets_strict, novelty(extract_fingerprint(stage), hist_fps), stage))
         if len(winners) >= max(1, novelty_picks):
-            break
+            winners.sort(key=lambda w: (w[0], w[1]), reverse=True)
+            # Novelty floor: a winner that echoes history too closely sends
+            # the sampler back for another attempt (bounded by the for
+            # loop). Validation and the strict gate already passed, so this
+            # only spends attempts, never ships a worse stage.
+            if winners[0][1] >= MIN_NOVELTY or attempt >= max_attempts - 1:
+                break
+            winners.pop()
 
     if winners:
         winners.sort(key=lambda w: (w[0], w[1]), reverse=True)

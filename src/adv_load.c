@@ -306,10 +306,12 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.chk_hit = 1;
     } else {
         /* Every flat stage spawns at (24,186); only the proof ascent differs.
-           (Mirrors tools/compile_adventure.py; keeps two u16 tables out of
-           BANK2, whose rodata is full.) */
+           Mixed tall stages spawn on their intro floor (row nrows-26), which
+           scales with the stage height. Computed, not tabled: BANK2 rodata
+           is full, and the formula reproduces 186 exactly at 48 rows. */
         adv.px = 24;
-        adv.py = (stage == ADV_CAMPAIGN_COUNT) ? 394 : 186;
+        adv.py = (stage == ADV_CAMPAIGN_COUNT) ? 394
+            : (nrows > 26 ? (unsigned int)(24 + ((unsigned int)(nrows - 26) << 3) - 14) : 186);
         adv.safe_x = adv.px;
         adv.safe_y = adv.py;
         adv_snap_cam_b2();

@@ -1866,7 +1866,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 9 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 10 (EMBER DUNES) with HP=3")
 
-check(run_boss_defeat(186, 5, 60, false, nil, true), "Expected Boss 10 (Nobunaga rematch) defeated -> Stage 11 (WINTER PALACE)")
+check(run_boss_defeat(186, 5, 64, false, nil, true), "Expected Boss 10 (Nobunaga rematch) defeated -> Stage 11 (WINTER PALACE)")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 10 then break end
     step_n(1)
@@ -1874,7 +1874,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 10 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 11 (WINTER PALACE) with HP=3")
 
-local adv_victory = run_boss_defeat(186, 7, 60, true, nil, true)
+local adv_victory = run_boss_defeat(186, 7, 62, true, nil, true)
 if not adv_victory then
     for _ = 1, 60 do
         if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then adv_victory = true; break end
@@ -1913,12 +1913,22 @@ test_adventure()
 local function test_tall()
 local ADV_BASE      = 0x7C00
 local function r16(a) return memory.readbyte(a) + memory.readbyte(a + 1) * 256 end
+local function write_u16(a, v) memory.writebyte(a, v % 256) memory.writebyte(a + 1, math.floor(v / 256)) end
 local OFF_PX        = 0
+local OFF_PY        = 2
 local OFF_CAM_X     = 4
 local OFF_CAM_Y     = 6
 local OFF_HP        = 12
 local OFF_STAGE     = 14
 local OFF_LOCK      = 16
+local OFF_EN_TYPE   = 36
+local OFF_EN_X      = 46
+local OFF_EN_Y      = 66
+local OFF_AH_X      = 170
+local OFF_AH_Y      = 178
+local OFF_AP_TYPE   = 206
+local OFF_AP_X      = 212
+local OFF_AP_Y      = 224
 local OFF_COLS      = 253
 local OFF_ROWS      = 254
 -- Relaunch from the ADVENTURE CLEAR screen on the proof stage.
@@ -1947,6 +1957,63 @@ check(r16(ADV_BASE + OFF_PX) ~= px0, "Expected horizontal movement on tall stage
 local camy = r16(ADV_BASE + OFF_CAM_Y)
 check(camy >= 24 and camy <= 200,
     string.format("Expected tall cam_y in [24,200], got %d", camy))
+-- 8b. Tall entities below y=255: the 8-bit ABS_DIFF_LT truncated world Y,
+-- so the depths (y 280-404) prove pickup, stomp, saw, and standing floor
+-- each work past the byte boundary on the 64-stride map.
+-- Floor probe: spawn (24,394) settles grounded on the 64-stride floor.
+for _ = 1, 30 do memory.writebyte(ADDR_P_INVULN, 40) step_n(1) end
+check(memory.readbyte(ADDR_P_GND) == 1,
+    string.format("Expected P_GND=1 standing on the proof floor (py=%d)", r16(ADV_BASE + OFF_PY)))
+local py = r16(ADV_BASE + OFF_PY)
+check(py > 255 and py < 430,
+    string.format("Expected settled proof py in (255,430), got %d", py))
+-- Pickup vector: shield at (40,392) collected by standing on it.
+write_u16(ADV_BASE + OFF_PX, 40)
+write_u16(ADV_BASE + OFF_PY, 385)
+memory.writebyte(ADDR_P_GND, 1)
+for _ = 1, 10 do memory.writebyte(ADDR_P_INVULN, 40) step_n(1) end
+check(memory.readbyte(ADV_BASE + OFF_AP_TYPE) == 0,
+    string.format("Expected proof shield pickup collected at y=392 (type=%d y=%d)",
+        memory.readbyte(ADV_BASE + OFF_AP_TYPE), r16(ADV_BASE + OFF_AP_Y)))
+check(memory.readbyte(ADDR_P_SHIELD) == 1, "Expected shield flag set by proof pickup")
+-- Stomp vector: slime #1 patrols (24..48, 328); land on it from above.
+write_u16(ADV_BASE + OFF_PX, 32)
+write_u16(ADV_BASE + OFF_PY, 314)
+memory.writebyte(ADDR_P_GND, 0)
+memory.writebyte(ADDR_P_VX, 0)
+memory.writebyte(ADDR_P_VY, 40)
+for _ = 1, 6 do memory.writebyte(ADDR_P_INVULN, 40) step_n(1) end
+check(memory.readbyte(ADV_BASE + OFF_EN_TYPE + 1) == 0,
+    string.format("Expected proof slime #1 stomped at y=328 (type=%d y=%d)",
+        memory.readbyte(ADV_BASE + OFF_EN_TYPE + 1), r16(ADV_BASE + OFF_EN_Y + 2)))
+-- Clear slime #0 (patrols 40..120 at y=400) so the saw vector is unambiguous.
+write_u16(ADV_BASE + OFF_PX, r16(ADV_BASE + OFF_EN_X))
+write_u16(ADV_BASE + OFF_PY, 384)
+memory.writebyte(ADDR_P_GND, 0)
+memory.writebyte(ADDR_P_VX, 0)
+memory.writebyte(ADDR_P_VY, 40)
+for _ = 1, 6 do memory.writebyte(ADDR_P_INVULN, 40) step_n(1) end
+check(memory.readbyte(ADV_BASE + OFF_EN_TYPE) == 0,
+    string.format("Expected proof slime #0 stomped at y=400 (type=%d)",
+        memory.readbyte(ADV_BASE + OFF_EN_TYPE)))
+-- Saw vector: hazard #0 sweeps (64..152, 400); stand on its live cell.
+local saw_x = r16(ADV_BASE + OFF_AH_X)
+write_u16(ADV_BASE + OFF_PX, saw_x - 6)
+write_u16(ADV_BASE + OFF_PY, 390)
+memory.writebyte(ADDR_P_GND, 0)
+memory.writebyte(ADDR_P_VX, 0)
+memory.writebyte(ADDR_P_VY, 0)
+memory.writebyte(ADDR_P_INVULN, 0)
+local saw_hp = memory.readbyte(ADV_BASE + OFF_HP)
+for _ = 1, 12 do
+    memory.writebyte(ADDR_P_INVULN, 0)
+    write_u16(ADV_BASE + OFF_PX, r16(ADV_BASE + OFF_AH_X) - 6)
+    step_n(1)
+    if memory.readbyte(ADV_BASE + OFF_HP) < saw_hp then break end
+end
+check(memory.readbyte(ADV_BASE + OFF_HP) == saw_hp - 1,
+    string.format("Expected proof saw hit at y=400 (hp %d->%d)", saw_hp, memory.readbyte(ADV_BASE + OFF_HP)))
+log("[8b] TALL ENTITIES y>255: floor=OK pickup=OK stomp=OK saw=OK")
 save_shot("screenshots/adventure_stage11.png")
 -- Pause/resume round-trips the full 30-row view; allow time for the redraw.
 tap("start", 8)

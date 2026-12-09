@@ -471,7 +471,7 @@ static void adv_bomb_splash(unsigned int bx, unsigned int by) {
     unsigned char k;
     for (k = 0; k < MAX_ADV_ENEMIES; k++) {
         if (adv.en_type[k] == EN_NONE) continue;
-        if ((unsigned int)(bx + 24 - adv.en_x[k]) <= 48 && ABS_DIFF_LT(by, adv.en_y[k] + 4, 24)) {
+        if ((unsigned int)(bx + 24 - adv.en_x[k]) <= 48 && ABS_DIFF16_LT(by, adv.en_y[k] + 4, 24)) {
             adv.en_type[k] = EN_NONE;
             adv_spawn_particle(adv.en_x[k], adv.en_y[k], SPR_PUFF_L, 2);
         }
@@ -529,7 +529,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
             any_stuck_onscreen = 1;
             if (p_alive[0] && p_ammo[0] < MAX_AMMO &&
                 (unsigned int)(ax + 10 - px0) <= 30 &&
-                ABS_DIFF_LT(ay, py0 + 7, 12)) {
+                ABS_DIFF16_LT(ay, py0 + 7, 12)) {
                 p_ammo[0]++;
                 a_state[i] = ARROW_FREE;
                 hud_dirty |= 1;
@@ -605,7 +605,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
                 for (k = 0; k < MAX_ADV_ENEMIES; k++) {
                     if (adv.en_type[k] == EN_NONE) continue;
                     if ((unsigned int)(ax + 3 - adv.en_x[k]) <= 13 &&
-                        ABS_DIFF_LT(ay, adv.en_y[k] + 4, 8)) {
+                        ABS_DIFF16_LT(ay, adv.en_y[k] + 4, 8)) {
                         hit_en = 1;
                         if (adv.en_hp[k] > 1) {
                             adv.en_hp[k]--;

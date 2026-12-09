@@ -83,6 +83,9 @@ def main() -> int:
     want = {
         "OFF_PX": offs["px"],
         "OFF_PY": offs["py"],
+        "OFF_AP_TYPE": offs["ap_type"],
+        "OFF_AP_X": offs["ap_x"],
+        "OFF_AP_Y": offs["ap_y"],
         "OFF_CAM_X": offs["cam_x"],
         "OFF_CAM_Y": offs["cam_y"],
         "OFF_HP": offs["hp"],

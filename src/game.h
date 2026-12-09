@@ -15,8 +15,13 @@
 #define INC_U8(arr, idx) do { zp_tmp = (arr)[idx] + 1; (arr)[idx] = zp_tmp; } while (0)
 #define DEC_U8(arr, idx) do { zp_tmp = (arr)[idx]; if (zp_tmp) (arr)[idx] = zp_tmp - 1; } while (0)
 
-/* Fast 8-bit |a - b| < lim check */
+/* Fast 8-bit |a - b| < lim check. SCREEN-SPACE ONLY: the casts truncate to
+   the low byte, so world Y past 255 mis-hits (a pickup 256px away reads as
+   adjacent). World-Y compares must use ABS_DIFF16_LT below. */
 #define ABS_DIFF_LT(a, b, lim) ((unsigned char)((unsigned char)(a) - (unsigned char)(b) + ((lim) - 1)) < (((lim) << 1) - 1))
+/* Full 16-bit |a - b| < lim check for world coordinates (tall maps reach
+   y~=440). Same < lim semantics as the 8-bit macro, no truncation. */
+#define ABS_DIFF16_LT(a, b, lim) (((unsigned int)(a) > (unsigned int)(b) ? (unsigned int)(a) - (unsigned int)(b) : (unsigned int)(b) - (unsigned int)(a)) < (unsigned int)(lim))
 
 /* Fixed-point helpers (8-bit 4.4: 16 subpixels per pixel) */
 #define FP_SHIFT       4

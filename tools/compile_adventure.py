@@ -34,16 +34,15 @@ GENERATED_PRESETS = [
     ("adv_stage_5", 137, 5, 200, 5),  # Sky Shrine (Kenshin duel)
     ("adv_stage_6", 8, 6, 208, 6),  # Tiger Lair (Shingen hunt)
     ("adv_stage_7", 7, 7, 216, 7),  # Crimson Keep (Yukimura final)
-    # Mixed snakes ship one skeleton ban each so the three stages play
-    # differently by construction without leaving singleton phase pools:
-    # 8 is the classic traverse (no ember), 9 always runs the new ember
-    # skyway (no classic traverse), 10 never coasts (no plain high_road).
-    # Seeds picked so each pair differs in 2+ snake slots (UP climb, HIGH
-    # traverse, DOWN drop, LOW depths): 8 = shaft/traverse/drop/depth_b,
-    # 9 = cavern/ember/well/depth_b, 10 = cavern/traverse/well/depth(saw).
-    ("adv_stage_8", 5, 8, 60, 6, "mixed", frozenset({"ember_skyway"})),
-    ("adv_stage_9", 6, 9, 60, 4, "mixed", frozenset({"firebar_traverse"})),
-    ("adv_stage_10", 3, 10, 60, 7, "mixed", frozenset({"high_road"}))
+    # Mixed snakes differ by geometry, spine, bans, and pools -- not just one
+    # ban each. Stage 9 runs wider (64) with a stretched HIGH traverse;
+    # stage 10 keeps 52 rows with proportional bands and a banished plain
+    # high_road, so the depths-heavy back half reads differently. (56 rows
+    # proved ungeneratable: the fixed 10-14-row climbs and chute drops
+    # cannot span the taller map, and every seed stalls or degenerates.)
+    ("adv_stage_8", 5, 8, 60, 48, 6, "mixed", frozenset({"ember_skyway"}), None),
+    ("adv_stage_9", 2, 9, 64, 52, 4, "mixed", frozenset({"firebar_traverse"}), (17, 33, 39)),
+    ("adv_stage_10", 3, 10, 62, 52, 7, "mixed", frozenset({"high_road"}), None)
 ]
 
 # Hand-authored Stage 1 (128 cols, baseline) & Stage 2 (144 cols = +16 cols / +16.7% playable)
@@ -280,18 +279,23 @@ def all_stages():
     history = []  # fingerprints of generated stages, in campaign order
     firebar_seen = False
     for preset in GENERATED_PRESETS:
-        name, seed, sidx, total_cols, bc_idx = preset[:5]
-        layout = preset[5] if len(preset) > 5 else "flat"
+        # Flat presets are 5-tuples (rows always 26); mixed are 9-tuples with
+        # geometry, skeleton ban, and phase bands.
+        if len(preset) > 6:
+            name, seed, sidx, total_cols, total_rows, bc_idx, layout, ban, bands = preset
+        else:
+            name, seed, sidx, total_cols, bc_idx = preset
+            total_rows, layout, ban, bands = 26, "flat", frozenset(), None
         # Flat stages scale over TOTAL-1 (the proof ascent is unscaled).
         # Campaign history flows forward: each generated stage sees the
         # fingerprints of the ones before it, so archetype choice and the
         # novelty pick actively avoid repeating earlier gameplay.
         if layout == "mixed":
-            ban = preset[6] if len(preset) > 6 else frozenset()
-            st = generate_mixed_stage(seed=seed, stage_idx=sidx, cols=total_cols, total_stages=TOTAL_STAGES - 1,
+            st = generate_mixed_stage(seed=seed, stage_idx=sidx, cols=total_cols, rows=total_rows, total_stages=TOTAL_STAGES - 1,
                                       firebar_seen=firebar_seen, ban=ban,
-                                      history=history, novelty_picks=3)
-            assert len(st.rows) == 48 and st.cols <= 64, f"{name} mixed layout must be 48x<=64"
+                                      history=history, novelty_picks=3, bands=bands)
+            assert len(st.rows) == total_rows and st.cols == total_cols and st.cols <= 64, \
+                f"{name} mixed layout must be {total_rows}x{total_cols} (got {len(st.rows)}x{st.cols})"
         else:
             st = generate_stage(seed=seed, stage_idx=sidx, total_cols=total_cols, boss_chamber_idx=bc_idx, total_stages=TOTAL_STAGES - 1,
                                 firebar_seen=firebar_seen,
@@ -321,9 +325,18 @@ def all_stages():
         res.append((name, st.cols, st.checkpoint, st.rows, st.boss_col))
         gen_objs.append(st)
 
+    # Campaign similarity gate: every shipped stage must stand apart from its
+    # nearest neighbor. Cross-kind (flat vs mixed) pairs score far apart by
+    # construction, so this binds the flat-flat and mixed-mixed pairs -- the
+    # exact "levels feel the same" complaint. Fails the build, not silently.
+    from tools.adv_gen.similarity import pairwise_report
+    rep = pairwise_report(history)
+    print(f"campaign similarity: n={rep['n']} min_nn={rep['min_nn']:.3f} mean_nn={rep['mean_nn']:.3f} pairs={rep['pairs']}")
+    assert rep["min_nn"] >= 0.08, f"campaign too similar: min nearest-neighbor distance {rep['min_nn']:.3f} < 0.08 {rep['pairs']}"
+
     # Proof vertical stage (hand-authored, machine-validated climb).
     p = PROOF_STAGE
-    assert len(p["rows"]) == 52 and all(len(r) == p["cols"] for r in p["rows"])
+    assert len(p["rows"]) == 52 and p["cols"] <= 64 and all(len(r) == p["cols"] for r in p["rows"])
     validate_proof(p["rows"])
     grid = TileGrid(p["rows"])
     for kind, x, y in p["pickups"]:

@@ -1063,20 +1063,20 @@ def build_cracked_chain(rng: random.Random, entry_row: int, diff: float, theme: 
     )
 
 
-def build_shaft_up(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
+def build_shaft_up(rng: random.Random, entry_row: int, diff: float, theme: int = 0, nrows: int = 48) -> Chunk:
     """Tall mixed-mode climb shaft: entry floor at the bottom, tower landing
     10-14 rows up, zigzag one-way rungs between. Exits high on the right.
 
     The vertical guide bat bobs in a left alcove clear of both the slow rung
     line and the fast tower-face walljump line, so the validator always keeps
     a crossing (its swept box vetoes anything it overlaps)."""
-    base_r = max(20, min(38, entry_row))
+    base_r = max(nrows - 28, min(nrows - 10, entry_row))
     top_r = max(4, base_r - rng.randint(10, 14))
     width = 11
     tower_c = 7
-    g = _empty_canvas(width, theme, 48)
-    _fill_floor_block(g, 0, tower_c - 1, base_r, theme, 48)
-    _fill_floor_block(g, tower_c, width - 1, top_r, theme, 48)
+    g = _empty_canvas(width, theme, nrows)
+    _fill_floor_block(g, 0, tower_c - 1, base_r, theme, nrows)
+    _fill_floor_block(g, tower_c, width - 1, top_r, theme, nrows)
     wall_ch = "|" if theme == 1 else "%"
     for r in range(top_r, base_r - 4):
         g[r][0] = wall_ch
@@ -1122,15 +1122,15 @@ def build_shaft_up(rng: random.Random, entry_row: int, diff: float, theme: int =
     )
 
 
-def build_cavern_climb(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
+def build_cavern_climb(rng: random.Random, entry_row: int, diff: float, theme: int = 0, nrows: int = 48) -> Chunk:
     """Rugged mixed-mode climb: offset solid steps between a low entry block
     and a high exit block, 6-9 rows of wall-jump-flavored ascent."""
-    base_r = max(16, min(38, entry_row))
+    base_r = max(nrows - 32, min(nrows - 10, entry_row))
     top_r = max(4, base_r - rng.randint(10, 13))
     width = 10
-    g = _empty_canvas(width, theme, 48)
-    _fill_floor_block(g, 0, 4, base_r, theme, 48)
-    _fill_floor_block(g, 7, width - 1, top_r, theme, 48)
+    g = _empty_canvas(width, theme, nrows)
+    _fill_floor_block(g, 0, 4, base_r, theme, nrows)
+    _fill_floor_block(g, 7, width - 1, top_r, theme, nrows)
     r_cur = base_r - 3
     left = True
     while r_cur > top_r + 1:
@@ -1174,13 +1174,13 @@ def build_cavern_climb(rng: random.Random, entry_row: int, diff: float, theme: i
     )
 
 
-def build_high_road(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
+def build_high_road(rng: random.Random, entry_row: int, diff: float, theme: int = 0, nrows: int = 48) -> Chunk:
     """Narrow mixed-mode skyway traverse: floating platform segments with
     small gaps and mild elevation change, patrolled by a bat."""
     r = max(5, min(18, entry_row))
     exit_r = max(5, min(18, r + rng.randint(-2, 2)))
     width = rng.randint(9, 12)
-    g = _empty_canvas(width, theme, 48)
+    g = _empty_canvas(width, theme, nrows)
     gap1 = rng.randint(1, 2)
     a = width // 3
     b = a + gap1
@@ -1229,16 +1229,16 @@ def build_high_road(rng: random.Random, entry_row: int, diff: float, theme: int 
     )
 
 
-def build_drop_shaft(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
+def build_drop_shaft(rng: random.Random, entry_row: int, diff: float, theme: int = 0, nrows: int = 48) -> Chunk:
     """Open mixed-mode drop chute: enter high on the left, fall down the
     shaft past a catch shelf, land on the floor below. Width 7 (like the
     well) so the phase end-cap probe bound admits it on the same columns."""
     top_r = max(5, min(16, entry_row))
-    bot_r = max(26, min(40, top_r + rng.randint(12, 18)))
+    bot_r = max(min(nrows - 22, top_r + 18), min(nrows - 8, top_r + rng.randint(12, 18)))
     width = 7
-    g = _empty_canvas(width, theme, 48)
+    g = _empty_canvas(width, theme, nrows)
     _fill_platform(g, 0, 2, top_r, theme)
-    _fill_floor_block(g, 2, width - 1, bot_r, theme, 48)
+    _fill_floor_block(g, 2, width - 1, bot_r, theme, nrows)
     wall_ch = "|" if theme == 1 else "%"
     for r in range(1, bot_r - 4):
         g[r][width - 1] = wall_ch
@@ -1283,13 +1283,13 @@ def build_drop_shaft(rng: random.Random, entry_row: int, diff: float, theme: int
     )
 
 
-def build_depth_run(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
+def build_depth_run(rng: random.Random, entry_row: int, diff: float, theme: int = 0, nrows: int = 48) -> Chunk:
     """Low mixed-mode gauntlet floor: patrolling saw, slime guard and a
     jumpable spike strip across a long low traverse."""
-    r = max(28, min(38, entry_row))
+    r = max(nrows - 20, min(nrows - 10, entry_row))
     width = rng.randint(8, 11)
-    g = _empty_canvas(width, theme, 48)
-    _fill_floor_block(g, 0, width - 1, r, theme, 48)
+    g = _empty_canvas(width, theme, nrows)
+    _fill_floor_block(g, 0, width - 1, r, theme, nrows)
     spike_c = rng.randint(2, max(2, width - 4))
     for c in range(spike_c, spike_c + 2):
         g[r][c] = "^"
@@ -1330,13 +1330,13 @@ def build_depth_run(rng: random.Random, entry_row: int, diff: float, theme: int 
     )
 
 
-def build_depth_run_b(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
+def build_depth_run_b(rng: random.Random, entry_row: int, diff: float, theme: int = 0, nrows: int = 48) -> Chunk:
     """Saw-less low traverse for stages that already placed a hazard: slime
     guard and jumpable spike strip, no patrol to time."""
-    r = max(28, min(38, entry_row))
+    r = max(nrows - 20, min(nrows - 10, entry_row))
     width = rng.randint(8, 11)
-    g = _empty_canvas(width, theme, 48)
-    _fill_floor_block(g, 0, width - 1, r, theme, 48)
+    g = _empty_canvas(width, theme, nrows)
+    _fill_floor_block(g, 0, width - 1, r, theme, nrows)
     spike_c = rng.randint(2, max(2, width - 4))
     for c in range(spike_c, spike_c + 2):
         g[r][c] = "^"
@@ -1372,15 +1372,15 @@ def build_depth_run_b(rng: random.Random, entry_row: int, diff: float, theme: in
     )
 
 
-def build_firebar_traverse(rng: random.Random, entry_row: int, diff: float, theme: int = 0, tame: bool | None = None) -> Chunk:
+def build_firebar_traverse(rng: random.Random, entry_row: int, diff: float, theme: int = 0, tame: bool | None = None, nrows: int = 48) -> Chunk:
     """Mixed-mode skyway with a rotating firebar sweeping the middle gap:
     cross only when the arm points away."""
     r = max(8, min(16, entry_row))
     width = 10
-    g = _empty_canvas(width, theme, 48)
+    g = _empty_canvas(width, theme, nrows)
     _fill_platform(g, 0, 2, r, theme)
     _fill_platform(g, 6, width - 1, r, theme)
-    _fill_floor_block(g, 3, 5, r + 1, theme, 48)
+    _fill_floor_block(g, 3, 5, r + 1, theme, nrows)
     pivot_c, pivot_r = 4, r - 4
     for cc in range(3, 6):
         g[pivot_r - 1][cc] = "#" if theme == 0 else "="
@@ -1414,7 +1414,7 @@ def build_firebar_traverse(rng: random.Random, entry_row: int, diff: float, them
     )
 
 
-def build_ember_skyway(rng: random.Random, entry_row: int, diff: float, theme: int = 0, tame: bool | None = None) -> Chunk:
+def build_ember_skyway(rng: random.Random, entry_row: int, diff: float, theme: int = 0, tame: bool | None = None, nrows: int = 48) -> Chunk:
     """Ascending mixed-mode skyway: step up early, then jump a gap under a
     sweeping firebar onto a higher exit platform. Same proven veto pattern
     as firebar_traverse (pivot over the gap, every standable tile clear of
@@ -1426,7 +1426,7 @@ def build_ember_skyway(rng: random.Random, entry_row: int, diff: float, theme: i
     rise = rng.randint(1, 3)
     exit_r = max(5, r - rise)
     width = 11
-    g = _empty_canvas(width, theme, 48)
+    g = _empty_canvas(width, theme, nrows)
     _fill_platform(g, 0, 2, r, theme)
     mid_r = (r + exit_r) // 2 + 1
     _put_oneway(g, 3, 4, mid_r)
@@ -1479,18 +1479,18 @@ def build_ember_skyway(rng: random.Random, entry_row: int, diff: float, theme: i
 
 
 
-def build_spike_well(rng: random.Random, entry_row: int, diff: float, theme: int = 0) -> Chunk:
+def build_spike_well(rng: random.Random, entry_row: int, diff: float, theme: int = 0, nrows: int = 48) -> Chunk:
     """Narrow mixed-mode well: enter high on the left, drop past alternating
     one-way catch shelves onto a spike-striped floor. Tighter twin of
     drop_shaft so the descent varies. Base equals drop_shaft exactly so the
     two trade wins on bridge geometry and sampling noise instead of one
     shutting the other out of every stage."""
     top_r = max(5, min(16, entry_row))
-    bot_r = max(26, min(40, top_r + rng.randint(12, 17)))
+    bot_r = max(min(nrows - 22, top_r + 18), min(nrows - 8, top_r + rng.randint(12, 17)))
     width = 7
-    g = _empty_canvas(width, theme, 48)
+    g = _empty_canvas(width, theme, nrows)
     _fill_platform(g, 0, 2, top_r, theme)
-    _fill_floor_block(g, 0, width - 1, bot_r, theme, 48)
+    _fill_floor_block(g, 0, width - 1, bot_r, theme, nrows)
     wall_ch = "|" if theme == 1 else "%"
     for r in range(1, bot_r - 4):
         g[r][width - 1] = wall_ch
@@ -1535,6 +1535,320 @@ def build_spike_well(rng: random.Random, entry_row: int, diff: float, theme: int
     )
 
 
+def build_spire_chimney(rng: random.Random, entry_row: int, diff: float, theme: int = 0, nrows: int = 48) -> Chunk:
+    """Narrow mixed-mode wall-kick chimney: solid side walls squeeze a
+    5-wide flue with alternating one-way rungs, entry low-left, exit
+    high-right. Tighter twin of shaft_up: the flue forces strict vertical
+    kicks instead of the wide zigzag, so the UP climb varies."""
+    base_r = max(nrows - 28, min(nrows - 10, entry_row))
+    top_r = max(4, base_r - rng.randint(10, 13))
+    width = 9
+    g = _empty_canvas(width, theme, nrows)
+    _fill_floor_block(g, 0, 2, base_r, theme, nrows)
+    _fill_floor_block(g, 6, width - 1, top_r, theme, nrows)
+    wall_ch = "|" if theme == 1 else "%"
+    for r in range(top_r, base_r - 2):
+        g[r][0] = wall_ch
+        g[r][width - 1] = wall_ch
+    r_cur = base_r - 3
+    idx = 0
+    while r_cur > top_r + 1:
+        c0, c1 = (2, 4) if idx % 2 == 0 else (4, 6)
+        _put_oneway(g, c0, c1, r_cur)
+        r_cur -= 3
+        idx += 1
+    g[base_r - 2][1] = "L"
+    # Static archer mid-flue: it harasses the climb without vetoing the
+    # validator the way a patrolling bat would in a 3-wide shaft.
+    enemies = [
+        EnemySpec(
+            EN_ARCHER,
+            7 * 8,
+            24 + max(2, (top_r + base_r) // 2) * 8,
+            0,
+            0,
+            0,
+            50,
+        ),
+        EnemySpec(
+            EN_SLIME,
+            7 * 8,
+            _row_to_py(top_r),
+            -1,
+            6 * 8 + 4,
+            width * 8 - 16,
+        ),
+    ]
+    return Chunk(
+        name="spire_chimney",
+        width=width,
+        cols=g,
+        entry_row=base_r,
+        exit_row=top_r,
+        entry_span=(0, 2),
+        exit_span=(6, width - 1),
+        enemies=enemies,
+        base_diff=0.62,
+    )
+
+
+def build_cinder_hop(rng: random.Random, entry_row: int, diff: float, theme: int = 0, nrows: int = 48) -> Chunk:
+    """One-way hopping traverse: solid entry/exit blocks with two floating
+    one-way pads between over a 2-col gap each, gentle rise. All air under
+    the HIGH crossing, unlike high_road's solid platforms."""
+    r = max(6, min(18, entry_row))
+    exit_r = max(4, min(16, r - rng.randint(0, 3)))
+    width = 13
+    g = _empty_canvas(width, theme, nrows)
+    mid_r = (r + exit_r) // 2
+    _fill_platform(g, 0, 2, r, theme)
+    _put_oneway(g, 4, 5, r)
+    _put_oneway(g, 7, 8, mid_r)
+    _fill_platform(g, 10, width - 1, exit_r, theme)
+    g[r - 2][1] = "L"
+    enemies = [
+        EnemySpec(
+            EN_BAT,
+            6 * 8,
+            24 + max(2, min(r, exit_r) - 5) * 8,
+            1,
+            3 * 8,
+            9 * 8,
+        ),
+        EnemySpec(
+            EN_SLIME,
+            10 * 8,
+            _row_to_py(exit_r),
+            -1,
+            10 * 8 + 4,
+            width * 8 - 16,
+        ),
+    ]
+    if diff >= 0.55:
+        enemies.append(
+            EnemySpec(
+                EN_ARCHER,
+                1 * 8,
+                24 + max(2, r - 6) * 8,
+                0,
+                0,
+                0,
+                50,
+            )
+        )
+    return Chunk(
+        name="cinder_hop",
+        width=width,
+        cols=g,
+        entry_row=r,
+        exit_row=exit_r,
+        entry_span=(0, 2),
+        exit_span=(10, width - 1),
+        enemies=enemies,
+        base_diff=0.56,
+    )
+
+
+def build_ash_causeway(rng: random.Random, entry_row: int, diff: float, theme: int = 0, nrows: int = 48) -> Chunk:
+    """Low solid causeway at HIGH altitude: full floor block patrolled by a
+    saw and a slime, static archer sniping from the exit end. The grounded
+    fight plays nothing like the skyway gaps around it."""
+    r = max(8, min(16, entry_row))
+    width = 11
+    g = _empty_canvas(width, theme, nrows)
+    _fill_floor_block(g, 0, width - 1, r, theme, nrows)
+    spike_c = rng.randint(6, 7)
+    for c in range(spike_c, spike_c + 2):
+        g[r][c] = "^"
+    g[r - 2][2] = "L"
+    saw_y = 24 + r * 8 - 8
+    hazards = [
+        HazardSpec(HZ_SAW, 5 * 8, saw_y, 1 if diff < 0.70 else 2, 2 * 8, 5 * 8),
+    ]
+    enemies = [
+        EnemySpec(
+            EN_SLIME,
+            2 * 8,
+            _row_to_py(r),
+            1,
+            8,
+            (spike_c - 1) * 8,
+        ),
+        EnemySpec(
+            EN_ARCHER,
+            9 * 8,
+            24 + max(2, r - 4) * 8,
+            0,
+            0,
+            0,
+            50,
+        ),
+    ]
+    return Chunk(
+        name="ash_causeway",
+        width=width,
+        cols=g,
+        entry_row=r,
+        exit_row=r,
+        entry_span=(0, 2),
+        exit_span=(width - 3, width - 1),
+        enemies=enemies,
+        hazards=hazards,
+        base_diff=0.64,
+    )
+
+
+def build_ember_drop(rng: random.Random, entry_row: int, diff: float, theme: int = 0, nrows: int = 48) -> Chunk:
+    """Spike-edged drop chute: enter high on the left, fall past mirrored
+    catch shelves onto a floor whose edges are spiked and center is clear.
+    Same family as spike_well with the shelves and spikes swapped side to
+    side, so descents stop mirroring each other."""
+    top_r = max(5, min(16, entry_row))
+    bot_r = max(min(nrows - 22, top_r + 18), min(nrows - 8, top_r + rng.randint(12, 17)))
+    width = 8
+    g = _empty_canvas(width, theme, nrows)
+    _fill_platform(g, 0, 2, top_r, theme)
+    _fill_floor_block(g, 0, width - 1, bot_r, theme, nrows)
+    wall_ch = "|" if theme == 1 else "%"
+    for r in range(1, bot_r - 4):
+        g[r][0] = wall_ch
+    m1 = top_r + (bot_r - top_r) // 3
+    m2 = top_r + 2 * (bot_r - top_r) // 3
+    _put_oneway(g, 4, 6, m1)
+    _put_oneway(g, 2, 4, m2)
+    for c in (1, 2, 6):
+        g[bot_r][c] = "^"
+    g[bot_r - 2][4] = "L"
+    enemies = [
+        EnemySpec(
+            EN_ARCHER,
+            1 * 8,
+            24 + m1 * 8,
+            0,
+            0,
+            0,
+            50,
+        ),
+        EnemySpec(
+            EN_SLIME,
+            4 * 8,
+            _row_to_py(bot_r),
+            1,
+            3 * 8 + 4,
+            5 * 8,
+        ),
+    ]
+    return Chunk(
+        name="ember_drop",
+        width=width,
+        cols=g,
+        entry_row=top_r,
+        exit_row=bot_r,
+        entry_span=(0, 2),
+        exit_span=(3, width - 1),
+        enemies=enemies,
+        base_diff=0.46,
+    )
+
+
+def build_low_nest(rng: random.Random, entry_row: int, diff: float, theme: int = 0, nrows: int = 48) -> Chunk:
+    """Archer-nest depths: flat floor, a 2-high perch pillar with a static
+    archer, a second archer at the exit end, slime patrol, one jumpable
+    spike strip. Sawless pressure cooker for stages that already placed a
+    patrol to time."""
+    r = max(nrows - 20, min(nrows - 10, entry_row))
+    width = rng.randint(10, 12)
+    g = _empty_canvas(width, theme, nrows)
+    _fill_floor_block(g, 0, width - 1, r, theme, nrows)
+    for rr in range(r - 2, r):
+        g[rr][4] = "#" if theme == 0 else "="
+        g[rr][5] = "#" if theme == 0 else "="
+    for c in (7, 8):
+        g[r][c] = "^"
+    g[r - 2][2] = "L"
+    enemies = [
+        EnemySpec(
+            EN_SLIME,
+            1 * 8,
+            _row_to_py(r),
+            1,
+            8,
+            6 * 8,
+        ),
+        EnemySpec(
+            EN_ARCHER,
+            4 * 8,
+            24 + (r - 4) * 8,
+            0,
+            0,
+            0,
+            50,
+        ),
+        EnemySpec(
+            EN_ARCHER,
+            (width - 2) * 8,
+            24 + max(2, r - 6) * 8,
+            0,
+            0,
+            0,
+            50,
+        ),
+    ]
+    return Chunk(
+        name="low_nest",
+        width=width,
+        cols=g,
+        entry_row=r,
+        exit_row=r,
+        entry_span=(0, 2),
+        exit_span=(width - 3, width - 1),
+        enemies=enemies,
+        base_diff=0.60,
+    )
+
+
+def build_twin_spikes(rng: random.Random, entry_row: int, diff: float, theme: int = 0, nrows: int = 48) -> Chunk:
+    """Double spike-strip depths: two jumpable strips split the floor into
+    three pads, slime holds the middle pad, bat patrols above. Sawless, so
+    it pairs with depth_run instead of echoing it."""
+    r = max(nrows - 20, min(nrows - 10, entry_row))
+    width = 12
+    g = _empty_canvas(width, theme, nrows)
+    _fill_floor_block(g, 0, width - 1, r, theme, nrows)
+    for c in (3, 4, 7, 8):
+        g[r][c] = "^"
+    g[r - 2][1] = "L"
+    enemies = [
+        EnemySpec(
+            EN_SLIME,
+            5 * 8,
+            _row_to_py(r),
+            1,
+            5 * 8,
+            6 * 8 + 4,
+        ),
+        EnemySpec(
+            EN_BAT,
+            9 * 8,
+            24 + max(2, r - 7) * 8,
+            -1,
+            6 * 8,
+            10 * 8,
+        ),
+    ]
+    return Chunk(
+        name="twin_spikes",
+        width=width,
+        cols=g,
+        entry_row=r,
+        exit_row=r,
+        entry_span=(0, 2),
+        exit_span=(width - 3, width - 1),
+        enemies=enemies,
+        base_diff=0.58,
+    )
+
+
 CHALLENGE_BUILDERS = {
     "gap_jump": build_gap_jump,
     "oneway_tiers": build_oneway_tiers,
@@ -1564,6 +1878,12 @@ CHALLENGE_BUILDERS = {
     "firebar_traverse": build_firebar_traverse,
     "ember_skyway": build_ember_skyway,
     "spike_well": build_spike_well,
+    "spire_chimney": build_spire_chimney,
+    "cinder_hop": build_cinder_hop,
+    "ash_causeway": build_ash_causeway,
+    "ember_drop": build_ember_drop,
+    "low_nest": build_low_nest,
+    "twin_spikes": build_twin_spikes,
 }
 
 
@@ -1579,10 +1899,10 @@ PRECISION_CHUNKS = {"meat_shaft", "spike_kick_pit", "spike_thread", "tight_wall_
 FIREBAR_CHUNKS = {"firebar_cross", "firebar_shaft", "firebar_traverse", "ember_skyway"}
 # Mixed tall-stage phase pools (left-to-right snake: climb, traverse high,
 # drop, run the depths, climb again into the arena drop-shaft).
-MIXED_UP = {"shaft_up", "cavern_climb"}
-MIXED_HIGH = {"high_road", "firebar_traverse", "ember_skyway"}
-MIXED_DOWN = {"drop_shaft", "spike_well"}
-MIXED_LOW = {"depth_run", "depth_run_b"}
+MIXED_UP = {"shaft_up", "cavern_climb", "spire_chimney"}
+MIXED_HIGH = {"high_road", "firebar_traverse", "ember_skyway", "cinder_hop", "ash_causeway"}
+MIXED_DOWN = {"drop_shaft", "spike_well", "ember_drop"}
+MIXED_LOW = {"depth_run", "depth_run_b", "low_nest", "twin_spikes"}
 MIXED_ALL = MIXED_UP | MIXED_HIGH | MIXED_DOWN | MIXED_LOW
 MIXED_COLS = 60
 MIXED_ROWS = 48

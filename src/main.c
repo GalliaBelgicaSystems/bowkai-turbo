@@ -1112,10 +1112,15 @@ void main(void) {
             shake_tmr--;
             if (game_mode == MODE_ADVENTURE && adv.rows > 26 &&
                 (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
-                /* Tall: shake the 2D scroll around the camera. */
+                /* Tall: shake the 2D scroll around the camera. Y wraps mod
+                   240 (one 30-row nametable cycle): raw cam_y runs to 456,
+                   but PPU scrolls 240..255 address the attribute bytes as
+                   tiles, so unwrapped values show garbage and misalign the
+                   streamed rows (stand-on-air drift). */
                 unsigned int scx = adv.cam_x, scy = adv.cam_y;
+                unsigned int base = (scy >= 240) ? (scy - 240) : scy;
                 scx = (shake_tmr & 2) ? scx + 2 : (scx >= 2 ? scx - 2 : 0);
-                scy = (shake_tmr & 1) ? scy + 2 : (scy >= 2 ? scy - 2 : 0);
+                scy = (shake_tmr & 1) ? base + 2 : (base >= 2 ? base - 2 : 0);
                 scroll(scx, scy);
             } else if (game_mode == MODE_ADVENTURE && (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
                 scroll(0, 0);
@@ -1125,7 +1130,9 @@ void main(void) {
         } else if (game_mode == MODE_ADVENTURE && adv.rows > 26 &&
                    (game_state == STATE_PLAY || game_state == STATE_PAUSED ||
                     game_state == STATE_ROUND_IN || game_state == STATE_ROUND_END)) {
-            scroll(adv.cam_x, adv.cam_y);
+            /* Tall Y wraps mod 240 (see shake branch above). */
+            unsigned int scrolly = (adv.cam_y >= 240) ? (adv.cam_y - 240) : adv.cam_y;
+            scroll(adv.cam_x, scrolly);
         } else {
             scroll(0, 0);
         }

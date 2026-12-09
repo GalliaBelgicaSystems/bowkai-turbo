@@ -147,51 +147,99 @@ static unsigned char tall_stream_row(unsigned char *vbuf, unsigned char pos, uns
     return pos;
 }
 
-/* Stream one pending row or column per call (columns win ties on even frames).
-   Bounds-checked: if the worst-case packet wouldn't fit, skip this frame and
-   retry next frame (last_* untouched) instead of overflowing vbuf.
+/* Exact packet sizes (headers + tiles + attrs) so the scheduler can budget
+   real bytes instead of the 68-byte worst case. Must mirror the emitters
+   below: columns are one/two vertical runs (33 or 36 bytes) plus 32 attr
+   bytes on a group edge; rows are two horizontal runs plus their attr runs. */
+static unsigned char tall_col_packet_size(unsigned char emit, unsigned char r0) {
+    unsigned char R = (unsigned char)(r0 + ARENA_ROW_OFF);
+    while (R >= 30) R = (unsigned char)(R - 30);
+    return (unsigned char)((R == 0 ? 33 : 36) + (emit ? 32 : 0));
+}
 
-   Steps exactly one row/column per call toward the camera target. Jumping
-   straight to the target would skip rows on diagonal falls: the camera moves
-   up to 1 row + 1 column per frame, but a column win on one frame defers the
-   row, so the next frame can owe two rows. Emitting only the newest edge
-   would leave the middle row stale on screen. One step per call always
-   catches up: the camera advances at most one row/column per frame and the
-   streamer retires one per frame, alternating axes on diagonal moves. */
+static unsigned char tall_row_packet_size(unsigned char w, unsigned char c0) {
+    unsigned char R = (unsigned char)(w + ARENA_ROW_OFF);
+    unsigned char c1, n1, a0, an, size;
+    while (R >= 30) R = (unsigned char)(R - 30);
+    c1 = (unsigned char)((c0 & 0xE0) | 31);
+    n1 = (unsigned char)(c1 - c0 + 1);
+    if (n1 > TALL_WIN_COLS) n1 = TALL_WIN_COLS;
+    a0 = (unsigned char)((c0 >> 2) & 7);
+    an = (unsigned char)(((((unsigned char)(c0 + n1 - 1) >> 2) & 7) - a0 + 1));
+    size = (unsigned char)(3 + n1 + 3 + an);
+    if (n1 < TALL_WIN_COLS) {
+        unsigned char c2 = (unsigned char)(c1 + 1);
+        unsigned char n2 = (unsigned char)(TALL_WIN_COLS - n1);
+        unsigned char an2 = (unsigned char)(((((unsigned char)(c2 + n2 - 1) >> 2) & 7) + 1));
+        size = (unsigned char)(size + 3 + n2 + 3 + an2);
+    }
+    return size;
+}
+
+/* Stream pending rows/columns toward the camera target. Up to two packets
+   per call when both axes are pending and the 96-byte vbuf fits them.
+   One-per-frame was not enough on diagonal fast falls (camera moves up to
+   1 row + 1 column per frame, so a column win on one frame deferred the
+   row and the next frame owed two rows): the resident window fell behind
+   the camera and collision (real map) disagreed with graphics (stale
+   tiles) -- standing on air with the floor drawn above/below.
+
+   First packet keeps the old tie-break (columns win ties on even frames);
+   the second packet takes the other axis when it is still pending, so
+   single-packet frames behave exactly as before. Skipped packets (vbuf
+   full) leave last_* untouched and retry next frame. */
 unsigned char __fastcall__ tall_stream_b5(unsigned char *vbuf, unsigned char pos) {
     unsigned char cam_col = tall_win_col();
     unsigned char cam_row = tall_win_row();
-    if (pos > TALL_VBUF_SIZE - TALL_STREAM_MAX - 1) return pos;
-    if (cam_col != adv.last_cam_col && (cam_row == adv.last_cam_row || (frame_cnt & 1) == 0)) {
-        unsigned char col, emit;
-        /* Right: build the newly exposed right edge. Left: the new left edge.
-           Attr bytes go out only when the edge opens a new 4-column group
-           ((col&3)==0 right, ==3 left); otherwise the resident byte for that
-           group is already correct. */
-        if (cam_col > adv.last_cam_col) {
-            adv.last_cam_col = (unsigned char)(adv.last_cam_col + 1);
-            col = (unsigned char)(adv.last_cam_col + TALL_WIN_COLS - 1);
-            if (col >= adv.cols) col = (unsigned char)(adv.cols - 1);
-            emit = (unsigned char)((col & 3) == 0);
+    unsigned char r0 = cam_row;
+    unsigned char steps = 0;
+    unsigned char first_col = 2;
+    while (steps < 2) {
+        unsigned char need_col = (cam_col != adv.last_cam_col);
+        unsigned char need_row = (cam_row != adv.last_cam_row);
+        unsigned char do_col;
+        if (!need_col && !need_row) break;
+        if (steps == 0) {
+            do_col = (need_col && (!need_row || (frame_cnt & 1) == 0));
+        } else if (first_col == 1) {
+            do_col = need_row ? 0 : need_col;
         } else {
-            adv.last_cam_col = (unsigned char)(adv.last_cam_col - 1);
-            col = adv.last_cam_col;
-            emit = (unsigned char)((col & 3) == 3);
+            do_col = need_col ? 1 : 0;
         }
-        return tall_stream_col(vbuf, pos, col, emit);
-    }
-    if (cam_row != adv.last_cam_row) {
-        unsigned char w;
-        /* Down: the row that just entered at the bottom. Up: the new top row. */
-        if (cam_row > adv.last_cam_row) {
-            adv.last_cam_row = (unsigned char)(adv.last_cam_row + 1);
-            w = (unsigned char)(adv.last_cam_row + TALL_WIN_ROWS - 1);
-            if (w >= adv.rows) w = (unsigned char)(adv.rows - 1);
+        if (do_col) {
+            unsigned char nc, col, emit, size;
+            if (cam_col > adv.last_cam_col) {
+                nc = (unsigned char)(adv.last_cam_col + 1);
+                col = (unsigned char)(nc + TALL_WIN_COLS - 1);
+                if (col >= adv.cols) col = (unsigned char)(adv.cols - 1);
+                emit = (unsigned char)((col & 3) == 0);
+            } else {
+                nc = (unsigned char)(adv.last_cam_col - 1);
+                col = nc;
+                emit = (unsigned char)((col & 3) == 3);
+            }
+            size = tall_col_packet_size(emit, r0);
+            if ((unsigned int)pos + size + 1 > TALL_VBUF_SIZE) break;
+            adv.last_cam_col = nc;
+            pos = tall_stream_col(vbuf, pos, col, emit);
+            first_col = 1;
         } else {
-            adv.last_cam_row = (unsigned char)(adv.last_cam_row - 1);
-            w = adv.last_cam_row;
+            unsigned char nr, w, size;
+            if (cam_row > adv.last_cam_row) {
+                nr = (unsigned char)(adv.last_cam_row + 1);
+                w = (unsigned char)(nr + TALL_WIN_ROWS - 1);
+                if (w >= adv.rows) w = (unsigned char)(adv.rows - 1);
+            } else {
+                nr = (unsigned char)(adv.last_cam_row - 1);
+                w = nr;
+            }
+            size = tall_row_packet_size(w, cam_col);
+            if ((unsigned int)pos + size + 1 > TALL_VBUF_SIZE) break;
+            adv.last_cam_row = nr;
+            pos = tall_stream_row(vbuf, pos, w);
+            first_col = 0;
         }
-        return tall_stream_row(vbuf, pos, w);
+        steps++;
     }
     return pos;
 }

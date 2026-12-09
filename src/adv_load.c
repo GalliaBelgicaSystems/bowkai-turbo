@@ -30,89 +30,26 @@ unsigned int  adv_cp_y;
    adv_decode_rle_fixed() which maps BANK4, unpacks into arena_map/attrs,
    then restores BANK2. No direct RLE pointers here. */
 
-static const AdvEnDef adv_en_tbl[2][MAX_ADV_ENEMIES] = {
-    {
-        { EN_SLIME,  88,  192,  1, 64,  118, 0 },
-        { EN_BAT,    200, 148,  1, 168, 248, 0 },
-        { EN_SLIME,  368, 192, -1, 352, 392, 0 },
-        { EN_ARCHER, 440, 88,   0, 0,   0,  45 },
-        { EN_BAT,    496, 120,  1, 464, 560, 0 },
-        { EN_SLIME,  532, 208,  1, 528, 560, 0 },
-        { EN_ARCHER, 656, 136,  0, 0,   0,  60 },
-        { EN_BAT,    710, 112, -1, 664, 752, 0 },
-        { 0, 0, 240, 0, 0, 0, 0 },
-        { 0, 0, 240, 0, 0, 0, 0 }
-    },
-    {
-        { EN_SLIME,  104, 208,  1, 84,  134, 0 },
-        { EN_ARCHER, 152, 120,  0, 0,   0,  40 },
-        { EN_BAT,    248, 144,  1, 208, 296, 0 },
-        { EN_SLIME,  384, 208, -1, 364, 414, 0 },
-        { EN_BAT,    440, 112,  1, 368, 496, 0 },
-        { EN_SLIME,  600, 184,  1, 584, 624, 0 },
-        { EN_ARCHER, 584, 120,  0, 0,   0,  55 },
-        { EN_SLIME,  768, 200,  1, 752, 816, 0 },
-        { EN_BAT,    816, 112, -1, 748, 872, 0 },
-        { 0, 0, 240, 0, 0, 0, 0 }
-    }
-};
-
-static const AdvEnDef adv_haz_tbl[2][MAX_ADV_HAZARDS] = {
-    {
-        { 1, 224, 188,  1, 196, 264, 0 },
-        { 1, 576, 160,  1, 552, 640, 0 },
-        { 1, 700, 180, -1, 660, 744, 0 },
-        { 0, 0, 240, 0, 0, 0, 0 }
-    },
-    {
-        { 1, 192, 176,  1, 160, 248, 0 },
-        { 1, 480, 184, -1, 448, 528, 0 },
-        { 1, 768, 184,  1, 736, 840, 0 },
-        { 0, 0, 240, 0, 0, 0, 0 }
-    }
-};
-
-static const AdvPupDef adv_pup_tbl[2][MAX_ADV_PUPS] = {
-    {
-        { PUP_SHIELD, 172, 64  },
-        { PUP_BOMB,   392, 88  },
-        { PUP_HEART,  460, 112 },
-        { PUP_WINGS,  608, 128 },
-        { PUP_HEART,  740, 64  },
-        { PUP_NONE,   0,   240 }
-    },
-    {
-        { PUP_SHIELD, 156, 56  },
-        { PUP_DRILL,  332, 192 },
-        { PUP_HEART,  408, 88  },
-        { PUP_BOLT,   592, 104 },
-        { PUP_HEART,  708, 88  },
-        { PUP_HEART,  860, 88  }
-    }
-};
-
-/* One uniform pointer table per entity kind, so the loader has no stage-index
-   chains: 0-1 hand-authored, 2-10 generated (8-10 are the tall mixed snakes),
-   11 the tall proof ascent. */
+/* One uniform pointer table per entity kind: 0-10 generated, 11 proof ascent. */
 static const AdvEnDef * const adv_stage_en[ADV_STAGE_COUNT] = {
-    adv_en_tbl[0], adv_en_tbl[1],
     adv_gen_en_tbl[0], adv_gen_en_tbl[1], adv_gen_en_tbl[2],
     adv_gen_en_tbl[3], adv_gen_en_tbl[4], adv_gen_en_tbl[5],
     adv_gen_en_tbl[6], adv_gen_en_tbl[7], adv_gen_en_tbl[8],
+    adv_gen_en_tbl[9], adv_gen_en_tbl[10],
     adv_proof_en_tbl
 };
 static const AdvEnDef * const adv_stage_haz[ADV_STAGE_COUNT] = {
-    adv_haz_tbl[0], adv_haz_tbl[1],
     adv_gen_haz_tbl[0], adv_gen_haz_tbl[1], adv_gen_haz_tbl[2],
     adv_gen_haz_tbl[3], adv_gen_haz_tbl[4], adv_gen_haz_tbl[5],
     adv_gen_haz_tbl[6], adv_gen_haz_tbl[7], adv_gen_haz_tbl[8],
+    adv_gen_haz_tbl[9], adv_gen_haz_tbl[10],
     adv_proof_haz_tbl
 };
 static const AdvPupDef * const adv_stage_pup[ADV_STAGE_COUNT] = {
-    adv_pup_tbl[0], adv_pup_tbl[1],
     adv_gen_pup_tbl[0], adv_gen_pup_tbl[1], adv_gen_pup_tbl[2],
     adv_gen_pup_tbl[3], adv_gen_pup_tbl[4], adv_gen_pup_tbl[5],
     adv_gen_pup_tbl[6], adv_gen_pup_tbl[7], adv_gen_pup_tbl[8],
+    adv_gen_pup_tbl[9], adv_gen_pup_tbl[10],
     adv_proof_pup_tbl
 };
 
@@ -139,11 +76,11 @@ static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
     { BOSS_TENGU,    6,  168, 84,  -1, 1, 50, 0 },
     { BOSS_SHOGUN,   8,  176, 168, -1, 0, 45, BOSS_F_GND },
     { BOSS_OROCHI,   8,  176, 168, -1, 0, 42, BOSS_F_GND },
-    { BOSS_TAMAMO,   10, 176, 168, -2, 0, 35, BOSS_F_GND },
+    { BOSS_TAMAMO,   10, 176, 168, -2, 0, 35, BOSS_F_GND | BOSS_F_YFLOOR },
     /* Nobunaga: Shuten-Doji art, Shogun-brawler stats */
     { BOSS_NOBUNAGA, 10, 176, 168, -2, 0, 38, BOSS_F_GND },
-    /* Kenshin: Daitengu art, Tengu-flyer stats */
-    { BOSS_KENSHIN,  8,  168, 84,  -2, 1, 44, 0 },
+    /* Kenshin: Daitengu art, Tengu-flyer stats (tall arena floor) */
+    { BOSS_KENSHIN,  8,  168, 84,  -2, 1, 44, BOSS_F_YFLOOR },
     /* Shingen: Orochi art, Orochi-hunter stats */
     { BOSS_SHINGEN,  10, 176, 168, -2, 0, 36, BOSS_F_GND },
     /* Yukimura: Tamamo art, Tamamo-duelist stats */

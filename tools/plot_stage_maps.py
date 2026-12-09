@@ -181,13 +181,6 @@ def main():
                          pickups=PROOF_STAGE["pickups"],
                          spawn=PROOF_STAGE["spawn"], checkpoint=PROOF_STAGE["chk"],
                          boss_col=PROOF_STAGE["boss_col"])
-        elif i < 2:
-            boss_col = cols - 32
-            val = validate_level(TileGrid(rows), start_col=3, goal_col=boss_col,
-                                 allow_dash=True, allow_walljump=True)
-            assert val.passed, f"{name}: {val.reason}"
-            render_stage(rows, val.path_edges, title, "hand-authored opener",
-                         out, spawn=(24, 186), checkpoint=chk, boss_col=boss_col)
         else:
             st = next(gen_iter)
             nrows = len(rows)

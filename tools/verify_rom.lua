@@ -1065,10 +1065,23 @@ check(adv_lag == 0, "Expected 0 lag frames during Adventure sidescrolling, got "
 save_shot("screenshots/adventure1.png")
 
 -- 7c. Verify 3-HP damage system: hurt 1 -> hurt 2 -> hurt 3 (death + Stage retry)
--- Stage 1 row 23 col 18 has '^' spike at y=208..215 (py=196 puts feet at 208)
+-- Locate the first spike tile (0x14 '^' or 0x15 'v') in Stage 1's WRAM arena_map ($6000 + r*256 + c)
+local spk_x, spk_y = nil, nil
+for r = 1, 25 do
+    for c = 2, 90 do
+        local t = memory.readbyte(0x6000 + r * 256 + c)
+        if t == 0x14 or t == 0x15 then
+            spk_x = c * 8
+            spk_y = 24 + r * 8 - 12
+            break
+        end
+    end
+    if spk_x ~= nil then break end
+end
+check(spk_x ~= nil, "Expected at least one spike tile in Stage 1 for 3-HP damage test")
 memory.writebyte(ADV_BASE + OFF_HP, 3)
-write_u16(ADV_BASE + OFF_PX, 146)
-write_u16(ADV_BASE + OFF_PY, 196)
+write_u16(ADV_BASE + OFF_PX, spk_x)
+write_u16(ADV_BASE + OFF_PY, spk_y)
 memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0)
 memory.writebyte(ADDR_P_GND, 1)
 memory.writebyte(ADDR_P_SHIELD, 0)
@@ -1077,14 +1090,14 @@ step_n(2)
 check(memory.readbyte(ADV_BASE + OFF_HP) == 2 and memory.readbyte(ADDR_P_ALIVE) == 1,
     "Expected 1st spike hurt to reduce HP 3->2 while staying alive, got hp=" .. memory.readbyte(ADV_BASE + OFF_HP))
 -- 2nd hit
-write_u16(ADV_BASE + OFF_PX, 146); write_u16(ADV_BASE + OFF_PY, 196)
+write_u16(ADV_BASE + OFF_PX, spk_x); write_u16(ADV_BASE + OFF_PY, spk_y)
 memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0)
 memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 0)
 step_n(2)
 check(memory.readbyte(ADV_BASE + OFF_HP) == 1 and memory.readbyte(ADDR_P_ALIVE) == 1,
     "Expected 2nd spike hurt to reduce HP 2->1 while staying alive, got hp=" .. memory.readbyte(ADV_BASE + OFF_HP))
 -- 3rd hit -> fatal!
-write_u16(ADV_BASE + OFF_PX, 146); write_u16(ADV_BASE + OFF_PY, 196)
+write_u16(ADV_BASE + OFF_PX, spk_x); write_u16(ADV_BASE + OFF_PY, spk_y)
 memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0)
 memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 0)
 step_n(2)
@@ -1105,8 +1118,8 @@ check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + O
 -- 7c2. Verify Mid-Level Checkpoint Flag raises on passing & persists across death retry!
 local chk_x = read_u16(ADV_BASE + OFF_CHK_X)
 local chk_y = memory.readbyte(ADV_BASE + OFF_CHK_Y)
-check(chk_x == 408 and memory.readbyte(ADV_BASE + OFF_CHK_HIT) == 0,
-    string.format("Expected Stage 1 checkpoint at x=408 unhit (x=%d hit=%d)", chk_x, memory.readbyte(ADV_BASE + OFF_CHK_HIT)))
+check(chk_x > 80 and memory.readbyte(ADV_BASE + OFF_CHK_HIT) == 0,
+    string.format("Expected Stage 1 checkpoint unhit (x=%d hit=%d)", chk_x, memory.readbyte(ADV_BASE + OFF_CHK_HIT)))
 write_u16(ADV_BASE + OFF_PX, chk_x - 24)
 write_u16(ADV_BASE + OFF_CAM_X, chk_x - 104)
 memory.writebyte(ADV_BASE + OFF_LAST_CAM_COL, math.floor((chk_x - 104) / 8))
@@ -1119,7 +1132,7 @@ step_n(14)
 check(memory.readbyte(ADV_BASE + OFF_CHK_HIT) == 1, "Expected Stage 1 checkpoint flag raised on passing")
 -- Die after reaching checkpoint -> verify retry respawns AT checkpoint (not x=24) with flag raised!
 memory.writebyte(ADV_BASE + OFF_HP, 1)
-write_u16(ADV_BASE + OFF_PX, 146); write_u16(ADV_BASE + OFF_PY, 196); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 0)
+write_u16(ADV_BASE + OFF_PX, spk_x); write_u16(ADV_BASE + OFF_PY, spk_y); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 0)
 step_n(2)
 check(memory.readbyte(ADDR_P_ALIVE) == 0, "Expected fatal hit after checkpoint")
 step_n(50)
@@ -1451,6 +1464,7 @@ local function test_archer()
         end
         check(bolt_slot ~= nil, "Expected elevated Archer to fire downward diagonal bolt when player is below")
         -- Verify the downward diagonal bolt clears its own perch (>= 12 frames) and hits P1 on the lower ledge
+        memory.writebyte(ADV_BASE + OFF_HP, 3)
         local hp_pre = memory.readbyte(ADV_BASE + OFF_HP)
         memory.writebyte(ADDR_P_INVULN, 0)
         memory.writebyte(ADDR_P_SHIELD, 0)
@@ -1536,10 +1550,12 @@ local sv_sh = memory.readbyte(ADDR_P_SHIELD)
 local sv_vy = memory.readbytesigned(ADDR_P_VY)
 local sv_sux = memory.readbyte(ADDR_P_SUBX)
 local sv_suy = memory.readbyte(ADDR_P_SUBY)
-local sv_en, sv_ar, sv_ah = {}, {}, {}
+local OFF_AP_TYPE = 206
+local sv_en, sv_ar, sv_ah, sv_ap = {}, {}, {}, {}
 for i = 0, 9 do sv_en[i] = memory.readbyte(ADV_BASE + OFF_EN_TYPE + i); memory.writebyte(ADV_BASE + OFF_EN_TYPE + i, 0) end
 for i = 0, 7 do sv_ar[i] = memory.readbyte(ADDR_A_STATE + i); memory.writebyte(ADDR_A_STATE + i, 0) end
 for i = 0, 3 do sv_ah[i] = memory.readbyte(ADV_BASE + OFF_AH_ACTIVE + i); memory.writebyte(ADV_BASE + OFF_AH_ACTIVE + i, 0) end
+for i = 0, 5 do sv_ap[i] = memory.readbyte(ADV_BASE + OFF_AP_TYPE + i); memory.writebyte(ADV_BASE + OFF_AP_TYPE + i, 0) end
 local sv_hx = read_u16(ADV_BASE + OFF_AH_X)
 local sv_hy = memory.readbyte(ADV_BASE + OFF_AH_Y)
 local sv_hvx = memory.readbytesigned(ADV_BASE + OFF_AH_VX)
@@ -1598,7 +1614,9 @@ local function fb_probe(vx, dx, dy, expect_hit, what)
     write_u16(ADV_BASE + OFF_PX, tipx + dx)
     write_u16(ADV_BASE + OFF_PY, tipy + dy)
     memory.writebyte(ADDR_P_GND, 1)
+    memory.writebyte(ADDR_P_VX, 0)
     memory.writebyte(ADDR_P_VY, 0)
+    memory.writebyte(ADDR_P_SHIELD, 0)
     -- Residual subpixels (e.g. hurt knockback) plus one frame of gravity can
     -- carry across a pixel boundary and shift the probe by 1px: zero them.
     memory.writebyte(ADDR_P_SUBX, 0)
@@ -1608,7 +1626,10 @@ local function fb_probe(vx, dx, dy, expect_hit, what)
     step_n(1)
     local hp = memory.readbyte(ADV_BASE + OFF_HP)
     check((hp == 2) == expect_hit,
-        string.format("Firebar %s: tip-off (%d,%d) tick=%d expected %s, hp=%d", what, dx, dy, tick, expect_hit and "HIT" or "MISS", hp))
+        string.format("Firebar %s: tip-off (%d,%d) tick=%d expected %s, hp=%d alive=%d px=%d/%d py=%d/%d sh=%d",
+            what, dx, dy, tick, expect_hit and "HIT" or "MISS", hp,
+            memory.readbyte(ADDR_P_ALIVE), read_u16(ADV_BASE + OFF_PX), tipx + dx,
+            read_u16(ADV_BASE + OFF_PY), tipy + dy, memory.readbyte(ADDR_P_SHIELD)))
     -- The probe position must survive the frame verbatim (no clamp, no push,
     -- no gravity step); otherwise the hit verdict proves nothing.
     check(read_u16(ADV_BASE + OFF_PY) == tipy + dy,
@@ -1706,6 +1727,7 @@ log("[7e] FIREBAR: LUT OK, tick/phase OK, tip sprite OK, edges+phase4+phase16 OK
 for i = 0, 9 do memory.writebyte(ADV_BASE + OFF_EN_TYPE + i, sv_en[i]) end
 for i = 0, 7 do memory.writebyte(ADDR_A_STATE + i, sv_ar[i]) end
 for i = 0, 3 do memory.writebyte(ADV_BASE + OFF_AH_ACTIVE + i, sv_ah[i]) end
+for i = 0, 5 do memory.writebyte(ADV_BASE + OFF_AP_TYPE + i, sv_ap[i]) end
 write_u16(ADV_BASE + OFF_AH_X, sv_hx)
 memory.writebyte(ADV_BASE + OFF_AH_Y, sv_hy)
 memory.writebyte(ADV_BASE + OFF_AH_VX, sv_hvx % 256)

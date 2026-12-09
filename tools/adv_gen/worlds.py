@@ -234,12 +234,12 @@ class World:
         self.need(n)
         c0, r = self.c + 1, self.r
         self.run_floor(c0, c0 + n - 1, r)
-        span = n - 12
+        span = n - 6
         for i in range(foes):
-            if span < 8:
+            if span < 5:
                 break
-            a = c0 + 6 + (span * i) // max(1, foes)
-            self.slime(a, min(a + 9, c0 + n - 7), r)
+            a = c0 + 3 + (span * i) // max(1, foes)
+            self.slime(a, min(a + 7, c0 + n - 3), r)
         self.note("meadow", c0, c0 + n - 1, r, r)
         self.c = c0 + n - 1
 
@@ -428,6 +428,7 @@ class World:
         self.run_floor(c0, c0 + n - 1, r)
         self.firebar(c0 + n // 2, r - 4, tame=tame, diff=diff)
         self.slime(c0 + 2, c0 + 7, r)
+        self.pickup(PUP_BOMB, c0 + n - 3, r)
         self.note("fire_hall", c0, c0 + n - 1, r, r)
         self.c = c0 + n - 1
 
@@ -483,7 +484,30 @@ def _roll(rng: random.Random, v):
 
 
 FLAT_RECIPES: dict[str, dict] = {
-    # Stage 3 (Mist Temple): rolling hills, shrine ziggurat, vertical-bat shaft, cave.
+    # Stage 1 (Bamboo Gauntlet): gentle opener — bamboo glade, spike dip,
+    # wooden canyon bridge, archer watchtower, peaceful courtyard (0 hazards).
+    "bamboo_grove": {
+        "script": [
+            ("meadow", {"n": (14, 16), "foes": 2}),
+            ("pit", {"g": 2}),
+            ("canyon", {"n": (16, 18), "bats": 2}),
+            ("yard", {"n": (20, 22), "reward": PUP_SHIELD}),
+            ("meadow", {"n": (12, 14), "foes": 2}),
+        ],
+        "filler": ["meadow"],
+    },
+    # Stage 2 (Oni Citadel): elevated stone parapet + sawblade lanes + canyon
+    # + stepped battle yard (high-altitude profile, archer + sawblade focus).
+    "citadel": {
+        "script": [
+            ("stairs", {"k": 2, "h": 2, "tread": 5, "up": True}),
+            ("lanes", {"n": 24}),
+            ("canyon", {"n": (16, 18), "broken": True, "bats": 2}),
+            ("yard", {"n": (22, 24), "reward": PUP_DRILL}),
+        ],
+        "filler": ["stairs"],
+    },
+    # Stage 3 (Mist Temple): rolling hills, shrine ziggurat, vertical-bat shaft.
     "valley": {
         "script": [
             ("meadow", {"n": (14, 18), "foes": 1}),
@@ -496,50 +520,47 @@ FLAT_RECIPES: dict[str, dict] = {
         ],
         "filler": ["rolling", "meadow"],
     },
-    # Stage 5 (Ashen Market): street life, two-lane rooftops + saws, courtyards, cellar.
+    # Stage 5 (Ashen Market): street life, two-lane rooftops + saws, hurdles, plazas.
     "market": {
         "script": [
-            ("meadow", {"n": (12, 16), "foes": 2}),
             ("lanes", {"n": 28}),
-            ("rolling", {"n": (20, 26), "up_budget": 1, "rmin": 16, "rmax": 22}),
-            ("yard", {"n": (24, 28), "reward": PUP_DRILL}),
-            ("tunnel", {"n": (22, 28), "headroom": 5}),
             ("hurdle", {"h": 2, "w": 3}),
+            ("rolling", {"n": (22, 26), "up_budget": 1, "rmin": 16, "rmax": 22}),
             ("lanes", {"n": 28}),
-            ("yard", {"n": (22, 26), "reward": PUP_WINGS}),
+            ("hurdle", {"h": 2, "w": 3}),
+            ("yard", {"n": (24, 28), "reward": PUP_WINGS}),
+            ("lanes", {"n": 26}),
         ],
-        "filler": ["meadow", "rolling"],
+        "filler": ["rolling", "hurdle"],
     },
-    # Stage 7 (Tiger Lair): deep cave tunnels, stalactites, firebar hall, ambush pits.
+    # Stage 7 (Tiger Lair): pure underground stalactite caverns, ambush pits, firebar hall.
     "lair": {
         "script": [
-            ("meadow", {"n": (10, 12), "foes": 1}),
+            ("tunnel", {"n": (28, 34), "headroom": 5, "ceiling_wave": True}),
+            ("pit", {"g": 3}),
+            ("tunnel", {"n": (24, 30), "headroom": 6}),
+            ("fire_hall", {"n": 16, "tame": False, "diff": 0.78}),
             ("tunnel", {"n": (26, 32), "headroom": 5, "ceiling_wave": True}),
             ("pit", {"g": 3}),
-            ("tunnel", {"n": (22, 28), "headroom": 6}),
-            ("yard", {"n": (22, 26), "reward": PUP_BOMB}),
-            ("fire_hall", {"n": 16, "tame": False, "diff": 0.78}),
-            ("tunnel", {"n": (24, 30), "headroom": 5, "ceiling_wave": True}),
-            ("rolling", {"n": (22, 28), "up_budget": 1, "rmin": 15, "rmax": 22}),
+            ("tunnel", {"n": (24, 30), "headroom": 6}),
             ("pit", {"g": 3}),
-            ("tunnel", {"n": (20, 26), "headroom": 6}),
+            ("tunnel", {"n": (20, 26), "headroom": 5}),
         ],
-        "filler": ["tunnel", "rolling"],
+        "filler": ["tunnel"],
     },
     # Stage 8 (Crimson Keep): terraced fortress, grand ziggurat, battle yards, firebar.
     "keep": {
         "script": [
-            ("meadow", {"n": (10, 12), "foes": 1}),
             ("stairs", {"k": 3, "h": 2, "tread": 7, "up": True}),
             ("yard", {"n": (24, 28), "reward": PUP_SHIELD}),
             ("stairs", {"k": 3, "h": 2, "tread": 6, "up": False}),
             ("ziggurat", {"k": 3, "h": 3, "tread": 5, "plateau": 10, "reward": PUP_DRILL}),
-            ("tunnel", {"n": (22, 28), "headroom": 6}),
             ("fire_hall", {"n": 16, "tame": False, "diff": 0.85}),
-            ("lanes", {"n": 28}),
+            ("stairs", {"k": 2, "h": 2, "tread": 6, "up": True}),
             ("yard", {"n": (24, 28), "reward": PUP_BOLT}),
+            ("stairs", {"k": 2, "h": 2, "tread": 6, "up": False}),
         ],
-        "filler": ["yard", "tunnel"],
+        "filler": ["yard", "stairs"],
     },
 }
 
@@ -562,6 +583,8 @@ def _run_script(w: World, recipe: dict) -> None:
             "rolling": {"n": rng.randint(18, 24), "up_budget": 1, "rmin": 15, "rmax": 22},
             "tunnel": {"n": rng.randint(18, 24), "headroom": 6},
             "yard": {"n": 22, "reward": None},
+            "stairs": {"k": 2, "h": 2, "tread": 6, "up": False},
+            "hurdle": {"h": 2, "w": 3},
         }[name]
         try:
             getattr(w, name)(**kw)
@@ -597,7 +620,7 @@ def generate_flat_world(
 ) -> GeneratedStage:
     rec = FLAT_RECIPES[recipe]
     boss_col = total_cols - 32
-    boss_row = 22
+    boss_row = 23 if boss_chamber_idx == 0 else 22
     camp_d = campaign_difficulty(stage_idx, total_stages)
     hist_fps = [ensure_fingerprint(h) for h in history] if history else []
     last_err = ""
@@ -655,7 +678,7 @@ def generate_flat_world(
         nov = novelty(extract_fingerprint(stage), hist_fps)
         if best is None or nov > best[0]:
             best = (nov, stage)
-        if nov >= 0.22 or attempt >= max_attempts - 1:
+        if nov >= 0.35 or attempt >= max_attempts - 1:
             break
     if best is not None:
         return best[1]
@@ -731,9 +754,10 @@ def _build_tall_sky_shrine(w: World, rng: random.Random, arena_c0: int) -> int:
     w.pickup(PUP_WINGS, 31, r_high)
     w.note("skybridge_west", 19, 36, r_high, r_high)
 
-    # Central floating shrine island with firebar!
+    # Central floating shrine island with hover sawblade & sky bats!
     w.deck(37, arena_c0 - 1, r_high + 2, thick=2)
-    w.firebar(43, r_high - 2, tame=True, diff=0.55)
+    w.saw(38, 46, r_high + 2, speed=1)
+    w.bat(36, 47, r_high - 4)
     w.slime(38, 46, r_high + 2)
     w.note("shrine_island", 37, arena_c0 - 1, r_high + 2, r_high + 2)
 
@@ -963,7 +987,7 @@ def generate_tall_world(
         nov = novelty(extract_fingerprint(stage), hist_fps)
         if best is None or nov > best[0]:
             best = (nov, stage)
-        if nov >= 0.22 or attempt >= max_attempts - 1:
+        if nov >= 0.35 or attempt >= max_attempts - 1:
             break
     if best is not None:
         return best[1]

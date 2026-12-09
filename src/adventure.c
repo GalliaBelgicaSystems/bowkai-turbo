@@ -208,8 +208,8 @@ void adv_draw_hud_b1(void) {
     stg = (unsigned char)(adv.stage + 1);
     tens = (stg >= 10) ? 1 : 0;
     ones = (unsigned char)(stg - (tens ? 10 : 0));
-    ADV_PUT_SPR(232, 8, (unsigned char)(SPR_DIGIT_BASE + tens), 3);
-    ADV_PUT_SPR(240, 8, (unsigned char)(SPR_DIGIT_BASE + ones), 3);
+    ADV_PUT_SPR(232, 16, (unsigned char)(SPR_DIGIT_BASE + tens), 3);
+    ADV_PUT_SPR(240, 16, (unsigned char)(SPR_DIGIT_BASE + ones), 3);
     if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0) {
         /* Two rows of 8: 12 max-HP (Yukimura) on one scanline would exceed
            the 8-sprites-per-scanline limit and flicker/drop. */

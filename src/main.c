@@ -1145,22 +1145,18 @@ void main(void) {
 
         if (shake_tmr > 0) {
             shake_tmr--;
-            if (game_mode == MODE_ADVENTURE && adv.rows > 26 &&
-                (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
-                /* Tall: shake the 2D scroll around the camera. */
-                unsigned int scx = adv.cam_x, scy = adv.cam_y;
-                scx = (shake_tmr & 2) ? scx + 2 : (scx >= 2 ? scx - 2 : 0);
-                scy = (shake_tmr & 1) ? scy + 2 : (scy >= 2 ? scy - 2 : 0);
-                scroll(scx, scy);
-            } else if (game_mode == MODE_ADVENTURE && (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
+            /* Tall scroll (play + shake) moved after game logic + render
+               (see below): scroll/OAM/VRAM must all come from the same
+               camera or sprites sit a frame off the background. Flat and
+               versus keep the old top-of-loop scroll. */
+            if (game_mode == MODE_ADVENTURE && (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
                 scroll(0, 0);
             } else {
                 scroll((shake_tmr & 2) ? 2 : 0, (shake_tmr & 1) ? 2 : 0);
             }
-        } else if (game_mode == MODE_ADVENTURE && adv.rows > 26 &&
-                   (game_state == STATE_PLAY || game_state == STATE_PAUSED ||
-                    game_state == STATE_ROUND_IN || game_state == STATE_ROUND_END)) {
-            scroll(adv.cam_x, adv.cam_y);
+        } else if (game_mode == MODE_ADVENTURE && adv.rows <= 26 &&
+                   (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
+            scroll(0, 0);
         } else {
             scroll(0, 0);
         }
@@ -1248,6 +1244,24 @@ void main(void) {
                     }
                 }
                 render_sprites();
+                /* Tall scroll AFTER logic+render (not top of loop): scroll,
+                   OAM and VRAM must all come from the same camera, or the
+                   NMI shows sprites from cam(N) over background cam(N-1)
+                   (8px player-vs-platform jump + garbage top row).
+                   Gated on the streamed window (last_cam), not the camera
+                   target: if the streamer deferred a row (column tie, or
+                   vram_ok false), the display waits instead of showing
+                   wrapped stale rows at the edge. last_cam only advances
+                   on emitted units, so displayed == resident. */
+                if (adv.rows > 26) {
+                    unsigned int scx = (unsigned int)adv.last_cam_col << 3;
+                    unsigned int scy = ((unsigned int)adv.last_cam_row + ARENA_ROW_OFF) << 3;
+                    if (shake_tmr > 0) {
+                        scx = (shake_tmr & 2) ? scx + 2 : (scx >= 2 ? scx - 2 : 0);
+                        scy = (shake_tmr & 1) ? scy + 2 : (scy >= 2 ? scy - 2 : 0);
+                    }
+                    scroll(scx, scy);
+                }
                 mmc1_set_bank(0);
                 sfx_update_b0();
                 continue;

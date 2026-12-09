@@ -137,10 +137,14 @@ void adv_step_enemies_boss_b5(void) {
     unsigned int py0 = adv.py, ey, ay;
 
     if (!adv.boss_lock) {
-    /* Enemies */
+    /* Enemies: split across even/odd frames (5 per frame) to halve per-frame
+       cost. Movement doubles to preserve speed; fire timers decrement by 2
+       to preserve rate; headstomp windows (23px) tolerate 2-frame gaps.
+       Render stays 60Hz (smooth), player/arrows stay 60Hz (tight). */
     for (i = 0; i < MAX_ADV_ENEMIES; i++) {
         unsigned char et = adv.en_type[i];
         if (et == EN_NONE) continue;
+        if (((i ^ frame_cnt) & 1) != 0) continue;
         ex = adv.en_x[i];
         if ((unsigned int)(ex + 24 - cam0) >= 304) continue;
         ey = adv.en_y[i];
@@ -148,49 +152,51 @@ void adv_step_enemies_boss_b5(void) {
 
         if (et == EN_SLIME) {
             if (adv.en_vx[i] > 0) {
-                ex++;
-                if (ex >= adv.en_maxx[i]) adv.en_vx[i] = -1;
+                ex += 2;
+                if (ex >= adv.en_maxx[i]) { ex = adv.en_maxx[i]; adv.en_vx[i] = -1; }
             } else {
-                ex--;
-                if (ex <= adv.en_minx[i]) adv.en_vx[i] = 1;
+                ex -= 2;
+                if (ex <= adv.en_minx[i]) { ex = adv.en_minx[i]; adv.en_vx[i] = 1; }
             }
             adv.en_x[i] = ex;
         } else if (et == EN_BAT) {
             if (adv.en_vx[i] != 0) {
                 if (adv.en_vx[i] > 0) {
-                    ex++;
-                    if (ex >= adv.en_maxx[i]) adv.en_vx[i] = -1;
+                    ex += 2;
+                    if (ex >= adv.en_maxx[i]) { ex = adv.en_maxx[i]; adv.en_vx[i] = -1; }
                 } else {
-                    ex--;
-                    if (ex <= adv.en_minx[i]) adv.en_vx[i] = 1;
+                    ex -= 2;
+                    if (ex <= adv.en_minx[i]) { ex = adv.en_minx[i]; adv.en_vx[i] = 1; }
                 }
                 adv.en_x[i] = ex;
                 if ((frame_cnt & 3) == 0) {
-                    ey += ((frame_cnt & 32) ? 1 : -1);
+                    ey += ((frame_cnt & 32) ? 2 : -2);
                     adv.en_y[i] = ey;
                 }
             } else {
-                /* Vertical-patrol guide bat: en_minx/en_maxx hold min_y/max_y */
-                if ((frame_cnt & 1) == 0) {
-                    if (adv.en_vy[i] >= 0) {
-                        ey++;
-                        if ((unsigned int)ey >= adv.en_maxx[i]) adv.en_vy[i] = -1;
-                    } else {
-                        ey--;
-                        if ((unsigned int)ey <= adv.en_minx[i]) adv.en_vy[i] = 1;
-                    }
-                    adv.en_y[i] = ey;
+                /* Vertical-patrol guide bat: outer split already runs at
+                   30Hz; move 2px here to preserve speed (was 1px at 60Hz
+                   gated by (frame_cnt&1)==0, i.e. 0.5px/frame avg). */
+                if (adv.en_vy[i] >= 0) {
+                    ey += 1;
+                    if ((unsigned int)ey >= adv.en_maxx[i]) adv.en_vy[i] = -1;
+                } else {
+                    ey -= 1;
+                    if ((unsigned int)ey <= adv.en_minx[i]) adv.en_vy[i] = 1;
                 }
+                adv.en_y[i] = ey;
             }
         } else {
-            if (adv.en_tmr[i] > 0) {
-                adv.en_tmr[i]--;
-            } else if (adv_enemy_bolts_full()) {
-                /* Cap in-flight enemy bolts: 8 arrow slots are shared with
-                   the player, and a full sky of bolts drags tall stages
-                   under the frame budget. Retry shortly instead. */
-                adv.en_tmr[i] = 12;
-            } else {
+            { unsigned char t = adv.en_tmr[i];
+              if (t >= 2) adv.en_tmr[i] = (unsigned char)(t - 2);
+              else if (t == 1) adv.en_tmr[i] = 0; }
+            if (adv.en_tmr[i] == 0) {
+                if (adv_enemy_bolts_full()) {
+                    /* Cap in-flight enemy bolts: 8 arrow slots are shared with
+                       the player, and a full sky of bolts drags tall stages
+                       under the frame budget. Retry shortly instead. */
+                    adv.en_tmr[i] = 12;
+                } else {
                 unsigned char dir;
                 if (py0 >= 16 && ey < py0 - 16 &&
                     adv_col_at((px0 < ex) ? (ex - 4) : (ex + 12), ey + 10) < COL_ONEWAY) {
@@ -202,6 +208,7 @@ void adv_step_enemies_boss_b5(void) {
                 }
                 adv.en_tmr[i] = 95;
                 adv_fire_arrow(4, ex + 4, ey + 3, dir, ARR_BOLT);
+                }
             }
         }
 
@@ -228,36 +235,44 @@ void adv_step_enemies_boss_b5(void) {
        (mirrors tools/adv_gen/validator.py; table is in fixed PRG3). */
     for (i = 0; i < MAX_ADV_HAZARDS; i++) {
         if (!adv.ah_active[i]) continue;
-        if (adv.ah_active[i] == HZ_SAW) {
-            ex = adv.ah_x[i];
-            if (adv.ah_vx[i] > 0) {
-                ex++;
-                if (ex >= adv.ah_maxx[i]) adv.ah_vx[i] = -1;
-            } else {
-                ex--;
-                if (ex <= adv.ah_minx[i]) adv.ah_vx[i] = 1;
-            }
-            adv.ah_x[i] = ex;
-            ay = adv.ah_y[i] + 4;
-        } else {
+        /* Firebars stay 60Hz (pixel-exact hitbox edges in the suite + smooth
+           rotation); saws split 30Hz below. Tick update here preserves the
+           exact tick+=vx per step the suite checks. */
+        if (adv.ah_active[i] != HZ_SAW) {
             fb_tick[i] += adv.ah_vx[i];
             ey = (unsigned char)((adv.ah_maxx[i] + (fb_tick[i] >> 3)) & 31);
-            /* Top-left of the drawn tip sprite (bank-2 draws it at -4,-4),
-               so the shared sawblade test below lands exactly on the
-               visible ball: px in [tip-16, tip+4], |py+7-tip| <= 9. */
             ex = (unsigned int)((int)adv.ah_minx[i] + fb_off[ey] - 4);
             ay = (unsigned int)((int)adv.ah_y[i] + fb_off[(unsigned char)((ey + 8) & 31)]);
+            if (p_alive[0] && p_invuln[0] == 0 &&
+                (unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 8) &&
+                ABS_DIFF16_LT(py0 + 7, ay, 10))
+                adv_hurt_player(0);
+            continue;
         }
+        if (((i ^ frame_cnt) & 1) != 0) continue;
+        /* Saws only reach here (firebars continued above at 60Hz). */
+        ex = adv.ah_x[i];
+        if (adv.ah_vx[i] > 0) {
+            ex += 2;
+            if (ex >= adv.ah_maxx[i]) { ex = adv.ah_maxx[i]; adv.ah_vx[i] = -1; }
+        } else {
+            ex -= 2;
+            if (ex <= adv.ah_minx[i]) { ex = adv.ah_minx[i]; adv.ah_vx[i] = 1; }
+        }
+        adv.ah_x[i] = ex;
+        ay = adv.ah_y[i] + 4;
         if (p_alive[0] && p_invuln[0] == 0 &&
             (unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 8) &&
             ABS_DIFF16_LT(py0 + 7, ay, 10))
             adv_hurt_player(0);
     }
 
-    /* Pickups (Heart / Shield / Wings / Special Arrows) */
+    /* Pickups (Heart / Shield / Wings / Special Arrows): static, pickup check
+       at 30Hz is imperceptible (1-frame delay max). */
     for (i = 0; i < MAX_ADV_PUPS; i++) {
         unsigned char pt = adv.ap_type[i];
         if (pt == PUP_NONE) continue;
+        if (((i ^ frame_cnt) & 1) != 0) continue;
         ex = adv.ap_x[i];
         if (p_alive[0] &&
             (unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 10) &&

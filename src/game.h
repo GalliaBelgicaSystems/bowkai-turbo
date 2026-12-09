@@ -479,6 +479,7 @@ extern unsigned char music_on;
 extern unsigned char slot_cfg[MAX_PLAYERS];
 extern unsigned char winner_id;   /* 0..3, or 255 for draw */
 extern unsigned char frame_cnt;
+extern unsigned char sfx_gate_frame;
 extern unsigned char shake_tmr;
 extern unsigned char hud_dirty;
 extern unsigned char arena_has_spikes;
@@ -596,6 +597,7 @@ unsigned char adv_fire_arrow_b1(unsigned char owner, unsigned int wx, unsigned i
 unsigned char bank_adv_col(unsigned int wx, unsigned int wy, unsigned char tall);
 unsigned char bank_tall_stream(unsigned char *vbuf, unsigned char pos);
 void bank_adv_actors(void);
+unsigned char bank_adv_work(unsigned char *vbuf, unsigned char pos, unsigned char do_stream);
 void bank_adv_hud(void);
 void bank_hurt_player(unsigned char is_pit);
 unsigned char bank_fire_arrow(unsigned char owner, unsigned int wx, unsigned int wy,

@@ -56,10 +56,12 @@ static unsigned char tall_win_col(void) {
    attr bytes; when scrolling within a group the resident byte is already
    correct (level attrs are static). Groups are NT-aligned, so the seam
    can never split one. */
-static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, unsigned char c, unsigned char emit_attr) {
-    unsigned char r0, i, nt, R, n1;
+/* Column emitter with internal budget check: returns `pos` unchanged when the
+   packet does not fit (caller leaves last_* untouched and retries). Takes
+   r0 from the caller so tall_win_row() runs once per frame, not twice. */
+static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, unsigned char c, unsigned char emit_attr, unsigned char r0) {
+    unsigned char i, nt, R, n1, size;
     unsigned int base, prow;
-    r0 = tall_win_row();
     nt = (c & 32) ? 1 : 0;
     base = nt ? NAMETABLE_B : NAMETABLE_A;
     /* Tiles: one vertical run per NT stretch across the row seam. R counts
@@ -71,6 +73,8 @@ static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, uns
     R = (unsigned char)(r0 + ARENA_ROW_OFF);
     while (R >= 30) R = (unsigned char)(R - 30);
     n1 = (unsigned char)(30 - R);
+    size = (unsigned char)((R == 0 ? 33 : 36) + (emit_attr ? 32 : 0));
+    if ((unsigned int)pos + size + 1 > TALL_VBUF_SIZE) return pos;
     prow = ((unsigned int)r0 << 6) + c;
     vbuf[pos++] = (unsigned char)((base >> 8) | ((unsigned int)R >> 3) | NT_UPD_VERT);
     vbuf[pos++] = (unsigned char)(((R & 7) << 5) + (c & 31));
@@ -114,21 +118,34 @@ static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, uns
     return pos;
 }
 
-/* Stream one full world row across the resident column window. */
-static unsigned char tall_stream_row(unsigned char *vbuf, unsigned char pos, unsigned char w) {
-    unsigned char c0, R, ar, c1, n1, nt0;
+/* Row emitter with internal budget check (see column emitter). Takes c0 from
+   the caller so tall_win_col() runs once per frame. Layout is computed once,
+   budgeted, then emitted — no separate size pass. */
+static unsigned char tall_stream_row(unsigned char *vbuf, unsigned char pos, unsigned char w, unsigned char c0) {
+    unsigned char R, ar, c1, n1, nt0, a0, an, n2, an2, size;
     unsigned int rowoff;
     /* Fold world row w into the 30-row nametable cycle (supports up to 96 rows). */
     R = (unsigned char)(w + ARENA_ROW_OFF);
     while (R >= 30) R = (unsigned char)(R - 30);
     ar = (unsigned char)(R >> 2);
-    c0 = tall_win_col();
     rowoff = (unsigned int)w << 6;
     /* The window crosses at most one 32-col NT seam; split there. */
     c1 = (unsigned char)((c0 & 0xE0) | 31);
     n1 = (unsigned char)(c1 - c0 + 1);
     if (n1 > TALL_WIN_COLS) n1 = TALL_WIN_COLS;
     nt0 = (c0 >> 5) & 1;
+    a0 = (unsigned char)((c0 >> 2) & 7);
+    an = (unsigned char)(((((c0 + n1 - 1) >> 2) & 7) - a0 + 1));
+    if (TALL_WIN_COLS > n1) {
+        unsigned char c2 = (unsigned char)(c1 + 1);
+        n2 = (unsigned char)(TALL_WIN_COLS - n1);
+        an2 = (unsigned char)(((((c2 + n2 - 1) >> 2) & 7) + 1));
+        size = (unsigned char)(3 + n1 + 3 + an + 3 + n2 + 3 + an2);
+    } else {
+        n2 = 0; an2 = 0;
+        size = (unsigned char)(3 + n1 + 3 + an);
+    }
+    if ((unsigned int)pos + size + 1 > TALL_VBUF_SIZE) return pos;
     /* Tiles, first NT chunk. The address must carry bit 8 of (R<<5):
        NT rows 8..29 live at $21xx/$25xx (see tall_stream_col). */
     vbuf[pos++] = (unsigned char)(((nt0 ? NAMETABLE_B : NAMETABLE_A) >> 8) | ((unsigned int)R >> 3) | NT_UPD_HORZ);
@@ -223,13 +240,14 @@ unsigned char __fastcall__ tall_stream_b5(unsigned char *vbuf, unsigned char pos
     unsigned char cam_col = tall_win_col();
     unsigned char cam_row = tall_win_row();
     unsigned char r0 = cam_row;
-    unsigned char nc, col, emit, size;
+    unsigned char nc, col, emit, npos;
     unsigned char nr, w;
     if (cam_col != adv.last_cam_col && (cam_row == adv.last_cam_row || (frame_cnt & 1) == 0)) {
         /* Right: build the newly exposed right edge. Left: the new left edge.
            Attr bytes go out only when the edge opens a new 4-column group
            ((col&3)==0 right, ==3 left); otherwise the resident byte for that
-           group is already correct. */
+           group is already correct. Budget is checked inside the emitter;
+           last_* advances only on success. */
         if (cam_col > adv.last_cam_col) {
             nc = (unsigned char)(adv.last_cam_col + 1);
             col = (unsigned char)(nc + TALL_WIN_COLS - 1);
@@ -240,10 +258,9 @@ unsigned char __fastcall__ tall_stream_b5(unsigned char *vbuf, unsigned char pos
             col = nc;
             emit = (unsigned char)((col & 3) == 3);
         }
-        size = tall_col_packet_size(emit, r0);
-        if ((unsigned int)pos + size + 1 > TALL_VBUF_SIZE) return pos;
-        adv.last_cam_col = nc;
-        return tall_stream_col(vbuf, pos, col, emit);
+        npos = tall_stream_col(vbuf, pos, col, emit, r0);
+        if (npos != pos) adv.last_cam_col = nc;
+        return npos;
     }
     if (cam_row != adv.last_cam_row) {
         /* Down: the row that just entered at the bottom. Up: the new top row. */
@@ -255,10 +272,9 @@ unsigned char __fastcall__ tall_stream_b5(unsigned char *vbuf, unsigned char pos
             nr = (unsigned char)(adv.last_cam_row - 1);
             w = nr;
         }
-        size = tall_row_packet_size(w, cam_col);
-        if ((unsigned int)pos + size + 1 > TALL_VBUF_SIZE) return pos;
-        adv.last_cam_row = nr;
-        return tall_stream_row(vbuf, pos, w);
+        npos = tall_stream_row(vbuf, pos, w, cam_col);
+        if (npos != pos) adv.last_cam_row = nr;
+        return npos;
     }
     return pos;
 }

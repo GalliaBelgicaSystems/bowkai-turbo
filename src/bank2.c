@@ -638,7 +638,7 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
 
 static void adv_draw_arrows_part_b2(unsigned int cam0) {
     unsigned char i, k, rot = frame_cnt & 7, sx8;
-    unsigned int dx;
+    (void)cam0;
     for (k = 0; k < MAX_ARROWS; k++) {
         i = (unsigned char)((k + rot) & 7);
         if (a_state[i] == ARROW_FREE) continue;
@@ -646,9 +646,12 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
         if (adv.boss_lock && adv.cam_x == adv.boss_cam_x) {
             sx8 = (unsigned char)(a_px[i] - 4);
         } else {
-            dx = (adv_ax[i] + 4) - cam0;
-            if (dx >= 256) continue;
-            sx8 = (unsigned char)(dx - 8);
+            /* a_px is cached every frame in adv_step_b1 (8-bit); the old
+               16-bit (adv_ax+4-cam0) recompute is redundant. Cull at 248
+               (hardware sprite limit; old 256 threshold kept 8px of
+               invisible sprites alive). */
+            if (a_px[i] >= 248) continue;
+            sx8 = (unsigned char)(a_px[i] - 4);
         }
         if (a_owner[i] != 0) {
             zp_st = SPR_FIREBALL;
@@ -678,9 +681,9 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
     for (i = 0; i < MAX_PARTICLES; i++) {
         if (pt_tmr[i] == 0) continue;
         if (pt_y[i] >= 232) continue;
-        dx = adv_pwx[i] - cam0;
-        if (dx >= 248) continue;
-        zp_sx = (unsigned char)dx;
+        /* pt_x cached in adv_step_b1; avoids a 16-bit subtract per particle. */
+        if (pt_x[i] >= 248) continue;
+        zp_sx = pt_x[i];
         zp_sy = pt_y[i];
         zp_st = pt_tile[i];
         zp_sa = pt_pal[i];

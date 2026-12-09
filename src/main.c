@@ -117,6 +117,7 @@ unsigned char music_on = 1;
 unsigned char slot_cfg[MAX_PLAYERS] = { SLOT_HUMAN, SLOT_HUMAN, SLOT_OFF, SLOT_OFF };
 unsigned char winner_id = 255;
 unsigned char frame_cnt = 0;
+unsigned char sfx_gate_frame = 0;   /* last frame a low-prio SFX played */
 unsigned char shake_tmr = 0;
 unsigned char hud_dirty = 1;
 unsigned char arena_has_spikes = 0;
@@ -191,10 +192,21 @@ static void bank0_sfx(unsigned char id) {
 }
 
 void play_sfx_b1(unsigned char id) {
-    unsigned char back = mmc1_bank;
-    mmc1_set_bank(0);
-    sfx_trigger_b0(id);
-    mmc1_set_bank(back);
+    /* Per-frame SFX gate: arrow bursts can trigger up to 8 STICK/BREAK in
+       one pass (each costs 2 MMC1 switches, last wins anyway). Play the
+       first low-priority SFX per frame, drop the rest; high-priority
+       (WIN/DEATH/HURT/OVERTIME) always goes through. Saves ~1.6k cycles
+       on burst frames with no audible difference. */
+    if (id != SFX_WIN && id != SFX_DEATH && id != SFX_HURT && id != SFX_OVERTIME) {
+        if (sfx_gate_frame == frame_cnt) return;
+        sfx_gate_frame = frame_cnt;
+    }
+    {
+        unsigned char back = mmc1_bank;
+        mmc1_set_bank(0);
+        sfx_trigger_b0(id);
+        mmc1_set_bank(back);
+    }
 }
 
 static void bank0_bgm(unsigned char track) {

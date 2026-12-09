@@ -933,8 +933,14 @@ void adv_step_b1(unsigned char *vbuf) {
     p_py[0] = adv_clip_sy(adv.py, adv.cam_y);
 
     vpos = adv_step_arrows(vbuf, vpos, vram_ok);
-    /* Enemies/hazards/pickups/boss live in BANK5 with the tall helpers. */
-    bank_adv_actors();
+    /* Enemies/hazards/pickups/boss + tall streamer live in BANK5: one switch
+       pair covers both (streamer moved before the px/py cache; it touches
+       only vbuf/last_*, so the cache still sees actor-spawned arrows). */
+    if (vram_ok && tall) {
+        vpos = bank_adv_work(vbuf, vpos, 1);
+    } else {
+        bank_adv_actors();
+    }
 
     if (adv.boss_lock && adv.cam_x == adv.boss_cam_x) {
         fast_step_particles();
@@ -958,8 +964,6 @@ void adv_step_b1(unsigned char *vbuf) {
        one nametable column when the camera crosses an 8px tile boundary.
        Skipped entirely while the previous unit is unapplied (see above). */
     if (vram_ok) {
-        if (tall) vpos = bank_tall_stream(vbuf, vpos);
-
         if (!tall) {
             cam_col = (unsigned char)(adv.cam_x >> 3);
             if (cam_col > adv.last_cam_col) {

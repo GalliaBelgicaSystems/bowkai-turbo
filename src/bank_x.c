@@ -15,6 +15,7 @@
  * adv_decode.c (RLE unpack) is the same pattern for BANK4.
  */
 #include "game.h"
+#include "sfx.h"
 /* Collision-class LUT shared with crt0's flat asm table (generated). Lives in
    fixed RODATA so the tall lookup below needs no banked data. */
 #include "adv_col_lut.h"
@@ -62,6 +63,19 @@ void bank_adv_actors(void) {
     mmc1_set_bank(back);
 }
 
+/* BANK5 combined work: actors + optional tall streamer in one switch pair.
+   adv_step_b1 calls actors every frame and the streamer when vram_ok; doing
+   both under one BANK5 mapping saves a full switch pair (~200+ cycles) per
+   scrolling frame. Returns updated vpos (unchanged when nothing emitted). */
+unsigned char bank_adv_work(unsigned char *vbuf, unsigned char pos, unsigned char do_stream) {
+    unsigned char back = mmc1_bank;
+    mmc1_set_bank(5);
+    adv_step_enemies_boss_b5();
+    if (do_stream) pos = tall_stream_b5(vbuf, pos);
+    mmc1_set_bank(back);
+    return pos;
+}
+
 /* BANK1 adventure sprite HUD (tall stages). */
 void bank_adv_hud(void) {
     unsigned char back = mmc1_bank;
@@ -88,9 +102,16 @@ unsigned char bank_fire_arrow(unsigned char owner, unsigned int wx, unsigned int
     return r;
 }
 
-/* BANK0 SFX trigger, returning to the caller's bank. */
+/* BANK0 SFX trigger, returning to the caller's bank. Same per-frame gate
+   as play_sfx_b1 (see main.c): burst STICK/BREAK from one arrow pass share
+   one switch pair instead of up to eight. */
 void bank_sfx(unsigned char id) {
-    unsigned char back = mmc1_bank;
+    unsigned char back;
+    if (id != SFX_WIN && id != SFX_DEATH && id != SFX_HURT && id != SFX_OVERTIME) {
+        if (sfx_gate_frame == frame_cnt) return;
+        sfx_gate_frame = frame_cnt;
+    }
+    back = mmc1_bank;
     mmc1_set_bank(0);
     sfx_trigger_b0(id);
     mmc1_set_bank(back);

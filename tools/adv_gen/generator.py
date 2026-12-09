@@ -1504,11 +1504,4 @@ def generate_mixed_stage(seed: int, stage_idx: int = 8, max_attempts: int = 20,
     if winners:
         winners.sort(key=lambda w: (w[0], w[1]), reverse=True)
         return winners[0][2]
-    try:
-        with open("/tmp/mixed_fail.txt", "w") as f:
-            f.write(f"seed={seed} err={last_err}\n")
-            f.write(f"placed={[(p.name, p.c_start, p.c_end) for p in placed]}\n")
-            f.write("\n".join("".join(r) for r in canvas))
-    except Exception:
-        pass
     raise RuntimeError(f"Failed to validate mixed stage for seed={seed} after {max_attempts} attempts: {last_err}")

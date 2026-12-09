@@ -18,28 +18,21 @@
 /* Collision-class LUT shared with crt0's flat asm table (generated). Lives in
    fixed RODATA so the tall lookup below needs no banked data. */
 #include "adv_col_lut.h"
+/* Shared tall-collision body: same source as BANK5's fast_adv_col_tall, so
+   the two copies cannot drift. */
+#include "adv_tall_lookup.h"
 
-/* Tall collision, computed inline (fast_adv_col_tall expects wy in zp_sy/zp_st). */
+/* Tall collision, computed inline (no bank switch: WRAM/ZP only, saves two
+   MMC1 switches per query; the player alone makes ~10/frame).
+   Same-bank BANK5 actors still call fast_adv_col_tall directly. */
 unsigned char bank_adv_col(unsigned int wx, unsigned int wy, unsigned char tall) {
     unsigned char c, back;
+    if (tall) return adv_tall_col_lookup(wx, wy);
+    /* The flat asm fast path takes wy via zp_sy/zp_st (__fastcall__ ABI),
+       so the wrapper must stage it -- same as the BANK1 macro in
+       adv_common.h does before calling fast_adv_col directly. */
     zp_sy = (unsigned char)wy;
     zp_st = (unsigned char)(wy >> 8);
-    if (tall) {
-        /* Inline: the tall lookup touches only WRAM (arena_map, adv_c_*)
-           and zero page, so no bank switch is needed at all (saves two
-           MMC1 switches per query; the player alone makes ~10/frame).
-           Same-bank BANK5 actors still call fast_adv_col_tall directly. */
-        unsigned char r, t;
-        c = (unsigned char)(wx >> 3);
-        if (c >= adv_c_cols) return COL_SOLID;
-        if (adv_c_lock && c < adv_c_bcol) return COL_SOLID;
-        if (wy < ARENA_Y_TOP) return COL_EMPTY;
-        r = (unsigned char)((wy - ARENA_Y_TOP) >> 3);
-        if (r >= adv_c_rows) return COL_EMPTY;
-        t = arena_map[((unsigned int)r << 6) + c];
-        if ((t & 0xF0) != 0x10) return COL_EMPTY;
-        return adv_col_lut_class[t & 0x0F];
-    }
     back = mmc1_bank;
     mmc1_set_bank(1);          /* flat collision is the crt0 fast path */
     c = fast_adv_col(wx);

@@ -14,6 +14,10 @@ Checks:
      tools/gen_col_lut.py, its single source of truth.
   6. tools/verify_rom.lua `run_boss_defeat` width arguments match
      `adv_stage_cols` in src/adventure_levels.h for the stages they walk into.
+  7. Bank discipline: only the fixed-bank wrappers (src/bank_x.c), the BANK4
+     decode trampoline (src/adv_decode.c) and the main loop (src/main.c) may
+     call `mmc1_set_bank` (crt0.s defines it). The NMI handler and every
+     other banked module must never switch banks behind the shadow byte.
 
 Run: python3 tools/check_adv_offsets.py  (also wired into `make test`)
 """
@@ -87,6 +91,7 @@ def main() -> int:
         "OFF_BOSS_LOCK": offs["boss_lock"],
         "OFF_BOSS_ACTIVE": offs["boss_active"],
         "OFF_BOSS_TYPE": offs["boss_type"],
+        "OFF_BOSS_HP": offs["boss_hp"],
         "OFF_BOSS_INV": offs["boss_inv"],
         "OFF_BOSS_TMR": offs["boss_tmr"],
         "OFF_BOSS_X": offs["boss_x"],
@@ -124,14 +129,12 @@ def main() -> int:
         if [v for v in got if v != expected]:
             return fail(f"{name}: lua={got} game.h={expected}")
 
-    # 1b. Raw `ADV_BASE + N` literals (firebar and boss tests use these) must
-    #     name a real AdvState member offset, so a struct change cannot leave
-    #     a silently wrong number behind.
-    valid = set(offs.values())
-    for lit in re.finditer(r"ADV_BASE \+ (\d+)\b", lua_text):
-        n = int(lit.group(1))
-        if n not in valid:
-            return fail(f"verify_rom.lua: ADV_BASE + {n} is not an AdvState member offset")
+    # 1b. Raw `ADV_BASE + N` numeric literals are banned outright: every Lua
+    #     access must go through a named OFF_* constant (checked against
+    #     game.h above), so a struct change cannot leave a silently wrong
+    #     number behind.
+    for lit in re.finditer(r"ADV_BASE\s*\+\s*(\d+)\b", lua_text):
+        return fail(f"verify_rom.lua: raw ADV_BASE + {lit.group(1)} banned, use a named OFF_* constant")
 
     # 2. Fireball tile constant.
     m = re.search(r"local SPR_FIREBALL_TILE\s*=\s*(0x[0-9A-Fa-f]+|\d+)", lua_text)
@@ -204,9 +207,29 @@ def main() -> int:
                 f"run_boss_defeat call {i} uses cols={cols}, but adv_stage_cols[{i}] = {stage_cols[i]}"
             )
 
+    # 7. Bank discipline: mmc1_set_bank may only be *called* from the
+    #    allow-list below (definition + one reset-time init live in crt0.s).
+    #    Anything else -- especially the NMI handler in neslib.sinc -- would
+    #    corrupt the mmc1_bank shadow mid-frame.
+    allowed_callers = {"bank_x.c", "adv_decode.c", "main.c"}
+    src_dir = os.path.join(REPO_ROOT, "src")
+    for fname in sorted(os.listdir(src_dir)):
+        if not fname.endswith((".c", ".s")) or fname in allowed_callers:
+            continue
+        text = open(os.path.join(src_dir, fname)).read()
+        if fname == "crt0.s":
+            if len(re.findall(r"jsr\s+_mmc1_set_bank", text)) > 1:
+                return fail("crt0.s: more than the single reset-time mmc1_set_bank call")
+            continue
+        if re.search(r"mmc1_set_bank\s*\(", text):
+            return fail(f"src/{fname}: mmc1_set_bank call outside the bank-switch allow-list")
+    neslib = open(os.path.join(REPO_ROOT, "neslib.sinc")).read()
+    if re.search(r"mmc1", neslib, re.I):
+        return fail("neslib.sinc: NMI library must never touch MMC1")
+
     print(f"offset check OK: {len(want)} OFFs, SPR_FIREBALL=0x{defines['SPR_FIREBALL']:02X}, "
           f"FB_OFF==validator==ROM({_fb_off_addr(addr)}), collision LUT==generator, "
-          f"boss widths==adv_stage_cols")
+          f"boss widths==adv_stage_cols, bank discipline OK")
     return 0
 
 

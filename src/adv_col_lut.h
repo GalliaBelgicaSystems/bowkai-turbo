@@ -3,8 +3,8 @@
 #define ADV_COL_LUT_H
 
 /* Tile low nibble -> collision class, for tiles 0x10..0x1F. The single source
-   for every consumer: crt0.s flat asm (src/adv_col_lut.inc), the fixed-bank
-   tall lookup (src/bank_x.c), the BANK5 tall lookup (src/adv_tall_b5.c) and
+   for every consumer: crt0.s flat asm (src/adv_col_lut.inc), the shared tall
+   lookup (src/adv_tall_lookup.h, used by bank_x.c and adv_tall_b5.c) and
    the BANK2 arena floor scan (src/adv_load.c). */
 static const unsigned char adv_col_lut_class[16] = {
     4, 4, 4, 2, 3, 3, 4, 1,

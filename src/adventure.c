@@ -644,7 +644,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
                 play_sfx_b1((kind == ARR_BOMB) ? SFX_BOMB : SFX_BREAK);
                 /* Drop arrow onto reachable boss arena floor so player never runs dry */
                 a_state[i] = ARROW_STUCK;
-                adv_ay[i] = (adv.stage == 0) ? 204 : adv.boss_floor_y - 4;
+                adv_ay[i] = adv.boss_floor_y - 4;
                 a_py[i] = adv_clip_sy(adv_ay[i], adv.cam_y);
                 a_vx[i] = 0; a_vy[i] = 0; a_age[i] = 0; a_kind[i] = ARR_NORMAL;
                 if (adv.boss_hp == 0) {
@@ -753,21 +753,33 @@ void adv_step_b1(unsigned char *vbuf) {
 
     adv_step_player();
 
-    /* Mid-level Mario-style checkpoint flag trigger */
+    /* Mid-level Mario-style checkpoint flag trigger. Tall snakes reuse the
+       same x at several heights, so they need the y-band (plus the x window)
+       to avoid tripping the flag from a different shaft. Flat stages keep the
+       original x-only rule: an upper skyway or a jump over the flag must
+       still count, since the flag column is never revisited. */
     if (adv.chk_anim > 0) adv.chk_anim--;
-    if (!adv.chk_hit && p_alive[0] && adv.px + PLR_W >= adv.chk_x && adv.px <= adv.chk_x + 16 &&
-        adv.py + PLR_H >= adv.chk_y - 8 && adv.py <= adv.chk_y + 16) {
-        adv.chk_hit = 1;
-        adv.chk_anim = 14;
-        adv_cp_active = 1;
-        adv_cp_stage = adv.stage;
-        adv_cp_x = adv.chk_x;
-        adv_cp_y = adv.chk_y;
-        adv.safe_x = adv.chk_x;
-        adv.safe_y = adv.chk_y;
-        adv_spawn_particle(adv.chk_x + 4, adv.chk_y - 6, SPR_SPARK, 3);
-        adv_spawn_particle(adv.chk_x + 4, adv.chk_y + 2, SPR_SPARK, 0);
-        play_sfx_b1(SFX_POWERUP);
+    {
+        unsigned char chk_gate;
+        if (adv.rows > 26) {
+            chk_gate = (adv.px + PLR_W >= adv.chk_x && adv.px <= adv.chk_x + 16 &&
+                        adv.py + PLR_H >= adv.chk_y - 8 && adv.py <= adv.chk_y + 16);
+        } else {
+            chk_gate = (adv.px + PLR_W >= adv.chk_x);
+        }
+        if (!adv.chk_hit && p_alive[0] && chk_gate) {
+            adv.chk_hit = 1;
+            adv.chk_anim = 14;
+            adv_cp_active = 1;
+            adv_cp_stage = adv.stage;
+            adv_cp_x = adv.chk_x;
+            adv_cp_y = adv.chk_y;
+            adv.safe_x = adv.chk_x;
+            adv.safe_y = adv.chk_y;
+            adv_spawn_particle(adv.chk_x + 4, adv.chk_y - 6, SPR_SPARK, 3);
+            adv_spawn_particle(adv.chk_x + 4, adv.chk_y + 2, SPR_SPARK, 0);
+            play_sfx_b1(SFX_POWERUP);
+        }
     }
 
     /* 2D camera follow (locks when the player enters the boss arena rect;

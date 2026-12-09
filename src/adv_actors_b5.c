@@ -136,7 +136,7 @@ void adv_step_enemies_boss_b5(void) {
         ex = adv.en_x[i];
         if ((unsigned int)(ex + 24 - cam0) >= 304) continue;
         ey = adv.en_y[i];
-        if (cam1 && (ey < cam1 || ey + 16 >= cam1 + 248)) continue;
+        if (adv.rows > 26 && (ey < cam1 || ey + 16 >= cam1 + 248)) continue;
 
         if (et == EN_SLIME) {
             if (adv.en_vx[i] > 0) {

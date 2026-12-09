@@ -23,8 +23,14 @@ src/arenas_defs.h src/arenas_content.h: arenas/registry.json arenas/*.json tools
 	python3 tools/arena_compiler/compile.py
 
 # One collision-class table for asm + C (crt0, bank_x, adv_tall_b5, adv_load).
-src/adv_col_lut.h src/adv_col_lut.inc &: tools/gen_col_lut.py
+# NOTE: not a grouped (&:) target on purpose -- stock macOS make is 3.81 and
+# would run the recipe twice. The script writes both files in one run, so the
+# .inc rides along with the header (rebuilt together, never half-written).
+src/adv_col_lut.h: tools/gen_col_lut.py
 	python3 tools/gen_col_lut.py
+
+src/adv_col_lut.inc: src/adv_col_lut.h
+	@test -f $@
 
 # --- Per-object flags -------------------------------------------------------
 # Fixed bank (PRG3) on purpose: the bank switch/restore must execute from a
@@ -55,7 +61,9 @@ crt0.o: crt0.s $(CHR) neslib.sinc src/adv_col_lut.inc
 
 $(OUT): $(OBJ) nes.cfg
 	mkdir -p build
-	$(CC) -o $(OUT) $(BASE) -m build/Bowkai.map -Ln build/labels.txt $(OBJ)
+	# No --create-dep here: that flag belongs to compiles ($@ is the .o next to
+	# its .d). On the link it would emit a junk Bowkai.nes.d into build/.
+	$(CC) -o $(OUT) -C nes.cfg -t nes -O -I . -m build/Bowkai.map -Ln build/labels.txt $(OBJ)
 
 dist: $(OUT)
 	mkdir -p dist
@@ -64,7 +72,7 @@ dist: $(OUT)
 test: $(OUT)
 	python3 tools/check_adv_offsets.py
 	QT_QPA_PLATFORM=xcb SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a fceux --sound 0 --loadlua tools/verify_rom.lua $(OUT) 2>&1 | tee build/test.log; \
-	grep -q "ALL 7 BOWKAI VERIFICATION CHECKS PASSED" build/test.log
+	grep -q "ALL 8 BOWKAI VERIFICATION CHECKS PASSED" build/test.log
 
 clean:
 	rm -f $(OBJ) $(OBJ:.o=.o.d) $(OUT) build/*.map build/labels.txt

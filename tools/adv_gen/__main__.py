@@ -12,7 +12,7 @@ from .generator import generate_mixed_stage, generate_stage
 from .physics import TileGrid
 from .scorer import score_trajectory
 from .similarity import nearest, pairwise_report
-from .validator import validate_level
+from .validator import ValidationResult, validate_level
 from .visualizer import render_level_png, render_sheet_png
 
 
@@ -21,6 +21,32 @@ def cmd_verify_existing(args: argparse.Namespace) -> int:
     all_ok = True
     for idx, (name, cols, _chk, rows, boss_col) in enumerate(stages):
         grid = TileGrid(rows)
+        # The proof ascent (tall summit shaft) has no goal column: reachability
+        # is spawn -> summit BFS, the same chain plot_stage_maps renders.
+        if name == "adv_stage_11":
+            from tools.plot_stage_maps import proof_path_edges
+
+            edges = proof_path_edges(rows)
+            ok = len(edges) > 0
+            print(f"{name}: passed={ok} | proof shaft edges={len(edges)}")
+            if args.out_dir:
+                os.makedirs(args.out_dir, exist_ok=True)
+                out_png = os.path.join(args.out_dir, f"{name}_validated.png")
+                res = ValidationResult(
+                    passed=ok,
+                    ledges=[],
+                    path_edges=list(edges),
+                    rejected_edges=[],
+                    visited_indices=set(),
+                    goal_reached=ok,
+                    reason="proof shaft spawn->summit",
+                    bat_checked=0,
+                )
+                render_level_png(rows, res, out_png, stage_idx=idx, title=f"Existing {name}")
+                print(f"  wrote {out_png}")
+            if not ok:
+                all_ok = False
+            continue
         if idx >= 2 and (idx - 2) < len(gen_objs):
             st = gen_objs[idx - 2]
             res = validate_level(grid, start_col=3, goal_col=boss_col + 6 if len(rows) > 26 else cols - 32, enemies=tuple(st.enemies), hazards=tuple(st.hazards))
@@ -28,10 +54,15 @@ def cmd_verify_existing(args: argparse.Namespace) -> int:
             res = validate_level(grid, start_col=3, goal_col=cols - 32)
         print(f"{name}: passed={res.passed} | {res.reason} | ledges={len(res.ledges)} | visited={len(res.visited_indices)} | bats_checked={res.bat_checked}")
         if args.out_dir:
-            os.makedirs(args.out_dir, exist_ok=True)
-            out_png = os.path.join(args.out_dir, f"{name}_validated.png")
-            render_level_png(rows, res, out_png, stage_idx=idx, title=f"Existing {name}")
-            print(f"  wrote {out_png}")
+            # The PNG renderer only handles flat 26-row maps; tall snakes are
+            # covered by plot_stage_maps.py instead.
+            if len(rows) > 26:
+                print(f"  (skip {name} PNG: tall map, see stage_map_{idx + 1:02d}.png)")
+            else:
+                os.makedirs(args.out_dir, exist_ok=True)
+                out_png = os.path.join(args.out_dir, f"{name}_validated.png")
+                render_level_png(rows, res, out_png, stage_idx=idx, title=f"Existing {name}")
+                print(f"  wrote {out_png}")
         if not res.passed:
             all_ok = False
     return 0 if all_ok else 1

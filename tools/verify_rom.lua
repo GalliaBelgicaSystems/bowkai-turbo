@@ -930,6 +930,7 @@ local OFF_CLEAR     = 15
 local OFF_BOSS_LOCK = 16
 local OFF_BOSS_ACTIVE = 17
 local OFF_BOSS_TYPE = 18
+local OFF_BOSS_HP   = 19
 local OFF_BOSS_INV  = 21
 local OFF_BOSS_TMR  = 23
 local OFF_BOSS_X    = 24
@@ -1772,6 +1773,83 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 7 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 8 (CRIMSON KEEP) with HP=3")
 
+-- 7d2. Worst-case flat frame budget: boss active, a full 10-bat roster
+-- shooting bolts, the player mag-dumping arrows, firebars turning. This is
+-- a regression envelope, NOT a zero-lag gate: busy boss fights already
+-- overrun ~15% of frames on the current ROM (worst ~127% of NTSC), because
+-- every flat collision query from BANK5 actors pays two MMC1 switches in
+-- bank_adv_col (unavoidable: the BANK1 asm fast path cannot execute while
+-- a BANK5 caller is mapped). If this trips, someone made fights heavier.
+do
+    local wc_cols, wc_py = 216, 186
+    local wc_cam = (wc_cols - 32) * 8
+    write_u16(ADV_BASE + OFF_CAM_X, wc_cam - 272)
+    memory.writebyte(ADV_BASE + OFF_LAST_CAM_COL, math.floor((wc_cam - 272) / 8))
+    write_u16(ADV_BASE + OFF_PX, wc_cam + 24)
+    write_u16(ADV_BASE + OFF_PY, wc_py)
+    memory.writebyte(ADDR_P_GND, 1)
+    for _ = 1, 240 do
+        memory.writebyte(ADDR_P_INVULN, 20)
+        step_n(1, { right = true })
+        if memory.readbyte(ADV_BASE + OFF_BOSS_LOCK) == 1 and read_u16(ADV_BASE + OFF_CAM_X) == wc_cam then break end
+    end
+    check(memory.readbyte(ADV_BASE + OFF_BOSS_LOCK) == 1, "Expected boss lock for worst-case probe")
+    local wc_cyc, wc_lag, wc_warm = 0, 0, false
+    local wc_meter = debugger and debugger.getcyclescount
+    if wc_meter then
+        memory.registerexec(ADDR_WAIT_NMI, function()
+            if wc_warm then
+                local c = debugger.getcyclescount()
+                if c > wc_cyc then wc_cyc = c end
+            end
+        end)
+        -- First firing only arms the counter (primes resetcyclescount).
+        memory.registerexec(ADDR_WAIT_NMI + 10, function() debugger.resetcyclescount() wc_warm = true end)
+    end
+    -- Three escalating 40-frame phases to isolate the hot spot.
+    local phases = { { bats = false, glue = false }, { bats = true, glue = false }, { bats = true, glue = true } }
+    for pi, ph in ipairs(phases) do
+        local ph_lag, ph_first = 0, -1
+        for f = 1, 40 do
+            if ph.glue then
+                write_u16(ADV_BASE + OFF_PX, read_u16(ADV_BASE + OFF_BOSS_X) + 12)
+            else
+                write_u16(ADV_BASE + OFF_PX, wc_cam + 100)
+            end
+            write_u16(ADV_BASE + OFF_PY, wc_py)
+            memory.writebyte(ADDR_P_GND, 1)
+            memory.writebyte(ADDR_P_INVULN, 40)
+            memory.writebyte(ADDR_P_AMMO, 3)
+            memory.writebyte(ADV_BASE + OFF_BOSS_HP, 12)
+            if ph.bats then
+                for i = 0, 9 do
+                    memory.writebyte(ADV_BASE + OFF_EN_TYPE + i, 2)
+                    write_u16(ADV_BASE + OFF_EN_X + 2 * i, wc_cam + 40 + i * 16)
+                    write_u16(ADV_BASE + OFF_EN_Y + 2 * i, 150)
+                end
+            end
+            -- Bow fires on release: hold 2 frames, release 7 (one arrow per
+            -- 9 frames, the same sustained rate as the boss-defeat scripts).
+            -- Faster than any human mash; slower would under-load the test.
+            local hold_b = (f % 9) < 2
+            if hold_b then step_n(1, { up = true, B = true }) else step_n(1, { up = true }) end
+            if emu.lagged() then
+                ph_lag = ph_lag + 1
+                if ph_first < 0 then ph_first = f end
+            end
+            check(memory.readbyte(ADDR_STATE) == STATE_PLAY, "Expected STATE_PLAY during worst-case probe")
+        end
+        -- Drain the cycle counter sampled across the phase (warm already).
+        log(string.format("[7+] WORST-CASE FLAT phase %d (bats=%s glue=%s): lag=%d first_lag_frame=%d",
+            pi, tostring(ph.bats), tostring(ph.glue), ph_lag, ph_first))
+        wc_lag = wc_lag + ph_lag
+    end
+    if wc_meter then memory.registerexec(ADDR_WAIT_NMI, nil) memory.registerexec(ADDR_WAIT_NMI + 10, nil) end        log(string.format("[7+] WORST-CASE FLAT: lag=%d max_cycles=%d (%.1f%% of NTSC)",
+            wc_lag, wc_cyc, (wc_cyc / 29780.0) * 100.0))
+        check(wc_lag <= 25, "Worst-case flat envelope exceeded (lag): " .. wc_lag)
+        check(wc_cyc <= 40000, "Worst-case flat envelope exceeded (cycles): " .. wc_cyc)
+end
+
 check(run_boss_defeat(186, 7, 216, false), "Expected Boss 8 (Yukimura) defeated -> Stage 9 (IRON PAGODA)")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 8 then break end
@@ -1805,21 +1883,21 @@ if not adv_victory then
 end
 check(adv_victory, "Expected ADVENTURE CLEAR! (STATE_MATCH_END) after defeating Stage 11 Boss")
 step_n(30)
--- The last campaign boss is a tall mixed stage, so the banner is drawn
--- camera-relative (put_tall_b0: nametable from cam_x, row shifted by the
--- arena row offset). Scan every nametable row of both halves for the text.
-local clr_txt, clr_hex = "", ""
-for _, base in ipairs({ 0x2000, 0x2400 }) do
-    for row = 10, 20 do
-        local t = ""
-        for x = 2, 29 do
-            t = t .. string.char(ppu.readbyte(base + row * 32 + x))
-        end
-        if t:find("ADVENTURE CLEAR!") then clr_txt = t end
-        if row == 13 then clr_hex = clr_hex .. t .. "|" end
-    end
+-- The last campaign boss is a tall mixed stage, so the award banner is drawn
+-- camera-relative (put_tall_b0): view row y lands on NT row ((cam_y >> 3) + y)
+-- % 30, view col c0+i on NT (c0+i & 32). Pin the exact row and rebuild the
+-- view line across the A/B seam, so a misplaced banner fails loudly.
+local adv_clr_row = (math.floor(read_u16(ADV_BASE + OFF_CAM_Y) / 8) + 12) % 30
+local adv_c0 = math.floor(read_u16(ADV_BASE + OFF_CAM_X) / 8)
+local adv_clr_txt = ""
+for i = 0, 31 do
+    local wcol = adv_c0 + i
+    local base = ((wcol % 64) >= 32) and 0x2400 or 0x2000
+    adv_clr_txt = adv_clr_txt .. string.char(ppu.readbyte(base + adv_clr_row * 32 + (wcol % 32)))
 end
-check(clr_txt:find("ADVENTURE CLEAR!"), "Expected 'ADVENTURE CLEAR!' banner, rows 10-20 hex=" .. clr_hex)
+check(adv_clr_txt:find("ADVENTURE CLEAR!"), string.format(
+    "Expected 'ADVENTURE CLEAR!' on pinned NT row %d (c0=%d): '%s'",
+    adv_clr_row, adv_c0, adv_clr_txt))
 log("[7] ADVENTURE MODE: scroll=OK 3hp_hurt=OK enemy_kill=OK boss1=OK stage2=OK boss2=OK clear=OK")
 end
 
@@ -1887,5 +1965,5 @@ end
 
 test_tall()
 
-log("ALL 7 BOWKAI VERIFICATION CHECKS PASSED!")
+log("ALL 8 BOWKAI VERIFICATION CHECKS PASSED!")
 os.exit(0)

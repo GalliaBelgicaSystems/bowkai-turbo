@@ -56,11 +56,15 @@ static void fmt_adv_stage(char *dst) {
     dst[12] = '\0';
 }
 
-/* Arena labels live in BANK3; copy one out while that bank is mapped. */
-static char arena_lbl[13];
+/* Arena labels live in BANK3; copy one out while that bank is mapped.
+   Two rotating slots so two labels in one expression never alias. */
+static char arena_lbl[2][13];
+static unsigned char arena_lbl_next;
 static const char *arena_opt_label(unsigned char a) {
-    bank_arena_label(a, arena_lbl, sizeof(arena_lbl));
-    return arena_lbl;
+    char *slot = arena_lbl[arena_lbl_next];
+    arena_lbl_next ^= 1;
+    bank_arena_label(a, slot, sizeof(arena_lbl[0]));
+    return slot;
 }
 
 void draw_splash_screen_b0(void) {
@@ -500,11 +504,13 @@ static void draw_box_b0(unsigned char x, unsigned char y0, unsigned char y1, uns
 }
 
 /* Tall banners draw at the scrolled-view origin (columns may span the A/B
-   seam, rows wrap mod 30); flat banners keep the fixed NT_A layout. */
+   seam, rows wrap mod 30 like the streamer); flat banners keep the fixed
+   NT_A layout. The % 30 must match the nametable cycle: & 31 misplaces rows
+   30-31 into the attribute table and shifts everything above. */
 static void put_tall_b0(unsigned char x, unsigned char y, unsigned char t) {
     unsigned int cw = ((unsigned int)(adv.cam_x >> 3)) + x;
     unsigned char r0 = (adv.cam_y >= ARENA_Y_TOP) ? (unsigned char)((adv.cam_y - ARENA_Y_TOP) >> 3) : 0;
-    unsigned int rw = ((unsigned int)(r0 + ARENA_ROW_OFF + y)) & 31;
+    unsigned int rw = ((unsigned int)(r0 + ARENA_ROW_OFF + y)) % 30;
     unsigned int base = (cw & 32) ? NAMETABLE_B : NAMETABLE_A;
     vram_adr(base + (rw << 5) + (cw & 31));
     vram_put(t);
@@ -620,8 +626,11 @@ const char *adv_stage_name_b0(unsigned char stage) {
     return adv_stage_names[stage];
 }
 
-/* biome palette for the stage; copied to RAM because pal_bg() runs with the
-   caller's bank mapped, not this one. */
+/* biome palette for the stage; copied to RAM because pal_bg() only stores
+   the pointer and the NMI handler dereferences it later, by which time the
+   caller has mapped another bank (e.g. BANK2 for the view restore). Do NOT
+   return the BANK0 table pointer directly: palettes would read from whatever
+   bank happens to be mapped at NMI time. */
 static unsigned char adv_bg_pal_buf[16];
 const unsigned char *adv_bg_pal_b0(unsigned char stage) {
     unsigned char i;

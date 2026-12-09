@@ -199,8 +199,10 @@ void draw_menu_screen_b0(void) {
         fmt_adv_stage(stg);
         put_str(8, 11, "STAGE :");
         put_str(16, 11, stg);
-        put_str(8, 14, "MUSIC :");
-        put_str(16, 14, music_on ? "ON " : "OFF");
+        put_str(8, 13, "GODMODE :");
+        put_str(16, 13, adv_godmode ? "YES" : "NO ");
+        put_str(8, 15, "MUSIC :");
+        put_str(16, 15, music_on ? "ON " : "OFF");
         put_str(8, 17, "START QUEST!");
     } else {
         static const char * const mp_lbls[6] = {
@@ -258,7 +260,8 @@ static const unsigned char menu_cur_rows[12] = {9, 11, 12, 13, 14, 15, 16, 17, 1
 static unsigned char menu_cur_row(unsigned char c) {
     if (game_mode == MODE_ADVENTURE) {
         if (c == 5)  return 11;
-        if (c == 10) return 14;
+        if (c == 6)  return 13;
+        if (c == 10) return 15;
         return 17;
     }
     return menu_cur_rows[c];
@@ -341,8 +344,13 @@ void build_menu_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsign
             s = arena_opt_label(arena_opt);
             len = 12;
         } else if (new_cur == 6) {
-            s = (target_wins == 5) ? "FIRST TO 5" : "FIRST TO 3";
-            len = 10;
+            if (game_mode == MODE_ADVENTURE) {
+                s = adv_godmode ? "YES" : "NO ";
+                len = 3;
+            } else {
+                s = (target_wins == 5) ? "FIRST TO 5" : "FIRST TO 3";
+                len = 10;
+            }
         } else if (new_cur == 7) {
             s = bot_diff_label(bot_diff);
             len = 6;
@@ -380,7 +388,10 @@ unsigned char handle_menu_b0(unsigned char *buf) {
 
     if (trig & PAD_UP) {
         if (game_mode == MODE_ADVENTURE) {
-            menu_cursor = (menu_cursor == 5) ? 11 : ((menu_cursor == 10) ? 5 : 10);
+            if (menu_cursor == 5) menu_cursor = 11;
+            else if (menu_cursor == 6) menu_cursor = 5;
+            else if (menu_cursor == 10) menu_cursor = 6;
+            else menu_cursor = 10;
         } else if (game_mode == MODE_TRIALS && menu_cursor == 5) {
             menu_cursor = 0;
         } else {
@@ -389,7 +400,10 @@ unsigned char handle_menu_b0(unsigned char *buf) {
         sfx_trigger_b0(SFX_MENU);
     } else if (trig & PAD_DOWN) {
         if (game_mode == MODE_ADVENTURE) {
-            menu_cursor = (menu_cursor == 5) ? 10 : ((menu_cursor == 10) ? 11 : 5);
+            if (menu_cursor == 5) menu_cursor = 6;
+            else if (menu_cursor == 6) menu_cursor = 10;
+            else if (menu_cursor == 10) menu_cursor = 11;
+            else menu_cursor = 5;
         } else if (game_mode == MODE_TRIALS && menu_cursor == 0) {
             menu_cursor = 5;
         } else {
@@ -414,7 +428,11 @@ unsigned char handle_menu_b0(unsigned char *buf) {
                 arena_opt = (unsigned char)((arena_opt + (ARENA_COUNT + 1) + d) % (ARENA_COUNT + 1));
             }
         } else if (menu_cursor == 6) {
-            target_wins = (target_wins == 3) ? 5 : 3;
+            if (game_mode == MODE_ADVENTURE) {
+                adv_godmode = !adv_godmode;
+            } else {
+                target_wins = (target_wins == 3) ? 5 : 3;
+            }
         } else if (menu_cursor == 7) {
             bot_diff = (unsigned char)((bot_diff + 3 + d) % 3);
         } else if (menu_cursor == 8) {

@@ -121,6 +121,7 @@ unsigned char shake_tmr = 0;
 unsigned char hud_dirty = 1;
 unsigned char arena_has_spikes = 0;
 unsigned char adv_stage_opt = 0;
+unsigned char adv_godmode = 0;
 static unsigned char adv_stage_cur = 0;
 static unsigned int  adv_total_sec = 0;
 static unsigned char adv_total_hits = 0;
@@ -1044,7 +1045,7 @@ static void enter_title(unsigned char start_bgm) {
 static void enter_menu(unsigned char start_bgm) {
     begin_ui_screen();
     if (game_mode == MODE_ADVENTURE) {
-        if (menu_cursor != 5 && menu_cursor != 10 && menu_cursor != 11) menu_cursor = 5;
+        if (menu_cursor != 5 && menu_cursor != 6 && menu_cursor != 10 && menu_cursor != 11) menu_cursor = 5;
     } else if (game_mode == MODE_TRIALS && menu_cursor >= 1 && menu_cursor <= 4) {
         menu_cursor = 0;
     }

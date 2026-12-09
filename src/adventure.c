@@ -46,6 +46,40 @@ static void adv_spawn_particle(unsigned int wx, unsigned int wy, unsigned char t
 void adv_hurt_player_b1(unsigned char is_pit);
 void adv_hurt_player_b1(unsigned char is_pit) {
     if (!p_alive[0]) return;
+    if (adv_godmode) {
+        /* GODMODE YES: player can't die. Pits still rescue to the safe
+           ledge (otherwise the fall would never resolve); hits just grant
+           brief invulnerability with no HP loss. */
+        if (is_pit) {
+            adv.px = adv.safe_x;
+            adv.py = adv.safe_y;
+            {
+                unsigned int nx = (adv.safe_x > 104) ? (adv.safe_x - 104) : 0;
+                unsigned int max_cx = (unsigned int)adv.cols * 8 - 256;
+                unsigned int ny = (adv.safe_y > 120) ? (adv.safe_y - 120) : 0;
+                if (nx > max_cx) nx = max_cx;
+                if (adv.rows > 26) {
+                    signed int mx = ((signed int)adv.rows * 8 - 216) & ~7;
+                    if ((signed int)ny > mx) ny = (unsigned int)mx;
+                    if ((signed int)ny < ARENA_Y_TOP) ny = ARENA_Y_TOP;
+                } else {
+                    ny = 0;
+                }
+                ny &= ~7;
+                if ((nx >= adv.cam_x ? nx - adv.cam_x : adv.cam_x - nx) <= 8) adv.cam_x = nx;
+                if ((ny >= adv.cam_y ? ny - adv.cam_y : adv.cam_y - ny) <= 8) adv.cam_y = ny;
+            }
+            p_px[0] = adv_clip_sx(adv.px, adv.cam_y);
+            p_py[0] = adv_clip_sy(adv.py, adv.cam_y);
+            p_vx[0] = 0;
+            p_vy[0] = 0;
+            p_ground[0] = 1;
+            p_invuln[0] = 30;
+        } else {
+            if (p_invuln[0] == 0) p_invuln[0] = 30;
+        }
+        return;
+    }
     if (!is_pit && p_invuln[0] > 0) return;
 
     if (!is_pit && p_shield[0]) {

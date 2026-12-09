@@ -148,6 +148,8 @@
 #define SPR_HEART        0x47
 #define SPR_HUD_NONE     0x4E
 #define SPR_HUD_AMMO     0x4F
+#define SPR_DIGIT_BASE   0xE0   /* Tall-mode HUD stage digits 0-9 */
+#define SPR_AMMO_EMPTY   0xEA   /* Tall-mode HUD empty quiver pip */
 #define SPR_SLIME1       0x48
 #define SPR_SLIME2       0x49
 #define SPR_BAT1         0x4A
@@ -572,6 +574,8 @@ extern unsigned int  adv_cp_y;
 /* Adventure helpers (Bank 1: src/adventure.c, Bank 2: src/adv_load.c) */
 void adv_step_b1(unsigned char *vbuf);
 unsigned char __fastcall__ fast_adv_col_stream(unsigned char *vbuf, unsigned char pos, unsigned char c);
+void __fastcall__ fast_adv_copy_run(unsigned char n);
+void __fastcall__ fast_adv_col_run(unsigned char n);
 unsigned char __fastcall__ fast_adv_col(unsigned int wx);
 /* Tall-map (64-stride) collision, BANK5: wx in A/X, wy lo/hi in zp_sy/zp_st */
 unsigned char __fastcall__ fast_adv_col_tall(unsigned int wx);
@@ -583,6 +587,7 @@ unsigned char __fastcall__ tall_stream_b5(unsigned char *vbuf, unsigned char pos
 void adv_step_enemies_boss_b5(void);
 /* BANK1 re-entry points used by BANK5 actors (reached via src/bank_x.c) */
 void adv_hurt_player_b1(unsigned char is_pit);
+void adv_draw_hud_b1(void);
 unsigned char adv_fire_arrow_b1(unsigned char owner, unsigned int wx, unsigned int wy, unsigned char dir, unsigned char kind);
 
 /* Fixed-bank cross-bank call wrappers (src/bank_x.c): they switch, call the
@@ -591,6 +596,7 @@ unsigned char adv_fire_arrow_b1(unsigned char owner, unsigned int wx, unsigned i
 unsigned char bank_adv_col(unsigned int wx, unsigned int wy, unsigned char tall);
 unsigned char bank_tall_stream(unsigned char *vbuf, unsigned char pos);
 void bank_adv_actors(void);
+void bank_adv_hud(void);
 void bank_hurt_player(unsigned char is_pit);
 unsigned char bank_fire_arrow(unsigned char owner, unsigned int wx, unsigned int wy,
                               unsigned char dir, unsigned char kind);

@@ -75,29 +75,40 @@ static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, uns
     vbuf[pos++] = (unsigned char)((base >> 8) | ((unsigned int)R >> 3) | NT_UPD_VERT);
     vbuf[pos++] = (unsigned char)(((R & 7) << 5) + (c & 31));
     vbuf[pos++] = n1;
-    for (i = 0; i < n1; i++, prow += 64) {
-        vbuf[pos++] = arena_map[prow];
-        if (++R == 30) R = 0;
-    }
-    if (n1 < TALL_WIN_ROWS) {
-        unsigned char n2 = (unsigned char)(TALL_WIN_ROWS - n1);
-        vbuf[pos++] = (unsigned char)((base >> 8) | NT_UPD_VERT);
-        vbuf[pos++] = (unsigned char)(c & 31);
-        vbuf[pos++] = n2;
-        for (i = 0; i < n2; i++, prow += 64) {
-            vbuf[pos++] = arena_map[prow];
-            if (++R == 30) R = 0;
-        }
-    }
+    { const unsigned char *s = &arena_map[prow];
+      zp_sx = (unsigned char)(((unsigned int)s) & 0xFF);
+      zp_sy = (unsigned char)(((unsigned int)s) >> 8);
+      zp_st = (unsigned char)(((unsigned int)vbuf + pos) & 0xFF);
+      zp_sa = (unsigned char)(((unsigned int)vbuf + pos) >> 8);
+      fast_adv_col_run(n1);
+      pos = (unsigned char)(pos + n1);
+      R += n1;
+      if (R >= 30) R = (unsigned char)(R - 30);
+      if (n1 < TALL_WIN_ROWS) {
+          unsigned char n2 = (unsigned char)(TALL_WIN_ROWS - n1);
+          vbuf[pos++] = (unsigned char)((base >> 8) | NT_UPD_VERT);
+          vbuf[pos++] = (unsigned char)(c & 31);
+          vbuf[pos++] = n2;
+          {
+              const unsigned char *s2 = &arena_map[prow + (unsigned int)n1 * 64U];
+              zp_sx = (unsigned char)(((unsigned int)s2) & 0xFF);
+              zp_sy = (unsigned char)(((unsigned int)s2) >> 8);
+              zp_st = (unsigned char)(((unsigned int)vbuf + pos) & 0xFF);
+              zp_sa = (unsigned char)(((unsigned int)vbuf + pos) >> 8);
+              fast_adv_col_run(n2);
+              pos = (unsigned char)(pos + n2);
+          }
+      } }
     /* Attrs: the 30-row window always covers NT rows 0..29, i.e. attr rows
        0..7 exactly once each, so no dedupe pass is needed. */
     if (emit_attr) {
         unsigned char g = (unsigned char)((c >> 2) & 7);
-        for (i = 0; i < 8; i++) {
+        const unsigned char *sa = &adv_attrs[((unsigned int)nt << 6) + g];
+        for (i = 0; i < 8; i++, sa += 8) {
             vbuf[pos++] = (unsigned char)((((nt ? 0x27C0 : 0x23C0) + ((unsigned int)i << 3)) >> 8) | NT_UPD_HORZ);
             vbuf[pos++] = (unsigned char)((((nt ? 0x27C0 : 0x23C0) + ((unsigned int)i << 3)) & 0xFF) + g);
             vbuf[pos++] = 1;
-            vbuf[pos++] = TALL_ATTR(nt, i, g);
+            vbuf[pos++] = *sa;
         }
     }
     return pos;
@@ -105,7 +116,7 @@ static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, uns
 
 /* Stream one full world row across the resident column window. */
 static unsigned char tall_stream_row(unsigned char *vbuf, unsigned char pos, unsigned char w) {
-    unsigned char c0, i, R, ar, c1, n1, nt0;
+    unsigned char c0, R, ar, c1, n1, nt0;
     unsigned int rowoff;
     /* Fold world row w into the 30-row nametable cycle (supports up to 96 rows). */
     R = (unsigned char)(w + ARENA_ROW_OFF);
@@ -123,7 +134,12 @@ static unsigned char tall_stream_row(unsigned char *vbuf, unsigned char pos, uns
     vbuf[pos++] = (unsigned char)(((nt0 ? NAMETABLE_B : NAMETABLE_A) >> 8) | ((unsigned int)R >> 3) | NT_UPD_HORZ);
     vbuf[pos++] = (unsigned char)(((R & 7) << 5) + (c0 & 31));
     vbuf[pos++] = n1;
-    for (i = 0; i < n1; i++) vbuf[pos++] = arena_map[rowoff + (unsigned char)(c0 + i)];
+    zp_sx = (unsigned char)(((unsigned int)&arena_map[rowoff + c0]) & 0xFF);
+    zp_sy = (unsigned char)(((unsigned int)&arena_map[rowoff + c0]) >> 8);
+    zp_st = (unsigned char)(((unsigned int)vbuf + pos) & 0xFF);
+    zp_sa = (unsigned char)(((unsigned int)vbuf + pos) >> 8);
+    fast_adv_copy_run(n1);
+    pos = (unsigned char)(pos + n1);
     /* Attrs, first NT chunk (one horizontal run). */
     {
         unsigned char a0 = (unsigned char)((c0 >> 2) & 7);
@@ -132,7 +148,12 @@ static unsigned char tall_stream_row(unsigned char *vbuf, unsigned char pos, uns
         vbuf[pos++] = (unsigned char)((abase >> 8) | NT_UPD_HORZ);
         vbuf[pos++] = (unsigned char)(abase & 0xFF);
         vbuf[pos++] = an;
-        for (i = 0; i < an; i++) vbuf[pos++] = TALL_ATTR(nt0, ar, (unsigned char)(a0 + i));
+        zp_sx = (unsigned char)(((unsigned int)adv_attrs + ((unsigned int)nt0 << 6) + ((unsigned int)ar << 3) + a0) & 0xFF);
+        zp_sy = (unsigned char)(((unsigned int)adv_attrs + ((unsigned int)nt0 << 6) + ((unsigned int)ar << 3) + a0) >> 8);
+        zp_st = (unsigned char)(((unsigned int)vbuf + pos) & 0xFF);
+        zp_sa = (unsigned char)(((unsigned int)vbuf + pos) >> 8);
+        fast_adv_copy_run(an);
+        pos = (unsigned char)(pos + an);
     }
     if (TALL_WIN_COLS > n1) {
         unsigned char c2 = (unsigned char)(c1 + 1);
@@ -142,17 +163,27 @@ static unsigned char tall_stream_row(unsigned char *vbuf, unsigned char pos, uns
         vbuf[pos++] = (unsigned char)(((nt0 ? NAMETABLE_A : NAMETABLE_B) >> 8) | ((unsigned int)R >> 3) | NT_UPD_HORZ);
         vbuf[pos++] = (unsigned char)((R & 7) << 5);
         vbuf[pos++] = n2;
-        for (i = 0; i < n2; i++) vbuf[pos++] = arena_map[rowoff + (unsigned char)(c2 + i)];
+        zp_sx = (unsigned char)(((unsigned int)&arena_map[rowoff + c2]) & 0xFF);
+        zp_sy = (unsigned char)(((unsigned int)&arena_map[rowoff + c2]) >> 8);
+        zp_st = (unsigned char)(((unsigned int)vbuf + pos) & 0xFF);
+        zp_sa = (unsigned char)(((unsigned int)vbuf + pos) >> 8);
+        fast_adv_copy_run(n2);
+        pos = (unsigned char)(pos + n2);
         vbuf[pos++] = (unsigned char)((abase >> 8) | NT_UPD_HORZ);
         vbuf[pos++] = (unsigned char)(abase & 0xFF);
         vbuf[pos++] = an2;
-        for (i = 0; i < an2; i++) vbuf[pos++] = TALL_ATTR((unsigned char)(nt0 ^ 1), ar, i);
+        zp_sx = (unsigned char)(((unsigned int)adv_attrs + ((unsigned int)(nt0 ^ 1) << 6) + ((unsigned int)ar << 3)) & 0xFF);
+        zp_sy = (unsigned char)(((unsigned int)adv_attrs + ((unsigned int)(nt0 ^ 1) << 6) + ((unsigned int)ar << 3)) >> 8);
+        zp_st = (unsigned char)(((unsigned int)vbuf + pos) & 0xFF);
+        zp_sa = (unsigned char)(((unsigned int)vbuf + pos) >> 8);
+        fast_adv_copy_run(an2);
+        pos = (unsigned char)(pos + an2);
     }
     return pos;
 }
 
 /* Exact packet sizes (headers + tiles + attrs) so the scheduler can budget
-   real bytes instead of the 68-byte worst case. Must mirror the emitters
+   real bytes instead of the 68-byte worst case. Must match the emitters
    below: columns are one/two vertical runs (33 or 36 bytes) plus 32 attr
    bytes on a group edge; rows are two horizontal runs plus their attr runs. */
 static unsigned char tall_col_packet_size(unsigned char emit, unsigned char r0) {
@@ -180,70 +211,54 @@ static unsigned char tall_row_packet_size(unsigned char w, unsigned char c0) {
     return size;
 }
 
-/* Stream pending rows/columns toward the camera target. Up to two packets
-   per call when both axes are pending and the 96-byte vbuf fits them.
-   One-per-frame was not enough on diagonal fast falls (camera moves up to
-   1 row + 1 column per frame, so a column win on one frame deferred the
-   row and the next frame owed two rows): the resident window fell behind
-   the camera and collision (real map) disagreed with graphics (stale
-   tiles) -- standing on air with the floor drawn above/below.
+/* Stream one pending row or column per call (columns win ties on even frames).
+   Bounds-checked with exact packet sizes (not the 68-byte worst case) so a
+   row still fits when the crack queue left a few bytes in vbuf.
+   Skipped packets (vbuf full) leave last_* untouched and retry next frame.
 
-   First packet keeps the old tie-break (columns win ties on even frames);
-   the second packet takes the other axis when it is still pending, so
-   single-packet frames behave exactly as before. Skipped packets (vbuf
-   full) leave last_* untouched and retry next frame. */
+   Exactly one packet per call keeps the NMI flush small: a two-packet unit
+   costs up to ~95 bytes of vblank time every scrolling frame, which tips an
+   already-full frame budget into a permanent overrun stutter. */
 unsigned char __fastcall__ tall_stream_b5(unsigned char *vbuf, unsigned char pos) {
     unsigned char cam_col = tall_win_col();
     unsigned char cam_row = tall_win_row();
     unsigned char r0 = cam_row;
-    unsigned char steps = 0;
-    unsigned char first_col = 2;
-    while (steps < 2) {
-        unsigned char need_col = (cam_col != adv.last_cam_col);
-        unsigned char need_row = (cam_row != adv.last_cam_row);
-        unsigned char do_col;
-        if (!need_col && !need_row) break;
-        if (steps == 0) {
-            do_col = (need_col && (!need_row || (frame_cnt & 1) == 0));
-        } else if (first_col == 1) {
-            do_col = need_row ? 0 : need_col;
+    unsigned char nc, col, emit, size;
+    unsigned char nr, w;
+    if (cam_col != adv.last_cam_col && (cam_row == adv.last_cam_row || (frame_cnt & 1) == 0)) {
+        /* Right: build the newly exposed right edge. Left: the new left edge.
+           Attr bytes go out only when the edge opens a new 4-column group
+           ((col&3)==0 right, ==3 left); otherwise the resident byte for that
+           group is already correct. */
+        if (cam_col > adv.last_cam_col) {
+            nc = (unsigned char)(adv.last_cam_col + 1);
+            col = (unsigned char)(nc + TALL_WIN_COLS - 1);
+            if (col >= adv.cols) col = (unsigned char)(adv.cols - 1);
+            emit = (unsigned char)((col & 3) == 0);
         } else {
-            do_col = need_col ? 1 : 0;
+            nc = (unsigned char)(adv.last_cam_col - 1);
+            col = nc;
+            emit = (unsigned char)((col & 3) == 3);
         }
-        if (do_col) {
-            unsigned char nc, col, emit, size;
-            if (cam_col > adv.last_cam_col) {
-                nc = (unsigned char)(adv.last_cam_col + 1);
-                col = (unsigned char)(nc + TALL_WIN_COLS - 1);
-                if (col >= adv.cols) col = (unsigned char)(adv.cols - 1);
-                emit = (unsigned char)((col & 3) == 0);
-            } else {
-                nc = (unsigned char)(adv.last_cam_col - 1);
-                col = nc;
-                emit = (unsigned char)((col & 3) == 3);
-            }
-            size = tall_col_packet_size(emit, r0);
-            if ((unsigned int)pos + size + 1 > TALL_VBUF_SIZE) break;
-            adv.last_cam_col = nc;
-            pos = tall_stream_col(vbuf, pos, col, emit);
-            first_col = 1;
+        size = tall_col_packet_size(emit, r0);
+        if ((unsigned int)pos + size + 1 > TALL_VBUF_SIZE) return pos;
+        adv.last_cam_col = nc;
+        return tall_stream_col(vbuf, pos, col, emit);
+    }
+    if (cam_row != adv.last_cam_row) {
+        /* Down: the row that just entered at the bottom. Up: the new top row. */
+        if (cam_row > adv.last_cam_row) {
+            nr = (unsigned char)(adv.last_cam_row + 1);
+            w = (unsigned char)(nr + TALL_WIN_ROWS - 1);
+            if (w >= adv.rows) w = (unsigned char)(adv.rows - 1);
         } else {
-            unsigned char nr, w, size;
-            if (cam_row > adv.last_cam_row) {
-                nr = (unsigned char)(adv.last_cam_row + 1);
-                w = (unsigned char)(nr + TALL_WIN_ROWS - 1);
-                if (w >= adv.rows) w = (unsigned char)(adv.rows - 1);
-            } else {
-                nr = (unsigned char)(adv.last_cam_row - 1);
-                w = nr;
-            }
-            size = tall_row_packet_size(w, cam_col);
-            if ((unsigned int)pos + size + 1 > TALL_VBUF_SIZE) break;
-            adv.last_cam_row = nr;
-            pos = tall_stream_row(vbuf, pos, w);
-            first_col = 0;
+            nr = (unsigned char)(adv.last_cam_row - 1);
+            w = nr;
         }
-        steps++;
+        size = tall_row_packet_size(w, cam_col);
+        if ((unsigned int)pos + size + 1 > TALL_VBUF_SIZE) return pos;
+        adv.last_cam_row = nr;
+        return tall_stream_row(vbuf, pos, w);
     }
     return pos;
 }

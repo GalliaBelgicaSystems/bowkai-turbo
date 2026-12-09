@@ -614,29 +614,6 @@ static const unsigned char adv_boss_base2[4] = {
 };
 static const unsigned char adv_boss_pal2[8] = { 0, 0, 2, 3, 1, 3, 1, 2 };
 
-/* Tall sprite HUD: hearts/ammo pinned top-left, boss bar top-right.
-   Only compiled for tall stages (flat keeps the tile HUD + sprite-0 split). */
-static void adv_draw_hud_spr_b2(void) {
-    unsigned char i, n, m;
-    for (i = 0; i < ADV_MAX_HP; i++) {
-        PUT_SPR2((unsigned char)(8 + (i << 3)), 8, (i < adv.hp) ? SPR_HEART : SPR_HUD_NONE, 0);
-    }
-    n = (p_ammo[0] > MAX_AMMO) ? MAX_AMMO : p_ammo[0];
-    for (i = 0; i < MAX_AMMO; i++) {
-        if (i < n) PUT_SPR2((unsigned char)(44 + (i << 3)), 8, SPR_HUD_AMMO, 0);
-    }
-    if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0) {
-        /* Two rows of 8: 12 max-HP (Yukimura) on one scanline would exceed
-           the 8-sprites-per-scanline limit and flicker/drop. */
-        m = (adv.boss_max_hp > 12) ? 12 : adv.boss_max_hp;
-        for (i = 0; i < m; i++) {
-            unsigned char bx = (i < 8) ? (unsigned char)(248 - (i << 3))
-                                      : (unsigned char)(248 - ((i - 8) << 3));
-            PUT_SPR2(bx, (i < 8) ? 17 : 25, (i < adv.boss_hp) ? SPR_HEART : SPR_HUD_NONE, 0);
-        }
-    }
-}
-
 static void adv_draw_boss_spr_b2(unsigned int cam0) {
     unsigned int dx, sy;
     unsigned char bt, bf, atk, sa;
@@ -728,7 +705,7 @@ static void adv_render_sprites_b2(void) {
     /* Sprite 0: invisible behind-BG trigger bar on scanline 20 (TILE_DIVIDER) for split().
        Tall stages scroll the full screen and draw the HUD as sprites instead. */
     if (!tall) PUT_SPR2(8, 15, SPR_S0_HIT, 0x23);
-    else adv_draw_hud_spr_b2();
+    else bank_adv_hud();
 
     d_idx = 0;
     /* Rotate OAM priority across Player/Boss/Arrows (4-phase) for 8-sprites/scanline fairness */

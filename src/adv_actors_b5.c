@@ -33,6 +33,14 @@ static unsigned char adv_aim_8way_to_p1(unsigned int ox, unsigned int oy) {
 }
 
 /* Shared terrain-aware platformer physics (walls, gravity, jumps, one-way drops) for on-foot bosses */
+static unsigned char adv_enemy_bolts_full(void) {
+    unsigned char k, n = 0;
+    for (k = 0; k < MAX_ARROWS; k++) {
+        if (a_state[k] == ARROW_FLYING && a_owner[k] != 0 && ++n >= 4) return 1;
+    }
+    return 0;
+}
+
 static void adv_step_boss_platformer(unsigned char jump_vy) {
     unsigned int min_bx = adv.boss_cam_x + 8;
     unsigned int max_bx = adv.boss_cam_x + 216;
@@ -177,6 +185,11 @@ void adv_step_enemies_boss_b5(void) {
         } else {
             if (adv.en_tmr[i] > 0) {
                 adv.en_tmr[i]--;
+            } else if (adv_enemy_bolts_full()) {
+                /* Cap in-flight enemy bolts: 8 arrow slots are shared with
+                   the player, and a full sky of bolts drags tall stages
+                   under the frame budget. Retry shortly instead. */
+                adv.en_tmr[i] = 12;
             } else {
                 unsigned char dir;
                 if (py0 >= 16 && ey < py0 - 16 &&

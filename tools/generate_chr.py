@@ -1201,6 +1201,32 @@ def build_chr():
         "........",
     ]))
 
+    # 0xE0..0xE9: Tall-mode HUD stage digits 0-9 (3px font, color 3).
+    def put_digit(idx, rows):
+        full = [r + "..." for r in rows] + ["........", "........", "........"]
+        pt1[idx] = encode_tile(parse_8x8(full))
+    put_digit(0xE0, [".333.", "3...3", "3...3", "3...3", ".333."])
+    put_digit(0xE1, ["..3..", "..3..", "..3..", "..3..", "..3.."])
+    put_digit(0xE2, [".333.", "....3", ".333.", "3....", ".333."])
+    put_digit(0xE3, [".333.", "....3", ".333.", "....3", ".333."])
+    put_digit(0xE4, ["3...3", "3...3", ".333.", "....3", "....3"])
+    put_digit(0xE5, [".333.", "3....", ".333.", "....3", ".333."])
+    put_digit(0xE6, [".333.", "3....", ".333.", "3...3", ".333."])
+    put_digit(0xE7, [".333.", "....3", "....3", "....3", "....3"])
+    put_digit(0xE8, [".333.", "3...3", ".333.", "3...3", ".333."])
+    put_digit(0xE9, [".333.", "3...3", ".333.", "....3", ".333."])
+    # 0xEA: Tall-mode HUD empty ammo pip (outline of the 0x4F pip).
+    pt1[0xEA] = encode_tile(parse_8x8([
+        "...3....",
+        "..3.3...",
+        "..3.3...",
+        "...3....",
+        "........",
+        "........",
+        "........",
+        "........",
+    ]))
+
     # 0x60..0xDF: Sengoku Pixel Pack 32x32 Boss Metasprites (4 bosses x 2 frames x 16 tiles)
     def sengoku_boss_32x32(base_idx, filename, dark_thresh=28, bright_thresh=152, trim_px=(0, 0, 0, 0)):
         im = Image.open(os.path.join(SENGOKU_DIR, filename)).convert("RGBA")

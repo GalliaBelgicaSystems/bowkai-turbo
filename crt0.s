@@ -5,7 +5,7 @@
 
 	.export _exit,__STARTUP__:absolute=1
 	.export _mmc1_set_bank
-	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_stream,_fast_adv_boss_oam
+	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.exportzp _mmc1_bank
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
@@ -957,6 +957,50 @@ _fast_particle:
 	sta _pt_tile,x
 	lda <_zp_sa
 	sta _pt_pal,x
+	rts
+
+; void __fastcall__ fast_adv_copy_run(unsigned char n);
+; Copy n bytes from (zp_sx,zp_sy) to (zp_st,zp_sa). Caller presets both ZP
+; pairs (they are scratch; the NMI never touches zp_sx..zp_sa). Clobbers A/X/Y.
+; Used by the tall-mode VRAM streamer to move tile/attr runs without cc65's
+; 16-bit indexed-addressing overhead (~200 cycles/byte -> ~14/byte).
+_fast_adv_copy_run:
+	tax
+	beq @done
+	ldy #0
+@loop:
+	lda (_zp_sx),y
+	sta (_zp_st),y
+	iny
+	dex
+	bne @loop
+@done:
+	rts
+
+; void __fastcall__ fast_adv_col_run(unsigned char n);
+; Copy n bytes from (zp_sx,zp_sy) to (zp_st,zp_sa), advancing source by 64
+; per byte (tall-map 64-byte stride). Same ZP/NMI constraints as above.
+_fast_adv_col_run:
+	tax
+	beq @done
+	ldy #0
+@loop:
+	lda (_zp_sx),y
+	sta (_zp_st),y
+	clc
+	lda <_zp_sx
+	adc #64
+	sta <_zp_sx
+	bcc @nowrap
+	inc <_zp_sy
+@nowrap:
+	inc <_zp_st
+	bne @nowrap2
+	inc <_zp_sa
+@nowrap2:
+	dex
+	bne @loop
+@done:
 	rts
 
 .segment "BANK1"

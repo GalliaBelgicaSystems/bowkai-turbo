@@ -187,6 +187,41 @@ unsigned char adv_fire_arrow_b1(unsigned char owner, unsigned int wx, unsigned i
     return 1;
 }
 
+/* Tall sprite HUD (BANK1: BANK2 is nearly full). Hearts/ammo pinned
+   top-left, stage number top-right, boss bar under it while locked.
+   Called once per frame via the bank_adv_hud wrapper (fixed bank). */
+#define ADV_PUT_SPR(sx, sy, tile, attr) do { \
+    zp_sx = (sx); zp_sy = (sy); zp_st = (tile); zp_sa = (attr); \
+    fast_spr(); \
+} while (0)
+
+void adv_draw_hud_b1(void) {
+    unsigned char i, n, m, stg, tens, ones;
+    for (i = 0; i < ADV_MAX_HP; i++) {
+        ADV_PUT_SPR((unsigned char)(8 + (i << 3)), 8, (i < adv.hp) ? SPR_HEART : SPR_HUD_NONE, 0);
+    }
+    n = (p_ammo[0] > MAX_AMMO) ? MAX_AMMO : p_ammo[0];
+    for (i = 0; i < MAX_AMMO; i++) {
+        ADV_PUT_SPR((unsigned char)(44 + (i << 3)), 8, (i < n) ? SPR_HUD_AMMO : SPR_AMMO_EMPTY, 0);
+    }
+    /* Stage number, two digits, gold palette so it reads as info, not HP. */
+    stg = (unsigned char)(adv.stage + 1);
+    tens = (stg >= 10) ? 1 : 0;
+    ones = (unsigned char)(stg - (tens ? 10 : 0));
+    ADV_PUT_SPR(232, 8, (unsigned char)(SPR_DIGIT_BASE + tens), 3);
+    ADV_PUT_SPR(240, 8, (unsigned char)(SPR_DIGIT_BASE + ones), 3);
+    if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0) {
+        /* Two rows of 8: 12 max-HP (Yukimura) on one scanline would exceed
+           the 8-sprites-per-scanline limit and flicker/drop. */
+        m = (adv.boss_max_hp > 12) ? 12 : adv.boss_max_hp;
+        for (i = 0; i < m; i++) {
+            unsigned char bx = (i < 8) ? (unsigned char)(248 - (i << 3))
+                                      : (unsigned char)(248 - ((i - 8) << 3));
+            ADV_PUT_SPR(bx, (i < 8) ? 17 : 25, (i < adv.boss_hp) ? SPR_HEART : SPR_HUD_NONE, 0);
+        }
+    }
+}
+
 static unsigned char adv_append_hud(unsigned char *vbuf, unsigned char pos) {
     unsigned char i;
     /* Tall stages draw the HUD as sprites; nothing to append to VRAM. */
@@ -534,6 +569,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
     unsigned char any_stuck_onscreen = 0;
     unsigned int old_x, ax, cam0 = adv.cam_x, cam1 = adv.cam_y, px0 = adv.px;
     unsigned int world_w = (unsigned int)adv.cols << 3;
+    unsigned int world_b = (unsigned int)adv.rows * 8 + 24;
     unsigned int old_y, ay, py0 = adv.py;
 
     /* Flush any deferred cracked-tile nametable clears from earlier high-traffic frames.
@@ -596,7 +632,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
             a_subx[i] = (unsigned char)(sx & 0x0F);
             a_suby[i] = (unsigned char)(sy & 0x0F);
 
-            if (nx < 0 || nx >= (signed int)world_w || ny < ARENA_Y_TOP || ny >= (signed int)adv.rows * 8 + 24 ||
+            if (nx < 0 || nx >= (signed int)world_w || ny < ARENA_Y_TOP || ny >= (signed int)world_b ||
                 (unsigned int)(nx + 16 - cam0) >= 296 ||
                 (unsigned int)(ny + 8 - (signed int)cam1) >= 248) {
                 a_state[i] = ARROW_FREE;

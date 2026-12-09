@@ -62,6 +62,14 @@ void bank_adv_actors(void) {
     mmc1_set_bank(back);
 }
 
+/* BANK1 adventure sprite HUD (tall stages). */
+void bank_adv_hud(void) {
+    unsigned char back = mmc1_bank;
+    mmc1_set_bank(1);
+    adv_draw_hud_b1();
+    mmc1_set_bank(back);
+}
+
 /* BANK1 player damage (owned by the bank-1 adventure state machine). */
 void bank_hurt_player(unsigned char is_pit) {
     unsigned char back = mmc1_bank;

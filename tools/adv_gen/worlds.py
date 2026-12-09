@@ -194,7 +194,7 @@ class World:
 
     # -- stair/rung shaft helper for tall multi-floor buildings ------------
     def stairwell(self, c0: int, c1: int, r_bot: int, r_top: int,
-                  step: int = 3, open_top: bool = True) -> None:
+                  step: int = 3, open_top: bool = True, label: str = "stairwell") -> None:
         """Easy-to-climb alternating one-way ledges between r_bot and r_top.
         No wall-jump needed; every step is a comfortable 3-row hop."""
         w = c1 - c0 + 1
@@ -210,10 +210,10 @@ class World:
             i += 1
         if open_top:
             self.oneway(c0, c1, r_top)
-        self.note("stairwell", c0, c1, r_bot, r_top)
+        self.note(label, c0, c1, r_bot, r_top)
 
     def drop_chute(self, c0: int, c1: int, r_top: int, r_bot: int,
-                   step: int = 9) -> None:
+                   step: int = 9, label: str = "drop_chute") -> None:
         """Free-fall shaft with alternating catch ledges so you drop safely
         across 1-2 screens with zero jumping."""
         w = c1 - c0 + 1
@@ -227,7 +227,7 @@ class World:
                 self.oneway(c1 - shelf_w + 1, c1, r)
             r += step
             i += 1
-        self.note("drop_chute", c0, c1, r_top, r_bot)
+        self.note(label, c0, c1, r_top, r_bot)
 
     # -- flat-world painters -----------------------------------------------
     def meadow(self, n: int, foes: int = 2) -> None:
@@ -402,7 +402,8 @@ class World:
         self.note("lanes", c0, c0 + n - 1, r, r)
         self.c = c0 + n - 1
 
-    def yard(self, n: int = 26, reward: int | None = PUP_BOLT) -> None:
+    def yard(self, n: int = 26, reward: int | None = PUP_BOLT,
+             has_archer: bool = True, has_bat: bool = True) -> None:
         self.need(n)
         c0 = self.c + 1
         r = self.r
@@ -411,15 +412,18 @@ class World:
             self.oneway(c0 + 3, c0 + 9, r - 4)
             self.oneway(c0 + n // 2 - 3, c0 + n // 2 + 3, r - 8 if r >= 14 else r - 4)
             self.oneway(c0 + n - 10, c0 + n - 4, r - 4)
-            self.archer(c0 + n // 2 + 3, r - 8 if r >= 14 else r - 4, 1)
+            if has_archer:
+                self.archer(c0 + n // 2 + 3, r - 8 if r >= 14 else r - 4, 1)
         self.slime(c0 + 5, c0 + 14, r)
-        self.bat(c0 + 8, c0 + n - 6, r - 6)
+        if has_bat:
+            self.bat(c0 + 8, c0 + n - 6, r - 6)
         if reward is not None and r >= 14:
             self.pickup(reward, c0 + n // 2, r - 8)
         self.note("yard", c0, c0 + n - 1, r, r)
         self.c = c0 + n - 1
 
-    def fire_hall(self, n: int = 16, tame: bool = True, diff: float = 0.8) -> None:
+    def fire_hall(self, n: int = 16, tame: bool = True, diff: float = 0.8,
+                  reward: int | None = PUP_BOMB) -> None:
         self.need(n)
         c0 = self.c + 1
         r = self.r
@@ -427,8 +431,10 @@ class World:
             raise Overrun
         self.run_floor(c0, c0 + n - 1, r)
         self.firebar(c0 + n // 2, r - 4, tame=tame, diff=diff)
-        self.slime(c0 + 2, c0 + 7, r)
-        self.pickup(PUP_BOMB, c0 + n - 3, r)
+        if not tame:
+            self.slime(c0 + 2, c0 + 7, r)
+        if reward is not None:
+            self.pickup(reward, c0 + n - 3, r)
         self.note("fire_hall", c0, c0 + n - 1, r, r)
         self.c = c0 + n - 1
 
@@ -484,43 +490,46 @@ def _roll(rng: random.Random, v):
 
 
 FLAT_RECIPES: dict[str, dict] = {
-    # Stage 1 (Bamboo Gauntlet): gentle opener — bamboo glade, spike dip,
-    # wooden canyon bridge, archer watchtower, peaceful courtyard (0 hazards).
+    # Stage 1 (Bamboo Gauntlet): gentle opener — slimes only, 1 spike dip,
+    # wooden canyon bridge, peaceful courtyard (0 hazards, 0 archers, 0 bats).
     "bamboo_grove": {
         "script": [
-            ("meadow", {"n": (14, 16), "foes": 2}),
+            ("meadow", {"n": (16, 18), "foes": 2}),
             ("pit", {"g": 2}),
-            ("canyon", {"n": (16, 18), "bats": 2}),
-            ("yard", {"n": (20, 22), "reward": PUP_SHIELD}),
+            ("canyon", {"n": (14, 16), "bats": 0}),
+            ("yard", {"n": (20, 22), "reward": PUP_SHIELD, "has_archer": False, "has_bat": False}),
+            ("meadow", {"n": (14, 16), "foes": 2}),
+        ],
+        "filler": ["meadow"],
+    },
+    # Stage 2 (Oni Citadel): introduces Archers & Bats on elevated stone
+    # terraces and a broken canyon bridge (still 0 moving hazards).
+    "citadel": {
+        "script": [
+            ("stairs", {"k": 2, "h": 2, "tread": 6, "up": True}),
+            ("canyon", {"n": (18, 20), "broken": True, "bats": 2}),
+            ("yard", {"n": (22, 24), "reward": PUP_DRILL, "has_archer": True, "has_bat": True}),
+            ("stairs", {"k": 2, "h": 2, "tread": 6, "up": False}),
             ("meadow", {"n": (12, 14), "foes": 2}),
         ],
         "filler": ["meadow"],
     },
-    # Stage 2 (Oni Citadel): elevated stone parapet + sawblade lanes + canyon
-    # + stepped battle yard (high-altitude profile, archer + sawblade focus).
-    "citadel": {
-        "script": [
-            ("stairs", {"k": 2, "h": 2, "tread": 5, "up": True}),
-            ("lanes", {"n": 24}),
-            ("canyon", {"n": (16, 18), "broken": True, "bats": 2}),
-            ("yard", {"n": (22, 24), "reward": PUP_DRILL}),
-        ],
-        "filler": ["stairs"],
-    },
-    # Stage 3 (Mist Temple): rolling hills, shrine ziggurat, vertical-bat shaft.
+    # Stage 3 (Mist Temple): introduces the FIRST tame rotating firebar (vx=1,
+    # slow, solo, safe floor) + vertical-guide bat + high-perch archer ziggurat.
     "valley": {
         "script": [
-            ("meadow", {"n": (14, 18), "foes": 1}),
-            ("rolling", {"n": (24, 30), "up_budget": 1, "rmin": 17, "rmax": 22}),
+            ("meadow", {"n": (12, 14), "foes": 1}),
+            ("rolling", {"n": (20, 24), "up_budget": 1, "rmin": 17, "rmax": 22}),
             ("ziggurat", {"k": 2, "h": 3, "tread": 5, "plateau": 9, "reward": PUP_SHIELD}),
             ("climb", {"K": 3, "ws": 13, "rise": 3, "bat": True, "guard": False}),
-            ("meadow", {"n": (14, 18), "foes": 2}),
-            ("canyon", {"n": (16, 20), "bats": 1}),
-            ("yard", {"n": (22, 26), "reward": PUP_BOLT}),
+            ("meadow", {"n": (10, 12), "foes": 1}),
+            ("fire_hall", {"n": 16, "tame": True, "diff": 0.45, "reward": PUP_BOLT}),
+            ("meadow", {"n": (12, 14), "foes": 1}),
         ],
         "filler": ["rolling", "meadow"],
     },
-    # Stage 5 (Ashen Market): street life, two-lane rooftops + saws, hurdles, plazas.
+    # Stage 5 (Ashen Market): escalates sawblades (2 saws) + two-lane choice
+    # (high loot rooftops vs trapped street), hurdles, battle plazas.
     "market": {
         "script": [
             ("lanes", {"n": 28}),
@@ -533,13 +542,14 @@ FLAT_RECIPES: dict[str, dict] = {
         ],
         "filler": ["rolling", "hurdle"],
     },
-    # Stage 7 (Tiger Lair): pure underground stalactite caverns, ambush pits, firebar hall.
+    # Stage 7 (Tiger Lair): underground stalactite caverns, ambush pits,
+    # medium rotating firebar (vx=2).
     "lair": {
         "script": [
             ("tunnel", {"n": (28, 34), "headroom": 5, "ceiling_wave": True}),
             ("pit", {"g": 3}),
             ("tunnel", {"n": (24, 30), "headroom": 6}),
-            ("fire_hall", {"n": 16, "tame": False, "diff": 0.78}),
+            ("fire_hall", {"n": 16, "tame": False, "diff": 0.65, "reward": PUP_BOMB}),
             ("tunnel", {"n": (26, 32), "headroom": 5, "ceiling_wave": True}),
             ("pit", {"g": 3}),
             ("tunnel", {"n": (24, 30), "headroom": 6}),
@@ -548,17 +558,17 @@ FLAT_RECIPES: dict[str, dict] = {
         ],
         "filler": ["tunnel"],
     },
-    # Stage 8 (Crimson Keep): terraced fortress, grand ziggurat, battle yards, firebar.
+    # Stage 8 (Crimson Keep): dual hazards (hover saw + fast firebar vx=4),
+    # terraced fortress, grand ziggurat, dense battle yards.
     "keep": {
         "script": [
             ("stairs", {"k": 3, "h": 2, "tread": 7, "up": True}),
             ("yard", {"n": (24, 28), "reward": PUP_SHIELD}),
             ("stairs", {"k": 3, "h": 2, "tread": 6, "up": False}),
+            ("lanes", {"n": 26}),
             ("ziggurat", {"k": 3, "h": 3, "tread": 5, "plateau": 10, "reward": PUP_DRILL}),
-            ("fire_hall", {"n": 16, "tame": False, "diff": 0.85}),
-            ("stairs", {"k": 2, "h": 2, "tread": 6, "up": True}),
-            ("yard", {"n": (24, 28), "reward": PUP_BOLT}),
-            ("stairs", {"k": 2, "h": 2, "tread": 6, "up": False}),
+            ("fire_hall", {"n": 16, "tame": False, "diff": 0.85, "reward": PUP_BOLT}),
+            ("yard", {"n": (24, 28), "reward": PUP_WINGS}),
         ],
         "filler": ["yard", "stairs"],
     },
@@ -732,14 +742,15 @@ def _build_tall_spire(w: World, rng: random.Random, arena_c0: int) -> int:
 
 
 def _build_tall_sky_shrine(w: World, rng: random.Random, arena_c0: int) -> int:
-    """Stage 6 (Sky Shrine): West torii tower climb -> high open skybridges
-    over a deep abyss -> floating firebar shrine island -> open plunge."""
-    r0 = w.r                        # 30
-    r_high = r0 - rng.randint(18, 20)  # ~10-12
-    r_mid = r_high + rng.randint(11, 13)
-    r_arena = w.rows - rng.randint(12, 15)
+    """Stage 6 (Sky Shrine, 64x64): 2.5-screen-tall non-linear sky sanctuary.
+    Climb west torii tower -> cross high skybridge EAST -> drop/loop mid
+    terrace -> climb into firebar shrine island (vx=2) -> plunge to arena."""
+    r0 = w.r                        # 38 (on 64-row map)
+    r_high = r0 - rng.randint(22, 24)  # ~14-16
+    r_mid = r_high + rng.randint(12, 14)  # ~28
+    r_arena = w.rows - rng.randint(12, 15)  # ~50
 
-    # West shrine tower (cols 7..18): climb 2 screens up!
+    # West shrine tower (cols 7..18): 2-screen climb!
     w.ground(7, 19, r0)
     w.wall(20, r_high + 2, r0 - 1)
     w.stairwell(8, 18, r0, r_high, step=3, open_top=True)
@@ -747,71 +758,82 @@ def _build_tall_sky_shrine(w: World, rng: random.Random, arena_c0: int) -> int:
     w.slime(10, 17, r0)
     w.note("torii_tower", 7, 19, r0, r_high)
 
-    # High skybridge (one-way bridge over open sky, bats overhead)
+    # High skybridge (cols 19..35) over open sky, bats overhead
     w.deck(19, 25, r_high, thick=2)
-    w.oneway(26, 36, r_high)
-    w.bat(24, 38, r_high - 4)
-    w.pickup(PUP_WINGS, 31, r_high)
-    w.note("skybridge_west", 19, 36, r_high, r_high)
+    w.oneway(26, 35, r_high)
+    w.bat(23, 37, r_high - 4)
+    w.pickup(PUP_WINGS, 30, r_high)
+    w.note("skybridge_west", 19, 35, r_high, r_high)
 
-    # Central floating shrine island with hover sawblade & sky bats!
+    # Lower shrine terrace (cols 23..40) with stair back up to the firebar island
+    w.deck(23, 40, r_mid, thick=2)
+    w.slime(25, 37, r_mid)
+    w.archer(39, r_mid, perch=2)
+    w.pickup(PUP_BOLT, 31, r_mid)
+    w.stairwell(36, 41, r_mid, r_high + 2, step=3, open_top=False)
+    w.note("lower_terrace", 23, 40, r_mid, r_mid)
+
+    # Floating firebar shrine island (standard vx=2 firebar!)
     w.deck(37, arena_c0 - 1, r_high + 2, thick=2)
-    w.saw(38, 46, r_high + 2, speed=1)
-    w.bat(36, 47, r_high - 4)
+    w.firebar(43, r_high - 2, tame=False, diff=0.65)
     w.slime(38, 46, r_high + 2)
     w.note("shrine_island", 37, arena_c0 - 1, r_high + 2, r_high + 2)
-
-    # Lower alternate shrine terrace (visible below the skybridge, with steps back up)
-    w.deck(24, 41, r_mid, thick=2)
-    w.slime(26, 39, r_mid)
-    w.archer(39, r_mid, perch=2)
-    w.pickup(PUP_BOLT, 32, r_mid)
-    w.stairwell(37, 42, r_mid, r_high + 2, step=3, open_top=False)
-    w.note("lower_terrace", 24, 41, r_mid, r_mid)
 
     return r_arena
 
 
 def _build_tall_pagoda(w: World, rng: random.Random, arena_c0: int) -> int:
-    """Stage 9 (Iron Pagoda): True 3-story Japanese switchback pagoda!
-    Floor 1 run east -> climb east stairs to Floor 2 -> run WEST past the
-    firebar (east wall is sealed!) -> climb west stairs to Floor 3 -> run EAST
-    across the roof -> plunge into the eastern courtyard boss arena."""
-    r1 = w.r                        # 30 (Floor 1)
-    r2 = r1 - rng.randint(10, 11)   # 19-20 (Floor 2)
-    r3 = r2 - rng.randint(10, 11)   # 8-10 (Floor 3 / Roof)
-    r_arena = w.rows - rng.randint(12, 15)  # ~42
+    """Stage 9 (Iron Pagoda, 72x64): 3-screen-tall 4-story switchback pagoda!
+    F1 (row 46) Right -> East stairs Up -> F2 (row 35) Left past saw ->
+    West stairs Up -> F3 (row 23) Right past firebar (vx=2) -> East stairs Up ->
+    Roof (row 11) Left/Right -> 45-row plunge into the courtyard boss arena!"""
+    r1 = w.r                        # 46 (on 72-row map)
+    r2 = r1 - 11                    # 35
+    r3 = r2 - 12                    # 23
+    r4 = r3 - 12                    # 11
+    r_arena = w.rows - rng.randint(12, 14)  # ~59
 
-    # Floor 1: solid ground from col 7 to 44, east stairwell at cols 35..44
+    # Floor 1: solid ground cols 7..45, east stairwell at 36..44
     w.ground(7, 45, r1)
-    w.slime(10, 21, r1)
+    w.slime(10, 22, r1)
     w.slime(24, 34, r1)
-    w.archer(30, r1, perch=2)
     w.note("pagoda_f1", 7, 45, r1, r1)
 
-    # East stairwell F1 -> F2 AND sealed east pagoda wall all the way to Floor 3!
-    w.stairwell(35, 44, r1, r2, step=3, open_top=True)
-    w.wall(45, r3 + 2, r1 - 1, ch="|")
+    # East stairwell F1 -> F2 + sealed east pagoda wall from r4+2 down to r1-1
+    w.stairwell(36, 44, r1, r2, step=3, open_top=True, label="pagoda_east_stairs")
+    w.wall(45, r4 + 2, r1 - 1, ch="|")
 
-    # Floor 2: full interior hall running WEST from col 44 to col 6, guarded by firebar
-    w.deck(16, 34, r2, thick=2)
+    # Floor 2: interior hall running WEST (cols 6..44) with firebar (vx=2)
+    w.deck(16, 35, r2, thick=2)
     w.oneway(6, 15, r2)
-    w.firebar(25, r2 - 4, tame=False, diff=0.80)
-    w.slime(16, 22, r2)
-    w.pickup(PUP_BOMB, 30, r2)
+    w.firebar(25, r2 - 4, tame=False, diff=0.65)
+    w.archer(17, r2, perch=2)
+    w.pickup(PUP_SHIELD, 30, r2)
     w.note("pagoda_f2_west", 6, 44, r2, r2)
 
-    # West stairwell F2 -> F3
-    w.stairwell(6, 15, r2, r3, step=3, open_top=True)
-    w.wall(5, r3, r2 - 1, ch="|")
+    # West stairwell F2 -> F3 + sealed west pagoda wall from r4 down to r2-1
+    w.stairwell(6, 15, r2, r3, step=3, open_top=True, label="pagoda_west_stairs")
+    w.wall(5, r4, r2 - 1, ch="|")
 
-    # Floor 3 (Roof): long run EAST across the iron pagoda eaves into the arena drop
-    w.deck(16, arena_c0 - 1, r3, thick=2)
-    w.slime(18, 30, r3)
-    w.bat(24, 44, r3 - 4)
-    w.archer(40, r3, perch=2)
-    w.pickup(PUP_DRILL, 34, r3)
-    w.note("pagoda_roof_east", 6, arena_c0 - 1, r3, r3)
+    # Floor 3: interior hall running EAST (cols 6..44) with 2nd firebar (vx=2)
+    # Solid deck over 36..44 seals F2 from F3 so you MUST traverse F2 West -> F3 East!
+    w.deck(16, 44, r3, thick=2)
+    w.firebar(25, r3 - 4, tame=False, diff=0.65)
+    w.archer(33, r3, perch=2)
+    w.pickup(PUP_BOMB, 20, r3)
+    w.note("pagoda_f3_east", 6, 44, r3, r3)
+
+    # East stairwell F3 -> Roof (r4)
+    w.stairwell(36, 44, r3, r4, step=3, open_top=True, label="pagoda_roof_stairs")
+
+    # Roof (Floor 4): keep stairwell mouth (36..44) one-way, deck on either side!
+    w.deck(24, 35, r4, thick=2)
+    w.oneway(36, 44, r4)
+    w.deck(45, arena_c0 - 1, r4, thick=2)
+    w.bat(26, 45, r4 - 4)
+    w.slime(26, 35, r4)
+    w.pickup(PUP_DRILL, 30, r4)
+    w.note("pagoda_roof", 24, arena_c0 - 1, r4, r4)
 
     for c in range(12, 42, 10):
         w.put(r1 - 3, c, "L")
@@ -822,83 +844,115 @@ def _build_tall_pagoda(w: World, rng: random.Random, arena_c0: int) -> int:
 
 
 def _build_tall_depths(w: World, rng: random.Random, arena_c0: int) -> int:
-    """Stage 10 (Ember Dunes): Dive DEEP underground first!
-    Start at row 28 -> plunge down a wide western cavern shaft to row 48
-    (nearly 2 screens down!) -> run a long subterranean ember tunnel east ->
-    climb an eastern chimney up to the elevated boss chamber."""
-    r0 = w.r                        # 28 (on 54-row map)
-    r_deep = w.rows - rng.randint(5, 7)     # 47-49 (bottom of screen 2!)
-    r_arena = w.rows - rng.randint(13, 16)  # 38-41
+    """Stage 10 (Ember Dunes, 76x64): 3-screen-tall non-linear cavern labyrinth!
+    Start (row 50) -> DROP DOWN west chasm to deep floor (row 70) ->
+    RIGHT through stalactite firebar cavern (vx=4) -> UP east chimney to mid
+    bridge (row 42) -> LEFT across mid bridge past sawblade -> UP central shaft
+    to high rim (row 20) -> RIGHT across high rim -> PLUNGE into boss arena!"""
+    r0 = w.r                        # 50 (on 76-row map)
+    r_deep = w.rows - 6             # 70 (bottom of screen 3!)
+    r_mid = 42                      # middle bridge
+    r_high = 20                     # high volcanic rim
+    r_arena = w.rows - rng.randint(13, 15)  # ~62
 
-    # Short western entrance ledge, then open plunge shaft (cols 12..23)
-    w.ground(7, 11, r0)
-    w.drop_chute(12, 22, r0, r_deep, step=8)
-    w.wall(23, 1, r_deep - 7, ch="|")  # solid cliff face down from ceiling
-    w.bat(12, 22, (r0 + r_deep) // 2)
-    w.note("ember_plunge", 7, 22, r0, r_deep)
+    # Western entrance & plunge shaft (cols 7..19) down to r_deep
+    w.ground(7, 10, r0)
+    w.drop_chute(11, 19, r0, r_deep, step=8, label="ember_plunge_chute")
+    w.wall(20, r_mid + 2, r_deep - 7, ch="|")  # cavern wall forcing the plunge
+    w.bat(11, 19, (r0 + r_deep) // 2)
+    w.note("ember_plunge", 7, 19, r0, r_deep)
 
-    # Deep subterranean cavern floor (cols 12..arena_c0-1) with rock ceiling + firebar
-    w.ground(12, arena_c0 - 1, r_deep)
+    # Deep subterranean cavern floor (cols 11..46) with stalactites + fast sawblade (vx=2)
+    w.ground(11, 46, r_deep)
     ceil_r = r_deep - 8
-    for c in range(24, 38):
-        for rr in range(1, ceil_r + 1):
+    for c in range(21, 37):
+        for rr in range(r_mid + 2, ceil_r + 1):
             w.put(rr, c, "|")
-    for c in range(26, 37, 5):
+    for c in range(23, 36, 4):
         w.put(ceil_r + 1, c, "v")
-    w.slime(14, 22, r_deep)
-    w.firebar(30, r_deep - 4, tame=False, diff=0.85)
-    w.slime(33, 41, r_deep)
-    w.pickup(PUP_SHIELD, 25, r_deep)
-    w.note("ember_cavern", 12, arena_c0 - 1, r_deep, r_deep)
+    w.slime(13, 21, r_deep)
+    w.saw(22, 36, r_deep, speed=2)
+    w.slime(32, 41, r_deep)
+    w.pickup(PUP_SHIELD, 23, r_deep)
+    w.note("ember_cavern", 11, 46, r_deep, r_deep)
 
-    # Eastern chimney climbing from r_deep up to r_arena!
-    w.stairwell(39, arena_c0 - 2, r_deep, r_arena, step=3, open_top=True)
-    w.archer(38, r_deep, perch=3)
-    w.vbat(40, r_arena + 1, r_deep - 1)
-    w.pickup(PUP_BOLT, 42, r_arena)
-    w.note("ember_chimney", 39, arena_c0 - 2, r_deep, r_arena)
+    # East chimney climbing UP from r_deep (70) to r_mid (42) — sealed on east!
+    w.wall(47, r_high + 2, r_deep - 1, ch="|")
+    w.stairwell(38, 46, r_deep, r_mid, step=3, open_top=True, label="ember_east_chimney")
+    w.vbat(39, r_mid + 2, r_deep - 2)
+
+    # Mid ember bridge running LEFT (cols 15..46) with 2nd hover sawblade!
+    # Solid deck over 15..37 seals the western chasm from below so you MUST plunge deep first!
+    w.deck(15, 37, r_mid, thick=2)
+    w.saw(24, 36, r_mid, speed=2)
+    w.archer(35, r_mid, perch=2)
+    w.pickup(PUP_BOLT, 29, r_mid)
+    w.note("ember_mid_west", 15, 46, r_mid, r_mid)
+
+    # Central shaft climbing UP from r_mid (42) to high rim r_high (20)
+    w.wall(14, r_high, r_mid - 1, ch="|")
+    w.stairwell(15, 23, r_mid, r_high, step=3, open_top=True, label="ember_central_shaft")
+
+    # High volcanic rim running RIGHT (cols 24..arena_c0-1) into the boss drop!
+    w.deck(24, arena_c0 - 1, r_high, thick=2)
+    w.slime(26, 38, r_high)
+    w.bat(28, 46, r_high - 4)
+    w.pickup(PUP_WINGS, 36, r_high)
+    w.note("ember_high_rim", 24, arena_c0 - 1, r_high, r_high)
 
     return r_arena
 
 
 def _build_tall_palace(w: World, rng: random.Random, arena_c0: int) -> int:
-    """Stage 11 (Winter Palace): Grand S-curve!
-    Climb west palace tower (row 30 -> row 10) -> cross high icy gallery east
-    past a fast firebar -> plunge 36 rows straight down a central ice chute
-    to the deep palace cellar (row 46) -> run the cellar gauntlet into the boss!"""
-    r0 = w.r                        # 30
-    r_top = r0 - rng.randint(18, 20)        # 10-12
-    r_cellar = w.rows - rng.randint(9, 11)  # 45-47 (also arena floor!)
+    """Stage 11 (Winter Palace, 84x64): 3.2-screen-tall Grand Finale Labyrinth!
+    Start (row 58) -> UP west tower to mid gallery (row 36) -> RIGHT past fast
+    firebar (vx=4) -> UP central belfry to icy roof (row 12) -> RIGHT ->
+    60-ROW GRAND ICE CHUTE PLUNGE to deep cellar (row 74) -> cellar sawblade
+    gauntlet -> throne room!"""
+    r0 = w.r                        # 58 (on 84-row map)
+    r_mid = 36                      # mid gallery
+    r_top = 12                      # icy sky roof
+    r_cellar = w.rows - 10          # 74 (deep cellar + arena floor!)
 
-    # West tower climb (cols 7..18)
-    w.ground(7, 19, r0)
-    w.wall(20, r_top + 2, r_cellar - 7, ch="%")
-    w.stairwell(8, 18, r0, r_top, step=3, open_top=True)
-    w.slime(9, 17, r0)
-    w.vbat(9, r_top + 2, r0 - 1)
-    w.note("palace_west_tower", 7, 19, r0, r_top)
+    # West tower climb (cols 7..17): r0 (58) -> r_mid (36)
+    w.ground(7, 18, r0)
+    w.wall(19, r_mid + 2, r_cellar - 7, ch="%")
+    w.stairwell(8, 17, r0, r_mid, step=3, open_top=True, label="palace_west_tower")
+    w.slime(9, 16, r0)
+    w.vbat(9, r_mid + 2, r0 - 1)
 
-    # High palace gallery (cols 19..37) at r_top with firebar & loot
-    w.deck(19, 37, r_top, thick=2)
-    w.firebar(28, r_top - 4, tame=False, diff=0.92)
-    w.slime(20, 26, r_top)
-    w.archer(35, r_top, perch=2)
-    w.pickup(PUP_WINGS, 23, r_top)
-    w.note("palace_high_gallery", 19, 37, r_top, r_top)
+    # Mid gallery running RIGHT (cols 18..38) past fast firebar (vx=4)!
+    w.deck(18, 30, r_mid, thick=2)
+    w.oneway(31, 38, r_mid)
+    w.firebar(24, r_mid - 4, tame=False, diff=0.92)
+    w.slime(18, 23, r_mid)
+    w.pickup(PUP_WINGS, 28, r_mid)
+    w.note("palace_mid_gallery", 18, 38, r_mid, r_mid)
 
-    # Central grand ice chute (cols 38..46): 35-row drop into the palace cellar!
-    # Seal the east chute wall up to the ceiling so you must drop into the cellar.
+    # Central belfry climbing UP from r_mid (36) to icy sky roof r_top (12)
+    w.wall(39, r_top + 2, r_mid - 1, ch="%")
+    w.stairwell(30, 38, r_mid, r_top, step=3, open_top=True, label="palace_belfry")
+
+    # Icy sky roof (cols 24..39) at r_top: keep belfry mouth (30..38) one-way!
+    w.deck(24, 29, r_top, thick=2)
+    w.oneway(30, 38, r_top)
+    w.deck(39, 39, r_top, thick=2)
+    w.archer(26, r_top, perch=2)
+    w.bat(26, 44, r_top - 4)
+    w.pickup(PUP_BOMB, 33, r_top)
+    w.note("palace_sky_roof", 24, 39, r_top, r_top)
+
+    # Grand 62-row ice chute (cols 40..46) sealed on the east up to the ceiling!
     w.wall(arena_c0 - 3, 1, r_cellar - 7, ch="%")
-    w.drop_chute(38, arena_c0 - 4, r_top, r_cellar, step=9)
-    w.bat(38, arena_c0 - 5, (r_top + r_cellar) // 2)
-    w.note("palace_grand_chute", 38, arena_c0 - 4, r_top, r_cellar)
+    w.drop_chute(40, arena_c0 - 4, r_top, r_cellar, step=10, label="palace_grand_chute")
 
-    # Deep palace cellar floor (cols 22..arena_c0+2) running straight under the wall into the boss!
-    w.ground(22, arena_c0 + 2, r_cellar)
-    w.slime(25, 36, r_cellar)
-    w.slime(38, arena_c0 - 4, r_cellar)
-    w.pickup(PUP_BOMB, 30, r_cellar)
-    w.note("palace_cellar", 22, arena_c0 + 2, r_cellar, r_cellar)
+    # Deep palace cellar floor (cols 20..arena_c0+2) with hover sawblade & slimes -> throne!
+    w.ground(20, arena_c0 + 2, r_cellar)
+    w.saw(24, 38, r_cellar, speed=2)
+    w.slime(22, 32, r_cellar)
+    w.slime(36, arena_c0 - 4, r_cellar)
+    w.pickup(PUP_SHIELD, 28, r_cellar)
+    w.note("palace_cellar", 20, arena_c0 + 2, r_cellar, r_cellar)
 
     return r_cellar
 
@@ -921,10 +975,10 @@ def generate_tall_world(
     total_stages: int = 11,
     need_firebar: bool = False,
     history: list | None = None,
-    max_attempts: int = 60,
-    hop_cap: int = 18,
+    max_attempts: int = 12,
+    hop_cap: int = 24,
 ) -> GeneratedStage:
-    assert cols <= 64 and rows <= 56, f"tall stage cap is 56x64, got {rows}x{cols}"
+    assert cols <= 64 and rows <= 96, f"tall stage cap is 96x64, got {rows}x{cols}"
     camp_d = campaign_difficulty(stage_idx, total_stages)
     arena_c0, boss_col, goal_col = cols - 14, cols - 13, cols - 7
     hist_fps = [ensure_fingerprint(h) for h in history] if history else []

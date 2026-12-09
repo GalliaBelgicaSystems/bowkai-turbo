@@ -35,9 +35,9 @@ def main() -> int:
     if signature(flat_a) != signature(flat_b):
         print("DETERMINISM FAIL: flat stage differs across identical runs")
         return 1
-    tall_a = generate_tall_world(seed=806, stage_idx=8, cols=64, rows=56, plan="pagoda",
+    tall_a = generate_tall_world(seed=806, stage_idx=8, cols=64, rows=72, plan="pagoda",
                                  total_stages=11, need_firebar=True)
-    tall_b = generate_tall_world(seed=806, stage_idx=8, cols=64, rows=56, plan="pagoda",
+    tall_b = generate_tall_world(seed=806, stage_idx=8, cols=64, rows=72, plan="pagoda",
                                  total_stages=11, need_firebar=True)
     if signature(tall_a) != signature(tall_b):
         print("DETERMINISM FAIL: tall stage differs across identical runs")

@@ -492,7 +492,7 @@ def _find_jump_path_mode(
             t.src = src
             return t
     if dst.row > src.row and dx_gap <= 32:
-        drop_frames = 120 if (dst.row - src.row) > 12 else 65
+        drop_frames = 155 if (dst.row - src.row) > 24 else (120 if (dst.row - src.row) > 12 else 65)
         for sx in (takeoff_x_edge, walk_sx):
             t = try_script(sx, "DROP_AIM", 0, max_frames=drop_frames)
             if t:
@@ -668,7 +668,7 @@ def validate_level(
             dx_l = lu.c_start - lv.c_end
             dy = lu.row - lv.row
             overlap = (lv.c_start <= lu.c_end and lv.c_end >= lu.c_start)
-            min_dy = -42 if is_tall else -14
+            min_dy = -70 if is_tall else -14
             if not (min_dy <= dy <= 16):
                 continue
             if overlap or (-4 <= dx_r <= 12) or (is_tall and -4 <= dx_l <= 12):

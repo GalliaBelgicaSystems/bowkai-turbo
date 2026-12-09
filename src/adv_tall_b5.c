@@ -66,7 +66,7 @@ static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, uns
        NT rows 0..29 upward (one % to seed, then compare-and-reset), and the
        map pointer strides one 64-byte row per tile. */
     R = (unsigned char)(r0 + ARENA_ROW_OFF);
-    if (R >= 30) R = (unsigned char)(R - 30);
+    while (R >= 30) R = (unsigned char)(R - 30);
     n1 = (unsigned char)(30 - R);
     prow = ((unsigned int)r0 << 6) + c;
     vbuf[pos++] = (unsigned char)((base >> 8) | NT_UPD_VERT);
@@ -104,9 +104,9 @@ static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, uns
 static unsigned char tall_stream_row(unsigned char *vbuf, unsigned char pos, unsigned char w) {
     unsigned char c0, i, R, ar, c1, n1, nt0;
     unsigned int rowoff;
-    /* w < 53, so one conditional subtract replaces a runtime modulo. */
+    /* Fold world row w into the 30-row nametable cycle (supports up to 96 rows). */
     R = (unsigned char)(w + ARENA_ROW_OFF);
-    if (R >= 30) R = (unsigned char)(R - 30);
+    while (R >= 30) R = (unsigned char)(R - 30);
     ar = (unsigned char)(R >> 2);
     c0 = tall_win_col();
     rowoff = (unsigned int)w << 6;

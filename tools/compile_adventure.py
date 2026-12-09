@@ -24,17 +24,17 @@ from tools.adv_gen.worlds import generate_flat_world, generate_tall_world
 TOTAL_STAGES = 12
 # (name, seed, stage_idx, cols, rows, boss_chamber_idx, layout, recipe)
 GENERATED_PRESETS = [
-    ("adv_stage_0",  101,  0, 128, 26, 0, "flat", "bamboo_grove"),  # Bamboo Gauntlet (meadow + spike dip + canyon + yard)
-    ("adv_stage_1",  112,  1, 144, 26, 1, "flat", "citadel"),       # Oni Citadel (elevated parapet + sawblade lanes + canyon)
-    ("adv_stage_2",  202,  2, 168, 26, 2, "flat", "valley"),        # Mist Temple (rolling hills + ziggurat + vbat climb)
-    ("adv_stage_3",  301,  3,  64, 56, 3, "tall", "spire_tower"),   # Demon Spire (2x2-screen gorge + central spire)
-    ("adv_stage_4",  402,  4, 192, 26, 4, "flat", "market"),        # Ashen Market (two-lane streets + hurdles + plazas)
-    ("adv_stage_5",  503,  5,  64, 56, 5, "tall", "sky_shrine"),    # Sky Shrine (2x2-screen torii tower + skybridges)
-    ("adv_stage_6",  604,  6, 208, 26, 6, "flat", "lair"),          # Tiger Lair (deep stalactite caverns + firebar)
-    ("adv_stage_7",  705,  7, 216, 26, 7, "flat", "keep"),          # Crimson Keep (terraced fortress + ziggurat + yards)
-    ("adv_stage_8",  806,  8,  64, 56, 6, "tall", "pagoda"),        # Iron Pagoda (3-story switchback pagoda)
-    ("adv_stage_9",  907,  9,  64, 54, 4, "tall", "depths_plunge"), # Ember Dunes (deep cavern plunge + east climb)
-    ("adv_stage_10", 108, 10,  64, 56, 7, "tall", "twin_palace"),   # Winter Palace (west tower + 36-row ice chute + cellar)
+    ("adv_stage_0",  101,  0, 128, 26, 0, "flat", "bamboo_grove"),  # 1: Bamboo Gauntlet (simple opener: slimes only, 0 hazards)
+    ("adv_stage_1",  112,  1, 144, 26, 1, "flat", "citadel"),       # 2: Oni Citadel (introduces archers & bats, 0 hazards)
+    ("adv_stage_2",  202,  2, 168, 26, 2, "flat", "valley"),        # 3: Mist Temple (introduces 1st tame vx=1 firebar + vbat)
+    ("adv_stage_3",  301,  3,  64, 56, 3, "tall", "spire_tower"),   # 4: Demon Spire (2x2-screen climb + 1st sawblade)
+    ("adv_stage_4",  402,  4, 192, 26, 4, "flat", "market"),        # 5: Ashen Market (2 sawblades + two-lane rooftops)
+    ("adv_stage_5",  503,  5,  64, 64, 5, "tall", "sky_shrine"),    # 6: Sky Shrine (2.5-screen tall + standard vx=2 firebar)
+    ("adv_stage_6",  604,  6, 208, 26, 6, "flat", "lair"),          # 7: Tiger Lair (stalactite caverns + vx=2 firebar + pits)
+    ("adv_stage_7",  705,  7, 216, 26, 7, "flat", "keep"),          # 8: Crimson Keep (dual hazards: saw + fast vx=4 firebar)
+    ("adv_stage_8",  806,  8,  64, 72, 6, "tall", "pagoda"),        # 9: Iron Pagoda (3-screen 4-story switchback pagoda)
+    ("adv_stage_9",  907,  9,  64, 76, 4, "tall", "depths_plunge"), # 10: Ember Dunes (3-screen Down->Right->Up->Left->Up->Right)
+    ("adv_stage_10", 108, 10,  64, 84, 7, "tall", "twin_palace"),   # 11: Winter Palace (3.2-screen Up->Right->Up->62-row Drop->Cellar)
 ]
 
 # All 11 campaign stages are now procedurally generated; kept empty for imports.
@@ -204,7 +204,7 @@ def all_stages():
             st = generate_tall_world(
                 seed=seed, stage_idx=sidx, cols=total_cols, rows=total_rows,
                 plan=recipe, total_stages=TOTAL_STAGES - 1,
-                need_firebar=(sidx >= 8), history=history,
+                need_firebar=(sidx in (8, 10)), history=history,
             )
             assert len(st.rows) == total_rows and st.cols == total_cols and st.cols <= 64, \
                 f"{name} tall layout must be {total_rows}x{total_cols} (got {len(st.rows)}x{st.cols})"

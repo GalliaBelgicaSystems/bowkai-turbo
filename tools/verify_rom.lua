@@ -1299,7 +1299,12 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
     -- arena approach shaft (high above the depths) and drop in; the arena
     -- floor height varies per seed so combat tracks the boss instead.
     local tele_px, tele_py, init_cam = exp_cam + 24, stand_py, exp_cam - 272
-    if tall then tele_px, tele_py, init_cam = (expect_cols - 12) * 8, 40, 128 end
+    if tall then
+        local nrows = memory.readbyte(ADV_BASE + OFF_ROWS)
+        tele_px = (expect_cols - 12) * 8
+        tele_py = math.max(40, nrows * 8 - 180)
+        init_cam = 128
+    end
     write_u16(ADV_BASE + OFF_CAM_X, init_cam)
     memory.writebyte(ADV_BASE + OFF_LAST_CAM_COL, math.floor(init_cam / 8))
     write_u16(ADV_BASE + OFF_PX, tele_px)

@@ -529,15 +529,17 @@ static unsigned char adv_emit_tile_clear(unsigned char *vbuf, unsigned char vpos
     return vpos;
 }
 
-static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
+static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, unsigned char can_emit) {
     unsigned char i, k, dir, kind, c1;
     unsigned char any_stuck_onscreen = 0;
     unsigned int old_x, ax, cam0 = adv.cam_x, cam1 = adv.cam_y, px0 = adv.px;
     unsigned int world_w = (unsigned int)adv.cols << 3;
     unsigned int old_y, ay, py0 = adv.py;
 
-    /* Flush any deferred cracked-tile nametable clears from earlier high-traffic frames */
-    while (adv.crack_q_cnt > 0 && vpos <= 12) {
+    /* Flush any deferred cracked-tile nametable clears from earlier high-traffic frames.
+       When the previous vram unit is still unapplied (!can_emit), leave the
+       queue alone: popping here would overwrite the pending unit. */
+    while (can_emit && adv.crack_q_cnt > 0 && vpos <= 12) {
         unsigned char qi = --adv.crack_q_cnt;
         unsigned char qc = adv.crack_q_c[qi];
         if ((unsigned int)((((unsigned int)qc << 3) + 7) - cam0) < 279) {
@@ -726,7 +728,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
                     if (adv.rows > 26) arena_map[((unsigned int)cr << 6) + cc] = TILE_EMPTY;
                     else arena_map[((unsigned int)cr << 8) + cc] = TILE_EMPTY;
                     if ((unsigned int)((ax + 7) - cam0) < 279) {
-                        if (vpos <= 12) {
+                        if (can_emit && vpos <= 12) {
                             vpos = adv_emit_tile_clear(vbuf, vpos, cc, cr);
                         } else if (adv.crack_q_cnt < 8) {
                             adv.crack_q_c[adv.crack_q_cnt] = cc;
@@ -770,6 +772,13 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
 void adv_step_b1(unsigned char *vbuf) {
     unsigned char i, vpos = 0;
     unsigned int target_cam;
+    /* VRAM publish gate: while the NMI has not yet applied the previous
+       unit (adv_vram_ack != adv_vram_seq: an overrun NMI landed before last
+       frame's set), produce nothing new and do not advance the streamers.
+       Just re-arm the same buffer below so the NMI still picks it up.
+       Building over the unapplied unit while last_* moves past it is what
+       used to leave permanently stale tiles on tall stages. */
+    unsigned char vram_ok = (adv_vram_ack == adv_vram_seq);
     signed int target_camy, max_camy;
     unsigned char cam_col;
     unsigned char tall = (adv.rows > 26);
@@ -887,7 +896,7 @@ void adv_step_b1(unsigned char *vbuf) {
     p_px[0] = adv_clip_sx(adv.px, adv.cam_x);
     p_py[0] = adv_clip_sy(adv.py, adv.cam_y);
 
-    vpos = adv_step_arrows(vbuf, vpos);
+    vpos = adv_step_arrows(vbuf, vpos, vram_ok);
     /* Enemies/hazards/pickups/boss live in BANK5 with the tall helpers. */
     bank_adv_actors();
 
@@ -909,32 +918,39 @@ void adv_step_b1(unsigned char *vbuf) {
         }
     }
 
-    /* Tall stages stream one pending row or column per frame (BANK5). */
-    if (tall) vpos = bank_tall_stream(vbuf, vpos);
+    /* Tall stages stream pending rows/columns (BANK5); flat stages stream
+       one nametable column when the camera crosses an 8px tile boundary.
+       Skipped entirely while the previous unit is unapplied (see above). */
+    if (vram_ok) {
+        if (tall) vpos = bank_tall_stream(vbuf, vpos);
 
-    /* Stream 1 nametable column when camera crosses an 8px tile boundary */
-    if (!tall) {
-        cam_col = (unsigned char)(adv.cam_x >> 3);
-        if (cam_col > adv.last_cam_col) {
-            adv.last_cam_col = cam_col;
-            if (cam_col + 33 < adv.cols) {
-                vpos = fast_adv_col_stream(vbuf, vpos, (unsigned char)(cam_col + 33));
+        if (!tall) {
+            cam_col = (unsigned char)(adv.cam_x >> 3);
+            if (cam_col > adv.last_cam_col) {
+                adv.last_cam_col = cam_col;
+                if (cam_col + 33 < adv.cols) {
+                    vpos = fast_adv_col_stream(vbuf, vpos, (unsigned char)(cam_col + 33));
+                }
+            } else if (cam_col < adv.last_cam_col) {
+                adv.last_cam_col = cam_col;
+                vpos = fast_adv_col_stream(vbuf, vpos, cam_col);
             }
-        } else if (cam_col < adv.last_cam_col) {
-            adv.last_cam_col = cam_col;
-            vpos = fast_adv_col_stream(vbuf, vpos, cam_col);
         }
-    }
 
-    if (hud_dirty) {
-        hud_dirty = 0;
-        vpos = adv_append_hud(vbuf, vpos);
+        if (hud_dirty) {
+            hud_dirty = 0;
+            vpos = adv_append_hud(vbuf, vpos);
+        }
     }
 
     if (vpos > 0) {
         vbuf[vpos] = NT_UPD_EOF;
         set_vram_update(vbuf);
+        if (vram_ok) adv_vram_seq++;
     }
+    /* While unconfirmed, vbuf is left untouched and stays armed (the loop
+       top deliberately does not clear it), so the NMI still picks up the
+       pending unit on a later frame. */
 }
 
 void build_match_award_b1(char *out) {

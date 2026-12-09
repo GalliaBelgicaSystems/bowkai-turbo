@@ -64,13 +64,16 @@ static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, uns
     base = nt ? NAMETABLE_B : NAMETABLE_A;
     /* Tiles: one vertical run per NT stretch across the row seam. R counts
        NT rows 0..29 upward (one % to seed, then compare-and-reset), and the
-       map pointer strides one 64-byte row per tile. */
+       map pointer strides one 64-byte row per tile.
+       The VRAM address must carry bit 8 of (R<<5): NT rows 8..29 address
+       $21xx/$25xx, and truncating to a byte would alias them onto rows
+       0..21 (classic tall-stage drift: floors drawn above the player). */
     R = (unsigned char)(r0 + ARENA_ROW_OFF);
     while (R >= 30) R = (unsigned char)(R - 30);
     n1 = (unsigned char)(30 - R);
     prow = ((unsigned int)r0 << 6) + c;
-    vbuf[pos++] = (unsigned char)((base >> 8) | NT_UPD_VERT);
-    vbuf[pos++] = (unsigned char)(((unsigned int)R << 5) + (c & 31));
+    vbuf[pos++] = (unsigned char)((base >> 8) | ((unsigned int)R >> 3) | NT_UPD_VERT);
+    vbuf[pos++] = (unsigned char)(((R & 7) << 5) + (c & 31));
     vbuf[pos++] = n1;
     for (i = 0; i < n1; i++, prow += 64) {
         vbuf[pos++] = arena_map[prow];
@@ -115,9 +118,10 @@ static unsigned char tall_stream_row(unsigned char *vbuf, unsigned char pos, uns
     n1 = (unsigned char)(c1 - c0 + 1);
     if (n1 > TALL_WIN_COLS) n1 = TALL_WIN_COLS;
     nt0 = (c0 >> 5) & 1;
-    /* Tiles, first NT chunk. */
-    vbuf[pos++] = (unsigned char)(((nt0 ? NAMETABLE_B : NAMETABLE_A) >> 8) | NT_UPD_HORZ);
-    vbuf[pos++] = (unsigned char)(((unsigned int)R << 5) + (c0 & 31));
+    /* Tiles, first NT chunk. The address must carry bit 8 of (R<<5):
+       NT rows 8..29 live at $21xx/$25xx (see tall_stream_col). */
+    vbuf[pos++] = (unsigned char)(((nt0 ? NAMETABLE_B : NAMETABLE_A) >> 8) | ((unsigned int)R >> 3) | NT_UPD_HORZ);
+    vbuf[pos++] = (unsigned char)(((R & 7) << 5) + (c0 & 31));
     vbuf[pos++] = n1;
     for (i = 0; i < n1; i++) vbuf[pos++] = arena_map[rowoff + (unsigned char)(c0 + i)];
     /* Attrs, first NT chunk (one horizontal run). */
@@ -135,8 +139,8 @@ static unsigned char tall_stream_row(unsigned char *vbuf, unsigned char pos, uns
         unsigned char n2 = (unsigned char)(TALL_WIN_COLS - n1);
         unsigned int abase = (nt0 ? 0x23C0 : 0x27C0) + ((unsigned int)ar << 3);
         unsigned char an2 = (unsigned char)((((c2 + n2 - 1) >> 2) & 7) + 1);
-        vbuf[pos++] = (unsigned char)(((nt0 ? NAMETABLE_A : NAMETABLE_B) >> 8) | NT_UPD_HORZ);
-        vbuf[pos++] = (unsigned char)((unsigned int)R << 5);
+        vbuf[pos++] = (unsigned char)(((nt0 ? NAMETABLE_A : NAMETABLE_B) >> 8) | ((unsigned int)R >> 3) | NT_UPD_HORZ);
+        vbuf[pos++] = (unsigned char)((R & 7) << 5);
         vbuf[pos++] = n2;
         for (i = 0; i < n2; i++) vbuf[pos++] = arena_map[rowoff + (unsigned char)(c2 + i)];
         vbuf[pos++] = (unsigned char)((abase >> 8) | NT_UPD_HORZ);

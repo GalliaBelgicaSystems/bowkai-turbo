@@ -143,6 +143,13 @@ static signed char u_accel, u_maxvx, u_neg_maxvx;
 /* VRAM update buffer lives in WRAM (ADV_BSS) to keep main-RAM BSS small. */
 #pragma bss-name (push, "ADV_BSS")
 unsigned char vram_buf[96];
+/* Adventure VRAM publish/ack pair (WRAM, ADV_BSS): adv_step_b1 bumps pub
+   with every new vram unit it hands to the NMI; the NMI copies pub to ack
+   after a successful flush. While ack != pub the previous unit is still
+   unapplied, so the streamer must not advance (else unapplied rows would
+   go stale on screen). */
+unsigned char adv_vram_seq;
+unsigned char adv_vram_ack;
 #pragma bss-name (pop)
 static const unsigned char bit_mask[4] = { 1, 2, 4, 8 };
 
@@ -944,6 +951,9 @@ static void start_round(void) {
     }
     tile_upd_cnt = 0;
     hud_dirty = (game_mode == MODE_ADVENTURE) ? 0 : 0x0F;
+    /* Fresh view, nothing pending: the NMI ack pair restarts unconfirmed. */
+    adv_vram_seq = 0;
+    adv_vram_ack = 0;
     trade_tmr = 0;
     shake_tmr = 0;
     ot_active = 0;
@@ -963,6 +973,9 @@ static void start_round(void) {
 static void clear_banner_reload_arena(void) {
     ppu_off();
     set_vram_update(NULL);
+    /* Full view redraw: nothing pending anymore. */
+    adv_vram_seq = 0;
+    adv_vram_ack = 0;
     /* BANK0 table: map explicitly (see start_round). */
     mmc1_set_bank(0);
     pal_bg((game_mode == MODE_ADVENTURE) ? adv_bg_pal_b0(adv_stage_cur) : bg_pal);
@@ -1005,6 +1018,9 @@ static void start_match(void) {
 static void enter_splash(void) {
     ppu_off();
     set_vram_update(NULL);
+    /* Disarm any pending adventure unit (view changes anyway). */
+    adv_vram_seq = 0;
+    adv_vram_ack = 0;
     oam_clear();
     shake_tmr = 0;
     ot_active = 0;
@@ -1023,6 +1039,9 @@ static void enter_splash(void) {
 static void begin_ui_screen(void) {
     ppu_off();
     set_vram_update(NULL);
+    /* Disarm any pending adventure unit (view changes anyway). */
+    adv_vram_seq = 0;
+    adv_vram_ack = 0;
     oam_clear();
     shake_tmr = 0;
     ot_active = 0;
@@ -1105,22 +1124,21 @@ void main(void) {
             }
             split(sx, 0);
         }
-        set_vram_update(NULL);
+        /* Do NOT clear a still-unapplied adventure unit: the streamer
+           already advanced past it, and the NMI must still pick it up.
+           Clearing here is what used to strand rows mid-scroll (the NMI
+           then had no post-set window before the buffer was rebuilt). */
+        if (adv_vram_ack == adv_vram_seq) set_vram_update(NULL);
         frame_cnt++;
 
         if (shake_tmr > 0) {
             shake_tmr--;
             if (game_mode == MODE_ADVENTURE && adv.rows > 26 &&
                 (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
-                /* Tall: shake the 2D scroll around the camera. Y wraps mod
-                   240 (one 30-row nametable cycle): raw cam_y runs to 456,
-                   but PPU scrolls 240..255 address the attribute bytes as
-                   tiles, so unwrapped values show garbage and misalign the
-                   streamed rows (stand-on-air drift). */
+                /* Tall: shake the 2D scroll around the camera. */
                 unsigned int scx = adv.cam_x, scy = adv.cam_y;
-                unsigned int base = (scy >= 240) ? (scy - 240) : scy;
                 scx = (shake_tmr & 2) ? scx + 2 : (scx >= 2 ? scx - 2 : 0);
-                scy = (shake_tmr & 1) ? base + 2 : (base >= 2 ? base - 2 : 0);
+                scy = (shake_tmr & 1) ? scy + 2 : (scy >= 2 ? scy - 2 : 0);
                 scroll(scx, scy);
             } else if (game_mode == MODE_ADVENTURE && (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
                 scroll(0, 0);
@@ -1130,9 +1148,7 @@ void main(void) {
         } else if (game_mode == MODE_ADVENTURE && adv.rows > 26 &&
                    (game_state == STATE_PLAY || game_state == STATE_PAUSED ||
                     game_state == STATE_ROUND_IN || game_state == STATE_ROUND_END)) {
-            /* Tall Y wraps mod 240 (see shake branch above). */
-            unsigned int scrolly = (adv.cam_y >= 240) ? (adv.cam_y - 240) : adv.cam_y;
-            scroll(adv.cam_x, scrolly);
+            scroll(adv.cam_x, adv.cam_y);
         } else {
             scroll(0, 0);
         }
@@ -1156,6 +1172,9 @@ void main(void) {
                 mmc1_set_bank(0);
                 bgm_pause_b0(1);
                 set_vram_update(NULL);
+                /* Disarm any pending adventure unit (banner redraws view). */
+                adv_vram_seq = 0;
+                adv_vram_ack = 0;
                 ppu_off();
                 if (game_mode == MODE_ADVENTURE) {
                     adv_draw_banner_b0("PAUSED", "START:GO   SELECT:MENU");

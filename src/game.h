@@ -180,6 +180,9 @@
 extern unsigned char arena_map[];
 /* Shared VRAM update buffer (WRAM, ADV_BSS): main builds it, screens fills it. */
 extern unsigned char vram_buf[];
+/* Adventure VRAM publish/ack pair (WRAM, ADV_BSS). */
+extern unsigned char adv_vram_seq;
+extern unsigned char adv_vram_ack;
 /* Deferred cracked-tile nametable clears (main produces, screens flushes). */
 extern unsigned int tile_upd_adr[4];
 extern unsigned char tile_upd_cnt;

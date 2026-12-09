@@ -12,7 +12,7 @@ import sys
 
 sys.path.insert(0, ".")
 
-from tools.adv_gen.generator import generate_mixed_stage, generate_stage
+from tools.adv_gen.worlds import generate_flat_world, generate_tall_world
 
 
 def signature(st) -> tuple:
@@ -28,22 +28,22 @@ def signature(st) -> tuple:
 
 
 def main() -> int:
-    flat_a = generate_stage(seed=202, stage_idx=2, total_cols=168, boss_chamber_idx=2,
-                            total_stages=11, firebar_seen=False)
-    flat_b = generate_stage(seed=202, stage_idx=2, total_cols=168, boss_chamber_idx=2,
-                            total_stages=11, firebar_seen=False)
+    flat_a = generate_flat_world(seed=202, stage_idx=2, total_cols=168, boss_chamber_idx=2,
+                                 recipe="valley", total_stages=11)
+    flat_b = generate_flat_world(seed=202, stage_idx=2, total_cols=168, boss_chamber_idx=2,
+                                 recipe="valley", total_stages=11)
     if signature(flat_a) != signature(flat_b):
         print("DETERMINISM FAIL: flat stage differs across identical runs")
         return 1
-    mixed_a = generate_mixed_stage(seed=3, stage_idx=10, cols=62, rows=56, total_stages=11,
-                                   firebar_seen=True, ban=frozenset({"high_road"}))
-    mixed_b = generate_mixed_stage(seed=3, stage_idx=10, cols=62, rows=56, total_stages=11,
-                                   firebar_seen=True, ban=frozenset({"high_road"}))
-    if signature(mixed_a) != signature(mixed_b):
-        print("DETERMINISM FAIL: mixed stage differs across identical runs")
+    tall_a = generate_tall_world(seed=806, stage_idx=8, cols=64, rows=56, plan="pagoda",
+                                 total_stages=11, need_firebar=True)
+    tall_b = generate_tall_world(seed=806, stage_idx=8, cols=64, rows=56, plan="pagoda",
+                                 total_stages=11, need_firebar=True)
+    if signature(tall_a) != signature(tall_b):
+        print("DETERMINISM FAIL: tall stage differs across identical runs")
         return 1
-    print(f"determinism OK: flat cols={flat_a.cols} chunks={len(flat_a.placed_chunks)}, "
-          f"mixed cols={mixed_a.cols} rows={len(mixed_a.rows)} chunks={len(mixed_a.placed_chunks)}")
+    print(f"determinism OK: flat cols={flat_a.cols} regions={len(flat_a.placed_chunks)}, "
+          f"tall cols={tall_a.cols} rows={len(tall_a.rows)} regions={len(tall_a.placed_chunks)}")
     return 0
 
 

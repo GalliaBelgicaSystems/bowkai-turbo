@@ -190,13 +190,16 @@ def main():
                          out, spawn=(24, 186), checkpoint=chk, boss_col=boss_col)
         else:
             st = next(gen_iter)
-            subtitle = (f"seed {st.seed} | {st.cols} cols | "
+            nrows = len(rows)
+            sp_y = (24 + ((nrows - 26) << 3) - 14) if nrows > 26 else 186
+            hops = sum(1 for t in st.validation.path_edges if getattr(t, "move_class", "") != "WALK")
+            subtitle = (f"seed {st.seed} | {nrows}x{st.cols} | {st.archetype} | hops={hops} | "
                         f"EN={len(st.enemies)} HAZ={len(st.hazards)} PUP={len(st.pickups)}")
             render_stage(rows, st.validation.path_edges, title, subtitle, out,
                          enemies=[(e.kind, e.x, e.y) for e in st.enemies],
                          hazards=[(h.kind, h.x, h.y) for h in st.hazards],
                          pickups=[(p.kind, p.x, p.y) for p in st.pickups],
-                         spawn=(24, 186), checkpoint=st.checkpoint, boss_col=st.boss_col)
+                         spawn=(24, sp_y), checkpoint=st.checkpoint, boss_col=st.boss_col)
 
 
 if __name__ == "__main__":

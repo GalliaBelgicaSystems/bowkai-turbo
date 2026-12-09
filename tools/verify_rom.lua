@@ -1286,7 +1286,7 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
     -- arena approach shaft (high above the depths) and drop in; the arena
     -- floor height varies per seed so combat tracks the boss instead.
     local tele_px, tele_py, init_cam = exp_cam + 24, stand_py, exp_cam - 272
-    if tall then tele_px, tele_py, init_cam = 352, 40, 128 end
+    if tall then tele_px, tele_py, init_cam = (expect_cols - 12) * 8, 40, 128 end
     write_u16(ADV_BASE + OFF_CAM_X, init_cam)
     memory.writebyte(ADV_BASE + OFF_LAST_CAM_COL, math.floor(init_cam / 8))
     write_u16(ADV_BASE + OFF_PX, tele_px)
@@ -1734,14 +1734,14 @@ test_firebar()
 -- Boss 10 (Nobunaga, 12 HP) -> Stage 11 (WINTER PALACE, Yukimura rematch) ->
 -- Boss 11 (Yukimura, 12 HP) -> ADVENTURE CLEAR! (11-stage campaign)
 check(run_boss_defeat(186, 2, 168, false, false), "Expected Boss 3 (Orochi) defeated -> Stage 4")
-for _ = 1, 240 do
+for _ = 1, 300 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 3 then break end
     step_n(1)
 end
 check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 3 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to procedural Stage 4 (DEMON SPIRE) with HP=3")
 
-check(run_boss_defeat(186, 3, 184, false), "Expected Boss 4 (Tamamo) defeated -> Stage 5 (ASHEN MARKET)")
+check(run_boss_defeat(186, 3, 64, false, nil, true), "Expected Boss 4 (Tamamo) defeated -> Stage 5 (ASHEN MARKET)")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 4 then break end
     step_n(1)
@@ -1757,7 +1757,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 5 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 6 (SKY SHRINE) with HP=3")
 
-check(run_boss_defeat(186, 4, 200, false, true), "Expected Boss 6 (Kenshin) defeated -> Stage 7 (TIGER LAIR)")
+check(run_boss_defeat(186, 4, 64, false, nil, true), "Expected Boss 6 (Kenshin) defeated -> Stage 7 (TIGER LAIR)")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 6 then break end
     step_n(1)
@@ -1858,7 +1858,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 8 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 9 (IRON PAGODA) with HP=3")
 
-check(run_boss_defeat(186, 6, 60, false, nil, true), "Expected Boss 9 (Shingen rematch) defeated -> Stage 10 (EMBER DUNES)")
+check(run_boss_defeat(186, 6, 64, false, nil, true), "Expected Boss 9 (Shingen rematch) defeated -> Stage 10 (EMBER DUNES)")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 9 then break end
     step_n(1)
@@ -1874,7 +1874,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 10 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 11 (WINTER PALACE) with HP=3")
 
-local adv_victory = run_boss_defeat(186, 7, 62, true, nil, true)
+local adv_victory = run_boss_defeat(186, 7, 64, true, nil, true)
 if not adv_victory then
     for _ = 1, 60 do
         if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then adv_victory = true; break end

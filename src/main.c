@@ -1123,6 +1123,17 @@ void main(void) {
 
     enter_splash();
 
+#ifdef MESEN_BOOT_TEST
+    /* Headless-test boot path (Mesen testrunner exposes no controllers):
+       jump straight into tall stage 8 with godmode, exactly as the
+       adventure menu would after picking the stage. Only compiled in
+       for the build/Bowkai-mesen.nes test ROM (make test-mesen). */
+    game_mode = MODE_ADVENTURE;
+    adv_stage_opt = 8;
+    adv_godmode = 1;
+    start_match();
+#endif
+
     while (1) {
         ppu_wait_nmi();
         /* Flat stages split the HUD (scroll 0,0) from the playfield; tall

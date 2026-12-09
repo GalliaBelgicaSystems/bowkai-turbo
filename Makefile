@@ -84,6 +84,28 @@ test: $(OUT)
 	QT_QPA_PLATFORM=xcb SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a fceux --sound 0 --loadlua tools/verify_rom.lua $(OUT) 2>&1 | tee build/test.log; \
 	grep -q "ALL 8 BOWKAI VERIFICATION CHECKS PASSED" build/test.log
 
+# Mesen headless tall-stage check (independent PPU + scroll-vs-gated +
+# NMI flush volume). Stock Mesen testrunner has no controllers, so this
+# links a throwaway auto-boot ROM (stage 8 + godmode, MESEN_BOOT_TEST)
+# that needs no input. Normal build artifacts are untouched: only
+# build/mesen_main.o and build/Bowkai-mesen.nes are added (both ignored).
+MESEN_ROM = build/Bowkai-mesen.nes
+MESEN_MAIN_OBJ = build/mesen_main.o
+# NOTE: cl65 -c with an -o name that differs from the input basename
+# silently skips assembling (writes only the .s), so build the test object
+# with explicit cc65+ca65 steps instead.
+$(MESEN_MAIN_OBJ): src/main.c | src/adv_col_lut.h
+	cc65 -t nes -O -I . -Cl -DMESEN_BOOT_TEST src/main.c -o build/mesen_main.s
+	ca65 -t nes build/mesen_main.s -o $@
+# NOTE 2: keep the link order identical to $(OUT) (swap main.o in place);
+# BSS/ADV_BSS layout must match build/labels.txt, which the Mesen Lua
+# suite hardcodes (WRAM addresses are layout-dependent).
+$(MESEN_ROM): $(OUT) $(MESEN_MAIN_OBJ)
+	$(CC) -o $(MESEN_ROM) -C nes.cfg -t nes -O -I . -m build/Bowkai-mesen.map $(subst src/main.o,$(MESEN_MAIN_OBJ),$(OBJ))
+test-mesen: $(MESEN_ROM)
+	QT_QPA_PLATFORM=xcb SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a Mesen --testrunner --enablestdout --timeout=280 tools/verify_mesen.lua $(MESEN_ROM) 2>&1 | tee build/mesen-test.log; \
+	grep -q "MESEN-PASS" build/mesen-test.log
+
 clean:
 	rm -f $(OBJ) $(OBJ:.o=.o.d) $(OUT) build/*.map build/labels.txt
 
@@ -96,4 +118,4 @@ editor:
 size: $(OUT)
 	python3 tools/bank_sizes.py
 
-.PHONY: all assets arenas dist test size clean editor
+.PHONY: all assets arenas dist test test-mesen size clean editor

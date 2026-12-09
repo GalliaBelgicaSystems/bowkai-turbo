@@ -35,7 +35,7 @@ local phase = "playwait"
 local spots = {{ "a", 24, 376 }, { "b", 24, 540 }, { "c", 24, 200 }, { "d", 470, 420 }}
 local spotIdx, settleSX, settleSY, settleST = 1, -1, -1, 0
 local skewMismatch, overrunFrames, travelN, gateHeld = 0, 0, 0, 0
-local prevLcc, prevLcr, havePrev = -1, -1, false
+local prevCamX, prevCamY, prevLcc, prevLcr, havePrev = 0, 0, -1, -1, false
 local BUDGET = 60000
 
 local function winrow(camy, rows)
@@ -44,11 +44,20 @@ local function winrow(camy, rows)
   if r0 < 0 then r0 = 0 end
   return r0
 end
-local function gatedBytes(lcc, lcr)
-  local sxf, syf = lcc * 8, (lcr + 3) * 8
-  local ex, ey = sxf % 256, (syf >= 240) and ((syf - 240) % 256) or syf
-  local nx = (sxf >= 256) and 1 or 0
-  local ny = (syf >= 240) and 1 or 0
+local function gatedBytes(camx, camy, lcc, lcr)
+  -- Fine-scroll gate (mirrors main.c): clamp scroll into the resident
+  -- window. Y: floor(S/8) must equal last+3 -> S in [(last+3)*8, +7].
+  -- X has slack (34 resident cols vs 32 shown): S in [last*8, +39].
+  local lox, loy = lcc * 8, (lcr + 3) * 8
+  local sx = camx
+  if sx < lox then sx = lox end
+  if sx > lox + 39 then sx = lox + 39 end
+  local sy = camy
+  if sy < loy then sy = loy end
+  if sy > loy + 7 then sy = loy + 7 end
+  -- neslib scroll() mangling: single -240 subtract, NT bit set if >= 240
+  local ex, nx = sx % 256, (sx >= 256) and 1 or 0
+  local ey, ny = (sy >= 240) and ((sy - 240) % 256) or sy, (sy >= 240) and 1 or 0
   return ex, ey, nx, ny
 end
 local function checkSpot(tag)
@@ -147,13 +156,15 @@ emu.addEventCallback(function()
     if failures > 0 then log("MESEN-FAIL " .. failures) else log("MESEN-PASS") end
     emu.stop(failures > 0 and 1 or 0)
   end
-  -- B1 overrun-aware + shake-tolerant
+  -- B1 overrun-aware + shake-tolerant. Fine scroll: expected value is the
+  -- clamp of cam into the resident window (mirrors main.c).
   if (phase == "spot" or phase == "travel") and isPlay then
     local scx, scy = r8(SCROLL_X), r8(SCROLL_Y)
     local ctrl = r8(PPU_CTRL_VAR)
+    local camx, camy = r16(ADV + OFF_CX), r16(ADV + OFF_CY)
     local lcc, lcr = r8(ADV + OFF_LCC), r8(ADV + OFF_LCR)
     local sh = r8(SHAKE)
-    local ex, ey, nx, ny = gatedBytes(lcc, lcr)
+    local ex, ey, nx, ny = gatedBytes(camx, camy, lcc, lcr)
     local gotNTX = ctrl % 2
     local gotNTY = (math.floor(ctrl / 2)) % 2
     local tol = (sh > 0) and 2 or 0
@@ -161,7 +172,7 @@ emu.addEventCallback(function()
     local matchNow = (close(scx, ex) and close(scy, ey) and gotNTX == nx and gotNTY == ny)
     local matchPrev = false
     if havePrev then
-      local px, py, pnx, pny = gatedBytes(prevLcc, prevLcr)
+      local px, py, pnx, pny = gatedBytes(prevCamX, prevCamY, prevLcc, prevLcr)
       matchPrev = (close(scx, px) and close(scy, py) and gotNTX == pnx and gotNTY == pny)
     end
     local matchTop = (scx == 0 and scy == 0 and gotNTX == 0 and gotNTY == 0)
@@ -171,7 +182,7 @@ emu.addEventCallback(function()
     elseif not matchNow then
       overrunFrames = overrunFrames + 1
     end
-    prevLcc, prevLcr, havePrev = lcc, lcr, true
+    prevCamX, prevCamY, prevLcc, prevLcr, havePrev = camx, camy, lcc, lcr, true
   else
     havePrev = false
   end

@@ -865,8 +865,10 @@ void adv_step_b1(unsigned char *vbuf) {
        flat keeps the old x-only rule, tall adds the vertical band so shafts
        below the arena cannot lock it). Falls chase down fast so the landing
        stays framed; climbs ease up so jumps stay readable.
-       Tall stages keep cam_y tile-aligned (multiple of 8, >= ARENA_Y_TOP) so
-       the 30-row nametable cycle is exact and no seam row can wrap into view. */
+       Tall cam_y is fine (eased, never quantized): the streamer works on
+       tile crossings and the scroll gate clamps to the resident window,
+       so sub-tile offsets stay correct. The target stays tile-aligned so
+       the camera settles exactly on the grid (no permanent offset). */
     max_camy = ((signed int)adv.rows * 8 - 216) & ~7;
     /* Flat stages are shorter than the 216px view: no vertical scroll range.
        Without this the negative max drags target_camy below 0 (cam_y=-8). */
@@ -900,12 +902,20 @@ void adv_step_b1(unsigned char *vbuf) {
         if (target_cam > adv.cam_x + 4) adv.cam_x += 4;
         else if (target_cam + 4 < adv.cam_x) adv.cam_x -= 4;
         else adv.cam_x = target_cam;
-        /* Down is a chase (8px/frame: faster than MAX_FALL_VY, so a long fall
-           stays framed and the landing is visible; one tile row per frame
-           is also all tall_stream_b5 emits, so a bigger step would skip
-           rows and leave them stale). Up eases one tile so climbs stay
-           readable. Both land on the 8px grid. */
-        if (target_camy > (signed int)adv.cam_y) {
+        /* Tall Y eases at most 4px/frame (never quantized: the streamer and
+           the scroll gate below work on tile crossings, so fine offsets
+           stay correct). 4px beats MAX_FALL_VY (3.4px) so long falls stay
+           framed; the target itself stays tile-aligned so the camera
+           settles exactly on the grid (no permanent sub-tile offset). */
+        if (tall) {
+            if (target_camy > (signed int)adv.cam_y) {
+                unsigned int d = (unsigned int)(target_camy - (signed int)adv.cam_y);
+                adv.cam_y += (d > 4) ? 4 : d;
+            } else if ((signed int)adv.cam_y > target_camy) {
+                unsigned int d = (unsigned int)((signed int)adv.cam_y - target_camy);
+                adv.cam_y -= (d > 4) ? 4 : d;
+            }
+        } else if (target_camy > (signed int)adv.cam_y) {
             adv.cam_y += 8;
             if ((signed int)adv.cam_y > target_camy) adv.cam_y = (unsigned int)target_camy;
         } else if ((signed int)adv.cam_y > target_camy + 8) {
@@ -917,16 +927,16 @@ void adv_step_b1(unsigned char *vbuf) {
             adv.cam_x += 4;
             if (adv.cam_x > adv.boss_cam_x) adv.cam_x = adv.boss_cam_x;
         }
+        /* Boss-chamber slide eases like play (4px); exact arrival keeps the
+           cam_x == boss_cam_x fast path and banner bands aligned. */
         if (adv.cam_y < adv.boss_cam_y) {
-            adv.cam_y += 8;
+            adv.cam_y += 4;
             if (adv.cam_y > adv.boss_cam_y) adv.cam_y = adv.boss_cam_y;
-        } else if (adv.cam_y > adv.boss_cam_y + 8) {
-            adv.cam_y -= 8;
+        } else if (adv.cam_y > adv.boss_cam_y + 4) {
+            adv.cam_y -= 4;
             if (adv.cam_y < adv.boss_cam_y) adv.cam_y = adv.boss_cam_y;
         } else adv.cam_y = adv.boss_cam_y;
     }
-    /* Invariant for the tall streamer: cam_y on the tile grid. */
-    adv.cam_y &= ~7;
 
     /* Update screen-relative caches for player, arrows, particles */
     p_px[0] = adv_clip_sx(adv.px, adv.cam_x);

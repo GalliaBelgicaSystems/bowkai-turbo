@@ -1265,8 +1265,19 @@ void main(void) {
                    wrapped stale rows at the edge. last_cam only advances
                    on emitted units, so displayed == resident. */
                 if (adv.rows > 26) {
-                    unsigned int scx = (unsigned int)adv.last_cam_col << 3;
-                    unsigned int scy = ((unsigned int)adv.last_cam_row + ARENA_ROW_OFF) << 3;
+                    /* Fine scroll clamped into the resident window: the
+                       camera eases <=4px/frame while the streamer advances
+                       whole rows, so clamp instead of snapping. Displayed
+                       rows [S/8-3, S/8+26] must lie inside resident
+                       [last, last+30): floor(S/8) == last+3 for Y
+                       (X has slack: 34 resident cols vs 32 shown). */
+                    unsigned int scx = adv.cam_x, scy = adv.cam_y;
+                    unsigned int lox = (unsigned int)adv.last_cam_col << 3;
+                    unsigned int loy = ((unsigned int)adv.last_cam_row + ARENA_ROW_OFF) << 3;
+                    if (scx < lox) scx = lox;
+                    if (scx > lox + 23) scx = lox + 23;
+                    if (scy < loy) scy = loy;
+                    if (scy > loy + 7) scy = loy + 7;
                     if (shake_tmr > 0) {
                         scx = (shake_tmr & 2) ? scx + 2 : (scx >= 2 ? scx - 2 : 0);
                         scy = (shake_tmr & 1) ? scy + 2 : (scy >= 2 ? scy - 2 : 0);

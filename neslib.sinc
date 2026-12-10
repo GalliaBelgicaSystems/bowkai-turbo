@@ -14,6 +14,8 @@
 	.export _pad_poll,_pad_poll4
 	.export _vram_adr,_vram_put,_vram_fill
 	.export _set_vram_update
+.import _adv_vram_seq
+.import _adv_vram_ack
 .ifdef USE_NESLIB_EXTRAS
 	.export _pal_all
 	.export _ppu_on_bg,_ppu_on_spr,_ppu_mask,_ppu_system
@@ -106,6 +108,11 @@ nmi:
 	beq @skipUpd
 
 	jsr _flush_vram_update_nmi
+; Adventure streaming ack: the flushed unit is now on screen, so the
+; game may advance past it. Runs only after a real flush (skipped above
+; when updates are disabled).
+	lda _adv_vram_seq
+	sta _adv_vram_ack
 
 @skipUpd:
 

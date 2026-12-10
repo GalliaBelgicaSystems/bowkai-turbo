@@ -1,7 +1,8 @@
 """Export generated Adventure Mode stages to RLE C headers and JSON metadata."""
 
 import json
-from .challenges import EnemySpec, HazardSpec, PickupSpec
+from .challenges import EnemySpec, HazardSpec, HZ_FIREBAR, PickupSpec
+from .fingerprint import extract_fingerprint
 from .generator import GeneratedStage, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS
 
 EN_NAMES = {1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER"}
@@ -17,7 +18,7 @@ PUP_NAMES = {
 
 def rle_encode(rows: list[str]) -> list[int]:
     flat = "".join(rows)
-    assert len(flat) == 26 * 128
+    assert len(flat) == 26 * len(rows[0]), f"non-rectangular rows {len(flat)}"
     out: list[int] = []
     i = 0
     n = len(flat)
@@ -59,7 +60,12 @@ def format_stage_c_snippet(stage: GeneratedStage, sym_name: str = "adv_gen_stage
         hz_padded.append(HazardSpec(0, 0, 240, 0, 0, 0))
     lines.append(f"/* Hazards ({len(stage.hazards)}/{MAX_HAZARDS}) */")
     for h in hz_padded:
-        lines.append(f"    {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx} }},")
+        if h.kind == HZ_FIREBAR:
+            # Firebar packing: minx=center_x, maxx=start phase.
+            # Mirrors tools/compile_adventure.py packing + src/adv_load.c decoding.
+            lines.append(f"    {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.phase}, 0 }},")
+        else:
+            lines.append(f"    {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx}, 0 }},")
 
     pu_padded: list[PickupSpec] = list(stage.pickups[:MAX_PICKUPS])
     while len(pu_padded) < MAX_PICKUPS:
@@ -78,6 +84,8 @@ def export_json(stage: GeneratedStage, out_path: str) -> None:
         "seed": stage.seed,
         "used_seed": stage.used_seed,
         "stage_idx": stage.stage_idx,
+        "archetype": getattr(stage, "archetype", ""),
+        "fingerprint": extract_fingerprint(stage).to_dict(),
         "rle_bytes": len(enc),
         "validation": {
             "passed": stage.validation.passed,

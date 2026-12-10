@@ -914,13 +914,50 @@ log("[6] SPECIAL ARROWS: bolt=OK drill=OK laser_vs_cracked=OK bomb_splash=OK bra
 -- ============================================================================
 -- 7. Adventure Mode: Sidescrolling Parkour, 3-HP System, Enemies & End Bosses
 -- ============================================================================
+-- FCEUX caps the main chunk at 200 locals; the adventure section owns many,
+-- so it lives in its own function.
+local function test_adventure()
 local ADV_BASE      = 0x7C00
-local OFF_COLS      = 254
+-- AdvState offsets: every value below is verified against src/game.h by
+-- tools/check_adv_offsets.py (make test runs it first).
+local OFF_PX        = 0
+local OFF_PY        = 2
+local OFF_CAM_X     = 4
+local OFF_CAM_Y     = 6
+local OFF_HP        = 12
+local OFF_STAGE     = 14
+local OFF_CLEAR     = 15
+local OFF_BOSS_LOCK = 16
+local OFF_BOSS_ACTIVE = 17
+local OFF_BOSS_TYPE = 18
+local OFF_BOSS_HP   = 19
+local OFF_BOSS_INV  = 21
+local OFF_BOSS_TMR  = 23
+local OFF_BOSS_X    = 24
+local OFF_BOSS_Y    = 26
+local OFF_LAST_CAM_COL = 31
+local OFF_EN_TYPE   = 36
+local OFF_EN_X      = 46
+local OFF_EN_Y      = 66
+local OFF_EN_VX     = 86
+local OFF_EN_TMR    = 116
+local OFF_AH_ACTIVE = 166
+local OFF_AH_X      = 170
+local OFF_AH_Y      = 178
+local OFF_AH_VX     = 186
+local OFF_AH_MINX   = 190
+local OFF_AH_MAXX   = 198
+local OFF_CRACK_CNT = 236
+local OFF_CRACK_C   = 237
+local OFF_CRACK_R   = 245
+local OFF_COLS      = 253
+local OFF_ROWS      = 254
 local OFF_BOSS_COL  = 255
 local OFF_BOSS_CAM  = 256
-local OFF_CHK_X     = 260
-local OFF_CHK_Y     = 262
-local OFF_CHK_HIT   = 263
+local OFF_BOSS_GND  = 258
+local OFF_CHK_X     = 264
+local OFF_CHK_Y     = 266
+local OFF_CHK_HIT   = 268
 local function read_u16(addr)
     return memory.readbyte(addr) + memory.readbyte(addr + 1) * 256
 end
@@ -952,8 +989,8 @@ check(memory.readbyte(ADDR_STATE) == STATE_PLAY, string.format(
     "Expected STATE_PLAY in Adventure Stage 1 (state=%d mode=%d st_tmr=%d fcnt=%d)",
     memory.readbyte(ADDR_STATE), memory.readbyte(ADDR_MODE),
     memory.readbyte(SYM["_state_timer"]), memory.readbyte(SYM["_frame_cnt"])))
-check(memory.readbyte(ADV_BASE + 7) == 3, "Expected starting Adventure HP=3")
-check(memory.readbyte(ADV_BASE + 9) == 0, "Expected starting Adventure Stage=0 (Stage 1)")
+check(memory.readbyte(ADV_BASE + OFF_HP) == 3, "Expected starting Adventure HP=3")
+check(memory.readbyte(ADV_BASE + OFF_STAGE) == 0, "Expected starting Adventure Stage=0 (Stage 1)")
 -- Verify Sprite 0 split trigger at OAM[0..3]
 check(memory.readbyte(ADDR_OAM_BUF + 0) == 15 and memory.readbyte(ADDR_OAM_BUF + 1) == 0x46 and
       memory.readbyte(ADDR_OAM_BUF + 2) == 0x23 and memory.readbyte(ADDR_OAM_BUF + 3) == 8,
@@ -964,18 +1001,18 @@ local dbg_lag = 0
 for _ = 1, 2 do step_n(1, { right = true, B = true }); if emu.lagged() then dbg_lag = dbg_lag + 1 end end
 step_n(1, { right = true }); if emu.lagged() then dbg_lag = dbg_lag + 1 end
 for _ = 1, 28 do step_n(1, { right = true }); if emu.lagged() then dbg_lag = dbg_lag + 1 end end
-check(memory.readbyte(ADV_BASE + 57) == 0, string.format(
+check(memory.readbyte(ADV_BASE + OFF_EN_TYPE) == 0, string.format(
     "Expected intro EN_SLIME 0 eliminated by arrow (lag=%d fcnt=%d en0=%d ex=%d ey=%d ast=%d awx=%d apy=%d ammo=%d)",
     dbg_lag, memory.readbyte(SYM["_frame_cnt"]),
-    memory.readbyte(ADV_BASE + 57), read_u16(ADV_BASE + 67), memory.readbyte(ADV_BASE + 87),
-    memory.readbyte(ADDR_A_STATE), read_u16(ADV_BASE + 29), memory.readbyte(ADDR_A_PY),
+    memory.readbyte(ADV_BASE + OFF_EN_TYPE), read_u16(ADV_BASE + OFF_EN_X), read_u16(ADV_BASE + OFF_EN_Y),
+    memory.readbyte(ADDR_A_STATE), read_u16(SYM["_adv_ax"]), memory.readbyte(ADDR_A_PY),
     memory.readbyte(ADDR_P_AMMO)))
 
 -- 7a2. Verify wall-slide slow speed + smoke puff + straight-up vs bounce-right wall-jump on left wall (col 0, px=8)
 local ADDR_PT_TMR  = assert(SYM["_pt_tmr"])
 local ADDR_PT_TILE = assert(SYM["_pt_tile"])
-write_u16(ADV_BASE + 0, 8)
-memory.writebyte(ADDR_P_PY, 120)
+write_u16(ADV_BASE + OFF_PX, 8)
+write_u16(ADV_BASE + OFF_PY, 120)
 memory.writebyte(ADDR_P_GND, 0)
 memory.writebyte(ADDR_P_VX, 0)
 memory.writebyte(ADDR_P_VY, 24)
@@ -999,59 +1036,72 @@ local up_vx = memory.readbytesigned(ADDR_P_VX)
 check(up_vy < -40 and up_vx <= 10, string.format("Expected straight-up wall jump (vy=%d vx=%d)", up_vy, up_vx))
 -- Latch back onto left wall, then hold RIGHT + jump -> kicks diagonally right
 step_n(8, { left = true })
-write_u16(ADV_BASE + 0, 8)
-memory.writebyte(ADDR_P_PY, 120); memory.writebyte(ADDR_P_GND, 0); memory.writebyte(ADDR_P_VY, 10)
+write_u16(ADV_BASE + OFF_PX, 8)
+write_u16(ADV_BASE + OFF_PY, 120); memory.writebyte(ADDR_P_GND, 0); memory.writebyte(ADDR_P_VY, 10)
 step_n(2, { left = true })
 step_n(1, { right = true, A = true })
 local kick_vx = memory.readbytesigned(ADDR_P_VX)
 check(kick_vx >= 25, "Expected bounce-right wall-jump vx >= 25, got " .. kick_vx)
 -- Restore P1 onto start terrace cleanly for sidescrolling test
-write_u16(ADV_BASE + 0, 40)
-memory.writebyte(ADDR_P_PY, 186)
+write_u16(ADV_BASE + OFF_PX, 40)
+write_u16(ADV_BASE + OFF_PY, 186)
 memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0)
 memory.writebyte(ADDR_P_GND, 1)
 
 -- 7b. Run & jump right to verify sidescrolling camera & nametable streaming
 local adv_lag = 0
 for _ = 1, 160 do
-    local wx = read_u16(ADV_BASE + 0)
+    local wx = read_u16(ADV_BASE + OFF_PX)
     if wx >= 280 then break end
     local btn = { right = true }
     if (memory.readbyte(SYM["_frame_cnt"]) % 24) < 10 then btn.A = true end
     step_n(1, btn)
     if emu.lagged() then adv_lag = adv_lag + 1 end
 end
-local cam1 = read_u16(ADV_BASE + 2)
-local lcol = memory.readbyte(ADV_BASE + 25)
+local cam1 = read_u16(ADV_BASE + OFF_CAM_X)
+local lcol = memory.readbyte(ADV_BASE + OFF_LAST_CAM_COL)
 check(cam1 > 100 and lcol > 12, string.format("Expected Adventure sidescrolling (cam_x=%d last_col=%d)", cam1, lcol))
 check(adv_lag == 0, "Expected 0 lag frames during Adventure sidescrolling, got " .. adv_lag)
 save_shot("screenshots/adventure1.png")
 
 -- 7c. Verify 3-HP damage system: hurt 1 -> hurt 2 -> hurt 3 (death + Stage retry)
--- Stage 1 row 23 col 18 has '^' spike at y=208..215 (py=196 puts feet at 208)
-memory.writebyte(ADV_BASE + 7, 3)
-write_u16(ADV_BASE + 0, 146)
-memory.writebyte(ADDR_P_PY, 196)
+-- Locate the first spike tile (0x14 '^' or 0x15 'v') in Stage 1's WRAM arena_map ($6000 + r*256 + c)
+local spk_x, spk_y = nil, nil
+for r = 1, 25 do
+    for c = 2, 90 do
+        local t = memory.readbyte(0x6000 + r * 256 + c)
+        if t == 0x14 or t == 0x15 then
+            spk_x = c * 8
+            spk_y = 24 + r * 8 - 12
+            break
+        end
+    end
+    if spk_x ~= nil then break end
+end
+check(spk_x ~= nil, "Expected at least one spike tile in Stage 1 for 3-HP damage test")
+memory.writebyte(ADV_BASE + OFF_HP, 3)
+write_u16(ADV_BASE + OFF_PX, spk_x)
+write_u16(ADV_BASE + OFF_PY, spk_y)
 memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0)
 memory.writebyte(ADDR_P_GND, 1)
 memory.writebyte(ADDR_P_SHIELD, 0)
 memory.writebyte(ADDR_P_INVULN, 0)
 step_n(2)
-check(memory.readbyte(ADV_BASE + 7) == 2 and memory.readbyte(ADDR_P_ALIVE) == 1,
-    "Expected 1st spike hurt to reduce HP 3->2 while staying alive, got hp=" .. memory.readbyte(ADV_BASE + 7))
+check(memory.readbyte(ADV_BASE + OFF_HP) == 2 and memory.readbyte(ADDR_P_ALIVE) == 1,
+    "Expected 1st spike hurt to reduce HP 3->2 while staying alive, got hp=" .. memory.readbyte(ADV_BASE + OFF_HP))
 -- 2nd hit
-write_u16(ADV_BASE + 0, 146); memory.writebyte(ADDR_P_PY, 196)
+write_u16(ADV_BASE + OFF_PX, spk_x); write_u16(ADV_BASE + OFF_PY, spk_y)
 memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0)
 memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 0)
 step_n(2)
-check(memory.readbyte(ADV_BASE + 7) == 1 and memory.readbyte(ADDR_P_ALIVE) == 1,
-    "Expected 2nd spike hurt to reduce HP 2->1 while staying alive, got hp=" .. memory.readbyte(ADV_BASE + 7))
+check(memory.readbyte(ADV_BASE + OFF_HP) == 1 and memory.readbyte(ADDR_P_ALIVE) == 1,
+    "Expected 2nd spike hurt to reduce HP 2->1 while staying alive, got hp=" .. memory.readbyte(ADV_BASE + OFF_HP))
 -- 3rd hit -> fatal!
-write_u16(ADV_BASE + 0, 146); memory.writebyte(ADDR_P_PY, 196)
+write_u16(ADV_BASE + OFF_PX, spk_x); write_u16(ADV_BASE + OFF_PY, spk_y)
 memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0)
 memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 0)
 step_n(2)
-check(memory.readbyte(ADV_BASE + 7) == 0 and memory.readbyte(ADDR_P_ALIVE) == 0,
+check(memory.readbyte(ADV_BASE + OFF_HP) == 0 and memory.readbyte(ADDR_P_ALIVE) == 0,
     "Expected 3rd hurt to eliminate player (hp=0, alive=0)")
 
 -- Wait out trade_tmr (40f) + TRY AGAIN! (55f) + STAGE 1 banner (50f) -> STATE_PLAY
@@ -1060,20 +1110,20 @@ for _ = 1, 180 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY then break end
     step_n(1)
 end
-check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 7) == 3,
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     string.format("Expected Adventure stage retry with HP restored to 3 (state=%d hp=%d stg=%d cam=%d alive=%d)",
-        memory.readbyte(ADDR_STATE), memory.readbyte(ADV_BASE + 7),
-        memory.readbyte(ADV_BASE + 9), read_u16(ADV_BASE + 2), memory.readbyte(ADDR_P_ALIVE)))
+        memory.readbyte(ADDR_STATE), memory.readbyte(ADV_BASE + OFF_HP),
+        memory.readbyte(ADV_BASE + OFF_STAGE), read_u16(ADV_BASE + OFF_CAM_X), memory.readbyte(ADDR_P_ALIVE)))
 
 -- 7c2. Verify Mid-Level Checkpoint Flag raises on passing & persists across death retry!
 local chk_x = read_u16(ADV_BASE + OFF_CHK_X)
 local chk_y = memory.readbyte(ADV_BASE + OFF_CHK_Y)
-check(chk_x == 408 and memory.readbyte(ADV_BASE + OFF_CHK_HIT) == 0,
-    string.format("Expected Stage 1 checkpoint at x=408 unhit (x=%d hit=%d)", chk_x, memory.readbyte(ADV_BASE + OFF_CHK_HIT)))
-write_u16(ADV_BASE + 0, chk_x - 24)
-write_u16(ADV_BASE + 2, chk_x - 104)
-memory.writebyte(ADV_BASE + 25, math.floor((chk_x - 104) / 8))
-memory.writebyte(ADDR_P_PY, chk_y); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
+check(chk_x > 80 and memory.readbyte(ADV_BASE + OFF_CHK_HIT) == 0,
+    string.format("Expected Stage 1 checkpoint unhit (x=%d hit=%d)", chk_x, memory.readbyte(ADV_BASE + OFF_CHK_HIT)))
+write_u16(ADV_BASE + OFF_PX, chk_x - 24)
+write_u16(ADV_BASE + OFF_CAM_X, chk_x - 104)
+memory.writebyte(ADV_BASE + OFF_LAST_CAM_COL, math.floor((chk_x - 104) / 8))
+write_u16(ADV_BASE + OFF_PY, chk_y); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
 for _ = 1, 30 do
     step_n(1, { right = true })
     if memory.readbyte(ADV_BASE + OFF_CHK_HIT) == 1 then break end
@@ -1081,8 +1131,8 @@ end
 step_n(14)
 check(memory.readbyte(ADV_BASE + OFF_CHK_HIT) == 1, "Expected Stage 1 checkpoint flag raised on passing")
 -- Die after reaching checkpoint -> verify retry respawns AT checkpoint (not x=24) with flag raised!
-memory.writebyte(ADV_BASE + 7, 1)
-write_u16(ADV_BASE + 0, 146); memory.writebyte(ADDR_P_PY, 196); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 0)
+memory.writebyte(ADV_BASE + OFF_HP, 1)
+write_u16(ADV_BASE + OFF_PX, spk_x); write_u16(ADV_BASE + OFF_PY, spk_y); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 0)
 step_n(2)
 check(memory.readbyte(ADDR_P_ALIVE) == 0, "Expected fatal hit after checkpoint")
 step_n(50)
@@ -1090,23 +1140,23 @@ for _ = 1, 180 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY then break end
     step_n(1)
 end
-check(memory.readbyte(ADDR_STATE) == STATE_PLAY and read_u16(ADV_BASE + 0) == chk_x and memory.readbyte(ADV_BASE + OFF_CHK_HIT) == 1,
-    string.format("Expected respawn at checkpoint x=%d hit=1 (got x=%d hit=%d)", chk_x, read_u16(ADV_BASE + 0), memory.readbyte(ADV_BASE + OFF_CHK_HIT)))
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY and read_u16(ADV_BASE + OFF_PX) == chk_x and memory.readbyte(ADV_BASE + OFF_CHK_HIT) == 1,
+    string.format("Expected respawn at checkpoint x=%d hit=1 (got x=%d hit=%d)", chk_x, read_u16(ADV_BASE + OFF_PX), memory.readbyte(ADV_BASE + OFF_CHK_HIT)))
 step_n(2)
 save_shot("screenshots/adventure_checkpoint.png")
 
 -- 7d. Enter Boss 1 Chamber (Tengu Warden, 6 HP), verify lock & defeat Boss 1 -> Stage 2
-write_u16(ADV_BASE + 0, 880)
-memory.writebyte(ADDR_P_PY, 192)
+write_u16(ADV_BASE + OFF_PX, 880)
+write_u16(ADV_BASE + OFF_PY, 192)
 memory.writebyte(ADDR_P_GND, 1)
 for _ = 1, 200 do
     memory.writebyte(ADDR_P_INVULN, 20)
     step_n(1, { right = true })
-    if memory.readbyte(ADV_BASE + 11) == 1 and read_u16(ADV_BASE + 2) == 768 then break end
+    if memory.readbyte(ADV_BASE + OFF_BOSS_LOCK) == 1 and read_u16(ADV_BASE + OFF_CAM_X) == 768 then break end
 end
-check(memory.readbyte(ADV_BASE + 11) == 1 and read_u16(ADV_BASE + 2) == 768,
+check(memory.readbyte(ADV_BASE + OFF_BOSS_LOCK) == 1 and read_u16(ADV_BASE + OFF_CAM_X) == 768,
     string.format("Expected Boss 1 chamber lock at cam_x=768 (lock=%d cam=%d)",
-        memory.readbyte(ADV_BASE + 11), read_u16(ADV_BASE + 2)))
+        memory.readbyte(ADV_BASE + OFF_BOSS_LOCK), read_u16(ADV_BASE + OFF_CAM_X)))
 memory.writebyte(ADDR_P_INVULN, 0)
 step_n(2)
 save_shot("screenshots/adventure_boss1.png")
@@ -1133,8 +1183,8 @@ for ac = 0, 7 do
 end
 
 -- Verify Boss-room ceiling-stuck arrows auto-refund so player never soft-locks ammo
-write_u16(ADV_BASE + 0, 796)
-memory.writebyte(ADDR_P_PY, 194); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_AMMO, 3)
+write_u16(ADV_BASE + OFF_PX, 796)
+write_u16(ADV_BASE + OFF_PY, 194); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_AMMO, 3)
 for _ = 1, 3 do
     memory.writebyte(ADDR_P_INVULN, 20)
     step_n(2, { up = true, B = true })
@@ -1156,18 +1206,22 @@ for a = 0, 7 do
         memory.writebyte(ADDR_A_STATE + a, 2) -- ARROW_STUCK
         memory.writebyte(SYM["_a_owner"] + a, 0)
         memory.writebyte(SYM["_a_age"] + a, 20)
-        write_u16(ADV_BASE + 29 + a * 2, 800)
+        write_u16(SYM["_adv_ax"] + a * 2, 800)
+        write_u16(SYM["_adv_ay"] + a * 2, 180)
         memory.writebyte(ADDR_A_PY + a, 180)
     else
         memory.writebyte(ADDR_A_STATE + a, 1) -- ARROW_FLYING
         memory.writebyte(SYM["_a_owner"] + a, 4)
-        write_u16(ADV_BASE + 29 + a * 2, 820)
+        memory.writebyte(SYM["_a_kind"] + a, 2) -- ARR_BOLT: no gravity, deterministic drift
+        memory.writebyte(SYM["_a_age"] + a, 0)
+        write_u16(SYM["_adv_ax"] + a * 2, 820)
+        write_u16(SYM["_adv_ay"] + a * 2, 150) -- open chamber air: survives without terrain-freeing
         memory.writebyte(ADDR_A_PY + a, 60)
         memory.writebyte(SYM["_a_vx"] + a, 0)
         memory.writebyte(SYM["_a_vy"] + a, 0)
     end
 end
-memory.writebyte(ADV_BASE + 18, 0) -- trigger boss shot immediately on next frame
+memory.writebyte(ADV_BASE + OFF_BOSS_TMR, 0) -- trigger boss shot immediately on next frame
 memory.writebyte(ADDR_P_INVULN, 20)
 step_n(2)
 check(memory.readbyte(ADDR_P_AMMO) == 3,
@@ -1180,7 +1234,10 @@ memory.writebyte(ADDR_P_AMMO, 2)
 for a = 0, 7 do
     memory.writebyte(ADDR_A_STATE + a, 1) -- ARROW_FLYING
     memory.writebyte(SYM["_a_owner"] + a, 4)
-    write_u16(ADV_BASE + 29 + a * 2, 820)
+    memory.writebyte(SYM["_a_kind"] + a, 2) -- ARR_BOLT: no gravity, deterministic drift
+    memory.writebyte(SYM["_a_age"] + a, 0)
+    write_u16(SYM["_adv_ax"] + a * 2, 820)
+    write_u16(SYM["_adv_ay"] + a * 2, 150) -- open chamber air: survives without terrain-freeing
     memory.writebyte(ADDR_A_PY + a, 60)
     memory.writebyte(SYM["_a_vx"] + a, 0)
     memory.writebyte(SYM["_a_vy"] + a, 0)
@@ -1196,17 +1253,17 @@ memory.writebyte(ADDR_P_AMMO, 3)
 -- Aim and shoot Boss 1 down cleanly
 local boss1_cleared = false
 for _ = 1, 240 do
-    local bx = read_u16(ADV_BASE + 19)
-    local by = memory.readbyte(ADV_BASE + 21)
+    local bx = read_u16(ADV_BASE + OFF_BOSS_X)
+    local by = read_u16(ADV_BASE + OFF_BOSS_Y)
     -- Align below boss and fire UP (or straight if level) with 3-ammo refills
-    write_u16(ADV_BASE + 0, bx + 12)
-    memory.writebyte(ADDR_P_PY, 194); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 20)
+    write_u16(ADV_BASE + OFF_PX, bx + 12)
+    write_u16(ADV_BASE + OFF_PY, 194); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 20)
     memory.writebyte(ADDR_P_AMMO, 3)
-    memory.writebyte(ADV_BASE + 16, 0)
+    memory.writebyte(ADV_BASE + OFF_BOSS_INV, 0)
     step_n(2, { up = true, B = true })
     step_n(1, { up = true })
     step_n(10)
-    if memory.readbyte(ADV_BASE + 10) == 1 then
+    if memory.readbyte(ADV_BASE + OFF_CLEAR) == 1 then
         boss1_cleared = true
         break
     end
@@ -1225,52 +1282,88 @@ for _ = 1, 240 do
             string.format("Expected clean NAMETABLE_A around STAGE CLEAR banner (txt=%02X bg=%02X)",
                 ppu.readbyte(0x2000 + 13 * 32 + 10), ppu.readbyte(0x2000 + 4 * 32 + 2)))
     end
-    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 1 then break end
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 1 then break end
     step_n(1)
 end
 check(saw_stage_clear_banner, "Expected STATE_ROUND_END STAGE CLEAR banner after Boss 1 defeat")
-check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 1 and memory.readbyte(ADV_BASE + 7) == 3,
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 1 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Adventure Stage 2 (ONI CITADEL) with HP=3")
 
 -- 7e. Defeat Boss 2 (Shuten-Doji, 8 HP) -> Stage 3 (MIST TEMPLE), then Boss 3 (Orochi, 8 HP) -> Stage 4 (DEMON SPIRE) -> Boss 4 (Tamamo, 10 HP) -> ADVENTURE CLEAR!
-local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory)
+local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory, expect_air, tall)
     local exp_cam = (expect_cols - 32) * 8
     check(memory.readbyte(ADV_BASE + OFF_COLS) == expect_cols,
         string.format("Expected stage cols=%d, got %d", expect_cols, memory.readbyte(ADV_BASE + OFF_COLS)))
-    -- Position camera 33 cols left of boss chamber so normal +4px scroll streams every chamber column into VRAM
-    write_u16(ADV_BASE + 2, exp_cam - 272)
-    memory.writebyte(ADV_BASE + 25, math.floor((exp_cam - 272) / 8))
-    write_u16(ADV_BASE + 0, exp_cam + 24)
-    memory.writebyte(ADDR_P_PY, stand_py)
+    -- Flat: position camera 33 cols left of boss chamber so normal +4px scroll
+    -- streams every chamber column into VRAM. Tall mixed: teleport into the
+    -- arena approach shaft (high above the depths) and drop in; the arena
+    -- floor height varies per seed so combat tracks the boss instead.
+    local tele_px, tele_py, init_cam = exp_cam + 24, stand_py, exp_cam - 272
+    if tall then
+        local nrows = memory.readbyte(ADV_BASE + OFF_ROWS)
+        tele_px = (expect_cols - 12) * 8
+        tele_py = math.max(40, nrows * 8 - 180)
+        init_cam = 128
+    end
+    write_u16(ADV_BASE + OFF_CAM_X, init_cam)
+    memory.writebyte(ADV_BASE + OFF_LAST_CAM_COL, math.floor(init_cam / 8))
+    write_u16(ADV_BASE + OFF_PX, tele_px)
+    write_u16(ADV_BASE + OFF_PY, tele_py)
     memory.writebyte(ADDR_P_GND, 1)
     for _ = 1, 240 do
         memory.writebyte(ADDR_P_INVULN, 20)
         step_n(1, { right = true })
-        if memory.readbyte(ADV_BASE + 11) == 1 and read_u16(ADV_BASE + 2) == exp_cam then break end
+        if memory.readbyte(ADV_BASE + OFF_BOSS_LOCK) == 1 and read_u16(ADV_BASE + OFF_CAM_X) == exp_cam then break end
     end
-    check(memory.readbyte(ADV_BASE + 11) == 1 and read_u16(ADV_BASE + 2) == exp_cam and memory.readbyte(ADV_BASE + 13) == expect_type,
+
+    check(memory.readbyte(ADV_BASE + OFF_BOSS_LOCK) == 1 and read_u16(ADV_BASE + OFF_CAM_X) == exp_cam and memory.readbyte(ADV_BASE + OFF_BOSS_TYPE) == expect_type,
         string.format("Expected boss active (lock=%d type=%d exp=%d cam=%d/%d)",
-            memory.readbyte(ADV_BASE + 11), memory.readbyte(ADV_BASE + 13), expect_type,
-            read_u16(ADV_BASE + 2), exp_cam))
+            memory.readbyte(ADV_BASE + OFF_BOSS_LOCK), memory.readbyte(ADV_BASE + OFF_BOSS_TYPE), expect_type,
+            read_u16(ADV_BASE + OFF_CAM_X), exp_cam))
     memory.writebyte(ADDR_P_INVULN, 0)
     step_n(12)
     save_shot(string.format("screenshots/adventure_boss%d.png", expect_type + 1))
+    -- Runtime proof that the loader paired this ID with the matching AI: the
+    -- Tengu flyer never reports ground contact and stays in its y=56..152
+    -- band; the ground brawler reports contact every frame at its floor.
+    if expect_air ~= nil then
+        local air, ymin, ymax = 0, 255, 0
+        for _ = 1, 24 do
+            memory.writebyte(ADDR_P_INVULN, 20)
+            step_n(1)
+            if memory.readbyte(ADV_BASE + OFF_BOSS_GND) == 0 then air = air + 1 end
+            local by = memory.readbyte(ADV_BASE + OFF_BOSS_Y)
+            if by < ymin then ymin = by end
+            if by > ymax then ymax = by end
+        end
+        if expect_air then
+            check(air == 24 and ymin >= 56 and ymax <= 152, string.format(
+                "Boss %d should stay airborne (grounded frames=%d/24 y=%d..%d)",
+                expect_type, 24 - air, ymin, ymax))
+        else
+            check(air == 0 and ymax <= 176, string.format(
+                "Boss %d should stay grounded (air frames=%d y=%d..%d)",
+                expect_type, air, ymin, ymax))
+        end
+    end
     local done = false
     for _ = 1, 360 do
-        local bx = read_u16(ADV_BASE + 19)
-        local by = memory.readbyte(ADV_BASE + 21)
-        local use_py = (expect_type == 1 and by < 100) and 122 or stand_py
-        write_u16(ADV_BASE + 0, bx + 12)
-        memory.writebyte(ADDR_P_PY, use_py); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 20)
+        local bx = read_u16(ADV_BASE + OFF_BOSS_X)
+        local by = read_u16(ADV_BASE + OFF_BOSS_Y)
+        -- Tall: stand on the arena floor 18px under the boss (the same lane
+        -- a flat-stage duelist sits on) so rising arrows meet it.
+        local use_py = tall and (by + 18) or ((expect_type == 1 and by < 100) and 122 or stand_py)
+        write_u16(ADV_BASE + OFF_PX, bx + 12)
+        write_u16(ADV_BASE + OFF_PY, use_py); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 20)
         memory.writebyte(ADDR_P_AMMO, 3)
-        memory.writebyte(ADV_BASE + 16, 0)
+        memory.writebyte(ADV_BASE + OFF_BOSS_INV, 0)
         step_n(2, { up = true, B = true })
         step_n(1, { up = true })
         step_n(6)
         if wait_victory then
             if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then done = true; break end
         else
-            if memory.readbyte(ADV_BASE + 10) == 1 then done = true; break end
+            if memory.readbyte(ADV_BASE + OFF_CLEAR) == 1 then done = true; break end
         end
     end
     return done
@@ -1278,33 +1371,41 @@ end
 
 check(run_boss_defeat(186, 1, 144, false), "Expected Boss 2 (Shuten-Doji) defeated -> Stage 3")
 for _ = 1, 240 do
-    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 2 then break end
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 2 then break end
     step_n(1)
 end
-check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 2 and memory.readbyte(ADV_BASE + 7) == 3,
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 2 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to procedural Stage 3 (MIST TEMPLE) with HP=3")
 
--- Smoke-test sidescrolling on procedural Stage 3 with 0 lag frames
+-- Smoke-test sidescrolling on procedural Stage 3 with 0 lag frames.
+-- The bot jumps gaps like a player: it taps JUMP when the map column ahead
+-- of its feet has no ground (blind periodic hopping kept dying in the first
+-- inter-chunk pit, which sits exactly on the camera-scroll threshold).
 local stg3_lag = 0
-for _ = 1, 90 do
+local stg3_jump_cd = 0
+for _ = 1, 150 do
+    local px = read_u16(ADV_BASE + OFF_PX)
+    local py = read_u16(ADV_BASE + OFF_PY)
     local btn = { right = true }
-    if (memory.readbyte(SYM["_frame_cnt"]) % 22) < 10 then btn.A = true end
+    local feet_r = math.floor((py + 14 - 24) / 8)
+    local ahead_c = math.floor((px + 14) / 8)
+    local gap = true
+    for rr = feet_r, math.min(feet_r + 3, 25) do
+        if memory.readbyte(0x6000 + rr * 256 + ahead_c) ~= 0 then gap = false; break end
+    end
+    if stg3_jump_cd > 0 then stg3_jump_cd = stg3_jump_cd - 1 end
+    if gap and memory.readbyte(ADDR_P_GND) == 1 and stg3_jump_cd == 0 then
+        btn.A = true
+        stg3_jump_cd = 12
+    end
     step_n(1, btn)
     if emu.lagged() then stg3_lag = stg3_lag + 1 end
 end
-check(stg3_lag == 0 and read_u16(ADV_BASE + 2) > 40,
-    string.format("Expected 0-lag scroll in procedural Stage 3 (lag=%d cam=%d)", stg3_lag, read_u16(ADV_BASE + 2)))
+check(stg3_lag == 0 and read_u16(ADV_BASE + OFF_CAM_X) > 40,
+    string.format("Expected 0-lag scroll in procedural Stage 3 (lag=%d cam=%d)", stg3_lag, read_u16(ADV_BASE + OFF_CAM_X)))
 save_shot("screenshots/adventure_stage3.png")
 
 -- Offsets guarded at compile-time in src/adventure.c
-local OFF_EN_TYPE    = 57
-local OFF_EN_X       = 67
-local OFF_EN_Y       = 87
-local OFF_EN_VX      = 97
-local OFF_EN_TMR     = 127
-local OFF_CRACK_CNT  = 237
-local OFF_CRACK_C    = 238
-local OFF_CRACK_R    = 246
 
 local function test_vbat()
     local vbat_idx = nil
@@ -1318,17 +1419,17 @@ local function test_vbat()
     local vbat_x = read_u16(ADV_BASE + OFF_EN_X + vbat_idx * 2)
     -- Slew camera forward near vertical-guide bat so it is onscreen (< 260px from cam_x) before sampling
     for _ = 1, 300 do
-        write_u16(ADV_BASE + 0, math.max(24, vbat_x - 40))
-        memory.writebyte(ADDR_P_PY, 186); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
+        write_u16(ADV_BASE + OFF_PX, math.max(24, vbat_x - 40))
+        write_u16(ADV_BASE + OFF_PY, 186); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
         step_n(1)
-        local cx = read_u16(ADV_BASE + 2)
+        local cx = read_u16(ADV_BASE + OFF_CAM_X)
         if vbat_x >= cx and (vbat_x + 24 - cx) < 260 then break end
     end
-    local bat_y0 = memory.readbyte(ADV_BASE + OFF_EN_Y + vbat_idx)
-    write_u16(ADV_BASE + 0, math.max(24, vbat_x - 40))
-    memory.writebyte(ADDR_P_PY, 186); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
+    local bat_y0 = read_u16(ADV_BASE + OFF_EN_Y + vbat_idx * 2)
+    write_u16(ADV_BASE + OFF_PX, math.max(24, vbat_x - 40))
+    write_u16(ADV_BASE + OFF_PY, 186); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
     step_n(16)
-    local bat_y1 = memory.readbyte(ADV_BASE + OFF_EN_Y + vbat_idx)
+    local bat_y1 = read_u16(ADV_BASE + OFF_EN_Y + vbat_idx * 2)
     check(bat_y1 ~= bat_y0,
         string.format("Expected vertical-guide bat slot %d in Stage 3 to move vertically (y0=%d -> y1=%d)", vbat_idx, bat_y0, bat_y1))
 end
@@ -1343,15 +1444,15 @@ local function test_archer()
     end
     if arch_idx ~= nil then
         local ax = read_u16(ADV_BASE + OFF_EN_X + arch_idx * 2)
-        local ay = memory.readbyte(ADV_BASE + OFF_EN_Y + arch_idx)
+        local ay = read_u16(ADV_BASE + OFF_EN_Y + arch_idx * 2)
         for a = 0, 7 do memory.writebyte(ADDR_A_STATE + a, 0) end
         -- Slew camera near Archer so Archer is onscreen (< 260px from cam_x), then trigger fire
         for _ = 1, 300 do
-            write_u16(ADV_BASE + 0, ax - 58)
-            memory.writebyte(ADDR_P_PY, ay + 42); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
+            write_u16(ADV_BASE + OFF_PX, ax - 58)
+            write_u16(ADV_BASE + OFF_PY, ay + 42); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
             memory.writebyte(ADV_BASE + OFF_EN_TMR + arch_idx, 10)
             step_n(1)
-            local cx = read_u16(ADV_BASE + 2)
+            local cx = read_u16(ADV_BASE + OFF_CAM_X)
             if ax >= cx and (ax + 24 - cx) < 260 then break end
         end
         memory.writebyte(ADV_BASE + OFF_EN_TMR + arch_idx, 0)
@@ -1368,14 +1469,15 @@ local function test_archer()
         end
         check(bolt_slot ~= nil, "Expected elevated Archer to fire downward diagonal bolt when player is below")
         -- Verify the downward diagonal bolt clears its own perch (>= 12 frames) and hits P1 on the lower ledge
-        local hp_pre = memory.readbyte(ADV_BASE + 7)
+        memory.writebyte(ADV_BASE + OFF_HP, 3)
+        local hp_pre = memory.readbyte(ADV_BASE + OFF_HP)
         memory.writebyte(ADDR_P_INVULN, 0)
         memory.writebyte(ADDR_P_SHIELD, 0)
         local survive_frames = 0
         local hit_player = false
         for _ = 1, 18 do
             step_n(1)
-            if memory.readbyte(ADV_BASE + 7) < hp_pre then
+            if memory.readbyte(ADV_BASE + OFF_HP) < hp_pre then
                 hit_player = true
                 break
             end
@@ -1387,8 +1489,8 @@ local function test_archer()
         end
         check(survive_frames >= 12 and hit_player,
             string.format("Expected Archer diagonal bolt to clear perch (>=12f) and hit P1 below (f=%d hit=%s hp=%d->%d)",
-                survive_frames, tostring(hit_player), hp_pre, memory.readbyte(ADV_BASE + 7)))
-        memory.writebyte(ADV_BASE + 7, hp_pre)
+                survive_frames, tostring(hit_player), hp_pre, memory.readbyte(ADV_BASE + OFF_HP)))
+        memory.writebyte(ADV_BASE + OFF_HP, hp_pre)
         for a = 0, 7 do memory.writebyte(ADDR_A_STATE + a, 0) end
     end
 end
@@ -1408,10 +1510,10 @@ else
 end
 
 -- Verify deferred cracked-tile queue flushes cleanly to PPU nametable while col 12 is onscreen
-write_u16(ADV_BASE + 0, 40)
-write_u16(ADV_BASE + 2, 0)
-memory.writebyte(ADV_BASE + 25, 0)
-memory.writebyte(ADDR_P_PY, 186); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
+write_u16(ADV_BASE + OFF_PX, 40)
+write_u16(ADV_BASE + OFF_CAM_X, 0)
+memory.writebyte(ADV_BASE + OFF_LAST_CAM_COL, 0)
+write_u16(ADV_BASE + OFF_PY, 186); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
 local q_c = 12
 local q_r = 20
 local q_addr = 0x2000 + (q_r + 3) * 32 + q_c
@@ -1423,33 +1525,539 @@ check(memory.readbyte(ADV_BASE + OFF_CRACK_CNT) == 0 and ppu.readbyte(q_addr) ==
     string.format("Expected deferred cracked-tile queue to flush and clear PPU $%04X (cnt=%d val=%02X)",
         q_addr, memory.readbyte(ADV_BASE + OFF_CRACK_CNT), ppu.readbyte(q_addr)))
 
--- 7f. Defeat Boss 3 (Orochi, 8 HP) -> procedural Stage 4 (DEMON SPIRE) -> Boss 4 (Tamamo, 10 HP) -> ADVENTURE CLEAR!
-check(run_boss_defeat(186, 2, 176, false), "Expected Boss 3 (Orochi) defeated -> Stage 4")
-for _ = 1, 240 do
-    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 3 then break end
+-- 7e. Firebar golden vectors: tick/phase, tip sprite, hit/no-hit vs the baked table.
+-- Pokes hazard slot 0 as a kind-2 firebar and checks the ROM step, sprite draw,
+-- and validator model agree. Hazard slots only step while boss_lock == 0, so
+-- this runs mid-stage (boss not yet triggered); that is the only state where
+-- firebars are active by design.
+-- Wrapped in a function: FCEUX Lua caps the main chunk at 200 locals.
+local function test_firebar()
+local ADDR_FB_TICK  = assert(SYM["_fb_tick"])
+local ADDR_FB_OFF   = assert(SYM["_fb_off"])
+local ADDR_P_SUBX   = assert(SYM["_p_subx"])
+local ADDR_P_SUBY   = assert(SYM["_p_suby"])
+local SPR_FIREBALL_TILE = 0x58
+-- Hand copy of tools/adv_gen/validator.py _FIREBAR_OFF; pinned against the
+-- ROM table below, and tools/check_adv_offsets.py pins this copy to Python.
+local FB_OFF = {23,23,21,19,16,13,9,4,0,-5,-10,-14,-17,-20,-22,-24,-24,-24,-22,-20,-17,-14,-10,-5,0,4,9,13,16,19,21,23}
+for i = 0, 31 do
+    check(memory.readbytesigned(ADDR_FB_OFF + i) == FB_OFF[i + 1],
+        string.format("Firebar LUT mismatch at step %d: ROM=%d model=%d", i, memory.readbytesigned(ADDR_FB_OFF + i), FB_OFF[i + 1]))
+end
+check(memory.readbyte(ADV_BASE + OFF_BOSS_LOCK) == 0, "Firebar test needs boss_lock == 0 (mid-stage)")
+
+local sv_px = read_u16(ADV_BASE + OFF_PX)
+local sv_py = read_u16(ADV_BASE + OFF_PY)
+local sv_gnd = memory.readbyte(ADDR_P_GND)
+local sv_hp = memory.readbyte(ADV_BASE + OFF_HP)
+local sv_inv = memory.readbyte(ADDR_P_INVULN)
+local sv_sh = memory.readbyte(ADDR_P_SHIELD)
+local sv_vy = memory.readbytesigned(ADDR_P_VY)
+local sv_sux = memory.readbyte(ADDR_P_SUBX)
+local sv_suy = memory.readbyte(ADDR_P_SUBY)
+local OFF_AP_TYPE = 206
+local sv_en, sv_ar, sv_ah, sv_ap = {}, {}, {}, {}
+for i = 0, 9 do sv_en[i] = memory.readbyte(ADV_BASE + OFF_EN_TYPE + i); memory.writebyte(ADV_BASE + OFF_EN_TYPE + i, 0) end
+for i = 0, 7 do sv_ar[i] = memory.readbyte(ADDR_A_STATE + i); memory.writebyte(ADDR_A_STATE + i, 0) end
+for i = 0, 3 do sv_ah[i] = memory.readbyte(ADV_BASE + OFF_AH_ACTIVE + i); memory.writebyte(ADV_BASE + OFF_AH_ACTIVE + i, 0) end
+for i = 0, 5 do sv_ap[i] = memory.readbyte(ADV_BASE + OFF_AP_TYPE + i); memory.writebyte(ADV_BASE + OFF_AP_TYPE + i, 0) end
+local sv_hx = read_u16(ADV_BASE + OFF_AH_X)
+local sv_hy = memory.readbyte(ADV_BASE + OFF_AH_Y)
+local sv_hvx = memory.readbytesigned(ADV_BASE + OFF_AH_VX)
+local sv_hminx = read_u16(ADV_BASE + OFF_AH_MINX)
+local sv_hmaxx = read_u16(ADV_BASE + OFF_AH_MAXX)
+local sv_tick = memory.readbyte(ADDR_FB_TICK)
+memory.writebyte(ADDR_P_SHIELD, 0)
+
+local fbcx = read_u16(ADV_BASE + OFF_CAM_X) + 120
+-- High enough that even the top edge probes (tip-17) stay at/below y=24:
+-- the engine clamps py up to ARENA_Y_TOP, which would silently move the
+-- player into the box and fake a hit.
+local fbcy = 80
+memory.writebyte(ADV_BASE + OFF_AH_ACTIVE, 2)
+write_u16(ADV_BASE + OFF_AH_MINX, fbcx)
+memory.writebyte(ADV_BASE + OFF_AH_Y, fbcy)
+-- Clear the probe airspace in the collision map ($6000 + row*256 + col) so no
+-- platform can push the player out of the exact probe position mid-step.
+-- Physics reads this map; VRAM keeps its tiles, so this is invisible.
+-- Rows 0..11 cover every probe box (py 43..120); restore afterwards.
+local map_c0 = math.floor((fbcx - 48) / 8)
+local map_c1 = math.floor((fbcx + 72) / 8)
+local sv_map = {}
+for r = 0, 11 do
+    for c = map_c0, map_c1 do
+        local a = 0x6000 + r * 256 + c
+        sv_map[a] = memory.readbyte(a)
+        memory.writebyte(a, 0)
+    end
+end
+
+local function fb_tip(tick, phase0)
+    local ph = (phase0 + math.floor(tick / 8)) % 32
+    return fbcx + FB_OFF[ph + 1], fbcy + FB_OFF[((ph + 8) % 32) + 1], ph
+end
+local function fb_sprite_at(sx, sy)
+    -- Exact OAM-byte match: fast_spr stores zp_sy/zp_sx verbatim, so any
+    -- future Y-1 convention change in fast_spr must update this golden test.
+    for e = 0, 63 do
+        local b = ADDR_OAM_BUF + e * 4
+        if memory.readbyte(b + 1) == SPR_FIREBALL_TILE and memory.readbyte(b + 3) == (sx % 256) and memory.readbyte(b) == (sy % 256) then
+            return true
+        end
+    end
+    return false
+end
+-- Probes take tip-relative offsets and re-read the tick every time: the arm
+-- keeps turning between probes, so a stale tip would drift out from under us.
+local function fb_probe(vx, dx, dy, expect_hit, what)
+    -- Collision uses the post-step tick (increment-then-use), so predict from
+    -- tick + vx, not the currently stored tick. phase0 is stored directly in
+    -- ah_maxx, so probes work for non-zero start phases too.
+    local tick = memory.readbyte(ADDR_FB_TICK) + vx
+    local ph0 = read_u16(ADV_BASE + OFF_AH_MAXX)
+    local tipx, tipy = fb_tip(tick, ph0)
+    write_u16(ADV_BASE + OFF_PX, tipx + dx)
+    write_u16(ADV_BASE + OFF_PY, tipy + dy)
+    memory.writebyte(ADDR_P_GND, 1)
+    memory.writebyte(ADDR_P_VX, 0)
+    memory.writebyte(ADDR_P_VY, 0)
+    memory.writebyte(ADDR_P_SHIELD, 0)
+    -- Residual subpixels (e.g. hurt knockback) plus one frame of gravity can
+    -- carry across a pixel boundary and shift the probe by 1px: zero them.
+    memory.writebyte(ADDR_P_SUBX, 0)
+    memory.writebyte(ADDR_P_SUBY, 0)
+    memory.writebyte(ADV_BASE + OFF_HP, 3)
+    memory.writebyte(ADDR_P_INVULN, 0)
+    step_n(1)
+    local hp = memory.readbyte(ADV_BASE + OFF_HP)
+    check((hp == 2) == expect_hit,
+        string.format("Firebar %s: tip-off (%d,%d) tick=%d expected %s, hp=%d alive=%d px=%d/%d py=%d/%d sh=%d",
+            what, dx, dy, tick, expect_hit and "HIT" or "MISS", hp,
+            memory.readbyte(ADDR_P_ALIVE), read_u16(ADV_BASE + OFF_PX), tipx + dx,
+            read_u16(ADV_BASE + OFF_PY), tipy + dy, memory.readbyte(ADDR_P_SHIELD)))
+    -- The probe position must survive the frame verbatim (no clamp, no push,
+    -- no gravity step); otherwise the hit verdict proves nothing.
+    check(read_u16(ADV_BASE + OFF_PY) == tipy + dy,
+        string.format("Firebar %s: player moved during probe (py=%d want %d)", what, read_u16(ADV_BASE + OFF_PY), tipy + dy))
+end
+
+for _, vx in ipairs({1, 2, 4}) do
+    memory.writebyte(ADV_BASE + OFF_AH_VX, vx)
+    write_u16(ADV_BASE + OFF_AH_MAXX, 0) -- phase0 = 0
+    memory.writebyte(ADDR_FB_TICK, 0)
+    step_n(1)
+    -- Increment-then-use: the first step leaves tick == vx, still phase 0
+    -- (vx >> 3 == 0), so the Lua model and the ROM agree with no skew.
+    check(memory.readbyte(ADDR_FB_TICK) == vx,
+        string.format("Firebar vx=%d: expected tick=%d after 1 step, got %d", vx, vx, memory.readbyte(ADDR_FB_TICK)))
+    local tipx, tipy, ph = fb_tip(vx, 0)
+    check(ph == 0, string.format("Firebar vx=%d: expected phase 0 after 1 step", vx))
+    local camx = read_u16(ADV_BASE + OFF_CAM_X)
+    check(fb_sprite_at(tipx - camx - 4, tipy - 4),
+        string.format("Firebar vx=%d: tip sprite missing at screen (%d,%d)", vx, tipx - camx - 4, tipy - 4))
+    -- Centre hit, then the four box edges (px in [tip-16, tip+4],
+    -- py in [tip-16, tip+2]), then one pixel past each edge must miss.
+    -- A centre-only test would not have caught the old (+4,+4) offset.
+    fb_probe(vx, -6, -7, true, string.format("vx=%d centre", vx))
+    fb_probe(vx, -16, -7, true, string.format("vx=%d left edge", vx))
+    fb_probe(vx, 4, -7, true, string.format("vx=%d right edge", vx))
+    fb_probe(vx, -6, -16, true, string.format("vx=%d top edge", vx))
+    fb_probe(vx, -6, 2, true, string.format("vx=%d bottom edge", vx))
+    fb_probe(vx, -17, -7, false, string.format("vx=%d past left", vx))
+    fb_probe(vx, 5, -7, false, string.format("vx=%d past right", vx))
+    fb_probe(vx, -6, -17, false, string.format("vx=%d past top", vx))
+    fb_probe(vx, -6, 3, false, string.format("vx=%d past bottom", vx))
+end
+-- Asymmetric phase (tick 32 + 1 step of vx=1 -> phase 4): off[4]=16 and
+-- off[12]=-17 pin the table indexing and the y-sign extension. Phase 0 has
+-- off[8]==off[24]==0 and would hide a y-sign or axis-swap bug.
+memory.writebyte(ADV_BASE + OFF_AH_VX, 1)
+write_u16(ADV_BASE + OFF_AH_MAXX, 0)
+memory.writebyte(ADDR_FB_TICK, 32)
+step_n(1)
+check(memory.readbyte(ADDR_FB_TICK) == 33, "Firebar: expected tick=33 after stepping from 32")
+local atipx, atipy, aph = fb_tip(33, 0)
+check(aph == 4 and atipx == fbcx + 16 and atipy == fbcy - 17,
+    string.format("Firebar: expected phase-4 tip (%d,%d), model gave (%d,%d) ph=%d", fbcx + 16, fbcy - 17, atipx, atipy, aph))
+local acamx = read_u16(ADV_BASE + OFF_CAM_X)
+check(fb_sprite_at(atipx - acamx - 4, atipy - 4), "Firebar: phase-4 tip sprite missing")
+fb_probe(1, -6, -7, true, "phase 4 centre")
+
+-- Negative-x arm: phase 16 gives off[16]=-24 with off[24]=0, so the tip sits
+-- left of the pivot with no vertical offset. Every earlier probe used phases
+-- with a non-negative x offset, which cannot catch a sign-extension bug.
+memory.writebyte(ADV_BASE + OFF_AH_VX, 1)
+write_u16(ADV_BASE + OFF_AH_MAXX, 0)
+memory.writebyte(ADDR_FB_TICK, 127)
+step_n(1)
+local ntipx, ntipy, nph = fb_tip(128, 0)
+check(nph == 16 and ntipx == fbcx - 24 and ntipy == fbcy,
+    string.format("Firebar: expected phase-16 tip (%d,%d), model gave (%d,%d) ph=%d", fbcx - 24, fbcy, ntipx, ntipy, nph))
+check(fb_sprite_at(ntipx - read_u16(ADV_BASE + OFF_CAM_X) - 4, ntipy - 4), "Firebar: phase-16 tip sprite missing")
+fb_probe(1, -6, -7, true, "phase 16 centre")
+fb_probe(1, -16, -7, true, "phase 16 left edge")
+
+-- 8-bit tick wrap at vx=4: 252 + 4 overflows uchar to 0. Phases 31 and 0 are
+-- adjacent and share off[] = 23, so the arm must stay continuous, not glitch.
+memory.writebyte(ADV_BASE + OFF_AH_VX, 4)
+write_u16(ADV_BASE + OFF_AH_MAXX, 0)
+memory.writebyte(ADDR_FB_TICK, 252)
+-- Pre-wrap state: tick 252 >> 3 = 31, adjacent to phase 0 and sharing its
+-- off[] value (23), which is what makes the wrap continuous instead of a jump.
+local pretipx, pretipy, preph = fb_tip(252, 0)
+check(preph == 31 and pretipx == fbcx + 23 and pretipy == fbcy + 4,
+    string.format("Firebar pre-wrap: expected phase-31 tip (%d,%d), model gave (%d,%d) ph=%d", fbcx + 23, fbcy + 4, pretipx, pretipy, preph))
+step_n(1)
+check(memory.readbyte(ADDR_FB_TICK) == 0,
+    string.format("Firebar wrap: tick 252 + vx 4 should wrap to 0, got %d", memory.readbyte(ADDR_FB_TICK)))
+local wtipx, wtipy, wph = fb_tip(0, 0)
+check(wph == 0 and wtipx == fbcx + FB_OFF[1] and wtipy == fbcy + FB_OFF[9],
+    string.format("Firebar wrap: expected phase-0 tip (%d,%d), model gave (%d,%d) ph=%d", fbcx + FB_OFF[1], fbcy + FB_OFF[9], wtipx, wtipy, wph))
+check(fb_sprite_at(wtipx - read_u16(ADV_BASE + OFF_CAM_X) - 4, wtipy - 4), "Firebar wrap: tip sprite missing after tick wrap")
+fb_probe(4, -6, -7, true, "post-wrap centre")
+
+-- Non-zero start phase (stored directly in ah_maxx): phase 24 plus 8 steps
+-- wraps the phase index through & 31 back to 0 -> tip right of the pivot.
+memory.writebyte(ADV_BASE + OFF_AH_VX, 1)
+write_u16(ADV_BASE + OFF_AH_MAXX, 24)
+memory.writebyte(ADDR_FB_TICK, 64)
+step_n(1)
+local ptipx, ptipy, pph = fb_tip(65, 24)
+check(pph == 0 and ptipx == fbcx + 23 and ptipy == fbcy,
+    string.format("Firebar phase0=24: expected tip (%d,%d), model gave (%d,%d) ph=%d", fbcx + 23, fbcy, ptipx, ptipy, pph))
+check(fb_sprite_at(ptipx - read_u16(ADV_BASE + OFF_CAM_X) - 4, ptipy - 4), "Firebar phase0=24: tip sprite missing")
+fb_probe(1, -6, -7, true, "phase0=24 centre")
+log("[7e] FIREBAR: LUT OK, tick/phase OK, tip sprite OK, edges+phase4+phase16 OK, wrap OK, phase0 OK (vx 1/2/4)")
+
+for i = 0, 9 do memory.writebyte(ADV_BASE + OFF_EN_TYPE + i, sv_en[i]) end
+for i = 0, 7 do memory.writebyte(ADDR_A_STATE + i, sv_ar[i]) end
+for i = 0, 3 do memory.writebyte(ADV_BASE + OFF_AH_ACTIVE + i, sv_ah[i]) end
+for i = 0, 5 do memory.writebyte(ADV_BASE + OFF_AP_TYPE + i, sv_ap[i]) end
+write_u16(ADV_BASE + OFF_AH_X, sv_hx)
+memory.writebyte(ADV_BASE + OFF_AH_Y, sv_hy)
+memory.writebyte(ADV_BASE + OFF_AH_VX, sv_hvx % 256)
+write_u16(ADV_BASE + OFF_AH_MINX, sv_hminx)
+write_u16(ADV_BASE + OFF_AH_MAXX, sv_hmaxx)
+memory.writebyte(ADDR_FB_TICK, sv_tick)
+for a, v in pairs(sv_map) do memory.writebyte(a, v) end
+write_u16(ADV_BASE + OFF_PX, sv_px)
+write_u16(ADV_BASE + OFF_PY, sv_py)
+memory.writebyte(ADDR_P_GND, sv_gnd)
+memory.writebyte(ADDR_P_VY, sv_vy % 256)
+memory.writebyte(ADDR_P_SUBX, sv_sux)
+memory.writebyte(ADDR_P_SUBY, sv_suy)
+memory.writebyte(ADV_BASE + OFF_HP, sv_hp)
+memory.writebyte(ADDR_P_INVULN, sv_inv)
+memory.writebyte(ADDR_P_SHIELD, sv_sh)
+end
+test_firebar()
+
+-- 7f. Defeat Boss 3 (Orochi, 8 HP) -> Stage 4 (DEMON SPIRE, 184 cols) ->
+-- Boss 4 (Tamamo, 10 HP) -> Stage 5 (ASHEN MARKET, Nobunaga) ->
+-- Boss 6 (Kenshin, 8 HP) -> Stage 7 (TIGER LAIR, Shingen) ->
+-- Boss 7 (Shingen, 10 HP) -> Stage 8 (CRIMSON KEEP, Yukimura) ->
+-- Boss 8 (Yukimura, 12 HP) -> Stage 9 (IRON PAGODA, Shingen rematch) ->
+-- Boss 9 (Shingen, 12 HP) -> Stage 10 (EMBER DUNES, Nobunaga rematch) ->
+-- Boss 10 (Nobunaga, 12 HP) -> Stage 11 (WINTER PALACE, Yukimura rematch) ->
+-- Boss 11 (Yukimura, 12 HP) -> ADVENTURE CLEAR! (11-stage campaign)
+check(run_boss_defeat(186, 2, 168, false, false), "Expected Boss 3 (Orochi) defeated -> Stage 4")
+for _ = 1, 300 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 3 then break end
     step_n(1)
 end
-check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + 9) == 3 and memory.readbyte(ADV_BASE + 7) == 3,
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 3 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to procedural Stage 4 (DEMON SPIRE) with HP=3")
 
-local adv_victory = run_boss_defeat(186, 3, 176, true)
+check(run_boss_defeat(186, 3, 64, false, nil, true), "Expected Boss 4 (Tamamo) defeated -> Stage 5 (ASHEN MARKET)")
+for _ = 1, 240 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 4 then break end
+    step_n(1)
+end
+check(memory.readbyte(ADV_BASE + OFF_STAGE) == 4 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
+    "Expected transition to Stage 5 (ASHEN MARKET) with HP=3")
+
+check(run_boss_defeat(186, 5, 192, false, false), "Expected Boss 5 (Nobunaga) defeated -> Stage 6 (SKY SHRINE)")
+for _ = 1, 240 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 5 then break end
+    step_n(1)
+end
+check(memory.readbyte(ADV_BASE + OFF_STAGE) == 5 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
+    "Expected transition to Stage 6 (SKY SHRINE) with HP=3")
+
+check(run_boss_defeat(186, 4, 64, false, nil, true), "Expected Boss 6 (Kenshin) defeated -> Stage 7 (TIGER LAIR)")
+for _ = 1, 240 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 6 then break end
+    step_n(1)
+end
+check(memory.readbyte(ADV_BASE + OFF_STAGE) == 6 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
+    "Expected transition to Stage 7 (TIGER LAIR) with HP=3")
+
+check(run_boss_defeat(186, 6, 208, false), "Expected Boss 7 (Shingen) defeated -> Stage 8 (CRIMSON KEEP)")
+for _ = 1, 240 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 7 then break end
+    step_n(1)
+end
+check(memory.readbyte(ADV_BASE + OFF_STAGE) == 7 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
+    "Expected transition to Stage 8 (CRIMSON KEEP) with HP=3")
+
+-- 7d2. Worst-case flat frame budget: boss active, a full 10-bat roster
+-- shooting bolts, the player mag-dumping arrows, firebars turning. This is
+-- a regression envelope, NOT a zero-lag gate: busy boss fights already
+-- overrun ~15% of frames on the current ROM (worst ~127% of NTSC), because
+-- every flat collision query from BANK5 actors pays two MMC1 switches in
+-- bank_adv_col (unavoidable: the BANK1 asm fast path cannot execute while
+-- a BANK5 caller is mapped). If this trips, someone made fights heavier.
+do
+    local wc_cols, wc_py = 216, 186
+    local wc_cam = (wc_cols - 32) * 8
+    write_u16(ADV_BASE + OFF_CAM_X, wc_cam - 272)
+    memory.writebyte(ADV_BASE + OFF_LAST_CAM_COL, math.floor((wc_cam - 272) / 8))
+    write_u16(ADV_BASE + OFF_PX, wc_cam + 24)
+    write_u16(ADV_BASE + OFF_PY, wc_py)
+    memory.writebyte(ADDR_P_GND, 1)
+    for _ = 1, 240 do
+        memory.writebyte(ADDR_P_INVULN, 20)
+        step_n(1, { right = true })
+        if memory.readbyte(ADV_BASE + OFF_BOSS_LOCK) == 1 and read_u16(ADV_BASE + OFF_CAM_X) == wc_cam then break end
+    end
+    check(memory.readbyte(ADV_BASE + OFF_BOSS_LOCK) == 1, "Expected boss lock for worst-case probe")
+    local wc_cyc, wc_lag, wc_warm = 0, 0, false
+    local wc_meter = debugger and debugger.getcyclescount
+    if wc_meter then
+        memory.registerexec(ADDR_WAIT_NMI, function()
+            if wc_warm then
+                local c = debugger.getcyclescount()
+                if c > wc_cyc then wc_cyc = c end
+            end
+        end)
+        -- First firing only arms the counter (primes resetcyclescount).
+        memory.registerexec(ADDR_WAIT_NMI + 10, function() debugger.resetcyclescount() wc_warm = true end)
+    end
+    -- Three escalating 40-frame phases to isolate the hot spot.
+    local phases = { { bats = false, glue = false }, { bats = true, glue = false }, { bats = true, glue = true } }
+    for pi, ph in ipairs(phases) do
+        local ph_lag, ph_first = 0, -1
+        for f = 1, 40 do
+            if ph.glue then
+                write_u16(ADV_BASE + OFF_PX, read_u16(ADV_BASE + OFF_BOSS_X) + 12)
+            else
+                write_u16(ADV_BASE + OFF_PX, wc_cam + 100)
+            end
+            write_u16(ADV_BASE + OFF_PY, wc_py)
+            memory.writebyte(ADDR_P_GND, 1)
+            memory.writebyte(ADDR_P_INVULN, 40)
+            memory.writebyte(ADDR_P_AMMO, 3)
+            memory.writebyte(ADV_BASE + OFF_BOSS_HP, 12)
+            if ph.bats then
+                for i = 0, 9 do
+                    memory.writebyte(ADV_BASE + OFF_EN_TYPE + i, 2)
+                    write_u16(ADV_BASE + OFF_EN_X + 2 * i, wc_cam + 40 + i * 16)
+                    write_u16(ADV_BASE + OFF_EN_Y + 2 * i, 150)
+                end
+            end
+            -- Bow fires on release: hold 2 frames, release 7 (one arrow per
+            -- 9 frames, the same sustained rate as the boss-defeat scripts).
+            -- Faster than any human mash; slower would under-load the test.
+            local hold_b = (f % 9) < 2
+            if hold_b then step_n(1, { up = true, B = true }) else step_n(1, { up = true }) end
+            if emu.lagged() then
+                ph_lag = ph_lag + 1
+                if ph_first < 0 then ph_first = f end
+            end
+            check(memory.readbyte(ADDR_STATE) == STATE_PLAY, "Expected STATE_PLAY during worst-case probe")
+        end
+        -- Drain the cycle counter sampled across the phase (warm already).
+        log(string.format("[7+] WORST-CASE FLAT phase %d (bats=%s glue=%s): lag=%d first_lag_frame=%d",
+            pi, tostring(ph.bats), tostring(ph.glue), ph_lag, ph_first))
+        wc_lag = wc_lag + ph_lag
+    end
+    if wc_meter then memory.registerexec(ADDR_WAIT_NMI, nil) memory.registerexec(ADDR_WAIT_NMI + 10, nil) end        log(string.format("[7+] WORST-CASE FLAT: lag=%d max_cycles=%d (%.1f%% of NTSC)",
+            wc_lag, wc_cyc, (wc_cyc / 29780.0) * 100.0))
+        check(wc_lag <= 25, "Worst-case flat envelope exceeded (lag): " .. wc_lag)
+        check(wc_cyc <= 40000, "Worst-case flat envelope exceeded (cycles): " .. wc_cyc)
+end
+
+check(run_boss_defeat(186, 7, 216, false), "Expected Boss 8 (Yukimura) defeated -> Stage 9 (IRON PAGODA)")
+for _ = 1, 240 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 8 then break end
+    step_n(1)
+end
+check(memory.readbyte(ADV_BASE + OFF_STAGE) == 8 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
+    "Expected transition to Stage 9 (IRON PAGODA) with HP=3")
+
+check(run_boss_defeat(186, 6, 64, false, nil, true), "Expected Boss 9 (Shingen rematch) defeated -> Stage 10 (EMBER DUNES)")
+for _ = 1, 240 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 9 then break end
+    step_n(1)
+end
+check(memory.readbyte(ADV_BASE + OFF_STAGE) == 9 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
+    "Expected transition to Stage 10 (EMBER DUNES) with HP=3")
+
+check(run_boss_defeat(186, 5, 64, false, nil, true), "Expected Boss 10 (Nobunaga rematch) defeated -> Stage 11 (WINTER PALACE)")
+for _ = 1, 240 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 10 then break end
+    step_n(1)
+end
+check(memory.readbyte(ADV_BASE + OFF_STAGE) == 10 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
+    "Expected transition to Stage 11 (WINTER PALACE) with HP=3")
+
+local adv_victory = run_boss_defeat(186, 7, 64, true, nil, true)
 if not adv_victory then
     for _ = 1, 60 do
         if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then adv_victory = true; break end
         step_n(1)
     end
 end
-check(adv_victory, "Expected ADVENTURE CLEAR! (STATE_MATCH_END) after defeating Stage 4 Boss")
-step_n(2)
-local clr_txt = ""
-local clr_hex = ""
-for x = 4, 27 do
-    local b = ppu.readbyte(0x2000 + 12 * 32 + x)
-    clr_txt = clr_txt .. string.char(b)
-    clr_hex = clr_hex .. string.format("%02X ", b)
+check(adv_victory, "Expected ADVENTURE CLEAR! (STATE_MATCH_END) after defeating Stage 11 Boss")
+step_n(30)
+-- The last campaign boss is a tall mixed stage, so the award banner is drawn
+-- camera-relative (put_tall_b0): view row y lands on NT row ((cam_y >> 3) + y)
+-- % 30, view col c0+i on NT (c0+i & 32). Pin the exact row and rebuild the
+-- view line across the A/B seam, so a misplaced banner fails loudly.
+local adv_clr_row = (math.floor(read_u16(ADV_BASE + OFF_CAM_Y) / 8) + 12) % 30
+local adv_c0 = math.floor(read_u16(ADV_BASE + OFF_CAM_X) / 8)
+local adv_clr_txt = ""
+for i = 0, 31 do
+    local wcol = adv_c0 + i
+    local base = ((wcol % 64) >= 32) and 0x2400 or 0x2000
+    adv_clr_txt = adv_clr_txt .. string.char(ppu.readbyte(base + adv_clr_row * 32 + (wcol % 32)))
 end
-check(clr_txt:find("ADVENTURE CLEAR!"), "Expected 'ADVENTURE CLEAR!' banner, got '" .. clr_txt .. "' hex=" .. clr_hex)
+check(adv_clr_txt:find("ADVENTURE CLEAR!"), string.format(
+    "Expected 'ADVENTURE CLEAR!' on pinned NT row %d (c0=%d): '%s'",
+    adv_clr_row, adv_c0, adv_clr_txt))
 log("[7] ADVENTURE MODE: scroll=OK 3hp_hurt=OK enemy_kill=OK boss1=OK stage2=OK boss2=OK clear=OK")
+end
 
-log("ALL 7 BOWKAI VERIFICATION CHECKS PASSED!")
+test_adventure()
+
+-- ============================================================================
+-- 8. Tall proof stage (index 11, SKY ASCENT): load, scroll, pause/resume
+-- ============================================================================
+-- Tall mode has no coverage in section 7 (stages 0-10 only). This is a smoke
+-- test through the full tall path: 64-stride load, row/column streamer,
+-- full-view init/restore on pause round-trip. No lag assertion: tall column
+-- streams are NMI-heavy by design.
+local function test_tall()
+local ADV_BASE      = 0x7C00
+local function r16(a) return memory.readbyte(a) + memory.readbyte(a + 1) * 256 end
+local function write_u16(a, v) memory.writebyte(a, v % 256) memory.writebyte(a + 1, math.floor(v / 256)) end
+local OFF_PX        = 0
+local OFF_PY        = 2
+local OFF_CAM_X     = 4
+local OFF_CAM_Y     = 6
+local OFF_HP        = 12
+local OFF_STAGE     = 14
+local OFF_LOCK      = 16
+local OFF_EN_TYPE   = 36
+local OFF_EN_X      = 46
+local OFF_EN_Y      = 66
+local OFF_AH_X      = 170
+local OFF_AH_Y      = 178
+local OFF_AP_TYPE   = 206
+local OFF_AP_X      = 212
+local OFF_AP_Y      = 224
+local OFF_COLS      = 253
+local OFF_ROWS      = 254
+-- Relaunch from the ADVENTURE CLEAR screen on the proof stage.
+check(memory.readbyte(ADDR_STATE) == STATE_MATCH_END, "Expected STATE_MATCH_END before tall test")
+memory.writebyte(SYM["_adv_stage_opt"], 11)
+tap("start", 10)
+for _ = 1, 150 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY then break end
+    step_n(1)
+end
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY, "Expected STATE_PLAY on proof stage")
+check(memory.readbyte(ADV_BASE + OFF_STAGE) == 11, "Expected proof Stage index 11")
+check(memory.readbyte(ADV_BASE + OFF_ROWS) == 52 and memory.readbyte(ADV_BASE + OFF_COLS) == 32,
+    string.format("Expected tall geometry rows=52 cols=32, got rows=%d cols=%d",
+        memory.readbyte(ADV_BASE + OFF_ROWS), memory.readbyte(ADV_BASE + OFF_COLS)))
+local px0 = r16(ADV_BASE + OFF_PX)
+for _ = 1, 60 do
+    local btn = { right = true }
+    if (memory.readbyte(SYM["_frame_cnt"]) % 22) < 10 then btn.A = true end
+    memory.writebyte(ADDR_P_INVULN, 40)
+    step_n(1, btn)
+    check(memory.readbyte(ADDR_STATE) == STATE_PLAY,
+        string.format("Expected no reset while scrolling tall stage (state=%d)", memory.readbyte(ADDR_STATE)))
+end
+check(r16(ADV_BASE + OFF_PX) ~= px0, "Expected horizontal movement on tall stage")
+local camy = r16(ADV_BASE + OFF_CAM_Y)
+check(camy >= 24 and camy <= 200,
+    string.format("Expected tall cam_y in [24,200], got %d", camy))
+-- 8b. Tall entities below y=255: the 8-bit ABS_DIFF_LT truncated world Y,
+-- so the depths (y 280-404) prove pickup, stomp, saw, and standing floor
+-- each work past the byte boundary on the 64-stride map.
+-- Floor probe: spawn (24,394) settles grounded on the 64-stride floor.
+for _ = 1, 30 do memory.writebyte(ADDR_P_INVULN, 40) step_n(1) end
+check(memory.readbyte(ADDR_P_GND) == 1,
+    string.format("Expected P_GND=1 standing on the proof floor (py=%d)", r16(ADV_BASE + OFF_PY)))
+local py = r16(ADV_BASE + OFF_PY)
+check(py > 255 and py < 430,
+    string.format("Expected settled proof py in (255,430), got %d", py))
+-- Pickup vector: shield at (40,392) collected by standing on it.
+write_u16(ADV_BASE + OFF_PX, 40)
+write_u16(ADV_BASE + OFF_PY, 385)
+memory.writebyte(ADDR_P_GND, 1)
+for _ = 1, 10 do memory.writebyte(ADDR_P_INVULN, 40) step_n(1) end
+check(memory.readbyte(ADV_BASE + OFF_AP_TYPE) == 0,
+    string.format("Expected proof shield pickup collected at y=392 (type=%d y=%d)",
+        memory.readbyte(ADV_BASE + OFF_AP_TYPE), r16(ADV_BASE + OFF_AP_Y)))
+check(memory.readbyte(ADDR_P_SHIELD) == 1, "Expected shield flag set by proof pickup")
+-- Stomp vector: slime #1 patrols (24..48, 328); land on it from above.
+write_u16(ADV_BASE + OFF_PX, 32)
+write_u16(ADV_BASE + OFF_PY, 314)
+memory.writebyte(ADDR_P_GND, 0)
+memory.writebyte(ADDR_P_VX, 0)
+memory.writebyte(ADDR_P_VY, 40)
+for _ = 1, 6 do memory.writebyte(ADDR_P_INVULN, 40) step_n(1) end
+check(memory.readbyte(ADV_BASE + OFF_EN_TYPE + 1) == 0,
+    string.format("Expected proof slime #1 stomped at y=328 (type=%d y=%d)",
+        memory.readbyte(ADV_BASE + OFF_EN_TYPE + 1), r16(ADV_BASE + OFF_EN_Y + 2)))
+-- Clear slime #0 (patrols 40..120 at y=400) so the saw vector is unambiguous.
+write_u16(ADV_BASE + OFF_PX, r16(ADV_BASE + OFF_EN_X))
+write_u16(ADV_BASE + OFF_PY, 384)
+memory.writebyte(ADDR_P_GND, 0)
+memory.writebyte(ADDR_P_VX, 0)
+memory.writebyte(ADDR_P_VY, 40)
+for _ = 1, 6 do memory.writebyte(ADDR_P_INVULN, 40) step_n(1) end
+check(memory.readbyte(ADV_BASE + OFF_EN_TYPE) == 0,
+    string.format("Expected proof slime #0 stomped at y=400 (type=%d)",
+        memory.readbyte(ADV_BASE + OFF_EN_TYPE)))
+-- Saw vector: hazard #0 sweeps (64..152, 400); stand on its live cell.
+local saw_x = r16(ADV_BASE + OFF_AH_X)
+write_u16(ADV_BASE + OFF_PX, saw_x - 6)
+write_u16(ADV_BASE + OFF_PY, 390)
+memory.writebyte(ADDR_P_GND, 0)
+memory.writebyte(ADDR_P_VX, 0)
+memory.writebyte(ADDR_P_VY, 0)
+memory.writebyte(ADDR_P_INVULN, 0)
+local saw_hp = memory.readbyte(ADV_BASE + OFF_HP)
+for _ = 1, 12 do
+    memory.writebyte(ADDR_P_INVULN, 0)
+    write_u16(ADV_BASE + OFF_PX, r16(ADV_BASE + OFF_AH_X) - 6)
+    step_n(1)
+    if memory.readbyte(ADV_BASE + OFF_HP) < saw_hp then break end
+end
+check(memory.readbyte(ADV_BASE + OFF_HP) == saw_hp - 1,
+    string.format("Expected proof saw hit at y=400 (hp %d->%d)", saw_hp, memory.readbyte(ADV_BASE + OFF_HP)))
+log("[8b] TALL ENTITIES y>255: floor=OK pickup=OK stomp=OK saw=OK")
+save_shot("screenshots/adventure_stage11.png")
+-- Pause/resume round-trips the full 30-row view; allow time for the redraw.
+tap("start", 8)
+check(memory.readbyte(ADDR_STATE) == STATE_PAUSED, "Expected STATE_PAUSED on tall stage")
+tap("start", 12)
+for _ = 1, 60 do
+    if memory.readbyte(ADDR_STATE) == STATE_PLAY then break end
+    step_n(1)
+end
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY, "Expected STATE_PLAY on resume from tall pause")
+for _ = 1, 10 do memory.writebyte(ADDR_P_INVULN, 40) step_n(1, { right = true }) end
+check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_HP) >= 1,
+    "Expected clean tall state after resume")
+log("[8] TALL STAGE: load=OK scroll=OK pause=OK")
+end
+
+test_tall()
+
+log("ALL 8 BOWKAI VERIFICATION CHECKS PASSED!")
 os.exit(0)

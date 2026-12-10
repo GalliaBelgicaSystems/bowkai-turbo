@@ -247,7 +247,7 @@ static void bot_step_player(void) {
     pad_cur[b_i] = b_pad;
 }
 
-void bot_update_all_b1(void) {
+void bot_update_all_b6(void) {
     unsigned char slot = frame_cnt & 3;
     b_teams = (game_mode == MODE_TEAMS) ? 1 : 0;
     for (b_i = 0; b_i < MAX_PLAYERS; b_i++) {

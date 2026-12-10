@@ -2,7 +2,7 @@
 
 from PIL import Image, ImageDraw
 
-from .challenges import EN_ARCHER, EN_BAT, EN_SLIME, PUP_HEART
+from .challenges import EN_ARCHER, EN_BAT, EN_SLIME, FIREBAR_ARM_PX, PUP_HEART
 from .physics import ADV_COLS, ARENA_ROWS, ARENA_Y_TOP
 from .scorer import score_trajectory, target_difficulty
 from .validator import ValidationResult
@@ -156,8 +156,13 @@ def render_level_image(
     for h in hazards:
         hx = int(h.x * f)
         hy = header_h + int((h.y - ARENA_Y_TOP) * f)
-        draw.line([int(h.minx * f), hy + 6, int(h.maxx * f), hy + 6], fill=(240, 220, 60), width=2)
-        draw.ellipse([hx - 4, hy - 4, hx + 8, hy + 8], fill=(255, 240, 90), outline=(220, 60, 40))
+        if getattr(h, "kind", 1) == 2:
+            rr = int(FIREBAR_ARM_PX * f)
+            draw.ellipse([hx - rr, hy - rr, hx + rr, hy + rr], outline=(255, 120, 40))
+            draw.ellipse([hx - 4, hy - 4, hx + 8, hy + 8], fill=(255, 120, 40), outline=(255, 255, 255))
+        else:
+            draw.line([int(h.minx * f), hy + 6, int(h.maxx * f), hy + 6], fill=(240, 220, 60), width=2)
+            draw.ellipse([hx - 4, hy - 4, hx + 8, hy + 8], fill=(255, 240, 90), outline=(220, 60, 40))
 
     for p in pickups:
         px = int(p.x * f)

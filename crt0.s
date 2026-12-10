@@ -5,13 +5,14 @@
 
 	.export _exit,__STARTUP__:absolute=1
 	.export _mmc1_set_bank
-	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_stream,_fast_adv_boss_oam
+	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
+	.exportzp _mmc1_bank
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
 	.import _p_alive,_p_invuln,_p_px,_p_py,_p_ammo,_p_dash,_p_catch,_p_drop,_p_dash_cd,_p_tap_tmr,_p_duck,_p_cloak,_p_portal_cd
 	.import _a_state,_a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age,_a_kind,_a_owner,_a_dir,_frame_cnt
 	.import _pt_tmr,_pt_x,_pt_y,_pt_tile,_pt_pal
-	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol
+	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol,_adv_c_rows
 
 	; Linker generated symbols
 	.import __RAM_START__   ,__RAM_SIZE__
@@ -99,6 +100,7 @@ _zp_vx:			.res 1
 _zp_vy:			.res 1
 _zp_tmp:		.res 1
 _zp_i:			.res 1
+_mmc1_bank:		.res 1		; shadow of the PRG bank mapped at $8000-$BFFF
 
 
 
@@ -142,6 +144,7 @@ _exit:
     sta $a000
     sta $a000
     ; PRG bank 0 -> $E000 (bit 4=0 enables 8KB battery WRAM at $6000-$7FFF)
+    lda #0
     jsr _mmc1_set_bank
     ldx #0
     stx PPU_MASK
@@ -263,7 +266,9 @@ detectNTSC:
 
 .segment "CODE"
 ; Switch 16KB MMC1 PRG bank at $8000-$BFFF (A = bank 0..2, bit 4=0 keeps WRAM enabled)
+; Keeps a shadow in zero page so wrappers can save/restore without a `back` arg.
 _mmc1_set_bank:
+	sta <_mmc1_bank
 	sta $e000
 	lsr a
 	sta $e000
@@ -954,6 +959,123 @@ _fast_particle:
 	sta _pt_pal,x
 	rts
 
+; void __fastcall__ fast_adv_copy_run(unsigned char n);
+; Copy n bytes from (zp_sx,zp_sy) to (zp_st,zp_sa). Caller presets both ZP
+; pairs (they are scratch; the NMI never touches zp_sx..zp_sa). Clobbers A/X/Y.
+; Used by the tall-mode VRAM streamer to move tile/attr runs without cc65's
+; 16-bit indexed-addressing overhead (~200 cycles/byte -> ~14/byte).
+_fast_adv_copy_run:
+	tax
+	beq @done
+	ldy #0
+@loop:
+	lda (_zp_sx),y
+	sta (_zp_st),y
+	iny
+	dex
+	bne @loop
+@done:
+	rts
+
+; void __fastcall__ fast_adv_col_run(unsigned char n);
+; Copy n bytes from (zp_sx,zp_sy) to (zp_st,zp_sa), advancing source by 64
+; per byte (tall-map 64-byte stride). Same ZP/NMI constraints as above.
+_fast_adv_col_run:
+	tax
+	beq @done
+	ldy #0
+@loop:
+	lda (_zp_sx),y
+	sta (_zp_st),y
+	clc
+	lda <_zp_sx
+	adc #64
+	sta <_zp_sx
+	bcc @nowrap
+	inc <_zp_sy
+@nowrap:
+	inc <_zp_st
+	bne @nowrap2
+	inc <_zp_sa
+@nowrap2:
+	dex
+	bne @loop
+@done:
+	rts
+
+; unsigned char __fastcall__ fast_adv_col_tall(unsigned int wx);
+; Fast tall-map (64-stride) tile->col lookup in fixed CODE:
+; A/X = wx, _zp_sy/_zp_st = wy. Shared by BANK1 and BANK5 without bank switch.
+_fast_adv_col_tall:
+	cpx #8
+	bcs @ret_solid
+	stx <_zp_tmp
+	lsr <_zp_tmp
+	ror a
+	lsr <_zp_tmp
+	ror a
+	lsr <_zp_tmp
+	ror a
+	cmp _adv_c_cols
+	bcs @ret_solid
+	ldx _adv_c_lock
+	beq @chk_y
+	cmp _adv_c_bcol
+	bcc @ret_solid
+@chk_y:
+	tay
+	lda <_zp_sy
+	sec
+	sbc #24
+	sta <_zp_tmp
+	lda <_zp_st
+	sbc #0
+	bcc @ret_empty
+	cmp #8
+	bcs @ret_empty
+	lsr a
+	ror <_zp_tmp
+	lsr a
+	ror <_zp_tmp
+	lsr a
+	ror <_zp_tmp
+	lda <_zp_tmp
+	cmp _adv_c_rows
+	bcs @ret_empty
+	lsr a
+	ror <PTR
+	lsr a
+	ror <PTR
+	clc
+	adc #>(_arena_map)
+	sta <PTR+1
+	lda <PTR
+	and #$C0
+	sta <PTR
+	lda (PTR),y
+	tax
+	and #$F0
+	cmp #$10
+	bne @ret_empty
+	txa
+	and #$0F
+	tax
+	lda adv_col_lut,x
+	ldx #0
+	rts
+@ret_solid:
+	lda #4
+	ldx #0
+	rts
+@ret_empty:
+	lda #0
+	ldx #0
+	rts
+
+.segment "RODATA"
+adv_col_lut:
+	.include "src/adv_col_lut.inc"   ; shared with the C copies (tools/gen_col_lut.py)
+
 .segment "BANK1"
 ; unsigned char __fastcall__ fast_adv_col_stream(unsigned char *vbuf, unsigned char pos, unsigned char c);
 ; Streams 27 column tiles + 8 attribute updates into vbuf[pos..]. Returns pos + 54.
@@ -1030,9 +1152,6 @@ _fast_adv_col_stream:
 	tya
 	ldx #0
 	rts
-
-adv_col_lut:
-	.byte 4, 4, 4, 2, 3, 3, 4, 1, 5, 4, 4, 4, 4, 4, 4, 3
 
 ; unsigned char __fastcall__ fast_adv_col(unsigned int wx);
 ; Fast Adventure tile->col lookup using _zp_sy = wy and 256-stride _arena_map ($6000..$79FF).
@@ -1191,6 +1310,14 @@ _fast_adv_boss_oam:
 .segment "STUB1"
 	MMC1_STUB
 .segment "STUB2"
+	MMC1_STUB
+.segment "STUB3"
+	MMC1_STUB
+.segment "STUB4"
+	MMC1_STUB
+.segment "STUB5"
+	MMC1_STUB
+.segment "STUB6"
 	MMC1_STUB
 
 .segment "VECTORS"

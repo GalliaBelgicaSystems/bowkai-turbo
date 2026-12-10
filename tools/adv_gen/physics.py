@@ -53,11 +53,12 @@ def char_to_col(ch: str) -> int:
 
 
 class TileGrid:
-    """26xN tile grid wrapper with fast O(1) collision queries."""
+    """NxM tile grid wrapper with fast O(1) collision queries (26 rows flat, up to 52 tall)."""
 
     def __init__(self, rows: list[str]):
-        if len(rows) != ARENA_ROWS or not rows[0] or any(len(r) != len(rows[0]) for r in rows):
-            raise ValueError(f"Expected {ARENA_ROWS} uniform rows")
+        if not rows or not rows[0] or any(len(r) != len(rows[0]) for r in rows):
+            raise ValueError("Expected non-empty uniform rows")
+        self.nrows = len(rows)
         self.cols = len(rows[0])
         self.boss_start_col = self.cols - 32
         self.rows = list(rows)
@@ -72,7 +73,7 @@ class TileGrid:
         if wy < ARENA_Y_TOP:
             return COL_EMPTY
         row = (wy - ARENA_Y_TOP) >> 3
-        if row >= ARENA_ROWS:
+        if row >= self.nrows:
             return COL_EMPTY
         return self.col_map[row][col]
 
@@ -80,7 +81,7 @@ class TileGrid:
         return self.rows[r][c]
 
     def col_at_rc(self, r: int, c: int) -> int:
-        if r < 0 or r >= ARENA_ROWS or c < 0 or c >= self.cols:
+        if r < 0 or r >= self.nrows or c < 0 or c >= self.cols:
             return COL_SOLID
         return self.col_map[r][c]
 
@@ -308,8 +309,8 @@ def step_player(
     if ny < ARENA_Y_TOP:
         ny = ARENA_Y_TOP
         s.vy = 0
-    if ny > 224:
-        ny = 224
+    if ny > grid.nrows * 8 + 16:
+        ny = grid.nrows * 8 + 16
     s.py = ny
 
     s.gnd = 0
@@ -317,7 +318,7 @@ def step_player(
     xr = s.px + (PLR_W - 2)
     if s.vy < 0:
         if is_solid(xl, s.py) or is_solid(xr, s.py):
-            s.py = ((s.py - ARENA_Y_TOP) & 0xF8) + ARENA_Y_TOP + 8
+            s.py = ((s.py - ARENA_Y_TOP) & ~7) + ARENA_Y_TOP + 8
             s.suby = 0
             s.vy = 0
     else:
@@ -326,17 +327,17 @@ def step_player(
         c2 = grid.col_at(xr, yb)
         hit = (is_solid(xl, yb) or is_solid(xr, yb))
         if not hit and s.drop == 0 and (c1 == COL_ONEWAY or c2 == COL_ONEWAY):
-            ptop = ((yb - ARENA_Y_TOP) & 0xF8) + ARENA_Y_TOP + 2
+            ptop = ((yb - ARENA_Y_TOP) & ~7) + ARENA_Y_TOP + 2
             if prev_b <= ptop:
                 hit = True
         if hit:
-            s.py = ((yb - ARENA_Y_TOP) & 0xF8) + ARENA_Y_TOP - PLR_H
+            s.py = ((yb - ARENA_Y_TOP) & ~7) + ARENA_Y_TOP - PLR_H
             s.suby = 0
             s.vy = 0
             s.gnd = 1
 
     # Hazards
-    if s.py >= 216 and grid.col_at(s.px + 6, 228) == COL_EMPTY:
+    if s.py >= grid.nrows * 8 + 8 and grid.col_at(s.px + 6, grid.nrows * 8 + 20) == COL_EMPTY:
         s.hurt_pit = True
     if (
         grid.col_at(s.px + 3, s.py + PLR_H - 2) == COL_SPIKE

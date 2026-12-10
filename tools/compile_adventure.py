@@ -7,98 +7,46 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 OUT_H = os.path.join(REPO_ROOT, "src", "adventure_levels.h")
+OUT_RLE = os.path.join(REPO_ROOT, "src", "adv_rle.c")
 
-from tools.adv_gen.challenges import PUP_HEART
-from tools.adv_gen.generator import BOSS_CHAMBERS, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS, generate_stage
+from tools.adv_gen.challenges import HZ_FIREBAR, PUP_HEART
+from tools.adv_gen.fingerprint import extract_fingerprint
+from tools.adv_gen.generator import BOSS_CHAMBERS, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS
 from tools.adv_gen.physics import COL_ONEWAY, COL_SOLID, COL_SPIKE, TileGrid
 from tools.adv_gen.validator import validate_level
+from tools.adv_gen.worlds import generate_flat_world, generate_tall_world
 
-# Seeded procedural stages (Stage 3 = 176 cols / Orochi, Stage 4 = 176 cols / Tamamo)
+# Campaign ramp: stages 1-2 hand-authored; stages 3-11 alternate distinct
+# terrain-first flat horizontal worlds (long walkable runs, hills, multi-lane
+# streets, tunnels, fortress keeps) and multi-screen vertical+horizontal tall
+# worlds (up to 56x64: spires, skybridges, 3-story pagodas, deep caverns,
+# grand palaces); stage 12 is the hand-authored proof ascent.
+TOTAL_STAGES = 12
+# (name, seed, stage_idx, cols, rows, boss_chamber_idx, layout, recipe)
 GENERATED_PRESETS = [
-    ("adv_stage_2", 9, 0, 176, 2),   # Mist Temple (Torii Shrine boss chamber)
-    ("adv_stage_3", 15, 1, 176, 3),  # Demon Spire (Shadow Castle boss chamber)
+    ("adv_stage_0",  101,  0, 128, 26, 0, "flat", "bamboo_grove"),  # 1: Bamboo Gauntlet (simple opener: slimes only, 0 hazards)
+    ("adv_stage_1",  112,  1, 144, 26, 1, "flat", "citadel"),       # 2: Oni Citadel (introduces archers & bats, 0 hazards)
+    ("adv_stage_2",  202,  2, 168, 26, 2, "flat", "valley"),        # 3: Mist Temple (introduces 1st tame vx=1 firebar + vbat)
+    ("adv_stage_3",  301,  3,  64, 56, 3, "tall", "spire_tower"),   # 4: Demon Spire (2x2-screen climb + 1st sawblade)
+    ("adv_stage_4",  402,  4, 192, 26, 4, "flat", "market"),        # 5: Ashen Market (2 sawblades + two-lane rooftops)
+    ("adv_stage_5",  503,  5,  64, 64, 5, "tall", "sky_shrine"),    # 6: Sky Shrine (2.5-screen tall + standard vx=2 firebar)
+    ("adv_stage_6",  604,  6, 208, 26, 6, "flat", "lair"),          # 7: Tiger Lair (stalactite caverns + vx=2 firebar + pits)
+    ("adv_stage_7",  705,  7, 216, 26, 7, "flat", "keep"),          # 8: Crimson Keep (dual hazards: saw + fast vx=4 firebar)
+    ("adv_stage_8",  806,  8,  64, 72, 6, "tall", "pagoda"),        # 9: Iron Pagoda (3-screen 4-story switchback pagoda)
+    ("adv_stage_9",  907,  9,  64, 76, 4, "tall", "depths_plunge"), # 10: Ember Dunes (3-screen Down->Right->Up->Left->Up->Right)
+    ("adv_stage_10", 108, 10,  64, 84, 7, "tall", "twin_palace"),   # 11: Winter Palace (3.2-screen Up->Right->Up->62-row Drop->Cellar)
 ]
 
-# Hand-authored Stage 1 (128 cols, baseline) & Stage 2 (144 cols = +16 cols / +16.7% playable)
-# Only playable prefix cols (96 for Stage 1, 112 for Stage 2) are listed here; boss chambers are appended from BOSS_CHAMBERS.
-HAND_STAGES = [
-    (
-        "adv_stage_0",
-        128,
-        (51 * 8, 24 + 22 * 8 - 14),  # Checkpoint at col 51 (x=408, y=186) at right end of central # terrace
-        0,
-        [
-            "================================================================================================",
-            "%..L........L..............L.......L...............L...........L.......L...............L........",
-            "%...............................................................................................",
-            "%......A...............................%............................................A...........",
-            "%.....AAA..............................%...........................................AAA..........",
-            "%......................................%........................................................",
-            "%...................----...............%...................................................----.",
-            "%......................................%........................................................",
-            "%..............###.....................%........................................................",
-            "%..............%%%.............----....%.....############.......................................",
-            "%......................................%.....%%%%%%%%%%%%..........................----.........",
-            "%..........###.........................%........................................................",
-            "%..........%%%.........................%................----....................................",
-            "%......................................%..---....................###............................",
-            "%..........................###.........%.........................%%%.......---..................",
-            "%..........................%%%.........%........---..............................###............",
-            "%......................................%.........................................%%%............",
-            "%...................###..................................................................---....",
-            "%...................%%%.........................................................................",
-            "%..TMMMMR.................................L...........................L.........................",
-            "%..P....P.........###.........................---...............................................",
-            "%..W.LL.W..F...B..%%%...........----.......F.......B...........###...........----.....###.......",
-            "################......###..................##########..........%%%....---.............%%%.......",
-            "%%%%%%%%%%%%%%%%..^^..%%%..^^...........^..%%%%%%%%%%..^^......%%%..^^................%%%.....##",
-            "%%%%%%%%%%%%%%%%######%%%#####........###..%%%%%%%%%%#####....%%%%#####..............%%%%.....%%",
-            "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%........%%%..%%%%%%%%%%%%%%%....%%%%%%%%%..............%%%%.....%%",
-        ],
-    ),
-    (
-        "adv_stage_1",
-        144,
-        (67 * 8, 24 + 22 * 8 - 14),  # Mid-stage checkpoint at col 67 (x=536, y=186)
-        1,
-        [
-            "||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||",
-            "%..L........vvvv.......L..............vvvv.......L...........vvv..L..........L..vv..............L...............",
-            "%...............................................................................................................",
-            "%......................................|........................................................................",
-            "%......................................|........................................................................",
-            "%.................----.................|........................................................................",
-            "%......................................|........................................................................",
-            "%......................................|.....============.......................................................",
-            "%......................................|.....*..........*.......................................................",
-            "%......................................|.....*..........*...............----....................----............",
-            "%............===.......................|.....============.......................................................",
-            "%......................................|..................................----..................................",
-            "%......................................|..............----......................................................",
-            "%......===........===..................|............................................==.............===..........",
-            "%......................................|........................................................................",
-            "%......................................|.....----...............==..............................................",
-            "%........................===...........|.................................-----..................................",
-            "%......................................|........................................................................",
-            "%..L...................................|..........----..........................................................",
-            "%...........---...................................................W..L..W.......................................",
-            "%...................................................................................====........................",
-            "%..W..L..W........===..........----.........---................==.......#######........................---......",
-            "##########.............................######..........===......#######.%%%%%%%.........................########",
-            "%%%%%%%%%%..^^^^.......^^^^^^..........%%%%%%..^^^^^..........%%%%%%%%%.%%%%%%%..^^^^^^.....########....%%%%%%%%",
-            "%%%%%%%%%%########...##########.......%%%%%%%########........%%%%%%%%%%.%%%%%%%.########...%%%%%%%%%%...%%%%%%%%",
-            "%%%%%%%%%%%%%%%%%%...%%%%%%%%%%.......%%%%%%%%%%%%%%%........%%%%%%%%%%.%%%%%%%.%%%%%%%%...%%%%%%%%%%...%%%%%%%%",
-        ],
-    ),
-]
+# All 11 campaign stages are now procedurally generated; kept empty for imports.
+HAND_STAGES = []
 
 
-def rle_encode(rows, cols):
-    assert len(rows) == 26
+def rle_encode(rows, cols, nrows):
+    assert len(rows) == nrows
     for r in rows:
         assert len(r) == cols, f"Row len {len(r)} != {cols}"
     flat = "".join(rows)
-    assert len(flat) == 26 * cols
+    assert len(flat) == nrows * cols
     out = []
     i = 0
     n = len(flat)
@@ -114,24 +62,168 @@ def rle_encode(rows, cols):
     return out
 
 
+# Proof vertical stage: 32 cols x 52 rows. A left-hand shaft climbs in 3-row
+# zigzag steps of overlapping one-way platforms (a straight-up jump always
+# connects two neighbours), tops out on the Kenshin arena floor at row 13, and
+# the same open shaft is the way back down: fall off the arena edge and the
+# 2D camera chases you past each platform until you land, or miss them all and
+# drop to the floor.
+PROOF_COLS = 32
+PROOF_ROWS = 52
+PROOF_ARENA_ROW = 13
+PROOF_FLOOR_ROW = 48
+PROOF_STEP = 3
+PROOF_SPAN_LEFT = (2, 7)
+PROOF_SPAN_RIGHT = (4, 9)
+
+
+def _build_proof_rows():
+    cols, nrows = PROOF_COLS, PROOF_ROWS
+    g = [["."] * cols for _ in range(nrows)]
+    for r in range(nrows):
+        g[r][0] = "#"
+        g[r][cols - 1] = "#"
+    # Arena: solid plateau on the right half, entering from the shaft at col 8.
+    for c in range(8, cols - 1):
+        g[PROOF_ARENA_ROW][c] = "#"
+        g[PROOF_ARENA_ROW + 1][c] = "%"
+    # Shrine dressing above the arena (decor tiles are non-solid).
+    for c, t in enumerate("TMMMMR", start=19):
+        g[9][c] = t
+    g[10][19] = "P"
+    g[10][24] = "P"
+    g[11][19] = "W"
+    g[11][21] = "L"
+    g[11][22] = "L"
+    g[11][24] = "W"
+    g[7][11] = "L"
+    # Zigzag ladder in the shaft: rows 15..45, one platform every 3 rows.
+    r = PROOF_FLOOR_ROW - PROOF_STEP
+    left = True
+    while r > PROOF_ARENA_ROW + 1:
+        c0, c1 = PROOF_SPAN_LEFT if left else PROOF_SPAN_RIGHT
+        for c in range(c0, c1 + 1):
+            g[r][c] = "-"
+        left = not left
+        r -= PROOF_STEP
+    # Ground floor + pit fill.
+    for c in range(1, cols - 1):
+        g[PROOF_FLOOR_ROW][c] = "#"
+        for r in range(PROOF_FLOOR_ROW + 1, nrows):
+            g[r][c] = "%"
+    return ["".join(row) for row in g]
+
+
+PROOF_STAGE = {
+    "name": "adv_stage_11",
+    "cols": PROOF_COLS,
+    "spawn": (24, 394),
+    "chk": (24, 250),
+    "boss_col": 8,
+    "rows": _build_proof_rows(),
+    # (type, x, y, vx, minx, maxx, tmr): 1=slime 2=bat 3=archer
+    "enemies": [
+        (1, 56, 400, 1, 40, 120, 0),
+        (1, 32, 328, 1, 24, 48, 0),
+        (2, 128, 280, 1, 96, 208, 0),
+        (3, 40, 184, 0, 0, 0, 45),
+    ],
+    # (type, x, y, vx, minx, maxx, tmr): 1=saw
+    "hazards": [
+        (1, 96, 400, 1, 64, 152, 0),
+    ],
+    # (kind, x, y): 9=heart 1=shield 5=bolt
+    "pickups": [
+        (1, 40, 392),
+        (9, 40, 248),
+        (5, 40, 152),
+    ],
+}
+
+
+def validate_proof(rows):
+    """Vertical BFS over the physics-sim jump graph: spawn ledge to arena floor."""
+    from collections import deque
+    from tools.adv_gen.validator import find_jump_path, find_ledges
+    grid = TileGrid(rows)
+    ledges = find_ledges(grid, min_col=0, max_col=31)
+    spawn_idx = None
+    for idx, ld in enumerate(ledges):
+        if ld.c_start <= 2 <= ld.c_end and (spawn_idx is None or ld.row > ledges[spawn_idx].row):
+            spawn_idx = idx
+    assert spawn_idx is not None, "proof: no spawn ledge covering col 2"
+    goal_idx = None
+    for idx, ld in enumerate(ledges):
+        if ld.row <= 13 and ld.c_end >= 8:
+            goal_idx = idx
+            break
+    assert goal_idx is not None, "proof: no arena ledge at row<=13 covering col>=8"
+    visited = {spawn_idx}
+    queue = deque([spawn_idx])
+    while queue:
+        u = queue.popleft()
+        if u == goal_idx:
+            return
+        lu = ledges[u]
+        for v, lv in enumerate(ledges):
+            if v in visited:
+                continue
+            dx = lv.c_start - lu.c_end
+            dx2 = lu.c_start - lv.c_end
+            dy = lu.row - lv.row
+            if max(dx, dx2) > 14 or not -16 <= dy <= 16:
+                continue
+            # Zigzag shaft: steer toward the target from either flank.
+            traj = find_jump_path(grid, lu, lv, allow_walljump=True, allow_dash=True, direction=1)
+            if not traj.reachable:
+                traj = find_jump_path(grid, lu, lv, allow_walljump=True, allow_dash=True, direction=-1)
+            if traj.reachable:
+                visited.add(v)
+                queue.append(v)
+    reached = sorted((ledges[i].row, ledges[i].c_start) for i in visited)
+    raise AssertionError(f"proof: arena unreachable (visited {len(visited)} ledges, lowest {reached[-3:]})")
+
+
 def all_stages():
-    res = []  # (name, cols, chk_xy, rows)
+    res = []  # (name, cols, chk_xy, rows, boss_col)
     for name, total_cols, chk_xy, bc_idx, prefix_rows in HAND_STAGES:
         boss_col = total_cols - 32
         assert len(prefix_rows) == 26
+        assert len(BOSS_CHAMBERS[bc_idx]) == 26, f"BOSS_CHAMBER_{bc_idx} has {len(BOSS_CHAMBERS[bc_idx])} rows"
         rows = [prefix_rows[r] + BOSS_CHAMBERS[bc_idx][r] for r in range(26)]
         assert all(len(row) == total_cols for row in rows)
         grid = TileGrid(rows)
         val = validate_level(grid, start_col=3, goal_col=boss_col, allow_dash=True, allow_walljump=True)
         assert val.passed, f"{name} failed reachability: {val.reason}"
-        res.append((name, total_cols, chk_xy, rows))
+        res.append((name, total_cols, chk_xy, rows, total_cols - 32))
 
     gen_objs = []
-    for name, seed, sidx, total_cols, bc_idx in GENERATED_PRESETS:
-        st = generate_stage(seed=seed, stage_idx=sidx, total_cols=total_cols, boss_chamber_idx=bc_idx)
+    history = []  # fingerprints of generated stages, in campaign order
+    for name, seed, sidx, total_cols, total_rows, bc_idx, layout, recipe in GENERATED_PRESETS:
+        if layout == "tall":
+            st = generate_tall_world(
+                seed=seed, stage_idx=sidx, cols=total_cols, rows=total_rows,
+                plan=recipe, total_stages=TOTAL_STAGES - 1,
+                need_firebar=(sidx in (8, 10)), history=history,
+            )
+            assert len(st.rows) == total_rows and st.cols == total_cols and st.cols <= 64, \
+                f"{name} tall layout must be {total_rows}x{total_cols} (got {len(st.rows)}x{st.cols})"
+        else:
+            st = generate_flat_world(
+                seed=seed, stage_idx=sidx, total_cols=total_cols,
+                boss_chamber_idx=bc_idx, recipe=recipe,
+                total_stages=TOTAL_STAGES - 1, history=history,
+            )
+            assert len(st.rows) == 26, f"{name} flat layout must be 26 rows"
+        history.append(extract_fingerprint(st))
         assert st.strict_passed, f"{name} (seed={seed}) bypassed strict quality gate"
         assert len(st.enemies) >= 5, f"{name} has too few enemies ({len(st.enemies)})"
-        assert len(st.hazards) >= 1, f"{name} has no hazards"
+        if sidx >= 3:
+            assert len(st.hazards) >= 1, f"{name} has no hazards"
+        if sidx >= 5:
+            assert len(st.pickups) >= 2, f"{name} late stage ships only {len(st.pickups)} pickup(s)"
+        if sidx == TOTAL_STAGES - 2:
+            assert any(h.kind == HZ_FIREBAR for h in st.hazards), f"{name} final stage should showcase a firebar"
         assert any(p.kind == PUP_HEART for p in st.pickups), f"{name} missing guaranteed heart"
         grid = TileGrid(st.rows)
         for p in st.pickups:
@@ -141,8 +233,29 @@ def all_stages():
             assert any(
                 grid.col_at_rc(pr + dr, pc) in (COL_SOLID, COL_ONEWAY) for dr in range(1, 6)
             ), f"{name} pickup {p} has no standable ledge below"
-        res.append((name, st.cols, st.checkpoint, st.rows))
+        res.append((name, st.cols, st.checkpoint, st.rows, st.boss_col))
         gen_objs.append(st)
+
+    # Campaign similarity gate: every shipped stage must stand apart from its
+    # nearest neighbor. Fails the build, not silently.
+    from tools.adv_gen.similarity import pairwise_report
+    rep = pairwise_report(history)
+    print(f"campaign similarity: n={rep['n']} min_nn={rep['min_nn']:.3f} mean_nn={rep['mean_nn']:.3f} pairs={rep['pairs']}")
+    assert rep["min_nn"] >= 0.35, f"campaign too similar: min nearest-neighbor distance {rep['min_nn']:.3f} < 0.35 {rep['pairs']}"
+
+    # Proof vertical stage (hand-authored, machine-validated climb).
+    p = PROOF_STAGE
+    assert len(p["rows"]) == 52 and p["cols"] <= 64 and all(len(r) == p["cols"] for r in p["rows"])
+    validate_proof(p["rows"])
+    grid = TileGrid(p["rows"])
+    for kind, x, y in p["pickups"]:
+        pc, pr = x >> 3, (y - 24) >> 3
+        assert grid.col_at_rc(pr, pc) < COL_SPIKE, f"proof pickup {(kind, x, y)} embedded in solid/spike"
+        assert any(
+            grid.col_at_rc(pr + dr, pc) in (COL_SOLID, COL_ONEWAY) for dr in range(1, 6)
+        ), f"proof pickup {(kind, x, y)} has no standable ledge below"
+    assert any(k == PUP_HEART for k, _, _ in p["pickups"]), "proof missing guaranteed heart"
+    res.append((p["name"], p["cols"], p["chk"], p["rows"], p["boss_col"]))
     return res, gen_objs
 
 
@@ -159,25 +272,45 @@ def main():
         9: "PUP_HEART",
     }
 
+    # RLE lives in BANK4 (16K switchable) so the 8-stage campaign fits; the
+    # fixed-bank decoder (src/adv_decode.c) maps BANK4 to read it. Tables stay
+    # in adventure_levels.h (RODATA2, read while BANK2 is mapped).
+    rle_lines = [
+        "/* Auto-generated by tools/compile_adventure.py — stage RLE in BANK4. */",
+        "/* RLE (count, char) terminated by 0; read via adv_decode_rle_fixed(). */",
+        "#include \"game.h\"",
+        "",
+    ]
+    for name, cols, chk_xy, rows, _boss_col in stages:
+        enc = rle_encode(rows, cols, len(rows))
+        rle_lines.append(f"const unsigned char {name}_rle[{len(enc)}] = {{")
+        for off in range(0, len(enc), 16):
+            chunk = ", ".join(f"0x{b:02X}" for b in enc[off:off + 16])
+            rle_lines.append(f"    {chunk},")
+        rle_lines.append("};")
+        rle_lines.append("")
+        print(f"{name}: {len(rows) * cols} -> {len(enc)} bytes RLE (cols={cols} rows={len(rows)} chk={chk_xy})")
+    with open(OUT_RLE, "w") as f:
+        f.write("\n".join(rle_lines) + "\n")
+
     lines = [
-        "/* Auto-generated by tools/compile_adventure.py — RLE (count, char) terminated by 0 */",
+        "/* Auto-generated by tools/compile_adventure.py — tables (RODATA2). RLE in src/adv_rle.c (BANK4). */",
         "#ifndef ADVENTURE_LEVELS_H",
         "#define ADVENTURE_LEVELS_H",
         "",
     ]
-    for name, cols, chk_xy, rows in stages:
-        enc = rle_encode(rows, cols)
-        lines.append(f"static const unsigned char {name}_rle[{len(enc)}] = {{")
-        for off in range(0, len(enc), 16):
-            chunk = ", ".join(f"0x{b:02X}" for b in enc[off:off + 16])
-            lines.append(f"    {chunk},")
-        lines.append("};")
-        lines.append("")
-        print(f"{name}: {26 * cols} -> {len(enc)} bytes RLE (cols={cols}, chk={chk_xy})")
-
-    lines.append("static const unsigned char adv_stage_cols[4] = { " + ", ".join(str(s[1]) for s in stages) + " };")
-    lines.append("static const unsigned int  adv_stage_chk_x[4] = { " + ", ".join(str(s[2][0]) for s in stages) + " };")
-    lines.append("static const unsigned char adv_stage_chk_y[4] = { " + ", ".join(str(s[2][1]) for s in stages) + " };")
+    assert len(stages) == TOTAL_STAGES, f"emitting {len(stages)} stages, want TOTAL_STAGES={TOTAL_STAGES}"
+    nrows = [len(s[3]) for s in stages]
+    # Spawn contract (also hardcoded in adv_load_stage_b2): every flat stage
+    # spawns at (24,186); the proof ascent spawns at PROOF_STAGE["spawn"].
+    boss_col = [s[4] for s in stages]
+    lines.append(f"static const unsigned char adv_stage_cols[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[1]) for s in stages) + " };")
+    lines.append(f"static const unsigned char adv_stage_rows[{TOTAL_STAGES}] = {{ " + ", ".join(str(n) for n in nrows) + " };")
+    lines.append(f"static const unsigned int  adv_stage_chk_x[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[2][0]) for s in stages) + " };")
+    lines.append(f"static const unsigned int  adv_stage_chk_y[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[2][1]) for s in stages) + " };")
+    # No spawn tables: every flat stage spawns at (24,186) and only the proof
+    # differs (24,394); the loader hardcodes that (BANK2 rodata is full).
+    lines.append(f"static const unsigned char adv_stage_boss_col[{TOTAL_STAGES}] = {{ " + ", ".join(str(b) for b in boss_col) + " };")
     lines.append("")
 
     lines.append(f"static const AdvEnDef adv_gen_en_tbl[{len(gen_objs)}][{MAX_ENEMIES}] = {{")
@@ -199,7 +332,12 @@ def main():
         for i in range(MAX_HAZARDS):
             if i < len(st.hazards):
                 h = st.hazards[i]
-                lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx}, 0 }},")
+                if h.kind == HZ_FIREBAR:
+                    # maxx = start phase (0..31); the 24px arm is baked into
+                    # fb_off and the tip-ball runtime (src/adv_actors_b5.c).
+                    lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.phase}, 0 }},")
+                else:
+                    lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx}, 0 }},")
             else:
                 lines.append("        { 0, 0, 240, 0, 0, 0, 0 },")
         lines.append("    },")
@@ -216,6 +354,36 @@ def main():
             else:
                 lines.append("        { PUP_NONE, 0, 240 },")
         lines.append("    },")
+    lines.append("};")
+    lines.append("")
+
+    # Proof vertical stage entity tables (hand-authored; AdvEnDef/AdvPupDef
+    # come from src/adv_load.c, same as the generated tables above).
+    lines.append(f"static const AdvEnDef adv_proof_en_tbl[{MAX_ENEMIES}] = {{")
+    for i in range(MAX_ENEMIES):
+        if i < len(PROOF_STAGE["enemies"]):
+            e = PROOF_STAGE["enemies"][i]
+            lines.append(f"    {{ {en_names[e[0]]}, {e[1]}, {e[2]}, {e[3]}, {e[4]}, {e[5]}, {e[6]} }},")
+        else:
+            lines.append("    { 0, 0, 240, 0, 0, 0, 0 },")
+    lines.append("};")
+    lines.append("")
+    lines.append(f"static const AdvEnDef adv_proof_haz_tbl[{MAX_HAZARDS}] = {{")
+    for i in range(MAX_HAZARDS):
+        if i < len(PROOF_STAGE["hazards"]):
+            h = PROOF_STAGE["hazards"][i]
+            lines.append(f"    {{ {h[0]}, {h[1]}, {h[2]}, {h[3]}, {h[4]}, {h[5]}, 0 }},")
+        else:
+            lines.append("    { 0, 0, 240, 0, 0, 0, 0 },")
+    lines.append("};")
+    lines.append("")
+    lines.append(f"static const AdvPupDef adv_proof_pup_tbl[{MAX_PICKUPS}] = {{")
+    for i in range(MAX_PICKUPS):
+        if i < len(PROOF_STAGE["pickups"]):
+            k, x, y = PROOF_STAGE["pickups"][i]
+            lines.append(f"    {{ {pup_names[k]}, {x}, {y} }},")
+        else:
+            lines.append("    { PUP_NONE, 0, 240 },")
     lines.append("};")
     lines.append("")
 

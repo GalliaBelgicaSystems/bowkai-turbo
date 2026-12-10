@@ -1,14 +1,22 @@
 #include "game.h"
 #include "arenas_content.h"
 
-const char *arena_name_b0(unsigned char idx) {
-    if (idx >= ARENA_COUNT) idx = 0;
-    return arena_names[idx];
+/* Names live in this bank's RODATA, so they are copied out: callers in other
+   banks would read the wrong data if we returned a pointer. */
+static void arena_copy_str(char *out, unsigned char max, const char *s) {
+    unsigned char i = 0;
+    while (s[i] && i + 1 < max) { out[i] = s[i]; i++; }
+    out[i] = '\0';
 }
 
-const char *arena_menu_label_b0(unsigned char idx) {
-    if (idx >= ARENA_COUNT) return "CYCLE ALL   ";
-    return arena_menu_labels[idx];
+void arena_name_b3(unsigned char idx, char *out, unsigned char max) {
+    if (idx >= ARENA_COUNT) idx = 0;
+    arena_copy_str(out, max, arena_names[idx]);
+}
+
+void arena_menu_label_b3(unsigned char idx, char *out, unsigned char max) {
+    if (idx >= ARENA_COUNT) { arena_copy_str(out, max, "CYCLE ALL   "); return; }
+    arena_copy_str(out, max, arena_menu_labels[idx]);
 }
 
 static void char_to_tile_col(char ch, unsigned char *tile, unsigned char *col) {
@@ -47,7 +55,7 @@ static unsigned char tile_pal(unsigned char t) {
     return 0;     /* Wood / Torii / Lantern / Bridge */
 }
 
-void load_arena_b0(unsigned char idx) {
+void load_arena_b3(unsigned char idx) {
     const char * const *rows;
     unsigned char r, c, t, col;
     unsigned char nt_row[32];
@@ -221,7 +229,7 @@ void load_arena_b0(unsigned char idx) {
     }
 }
 
-void restore_banner_area_b0(unsigned char idx) {
+void restore_banner_area_b3(unsigned char idx) {
     const char * const *rows;
     unsigned char sr, c, t, col;
     unsigned char nt_row[24];

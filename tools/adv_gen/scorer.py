@@ -13,24 +13,61 @@ MOVE_CLASS_COST = {
 }
 
 
-def target_difficulty(col: int, gauntlet_end: int = 95, stage_idx: int = 0) -> float:
-    """Smooth stepped parkour difficulty curve with recovery valleys across cols 3..95."""
-    t = max(0.0, min(1.0, (col - 3) / max(1, gauntlet_end - 3)))
-    base_floor = 0.14 if stage_idx == 0 else 0.24
-    # 5-phase progression + gentle sinusoidal wave to prevent monotonous flat difficulty
-    if t < 0.18:
-        phase = base_floor + 0.15 * (t / 0.18)
-    elif t < 0.42:
-        phase = base_floor + 0.15 + 0.20 * ((t - 0.18) / 0.24)
-    elif t < 0.72:
-        phase = base_floor + 0.35 + 0.22 * ((t - 0.42) / 0.30)
-    else:
-        phase = min(0.90, base_floor + 0.57 + 0.18 * ((t - 0.72) / 0.28))
+# Campaign difficulty model: D in [0..1] is the stage's position along the
+# full campaign (0 = tutorial, 1 = final). Intra-level progress t in [0..1]
+# rides on top so both the floor AND the ceiling rise monotonically with D.
+# Works for any total_stages >= 1.
+MIN_COLS = 128
+MAX_COLS = 224
 
-    # Periodic recovery dip around mid-stage (t ~ 0.45) and pre-boss breather (t ~ 0.90)
+
+def campaign_difficulty(stage_idx: int, total_stages: int = 4) -> float:
+    """Monotonic campaign position 0..1 for stage_idx in [0, total_stages)."""
+    if total_stages <= 1:
+        return 0.0
+    return max(0.0, min(1.0, stage_idx / float(total_stages - 1)))
+
+
+def stage_length_for_difficulty(d: float, min_cols: int = MIN_COLS, max_cols: int = MAX_COLS) -> int:
+    """Longer levels later: 128 -> 224 cols across the campaign. Round to 8."""
+    d = max(0.0, min(1.0, d))
+    cols = min_cols + (max_cols - min_cols) * d
+    return int(round(cols / 8.0) * 8)
+
+
+def target_difficulty(
+    col: int,
+    gauntlet_end: int = 95,
+    stage_idx: int = 0,
+    total_stages: int = 4,
+    difficulty: float | None = None,
+) -> float:
+    """Smooth stepped parkour difficulty curve with recovery valleys.
+
+    difficulty=D overrides stage_idx/total_stages mapping when given.
+    Both floor and ceiling rise monotonically with D so later stages are
+    strictly harder even at their easiest (post-intro) columns.
+    """
+    d = difficulty if difficulty is not None else campaign_difficulty(stage_idx, total_stages)
+    t = max(0.0, min(1.0, (col - 3) / max(1, gauntlet_end - 3)))
+    floor_d = 0.08 + 0.30 * d
+    span_d = 0.22 + 0.32 * d
+    # Normalized 5-phase intra-level shape s(t) in [0..1]
+    if t < 0.18:
+        s = 0.27 * (t / 0.18)
+    elif t < 0.42:
+        s = 0.27 + 0.36 * ((t - 0.18) / 0.24)
+    elif t < 0.72:
+        s = 0.63 + 0.26 * ((t - 0.42) / 0.30)
+    else:
+        s = min(1.0, 0.89 + 0.11 * ((t - 0.72) / 0.28))
+    phase = floor_d + s * span_d
+
+    # Periodic recovery dip around mid-stage (t ~ 0.45) and pre-boss breather (t ~ 0.90).
+    # Early stages get deeper/longer breathers; late stages get shallower ones.
     if 0.42 <= t <= 0.50 or 0.88 <= t <= 0.96:
-        phase *= 0.65
-    return max(0.10, min(0.92, phase))
+        phase *= 0.60 + 0.20 * d
+    return max(0.08, min(0.92, phase))
 
 
 def score_trajectory(traj: Trajectory) -> float:

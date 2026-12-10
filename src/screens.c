@@ -43,15 +43,28 @@ static const char *variant_label(unsigned char v) {
 }
 
 static void fmt_adv_stage(char *dst) {
-    unsigned char i;
+    unsigned char i, n = (unsigned char)(adv_stage_opt + 1);
     for (i = 0; i < 6; i++) dst[i] = "STAGE "[i];
-    dst[6] = '1' + (adv_stage_opt & 3);
-    for (i = 7; i < 12; i++) dst[i] = TILE_EMPTY;
+    if (n >= 10) {
+        dst[6] = '1';
+        dst[7] = (unsigned char)('0' + (n - 10));
+        for (i = 8; i < 12; i++) dst[i] = TILE_EMPTY;
+    } else {
+        dst[6] = (unsigned char)('0' + n);
+        for (i = 7; i < 12; i++) dst[i] = TILE_EMPTY;
+    }
     dst[12] = '\0';
 }
 
+/* Arena labels live in BANK3; copy one out while that bank is mapped.
+   Two rotating slots so two labels in one expression never alias. */
+static char arena_lbl[2][13];
+static unsigned char arena_lbl_next;
 static const char *arena_opt_label(unsigned char a) {
-    return arena_menu_label_b0(a);
+    char *slot = arena_lbl[arena_lbl_next];
+    arena_lbl_next ^= 1;
+    bank_arena_label(a, slot, sizeof(arena_lbl[0]));
+    return slot;
 }
 
 void draw_splash_screen_b0(void) {
@@ -186,8 +199,10 @@ void draw_menu_screen_b0(void) {
         fmt_adv_stage(stg);
         put_str(8, 11, "STAGE :");
         put_str(16, 11, stg);
-        put_str(8, 14, "MUSIC :");
-        put_str(16, 14, music_on ? "ON " : "OFF");
+        put_str(8, 13, "GODMODE :");
+        put_str(16, 13, adv_godmode ? "YES" : "NO ");
+        put_str(8, 15, "MUSIC :");
+        put_str(16, 15, music_on ? "ON " : "OFF");
         put_str(8, 17, "START QUEST!");
     } else {
         static const char * const mp_lbls[6] = {
@@ -245,7 +260,8 @@ static const unsigned char menu_cur_rows[12] = {9, 11, 12, 13, 14, 15, 16, 17, 1
 static unsigned char menu_cur_row(unsigned char c) {
     if (game_mode == MODE_ADVENTURE) {
         if (c == 5)  return 11;
-        if (c == 10) return 14;
+        if (c == 6)  return 13;
+        if (c == 10) return 15;
         return 17;
     }
     return menu_cur_rows[c];
@@ -328,8 +344,13 @@ void build_menu_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsign
             s = arena_opt_label(arena_opt);
             len = 12;
         } else if (new_cur == 6) {
-            s = (target_wins == 5) ? "FIRST TO 5" : "FIRST TO 3";
-            len = 10;
+            if (game_mode == MODE_ADVENTURE) {
+                s = adv_godmode ? "YES" : "NO ";
+                len = 3;
+            } else {
+                s = (target_wins == 5) ? "FIRST TO 5" : "FIRST TO 3";
+                len = 10;
+            }
         } else if (new_cur == 7) {
             s = bot_diff_label(bot_diff);
             len = 6;
@@ -367,7 +388,10 @@ unsigned char handle_menu_b0(unsigned char *buf) {
 
     if (trig & PAD_UP) {
         if (game_mode == MODE_ADVENTURE) {
-            menu_cursor = (menu_cursor == 5) ? 11 : ((menu_cursor == 10) ? 5 : 10);
+            if (menu_cursor == 5) menu_cursor = 11;
+            else if (menu_cursor == 6) menu_cursor = 5;
+            else if (menu_cursor == 10) menu_cursor = 6;
+            else menu_cursor = 10;
         } else if (game_mode == MODE_TRIALS && menu_cursor == 5) {
             menu_cursor = 0;
         } else {
@@ -376,7 +400,10 @@ unsigned char handle_menu_b0(unsigned char *buf) {
         sfx_trigger_b0(SFX_MENU);
     } else if (trig & PAD_DOWN) {
         if (game_mode == MODE_ADVENTURE) {
-            menu_cursor = (menu_cursor == 5) ? 10 : ((menu_cursor == 10) ? 11 : 5);
+            if (menu_cursor == 5) menu_cursor = 6;
+            else if (menu_cursor == 6) menu_cursor = 10;
+            else if (menu_cursor == 10) menu_cursor = 11;
+            else menu_cursor = 5;
         } else if (game_mode == MODE_TRIALS && menu_cursor == 0) {
             menu_cursor = 5;
         } else {
@@ -401,7 +428,11 @@ unsigned char handle_menu_b0(unsigned char *buf) {
                 arena_opt = (unsigned char)((arena_opt + (ARENA_COUNT + 1) + d) % (ARENA_COUNT + 1));
             }
         } else if (menu_cursor == 6) {
-            target_wins = (target_wins == 3) ? 5 : 3;
+            if (game_mode == MODE_ADVENTURE) {
+                adv_godmode = !adv_godmode;
+            } else {
+                target_wins = (target_wins == 3) ? 5 : 3;
+            }
         } else if (menu_cursor == 7) {
             bot_diff = (unsigned char)((bot_diff + 3 + d) % 3);
         } else if (menu_cursor == 8) {
@@ -441,7 +472,16 @@ void draw_hud_static_b0(void) {
         vram_put(TILE_EMPTY);
         for (i = 0; i < MAX_AMMO; i++) vram_put(TILE_AMMO_FULL);
         put_str(11, 1, "STG ");
-        vram_put('1' + adv.stage);
+        {
+            /* Two digits: the campaign runs to stage 12. */
+            unsigned char sn = (unsigned char)(adv.stage + 1);
+            if (sn >= 10) {
+                vram_put('1');
+                vram_put((unsigned char)('0' + (sn - 10)));
+            } else {
+                vram_put((unsigned char)('0' + sn));
+            }
+        }
     } else if (game_mode == MODE_TRIALS) {
         put_str(0, 1, "P1");
         vram_put(TILE_STAR_FULL);
@@ -481,8 +521,263 @@ static void draw_box_b0(unsigned char x, unsigned char y0, unsigned char y1, uns
     }
 }
 
+/* Tall banners draw at the scrolled-view origin (columns may span the A/B
+   seam, rows wrap mod 30 like the streamer); flat banners keep the fixed
+   NT_A layout. The % 30 must match the nametable cycle: & 31 misplaces rows
+   30-31 into the attribute table and shifts everything above. */
+static void put_tall_b0(unsigned char x, unsigned char y, unsigned char t) {
+    unsigned int cw = ((unsigned int)(adv.cam_x >> 3)) + x;
+    unsigned char r0 = (adv.cam_y >= ARENA_Y_TOP) ? (unsigned char)((adv.cam_y - ARENA_Y_TOP) >> 3) : 0;
+    unsigned int rw = ((unsigned int)(r0 + ARENA_ROW_OFF + y)) % 30;
+    unsigned int base = (cw & 32) ? NAMETABLE_B : NAMETABLE_A;
+    vram_adr(base + (rw << 5) + (cw & 31));
+    vram_put(t);
+}
+static void draw_box_tall_b0(unsigned char x, unsigned char y0, unsigned char y1, unsigned char w) {
+    unsigned char ix, iy;
+    for (iy = y0; iy <= y1; iy++)
+        for (ix = 0; ix < w; ix++)
+            put_tall_b0((unsigned char)(x + ix), iy, (iy == y0 || iy == y1) ? TILE_DIVIDER : TILE_EMPTY);
+}
+static void put_str_tall_b0(unsigned char x, unsigned char y, const char *s) {
+    while (*s) put_tall_b0(x++, y, (unsigned char)*s++);
+}
+static unsigned char adv_tall_view_b0(void) {
+    return (game_mode == MODE_ADVENTURE && adv.rows > 26);
+}
+
+/* Per-stage Adventure biome palettes: Forest, Oni Citadel, Alpine Ice, Desert Ruins */
+static const unsigned char adv_bg_pals[ADV_STAGE_COUNT][16] = {
+    {   /* Stage 1: Bamboo Forest */
+        0x0F, 0x07, 0x16, 0x37,
+        0x0F, 0x0A, 0x19, 0x20,
+        0x0F, 0x01, 0x11, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 2: Dark Slate Citadel */
+        0x0F, 0x06, 0x16, 0x27,
+        0x0F, 0x00, 0x10, 0x30,
+        0x0F, 0x02, 0x12, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 3: Frozen Mist Alps (Snow & Ice) */
+        0x0F, 0x0C, 0x1C, 0x30,
+        0x0F, 0x11, 0x21, 0x30,
+        0x0F, 0x02, 0x2C, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 4: Scorched Desert & Demon Ruins */
+        0x0F, 0x07, 0x16, 0x37,
+        0x0F, 0x07, 0x17, 0x37,
+        0x0F, 0x04, 0x16, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 5: Ashen Market (Nobunaga ember fortress) */
+        0x0F, 0x06, 0x16, 0x27,
+        0x0F, 0x07, 0x16, 0x30,
+        0x0F, 0x02, 0x12, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 6: Sky Shrine (Kenshin alpine duel) */
+        0x0F, 0x0C, 0x1C, 0x30,
+        0x0F, 0x0A, 0x19, 0x20,
+        0x0F, 0x01, 0x11, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 7: Tiger Lair (Shingen forest hunt) */
+        0x0F, 0x07, 0x16, 0x37,
+        0x0F, 0x0A, 0x1A, 0x20,
+        0x0F, 0x01, 0x11, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 8: Crimson Keep (Yukimura final) */
+        0x0F, 0x06, 0x16, 0x37,
+        0x0F, 0x04, 0x14, 0x30,
+        0x0F, 0x02, 0x12, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 9: Iron Pagoda (castle) */
+        0x0F, 0x06, 0x16, 0x27,
+        0x0F, 0x07, 0x16, 0x30,
+        0x0F, 0x02, 0x12, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 10: Ember Dunes (desert) */
+        0x0F, 0x07, 0x16, 0x37,
+        0x0F, 0x07, 0x17, 0x37,
+        0x0F, 0x04, 0x16, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 11: Winter Palace (snow) */
+        0x0F, 0x0C, 0x1C, 0x30,
+        0x0F, 0x11, 0x21, 0x30,
+        0x0F, 0x02, 0x2C, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 12: Sky Ascent (tall stone climb) */
+        0x0F, 0x0C, 0x1C, 0x30,
+        0x0F, 0x0A, 0x19, 0x20,
+        0x0F, 0x01, 0x11, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    }
+};
+
+/* Stage names live in BANK0 with the other menu/banner strings: BANK2's
+   rodata is full, and start_round reads the name after mapping bank 0. */
+static const char * const adv_stage_names[ADV_STAGE_COUNT] = {
+    "BAMBOO GAUNTLET",
+    "ONI CITADEL",
+    "MIST TEMPLE",
+    "DEMON SPIRE",
+    "ASHEN MARKET",
+    "SKY SHRINE",
+    "TIGER LAIR",
+    "CRIMSON KEEP",
+    "IRON PAGODA",
+    "EMBER DUNES",
+    "WINTER PALACE",
+    "SKY ASCENT"
+};
+
+const char *adv_stage_name_b0(unsigned char stage) {
+    if (stage >= ADV_STAGE_COUNT) stage = 0;
+    return adv_stage_names[stage];
+}
+
+/* biome palette for the stage; copied to RAM because pal_bg() only stores
+   the pointer and the NMI handler dereferences it later, by which time the
+   caller has mapped another bank (e.g. BANK2 for the view restore). Do NOT
+   return the BANK0 table pointer directly: palettes would read from whatever
+   bank happens to be mapped at NMI time. */
+static unsigned char adv_bg_pal_buf[16];
+const unsigned char *adv_bg_pal_b0(unsigned char stage) {
+    unsigned char i;
+    const unsigned char *s;
+    /* Direct index: every stage (including the proof ascent) has its own
+       palette row; the old & 7 alias sent stage 8 to stage 0's palette and
+       left the proof row all zero. */
+    s = adv_bg_pals[(stage >= ADV_STAGE_COUNT) ? 0 : stage];
+    for (i = 0; i < 16; i++) adv_bg_pal_buf[i] = s[i];
+    return adv_bg_pal_buf;
+}
+
+/* Adventure pause/summary banner: draws around the scrolled view. Lives here
+   (BANK0, this file) so the fixed bank keeps room for the main loop.
+   Callers must have BANK0 mapped (start_round, pause and end-of-round paths
+   all establish it explicitly). */
+static void adv_put_nt_tile(unsigned char col, unsigned char row, unsigned char tile) {
+    unsigned int base = (col & 32) ? NAMETABLE_B : NAMETABLE_A;
+    vram_adr(base + ((unsigned int)row << 5) + (col & 31));
+    vram_put(tile);
+}
+
+static void adv_draw_nt_str(unsigned char c0, unsigned char row, const char *s) {
+    unsigned char len = 0, x, i;
+    while (s[len]) len++;
+    if (!len) return;
+    x = (32 - len) >> 1;
+    for (i = 0; i < len; i++) {
+        adv_put_nt_tile((unsigned char)(c0 + x + i), row, (unsigned char)s[i]);
+    }
+}
+
+/* Tall banners are view-relative: the box sits 12 rows below the camera row in
+   the 30-row NT cycle. Flat banners keep the fixed NT row 12. */
+static unsigned char adv_banner_row(unsigned char view_row, unsigned char y) {
+    if (adv.rows > 26) return (unsigned char)((view_row + y) % 30);
+    return y;
+}
+
+void adv_draw_banner_b0(const char *line1, const char *line2) {
+    unsigned char c0 = (unsigned char)(adv.cam_x >> 3);
+    unsigned char r, i, rr, t;
+    unsigned char vr = (adv.rows > 26) ? (unsigned char)(adv.cam_y >> 3) : 0;
+    for (rr = 0; rr <= 4; rr++) {
+        r = adv_banner_row(vr, (unsigned char)(12 + rr));
+        t = (rr == 0 || rr == 4) ? TILE_DIVIDER : TILE_EMPTY;
+        for (i = 0; i < 24; i++) {
+            adv_put_nt_tile((unsigned char)(c0 + 4 + i), r, t);
+        }
+    }
+    adv_draw_nt_str(c0, adv_banner_row(vr, 13), line1);
+    adv_draw_nt_str(c0, adv_banner_row(vr, 15), line2);
+}
+
+
+/* HUD tile refresh: lives here (BANK0) so the fixed bank keeps room. */
+static const unsigned char hud_nt_lsb[4] = { 0x23, 0x2B, 0x33, 0x3B };
+
+void refresh_hud_vram_b0(void) {
+    static unsigned char r_i, r_pos, r_mask, r_am;
+    if (!hud_dirty) return;
+    r_mask = hud_dirty;
+    hud_dirty = 0;
+    r_pos = 0;
+
+    if (game_mode == MODE_TRIALS) {
+        if (r_mask & 0x41) {
+            vram_buf[r_pos++] = 0x20 | NT_UPD_HORZ;
+            vram_buf[r_pos++] = 0x23;
+            vram_buf[r_pos++] = 4;
+            vram_buf[r_pos++] = '0' + trials_rem;
+            r_am = p_ammo[0];
+            vram_buf[r_pos++] = (r_am > 0) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
+            vram_buf[r_pos++] = (r_am > 1) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
+            vram_buf[r_pos++] = (r_am > 2) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
+
+            vram_buf[r_pos++] = 0x20;
+            vram_buf[r_pos++] = 0x35;
+            vram_buf[r_pos++] = '0' + trials_rem;
+
+            vram_buf[r_pos++] = 0x20 | NT_UPD_HORZ;
+            vram_buf[r_pos++] = 0x3A;
+            vram_buf[r_pos++] = 2;
+            vram_buf[r_pos++] = '0' + (trials_sec / 10);
+            vram_buf[r_pos++] = '0' + (trials_sec % 10);
+        }
+    } else {
+        for (r_i = 0; r_i < MAX_PLAYERS; r_i++) {
+            if (!(r_mask & (unsigned char)(1 << r_i)) || slot_cfg[r_i] == SLOT_OFF) continue;
+
+            /* Row 1: NTADR_A((i<<3)+3, 1) is always $20xx */
+            vram_buf[r_pos++] = 0x20 | NT_UPD_HORZ;
+            vram_buf[r_pos++] = hud_nt_lsb[r_i];
+            vram_buf[r_pos++] = 4;
+            vram_buf[r_pos++] = '0' + p_wins[r_i];
+            if (!p_alive[r_i]) {
+                vram_buf[r_pos++] = TILE_SKULL;
+                vram_buf[r_pos++] = TILE_EMPTY;
+                vram_buf[r_pos++] = TILE_EMPTY;
+            } else {
+                r_am = p_ammo[r_i];
+                vram_buf[r_pos++] = (r_am > 0) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
+                vram_buf[r_pos++] = (r_am > 1) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
+                vram_buf[r_pos++] = (r_am > 2) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
+            }
+        }
+    }
+
+    while (tile_upd_cnt > 0) {
+        tile_upd_cnt--;
+        vram_buf[r_pos++] = (unsigned char)(tile_upd_adr[tile_upd_cnt] >> 8);
+        vram_buf[r_pos++] = (unsigned char)(tile_upd_adr[tile_upd_cnt] & 0xFF);
+        vram_buf[r_pos++] = TILE_EMPTY;
+    }
+
+    if (r_pos > 0) {
+        vram_buf[r_pos] = NT_UPD_EOF;
+        set_vram_update(vram_buf);
+    }
+}
+
 void draw_banner_b0(const char *line1, const char *line2) {
     unsigned char len1 = slen(line1), len2 = slen(line2);
+    if (adv_tall_view_b0()) {
+        draw_box_tall_b0(4, 12, 16, 24);
+        if (len1 > 0) put_str_tall_b0((32 - len1) >> 1, 13, line1);
+        if (len2 > 0) put_str_tall_b0((32 - len2) >> 1, 15, line2);
+        return;
+    }
     draw_box_b0(4, 12, 16, 24);
     if (len1 > 0) put_str((32 - len1) >> 1, 13, line1);
     if (len2 > 0) put_str((32 - len2) >> 1, 15, line2);
@@ -490,6 +785,13 @@ void draw_banner_b0(const char *line1, const char *line2) {
 
 void draw_award_banner_b0(const char *line1, const char *line2, const char *line3) {
     unsigned char l1 = slen(line1), l2 = slen(line2), l3 = slen(line3);
+    if (adv_tall_view_b0()) {
+        draw_box_tall_b0(3, 11, 17, 26);
+        if (l1 > 0) put_str_tall_b0((32 - l1) >> 1, 12, line1);
+        if (l2 > 0) put_str_tall_b0((32 - l2) >> 1, 14, line2);
+        if (l3 > 0) put_str_tall_b0((32 - l3) >> 1, 16, line3);
+        return;
+    }
     draw_box_b0(3, 11, 17, 26);
     if (l1 > 0) put_str((32 - l1) >> 1, 12, line1);
     if (l2 > 0) put_str((32 - l2) >> 1, 14, line2);

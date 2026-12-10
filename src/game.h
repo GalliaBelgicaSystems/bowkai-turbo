@@ -110,6 +110,9 @@
 #define SPR_DRAW       0x10
 #define SPR_WALL       0x14
 #define SPR_DEAD       0x18
+#define SPR_DUCK       0x1C
+#define SPR_DRAW_UP    0x24
+#define SPR_WIN        0x2C
 
 #define SPR_ARROW_R    0x20
 #define SPR_ARROW_U    0x21

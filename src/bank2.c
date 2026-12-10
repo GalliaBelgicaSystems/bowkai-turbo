@@ -478,10 +478,19 @@ static void draw_archer_oam_b2(void) {
     } else {
         if (p_invuln[d_idx] > 0 && (frame_cnt & 2)) return;
         if (p_cloak[d_idx] > 0 && !d_draw && (((frame_cnt ^ d_idx) & 7) != 0)) return;
-        if (p_duck[d_idx]) d_sy += 2;
 
-        if (d_draw) {
-            d_base = SPR_DRAW;
+        if ((game_state == STATE_MATCH_END &&
+             ((game_mode == MODE_ADVENTURE) ? adv.clear :
+              ((game_mode == MODE_TEAMS) ? ((d_idx & 1) == winner_id) : (d_idx == winner_id)))) ||
+            (game_mode == MODE_ADVENTURE && adv.clear)) {
+            d_base = SPR_WIN;
+        } else if (game_mode == MODE_ADVENTURE && p_invuln[d_idx] > 55) {
+            d_base = SPR_WALL;
+        } else if (d_draw) {
+            unsigned char aim = p_aim[d_idx];
+            d_base = (aim == DIR_N || aim == DIR_NE || aim == DIR_NW) ? SPR_DRAW_UP : SPR_DRAW;
+        } else if (p_duck[d_idx]) {
+            d_base = SPR_DUCK;
         } else if (!p_ground[d_idx]) {
             d_base = p_wall[d_idx] ? SPR_WALL : SPR_JUMP;
         } else if (p_vx[d_idx] != 0) {

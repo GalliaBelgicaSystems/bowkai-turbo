@@ -19,6 +19,7 @@ OUT_SPLASH_H = os.path.join(REPO_ROOT, "src", "splash_logo_map.h")
 SPLASH_TILE_BASE = 0x90
 
 KENNEY_SHEET = os.path.join(REPO_ROOT, "assets", "kenney", "tilemap_packed.png")
+HERO_SHEET = os.path.join(REPO_ROOT, "assets", "hero_sprites.png")
 SENGOKU_DIR = os.path.join(REPO_ROOT, "assets", "sengoku_bosses")
 TILE_STEP = 21
 
@@ -33,6 +34,96 @@ def kenney_cell(sheet, row, col):
     x0 = col * TILE_STEP
     y0 = row * TILE_STEP
     return sheet.crop((x0, y0, x0 + TILE_STEP, y0 + TILE_STEP))
+
+
+def hero_pose_16x16(hero_sheet, pose_idx):
+    """Convert one 48x48 cell of assets/hero_sprites.png into a crisp 16x16 2bpp NES metasprite.
+
+    Maps: 0=transparent, 1=black interior eyes/mouth ($0F),
+          2=team color headband/bow ($16/$12/$1A/$27), 3=body/arrow highlight ($37/$30).
+    """
+    cell_sz = 48
+    cell = hero_sheet.crop((pose_idx * cell_sz, 0, (pose_idx + 1) * cell_sz, cell_sz))
+    spx = cell.load()
+
+    def classify(r, g, b, a):
+        if a < 128 or (r > 245 and g > 245 and b > 245):
+            return 0
+        lum = 0.299 * r + 0.587 * g + 0.114 * b
+        if lum < 55:
+            return 1
+        if r >= 135 and g < 75 and b < 55:
+            return 2
+        if abs(r - g) < 20 and abs(g - b) < 20 and lum < 190:
+            return 0
+        if r >= 180 and g < 130:
+            return 4
+        return 3
+
+    cxs, cys = [], []
+    for y in range(cell_sz):
+        for x in range(cell_sz):
+            if classify(*spx[x, y]) in (2, 3, 4):
+                cxs.append(x)
+                cys.append(y)
+    sub = cell.crop((min(cxs), min(cys), max(cxs) + 1, max(cys) + 1))
+    sw, sh = sub.size
+    spx = sub.load()
+
+    if pose_idx == 8:
+        nh = 9
+        nw = min(16, max(12, round(sw * (nh / sh))))
+    elif pose_idx == 6:
+        nh = 12
+        nw = min(16, max(13, round(sw * (nh / sh))))
+    else:
+        scale = min(16.0 / sw, 16.0 / sh)
+        nw = max(1, min(16, round(sw * scale)))
+        nh = max(1, min(16, round(sh * scale)))
+    ox = (16 - nw) // 2
+    oy = 16 - nh
+
+    grid = [[0] * 16 for _ in range(16)]
+    for ty in range(nh):
+        sy0 = int(ty * sh / nh)
+        sy1 = max(sy0 + 1, int((ty + 1) * sh / nh))
+        for tx in range(nw):
+            sx0 = int(tx * sw / nw)
+            sx1 = max(sx0 + 1, int((tx + 1) * sw / nw))
+            counts = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0}
+            for sy in range(sy0, min(sh, sy1)):
+                for sx in range(sx0, min(sw, sx1)):
+                    counts[classify(*spx[sx, sy])] += 1
+            total = (sy1 - sy0) * (sx1 - sx0)
+            col_fg = counts[2] + counts[3] + counts[4]
+            all_fg = col_fg + counts[1]
+            if counts[2] * 5 >= total:
+                grid[oy + ty][ox + tx] = 2
+                continue
+            if all_fg * 2 < total:
+                continue
+            if counts[1] * 3 >= total and (counts[3] + counts[4]) * 5 >= total:
+                grid[oy + ty][ox + tx] = 1
+            elif counts[3] + counts[4] >= counts[1]:
+                grid[oy + ty][ox + tx] = 2 if counts[4] >= counts[3] * 2 else 3
+            else:
+                grid[oy + ty][ox + tx] = 1
+
+    cleaned = [row[:] for row in grid]
+    for y in range(16):
+        for x in range(16):
+            if grid[y][x] == 1:
+                for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    nx, ny = x + dx, y + dy
+                    if nx < 0 or nx >= 16 or ny < 0 or ny >= 16 or grid[ny][nx] == 0:
+                        cleaned[y][x] = 0
+                        break
+
+    tl = [row_[:8] for row_ in cleaned[:8]]
+    tr = [row_[8:] for row_ in cleaned[:8]]
+    bl = [row_[:8] for row_ in cleaned[8:]]
+    br = [row_[8:] for row_ in cleaned[8:]]
+    return tl, tr, bl, br
 
 
 def kenney_char_16x16(sheet, row, col, add_bow=False):
@@ -675,24 +766,29 @@ def build_chr():
     print(f"Splash tiles: {len(tile_order)} (0x{SPLASH_TILE_BASE:02X}..0x{SPLASH_TILE_BASE+len(tile_order)-1:02X}), Title logo tiles: {len(tl_tiles)} (0x{TITLE_BASE:02X}..0x{TITLE_BASE+len(tl_tiles)-1:02X})")
 
     # =========================================================================
-    # PT1: Sprites (16x16 Archer Frames, 8-dir Arrows, Reticles, Hazards, FX)
+    # PT1: Sprites (16x16 Hero Archer Frames, 8-dir Arrows, Reticles, Hazards, FX)
     # =========================================================================
 
-    def put_kenney_16x16(base_idx, row, col, add_bow=False):
-        tl, tr, bl, br = kenney_char_16x16(sheet, row, col, add_bow=add_bow)
+    hero_sheet = Image.open(HERO_SHEET).convert("RGBA")
+
+    def put_hero_16x16(base_idx, pose_idx):
+        tl, tr, bl, br = hero_pose_16x16(hero_sheet, pose_idx)
         pt1[base_idx + 0] = encode_tile(tl)
         pt1[base_idx + 1] = encode_tile(tr)
         pt1[base_idx + 2] = encode_tile(bl)
         pt1[base_idx + 3] = encode_tile(br)
 
-    # Kenney Platformer Art: Pixel Redux character frames (row 0, cols 19..28)
-    put_kenney_16x16(0x00, 0, 19)                # IDLE
-    put_kenney_16x16(0x04, 0, 26)                # RUN 1
-    put_kenney_16x16(0x08, 0, 27)                # RUN 2
-    put_kenney_16x16(0x0C, 0, 28)                # JUMP
-    put_kenney_16x16(0x10, 0, 21, add_bow=True)  # DRAW BOW
-    put_kenney_16x16(0x14, 0, 23)                # WALL SLIDE / BRACE
-    put_kenney_16x16(0x18, 0, 22)                # DEAD / KO
+    # Custom high-res Hero Archer sprites (assets/hero_sprites.png, 10 poses)
+    put_hero_16x16(0x00, 0)  # SPR_IDLE
+    put_hero_16x16(0x04, 1)  # SPR_RUN1
+    put_hero_16x16(0x08, 2)  # SPR_RUN2
+    put_hero_16x16(0x0C, 3)  # SPR_JUMP
+    put_hero_16x16(0x10, 4)  # SPR_DRAW (forward)
+    put_hero_16x16(0x14, 7)  # SPR_WALL / HURT recoil
+    put_hero_16x16(0x18, 8)  # SPR_DEAD / KO
+    put_hero_16x16(0x1C, 6)  # SPR_DUCK / crouch
+    put_hero_16x16(0x24, 5)  # SPR_DRAW_UP (aiming up / NE / NW)
+    put_hero_16x16(0x2C, 9)  # SPR_WIN (victory cheer)
 
     # --- 8-Direction Arrows (0x20..0x23) ---
     # 0x20: Arrow RIGHT (OAM_FLIP_H -> LEFT)

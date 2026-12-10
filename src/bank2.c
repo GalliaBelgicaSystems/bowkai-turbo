@@ -733,20 +733,26 @@ static void adv_render_sprites_b2(void) {
 
     if (adv.boss_lock) return;
 
-    /* Mid-level Checkpoint Flagpole */
-    dx = adv.chk_x - cam0;
-    if (dx < 248) {
-        unsigned int sy = adv.chk_y - cam1;
-        if (sy >= 12 && sy < 224) {
-            unsigned char cx = (unsigned char)dx;
-            unsigned char cys = (unsigned char)sy;
-            unsigned char fy = adv.chk_hit ? (unsigned char)(cys - 9 + adv.chk_anim) : (unsigned char)(cys + 5);
-            st = adv.chk_hit ? ((frame_cnt & 8) ? SPR_FLAG_0 : SPR_FLAG_1) : SPR_FLAG_0;
-            sa = adv.chk_hit ? 0 : 1;
-            PUT_SPR2(cx, (unsigned char)(cys - 10), SPR_FLAG_TOP, 3);
-            PUT_SPR2(cx, (unsigned char)(cys - 2),  SPR_FLAG_POLE, 3);
-            PUT_SPR2(cx, (unsigned char)(cys + 6),  SPR_FLAG_POLE, 3);
-            PUT_SPR2((unsigned char)(cx + 5), fy, st, sa);
+    /* Mid-level Checkpoint Flagpoles (chk1 + optional chk2) */
+    for (i = 0; i < 2; i++) {
+        unsigned int fx = i ? adv.chk2_x : adv.chk_x;
+        unsigned int fy = i ? adv.chk2_y : adv.chk_y;
+        unsigned char fhit = (unsigned char)(adv.chk_hit & (1 << i));
+        if (fx == 0) continue;
+        dx = fx - cam0;
+        if (dx < 248) {
+            unsigned int sy = fy - cam1;
+            if (sy >= 12 && sy < 224) {
+                unsigned char cx = (unsigned char)dx;
+                unsigned char cys = (unsigned char)sy;
+                unsigned char f_y = fhit ? (unsigned char)(cys - 9 + adv.chk_anim) : (unsigned char)(cys + 5);
+                st = fhit ? ((frame_cnt & 8) ? SPR_FLAG_0 : SPR_FLAG_1) : SPR_FLAG_0;
+                sa = fhit ? 0 : 1;
+                PUT_SPR2(cx, (unsigned char)(cys - 10), SPR_FLAG_TOP, 3);
+                PUT_SPR2(cx, (unsigned char)(cys - 2),  SPR_FLAG_POLE, 3);
+                PUT_SPR2(cx, (unsigned char)(cys + 6),  SPR_FLAG_POLE, 3);
+                PUT_SPR2((unsigned char)(cx + 5), f_y, st, sa);
+            }
         }
     }
 

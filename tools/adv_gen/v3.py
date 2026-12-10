@@ -40,11 +40,13 @@ from .common import (
     PlacedChunk,
     _decorate_background,
     _pick_checkpoint,
+    _pick_two_checkpoints,
     _place_guaranteed_pickups,
     _stamp_boss_chamber,
     _stamp_intro,
     _stamp_mixed_arena,
     _stamp_mixed_intro,
+    _stamp_portal_exit,
 )
 from .physics import TileGrid
 from .scorer import campaign_difficulty
@@ -884,10 +886,11 @@ def generate_flat_world_v3(
     total_stages: int = 11,
     history: list | None = None,
     max_attempts: int = 40,
+    portal_exit: bool = False,
 ) -> GeneratedStage:
     theme_cfg = FLAT_THEMES[recipe]
-    boss_col = total_cols - 32
-    boss_row = 23 if boss_chamber_idx == 0 else 22
+    boss_col = (total_cols - 16) if portal_exit else (total_cols - 32)
+    boss_row = 22 if portal_exit else (23 if boss_chamber_idx == 0 else 22)
     camp_d = campaign_difficulty(stage_idx, total_stages)
     hist_fps = [ensure_fingerprint(h) for h in history] if history else []
     last_err = ""
@@ -898,7 +901,10 @@ def generate_flat_world_v3(
         rng = random.Random(sub_seed)
         w = WorldV3(rng, total_cols, 26, flat=True, theme=0 if stage_idx == 0 else 1)
         _stamp_intro(w.cv, stage_idx)
-        _stamp_boss_chamber(w.cv, boss_chamber_idx, boss_col)
+        if portal_exit:
+            _stamp_portal_exit(w.cv, stage_idx, boss_col, total_cols, floor_row=boss_row)
+        else:
+            _stamp_boss_chamber(w.cv, boss_chamber_idx, boss_col)
 
         c = 7
         r = 22
@@ -984,12 +990,13 @@ def generate_flat_world_v3(
         rows_out = ["".join(row) for row in w.cv]
         grid = TileGrid(rows_out)
 
-        # Stage 0 stays pure run+jump; stages 1+ unlock dash & spike-free wall-jumps
+        # Stage 0 stays pure run+jump; stages 1+ unlock dash & spiked/spike-free wall-jumps
         use_complex = stage_idx >= 1
+        goal_c = (boss_col + 6) if portal_exit else boss_col
         val = validate_level(
             grid,
             start_col=3,
-            goal_col=boss_col,
+            goal_col=goal_c,
             allow_dash=use_complex,
             allow_walljump=use_complex,
             enemies=tuple(enemies),
@@ -998,10 +1005,18 @@ def generate_flat_world_v3(
         if not val.passed:
             last_err = val.reason
             continue
-        chk = _pick_checkpoint(grid, val, boss_col, hazards, enemies)
-        if chk is None:
-            last_err = "no checkpoint"
-            continue
+        if stage_idx >= 4:
+            chks = _pick_two_checkpoints(grid, val, boss_col, hazards, enemies)
+            if chks is None:
+                last_err = "no checkpoint"
+                continue
+            chk, chk2 = chks
+        else:
+            chk_one = _pick_checkpoint(grid, val, boss_col, hazards, enemies)
+            if chk_one is None:
+                last_err = "no checkpoint"
+                continue
+            chk, chk2 = chk_one, (0, 0)
         perr = _place_guaranteed_pickups(pickups, grid, val, boss_col, hazards, camp_d)
         if perr:
             last_err = perr
@@ -1015,16 +1030,13 @@ def generate_flat_world_v3(
         if stage_idx >= 5 and len(pickups) < 2:
             last_err = "needs >=2 pickups"
             continue
-        if stage_idx >= 5 and len(pickups) < 2:
-            last_err = "needs >=2 pickups"
-            continue
 
         stage = GeneratedStage(
             seed=seed,
             used_seed=sub_seed,
             stage_idx=stage_idx,
             cols=total_cols,
-            boss_col=boss_col,
+            boss_col=0 if portal_exit else boss_col,
             checkpoint=chk,
             rows=rows_out,
             enemies=enemies,
@@ -1034,6 +1046,8 @@ def generate_flat_world_v3(
             validation=val,
             strict_passed=True,
             archetype=f"v3:{recipe}",
+            checkpoint2=chk2,
+            has_portal=portal_exit,
         )
         if not hist_fps:
             return stage
@@ -1134,6 +1148,7 @@ def generate_tall_world_v3(
     need_firebar: bool = False,
     history: list | None = None,
     max_attempts: int = 20,
+    portal_exit: bool = False,
 ) -> GeneratedStage:
     assert (cols <= 64 and rows <= 96) or (cols <= 128 and rows <= 52), (
         f"tall/hybrid stage cap is 96x64 or 52x128, got {rows}x{cols}"
@@ -1301,7 +1316,7 @@ def generate_tall_world_v3(
 
             floor_dir *= -1
 
-        _stamp_mixed_arena(w.cv, arena_floor, arena_c0, cols, rows)
+        _stamp_mixed_arena(w.cv, arena_floor, arena_c0, cols, rows, portal=portal_exit)
 
         enemies = _prune(w.enemies, MAX_ENEMIES)
         hazards = w.hazards[:MAX_HAZARDS]
@@ -1321,10 +1336,18 @@ def generate_tall_world_v3(
         if not val.passed:
             last_err = val.reason
             continue
-        chk = _pick_checkpoint(grid, val, goal_col, hazards, enemies)
-        if chk is None:
-            last_err = "no checkpoint"
-            continue
+        if stage_idx >= 4:
+            chks = _pick_two_checkpoints(grid, val, goal_col, hazards, enemies)
+            if chks is None:
+                last_err = "no checkpoint"
+                continue
+            chk, chk2 = chks
+        else:
+            chk_one = _pick_checkpoint(grid, val, goal_col, hazards, enemies)
+            if chk_one is None:
+                last_err = "no checkpoint"
+                continue
+            chk, chk2 = chk_one, (0, 0)
         perr = _place_guaranteed_pickups(pickups, grid, val, goal_col, hazards, camp_d)
         if perr:
             last_err = perr
@@ -1338,9 +1361,6 @@ def generate_tall_world_v3(
         if stage_idx >= 5 and len(pickups) < 2:
             last_err = "needs >=2 pickups"
             continue
-        if stage_idx >= 5 and len(pickups) < 2:
-            last_err = "needs >=2 pickups"
-            continue
         if need_firebar and not any(h.kind == HZ_FIREBAR for h in hazards):
             last_err = "needs firebar"
             continue
@@ -1350,7 +1370,7 @@ def generate_tall_world_v3(
             used_seed=sub_seed,
             stage_idx=stage_idx,
             cols=cols,
-            boss_col=boss_col,
+            boss_col=0 if portal_exit else boss_col,
             checkpoint=chk,
             rows=rows_out,
             enemies=enemies,
@@ -1360,6 +1380,8 @@ def generate_tall_world_v3(
             validation=val,
             strict_passed=True,
             archetype=f"v3tall:{plan}",
+            checkpoint2=chk2,
+            has_portal=portal_exit,
         )
         if not hist_fps:
             return stage

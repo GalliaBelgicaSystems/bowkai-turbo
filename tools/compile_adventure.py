@@ -8,6 +8,7 @@ if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 OUT_H = os.path.join(REPO_ROOT, "src", "adventure_levels.h")
 OUT_RLE = os.path.join(REPO_ROOT, "src", "adv_rle.c")
+OUT_ZONE0 = os.path.join(REPO_ROOT, "src", "adv_zone0_b6.c")
 
 from tools.adv_gen.challenges import HZ_FIREBAR, PUP_HEART
 from tools.adv_gen.common import BOSS_CHAMBERS, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS
@@ -23,18 +24,35 @@ from tools.adv_gen.validator import validate_level
 # grand palaces); stage 12 is the hand-authored proof ascent.
 TOTAL_STAGES = 12
 # (name, seed, stage_idx, cols, rows, boss_chamber_idx, layout, recipe)
+# Zone 1 (Boss Area) presets: stages 0..10
 GENERATED_PRESETS = [
-    ("adv_stage_0",  101,  0, 176, 26, 0, "flat", "bamboo_grove"),  # 1: Bamboo Gauntlet (longer opener: slimes only, 0 hazards)
-    ("adv_stage_1",  112,  1, 200, 26, 1, "flat", "citadel"),       # 2: Oni Citadel (introduces archers & bats, 0 hazards)
-    ("adv_stage_2",  202,  2, 216, 26, 2, "flat", "valley"),        # 3: Mist Temple (introduces 1st tame vx=1 firebar + vbat)
-    ("adv_stage_3",  301,  3, 128, 52, 3, "tall", "spire_tower"),   # 4: Demon Spire (4x2-screen 2D hybrid + sawblade + wall-jump)
-    ("adv_stage_4",  402,  4, 232, 26, 4, "flat", "market"),        # 5: Ashen Market (sawblades + two-lane rooftops)
-    ("adv_stage_5",  503,  5, 128, 52, 5, "tall", "sky_shrine"),    # 6: Sky Shrine (4x2-screen 2D hybrid sky sanctuary + firebar)
-    ("adv_stage_6",  604,  6, 240, 26, 6, "flat", "lair"),          # 7: Tiger Lair (stalactite caverns + firebar + pits)
-    ("adv_stage_7",  705,  7, 248, 26, 7, "flat", "keep"),          # 8: Crimson Keep (max-width fortress: dual hazards + bastions)
-    ("adv_stage_8",  806,  8,  64, 80, 6, "tall", "pagoda"),        # 9: Iron Pagoda (4-story serpentine switchback pagoda)
-    ("adv_stage_9",  907,  9,  64, 88, 4, "tall", "depths_plunge"), # 10: Ember Dunes (plunge + 4-floor cavern climb)
-    ("adv_stage_10", 108, 10,  64, 96, 7, "tall", "twin_palace"),   # 11: Winter Palace (5-floor grand labyrinth)
+    ("adv_stage_0",  101,  0, 248, 26, 0, "flat", "bamboo_grove"),  # 1: Bamboo Gauntlet (max-width opener, 2 checkpoints)
+    ("adv_stage_1",  112,  1, 232, 26, 1, "flat", "citadel"),       # 2: Oni Citadel Zone 2
+    ("adv_stage_2",  202,  2, 232, 26, 2, "flat", "valley"),        # 3: Mist Temple Zone 2
+    ("adv_stage_3",  301,  3, 128, 52, 3, "tall", "spire_tower"),   # 4: Demon Spire Zone 2 (4x2-screen 2D hybrid)
+    ("adv_stage_4",  402,  4, 240, 26, 4, "flat", "market"),        # 5: Ashen Market Zone 2
+    ("adv_stage_5",  503,  5, 128, 52, 5, "tall", "sky_shrine"),    # 6: Sky Shrine Zone 2 (4x2-screen 2D hybrid)
+    ("adv_stage_6",  604,  6, 240, 26, 6, "flat", "lair"),          # 7: Tiger Lair Zone 2
+    ("adv_stage_7",  705,  7, 248, 26, 7, "flat", "keep"),          # 8: Crimson Keep Zone 2
+    ("adv_stage_8",  806,  8,  64, 80, 6, "tall", "pagoda"),        # 9: Iron Pagoda Zone 2 (4-story tall)
+    ("adv_stage_9",  907,  9,  64, 88, 4, "tall", "depths_plunge"), # 10: Ember Dunes Zone 2 (cavern climb)
+    ("adv_stage_10", 108, 10,  64, 96, 7, "tall", "twin_palace"),   # 11: Winter Palace Zone 2 (5-floor labyrinth)
+]
+
+# Zone 0 (Pre-Boss Portal Area) presets for stages 1..10
+# Note: each Zone 0 ends at a Warp Portal 'O' into Zone 1, doubling stage length
+# (up to 496 cols!) and mixing horizontal + 2D hybrid / tall layouts in one stage.
+ZONE0_PRESETS = [
+    ("adv_z0_stage_1",  5112,  1, 232, 26, 1, "flat", "citadel"),
+    ("adv_z0_stage_2",  5202,  2, 232, 26, 2, "flat", "valley"),
+    ("adv_z0_stage_3",  5301,  3, 216, 26, 3, "flat", "valley"),
+    ("adv_z0_stage_4",  5402,  4, 240, 26, 4, "flat", "market"),
+    ("adv_z0_stage_5",  5503,  5, 216, 26, 5, "flat", "valley"),
+    ("adv_z0_stage_6",  5604,  6, 240, 26, 6, "flat", "lair"),
+    ("adv_z0_stage_7",  5705,  7, 248, 26, 7, "flat", "keep"),
+    ("adv_z0_stage_8",  5806,  8, 216, 26, 6, "flat", "keep"),
+    ("adv_z0_stage_9",  5907,  9, 128, 52, 4, "tall", "spire_tower"),
+    ("adv_z0_stage_10", 5108, 10, 128, 52, 7, "tall", "sky_shrine"),
 ]
 
 # All 11 campaign stages are now procedurally generated; kept empty for imports.
@@ -259,25 +277,113 @@ def all_stages():
     return res, gen_objs
 
 
-def main():
-    stages, gen_objs = all_stages()
+def all_zone0(history=None):
+    """Build Zone 0 (pre-boss portal areas) for stages 1..10."""
+    z0_objs = {}
+    hist = list(history) if history else []
+    for name, seed, sidx, total_cols, total_rows, bc_idx, layout, recipe in ZONE0_PRESETS:
+        if layout == "tall":
+            st = generate_tall_world(
+                seed=seed, stage_idx=sidx, cols=total_cols, rows=total_rows,
+                plan=recipe, total_stages=TOTAL_STAGES - 1,
+                need_firebar=False, history=hist, portal_exit=True,
+            )
+        else:
+            st = generate_flat_world(
+                seed=seed, stage_idx=sidx, total_cols=total_cols,
+                boss_chamber_idx=bc_idx, recipe=recipe,
+                total_stages=TOTAL_STAGES - 1, history=hist, portal_exit=True,
+            )
+        assert st.strict_passed and st.has_portal
+        hist.append(extract_fingerprint(st))
+        z0_objs[sidx] = (name, st)
+    return z0_objs
+
+
+def _emit_entity_tables(lines, prefix, objs, proof_stage=None):
     en_names = {0: "0", 1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER"}
     pup_names = {
-        0: "PUP_NONE",
-        1: "PUP_SHIELD",
-        2: "PUP_WINGS",
-        3: "PUP_BOMB",
-        4: "PUP_DRILL",
-        5: "PUP_BOLT",
-        9: "PUP_HEART",
+        0: "PUP_NONE", 1: "PUP_SHIELD", 2: "PUP_WINGS",
+        3: "PUP_BOMB", 4: "PUP_DRILL", 5: "PUP_BOLT", 9: "PUP_HEART",
     }
+    n = len(objs) + (1 if proof_stage is not None else 0)
+    lines.append(f"static const AdvEnDef {prefix}_en_data[{n}][{MAX_ENEMIES}] = {{")
+    for st in objs:
+        lines.append("    {")
+        for i in range(MAX_ENEMIES):
+            if i < len(st.enemies):
+                e = st.enemies[i]
+                lines.append(f"        {{ {en_names[e.kind]}, {e.x}, {e.y}, {e.vx}, {e.minx}, {e.maxx}, {e.tmr} }},")
+            else:
+                lines.append("        { 0, 0, 240, 0, 0, 0, 0 },")
+        lines.append("    },")
+    if proof_stage is not None:
+        lines.append("    {")
+        for i in range(MAX_ENEMIES):
+            if i < len(proof_stage["enemies"]):
+                e = proof_stage["enemies"][i]
+                lines.append(f"        {{ {en_names[e[0]]}, {e[1]}, {e[2]}, {e[3]}, {e[4]}, {e[5]}, {e[6]} }},")
+            else:
+                lines.append("        { 0, 0, 240, 0, 0, 0, 0 },")
+        lines.append("    },")
+    lines.append("};")
+    lines.append("")
 
-    # RLE lives in BANK4 (16K switchable) so the 8-stage campaign fits; the
-    # fixed-bank decoder (src/adv_decode.c) maps BANK4 to read it. Tables stay
-    # in adventure_levels.h (RODATA2, read while BANK2 is mapped).
+    lines.append(f"static const AdvEnDef {prefix}_haz_data[{n}][{MAX_HAZARDS}] = {{")
+    for st in objs:
+        lines.append("    {")
+        for i in range(MAX_HAZARDS):
+            if i < len(st.hazards):
+                h = st.hazards[i]
+                if h.kind == HZ_FIREBAR:
+                    lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.phase}, 0 }},")
+                else:
+                    lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx}, 0 }},")
+            else:
+                lines.append("        { 0, 0, 240, 0, 0, 0, 0 },")
+        lines.append("    },")
+    if proof_stage is not None:
+        lines.append("    {")
+        for i in range(MAX_HAZARDS):
+            if i < len(proof_stage["hazards"]):
+                h = proof_stage["hazards"][i]
+                lines.append(f"        {{ {h[0]}, {h[1]}, {h[2]}, {h[3]}, {h[4]}, {h[5]}, 0 }},")
+            else:
+                lines.append("        { 0, 0, 240, 0, 0, 0, 0 },")
+        lines.append("    },")
+    lines.append("};")
+    lines.append("")
+
+    lines.append(f"static const AdvPupDef {prefix}_pup_data[{n}][{MAX_PICKUPS}] = {{")
+    for st in objs:
+        lines.append("    {")
+        for i in range(MAX_PICKUPS):
+            if i < len(st.pickups):
+                p = st.pickups[i]
+                lines.append(f"        {{ {pup_names[p.kind]}, {p.x}, {p.y} }},")
+            else:
+                lines.append("        { PUP_NONE, 0, 240 },")
+        lines.append("    },")
+    if proof_stage is not None:
+        lines.append("    {")
+        for i in range(MAX_PICKUPS):
+            if i < len(proof_stage["pickups"]):
+                k, x, y = proof_stage["pickups"][i]
+                lines.append(f"        {{ {pup_names[k]}, {x}, {y} }},")
+            else:
+                lines.append("        { PUP_NONE, 0, 240 },")
+        lines.append("    },")
+    lines.append("};")
+    lines.append("")
+
+
+def main():
+    stages, gen_objs = all_stages()
+    z0_map = all_zone0([extract_fingerprint(st) for st in gen_objs])
+
+    # 1. BANK4: Zone 1 RLE + Zone 1 metadata & entity tables (src/adv_rle.c)
     rle_lines = [
-        "/* Auto-generated by tools/compile_adventure.py — stage RLE in BANK4. */",
-        "/* RLE (count, char) terminated by 0; read via adv_decode_rle_fixed(). */",
+        "/* Auto-generated by tools/compile_adventure.py — Zone 1 RLE + tables in BANK4. */",
         "#include \"game.h\"",
         "",
     ]
@@ -290,104 +396,193 @@ def main():
         rle_lines.append("};")
         rle_lines.append("")
         print(f"{name}: {len(rows) * cols} -> {len(enc)} bytes RLE (cols={cols} rows={len(rows)} chk={chk_xy})")
+
+    assert len(stages) == TOTAL_STAGES
+    nrows = [len(s[3]) for s in stages]
+    chk1_list = [s[2] for s in stages]
+    chk2_list = [st.checkpoint2 for st in gen_objs] + [(0, 0)]
+    boss_col = [s[4] for s in stages]
+    rle_lines.append(f"const unsigned char adv_b4_cols[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[1]) for s in stages) + " };")
+    rle_lines.append(f"const unsigned char adv_b4_rows[{TOTAL_STAGES}] = {{ " + ", ".join(str(n) for n in nrows) + " };")
+    rle_lines.append(f"const unsigned char adv_b4_boss_col[{TOTAL_STAGES}] = {{ " + ", ".join(str(b) for b in boss_col) + " };")
+    rle_lines.append(f"const unsigned int  adv_b4_chk_x[{TOTAL_STAGES}] = {{ " + ", ".join(str(c[0]) for c in chk1_list) + " };")
+    rle_lines.append(f"const unsigned int  adv_b4_chk_y[{TOTAL_STAGES}] = {{ " + ", ".join(str(c[1]) for c in chk1_list) + " };")
+    rle_lines.append(f"const unsigned int  adv_b4_chk2_x[{TOTAL_STAGES}] = {{ " + ", ".join(str(c[0]) for c in chk2_list) + " };")
+    rle_lines.append(f"const unsigned int  adv_b4_chk2_y[{TOTAL_STAGES}] = {{ " + ", ".join(str(c[1]) for c in chk2_list) + " };")
+    rle_lines.append("")
+    _emit_entity_tables(rle_lines, "adv_b4", gen_objs, proof_stage=PROOF_STAGE)
+    rle_lines.append(f"const AdvEnDef * const adv_b4_en[{TOTAL_STAGES}] = {{ " + ", ".join(f"adv_b4_en_data[{i}]" for i in range(TOTAL_STAGES)) + " };")
+    rle_lines.append(f"const AdvEnDef * const adv_b4_haz[{TOTAL_STAGES}] = {{ " + ", ".join(f"adv_b4_haz_data[{i}]" for i in range(TOTAL_STAGES)) + " };")
+    rle_lines.append(f"const AdvPupDef * const adv_b4_pup[{TOTAL_STAGES}] = {{ " + ", ".join(f"adv_b4_pup_data[{i}]" for i in range(TOTAL_STAGES)) + " };")
     with open(OUT_RLE, "w") as f:
         f.write("\n".join(rle_lines) + "\n")
 
+    # 2. BANK6: Zone 0 RLE + tables + decoder (src/adv_zone0_b6.c)
+    z0_indices = sorted(z0_map.keys())
+    z0_objs = [z0_map[idx][1] for idx in z0_indices]
+    z0_lines = [
+        "/* Auto-generated by tools/compile_adventure.py — Zone 0 RLE + decoder in BANK6. */",
+        "#include \"game.h\"",
+        "",
+        "static const unsigned char z0_biome_top[ADV_STAGE_COUNT] = {",
+        "    TILE_STONE_TOP, TILE_CASTLE_TOP, TILE_SNOW_TOP, TILE_SAND_TOP,",
+        "    TILE_CASTLE_TOP, TILE_STONE_TOP, TILE_SNOW_TOP, TILE_SAND_TOP,",
+        "    TILE_CASTLE_TOP, TILE_SAND_TOP, TILE_SNOW_TOP, TILE_STONE_TOP",
+        "};",
+        "static const unsigned char z0_biome_fill[ADV_STAGE_COUNT] = {",
+        "    TILE_STONE, TILE_CASTLE_FILL, TILE_SNOW_FILL, TILE_SAND_FILL,",
+        "    TILE_CASTLE_FILL, TILE_STONE, TILE_SNOW_FILL, TILE_SAND_FILL,",
+        "    TILE_CASTLE_FILL, TILE_SAND_FILL, TILE_SNOW_FILL, TILE_STONE",
+        "};",
+        "static const unsigned char z0_icicle[ADV_STAGE_COUNT] = { 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0 };",
+        "static const unsigned char z0_cactus[ADV_STAGE_COUNT] = { 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0 };",
+        "",
+        "static unsigned char z0_char_to_tile(unsigned char stage, char ch) {",
+        "    switch (ch) {",
+        "        case '#': return z0_biome_top[stage];",
+        "        case '%': return z0_biome_fill[stage];",
+        "        case '=': return TILE_WOOD;",
+        "        case '|': return TILE_PILLAR;",
+        "        case '*': return TILE_CRACKED;",
+        "        case '-': return TILE_BRIDGE;",
+        "        case '^': return TILE_SPIKE_UP;",
+        "        case 'v': return z0_icicle[stage] ? TILE_ICICLE_DN : TILE_SPIKE_DN;",
+        "        case 'O': return TILE_PORTAL;",
+        "        case 'L': return TILE_LANTERN;",
+        "        case 'B': return z0_cactus[stage] ? TILE_CACTUS : TILE_BAMBOO;",
+        "        case 'F': return z0_cactus[stage] ? TILE_CACTUS : TILE_BAMBOO_LF;",
+        "        case 'W': return TILE_SHOJI;",
+        "        case 'T': return TILE_TORII_L;",
+        "        case 'M': return TILE_TORII_M;",
+        "        case 'R': return TILE_TORII_R;",
+        "        case 'P': return TILE_TORII_P;",
+        "        case '/': return TILE_ROOF_L;",
+        "        case '\\\\':return TILE_ROOF_R;",
+        "        case 'A': return TILE_MOUNT;",
+        "        default:  return TILE_EMPTY;",
+        "    }",
+        "}",
+        "static unsigned char z0_tile_pal(unsigned char t) {",
+        "    if (t == TILE_STONE_TOP || t == TILE_STONE || (t >= TILE_CRACKED && t <= TILE_SAND_FILL) ||",
+        "        t == TILE_BAMBOO || t == TILE_BAMBOO_LF || t == TILE_MOUNT) return 1;",
+        "    if ((t >= TILE_SPIKE_UP && t <= TILE_PORTAL) || t == TILE_ICICLE_DN) return 2;",
+        "    if (t == TILE_STAR_FULL || t == TILE_AMMO_FULL || t == TILE_HEART_FULL) return 3;",
+        "    return 0;",
+        "}",
+        "",
+    ]
+    for sidx in z0_indices:
+        zname, zst = z0_map[sidx]
+        enc = rle_encode(zst.rows, zst.cols, len(zst.rows))
+        z0_lines.append(f"static const unsigned char {zname}_rle[{len(enc)}] = {{")
+        for off in range(0, len(enc), 16):
+            chunk = ", ".join(f"0x{b:02X}" for b in enc[off:off + 16])
+            z0_lines.append(f"    {chunk},")
+        z0_lines.append("};")
+        z0_lines.append("")
+        print(f"{zname}: {len(zst.rows) * zst.cols} -> {len(enc)} bytes RLE (cols={zst.cols} rows={len(zst.rows)} chk1={zst.checkpoint} chk2={zst.checkpoint2})")
+
+    nz = len(z0_objs)
+    z0_lines.append(f"static const unsigned char * const z0_rle_tbl[{nz}] = {{ " + ", ".join(f"{z0_map[i][0]}_rle" for i in z0_indices) + " };")
+    z0_lines.append(f"static const unsigned char z0_cols[{nz}] = {{ " + ", ".join(str(st.cols) for st in z0_objs) + " };")
+    z0_lines.append(f"static const unsigned char z0_rows[{nz}] = {{ " + ", ".join(str(len(st.rows)) for st in z0_objs) + " };")
+    z0_lines.append(f"static const unsigned int  z0_chk_x[{nz}] = {{ " + ", ".join(str(st.checkpoint[0]) for st in z0_objs) + " };")
+    z0_lines.append(f"static const unsigned int  z0_chk_y[{nz}] = {{ " + ", ".join(str(st.checkpoint[1]) for st in z0_objs) + " };")
+    z0_lines.append(f"static const unsigned int  z0_chk2_x[{nz}] = {{ " + ", ".join(str(st.checkpoint2[0]) for st in z0_objs) + " };")
+    z0_lines.append(f"static const unsigned int  z0_chk2_y[{nz}] = {{ " + ", ".join(str(st.checkpoint2[1]) for st in z0_objs) + " };")
+    z0_lines.append("")
+    _emit_entity_tables(z0_lines, "adv_z0", z0_objs, proof_stage=None)
+    z0_lines.extend([
+        "void adv_decode_zone0_b6(unsigned char stage) {",
+        "    unsigned char zi = (unsigned char)(stage - 1);",
+        "    const unsigned char *rle;",
+        "    const AdvEnDef *ets;",
+        "    const AdvPupDef *pus;",
+        "    unsigned char ncols, nrows, r, c, t, cnt, p2, sr, sh, tall, stride;",
+        "    unsigned int aidx, row_off, row_step;",
+        "    unsigned char *dst;",
+        "    if (zi >= " + str(nz) + ") zi = 0;",
+        "    ncols = z0_cols[zi];",
+        "    nrows = z0_rows[zi];",
+        "    adv.cols = ncols;",
+        "    adv.rows = nrows;",
+        "    adv.boss_col = 0;",
+        "    adv.has_portal = 1;",
+        "    adv.chk_x = z0_chk_x[zi];",
+        "    adv.chk_y = z0_chk_y[zi];",
+        "    adv.chk2_x = z0_chk2_x[zi];",
+        "    adv.chk2_y = z0_chk2_y[zi];",
+        "    ets = adv_z0_en_data[zi];",
+        "    for (c = 0; c < MAX_ADV_ENEMIES; c++) {",
+        "        const AdvEnDef *e = &ets[c];",
+        "        adv.en_type[c] = e->type;",
+        "        adv.en_x[c] = e->x; adv.en_y[c] = e->y;",
+        "        adv.en_vx[c] = e->vx;",
+        "        adv.en_vy[c] = (e->type == EN_BAT && e->vx == 0 && e->tmr) ? -1 : 1;",
+        "        adv.en_hp[c] = 1;",
+        "        adv.en_minx[c] = e->minx; adv.en_maxx[c] = e->maxx;",
+        "        adv.en_tmr[c] = e->tmr;",
+        "    }",
+        "    ets = adv_z0_haz_data[zi];",
+        "    for (c = 0; c < MAX_ADV_HAZARDS; c++) {",
+        "        const AdvEnDef *hz = &ets[c];",
+        "        adv.ah_active[c] = hz->type;",
+        "        adv.ah_x[c] = (hz->type == HZ_FIREBAR) ? 0 : hz->x;",
+        "        adv.ah_y[c] = hz->y; adv.ah_vx[c] = hz->vx;",
+        "        adv.ah_minx[c] = hz->minx; adv.ah_maxx[c] = hz->maxx;",
+        "    }",
+        "    pus = adv_z0_pup_data[zi];",
+        "    for (c = 0; c < MAX_ADV_PUPS; c++) {",
+        "        const AdvPupDef *pu = &pus[c];",
+        "        adv.ap_type[c] = pu->type; adv.ap_x[c] = pu->x; adv.ap_y[c] = pu->y;",
+        "    }",
+        "    rle = z0_rle_tbl[zi];",
+        "    tall = (nrows > 26);",
+        "    stride = tall ? ((ncols > 64) ? 7 : 6) : 8;",
+        "    row_off = 0;",
+        "    row_step = 1U << stride;",
+        "    dst = arena_map;",
+        "    r = 0; c = 0;",
+        "    while (*rle) {",
+        "        cnt = *rle++;",
+        "        t = z0_char_to_tile(stage, (char)(*rle++));",
+        "        p2 = (t != TILE_EMPTY) ? z0_tile_pal(t) : 0;",
+        "        while (cnt-- && r < nrows) {",
+        "            *dst++ = t;",
+        "            if (p2 != 0) {",
+        "                if (tall) {",
+        "                    sr = (unsigned char)((r + ARENA_ROW_OFF) % 30);",
+        "                    sh = (unsigned char)(((sr & 2) << 1) | (c & 2));",
+        "                    if (ncols > 64) aidx = (((unsigned int)(sr >> 2) & 7) << 6) | (c >> 2);",
+        "                    else aidx = (((unsigned int)(sr >> 2) & 7) << 3) | ((c & 31) >> 2) | ((c & 32) ? 64 : 0);",
+        "                } else {",
+        "                    sr = r + ARENA_ROW_OFF;",
+        "                    sh = (unsigned char)(((sr & 2) << 1) | (c & 2));",
+        "                    aidx = (((unsigned int)sr >> 2) << 6) | (c >> 2);",
+        "                }",
+        "                adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | (p2 << sh));",
+        "            }",
+        "            c++;",
+        "            if (c == ncols) { c = 0; r++; row_off += row_step; dst = arena_map + row_off; }",
+        "        }",
+        "    }",
+        "}",
+    ])
+    with open(OUT_ZONE0, "w") as f:
+        f.write("\n".join(z0_lines) + "\n")
+
+    # 3. Tiny header for BANK2 + check_adv_offsets.py (src/adventure_levels.h)
+    has_z0 = [1 if i in z0_map else 0 for i in range(TOTAL_STAGES)]
     lines = [
-        "/* Auto-generated by tools/compile_adventure.py — tables (RODATA2). RLE in src/adv_rle.c (BANK4). */",
+        "/* Auto-generated by tools/compile_adventure.py — stage width & zone index (RODATA2). */",
         "#ifndef ADVENTURE_LEVELS_H",
         "#define ADVENTURE_LEVELS_H",
         "",
+        f"static const unsigned char adv_stage_cols[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[1]) for s in stages) + " };",
+        f"static const unsigned char adv_has_zone0[{TOTAL_STAGES}] = {{ " + ", ".join(str(x) for x in has_z0) + " };",
+        "",
+        "#endif /* ADVENTURE_LEVELS_H */",
     ]
-    assert len(stages) == TOTAL_STAGES, f"emitting {len(stages)} stages, want TOTAL_STAGES={TOTAL_STAGES}"
-    nrows = [len(s[3]) for s in stages]
-    # Spawn contract (also hardcoded in adv_load_stage_b2): every flat stage
-    # spawns at (24,186); the proof ascent spawns at PROOF_STAGE["spawn"].
-    boss_col = [s[4] for s in stages]
-    lines.append(f"static const unsigned char adv_stage_cols[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[1]) for s in stages) + " };")
-    lines.append(f"static const unsigned char adv_stage_rows[{TOTAL_STAGES}] = {{ " + ", ".join(str(n) for n in nrows) + " };")
-    lines.append(f"static const unsigned int  adv_stage_chk_x[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[2][0]) for s in stages) + " };")
-    lines.append(f"static const unsigned int  adv_stage_chk_y[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[2][1]) for s in stages) + " };")
-    # No spawn tables: every flat stage spawns at (24,186) and only the proof
-    # differs (24,394); the loader hardcodes that (BANK2 rodata is full).
-    lines.append(f"static const unsigned char adv_stage_boss_col[{TOTAL_STAGES}] = {{ " + ", ".join(str(b) for b in boss_col) + " };")
-    lines.append("")
-
-    lines.append(f"static const AdvEnDef adv_gen_en_tbl[{len(gen_objs)}][{MAX_ENEMIES}] = {{")
-    for st in gen_objs:
-        lines.append("    {")
-        for i in range(MAX_ENEMIES):
-            if i < len(st.enemies):
-                e = st.enemies[i]
-                lines.append(f"        {{ {en_names[e.kind]}, {e.x}, {e.y}, {e.vx}, {e.minx}, {e.maxx}, {e.tmr} }},")
-            else:
-                lines.append("        { 0, 0, 240, 0, 0, 0, 0 },")
-        lines.append("    },")
-    lines.append("};")
-    lines.append("")
-
-    lines.append(f"static const AdvEnDef adv_gen_haz_tbl[{len(gen_objs)}][{MAX_HAZARDS}] = {{")
-    for st in gen_objs:
-        lines.append("    {")
-        for i in range(MAX_HAZARDS):
-            if i < len(st.hazards):
-                h = st.hazards[i]
-                if h.kind == HZ_FIREBAR:
-                    # maxx = start phase (0..31); the 24px arm is baked into
-                    # fb_off and the tip-ball runtime (src/adv_actors_b5.c).
-                    lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.phase}, 0 }},")
-                else:
-                    lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx}, 0 }},")
-            else:
-                lines.append("        { 0, 0, 240, 0, 0, 0, 0 },")
-        lines.append("    },")
-    lines.append("};")
-    lines.append("")
-
-    lines.append(f"static const AdvPupDef adv_gen_pup_tbl[{len(gen_objs)}][{MAX_PICKUPS}] = {{")
-    for st in gen_objs:
-        lines.append("    {")
-        for i in range(MAX_PICKUPS):
-            if i < len(st.pickups):
-                p = st.pickups[i]
-                lines.append(f"        {{ {pup_names[p.kind]}, {p.x}, {p.y} }},")
-            else:
-                lines.append("        { PUP_NONE, 0, 240 },")
-        lines.append("    },")
-    lines.append("};")
-    lines.append("")
-
-    # Proof vertical stage entity tables (hand-authored; AdvEnDef/AdvPupDef
-    # come from src/adv_load.c, same as the generated tables above).
-    lines.append(f"static const AdvEnDef adv_proof_en_tbl[{MAX_ENEMIES}] = {{")
-    for i in range(MAX_ENEMIES):
-        if i < len(PROOF_STAGE["enemies"]):
-            e = PROOF_STAGE["enemies"][i]
-            lines.append(f"    {{ {en_names[e[0]]}, {e[1]}, {e[2]}, {e[3]}, {e[4]}, {e[5]}, {e[6]} }},")
-        else:
-            lines.append("    { 0, 0, 240, 0, 0, 0, 0 },")
-    lines.append("};")
-    lines.append("")
-    lines.append(f"static const AdvEnDef adv_proof_haz_tbl[{MAX_HAZARDS}] = {{")
-    for i in range(MAX_HAZARDS):
-        if i < len(PROOF_STAGE["hazards"]):
-            h = PROOF_STAGE["hazards"][i]
-            lines.append(f"    {{ {h[0]}, {h[1]}, {h[2]}, {h[3]}, {h[4]}, {h[5]}, 0 }},")
-        else:
-            lines.append("    { 0, 0, 240, 0, 0, 0, 0 },")
-    lines.append("};")
-    lines.append("")
-    lines.append(f"static const AdvPupDef adv_proof_pup_tbl[{MAX_PICKUPS}] = {{")
-    for i in range(MAX_PICKUPS):
-        if i < len(PROOF_STAGE["pickups"]):
-            k, x, y = PROOF_STAGE["pickups"][i]
-            lines.append(f"    {{ {pup_names[k]}, {x}, {y} }},")
-        else:
-            lines.append("    { PUP_NONE, 0, 240 },")
-    lines.append("};")
-    lines.append("")
-
-    lines.append("#endif /* ADVENTURE_LEVELS_H */")
     with open(OUT_H, "w") as f:
         f.write("\n".join(lines) + "\n")
 

@@ -1020,7 +1020,9 @@ static void start_match(void) {
     }
     round_num = 1;
     adv_stage_cur = adv_stage_opt;
+    adv_zone_cur = 0;
     adv_cp_active = 0;
+    adv_cp_zone = 0;
     adv_total_hits = 0;
     adv_total_sec = 0;
     arena_idx = (arena_opt < ARENA_COUNT) ? arena_opt : ARENA_DOJO;
@@ -1136,6 +1138,8 @@ void main(void) {
     adv_stage_opt = 8;
     adv_godmode = 1;
     start_match();
+    adv_zone_cur = 1;
+    start_round();
 #endif
 
     while (1) {
@@ -1216,9 +1220,24 @@ void main(void) {
                 if (adv.clear || !p_alive[0]) {
                     trade_tmr++;
                     if (trade_tmr >= 40) {
-                        if (adv.clear) {
+                        if (adv.clear == 2) {
+                            adv_zone_cur = 1;
+                            adv_cp_active = 1;
+                            adv_cp_stage = adv.stage;
+                            adv_cp_zone = 1;
+                            adv_cp_x = 0;
+                            adv_cp_y = 0;
+                            game_state = STATE_ROUND_END;
+                            state_timer = 50;
+                            prep_adv_end_banner_b0();
+                            draw_banner_b0("AREA 2", "NEXT ZONE...");
+                            ppu_on_all();
+                            bank0_sfx(SFX_WIN);
+                        } else if (adv.clear) {
                             adv_total_hits += adv.hits_taken;
                             adv_total_sec += adv.time_sec;
+                            adv_zone_cur = 0;
+                            adv_cp_zone = 0;
                             /* 11-stage campaign (stages 0..10); the index-11 proof ascent is
                                reached via stage select, not sequential progression. */
                             if (adv.stage + 1 < ADV_CAMPAIGN_COUNT) {

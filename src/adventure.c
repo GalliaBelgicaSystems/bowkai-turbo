@@ -5,9 +5,9 @@
 /* Bank 1: Adventure Mode Runtime — Sidescrolling Parkour, 3-HP Combat, Enemies & End Bosses */
 
 typedef char adv_state_fits[0x141 - sizeof(AdvState)];
-/* Guard exact AdvState byte size (270B) matching offsets in tools/verify_rom.lua */
-typedef char adv_state_sz_lo[1 + sizeof(AdvState) - 270];
-typedef char adv_state_sz_hi[1 + 270 - sizeof(AdvState)];
+/* Guard exact AdvState byte size (276B) matching offsets in tools/verify_rom.lua */
+typedef char adv_state_sz_lo[1 + sizeof(AdvState) - 276];
+typedef char adv_state_sz_hi[1 + 276 - sizeof(AdvState)];
 
 /* Arrow/particle world coords (ADV_BSS; moved out of AdvState for WRAM room) */
 unsigned int adv_ax[MAX_ARROWS];
@@ -833,31 +833,47 @@ void adv_step_b1(unsigned char *vbuf) {
 
     adv_step_player();
 
-    /* Mid-level Mario-style checkpoint flag trigger. Tall snakes reuse the
-       same x at several heights, so they need the y-band (plus the x window)
-       to avoid tripping the flag from a different shaft. Flat stages keep the
-       original x-only rule: an upper skyway or a jump over the flag must
-       still count, since the flag column is never revisited. */
+    /* Two Mario-style checkpoint flag triggers (chk_hit bit 0 = chk1, bit 1 = chk2). */
     if (adv.chk_anim > 0) adv.chk_anim--;
-    {
-        unsigned char chk_gate;
-        if (adv.rows > 26) {
-            chk_gate = (adv.px + PLR_W >= adv.chk_x && adv.px <= adv.chk_x + 16 &&
-                        adv.py + PLR_H >= adv.chk_y - 8 && adv.py <= adv.chk_y + 16);
-        } else {
-            chk_gate = (adv.px + PLR_W >= adv.chk_x);
+    if (p_alive[0]) {
+        unsigned char i_chk;
+        for (i_chk = 0; i_chk < 2; i_chk++) {
+            unsigned char bit = (unsigned char)(1 << i_chk);
+            unsigned int fx = i_chk ? adv.chk2_x : adv.chk_x;
+            unsigned int fy = i_chk ? adv.chk2_y : adv.chk_y;
+            unsigned char gate;
+            if (fx == 0 || (adv.chk_hit & bit)) continue;
+            if (adv.rows > 26) {
+                gate = (adv.px + PLR_W >= fx && adv.px <= fx + 16 &&
+                        adv.py + PLR_H >= fy - 8 && adv.py <= fy + 16);
+            } else {
+                gate = (adv.px + PLR_W >= fx);
+            }
+            if (gate) {
+                adv.chk_hit |= bit;
+                adv.chk_anim = 14;
+                adv_cp_active = 1;
+                adv_cp_stage = adv.stage;
+                adv_cp_zone = adv.zone;
+                adv_cp_x = fx;
+                adv_cp_y = fy;
+                adv.safe_x = fx;
+                adv.safe_y = fy;
+                adv_spawn_particle(fx + 4, fy - 6, SPR_SPARK, 3);
+                adv_spawn_particle(fx + 4, fy + 2, SPR_SPARK, 0);
+                play_sfx_b1(SFX_POWERUP);
+            }
         }
-        if (!adv.chk_hit && p_alive[0] && chk_gate) {
-            adv.chk_hit = 1;
-            adv.chk_anim = 14;
-            adv_cp_active = 1;
-            adv_cp_stage = adv.stage;
-            adv_cp_x = adv.chk_x;
-            adv_cp_y = adv.chk_y;
-            adv.safe_x = adv.chk_x;
-            adv.safe_y = adv.chk_y;
-            adv_spawn_particle(adv.chk_x + 4, adv.chk_y - 6, SPR_SPARK, 3);
-            adv_spawn_particle(adv.chk_x + 4, adv.chk_y + 2, SPR_SPARK, 0);
+    }
+
+    /* Zone 0 exit portal -> Area 2 transition (clear = 2) */
+    if (adv.has_portal && !adv.clear && p_alive[0]) {
+        unsigned int pxm = adv.px + (PLR_W >> 1);
+        unsigned int pym = adv.py + (PLR_H >> 1);
+        if (adv_col_at(pxm, pym) == COL_PORTAL ||
+            adv_col_at(adv.px + 2, pym) == COL_PORTAL ||
+            adv_col_at(adv.px + PLR_W - 3, pym) == COL_PORTAL) {
+            adv.clear = 2;
             play_sfx_b1(SFX_POWERUP);
         }
     }
@@ -890,7 +906,7 @@ void adv_step_b1(unsigned char *vbuf) {
            so shaft platforms below the arena cannot trigger the lock (which
            would embed the player, as every column < boss_col then reads
            solid). */
-        if (target_cam >= adv.boss_cam_x &&
+        if (!adv.has_portal && target_cam >= adv.boss_cam_x &&
             (!tall || (adv.px >= (unsigned int)adv.boss_col * 8 &&
                         (signed int)adv.py + PLR_H >= (signed int)adv.boss_floor_y - 200 &&
                         (signed int)adv.py <= (signed int)adv.boss_floor_y + 8))) {

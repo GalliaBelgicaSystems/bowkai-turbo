@@ -291,6 +291,8 @@ class GeneratedStage:
     validation: ValidationResult
     strict_passed: bool = True
     archetype: str = ""
+    checkpoint2: tuple[int, int] = (0, 0)
+    has_portal: bool = False
 
 
 def _stamp_boss_chamber(canvas: list[list[str]], boss_chamber_idx: int, boss_col: int) -> None:
@@ -349,8 +351,9 @@ def _stamp_mixed_arena(
     arena_c0: int = 50,
     ncols: int = 64,
     nrows: int = 52,
+    portal: bool = False,
 ) -> int:
-    """Compact end arena for tall stages: open drop shaft above, flat floor, solid right edge."""
+    """Compact end arena (or Zone 0 portal shrine) for tall/hybrid stages."""
     floor_row = max(nrows - 20, min(nrows - 10, floor_row))
     for c in range(arena_c0 - 3, ncols):
         if c >= arena_c0:
@@ -361,7 +364,47 @@ def _stamp_mixed_arena(
             canvas[r][c] = "%"
     for r in range(1, nrows):
         canvas[r][ncols - 1] = "%"
+    if portal:
+        pc = arena_c0 + 5
+        for c, t in enumerate("TMMMMR", start=pc - 2):
+            canvas[floor_row - 4][c] = t
+        canvas[floor_row - 3][pc - 2] = "P"
+        canvas[floor_row - 3][pc + 3] = "P"
+        canvas[floor_row - 2][pc - 2] = "P"
+        canvas[floor_row - 2][pc + 3] = "P"
+        canvas[floor_row - 1][pc - 2] = "P"
+        canvas[floor_row - 1][pc + 3] = "P"
+        canvas[floor_row - 2][pc] = "O"
+        canvas[floor_row - 2][pc + 1] = "O"
+        canvas[floor_row - 1][pc] = "O"
+        canvas[floor_row - 1][pc + 1] = "O"
     return floor_row
+
+
+def _stamp_portal_exit(canvas: list[list[str]], stage_idx: int, portal_col: int, total_cols: int, floor_row: int = 22) -> None:
+    """Stamp a 16-col flat Zone 0 exit shrine containing the Warp Portal 'O'."""
+    ceil_ch = "=" if stage_idx == 0 else "|"
+    for c in range(portal_col, total_cols):
+        canvas[0][c] = ceil_ch
+        for r in range(1, floor_row):
+            canvas[r][c] = "."
+        canvas[floor_row][c] = "#"
+        for r in range(floor_row + 1, ARENA_ROWS):
+            canvas[r][c] = "%"
+    for r in range(1, ARENA_ROWS):
+        canvas[r][total_cols - 1] = "%"
+    pc = portal_col + 6
+    for c, t in enumerate("TMMMMR", start=pc - 2):
+        canvas[floor_row - 4][c] = t
+    for dr in (1, 2, 3):
+        canvas[floor_row - dr][pc - 2] = "P"
+        canvas[floor_row - dr][pc + 3] = "P"
+    canvas[floor_row - 2][pc] = "O"
+    canvas[floor_row - 2][pc + 1] = "O"
+    canvas[floor_row - 1][pc] = "O"
+    canvas[floor_row - 1][pc + 1] = "O"
+    canvas[floor_row - 1][portal_col + 2] = "L"
+    canvas[floor_row - 1][total_cols - 3] = "L"
 
 
 def _decorate_background(canvas: list[list[str]], rng: random.Random, stage_idx: int, boss_col: int = 96) -> None:
@@ -390,6 +433,59 @@ def _hz_near_hx(h: HazardSpec, hx: int, hy: int) -> bool:
         rr = FIREBAR_ARM_PX
         return h.x - rr - 8 <= hx <= h.x + rr + 8 and abs(h.y - hy) <= rr + 8
     return h.minx - 8 <= hx <= h.maxx + 8 and abs(h.y - hy) <= 16
+
+
+def _pick_two_checkpoints(
+    grid: TileGrid,
+    val: ValidationResult,
+    goal_col: int,
+    hazards: list[HazardSpec],
+    enemies: list[EnemySpec],
+) -> tuple[tuple[int, int], tuple[int, int]] | None:
+    """Pick two safe checkpoint ledges along the validated path (~1/3 and ~2/3)."""
+    # Map each ledge along the validated spine to its path progress t in [0..1]
+    spine_pos: dict[tuple[int, int, int], float] = {}
+    n_edges = max(1, len(val.path_edges))
+    for idx, edge in enumerate(val.path_edges):
+        k = (edge.dst.row, edge.dst.c_start, edge.dst.c_end)
+        if k not in spine_pos:
+            spine_pos[k] = (idx + 1) / float(n_edges)
+
+    cands: list[tuple[int, float, int, int]] = []
+    for li in val.visited_indices:
+        ld = val.ledges[li]
+        if ld.c_end < 12 or ld.c_start > goal_col - 10 or ld.row < 6:
+            continue
+        k = (ld.row, ld.c_start, ld.c_end)
+        prog = spine_pos.get(k, min(0.95, max(0.05, ld.c_start / max(1, goal_col))))
+        for c in range(max(10, ld.c_start + 1), min(goal_col - 8, ld.c_end - 1) + 1):
+            if any(grid.col_at_rc(ld.row - dr, c) >= COL_SPIKE for dr in range(1, 5)):
+                continue
+            cx = c * 8
+            cy = 24 + ld.row * 8 - 14
+            if any(_hz_near_cx(h, cx, cy) for h in hazards):
+                continue
+            if any(abs(e.x - cx) <= 24 and abs(e.y - cy) <= 20 for e in enemies):
+                continue
+            kind_pen = 0 if ld.kind == COL_SOLID else 1
+            cands.append((kind_pen, prog, cx, cy))
+    if not cands:
+        return None
+    # Checkpoint 1: safest near 1/3 progress (or col)
+    c1 = min(cands, key=lambda item: (item[0], abs(item[1] - 0.34)))
+    chk1 = (c1[2], c1[3])
+    # Checkpoint 2: safest near 2/3 progress, distinct from chk1
+    cands2 = [
+        item for item in cands
+        if abs(item[2] - chk1[0]) + abs(item[3] - chk1[1]) >= 96 and item[1] >= c1[1] - 0.05
+    ]
+    if not cands2:
+        cands2 = [item for item in cands if abs(item[2] - chk1[0]) + abs(item[3] - chk1[1]) >= 48]
+    if not cands2:
+        return chk1, (0, 0)
+    c2 = min(cands2, key=lambda item: (item[0], abs(item[1] - 0.68)))
+    chk2 = (c2[2], c2[3])
+    return chk1, chk2
 
 
 def _pick_checkpoint(

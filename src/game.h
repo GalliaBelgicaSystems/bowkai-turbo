@@ -556,6 +556,10 @@ typedef struct {
     unsigned int  chk_y;
     unsigned char chk_hit;
     unsigned char chk_anim;
+    unsigned int  chk2_x;
+    unsigned int  chk2_y;
+    unsigned char zone;
+    unsigned char has_portal;
 } AdvState;
 #define adv (*(AdvState *)0x7C00)
 /* Adventure arrow/particle world coords (ADV_BSS; readable from any bank).
@@ -568,8 +572,26 @@ extern unsigned char adv_stage_opt;
 extern unsigned char adv_godmode;  /* 1=GODMODE (player can't die), 0=normal */
 extern unsigned char adv_cp_active;
 extern unsigned char adv_cp_stage;
+extern unsigned char adv_cp_zone;
+extern unsigned char adv_zone_cur;
 extern unsigned int  adv_cp_x;
 extern unsigned int  adv_cp_y;
+
+typedef struct {
+    unsigned char type;
+    unsigned int  x;
+    unsigned int  y;
+    signed char   vx;
+    unsigned int  minx;
+    unsigned int  maxx;
+    unsigned char tmr;
+} AdvEnDef;
+
+typedef struct {
+    unsigned char type;
+    unsigned int  x;
+    unsigned int  y;
+} AdvPupDef;
 
 /* Tall helpers live in BANK5 (src/adv_tall_b5.c); horizontal paths stay in place. */
 /* Adventure helpers (Bank 1: src/adventure.c, Bank 2: src/adv_load.c) */
@@ -621,9 +643,10 @@ extern const signed char fb_off[32];
 extern unsigned char fb_tick[MAX_ADV_HAZARDS];
 void adv_draw_init_vram_b2(void);
 void adv_restore_view_vram_b2(void);
-/* Banked stage RLE (fixed-decode trampoline reads BANK4 while caller is BANK2) */
-void adv_decode_rle_fixed(unsigned char stage, unsigned char ncols, unsigned char nrows);
-void adv_decode_bank4(unsigned char stage, unsigned char ncols, unsigned char nrows);
+/* Banked stage RLE + metadata (fixed-decode trampoline reads BANK4 or BANK6 while caller is BANK2) */
+void adv_decode_rle_fixed(unsigned char stage, unsigned char zone);
+void adv_decode_bank4(unsigned char stage);
+void adv_decode_zone0_b6(unsigned char stage);
 void build_match_award_b1(char *out);
 
 /* Bank 1 -> Bank 0 -> Bank 1 SFX bridge */

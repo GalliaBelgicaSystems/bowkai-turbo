@@ -44,6 +44,17 @@ static const unsigned char * const u_rle_tbl[ADV_STAGE_COUNT] = {
     adv_stage_8_rle, adv_stage_9_rle, adv_stage_10_rle, adv_stage_11_rle
 };
 
+extern const unsigned char adv_b4_cols[ADV_STAGE_COUNT];
+extern const unsigned char adv_b4_rows[ADV_STAGE_COUNT];
+extern const unsigned char adv_b4_boss_col[ADV_STAGE_COUNT];
+extern const unsigned int  adv_b4_chk_x[ADV_STAGE_COUNT];
+extern const unsigned int  adv_b4_chk_y[ADV_STAGE_COUNT];
+extern const unsigned int  adv_b4_chk2_x[ADV_STAGE_COUNT];
+extern const unsigned int  adv_b4_chk2_y[ADV_STAGE_COUNT];
+extern const AdvEnDef * const adv_b4_en[ADV_STAGE_COUNT];
+extern const AdvEnDef * const adv_b4_haz[ADV_STAGE_COUNT];
+extern const AdvPupDef * const adv_b4_pup[ADV_STAGE_COUNT];
+
 static unsigned char u_char_to_tile(unsigned char stage, char ch) {
     switch (ch) {
         case '#': return u_biome_top[stage];
@@ -81,41 +92,94 @@ static unsigned char u_tile_pal(unsigned char t) {
     return 0;
 }
 
-void adv_decode_bank4(unsigned char stage, unsigned char ncols, unsigned char nrows) {
+void adv_decode_bank4(unsigned char stage) {
     const unsigned char *rle;
-    unsigned char r, c, t, cnt, p2, sr, sh;
+    const AdvEnDef *ets;
+    const AdvPupDef *pus;
+    unsigned char ncols, nrows, r, c, t, cnt, p2, sr, sh;
     unsigned int aidx;
     unsigned char tall, stride;
     if (stage >= ADV_STAGE_COUNT) stage = 0;
+    ncols = adv_b4_cols[stage];
+    nrows = adv_b4_rows[stage];
+    adv.cols = ncols;
+    adv.rows = nrows;
+    adv.boss_col = adv_b4_boss_col[stage];
+    adv.has_portal = 0;
+    adv.chk_x = adv_b4_chk_x[stage];
+    adv.chk_y = adv_b4_chk_y[stage];
+    adv.chk2_x = adv_b4_chk2_x[stage];
+    adv.chk2_y = adv_b4_chk2_y[stage];
+
+    ets = adv_b4_en[stage];
+    for (c = 0; c < MAX_ADV_ENEMIES; c++) {
+        const AdvEnDef *e = &ets[c];
+        adv.en_type[c] = e->type;
+        adv.en_x[c]    = e->x;
+        adv.en_y[c]    = e->y;
+        adv.en_vx[c]   = e->vx;
+        adv.en_vy[c]   = (e->type == EN_BAT && e->vx == 0 && e->tmr) ? -1 : 1;
+        adv.en_hp[c]   = 1;
+        adv.en_minx[c] = e->minx;
+        adv.en_maxx[c] = e->maxx;
+        adv.en_tmr[c]  = e->tmr;
+    }
+    ets = adv_b4_haz[stage];
+    for (c = 0; c < MAX_ADV_HAZARDS; c++) {
+        const AdvEnDef *hz = &ets[c];
+        adv.ah_active[c] = hz->type;
+        adv.ah_x[c]      = (hz->type == HZ_FIREBAR) ? 0 : hz->x;
+        adv.ah_y[c]      = hz->y;
+        adv.ah_vx[c]     = hz->vx;
+        adv.ah_minx[c]   = hz->minx;
+        adv.ah_maxx[c]   = hz->maxx;
+    }
+    pus = adv_b4_pup[stage];
+    for (c = 0; c < MAX_ADV_PUPS; c++) {
+        const AdvPupDef *pu = &pus[c];
+        adv.ap_type[c] = pu->type;
+        adv.ap_x[c]    = pu->x;
+        adv.ap_y[c]    = pu->y;
+    }
+
     rle = u_rle_tbl[stage];
     tall = (nrows > 26);
     stride = tall ? ((ncols > 64) ? 7 : 6) : 8;
     r = 0; c = 0;
-    while (*rle) {
-        cnt = *rle++;
-        t = u_char_to_tile(stage, (char)(*rle++));
-        p2 = (t != TILE_EMPTY) ? u_tile_pal(t) : 0;
-        while (cnt-- && r < nrows) {
-            arena_map[((unsigned int)r << stride) + c] = t;
-            if (p2 != 0) {
-                if (tall) {
-                    sr = (unsigned char)((r + ARENA_ROW_OFF) % 30);
-                    sh = (unsigned char)(((sr & 2) << 1) | (c & 2));
-                    if (ncols > 64) {
-                        aidx = (((unsigned int)(sr >> 2) & 7) << 6) | (c >> 2);
+    {
+        unsigned int row_off = 0;
+        unsigned int row_step = 1U << stride;
+        unsigned char *dst = arena_map;
+        while (*rle) {
+            cnt = *rle++;
+            t = u_char_to_tile(stage, (char)(*rle++));
+            p2 = (t != TILE_EMPTY) ? u_tile_pal(t) : 0;
+            while (cnt-- && r < nrows) {
+                *dst++ = t;
+                if (p2 != 0) {
+                    if (tall) {
+                        sr = (unsigned char)((r + ARENA_ROW_OFF) % 30);
+                        sh = (unsigned char)(((sr & 2) << 1) | (c & 2));
+                        if (ncols > 64) {
+                            aidx = (((unsigned int)(sr >> 2) & 7) << 6) | (c >> 2);
+                        } else {
+                            aidx = (((unsigned int)(sr >> 2) & 7) << 3) | ((c & 31) >> 2) |
+                                   ((c & 32) ? 64 : 0);
+                        }
                     } else {
-                        aidx = (((unsigned int)(sr >> 2) & 7) << 3) | ((c & 31) >> 2) |
-                               ((c & 32) ? 64 : 0);
+                        sr = r + ARENA_ROW_OFF;
+                        sh = (unsigned char)(((sr & 2) << 1) | (c & 2));
+                        aidx = (((unsigned int)sr >> 2) << 6) | (c >> 2);
                     }
-                } else {
-                    sr = r + ARENA_ROW_OFF;
-                    sh = (unsigned char)(((sr & 2) << 1) | (c & 2));
-                    aidx = (((unsigned int)sr >> 2) << 6) | (c >> 2);
+                    adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | (p2 << sh));
                 }
-                adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | (p2 << sh));
+                c++;
+                if (c == ncols) {
+                    c = 0; r++;
+                    row_off += row_step;
+                    dst = arena_map + row_off;
+                }
             }
-            c++;
-            if (c == ncols) { c = 0; r++; }
         }
     }
 }

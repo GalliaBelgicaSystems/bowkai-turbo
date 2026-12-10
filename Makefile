@@ -9,7 +9,7 @@ OUT     = build/Bowkai.nes
 DIST    = dist/Bowkai.nes
 CHR     = assets/tiles.chr
 
-OBJ = src/main.o src/bank_x.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/adventure.o src/adv_load.o src/bank2.o src/firebar.o src/adv_rle.o src/adv_unpack.o src/adv_decode.o src/adv_tall_b5.o src/adv_actors_b5.o crt0.o
+OBJ = src/main.o src/bank_x.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/adventure.o src/adv_load.o src/bank2.o src/firebar.o src/adv_rle.o src/adv_unpack.o src/adv_decode.o src/adv_tall_b5.o src/adv_actors_b5.o src/adv_zone0_b6.o crt0.o
 
 all: $(OUT)
 
@@ -59,6 +59,7 @@ src/adventure.o:        CFLAGS = $(CLOCAL) --code-name BANK1 --rodata-name RODAT
 src/adv_load.o:         CFLAGS = $(CLOCAL) --code-name BANK2 --rodata-name RODATA2 --bss-name ADV_BSS
 src/bank2.o:            CFLAGS = $(CLOCAL) --code-name BANK2 --rodata-name RODATA2 --bss-name ADV_BSS
 src/adv_rle.o:          CFLAGS = $(CLOCAL) --code-name BANK4 --rodata-name RODATA4
+src/adv_zone0_b6.o:     CFLAGS = $(BASE) --code-name BANK6 --rodata-name RODATA6
 src/adv_tall_b5.o:      CFLAGS = $(CLOCAL) --code-name BANK5 --rodata-name RODATA5 --bss-name ADV_BSS
 src/adv_actors_b5.o:    CFLAGS = $(CLOCAL) --code-name BANK5 --rodata-name RODATA5 --bss-name ADV_BSS
 

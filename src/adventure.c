@@ -848,40 +848,43 @@ void adv_step_b1(unsigned char *vbuf) {
     /* Two Mario-style checkpoint flag triggers (chk_hit bit 0 = chk1, bit 1 = chk2). */
     if (adv.chk_anim > 0) adv.chk_anim--;
     if (p_alive[0] && adv.chk_hit != 3) {
-        unsigned char bit = 0;
-        unsigned int fx = 0, fy = 0;
         if (!(adv.chk_hit & 1) && adv.chk_x) {
-            fx = adv.chk_x; fy = adv.chk_y; bit = 1;
-        }
-        if (bit) {
-            unsigned char gate = tall
-                ? (adv.px + PLR_W >= fx && adv.px <= fx + 16 &&
-                   adv.py + PLR_H >= fy - 8 && adv.py <= fy + 16)
-                : (adv.px + PLR_W >= fx);
-            if (!gate) bit = 0;
-        }
-        if (!bit && !(adv.chk_hit & 2) && adv.chk2_x) {
-            fx = adv.chk2_x; fy = adv.chk2_y; bit = 2;
-            if (!(tall
-                ? (adv.px + PLR_W >= fx && adv.px <= fx + 16 &&
-                   adv.py + PLR_H >= fy - 8 && adv.py <= fy + 16)
-                : (adv.px + PLR_W >= fx))) {
-                bit = 0;
+            unsigned int fx = adv.chk_x, fy = adv.chk_y;
+            if (tall ? (adv.px + PLR_W >= fx && adv.px <= fx + 16 &&
+                        adv.py + PLR_H >= fy - 8 && adv.py <= fy + 16)
+                     : (adv.px + PLR_W >= fx)) {
+                adv.chk_hit |= 1;
+                adv.chk_anim = 14;
+                adv_cp_active = 1;
+                adv_cp_stage = adv.stage;
+                adv_cp_zone = adv.zone;
+                adv_cp_x = fx;
+                adv_cp_y = fy;
+                adv.safe_x = fx;
+                adv.safe_y = fy;
+                adv_spawn_particle(fx + 4, fy - 6, SPR_SPARK, 3);
+                adv_spawn_particle(fx + 4, fy + 2, SPR_SPARK, 0);
+                play_sfx_b1(SFX_POWERUP);
             }
         }
-        if (bit) {
-            adv.chk_hit |= bit;
-            adv.chk_anim = 14;
-            adv_cp_active = 1;
-            adv_cp_stage = adv.stage;
-            adv_cp_zone = adv.zone;
-            adv_cp_x = fx;
-            adv_cp_y = fy;
-            adv.safe_x = fx;
-            adv.safe_y = fy;
-            adv_spawn_particle(fx + 4, fy - 6, SPR_SPARK, 3);
-            adv_spawn_particle(fx + 4, fy + 2, SPR_SPARK, 0);
-            play_sfx_b1(SFX_POWERUP);
+        if (!(adv.chk_hit & 2) && adv.chk2_x) {
+            unsigned int fx = adv.chk2_x, fy = adv.chk2_y;
+            if (tall ? (adv.px + PLR_W >= fx && adv.px <= fx + 16 &&
+                        adv.py + PLR_H >= fy - 8 && adv.py <= fy + 16)
+                     : (adv.px + PLR_W >= fx)) {
+                adv.chk_hit |= 2;
+                adv.chk_anim = 14;
+                adv_cp_active = 1;
+                adv_cp_stage = adv.stage;
+                adv_cp_zone = adv.zone;
+                adv_cp_x = fx;
+                adv_cp_y = fy;
+                adv.safe_x = fx;
+                adv.safe_y = fy;
+                adv_spawn_particle(fx + 4, fy - 6, SPR_SPARK, 3);
+                adv_spawn_particle(fx + 4, fy + 2, SPR_SPARK, 0);
+                play_sfx_b1(SFX_POWERUP);
+            }
         }
     }
 

@@ -1304,9 +1304,109 @@ check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + O
         memory.readbyte(ADDR_STATE), memory.readbyte(ADV_BASE + OFF_STAGE),
         memory.readbyte(ADV_BASE + OFF_ZONE), memory.readbyte(ADV_BASE + OFF_HP)))
 
--- 7e. Defeat Boss 2 (Shuten-Doji, 8 HP) -> Stage 3 (MIST TEMPLE), then Boss 3 (Orochi, 8 HP) -> Stage 4 (DEMON SPIRE) -> Boss 4 (Tamamo, 10 HP) -> ADVENTURE CLEAR!
+-- 7e. Systematic scroll + NMI Sprite-0 split + VRAM integrity sweep for any
+-- flat or 128x52 2D-hybrid zone (guards against missed splits on lag frames
+-- and nametable wrap/streaming corruption across regenerated levels).
+local function check_zone_scroll_integrity(full_sweep)
+    if memory.readbyte(ADV_BASE + OFF_BOSS_LOCK) ~= 0 then return end
+    local stg = memory.readbyte(ADV_BASE + OFF_STAGE)
+    local zn = memory.readbyte(ADV_BASE + OFF_ZONE)
+    local cols = memory.readbyte(ADV_BASE + OFF_COLS)
+    local rows = memory.readbyte(ADV_BASE + OFF_ROWS)
+    local has_p = memory.readbyte(ADV_BASE + OFF_HAS_PORTAL)
+    local bcol = memory.readbyte(ADV_BASE + OFF_BOSS_COL)
+    local vseq_a = assert(SYM["_adv_vram_seq"])
+    local vack_a = assert(SYM["_adv_vram_ack"])
+    local max_px = (has_p == 1) and ((cols - 20) * 8) or ((bcol > 8 and (bcol - 6) * 8) or ((cols - 36) * 8))
+
+    if rows <= 26 then
+        local w2005, missed, mism = 0, 0, 0
+        local first_mism = ""
+        memory.registerwrite(0x2005, 1, function() w2005 = w2005 + 1 end)
+        local nframes = full_sweep and 440 or 96
+        for f = 1, nframes do
+            local px = read_u16(ADV_BASE + OFF_PX)
+            if px + 4 < max_px then
+                write_u16(ADV_BASE + OFF_PX, px + 4)
+            end
+            write_u16(ADV_BASE + OFF_PY, 110)
+            memory.writebyte(ADDR_P_VY, 0)
+            memory.writebyte(ADDR_P_GND, 1)
+            memory.writebyte(ADDR_P_INVULN, 20)
+            local btn = { right = true }
+            if (f % 16) == 0 then btn.B = true end
+            w2005 = 0
+            step_n(1, btn)
+            if w2005 < 4 then missed = missed + 1 end
+            if (f % 32 == 0 or f == nframes) and memory.readbyte(vseq_a) == memory.readbyte(vack_a)
+                and memory.readbyte(ADV_BASE + OFF_CRACK_CNT) == 0 then
+                local c0 = math.floor(read_u16(ADV_BASE + OFF_CAM_X) / 8)
+                for c = c0, math.min(c0 + 31, cols - 1) do
+                    local nt = ((c % 64) >= 32) and 0x2400 or 0x2000
+                    local nc = c % 32
+                    for r = 0, 25 do
+                        local want = memory.readbyte(0x6000 + r * 256 + c)
+                        local got = ppu.readbyte(nt + (r + 3) * 32 + nc)
+                        if got ~= want then
+                            mism = mism + 1
+                            if first_mism == "" then
+                                first_mism = string.format("f=%d c=%d r=%d want=%02X got=%02X", f, c, r, want, got)
+                            end
+                        end
+                    end
+                end
+            end
+            if read_u16(ADV_BASE + OFF_PX) + 4 >= max_px then break end
+        end
+        memory.registerwrite(0x2005, 1, nil)
+        check(missed == 0, string.format("Stage %d zone %d missed %d flat NMI Sprite-0 splits during scroll", stg + 1, zn, missed))
+        check(mism == 0, string.format("Stage %d zone %d VRAM mismatch during flat scroll: %d (%s)", stg + 1, zn, mism, first_mism))
+    elseif cols == 128 and rows == 52 then
+        -- 2D hybrid: scroll across NT-A/NT-B wrap and verify full 30x32 window
+        for f = 1, 140 do
+            local px = read_u16(ADV_BASE + OFF_PX)
+            if px + 3 < max_px then write_u16(ADV_BASE + OFF_PX, px + 3) end
+            write_u16(ADV_BASE + OFF_PY, 160)
+            memory.writebyte(ADDR_P_VY, 0)
+            memory.writebyte(ADDR_P_GND, 1)
+            memory.writebyte(ADDR_P_INVULN, 20)
+            step_n(1, { right = true })
+            if read_u16(ADV_BASE + OFF_PX) + 3 >= max_px then break end
+        end
+        for _ = 1, 16 do
+            memory.writebyte(ADDR_P_INVULN, 20)
+            memory.writebyte(ADDR_P_VY, 0)
+            memory.writebyte(ADDR_P_GND, 1)
+            step_n(1)
+        end
+        local c0 = math.floor(read_u16(ADV_BASE + OFF_CAM_X) / 8)
+        local cy = read_u16(ADV_BASE + OFF_CAM_Y)
+        local r0 = math.floor(cy / 8) - 3
+        if r0 + 30 > rows then r0 = rows - 30 end
+        if r0 < 0 then r0 = 0 end
+        local mism, first_mism = 0, ""
+        for w = r0, r0 + 29 do
+            local R = (w + 3) % 30
+            for c = c0, math.min(c0 + 31, cols - 1) do
+                local nt = ((c % 64) >= 32) and 0x2400 or 0x2000
+                local want = memory.readbyte(0x6000 + w * 128 + c)
+                local got = ppu.readbyte(nt + R * 32 + (c % 32))
+                if got ~= want then
+                    mism = mism + 1
+                    if first_mism == "" then
+                        first_mism = string.format("w=%d c=%d want=%02X got=%02X", w, c, want, got)
+                    end
+                end
+            end
+        end
+        check(mism == 0, string.format("Stage %d zone %d 128x52 hybrid VRAM mismatch: %d (%s)", stg + 1, zn, mism, first_mism))
+    end
+end
+
+-- Defeat Boss 2 (Shuten-Doji, 8 HP) -> Stage 3 (MIST TEMPLE), then Boss 3 (Orochi, 8 HP) -> Stage 4 (DEMON SPIRE) -> Boss 4 (Tamamo, 10 HP) -> ADVENTURE CLEAR!
 local function enter_zone1_if_portal()
     if memory.readbyte(ADV_BASE + OFF_HAS_PORTAL) ~= 1 then return end
+    check_zone_scroll_integrity(false)
     local zc = memory.readbyte(ADV_BASE + OFF_COLS)
     local zr = memory.readbyte(ADV_BASE + OFF_ROWS)
     local stride = (zr > 26) and ((zc > 64) and 128 or 64) or 256
@@ -1339,6 +1439,7 @@ end
 
 local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory, expect_air, tall)
     enter_zone1_if_portal()
+    check_zone_scroll_integrity(false)
     -- On later stages (stage >= 4), verify 2nd checkpoint is present and triggerable
     if memory.readbyte(ADV_BASE + OFF_STAGE) >= 4 then
         local c2x = read_u16(ADV_BASE + OFF_CHK2_X)
@@ -1895,6 +1996,9 @@ check(memory.readbyte(ADV_BASE + OFF_STAGE) == 7 and memory.readbyte(ADV_BASE + 
 -- a BANK5 caller is mapped). If this trips, someone made fights heavier.
 do
     enter_zone1_if_portal()
+    -- Full 248-col scroll + split + VRAM sweep across Stage 8 Zone 2 (regression
+    -- check for mid-screen background flicker on busy flat overrun frames).
+    check_zone_scroll_integrity(true)
     local wc_cols, wc_py = 248, 186
     local wc_cam = (wc_cols - 32) * 8
     write_u16(ADV_BASE + OFF_CAM_X, wc_cam - 272)
@@ -1908,7 +2012,8 @@ do
         if memory.readbyte(ADV_BASE + OFF_BOSS_LOCK) == 1 and read_u16(ADV_BASE + OFF_CAM_X) == wc_cam then break end
     end
     check(memory.readbyte(ADV_BASE + OFF_BOSS_LOCK) == 1, "Expected boss lock for worst-case probe")
-    local wc_cyc, wc_lag, wc_warm = 0, 0, false
+    local wc_cyc, wc_lag, wc_warm, wc_w2005, wc_miss = 0, 0, false, 0, 0
+    memory.registerwrite(0x2005, 1, function() wc_w2005 = wc_w2005 + 1 end)
     local wc_meter = debugger and debugger.getcyclescount
     if wc_meter then
         memory.registerexec(ADDR_WAIT_NMI, function()
@@ -1946,7 +2051,9 @@ do
             -- 9 frames, the same sustained rate as the boss-defeat scripts).
             -- Faster than any human mash; slower would under-load the test.
             local hold_b = (f % 9) < 2
+            wc_w2005 = 0
             if hold_b then step_n(1, { up = true, B = true }) else step_n(1, { up = true }) end
+            if wc_w2005 < 4 then wc_miss = wc_miss + 1 end
             if emu.lagged() then
                 ph_lag = ph_lag + 1
                 if ph_first < 0 then ph_first = f end
@@ -1958,10 +2065,13 @@ do
             pi, tostring(ph.bats), tostring(ph.glue), ph_lag, ph_first))
         wc_lag = wc_lag + ph_lag
     end
-    if wc_meter then memory.registerexec(ADDR_WAIT_NMI, nil) memory.registerexec(ADDR_WAIT_NMI + 10, nil) end        log(string.format("[7+] WORST-CASE FLAT: lag=%d max_cycles=%d (%.1f%% of NTSC)",
-            wc_lag, wc_cyc, (wc_cyc / 29780.0) * 100.0))
-        check(wc_lag <= 25, "Worst-case flat envelope exceeded (lag): " .. wc_lag)
-        check(wc_cyc <= 40000, "Worst-case flat envelope exceeded (cycles): " .. wc_cyc)
+    memory.registerwrite(0x2005, 1, nil)
+    if wc_meter then memory.registerexec(ADDR_WAIT_NMI, nil) memory.registerexec(ADDR_WAIT_NMI + 10, nil) end
+    log(string.format("[7+] WORST-CASE FLAT: lag=%d missed_splits=%d max_cycles=%d (%.1f%% of NTSC)",
+        wc_lag, wc_miss, wc_cyc, (wc_cyc / 29780.0) * 100.0))
+    check(wc_miss == 0, "Expected 0 missed NMI Sprite-0 splits during worst-case flat overruns, got " .. wc_miss)
+    check(wc_lag <= 25, "Worst-case flat envelope exceeded (lag): " .. wc_lag)
+    check(wc_cyc <= 40000, "Worst-case flat envelope exceeded (cycles): " .. wc_cyc)
 end
 
 check(run_boss_defeat(186, 7, 248, false), "Expected Boss 8 (Yukimura) defeated -> Stage 9 (IRON PAGODA)")

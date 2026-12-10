@@ -10,11 +10,11 @@ OUT_H = os.path.join(REPO_ROOT, "src", "adventure_levels.h")
 OUT_RLE = os.path.join(REPO_ROOT, "src", "adv_rle.c")
 
 from tools.adv_gen.challenges import HZ_FIREBAR, PUP_HEART
+from tools.adv_gen.common import BOSS_CHAMBERS, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS
 from tools.adv_gen.fingerprint import extract_fingerprint
-from tools.adv_gen.generator import BOSS_CHAMBERS, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS
 from tools.adv_gen.physics import COL_ONEWAY, COL_SOLID, COL_SPIKE, TileGrid
+from tools.adv_gen.v3 import generate_flat_world, generate_tall_world
 from tools.adv_gen.validator import validate_level
-from tools.adv_gen.worlds import generate_flat_world, generate_tall_world
 
 # Campaign ramp: stages 1-2 hand-authored; stages 3-11 alternate distinct
 # terrain-first flat horizontal worlds (long walkable runs, hills, multi-lane
@@ -24,17 +24,17 @@ from tools.adv_gen.worlds import generate_flat_world, generate_tall_world
 TOTAL_STAGES = 12
 # (name, seed, stage_idx, cols, rows, boss_chamber_idx, layout, recipe)
 GENERATED_PRESETS = [
-    ("adv_stage_0",  101,  0, 128, 26, 0, "flat", "bamboo_grove"),  # 1: Bamboo Gauntlet (simple opener: slimes only, 0 hazards)
-    ("adv_stage_1",  112,  1, 144, 26, 1, "flat", "citadel"),       # 2: Oni Citadel (introduces archers & bats, 0 hazards)
-    ("adv_stage_2",  202,  2, 168, 26, 2, "flat", "valley"),        # 3: Mist Temple (introduces 1st tame vx=1 firebar + vbat)
-    ("adv_stage_3",  301,  3,  64, 56, 3, "tall", "spire_tower"),   # 4: Demon Spire (2x2-screen climb + 1st sawblade)
-    ("adv_stage_4",  402,  4, 192, 26, 4, "flat", "market"),        # 5: Ashen Market (2 sawblades + two-lane rooftops)
-    ("adv_stage_5",  503,  5,  64, 64, 5, "tall", "sky_shrine"),    # 6: Sky Shrine (2.5-screen tall + standard vx=2 firebar)
-    ("adv_stage_6",  604,  6, 208, 26, 6, "flat", "lair"),          # 7: Tiger Lair (stalactite caverns + vx=2 firebar + pits)
-    ("adv_stage_7",  705,  7, 216, 26, 7, "flat", "keep"),          # 8: Crimson Keep (dual hazards: saw + fast vx=4 firebar)
-    ("adv_stage_8",  806,  8,  64, 72, 6, "tall", "pagoda"),        # 9: Iron Pagoda (3-screen 4-story switchback pagoda)
-    ("adv_stage_9",  907,  9,  64, 76, 4, "tall", "depths_plunge"), # 10: Ember Dunes (3-screen Down->Right->Up->Left->Up->Right)
-    ("adv_stage_10", 108, 10,  64, 84, 7, "tall", "twin_palace"),   # 11: Winter Palace (3.2-screen Up->Right->Up->62-row Drop->Cellar)
+    ("adv_stage_0",  101,  0, 176, 26, 0, "flat", "bamboo_grove"),  # 1: Bamboo Gauntlet (longer opener: slimes only, 0 hazards)
+    ("adv_stage_1",  112,  1, 200, 26, 1, "flat", "citadel"),       # 2: Oni Citadel (introduces archers & bats, 0 hazards)
+    ("adv_stage_2",  202,  2, 216, 26, 2, "flat", "valley"),        # 3: Mist Temple (introduces 1st tame vx=1 firebar + vbat)
+    ("adv_stage_3",  301,  3,  64, 64, 3, "tall", "spire_tower"),   # 4: Demon Spire (3-floor serpentine climb + sawblade)
+    ("adv_stage_4",  402,  4, 232, 26, 4, "flat", "market"),        # 5: Ashen Market (sawblades + two-lane rooftops)
+    ("adv_stage_5",  503,  5,  64, 72, 5, "tall", "sky_shrine"),    # 6: Sky Shrine (4-floor sky sanctuary + firebar)
+    ("adv_stage_6",  604,  6, 240, 26, 6, "flat", "lair"),          # 7: Tiger Lair (stalactite caverns + firebar + pits)
+    ("adv_stage_7",  705,  7, 248, 26, 7, "flat", "keep"),          # 8: Crimson Keep (max-width fortress: dual hazards + bastions)
+    ("adv_stage_8",  806,  8,  64, 80, 6, "tall", "pagoda"),        # 9: Iron Pagoda (4-story serpentine switchback pagoda)
+    ("adv_stage_9",  907,  9,  64, 88, 4, "tall", "depths_plunge"), # 10: Ember Dunes (plunge + 4-floor cavern climb)
+    ("adv_stage_10", 108, 10,  64, 96, 7, "tall", "twin_palace"),   # 11: Winter Palace (5-floor grand labyrinth)
 ]
 
 # All 11 campaign stages are now procedurally generated; kept empty for imports.

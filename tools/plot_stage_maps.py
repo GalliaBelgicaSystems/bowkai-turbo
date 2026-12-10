@@ -15,7 +15,6 @@ if REPO_ROOT not in sys.path:
 from PIL import Image, ImageDraw
 
 from tools.adv_gen.challenges import FIREBAR_ARM_PX, PUP_HEART
-from tools.adv_gen.generator import generate_stage  # noqa: F401 (kept for parity)
 from tools.adv_gen.physics import ARENA_Y_TOP, TileGrid
 from tools.adv_gen.validator import find_jump_path, find_ledges, validate_level
 from tools.adv_gen.visualizer import TILE_COLORS

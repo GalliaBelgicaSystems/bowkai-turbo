@@ -3,7 +3,7 @@
 import json
 from .challenges import EnemySpec, HazardSpec, HZ_FIREBAR, PickupSpec
 from .fingerprint import extract_fingerprint
-from .generator import GeneratedStage, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS
+from .common import GeneratedStage, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS
 
 EN_NAMES = {1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER"}
 PUP_NAMES = {

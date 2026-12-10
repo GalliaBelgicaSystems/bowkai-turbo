@@ -1922,4 +1922,9 @@ def chunk_role(name: str) -> str:
         return "precision"
     if name in ASCENT_CHUNKS or name in DESCENT_CHUNKS:
         return "vertical"
+    from .v3 import SETPIECE_ROLES
+    if name in SETPIECE_ROLES:
+        return SETPIECE_ROLES[name]
+    if name in ("climb_shaft", "drop_chute") or name.endswith(("_stairs", "_ascent", "_chimney", "_belfry", "_drop", "_chute")):
+        return "vertical"
     return "traversal"

@@ -647,19 +647,37 @@ def _sp_dash_chasm(ctx: _Ctx) -> int:
 
 
 def _sp_wall_jump_chimney(ctx: _Ctx) -> int:
-    """Spike-free vertical wall-jump chimney rising 6-7 tiles to an upper terrace."""
+    """Forced alternating L<->R wall-jump chimney with staggered wall spikes."""
     r = ctx.r
-    r_hi = ctx.clamp_r(r - 7)
-    if r - r_hi < 5 or ctx.width < 16:
+    r_hi = ctx.clamp_r(r - 10 if (ctx.allow_spikes and ctx.diff >= 0.35 and r - 10 >= ctx.r_min + 2) else r - 7)
+    rise = r - r_hi
+    if rise < 5 or ctx.width < 18:
         return _sp_stepped_ridge(ctx)
-    ctx.floor(0, 9, r)
-    # Left chimney wall (leaves 3-tile doorway at bottom r-3..r-1)
-    for rr in range(max(ctx.r_min, r_hi - 2), r - 3):
-        ctx.put(rr, 4, "%")
-    # Right chimney wall + upper exit terrace
-    for rr in range(r_hi + 1, r + 1):
-        ctx.put(rr, 10, "%")
-    ctx.floor(10, ctx.width - 1, r_hi)
+    # Floor extends inside the shaft (dx=0..6) so player jumps up onto the inner left wall
+    ctx.floor(0, 6, r)
+    if ctx.w.flat and ctx.allow_spikes:
+        for dx in range(7, 11):
+            ctx.put(ctx.w.rows - 1, dx, "^")
+    # Left chimney wall (dx=4) + right chimney wall (dx=10)
+    if rise >= 9 and ctx.allow_spikes:
+        # Staggered spikes force L -> R -> L -> R ping-pong wall-jumping!
+        for rr in range(r - 6, r - 3):
+            ctx.put(rr, 4, "%")
+        for rr in range(r - 9, r - 6):
+            ctx.put(rr, 4, "^")
+        for rr in range(max(ctx.r_min, r_hi - 2), r - 9):
+            ctx.put(rr, 4, "%")
+        ctx.floor(10, ctx.width - 1, r_hi)
+        for rr in range(r_hi + 1, r - 5):
+            ctx.put(rr, 10, "%")
+        for rr in range(r - 5, r - 2):
+            ctx.put(rr, 10, "^")
+    else:
+        for rr in range(max(ctx.r_min, r_hi - 2), r - 3):
+            ctx.put(rr, 4, "%")
+        for rr in range(r_hi + 1, r + 1):
+            ctx.put(rr, 10, "%")
+        ctx.floor(10, ctx.width - 1, r_hi)
     ctx.slime(11, ctx.width - 2, r_hi)
     ctx.pickup(ctx.rng.choice((PUP_BOLT, PUP_SHIELD, PUP_WINGS)), ctx.width - 3, r_hi)
     return r_hi

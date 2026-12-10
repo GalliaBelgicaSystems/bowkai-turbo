@@ -733,30 +733,57 @@ static void adv_render_sprites_b2(void) {
 
     if (adv.boss_lock) return;
 
-    /* Mid-level Checkpoint Flagpole */
-    dx = adv.chk_x - cam0;
-    if (dx < 248) {
-        unsigned int sy = adv.chk_y - cam1;
-        if (sy >= 12 && sy < 224) {
-            unsigned char cx = (unsigned char)dx;
-            unsigned char cys = (unsigned char)sy;
-            unsigned char fy = adv.chk_hit ? (unsigned char)(cys - 9 + adv.chk_anim) : (unsigned char)(cys + 5);
-            st = adv.chk_hit ? ((frame_cnt & 8) ? SPR_FLAG_0 : SPR_FLAG_1) : SPR_FLAG_0;
-            sa = adv.chk_hit ? 0 : 1;
-            PUT_SPR2(cx, (unsigned char)(cys - 10), SPR_FLAG_TOP, 3);
-            PUT_SPR2(cx, (unsigned char)(cys - 2),  SPR_FLAG_POLE, 3);
-            PUT_SPR2(cx, (unsigned char)(cys + 6),  SPR_FLAG_POLE, 3);
-            PUT_SPR2((unsigned char)(cx + 5), fy, st, sa);
+    /* Mid-level Checkpoint Flagpoles (chk1 + optional chk2) */
+    if (adv.chk_x) {
+        dx = adv.chk_x - cam0;
+        if (dx < 248) {
+            unsigned int sy = tall ? (adv.chk_y - cam1) : adv.chk_y;
+            if (sy >= 12 && sy < 224) {
+                unsigned char cx = (unsigned char)dx;
+                unsigned char cys = (unsigned char)sy;
+                unsigned char fhit = (unsigned char)(adv.chk_hit & 1);
+                unsigned char f_y = fhit ? (unsigned char)(cys - 9 + adv.chk_anim) : (unsigned char)(cys + 5);
+                st = fhit ? ((frame_cnt & 8) ? SPR_FLAG_0 : SPR_FLAG_1) : SPR_FLAG_0;
+                sa = fhit ? 0 : 1;
+                PUT_SPR2(cx, (unsigned char)(cys - 10), SPR_FLAG_TOP, 3);
+                PUT_SPR2(cx, (unsigned char)(cys - 2),  SPR_FLAG_POLE, 3);
+                PUT_SPR2(cx, (unsigned char)(cys + 6),  SPR_FLAG_POLE, 3);
+                PUT_SPR2((unsigned char)(cx + 5), f_y, st, sa);
+            }
+        }
+    }
+    if (adv.chk2_x) {
+        dx = adv.chk2_x - cam0;
+        if (dx < 248) {
+            unsigned int sy = tall ? (adv.chk2_y - cam1) : adv.chk2_y;
+            if (sy >= 12 && sy < 224) {
+                unsigned char cx = (unsigned char)dx;
+                unsigned char cys = (unsigned char)sy;
+                unsigned char fhit = (unsigned char)(adv.chk_hit & 2);
+                unsigned char f_y = fhit ? (unsigned char)(cys - 9 + adv.chk_anim) : (unsigned char)(cys + 5);
+                st = fhit ? ((frame_cnt & 8) ? SPR_FLAG_0 : SPR_FLAG_1) : SPR_FLAG_0;
+                sa = fhit ? 0 : 1;
+                PUT_SPR2(cx, (unsigned char)(cys - 10), SPR_FLAG_TOP, 3);
+                PUT_SPR2(cx, (unsigned char)(cys - 2),  SPR_FLAG_POLE, 3);
+                PUT_SPR2(cx, (unsigned char)(cys + 6),  SPR_FLAG_POLE, 3);
+                PUT_SPR2((unsigned char)(cx + 5), f_y, st, sa);
+            }
         }
     }
 
-    /* Enemies */
+    /* Enemies (cull X before Y so offscreen enemies skip Y math completely) */
     for (i = 0; i < MAX_ADV_ENEMIES; i++) {
         unsigned char et = adv.en_type[i];
         if (et == EN_NONE) continue;
-        { unsigned int esy = adv.en_y[i] - cam1; if (esy >= 224) continue; zp_sy = (unsigned char)esy; }
         dx = adv.en_x[i] - cam0;
         if (dx >= 248) continue;
+        if (tall) {
+            unsigned int esy = adv.en_y[i] - cam1;
+            if (esy >= 224) continue;
+            zp_sy = (unsigned char)esy;
+        } else {
+            zp_sy = (unsigned char)adv.en_y[i];
+        }
         if (et == EN_SLIME) {
             st = (frame_cnt & 8) ? SPR_SLIME1 : SPR_SLIME2;
             sa = 2;
@@ -771,14 +798,20 @@ static void adv_render_sprites_b2(void) {
         fast_spr();
     }
 
-    /* Pickups */
+    /* Pickups (cull X first) */
     d_d = (frame_cnt & 8) ? 1 : 0;
     for (i = 0; i < MAX_ADV_PUPS; i++) {
         unsigned char pt = adv.ap_type[i];
         if (pt == PUP_NONE) continue;
-        { unsigned int psy = adv.ap_y[i] - cam1; if (psy >= 224) continue; zp_sy = (unsigned char)(psy - d_d); }
         dx = adv.ap_x[i] - cam0;
         if (dx >= 248) continue;
+        if (tall) {
+            unsigned int psy = adv.ap_y[i] - cam1;
+            if (psy >= 224) continue;
+            zp_sy = (unsigned char)(psy - d_d);
+        } else {
+            zp_sy = (unsigned char)(adv.ap_y[i] - d_d);
+        }
         if (pt == PUP_HEART) {
             st = SPR_HEART;
             sa = 0;
@@ -796,12 +829,16 @@ static void adv_render_sprites_b2(void) {
     for (i = 0; i < MAX_ADV_HAZARDS; i++) {
         if (!adv.ah_active[i]) continue;
         if (adv.ah_active[i] == HZ_SAW) {
-            unsigned int hsy;
-            hsy = adv.ah_y[i] - cam1;
-            if (hsy >= 224) continue;
             dx = adv.ah_x[i] - cam0;
             if (dx >= 248) continue;
-            zp_sx = (unsigned char)dx; zp_sy = (unsigned char)hsy; zp_st = st; zp_sa = 0;
+            if (tall) {
+                unsigned int hsy = adv.ah_y[i] - cam1;
+                if (hsy >= 224) continue;
+                zp_sy = (unsigned char)hsy;
+            } else {
+                zp_sy = (unsigned char)adv.ah_y[i];
+            }
+            zp_sx = (unsigned char)dx; zp_st = st; zp_sa = 0;
             fast_spr();
         } else {
             /* Rotating fireball: tip ball only (matches the validator hitbox;

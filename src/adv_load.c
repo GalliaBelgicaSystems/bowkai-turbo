@@ -1,57 +1,16 @@
 #include "game.h"
 #include "adv_col_lut.h"
 
-/* Bank 2: Adventure Mode Stage Loader, RLE Unpacker, Attr Precompute & Initial VRAM Draw */
-
-typedef struct {
-    unsigned char type;
-    unsigned int  x;
-    unsigned int  y;
-    signed char   vx;
-    unsigned int  minx;
-    unsigned int  maxx;
-    unsigned char tmr;
-} AdvEnDef;
-
-typedef struct {
-    unsigned char type;
-    unsigned int  x;
-    unsigned int  y;
-} AdvPupDef;
+/* Bank 2: Adventure Mode Stage Loader, Attr Precompute & Initial VRAM Draw */
 
 unsigned char adv_cp_active;
 unsigned char adv_cp_stage;
+unsigned char adv_cp_zone;
+unsigned char adv_zone_cur;
 unsigned int  adv_cp_x;
 unsigned int  adv_cp_y;
 
 #include "adventure_levels.h"
-
-/* Stage RLE lives in BANK4 (src/adv_rle.c); decoded via fixed-bank
-   adv_decode_rle_fixed() which maps BANK4, unpacks into arena_map/attrs,
-   then restores BANK2. No direct RLE pointers here. */
-
-/* One uniform pointer table per entity kind: 0-10 generated, 11 proof ascent. */
-static const AdvEnDef * const adv_stage_en[ADV_STAGE_COUNT] = {
-    adv_gen_en_tbl[0], adv_gen_en_tbl[1], adv_gen_en_tbl[2],
-    adv_gen_en_tbl[3], adv_gen_en_tbl[4], adv_gen_en_tbl[5],
-    adv_gen_en_tbl[6], adv_gen_en_tbl[7], adv_gen_en_tbl[8],
-    adv_gen_en_tbl[9], adv_gen_en_tbl[10],
-    adv_proof_en_tbl
-};
-static const AdvEnDef * const adv_stage_haz[ADV_STAGE_COUNT] = {
-    adv_gen_haz_tbl[0], adv_gen_haz_tbl[1], adv_gen_haz_tbl[2],
-    adv_gen_haz_tbl[3], adv_gen_haz_tbl[4], adv_gen_haz_tbl[5],
-    adv_gen_haz_tbl[6], adv_gen_haz_tbl[7], adv_gen_haz_tbl[8],
-    adv_gen_haz_tbl[9], adv_gen_haz_tbl[10],
-    adv_proof_haz_tbl
-};
-static const AdvPupDef * const adv_stage_pup[ADV_STAGE_COUNT] = {
-    adv_gen_pup_tbl[0], adv_gen_pup_tbl[1], adv_gen_pup_tbl[2],
-    adv_gen_pup_tbl[3], adv_gen_pup_tbl[4], adv_gen_pup_tbl[5],
-    adv_gen_pup_tbl[6], adv_gen_pup_tbl[7], adv_gen_pup_tbl[8],
-    adv_gen_pup_tbl[9], adv_gen_pup_tbl[10],
-    adv_proof_pup_tbl
-};
 
 /* Boss init: type, HP, x offset from boss_cam_x, y, vx, vy, opening timer,
    grounded, y-from-floor. Tall stages (mixed snakes 8-10, proof ascent 11)
@@ -136,32 +95,28 @@ void adv_load_stage_b2(unsigned char stage) {
     unsigned char c, ncols, nrows, sh;
     unsigned char *p;
     unsigned int off = 0, aidx;
-    const AdvEnDef *ets;
-    const AdvPupDef *pus;
     const AdvBossDef *bs;
 
     p = (unsigned char *)0x7C00;
     for (off = 0; off < sizeof(AdvState); off++) p[off] = 0;
     for (off = 0; off < 512; off++) adv_attrs[off] = 0;
 
+    (void)adv_stage_cols;
+    (void)adv_has_zone0;
     if (stage >= ADV_STAGE_COUNT) stage = 0;
     adv.stage = stage;
+    adv.zone = adv_zone_cur;
     adv.hp = ADV_MAX_HP;
-    ncols = adv_stage_cols[stage];
-    nrows = adv_stage_rows[stage];
-    adv.cols = ncols;
-    adv.rows = nrows;
-    adv.boss_col = adv_stage_boss_col[stage];
-    {
+
+    /* Banked decode: maps BANK4 (Zone 1) or BANK6 (Zone 0), fills adv.* metadata/entities & unpacks RLE. */
+    adv_decode_rle_fixed(stage, adv_zone_cur);
+    ncols = adv.cols;
+    nrows = adv.rows;
+    if (!adv.has_portal) {
         unsigned int max_cx = (unsigned int)ncols * 8 - 256;
         unsigned int want_cx = ((unsigned int)adv.boss_col) << 3;
         adv.boss_cam_x = (want_cx > max_cx) ? max_cx : want_cx;
     }
-    adv.chk_x = adv_stage_chk_x[stage];
-    adv.chk_y = adv_stage_chk_y[stage];
-
-    /* Banked decode: fixed-bank helper maps BANK4 (RLE), unpacks, restores BANK2. */
-    adv_decode_rle_fixed(stage, ncols, nrows);
 
     /* Bottom row 29 border sits in top quadrant of attr row 7 matching row 25 solid floor (Pal 1).
        Flat-only: tall rows map to VRAM directly, so the unpacker attrs are complete. */
@@ -189,7 +144,7 @@ void adv_load_stage_b2(unsigned char stage) {
                top). The arena is the summit/depths floor far below. */
             for (r = 3; r < (signed char)nrows; r++) {
                 unsigned char rr = (unsigned char)r;
-                unsigned char t = arena_map[((unsigned int)rr << 6) + bc];
+                unsigned char t = arena_map[((unsigned int)rr << ((ncols > 64) ? 7 : 6)) + bc];
                 if (adv_tile_solid_b2(t)) {
                     adv.boss_floor_y = (unsigned int)ARENA_Y_TOP + ((unsigned int)rr << 3);
                     break;
@@ -231,21 +186,17 @@ void adv_load_stage_b2(unsigned char stage) {
         }
     }
 
-    if (adv_cp_active && adv_cp_stage == stage) {
+    if (adv_cp_active && adv_cp_stage == stage && adv_cp_zone == adv.zone && adv_cp_x > 0) {
         adv.px = adv_cp_x;
         adv.py = adv_cp_y;
         adv.safe_x = adv_cp_x;
         adv.safe_y = adv_cp_y;
         adv_snap_cam_b2();
-        if (nrows <= 26 && adv.cam_x >= adv.boss_cam_x) adv.cam_x = adv.boss_cam_x - 8;
+        if (!adv.has_portal && nrows <= 26 && adv.cam_x >= adv.boss_cam_x) adv.cam_x = adv.boss_cam_x - 8;
         p_px[0] = (unsigned char)(adv.px - adv.cam_x);
         p_py[0] = (unsigned char)(adv.py - adv.cam_y);
-        adv.chk_hit = 1;
+        adv.chk_hit = (adv.chk2_x > 0 && adv_cp_x == adv.chk2_x && adv_cp_y == adv.chk2_y) ? 3 : 1;
     } else {
-        /* Every flat stage spawns at (24,186); only the proof ascent differs.
-           Mixed tall stages spawn on their intro floor (row nrows-26), which
-           scales with the stage height. Computed, not tabled: BANK2 rodata
-           is full, and the formula reproduces 186 exactly at 48 rows. */
         adv.px = 24;
         adv.py = (stage == ADV_CAMPAIGN_COUNT) ? 394
             : (nrows > 26 ? (unsigned int)(24 + ((unsigned int)(nrows - 26) << 3) - 14) : 186);
@@ -278,56 +229,28 @@ void adv_load_stage_b2(unsigned char stage) {
     for (c = 0; c < MAX_PARTICLES; c++) pt_tmr[c] = 0;
     for (c = 0; c < MAX_HAZARDS; c++) h_active[c] = 0;
 
-    ets = adv_stage_en[stage];
     for (c = 0; c < MAX_ADV_ENEMIES; c++) {
-        const AdvEnDef *e = &ets[c];
-        if (adv.chk_hit && e->type != EN_NONE && (e->x + 16 < adv_cp_x)) continue;
-        adv.en_type[c] = e->type;
-        adv.en_x[c]    = e->x;
-        adv.en_y[c]    = e->y;
-        adv.en_vx[c]   = e->vx;
-        adv.en_vy[c]   = (e->type == EN_BAT && e->vx == 0 && e->tmr) ? -1 : 1;
-        adv.en_hp[c]   = 1;
-        adv.en_minx[c] = e->minx;
-        adv.en_maxx[c] = e->maxx;
-        adv.en_tmr[c]  = e->tmr;
+        if (adv.chk_hit && adv.en_type[c] != EN_NONE && (adv.en_x[c] + 16 < adv_cp_x)) {
+            adv.en_type[c] = EN_NONE;
+        }
     }
-    ets = adv_stage_haz[stage];
     for (c = 0; c < MAX_ADV_HAZARDS; c++) {
-        const AdvEnDef *hz = &ets[c];
-        /* Firebar ROM packing (kind==HZ_FIREBAR): y=pivot y, vx=tick speed
-           1/2/4, minx=center_x, maxx=start phase 0..31. The runtime
-           (src/adv_actors_b5.c) advances fb_tick and derives the phase;
-           firebar.c holds only the baked 24px arm table. ah_active is the
-           hazard type, so every bar renders and collides as one tip ball. */
-        adv.ah_active[c] = hz->type;
-        /* Firebar tick starts at 0; phase derives from tick + ROM start phase. */
-        adv.ah_x[c]      = (hz->type == HZ_FIREBAR) ? 0 : hz->x;
-        fb_tick[c]       = 0;
-        adv.ah_y[c]      = hz->y;
-        adv.ah_vx[c]     = hz->vx;
-        adv.ah_minx[c]   = hz->minx;
-        adv.ah_maxx[c]   = hz->maxx;
-    }
-    pus = adv_stage_pup[stage];
-    for (c = 0; c < MAX_ADV_PUPS; c++) {
-        const AdvPupDef *pu = &pus[c];
-        adv.ap_type[c] = pu->type;
-        adv.ap_x[c]    = pu->x;
-        adv.ap_y[c]    = pu->y;
+        fb_tick[c] = 0;
     }
 
-    bs = &adv_boss_tbl[stage];
-    adv.boss_type = bs->type;
-    adv.boss_hp = bs->hp;
-    adv.boss_max_hp = bs->hp;
-    adv.boss_x = adv.boss_cam_x + bs->xo;
-    adv.boss_y = (bs->flags & BOSS_F_YFLOOR) ? ((adv.boss_floor_y > 96) ? (unsigned int)(adv.boss_floor_y - 96) : 48)
-                                                 : (unsigned int)bs->y;
-    adv.boss_vx = bs->vx;
-    adv.boss_vy = bs->vy;
-    adv.boss_tmr = bs->tmr;
-    adv.boss_gnd = (unsigned char)(bs->flags & BOSS_F_GND);
+    if (!adv.has_portal) {
+        bs = &adv_boss_tbl[stage];
+        adv.boss_type = bs->type;
+        adv.boss_hp = bs->hp;
+        adv.boss_max_hp = bs->hp;
+        adv.boss_x = adv.boss_cam_x + bs->xo;
+        adv.boss_y = (bs->flags & BOSS_F_YFLOOR) ? ((adv.boss_floor_y > 96) ? (unsigned int)(adv.boss_floor_y - 96) : 48)
+                                                     : (unsigned int)bs->y;
+        adv.boss_vx = bs->vx;
+        adv.boss_vy = bs->vy;
+        adv.boss_tmr = bs->tmr;
+        adv.boss_gnd = (unsigned char)(bs->flags & BOSS_F_GND);
+    }
 }
 
 static void adv_write_vram_cols(unsigned char c_start, unsigned char count) {
@@ -379,16 +302,29 @@ static void adv_draw_init_tall_b2(void) {
     vram_fill(TILE_EMPTY, 960);
     vram_adr(NAMETABLE_B);
     vram_fill(TILE_EMPTY, 960);
-    vram_adr(0x23C0);
-    vram_write(adv_attrs, 64);
-    vram_adr(0x27C0);
-    vram_write(adv_attrs + 64, 64);
+    if (adv.cols > 64) {
+        for (c = c0; (unsigned int)c < (unsigned int)c0 + ncols && c < adv.cols; c += 4) {
+            unsigned char nc = c & 63;
+            unsigned char acol = (nc & 31) >> 2;
+            unsigned int aadr = ((nc & 32) ? 0x27C0 : 0x23C0) + acol;
+            unsigned char ar;
+            for (ar = 0; ar < 8; ar++) {
+                vram_adr(aadr + ((unsigned int)ar << 3));
+                vram_put(adv_attrs[((unsigned int)ar << 6) + (c >> 2)]);
+            }
+        }
+    } else {
+        vram_adr(0x23C0);
+        vram_write(adv_attrs, 64);
+        vram_adr(0x27C0);
+        vram_write(adv_attrs + 64, 64);
+    }
     for (w = r0; (unsigned int)w < (unsigned int)r0 + 30; w++) {
         R = (unsigned char)(((unsigned int)w + ARENA_ROW_OFF) % 30);
         for (c = c0; (unsigned int)c < (unsigned int)c0 + ncols && c < adv.cols; c++) {
             unsigned int base = (c & 32) ? NAMETABLE_B : NAMETABLE_A;
             vram_adr(base + ((unsigned int)R << 5) + (c & 31));
-            vram_put(arena_map[((unsigned int)w << 6) + c]);
+            vram_put(arena_map[((unsigned int)w << ((adv.cols > 64) ? 7 : 6)) + c]);
         }
     }
     adv.last_cam_col = c0;

@@ -12,7 +12,7 @@ import sys
 
 sys.path.insert(0, ".")
 
-from tools.adv_gen.worlds import generate_flat_world, generate_tall_world
+from tools.adv_gen.v3 import generate_flat_world, generate_tall_world
 
 
 def signature(st) -> tuple:
@@ -28,16 +28,16 @@ def signature(st) -> tuple:
 
 
 def main() -> int:
-    flat_a = generate_flat_world(seed=202, stage_idx=2, total_cols=168, boss_chamber_idx=2,
+    flat_a = generate_flat_world(seed=202, stage_idx=2, total_cols=216, boss_chamber_idx=2,
                                  recipe="valley", total_stages=11)
-    flat_b = generate_flat_world(seed=202, stage_idx=2, total_cols=168, boss_chamber_idx=2,
+    flat_b = generate_flat_world(seed=202, stage_idx=2, total_cols=216, boss_chamber_idx=2,
                                  recipe="valley", total_stages=11)
     if signature(flat_a) != signature(flat_b):
         print("DETERMINISM FAIL: flat stage differs across identical runs")
         return 1
-    tall_a = generate_tall_world(seed=806, stage_idx=8, cols=64, rows=72, plan="pagoda",
+    tall_a = generate_tall_world(seed=806, stage_idx=8, cols=64, rows=80, plan="pagoda",
                                  total_stages=11, need_firebar=True)
-    tall_b = generate_tall_world(seed=806, stage_idx=8, cols=64, rows=72, plan="pagoda",
+    tall_b = generate_tall_world(seed=806, stage_idx=8, cols=64, rows=80, plan="pagoda",
                                  total_stages=11, need_firebar=True)
     if signature(tall_a) != signature(tall_b):
         print("DETERMINISM FAIL: tall stage differs across identical runs")

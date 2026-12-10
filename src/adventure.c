@@ -5,9 +5,9 @@
 /* Bank 1: Adventure Mode Runtime — Sidescrolling Parkour, 3-HP Combat, Enemies & End Bosses */
 
 typedef char adv_state_fits[0x141 - sizeof(AdvState)];
-/* Guard exact AdvState byte size (270B) matching offsets in tools/verify_rom.lua */
-typedef char adv_state_sz_lo[1 + sizeof(AdvState) - 270];
-typedef char adv_state_sz_hi[1 + 270 - sizeof(AdvState)];
+/* Guard exact AdvState byte size (276B) matching offsets in tools/verify_rom.lua */
+typedef char adv_state_sz_lo[1 + sizeof(AdvState) - 276];
+typedef char adv_state_sz_hi[1 + 276 - sizeof(AdvState)];
 
 /* Arrow/particle world coords (ADV_BSS; moved out of AdvState for WRAM room) */
 unsigned int adv_ax[MAX_ARROWS];
@@ -566,11 +566,13 @@ static unsigned char adv_emit_tile_clear(unsigned char *vbuf, unsigned char vpos
 }
 
 static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, unsigned char can_emit) {
-    unsigned char i, k, dir, kind, c1;
+    unsigned char i, k, vi, dir, kind, c1;
+    unsigned char vis_en[MAX_ADV_ENEMIES];
+    unsigned char vis_cnt = 0, vis_built = 0;
     unsigned char any_stuck_onscreen = 0;
-    unsigned int old_x, ax, cam0 = adv.cam_x, cam1 = adv.cam_y, px0 = adv.px;
+    unsigned int old_x, ax, ax3, cam0 = adv.cam_x, cam1 = adv.cam_y, px0 = adv.px;
     unsigned int world_w = (unsigned int)adv.cols << 3;
-    unsigned int world_b = (unsigned int)adv.rows * 8 + 24;
+    unsigned int world_b = ((unsigned int)adv.rows << 3) + 24;
     unsigned int old_y, ay, py0 = adv.py;
 
     /* Flush any deferred cracked-tile nametable clears from earlier high-traffic frames.
@@ -625,26 +627,25 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
 
         {
             signed int sx = (signed int)a_subx[i] + a_vx[i];
-            signed int dx = sx >> 4;
-            signed int nx = (signed int)ax + dx;
             signed int sy = (signed int)a_suby[i] + a_vy[i];
-            signed int dy = sy >> 4;
-            signed int ny = (signed int)ay + dy;
+            unsigned int nx = (unsigned int)((signed int)ax + (sx >> 4));
+            unsigned int ny = (unsigned int)((signed int)ay + (sy >> 4));
+            unsigned int rdx = (unsigned int)(nx + 16 - cam0);
+            unsigned int rdy = (unsigned int)(ny + 8 - cam1);
             a_subx[i] = (unsigned char)(sx & 0x0F);
             a_suby[i] = (unsigned char)(sy & 0x0F);
 
-            if (nx < 0 || nx >= (signed int)world_w || ny < ARENA_Y_TOP || ny >= (signed int)world_b ||
-                (unsigned int)(nx + 16 - cam0) >= 296 ||
-                (unsigned int)(ny + 8 - (signed int)cam1) >= 248) {
+            if (nx >= world_w || ny < ARENA_Y_TOP || ny >= world_b ||
+                rdx >= 296 || rdy >= 248) {
                 a_state[i] = ARROW_FREE;
                 continue;
             }
-            ax = (unsigned int)nx;
-            ay = (unsigned int)ny;
-            adv_ax[i] = ax;
-            adv_ay[i] = ay;
-            a_px[i] = adv_clip_sx(ax, cam0);
-            a_py[i] = adv_clip_sy(ay, cam1);
+            ax = nx;
+            ay = ny;
+            adv_ax[i] = nx;
+            adv_ay[i] = ny;
+            a_px[i] = (rdx >= 16 && rdx < 272) ? (unsigned char)(rdx - 16) : 255;
+            a_py[i] = (rdy >= 8) ? (unsigned char)(rdy - 8) : 255;
         }
 
         /* Player hit or Parry/Catch (for enemy bolts or expired grace player arrows) */
@@ -675,9 +676,20 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
         if (a_owner[i] == 0) {
             unsigned char hit_en = 0;
             if (!adv.boss_lock) {
-                for (k = 0; k < MAX_ADV_ENEMIES; k++) {
+                if (!vis_built) {
+                    vis_built = 1;
+                    for (k = 0; k < MAX_ADV_ENEMIES; k++) {
+                        if (adv.en_type[k] != EN_NONE &&
+                            (unsigned int)(adv.en_x[k] + 32 - cam0) < 352) {
+                            vis_en[vis_cnt++] = k;
+                        }
+                    }
+                }
+                ax3 = ax + 3;
+                for (vi = 0; vi < vis_cnt; vi++) {
+                    k = vis_en[vi];
                     if (adv.en_type[k] == EN_NONE) continue;
-                    if ((unsigned int)(ax + 3 - adv.en_x[k]) <= 13 &&
+                    if ((unsigned int)(ax3 - adv.en_x[k]) <= 13 &&
                         ABS_DIFF16_LT(ay, adv.en_y[k] + 4, 8)) {
                         hit_en = 1;
                         if (adv.en_hp[k] > 1) {
@@ -762,7 +774,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                 if (c1 == COL_CRACKED) {
                     unsigned char cc = (unsigned char)(ax >> 3);
                     unsigned char cr = (unsigned char)((ay - ARENA_Y_TOP) >> 3);
-                    if (adv.rows > 26) arena_map[((unsigned int)cr << 6) + cc] = TILE_EMPTY;
+                    if (adv.rows > 26) arena_map[((unsigned int)cr << ((adv.cols > 64) ? 7 : 6)) + cc] = TILE_EMPTY;
                     else arena_map[((unsigned int)cr << 8) + cc] = TILE_EMPTY;
                     if ((unsigned int)((ax + 7) - cam0) < 279) {
                         if (can_emit && vpos <= 12) {
@@ -833,31 +845,57 @@ void adv_step_b1(unsigned char *vbuf) {
 
     adv_step_player();
 
-    /* Mid-level Mario-style checkpoint flag trigger. Tall snakes reuse the
-       same x at several heights, so they need the y-band (plus the x window)
-       to avoid tripping the flag from a different shaft. Flat stages keep the
-       original x-only rule: an upper skyway or a jump over the flag must
-       still count, since the flag column is never revisited. */
+    /* Two Mario-style checkpoint flag triggers (chk_hit bit 0 = chk1, bit 1 = chk2). */
     if (adv.chk_anim > 0) adv.chk_anim--;
-    {
-        unsigned char chk_gate;
-        if (adv.rows > 26) {
-            chk_gate = (adv.px + PLR_W >= adv.chk_x && adv.px <= adv.chk_x + 16 &&
-                        adv.py + PLR_H >= adv.chk_y - 8 && adv.py <= adv.chk_y + 16);
-        } else {
-            chk_gate = (adv.px + PLR_W >= adv.chk_x);
+    if (p_alive[0] && adv.chk_hit != 3) {
+        if (!(adv.chk_hit & 1) && adv.chk_x) {
+            unsigned int fx = adv.chk_x, fy = adv.chk_y;
+            if (tall ? (adv.px + PLR_W >= fx && adv.px <= fx + 16 &&
+                        adv.py + PLR_H >= fy - 8 && adv.py <= fy + 16)
+                     : (adv.px + PLR_W >= fx)) {
+                adv.chk_hit |= 1;
+                adv.chk_anim = 14;
+                adv_cp_active = 1;
+                adv_cp_stage = adv.stage;
+                adv_cp_zone = adv.zone;
+                adv_cp_x = fx;
+                adv_cp_y = fy;
+                adv.safe_x = fx;
+                adv.safe_y = fy;
+                adv_spawn_particle(fx + 4, fy - 6, SPR_SPARK, 3);
+                adv_spawn_particle(fx + 4, fy + 2, SPR_SPARK, 0);
+                play_sfx_b1(SFX_POWERUP);
+            }
         }
-        if (!adv.chk_hit && p_alive[0] && chk_gate) {
-            adv.chk_hit = 1;
-            adv.chk_anim = 14;
-            adv_cp_active = 1;
-            adv_cp_stage = adv.stage;
-            adv_cp_x = adv.chk_x;
-            adv_cp_y = adv.chk_y;
-            adv.safe_x = adv.chk_x;
-            adv.safe_y = adv.chk_y;
-            adv_spawn_particle(adv.chk_x + 4, adv.chk_y - 6, SPR_SPARK, 3);
-            adv_spawn_particle(adv.chk_x + 4, adv.chk_y + 2, SPR_SPARK, 0);
+        if (!(adv.chk_hit & 2) && adv.chk2_x) {
+            unsigned int fx = adv.chk2_x, fy = adv.chk2_y;
+            if (tall ? (adv.px + PLR_W >= fx && adv.px <= fx + 16 &&
+                        adv.py + PLR_H >= fy - 8 && adv.py <= fy + 16)
+                     : (adv.px + PLR_W >= fx)) {
+                adv.chk_hit |= 2;
+                adv.chk_anim = 14;
+                adv_cp_active = 1;
+                adv_cp_stage = adv.stage;
+                adv_cp_zone = adv.zone;
+                adv_cp_x = fx;
+                adv_cp_y = fy;
+                adv.safe_x = fx;
+                adv.safe_y = fy;
+                adv_spawn_particle(fx + 4, fy - 6, SPR_SPARK, 3);
+                adv_spawn_particle(fx + 4, fy + 2, SPR_SPARK, 0);
+                play_sfx_b1(SFX_POWERUP);
+            }
+        }
+    }
+
+    /* Zone 0 exit portal -> Area 2 transition (clear = 2) */
+    if (adv.has_portal && !adv.clear && p_alive[0]) {
+        unsigned int pxm = adv.px + (PLR_W >> 1);
+        unsigned int pym = adv.py + (PLR_H >> 1);
+        if (adv_col_at(pxm, pym) == COL_PORTAL ||
+            adv_col_at(adv.px + 2, pym) == COL_PORTAL ||
+            adv_col_at(adv.px + PLR_W - 3, pym) == COL_PORTAL) {
+            adv.clear = 2;
             play_sfx_b1(SFX_POWERUP);
         }
     }
@@ -890,7 +928,7 @@ void adv_step_b1(unsigned char *vbuf) {
            so shaft platforms below the arena cannot trigger the lock (which
            would embed the player, as every column < boss_col then reads
            solid). */
-        if (target_cam >= adv.boss_cam_x &&
+        if (!adv.has_portal && target_cam >= adv.boss_cam_x &&
             (!tall || (adv.px >= (unsigned int)adv.boss_col * 8 &&
                         (signed int)adv.py + PLR_H >= (signed int)adv.boss_floor_y - 200 &&
                         (signed int)adv.py <= (signed int)adv.boss_floor_y + 8))) {

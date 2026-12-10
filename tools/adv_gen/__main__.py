@@ -8,7 +8,7 @@ from collections import Counter
 from tools.compile_adventure import all_stages
 from .exporter import export_json, format_stage_c_snippet, rle_encode
 from .fingerprint import extract_fingerprint
-from .generator import generate_mixed_stage, generate_stage
+from .v3 import generate_flat_world, generate_tall_world
 from .physics import TileGrid
 from .scorer import score_trajectory
 from .similarity import nearest, pairwise_report
@@ -70,7 +70,8 @@ def cmd_verify_existing(args: argparse.Namespace) -> int:
 
 def cmd_generate(args: argparse.Namespace) -> int:
     t0 = time.perf_counter()
-    st = generate_stage(seed=args.seed, stage_idx=args.stage)
+    recipe = "bamboo_grove" if args.stage == 0 else "citadel"
+    st = generate_flat_world(seed=args.seed, stage_idx=args.stage, total_cols=200, boss_chamber_idx=args.stage, recipe=recipe)
     dt_ms = (time.perf_counter() - t0) * 1000.0
     rle_len = len(rle_encode(st.rows))
     moves = Counter(t.move_class for t in st.validation.path_edges)
@@ -118,7 +119,8 @@ def cmd_sweep(args: argparse.Namespace) -> int:
 
     for i in range(args.count):
         seed = args.base_seed + i
-        st = generate_stage(seed=seed, stage_idx=args.stage)
+        recipe = "bamboo_grove" if args.stage == 0 else "citadel"
+        st = generate_flat_world(seed=seed, stage_idx=args.stage, total_cols=200, boss_chamber_idx=args.stage, recipe=recipe)
         passed += 1
         if st.used_seed != seed:
             retry_cnt += 1
@@ -156,7 +158,8 @@ def cmd_sweep(args: argparse.Namespace) -> int:
 
 
 def cmd_sheet(args: argparse.Namespace) -> int:
-    stages = [generate_stage(seed=s, stage_idx=args.stage) for s in args.seeds]
+    recipe = "bamboo_grove" if args.stage == 0 else "citadel"
+    stages = [generate_flat_world(seed=s, stage_idx=args.stage, total_cols=200, boss_chamber_idx=args.stage, recipe=recipe) for s in args.seeds]
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     render_sheet_png(stages, args.out, scale=2)
     print(f"Saved comparison sheet ({len(stages)} stages): {args.out}")
@@ -203,11 +206,9 @@ def cmd_novelty_report(args: argparse.Namespace) -> int:
     for sidx in args.stages:
         for seed in args.seeds:
             if sidx >= 8:
-                st = generate_mixed_stage(seed=seed, stage_idx=sidx, history=chain_hist,
-                                          novelty_picks=args.novelty_picks)
+                st = generate_tall_world(seed=seed, stage_idx=sidx, cols=64, rows=80, plan="pagoda", history=chain_hist)
             else:
-                st = generate_stage(seed=seed, stage_idx=sidx, history=chain_hist,
-                                    novelty_picks=args.novelty_picks)
+                st = generate_flat_world(seed=seed, stage_idx=sidx, total_cols=216, boss_chamber_idx=sidx % 8, recipe="keep", history=chain_hist)
             fp = extract_fingerprint(st)
             batch_fps.append(fp)
             d, j = nearest(fp, fps)

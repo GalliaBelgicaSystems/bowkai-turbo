@@ -189,7 +189,7 @@ void adv_load_stage_b2(unsigned char stage) {
                top). The arena is the summit/depths floor far below. */
             for (r = 3; r < (signed char)nrows; r++) {
                 unsigned char rr = (unsigned char)r;
-                unsigned char t = arena_map[((unsigned int)rr << 6) + bc];
+                unsigned char t = arena_map[((unsigned int)rr << ((ncols > 64) ? 7 : 6)) + bc];
                 if (adv_tile_solid_b2(t)) {
                     adv.boss_floor_y = (unsigned int)ARENA_Y_TOP + ((unsigned int)rr << 3);
                     break;
@@ -379,16 +379,29 @@ static void adv_draw_init_tall_b2(void) {
     vram_fill(TILE_EMPTY, 960);
     vram_adr(NAMETABLE_B);
     vram_fill(TILE_EMPTY, 960);
-    vram_adr(0x23C0);
-    vram_write(adv_attrs, 64);
-    vram_adr(0x27C0);
-    vram_write(adv_attrs + 64, 64);
+    if (adv.cols > 64) {
+        for (c = c0; (unsigned int)c < (unsigned int)c0 + ncols && c < adv.cols; c += 4) {
+            unsigned char nc = c & 63;
+            unsigned char acol = (nc & 31) >> 2;
+            unsigned int aadr = ((nc & 32) ? 0x27C0 : 0x23C0) + acol;
+            unsigned char ar;
+            for (ar = 0; ar < 8; ar++) {
+                vram_adr(aadr + ((unsigned int)ar << 3));
+                vram_put(adv_attrs[((unsigned int)ar << 6) + (c >> 2)]);
+            }
+        }
+    } else {
+        vram_adr(0x23C0);
+        vram_write(adv_attrs, 64);
+        vram_adr(0x27C0);
+        vram_write(adv_attrs + 64, 64);
+    }
     for (w = r0; (unsigned int)w < (unsigned int)r0 + 30; w++) {
         R = (unsigned char)(((unsigned int)w + ARENA_ROW_OFF) % 30);
         for (c = c0; (unsigned int)c < (unsigned int)c0 + ncols && c < adv.cols; c++) {
             unsigned int base = (c & 32) ? NAMETABLE_B : NAMETABLE_A;
             vram_adr(base + ((unsigned int)R << 5) + (c & 31));
-            vram_put(arena_map[((unsigned int)w << 6) + c]);
+            vram_put(arena_map[((unsigned int)w << ((adv.cols > 64) ? 7 : 6)) + c]);
         }
     }
     adv.last_cam_col = c0;

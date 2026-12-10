@@ -762,7 +762,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                 if (c1 == COL_CRACKED) {
                     unsigned char cc = (unsigned char)(ax >> 3);
                     unsigned char cr = (unsigned char)((ay - ARENA_Y_TOP) >> 3);
-                    if (adv.rows > 26) arena_map[((unsigned int)cr << 6) + cc] = TILE_EMPTY;
+                    if (adv.rows > 26) arena_map[((unsigned int)cr << ((adv.cols > 64) ? 7 : 6)) + cc] = TILE_EMPTY;
                     else arena_map[((unsigned int)cr << 8) + cc] = TILE_EMPTY;
                     if ((unsigned int)((ax + 7) - cam0) < 279) {
                         if (can_emit && vpos <= 12) {

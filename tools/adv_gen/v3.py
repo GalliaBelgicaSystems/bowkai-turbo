@@ -1135,7 +1135,9 @@ def generate_tall_world_v3(
     history: list | None = None,
     max_attempts: int = 20,
 ) -> GeneratedStage:
-    assert cols <= 64 and rows <= 96, f"tall stage cap is 96x64, got {rows}x{cols}"
+    assert (cols <= 64 and rows <= 96) or (cols <= 128 and rows <= 52), (
+        f"tall/hybrid stage cap is 96x64 or 52x128, got {rows}x{cols}"
+    )
     cfg = TALL_PLANS[plan]
     camp_d = campaign_difficulty(stage_idx, total_stages)
     arena_c0, boss_col, goal_col = cols - 14, cols - 13, cols - 7
@@ -1156,7 +1158,13 @@ def generate_tall_world_v3(
         # Compute clean non-overlapping floor row sequence
         usable_top = 12
         usable_bot = rows - 10
-        if plan == "twin_palace":
+        if cols > 64 and rows <= 52:
+            # Hybrid 2D (128x52): 3 full-width floors weaving across all 4x2 screens!
+            if plan == "sky_shrine":
+                floor_rows = [start_r, 12, usable_bot]
+            else:
+                floor_rows = [start_r, usable_bot, 12]
+        elif plan == "twin_palace":
             # Ascend 4 floors (70 -> 50 -> 30 -> 14), then plunge down West chute to cellar (84) -> Boss!
             floor_rows = [start_r, start_r - 18, start_r - 36, 14, usable_bot]
         elif cfg["plunge"] and n_floors >= 4:
@@ -1202,9 +1210,9 @@ def generate_tall_world_v3(
                 entry_c = right_edge
                 exit_c = left_edge
 
-            # On plunge plans, keep the west shaft (left_edge..left_edge+shaft_w-1)
+            # On plunge/hybrid plans, keep the west shaft (left_edge..left_edge+shaft_w-1)
             # passable via a partial one-way + open drop gap so climbs/drops pass cleanly!
-            if cfg["plunge"] and fi < len(floor_rows) - 2 and floor_dir == 1:
+            if (cfg["plunge"] or (cols > 64 and rows <= 52)) and fi < len(floor_rows) - 2 and floor_dir == 1:
                 c_a = max(c_a, left_edge + shaft_w)
                 w.clear_rect(left_edge, c_a - 1, fr, fr + 2)
                 w.oneway(left_edge, left_edge + 2, fr)
@@ -1215,13 +1223,14 @@ def generate_tall_world_v3(
             else:
                 w.oneway(c_a, right_edge, fr)
 
-            # Place 1-2 setpieces along this floor
+            # Place 1-4 setpieces along this floor depending on horizontal span
             hor_len = abs(c_b - c_a) + 1
             if hor_len < 32:
                 seg_widths = [hor_len]
             else:
-                split = hor_len // 2
-                seg_widths = [split, hor_len - split]
+                n_segs = max(2, hor_len // 24)
+                base_w = hor_len // n_segs
+                seg_widths = [base_w] * (n_segs - 1) + [hor_len - base_w * (n_segs - 1)]
             cur_c = c_a
             cur_r = fr
             for si, sw in enumerate(seg_widths):

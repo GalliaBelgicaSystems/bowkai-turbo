@@ -43,15 +43,17 @@ static unsigned char tall_win_col(void) {
 /* Column emitter with internal budget check: returns `pos` unchanged when the
    packet does not fit (caller leaves last_* untouched and retries). */
 static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, unsigned char c, unsigned char r0) {
-    unsigned char nt, R, n1, size;
+    unsigned char nt, R, n1, size, sh;
     unsigned int base, prow;
+    sh = (adv.cols > 64) ? 7 : 6;
     nt = (c & 32) ? 1 : 0;
     base = nt ? NAMETABLE_B : NAMETABLE_A;
     R = tall_nt_row[r0];
     n1 = (unsigned char)(30 - R);
     size = (R == 0) ? 33 : 36;
+    if (adv.cols > 64 && ((c & 3) == 0 || (c & 3) == 3)) size += 24;
     if ((unsigned int)pos + size + 1 > TALL_VBUF_SIZE) return pos;
-    prow = ((unsigned int)r0 << 6) + c;
+    prow = ((unsigned int)r0 << sh) + c;
     vbuf[pos++] = (unsigned char)((base >> 8) | ((unsigned int)R >> 3) | NT_UPD_VERT);
     vbuf[pos++] = (unsigned char)(((R & 7) << 5) + (c & 31));
     vbuf[pos++] = n1;
@@ -65,7 +67,7 @@ static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, uns
         pos = (unsigned char)(pos + n1);
         if (n1 < TALL_WIN_ROWS) {
             unsigned char n2 = (unsigned char)(TALL_WIN_ROWS - n1);
-            const unsigned char *s2 = &arena_map[prow + ((unsigned int)n1 << 6)];
+            const unsigned char *s2 = &arena_map[prow + ((unsigned int)n1 << sh)];
             vbuf[pos++] = (unsigned char)((base >> 8) | NT_UPD_VERT);
             vbuf[pos++] = (unsigned char)(c & 31);
             vbuf[pos++] = n2;
@@ -77,6 +79,17 @@ static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, uns
             pos = (unsigned char)(pos + n2);
         }
     }
+    if (adv.cols > 64 && ((c & 3) == 0 || (c & 3) == 3)) {
+        unsigned char acol = (c & 31) >> 2;
+        unsigned int aadr = (nt ? 0x27C0 : 0x23C0) + acol;
+        unsigned char ar;
+        for (ar = 0; ar < 8; ar++) {
+            unsigned int aa = aadr + ((unsigned int)ar << 3);
+            vbuf[pos++] = (unsigned char)(aa >> 8);
+            vbuf[pos++] = (unsigned char)(aa & 0xFF);
+            vbuf[pos++] = adv_attrs[((unsigned int)ar << 6) + (c >> 2)];
+        }
+    }
     return pos;
 }
 
@@ -85,7 +98,7 @@ static unsigned char tall_stream_row(unsigned char *vbuf, unsigned char pos, uns
     unsigned char R, c1, n1, nt0, win_cols, n2, size;
     unsigned int rowoff;
     R = tall_nt_row[w];
-    rowoff = (unsigned int)w << 6;
+    rowoff = (unsigned int)w << ((adv.cols > 64) ? 7 : 6);
     win_cols = (c0 < adv.cols) ? (unsigned char)(adv.cols - c0) : 0;
     if (win_cols == 0) return pos;
     if (win_cols > TALL_WIN_COLS) win_cols = TALL_WIN_COLS;

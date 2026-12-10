@@ -1767,14 +1767,15 @@ test_firebar()
 -- Boss 10 (Nobunaga, 12 HP) -> Stage 11 (WINTER PALACE, Yukimura rematch) ->
 -- Boss 11 (Yukimura, 12 HP) -> ADVENTURE CLEAR! (11-stage campaign)
 check(run_boss_defeat(186, 2, 216, false, false), "Expected Boss 3 (Orochi) defeated -> Stage 4")
-for _ = 1, 300 do
+for _ = 1, 420 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 3 then break end
     step_n(1)
 end
 check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 3 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
-    "Expected transition to procedural Stage 4 (DEMON SPIRE) with HP=3")
+    string.format("Expected transition to procedural Stage 4 (DEMON SPIRE) with HP=3 (st=%d stg=%d hp=%d)",
+        memory.readbyte(ADDR_STATE), memory.readbyte(ADV_BASE + OFF_STAGE), memory.readbyte(ADV_BASE + OFF_HP)))
 
-check(run_boss_defeat(186, 3, 64, false, nil, true), "Expected Boss 4 (Tamamo) defeated -> Stage 5 (ASHEN MARKET)")
+check(run_boss_defeat(186, 3, 128, false, nil, true), "Expected Boss 4 (Tamamo) defeated -> Stage 5 (ASHEN MARKET)")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 4 then break end
     step_n(1)
@@ -1790,7 +1791,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 5 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 6 (SKY SHRINE) with HP=3")
 
-check(run_boss_defeat(186, 4, 64, false, nil, true), "Expected Boss 6 (Kenshin) defeated -> Stage 7 (TIGER LAIR)")
+check(run_boss_defeat(186, 4, 128, false, nil, true), "Expected Boss 6 (Kenshin) defeated -> Stage 7 (TIGER LAIR)")
 for _ = 1, 240 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 6 then break end
     step_n(1)

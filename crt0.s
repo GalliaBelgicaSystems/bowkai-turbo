@@ -988,8 +988,13 @@ _fast_adv_col_run:
 	lda (_zp_sx),y
 	sta (_zp_st),y
 	clc
-	lda <_zp_sx
-	adc #64
+	lda _adv_c_cols
+	cmp #65
+	lda #64
+	bcc @s64
+	lda #128
+@s64:
+	adc <_zp_sx
 	sta <_zp_sx
 	bcc @nowrap
 	inc <_zp_sy
@@ -1042,6 +1047,9 @@ _fast_adv_col_tall:
 	lda <_zp_tmp
 	cmp _adv_c_rows
 	bcs @ret_empty
+	ldx _adv_c_cols
+	cpx #65
+	bcs @stride128
 	lsr a
 	ror <PTR
 	lsr a
@@ -1051,6 +1059,16 @@ _fast_adv_col_tall:
 	sta <PTR+1
 	lda <PTR
 	and #$C0
+	jmp @do_read
+@stride128:
+	lsr a
+	ror <PTR
+	clc
+	adc #>(_arena_map)
+	sta <PTR+1
+	lda <PTR
+	and #$80
+@do_read:
 	sta <PTR
 	lda (PTR),y
 	tax

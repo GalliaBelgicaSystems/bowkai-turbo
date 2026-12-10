@@ -27,9 +27,9 @@ GENERATED_PRESETS = [
     ("adv_stage_0",  101,  0, 176, 26, 0, "flat", "bamboo_grove"),  # 1: Bamboo Gauntlet (longer opener: slimes only, 0 hazards)
     ("adv_stage_1",  112,  1, 200, 26, 1, "flat", "citadel"),       # 2: Oni Citadel (introduces archers & bats, 0 hazards)
     ("adv_stage_2",  202,  2, 216, 26, 2, "flat", "valley"),        # 3: Mist Temple (introduces 1st tame vx=1 firebar + vbat)
-    ("adv_stage_3",  301,  3,  64, 64, 3, "tall", "spire_tower"),   # 4: Demon Spire (3-floor serpentine climb + sawblade)
+    ("adv_stage_3",  301,  3, 128, 52, 3, "tall", "spire_tower"),   # 4: Demon Spire (4x2-screen 2D hybrid + sawblade + wall-jump)
     ("adv_stage_4",  402,  4, 232, 26, 4, "flat", "market"),        # 5: Ashen Market (sawblades + two-lane rooftops)
-    ("adv_stage_5",  503,  5,  64, 72, 5, "tall", "sky_shrine"),    # 6: Sky Shrine (4-floor sky sanctuary + firebar)
+    ("adv_stage_5",  503,  5, 128, 52, 5, "tall", "sky_shrine"),    # 6: Sky Shrine (4x2-screen 2D hybrid sky sanctuary + firebar)
     ("adv_stage_6",  604,  6, 240, 26, 6, "flat", "lair"),          # 7: Tiger Lair (stalactite caverns + firebar + pits)
     ("adv_stage_7",  705,  7, 248, 26, 7, "flat", "keep"),          # 8: Crimson Keep (max-width fortress: dual hazards + bastions)
     ("adv_stage_8",  806,  8,  64, 80, 6, "tall", "pagoda"),        # 9: Iron Pagoda (4-story serpentine switchback pagoda)
@@ -206,8 +206,8 @@ def all_stages():
                 plan=recipe, total_stages=TOTAL_STAGES - 1,
                 need_firebar=(sidx in (8, 10)), history=history,
             )
-            assert len(st.rows) == total_rows and st.cols == total_cols and st.cols <= 64, \
-                f"{name} tall layout must be {total_rows}x{total_cols} (got {len(st.rows)}x{st.cols})"
+            assert len(st.rows) == total_rows and st.cols == total_cols and (st.cols <= 64 or (st.cols <= 128 and len(st.rows) <= 52)), \
+                f"{name} tall/hybrid layout must be {total_rows}x{total_cols} (got {len(st.rows)}x{st.cols})"
         else:
             st = generate_flat_world(
                 seed=seed, stage_idx=sidx, total_cols=total_cols,

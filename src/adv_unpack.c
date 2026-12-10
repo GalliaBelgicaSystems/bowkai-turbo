@@ -85,30 +85,28 @@ void adv_decode_bank4(unsigned char stage, unsigned char ncols, unsigned char nr
     const unsigned char *rle;
     unsigned char r, c, t, cnt, p2, sr, sh;
     unsigned int aidx;
-    unsigned char tall;
+    unsigned char tall, stride;
     if (stage >= ADV_STAGE_COUNT) stage = 0;
     rle = u_rle_tbl[stage];
     tall = (nrows > 26);
+    stride = tall ? ((ncols > 64) ? 7 : 6) : 8;
     r = 0; c = 0;
     while (*rle) {
         cnt = *rle++;
         t = u_char_to_tile(stage, (char)(*rle++));
         p2 = (t != TILE_EMPTY) ? u_tile_pal(t) : 0;
         while (cnt-- && r < nrows) {
-            if (tall) arena_map[((unsigned int)r << 6) + c] = t;
-            else arena_map[((unsigned int)r << 8) + c] = t;
+            arena_map[((unsigned int)r << stride) + c] = t;
             if (p2 != 0) {
                 if (tall) {
-                    /* World row r lives at NT row (r+3)%30. The tile area is
-                       only 30 rows (rows 30-31 are the attribute table), so
-                       the tall camera stays tile-aligned and shows exactly 30
-                       consecutive rows -- the cycle is exact, no seam row.
-                       Attrs mirror the tall 64-byte-per-NT buffer
-                       (nt*64 + arow*8 + acol). */
                     sr = (unsigned char)((r + ARENA_ROW_OFF) % 30);
                     sh = (unsigned char)(((sr & 2) << 1) | (c & 2));
-                    aidx = (((unsigned int)(sr >> 2) & 7) << 3) | ((c & 31) >> 2) |
-                           ((c & 32) ? 64 : 0);
+                    if (ncols > 64) {
+                        aidx = (((unsigned int)(sr >> 2) & 7) << 6) | (c >> 2);
+                    } else {
+                        aidx = (((unsigned int)(sr >> 2) & 7) << 3) | ((c & 31) >> 2) |
+                               ((c & 32) ? 64 : 0);
+                    }
                 } else {
                     sr = r + ARENA_ROW_OFF;
                     sh = (unsigned char)(((sr & 2) << 1) | (c & 2));

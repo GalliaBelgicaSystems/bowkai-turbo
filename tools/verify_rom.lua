@@ -1483,6 +1483,9 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
     memory.writebyte(ADDR_P_INVULN, 0)
     step_n(12)
     save_shot(string.format("screenshots/adventure_boss%d.png", expect_type + 1))
+    if expect_type == 8 and not tall then
+        save_shot("screenshots/adventure_boss_yukionna_moving.png")
+    end
     -- Runtime proof that the loader paired this ID with the matching AI: the
     -- Tengu flyer never reports ground contact and stays in its y=56..152
     -- band; the ground brawler reports contact every frame at its floor.
@@ -1505,6 +1508,40 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
                 "Boss %d should stay grounded (air frames=%d y=%d..%d)",
                 expect_type, air, ymin, ymax))
         end
+    end
+    if expect_type == 8 then
+        -- Yuki-Onna: verify bullet-hell ice shard barrage spawns multiple separate
+        -- directional shard sprites in OAM (tiles 0xEB..0xED) during casting phase.
+        local max_shards, max_dirs, shard_oam = 0, 0, 0
+        local shot_saved = false
+        for _ = 1, 90 do
+            memory.writebyte(ADDR_P_INVULN, 20)
+            step_n(1)
+            local cnt, dirs = 0, {}
+            for ei = 0, 9 do
+                local et = memory.readbyte(ADV_BASE + OFF_EN_TYPE + ei)
+                if et ~= 0 then
+                    cnt = cnt + 1
+                    dirs[et] = true
+                end
+            end
+            local dcnt = 0
+            for _ in pairs(dirs) do dcnt = dcnt + 1 end
+            if cnt > max_shards then max_shards = cnt end
+            if dcnt > max_dirs then max_dirs = dcnt end
+            if cnt >= 6 and not shot_saved then
+                for e = 0, 63 do
+                    local t = memory.readbyte(ADDR_OAM_BUF + e * 4 + 1)
+                    if t >= 0xEB and t <= 0xED then shard_oam = shard_oam + 1 end
+                end
+                step_n(10)
+                if not tall then save_shot("screenshots/adventure_boss_yukionna_shards.png") end
+                shot_saved = true
+            end
+        end
+        check(max_shards >= 6 and max_dirs >= 6 and shard_oam >= 6, string.format(
+            "Expected Yuki-Onna to fire multi-directional ice shard sprites (shards=%d dirs=%d oam=%d)",
+            max_shards, max_dirs, shard_oam))
     end
     local done = false
     for _ = 1, 360 do
@@ -1938,15 +1975,15 @@ memory.writebyte(ADDR_P_SHIELD, sv_sh)
 end
 test_firebar()
 
--- 7f. Defeat Boss 3 (Orochi, 8 HP) -> Stage 4 (DEMON SPIRE, 184 cols) ->
+-- 7f. Defeat Boss 3 (Yuki-Onna, 8 HP) -> Stage 4 (DEMON SPIRE, 184 cols) ->
 -- Boss 4 (Tamamo, 10 HP) -> Stage 5 (ASHEN MARKET, Nobunaga) ->
 -- Boss 6 (Kenshin, 8 HP) -> Stage 7 (TIGER LAIR, Shingen) ->
 -- Boss 7 (Shingen, 10 HP) -> Stage 8 (CRIMSON KEEP, Yukimura) ->
 -- Boss 8 (Yukimura, 12 HP) -> Stage 9 (IRON PAGODA, Shingen rematch) ->
 -- Boss 9 (Shingen, 12 HP) -> Stage 10 (EMBER DUNES, Nobunaga rematch) ->
--- Boss 10 (Nobunaga, 12 HP) -> Stage 11 (WINTER PALACE, Yukimura rematch) ->
--- Boss 11 (Yukimura, 12 HP) -> ADVENTURE CLEAR! (11-stage campaign)
-check(run_boss_defeat(186, 2, 232, false, false), "Expected Boss 3 (Orochi) defeated -> Stage 4")
+-- Boss 10 (Nobunaga, 12 HP) -> Stage 11 (WINTER PALACE, Yuki-Onna finale) ->
+-- Boss 11 (Yuki-Onna, 12 HP) -> ADVENTURE CLEAR! (11-stage campaign)
+check(run_boss_defeat(186, 8, 232, false, true), "Expected Boss 3 (Yuki-Onna) defeated -> Stage 4")
 for _ = 1, 420 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 3 then break end
     step_n(1)
@@ -2098,7 +2135,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 10 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 11 (WINTER PALACE) with HP=3")
 
-local adv_victory = run_boss_defeat(186, 7, 64, true, nil, true)
+local adv_victory = run_boss_defeat(186, 8, 64, true, nil, true)
 if not adv_victory then
     for _ = 1, 60 do
         if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then adv_victory = true; break end

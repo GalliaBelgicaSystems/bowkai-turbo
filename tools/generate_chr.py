@@ -1226,9 +1226,45 @@ def build_chr():
         "........",
         "........",
     ]))
+    # 0xEB..0xED: Yuki-Onna directional 8x8 ice shard projectiles (Pal 1: Cobalt/White).
+    # 0xEB: Horizontal shard (pointing East; OAM_FLIP_H for West)
+    pt1[0xEB] = encode_tile(parse_8x8([
+        "........",
+        "........",
+        "..222...",
+        "2233322.",
+        "23333332",
+        "2233322.",
+        "..222...",
+        "........",
+    ]))
+    # 0xEC: Diagonal shard (pointing NE; OAM_FLIP_H/V for NW/SE/SW)
+    pt1[0xEC] = encode_tile(parse_8x8([
+        "......22",
+        "....2232",
+        "...23332",
+        "..23332.",
+        ".23332..",
+        "23322...",
+        "222.....",
+        "........",
+    ]))
+    # 0xED: Vertical shard (pointing North; OAM_FLIP_V for South)
+    pt1[0xED] = encode_tile(parse_8x8([
+        "...2....",
+        "..232...",
+        "..232...",
+        ".23332..",
+        ".23332..",
+        "..232...",
+        "..222...",
+        "...2....",
+    ]))
 
     # 0x60..0xDF: Sengoku Pixel Pack 32x32 Boss Metasprites (4 bosses x 2 frames x 16 tiles)
-    def sengoku_boss_32x32(base_idx, filename, dark_thresh=28, bright_thresh=152, trim_px=(0, 0, 0, 0)):
+    def sengoku_boss_32x32(base_idx, filename, dark_thresh=28, bright_thresh=152, trim_px=(0, 0, 0, 0), target_pt=None, preserve_dark=False):
+        if target_pt is None:
+            target_pt = pt1
         im = Image.open(os.path.join(SENGOKU_DIR, filename)).convert("RGBA")
         bbox = im.getbbox()
         if bbox:
@@ -1263,18 +1299,21 @@ def build_chr():
                 if len(lums) * 2 >= total:
                     avg_lum = sum(lums) / len(lums)
                     max_lum = max(lums)
-                    if max_lum >= bright_thresh and avg_lum >= bright_thresh - 25:
+                    min_lum = min(lums)
+                    if preserve_dark and min_lum <= dark_thresh and avg_lum <= 140:
+                        c = 1
+                    elif max_lum >= bright_thresh and avg_lum >= bright_thresh - 25:
                         c = 3
                     elif avg_lum <= dark_thresh:
                         c = 1
                     else:
                         c = 2
                     grid[oy + ty][ox + tx] = c
-        # Write row-major 4x4 8x8 tiles into pt1[base_idx + r*4 + c]
+        # Write row-major 4x4 8x8 tiles into target_pt[base_idx + r*4 + c]
         for r in range(4):
             for col in range(4):
                 tile = [grid[r * 8 + py][col * 8 : (col + 1) * 8] for py in range(8)]
-                pt1[base_idx + r * 4 + col] = encode_tile(tile)
+                target_pt[base_idx + r * 4 + col] = encode_tile(tile)
 
     # Stage 1: Daitengu (Pal 0: Black/Red/Cream)
     sengoku_boss_32x32(0x60, "daitengu_idle.png", dark_thresh=26, bright_thresh=150)
@@ -1289,8 +1328,19 @@ def build_chr():
     sengoku_boss_32x32(0xC0, "tamamo_idle.png", dark_thresh=45, bright_thresh=165)
     sengoku_boss_32x32(0xD0, "tamamo_move.png", dark_thresh=45, bright_thresh=165)
 
-    chr_data = b"".join(pt0) + b"".join(pt1)
-    assert len(chr_data) == 8192, f"Expected 8192 bytes, got {len(chr_data)}"
+    # CHR1 Bank 2 (4KB PT1 alt): Yuki-Onna (Pal 1: Black/Cobalt Blue/Pure White)
+    # All non-boss tiles (0x00..0x5F, 0xE0..0xFF) stay identical to Bank 1.
+    pt1_yuki = list(pt1)
+    sengoku_boss_32x32(0x60, "yukionna_moving.png", dark_thresh=40, bright_thresh=180, target_pt=pt1_yuki, preserve_dark=True)
+    sengoku_boss_32x32(0x70, "yukionna_atk.png", dark_thresh=40, bright_thresh=180, target_pt=pt1_yuki, preserve_dark=True)
+
+    # 16 KB CHR-ROM = 4 x 4KB MMC1 banks:
+    #   Bank 0: PT0 background
+    #   Bank 1: PT1 default sprites (Daitengu, Shuten-Doji, Orochi, Tamamo)
+    #   Bank 2: PT1 Yuki-Onna sprites (0x60 moving, 0x70 ice-shards attack)
+    #   Bank 3: PT1 spare (copy of Bank 1)
+    chr_data = b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1)
+    assert len(chr_data) == 16384, f"Expected 16384 bytes, got {len(chr_data)}"
 
     os.makedirs(os.path.dirname(OUT_CHR), exist_ok=True)
     with open(OUT_CHR, "wb") as f:

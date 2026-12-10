@@ -107,6 +107,7 @@ void draw_title_screen_b0(void) {
     unsigned char i;
     unsigned char attr[64];
 
+    mmc1_set_chr1(1);
     draw_torii_header();
 
     /* Big beveled BOWKAI logo (20x2 tiles at cols 6..25, rows 5..6) */

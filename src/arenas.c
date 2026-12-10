@@ -63,6 +63,7 @@ void load_arena_b3(unsigned char idx) {
     unsigned int off;
 
     if (idx >= ARENA_COUNT) idx = 0;
+    mmc1_set_chr1(1);
     rows = all_arenas[idx];
     arena_has_spikes = arena_has_spikes_tbl[idx];
 

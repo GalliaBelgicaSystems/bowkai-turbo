@@ -34,7 +34,8 @@ static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
     /* Daitengu: airborne opener */
     { BOSS_TENGU,    6,  168, 84,  -1, 1, 50, 0 },
     { BOSS_SHOGUN,   8,  176, 168, -1, 0, 45, BOSS_F_GND },
-    { BOSS_OROCHI,   8,  176, 168, -1, 0, 42, BOSS_F_GND },
+    /* Yuki-Onna: floating bullet-hell ice spirit (Mist Temple) */
+    { BOSS_YUKIONNA, 8,  168, 84,  -1, 1, 48, 0 },
     { BOSS_TAMAMO,   10, 176, 168, -2, 0, 35, BOSS_F_GND | BOSS_F_YFLOOR },
     /* Nobunaga: Shuten-Doji art, Shogun-brawler stats */
     { BOSS_NOBUNAGA, 10, 176, 168, -2, 0, 38, BOSS_F_GND },
@@ -48,8 +49,8 @@ static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
     { BOSS_SHINGEN,  12, 176, 168, -2, 0, 32, BOSS_F_GND | BOSS_F_YFLOOR },
     /* Nobunaga rematch: full 12 HP with a faster opener (tall arena floor) */
     { BOSS_NOBUNAGA, 12, 176, 168, -2, 0, 30, BOSS_F_GND | BOSS_F_YFLOOR },
-    /* Yukimura rematch: the fastest opener of the campaign (tall arena floor) */
-    { BOSS_YUKIMURA, 12, 176, 168, -2, 0, 24, BOSS_F_GND | BOSS_F_YFLOOR },
+    /* Yuki-Onna finale: Winter Palace full 12 HP bullet-hell ice spirit (tall arena floor) */
+    { BOSS_YUKIONNA, 12, 168, 84,  -2, 1, 34, BOSS_F_YFLOOR },
     /* Proof ascent: Kenshin art over the scanned summit floor */
     { BOSS_KENSHIN,  8,  120, 0,   -2, 1, 44, BOSS_F_YFLOOR }
 };
@@ -237,6 +238,9 @@ void adv_load_stage_b2(unsigned char stage) {
     for (c = 0; c < MAX_ADV_HAZARDS; c++) {
         fb_tick[c] = 0;
     }
+
+    /* Map Yuki-Onna PT1 bank (CHR1 bank 2) on her stages, default PT1 (bank 1) otherwise. */
+    mmc1_set_chr1((adv_boss_tbl[stage].type == BOSS_YUKIONNA) ? 2 : 1);
 
     if (!adv.has_portal) {
         bs = &adv_boss_tbl[stage];

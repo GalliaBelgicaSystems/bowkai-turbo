@@ -614,24 +614,58 @@ static const unsigned char adv_boss_base2[4] = {
 };
 static const unsigned char adv_boss_pal2[8] = { 0, 0, 2, 3, 1, 3, 1, 2 };
 
+/* 16-way Yuki-Onna ice shard tile & OAM attribute LUTs (Pal 1: Cobalt/White). */
+static const unsigned char yuki_shard_tile2[16] = {
+    SPR_ICE_SHARD_H, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D,
+    SPR_ICE_SHARD_V, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D,
+    SPR_ICE_SHARD_H, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D,
+    SPR_ICE_SHARD_V, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D
+};
+static const unsigned char yuki_shard_attr2[16] = {
+    1,
+    1,
+    1,
+    1,
+    1,
+    1 | OAM_FLIP_H,
+    1 | OAM_FLIP_H,
+    1 | OAM_FLIP_H,
+    1 | OAM_FLIP_H,
+    1 | OAM_FLIP_H | OAM_FLIP_V,
+    1 | OAM_FLIP_H | OAM_FLIP_V,
+    1 | OAM_FLIP_H | OAM_FLIP_V,
+    1 | OAM_FLIP_V,
+    1 | OAM_FLIP_V,
+    1 | OAM_FLIP_V,
+    1 | OAM_FLIP_V
+};
+
 static void adv_draw_boss_spr_b2(unsigned int cam0) {
     unsigned int dx, sy;
-    unsigned char bt, bf, atk, sa;
+    unsigned char bt, bf, atk, sa, base;
     if (!adv.boss_lock || !adv.boss_active || adv.boss_hp == 0) return;
     if (adv.boss_inv > 0 && (frame_cnt & 2)) return;
     dx = adv.boss_x - cam0;
     if (dx >= 224) return;
     sy = adv.boss_y - adv.cam_y;
     if (sy >= 224) return;
-    bt = (unsigned char)(adv.boss_type & 7);   /* palette row */
-    bf = (unsigned char)BOSS_FAMILY(adv.boss_type);  /* metasprite pair */
-    atk = (adv.boss_phase == 1 || adv.boss_tmr < 14 || (frame_cnt & 16)) ? 0x10 : 0;
-    sa = adv_boss_pal2[bt];
-    if (bf == BOSS_SHOGUN && adv.boss_phase == 1 && (frame_cnt & 4)) sa = 3;
+    if (adv.boss_type == BOSS_YUKIONNA) {
+        /* Yuki-Onna: moving pose while floating (phase 0), ice-shards pose while casting (phase 1) */
+        base = SPR_BOSS_YUKI_F0;
+        atk = (adv.boss_phase != 0) ? 0x10 : 0;
+        sa = 1; /* Cobalt Blue + Pure White + Black */
+    } else {
+        bt = (unsigned char)(adv.boss_type & 7);   /* palette row */
+        bf = (unsigned char)BOSS_FAMILY(adv.boss_type);  /* metasprite pair */
+        base = adv_boss_base2[bf];
+        atk = (adv.boss_phase == 1 || adv.boss_tmr < 14 || (frame_cnt & 16)) ? 0x10 : 0;
+        sa = adv_boss_pal2[bt];
+        if (bf == BOSS_SHOGUN && adv.boss_phase == 1 && (frame_cnt & 4)) sa = 3;
+    }
     if (!adv.boss_dir) sa |= OAM_FLIP_H;
     zp_sx = (unsigned char)dx;
     zp_sy = (unsigned char)sy;
-    zp_st = (unsigned char)(adv_boss_base2[bf] + atk);
+    zp_st = (unsigned char)(base + atk);
     zp_sa = sa;
     fast_adv_boss_oam();
 }
@@ -675,6 +709,22 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
         fast_spr();
     }
     if (adv.boss_lock) {
+        if (adv.boss_active && adv.boss_hp > 0 && adv.boss_type == BOSS_YUKIONNA) {
+            unsigned char srot = (unsigned char)(frame_cnt % MAX_ADV_ENEMIES);
+            for (k = 0; k < MAX_ADV_ENEMIES; k++) {
+                unsigned char t, d;
+                i = (unsigned char)(k + srot);
+                if (i >= MAX_ADV_ENEMIES) i -= MAX_ADV_ENEMIES;
+                t = adv.en_type[i];
+                if (t == EN_NONE) continue;
+                d = (unsigned char)((t - 1) & 15);
+                zp_sx = (unsigned char)(adv.en_x[i] >> 4);
+                zp_sy = (unsigned char)(adv.en_y[i] >> 4);
+                zp_st = yuki_shard_tile2[d];
+                zp_sa = yuki_shard_attr2[d];
+                fast_spr();
+            }
+        }
         fast_particles_oam();
         return;
     }

@@ -41,6 +41,76 @@ static unsigned char adv_enemy_bolts_full(void) {
     return 0;
 }
 
+/* Yuki-Onna 16-way shmup ice shard velocities (4.4 signed fixed point, speed ~1.75 px/f).
+   Index 0=E, 2=NE, 4=N, 6=NW, 8=W, 10=SW, 12=S, 14=SE (screen Y positive down). */
+static const signed char yuki_vx16[16] = {
+     28,  26,  20,  11,   0, -11, -20, -26,
+    -28, -26, -20, -11,   0,  11,  20,  26
+};
+static const signed char yuki_vy16[16] = {
+      0, -11, -20, -26, -28, -26, -20, -11,
+      0,  11,  20,  26,  28,  26,  20,  11
+};
+
+/* Spawn one independent ice shard sprite in adv.en_* (reused while boss_lock == 1
+   and boss_type == BOSS_YUKIONNA so player MAX_ARROWS slots stay completely free). */
+static void yuki_spawn_shard(unsigned char sx, unsigned char sy, unsigned char dir16) {
+    unsigned char k;
+    for (k = 0; k < MAX_ADV_ENEMIES; k++) {
+        if (adv.en_type[k] == EN_NONE) {
+            signed char vx = yuki_vx16[dir16];
+            signed char vy = yuki_vy16[dir16];
+            signed int px = ((signed int)sx << 4) + (vx << 2);
+            signed int py = ((signed int)sy << 4) + (vy << 2);
+            if (px < 0 || px >= (248 << 4) || py < (16 << 4) || py >= (232 << 4)) return;
+            adv.en_type[k] = (unsigned char)(dir16 + 1);
+            adv.en_x[k] = (unsigned int)px;
+            adv.en_y[k] = (unsigned int)py;
+            adv.en_vx[k] = vx;
+            adv.en_vy[k] = vy;
+            adv.en_tmr[k] = 160;
+            return;
+        }
+    }
+}
+
+/* Step all active Yuki-Onna bullet-hell ice shards (12.4 screen-relative coords). */
+static void adv_step_yuki_shards(void) {
+    unsigned char k, sx, sy;
+    signed int nx, ny;
+    for (k = 0; k < MAX_ADV_ENEMIES; k++) {
+        if (adv.en_type[k] == EN_NONE) continue;
+        nx = (signed int)adv.en_x[k] + (signed int)adv.en_vx[k];
+        ny = (signed int)adv.en_y[k] + (signed int)adv.en_vy[k];
+        if (nx < 0 || nx >= (252 << 4) || ny < (16 << 4) || ny >= (232 << 4) || --adv.en_tmr[k] == 0) {
+            adv.en_type[k] = EN_NONE;
+            continue;
+        }
+        adv.en_x[k] = (unsigned int)nx;
+        adv.en_y[k] = (unsigned int)ny;
+        if (!p_alive[0] || p_px[0] >= 248 || p_py[0] >= 232) continue;
+        if (p_dash[0] >= 3 && p_catch[0] == 0) continue;
+        sx = (unsigned char)((unsigned int)nx >> 4);
+        sy = (unsigned char)((unsigned int)ny >> 4);
+        /* Tight shmup hitbox: shard center (sx+4, sy+4) vs player body */
+        if ((unsigned char)(sx + 4 - p_px[0]) <= PLR_W &&
+            (unsigned char)(sy + 4 - p_py[0]) <= PLR_H) {
+            adv.en_type[k] = EN_NONE;
+            if (p_catch[0] > 0 && p_ammo[0] < MAX_AMMO) {
+                p_ammo[0]++;
+                p_dash_cd[0] = 0;
+                p_arrtype[0] = ARR_BOLT;
+                if (p_spec_cnt[0] < MAX_AMMO) p_spec_cnt[0]++;
+                hud_dirty |= 1;
+                adv_spawn_particle(adv.px + 2, adv.py + 2, SPR_CATCH2, 1);
+                adv_sfx(SFX_CATCH);
+            } else if (p_invuln[0] == 0) {
+                adv_hurt_player(0);
+            }
+        }
+    }
+}
+
 static void adv_step_boss_platformer(unsigned char jump_vy) {
     unsigned int min_bx = adv.boss_cam_x + 8;
     unsigned int max_bx = adv.boss_cam_x + 216;
@@ -312,7 +382,102 @@ void adv_step_enemies_boss_b5(void) {
         adv.boss_dir = (adv.px + 6 < adv.boss_x + 16) ? 1 : 0;
 
         { unsigned char bt = (unsigned char)BOSS_FAMILY(adv.boss_type);
-        if (bt == BOSS_TENGU) {
+        if (adv.boss_type == BOSS_YUKIONNA) {
+            /* Yuki-Onna: floating ice spirit (moving pose when drifting, ice-shards pose
+               when unleashing multi-directional bullet-hell ice shard bursts). */
+            unsigned int band_top = (adv.boss_floor_y >= 176) ? (adv.boss_floor_y - 136) : 40;
+            unsigned int band_bot = (adv.boss_floor_y >= 96) ? (adv.boss_floor_y - 56) : 120;
+            unsigned char fast = (adv.boss_max_hp >= 10) ? 1 : 0;
+            adv.boss_gnd = 0;
+            adv_step_yuki_shards();
+
+            if (adv.boss_phase == 0) {
+                /* Phase 0 (Moving pose): smooth ghostly float across the arena */
+                unsigned char hstep = (fast || (frame_cnt & 1)) ? 2 : 1;
+                if (adv.boss_vx > 0) {
+                    adv.boss_x += hstep;
+                    if (adv.boss_x >= max_bx) adv.boss_vx = -1;
+                } else {
+                    adv.boss_x -= hstep;
+                    if (adv.boss_x <= min_bx) adv.boss_vx = 1;
+                }
+                if ((frame_cnt & 1) == 0) {
+                    if (adv.boss_vy > 0) {
+                        adv.boss_y++;
+                        if (adv.boss_y >= band_bot) adv.boss_vy = -1;
+                    } else {
+                        adv.boss_y--;
+                        if (adv.boss_y <= band_top) adv.boss_vy = 1;
+                    }
+                }
+                if (adv.boss_tmr > 0) adv.boss_tmr--;
+                else {
+                    adv.boss_phase = 1;
+                    adv.boss_tmr = 56;
+                }
+            } else {
+                /* Phase 1 (Ice Shards casting pose): hover gently & fire bullet-hell patterns */
+                unsigned char pat = (unsigned char)(adv.boss_drop % 3);
+                if ((frame_cnt & 7) == 0) {
+                    if ((frame_cnt & 16) == 0) {
+                        if (adv.boss_y > band_top) adv.boss_y--;
+                    } else {
+                        if (adv.boss_y < band_bot) adv.boss_y++;
+                    }
+                }
+                if (adv.boss_x >= adv.boss_cam_x && adv.boss_y >= adv.boss_cam_y) {
+                    unsigned char bcx = (unsigned char)(adv.boss_x - adv.boss_cam_x + 12);
+                    unsigned char bcy = (unsigned char)(adv.boss_y - adv.boss_cam_y + 12);
+                    if (pat == 0) {
+                        /* Pattern 0: 8-way radial Ice Nova (+ offset 4-way ring on Winter Palace) */
+                        if (adv.boss_tmr == 44) {
+                            unsigned char d;
+                            for (d = 0; d < 16; d += 2) yuki_spawn_shard(bcx, bcy, d);
+                            adv_sfx(SFX_CLANG);
+                        } else if (fast && adv.boss_tmr == 20) {
+                            yuki_spawn_shard(bcx, bcy, 1);
+                            yuki_spawn_shard(bcx, bcy, 5);
+                            yuki_spawn_shard(bcx, bcy, 9);
+                            yuki_spawn_shard(bcx, bcy, 13);
+                            adv_sfx(SFX_SHOOT);
+                        }
+                    } else if (pat == 1) {
+                        /* Pattern 1: Rotating 16-way bullet-hell spiral pinwheel */
+                        if (adv.boss_tmr <= 44 && adv.boss_tmr >= 12 && ((adv.boss_tmr & 3) == 0)) {
+                            unsigned char step_i = (unsigned char)((44 - adv.boss_tmr) >> 2);
+                            unsigned char d = (unsigned char)((step_i * 2 + (adv.boss_dir ? 0 : 8)) & 15);
+                            yuki_spawn_shard(bcx, bcy, d);
+                            if (step_i == 0 || step_i == 4) adv_sfx(SFX_SHOOT);
+                        }
+                    } else {
+                        /* Pattern 2: Twin interleaved 5-way shmup fan & cross */
+                        if (adv.boss_tmr == 44) {
+                            yuki_spawn_shard(bcx, bcy, 8);
+                            yuki_spawn_shard(bcx, bcy, 10);
+                            yuki_spawn_shard(bcx, bcy, 12);
+                            yuki_spawn_shard(bcx, bcy, 14);
+                            yuki_spawn_shard(bcx, bcy, 0);
+                            adv_sfx(SFX_CLANG);
+                        } else if (adv.boss_tmr == 26) {
+                            yuki_spawn_shard(bcx, bcy, 9);
+                            yuki_spawn_shard(bcx, bcy, 11);
+                            yuki_spawn_shard(bcx, bcy, 13);
+                            yuki_spawn_shard(bcx, bcy, 15);
+                            yuki_spawn_shard(bcx, bcy, 4);
+                            adv_sfx(SFX_SHOOT);
+                        }
+                    }
+                }
+                if (adv.boss_tmr > 0) adv.boss_tmr--;
+                else {
+                    adv.boss_phase = 0;
+                    adv.boss_tmr = fast ? 52 : 68;
+                    adv.boss_drop++;
+                    if (adv.boss_drop >= 3) adv.boss_drop = 0;
+                    adv.boss_vx = (adv.boss_x > adv.boss_cam_x + 112) ? -1 : 1;
+                }
+            }
+        } else if (bt == BOSS_TENGU) {
             /* Daitengu / Kenshin share Tengu art: airborne boss soaring above
                the arena; Kenshin differs only by load-time HP/palette/opening
                timer, so no extra code here. */
@@ -443,6 +608,9 @@ void adv_step_enemies_boss_b5(void) {
                 if (adv.boss_hp == 0) {
                     adv.boss_active = 0;
                     adv.clear = 1;
+                    if (adv.boss_type == BOSS_YUKIONNA) {
+                        for (i = 0; i < MAX_ADV_ENEMIES; i++) adv.en_type[i] = EN_NONE;
+                    }
                     adv_spawn_particle(adv.boss_x + 10, adv.boss_y + 10, SPR_PUFF_L, 3);
                     adv_sfx(SFX_WIN);
                 } else {

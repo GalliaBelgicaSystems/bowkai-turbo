@@ -164,6 +164,11 @@
 #define SPR_BOSS_OROCHI_F1 0xB0
 #define SPR_BOSS_TAMAMO_F0 0xC0
 #define SPR_BOSS_TAMAMO_F1 0xD0
+#define SPR_BOSS_YUKI_F0   0x60  /* CHR1 bank 2: Yuki-Onna moving pose */
+#define SPR_BOSS_YUKI_F1   0x70  /* CHR1 bank 2: Yuki-Onna ice shards attack pose */
+#define SPR_ICE_SHARD_H    0xEB  /* Ice shard horizontal (E/W via OAM_FLIP_H) */
+#define SPR_ICE_SHARD_D    0xEC  /* Ice shard diagonal (NE/NW/SE/SW via OAM_FLIP_H/V) */
+#define SPR_ICE_SHARD_V    0xED  /* Ice shard vertical (N/S via OAM_FLIP_V) */
 #define SPR_FIREBALL       0x58
 #define SPR_FLAG_TOP       0x59
 #define SPR_FLAG_POLE      0x5A
@@ -206,6 +211,8 @@ extern unsigned char zp_i;
 /* Shadow of the PRG bank mapped at $8000-$BFFF, kept by mmc1_set_bank.
    Read it to save the current bank; never write it directly. */
 extern unsigned char mmc1_bank;
+/* Switch 4KB CHR bank mapped at PPU $1000-$1FFF (PT1 sprites). Call with rendering off. */
+void __fastcall__ mmc1_set_chr1(unsigned char bank);
 extern unsigned char adv_sp_idx;
 extern unsigned char adv_sp_x[2];
 extern unsigned char adv_sp_c[2];
@@ -328,8 +335,10 @@ void __fastcall__ fast_arrow_save(void);
 #define BOSS_NOBUNAGA   (BOSS_SHOGUN + 4)
 #define BOSS_SHINGEN    (BOSS_OROCHI + 4)
 #define BOSS_YUKIMURA   (BOSS_TAMAMO + 4)
-/* AI handler + metasprite family: PT1 holds exactly 4 boss pairs, so the four
-   warlord remixes reuse the base bosses' art and code. */
+#define BOSS_YUKIONNA   8
+/* AI handler + metasprite family: PT1 bank 1 holds 4 boss pairs, so the four
+   warlord remixes reuse the base bosses' art and code; BOSS_YUKIONNA uses
+   CHR1 bank 2 and its own floating bullet-hell AI. */
 #define BOSS_FAMILY(t)  ((t) & 3)
 typedef char boss_family_ok[1 - 2 * ((BOSS_FAMILY(BOSS_KENSHIN) - BOSS_TENGU) * (BOSS_FAMILY(BOSS_KENSHIN) - BOSS_TENGU)
                               + (BOSS_FAMILY(BOSS_NOBUNAGA) - BOSS_SHOGUN) * (BOSS_FAMILY(BOSS_NOBUNAGA) - BOSS_SHOGUN)

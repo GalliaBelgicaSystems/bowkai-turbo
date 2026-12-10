@@ -206,6 +206,9 @@ extern unsigned char zp_i;
 /* Shadow of the PRG bank mapped at $8000-$BFFF, kept by mmc1_set_bank.
    Read it to save the current bank; never write it directly. */
 extern unsigned char mmc1_bank;
+extern unsigned char adv_sp_idx;
+extern unsigned char adv_sp_x[2];
+extern unsigned char adv_sp_c[2];
 #pragma zpsym("spr_idx")
 #pragma zpsym("zp_sx")
 #pragma zpsym("zp_sy")
@@ -220,6 +223,9 @@ extern unsigned char mmc1_bank;
 #pragma zpsym("zp_tmp")
 #pragma zpsym("zp_i")
 #pragma zpsym("mmc1_bank")
+#pragma zpsym("adv_sp_idx")
+#pragma zpsym("adv_sp_x")
+#pragma zpsym("adv_sp_c")
 
 unsigned char __fastcall__ col_at_px(unsigned char x, unsigned char y);
 unsigned char __fastcall__ fast_col(void);

@@ -566,11 +566,13 @@ static unsigned char adv_emit_tile_clear(unsigned char *vbuf, unsigned char vpos
 }
 
 static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, unsigned char can_emit) {
-    unsigned char i, k, dir, kind, c1;
+    unsigned char i, k, vi, dir, kind, c1;
+    unsigned char vis_en[MAX_ADV_ENEMIES];
+    unsigned char vis_cnt = 0, vis_built = 0;
     unsigned char any_stuck_onscreen = 0;
-    unsigned int old_x, ax, cam0 = adv.cam_x, cam1 = adv.cam_y, px0 = adv.px;
+    unsigned int old_x, ax, ax3, cam0 = adv.cam_x, cam1 = adv.cam_y, px0 = adv.px;
     unsigned int world_w = (unsigned int)adv.cols << 3;
-    unsigned int world_b = (unsigned int)adv.rows * 8 + 24;
+    unsigned int world_b = ((unsigned int)adv.rows << 3) + 24;
     unsigned int old_y, ay, py0 = adv.py;
 
     /* Flush any deferred cracked-tile nametable clears from earlier high-traffic frames.
@@ -625,26 +627,25 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
 
         {
             signed int sx = (signed int)a_subx[i] + a_vx[i];
-            signed int dx = sx >> 4;
-            signed int nx = (signed int)ax + dx;
             signed int sy = (signed int)a_suby[i] + a_vy[i];
-            signed int dy = sy >> 4;
-            signed int ny = (signed int)ay + dy;
+            unsigned int nx = (unsigned int)((signed int)ax + (sx >> 4));
+            unsigned int ny = (unsigned int)((signed int)ay + (sy >> 4));
+            unsigned int rdx = (unsigned int)(nx + 16 - cam0);
+            unsigned int rdy = (unsigned int)(ny + 8 - cam1);
             a_subx[i] = (unsigned char)(sx & 0x0F);
             a_suby[i] = (unsigned char)(sy & 0x0F);
 
-            if (nx < 0 || nx >= (signed int)world_w || ny < ARENA_Y_TOP || ny >= (signed int)world_b ||
-                (unsigned int)(nx + 16 - cam0) >= 296 ||
-                (unsigned int)(ny + 8 - (signed int)cam1) >= 248) {
+            if (nx >= world_w || ny < ARENA_Y_TOP || ny >= world_b ||
+                rdx >= 296 || rdy >= 248) {
                 a_state[i] = ARROW_FREE;
                 continue;
             }
-            ax = (unsigned int)nx;
-            ay = (unsigned int)ny;
-            adv_ax[i] = ax;
-            adv_ay[i] = ay;
-            a_px[i] = adv_clip_sx(ax, cam0);
-            a_py[i] = adv_clip_sy(ay, cam1);
+            ax = nx;
+            ay = ny;
+            adv_ax[i] = nx;
+            adv_ay[i] = ny;
+            a_px[i] = (rdx >= 16 && rdx < 272) ? (unsigned char)(rdx - 16) : 255;
+            a_py[i] = (rdy >= 8) ? (unsigned char)(rdy - 8) : 255;
         }
 
         /* Player hit or Parry/Catch (for enemy bolts or expired grace player arrows) */
@@ -675,9 +676,20 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
         if (a_owner[i] == 0) {
             unsigned char hit_en = 0;
             if (!adv.boss_lock) {
-                for (k = 0; k < MAX_ADV_ENEMIES; k++) {
+                if (!vis_built) {
+                    vis_built = 1;
+                    for (k = 0; k < MAX_ADV_ENEMIES; k++) {
+                        if (adv.en_type[k] != EN_NONE &&
+                            (unsigned int)(adv.en_x[k] + 32 - cam0) < 352) {
+                            vis_en[vis_cnt++] = k;
+                        }
+                    }
+                }
+                ax3 = ax + 3;
+                for (vi = 0; vi < vis_cnt; vi++) {
+                    k = vis_en[vi];
                     if (adv.en_type[k] == EN_NONE) continue;
-                    if ((unsigned int)(ax + 3 - adv.en_x[k]) <= 13 &&
+                    if ((unsigned int)(ax3 - adv.en_x[k]) <= 13 &&
                         ABS_DIFF16_LT(ay, adv.en_y[k] + 4, 8)) {
                         hit_en = 1;
                         if (adv.en_hp[k] > 1) {
@@ -835,34 +847,41 @@ void adv_step_b1(unsigned char *vbuf) {
 
     /* Two Mario-style checkpoint flag triggers (chk_hit bit 0 = chk1, bit 1 = chk2). */
     if (adv.chk_anim > 0) adv.chk_anim--;
-    if (p_alive[0]) {
-        unsigned char i_chk;
-        for (i_chk = 0; i_chk < 2; i_chk++) {
-            unsigned char bit = (unsigned char)(1 << i_chk);
-            unsigned int fx = i_chk ? adv.chk2_x : adv.chk_x;
-            unsigned int fy = i_chk ? adv.chk2_y : adv.chk_y;
-            unsigned char gate;
-            if (fx == 0 || (adv.chk_hit & bit)) continue;
-            if (adv.rows > 26) {
-                gate = (adv.px + PLR_W >= fx && adv.px <= fx + 16 &&
-                        adv.py + PLR_H >= fy - 8 && adv.py <= fy + 16);
-            } else {
-                gate = (adv.px + PLR_W >= fx);
+    if (p_alive[0] && adv.chk_hit != 3) {
+        unsigned char bit = 0;
+        unsigned int fx = 0, fy = 0;
+        if (!(adv.chk_hit & 1) && adv.chk_x) {
+            fx = adv.chk_x; fy = adv.chk_y; bit = 1;
+        }
+        if (bit) {
+            unsigned char gate = tall
+                ? (adv.px + PLR_W >= fx && adv.px <= fx + 16 &&
+                   adv.py + PLR_H >= fy - 8 && adv.py <= fy + 16)
+                : (adv.px + PLR_W >= fx);
+            if (!gate) bit = 0;
+        }
+        if (!bit && !(adv.chk_hit & 2) && adv.chk2_x) {
+            fx = adv.chk2_x; fy = adv.chk2_y; bit = 2;
+            if (!(tall
+                ? (adv.px + PLR_W >= fx && adv.px <= fx + 16 &&
+                   adv.py + PLR_H >= fy - 8 && adv.py <= fy + 16)
+                : (adv.px + PLR_W >= fx))) {
+                bit = 0;
             }
-            if (gate) {
-                adv.chk_hit |= bit;
-                adv.chk_anim = 14;
-                adv_cp_active = 1;
-                adv_cp_stage = adv.stage;
-                adv_cp_zone = adv.zone;
-                adv_cp_x = fx;
-                adv_cp_y = fy;
-                adv.safe_x = fx;
-                adv.safe_y = fy;
-                adv_spawn_particle(fx + 4, fy - 6, SPR_SPARK, 3);
-                adv_spawn_particle(fx + 4, fy + 2, SPR_SPARK, 0);
-                play_sfx_b1(SFX_POWERUP);
-            }
+        }
+        if (bit) {
+            adv.chk_hit |= bit;
+            adv.chk_anim = 14;
+            adv_cp_active = 1;
+            adv_cp_stage = adv.stage;
+            adv_cp_zone = adv.zone;
+            adv_cp_x = fx;
+            adv_cp_y = fy;
+            adv.safe_x = fx;
+            adv.safe_y = fy;
+            adv_spawn_particle(fx + 4, fy - 6, SPR_SPARK, 3);
+            adv_spawn_particle(fx + 4, fy + 2, SPR_SPARK, 0);
+            play_sfx_b1(SFX_POWERUP);
         }
     }
 

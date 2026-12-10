@@ -215,9 +215,21 @@ static void bank0_bgm(unsigned char track) {
 }
 
 static void prep_banner_b0(void) {
+    adv_sp_idx = 0;
     set_vram_update(NULL);
     ppu_off();
     mmc1_set_bank(0);
+}
+
+static void adv_arm_split(void) {
+    unsigned int sx = (unsigned int)adv.cam_x;
+    unsigned char n = (unsigned char)((adv_sp_idx & 1) ^ 1);
+    if (game_state == STATE_PLAY && (shake_tmr & 2)) {
+        sx = (sx >= adv.boss_cam_x) ? (sx - 2) : (sx + 2);
+    }
+    adv_sp_x[n] = (unsigned char)sx;
+    adv_sp_c[n] = (unsigned char)((sx >> 8) & 1);
+    adv_sp_idx = (unsigned char)(0x80 | n);
 }
 
 static void prep_adv_end_banner_b0(void) {
@@ -909,6 +921,7 @@ static const unsigned char arena_bgm[ARENA_COUNT] = {
 static void start_round(void) {
     char rbuf[16];
     char sname[20];
+    adv_sp_idx = 0;
     ppu_off();
     set_vram_update(NULL);
     /* adv_bg_pal_b0 lives in BANK0: map it explicitly instead of relying on
@@ -994,6 +1007,7 @@ static void clear_banner_reload_arena(void) {
     if (game_mode == MODE_ADVENTURE) {
         mmc1_set_bank(2);
         adv_restore_view_vram_b2();
+        if (adv.rows <= 26) adv_arm_split();
     } else {
         bank_arena_restore(arena_idx);
     }
@@ -1030,6 +1044,7 @@ static void start_match(void) {
 }
 
 static void enter_splash(void) {
+    adv_sp_idx = 0;
     ppu_off();
     set_vram_update(NULL);
     /* Disarm any pending adventure unit (view changes anyway). */
@@ -1051,6 +1066,7 @@ static void enter_splash(void) {
 }
 
 static void begin_ui_screen(void) {
+    adv_sp_idx = 0;
     ppu_off();
     set_vram_update(NULL);
     /* Disarm any pending adventure unit (view changes anyway). */
@@ -1144,17 +1160,9 @@ void main(void) {
 
     while (1) {
         ppu_wait_nmi();
-        /* Flat stages split the HUD (scroll 0,0) from the playfield; tall
-           stages scroll the full screen, so no split and no sprite 0. */
-        if (game_mode == MODE_ADVENTURE && adv.rows <= 26 &&
-            (game_state == STATE_PLAY || game_state == STATE_PAUSED) &&
-            OAM_BUF[1] == SPR_S0_HIT && OAM_BUF[0] < 32) {
-            unsigned int sx = (unsigned int)adv.cam_x;
-            if (game_state == STATE_PLAY && (shake_tmr & 2)) {
-                sx = (sx >= adv.boss_cam_x) ? (sx - 2) : (sx + 2);
-            }
-            split(sx, 0);
-        }
+        /* Flat Adventure Sprite-0 HUD split now runs inside NMI (neslib.sinc)
+           using the double-buffered adv_sp_* ZP pair so overrun frames never
+           miss the split and flash the playfield to scroll (0, 0). */
         /* Do NOT clear a still-unapplied adventure unit: the streamer
            already advanced past it, and the NMI must still pick it up.
            Clearing here is what used to strand rows mid-scroll (the NMI
@@ -1207,6 +1215,7 @@ void main(void) {
                 if (game_mode == MODE_ADVENTURE) {
                     adv_draw_banner_b0("PAUSED", "START:GO   SELECT:MENU");
                     render_sprites();
+                    if (adv.rows <= 26) adv_arm_split();
                 } else {
                     draw_banner_b0("PAUSED", "START:GO   SELECT:MENU");
                 }
@@ -1278,6 +1287,7 @@ void main(void) {
                         continue;
                     }
                 }
+                if (adv.rows <= 26) adv_arm_split();
                 render_sprites();
                 /* Tall scroll is stored by bank_adv_work (BANK5) at the end
                    of adv_step_b1, from the same camera the OAM and VRAM

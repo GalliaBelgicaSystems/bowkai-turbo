@@ -7,7 +7,7 @@
 	.export _mmc1_set_bank
 	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
-	.exportzp _mmc1_bank
+	.exportzp _mmc1_bank,_adv_sp_idx,_adv_sp_x,_adv_sp_c
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
 	.import _p_alive,_p_invuln,_p_px,_p_py,_p_ammo,_p_dash,_p_catch,_p_drop,_p_dash_cd,_p_tap_tmr,_p_duck,_p_cloak,_p_portal_cd
 	.import _a_state,_a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age,_a_kind,_a_owner,_a_dir,_frame_cnt
@@ -101,6 +101,9 @@ _zp_vy:			.res 1
 _zp_tmp:		.res 1
 _zp_i:			.res 1
 _mmc1_bank:		.res 1		; shadow of the PRG bank mapped at $8000-$BFFF
+_adv_sp_idx:		.res 1		; bit 7 = flat HUD split enabled, bit 0 = slot (0/1)
+_adv_sp_x:		.res 2		; double-buffered split X low byte
+_adv_sp_c:		.res 2		; double-buffered split NT bit (0/1)
 
 
 

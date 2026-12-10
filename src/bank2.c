@@ -754,9 +754,9 @@ static void adv_render_sprites_b2(void) {
     for (i = 0; i < MAX_ADV_ENEMIES; i++) {
         unsigned char et = adv.en_type[i];
         if (et == EN_NONE) continue;
+        { unsigned int esy = adv.en_y[i] - cam1; if (esy >= 224) continue; zp_sy = (unsigned char)esy; }
         dx = adv.en_x[i] - cam0;
         if (dx >= 248) continue;
-        { unsigned int esy = adv.en_y[i] - cam1; if (esy >= 224) continue; zp_sy = (unsigned char)esy; }
         if (et == EN_SLIME) {
             st = (frame_cnt & 8) ? SPR_SLIME1 : SPR_SLIME2;
             sa = 2;
@@ -776,9 +776,9 @@ static void adv_render_sprites_b2(void) {
     for (i = 0; i < MAX_ADV_PUPS; i++) {
         unsigned char pt = adv.ap_type[i];
         if (pt == PUP_NONE) continue;
+        { unsigned int psy = adv.ap_y[i] - cam1; if (psy >= 224) continue; zp_sy = (unsigned char)(psy - d_d); }
         dx = adv.ap_x[i] - cam0;
         if (dx >= 248) continue;
-        { unsigned int psy = adv.ap_y[i] - cam1; if (psy >= 224) continue; zp_sy = (unsigned char)(psy - d_d); }
         if (pt == PUP_HEART) {
             st = SPR_HEART;
             sa = 0;
@@ -797,10 +797,10 @@ static void adv_render_sprites_b2(void) {
         if (!adv.ah_active[i]) continue;
         if (adv.ah_active[i] == HZ_SAW) {
             unsigned int hsy;
-            dx = adv.ah_x[i] - cam0;
-            if (dx >= 248) continue;
             hsy = adv.ah_y[i] - cam1;
             if (hsy >= 224) continue;
+            dx = adv.ah_x[i] - cam0;
+            if (dx >= 248) continue;
             zp_sx = (unsigned char)dx; zp_sy = (unsigned char)hsy; zp_st = st; zp_sa = 0;
             fast_spr();
         } else {

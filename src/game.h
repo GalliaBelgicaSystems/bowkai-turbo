@@ -578,7 +578,7 @@ unsigned char __fastcall__ fast_adv_col_stream(unsigned char *vbuf, unsigned cha
 void __fastcall__ fast_adv_copy_run(unsigned char n);
 void __fastcall__ fast_adv_col_run(unsigned char n);
 unsigned char __fastcall__ fast_adv_col(unsigned int wx);
-/* Tall-map (64-stride) collision, BANK5: wx in A/X, wy lo/hi in zp_sy/zp_st */
+/* Tall-map (64-stride) collision, fixed CODE: wx in A/X, wy lo/hi in zp_sy/zp_st */
 unsigned char __fastcall__ fast_adv_col_tall(unsigned int wx);
 void __fastcall__ fast_adv_boss_oam(void);
 extern unsigned char adv_c_cols, adv_c_lock, adv_c_bcol, adv_c_rows;

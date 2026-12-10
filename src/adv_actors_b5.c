@@ -145,10 +145,10 @@ void adv_step_enemies_boss_b5(void) {
         unsigned char et = adv.en_type[i];
         if (et == EN_NONE) continue;
         if (((i ^ frame_cnt) & 1) != 0) continue;
-        ex = adv.en_x[i];
-        if ((unsigned int)(ex + 24 - cam0) >= 304) continue;
         ey = adv.en_y[i];
         if (adv.rows > 26 && (ey < cam1 || ey + 16 >= cam1 + 248)) continue;
+        ex = adv.en_x[i];
+        if ((unsigned int)(ex + 24 - cam0) >= 304) continue;
 
         if (et == EN_SLIME) {
             if (adv.en_vx[i] > 0) {
@@ -240,13 +240,14 @@ void adv_step_enemies_boss_b5(void) {
            exact tick+=vx per step the suite checks. */
         if (adv.ah_active[i] != HZ_SAW) {
             fb_tick[i] += adv.ah_vx[i];
-            ey = (unsigned char)((adv.ah_maxx[i] + (fb_tick[i] >> 3)) & 31);
-            ex = (unsigned int)((int)adv.ah_minx[i] + fb_off[ey] - 4);
-            ay = (unsigned int)((int)adv.ah_y[i] + fb_off[(unsigned char)((ey + 8) & 31)]);
-            if (p_alive[0] && p_invuln[0] == 0 &&
-                (unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 8) &&
-                ABS_DIFF16_LT(py0 + 7, ay, 10))
-                adv_hurt_player(0);
+            if (p_alive[0] && p_invuln[0] == 0 && ABS_DIFF16_LT(py0 + 7, adv.ah_y[i], 36)) {
+                ey = (unsigned char)((adv.ah_maxx[i] + (fb_tick[i] >> 3)) & 31);
+                ex = (unsigned int)((int)adv.ah_minx[i] + fb_off[ey] - 4);
+                ay = (unsigned int)((int)adv.ah_y[i] + fb_off[(unsigned char)((ey + 8) & 31)]);
+                if ((unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 8) &&
+                    ABS_DIFF16_LT(py0 + 7, ay, 10))
+                    adv_hurt_player(0);
+            }
             continue;
         }
         if (((i ^ frame_cnt) & 1) != 0) continue;

@@ -16,24 +16,16 @@
  */
 #include "game.h"
 #include "sfx.h"
-/* Collision-class LUT shared with crt0's flat asm table (generated). Lives in
-   fixed RODATA so the tall lookup below needs no banked data. */
-#include "adv_col_lut.h"
-/* Shared tall-collision body: same source as BANK5's fast_adv_col_tall, so
-   the two copies cannot drift. */
-#include "adv_tall_lookup.h"
 
-/* Tall collision, computed inline (no bank switch: WRAM/ZP only, saves two
-   MMC1 switches per query; the player alone makes ~10/frame).
-   Same-bank BANK5 actors still call fast_adv_col_tall directly. */
-/* Flat collision intentionally keeps its two MMC1 switches instead of a
-   fixed-bank duplicate: fast_adv_col + its LUT are ~150 bytes and fixed
-   PRG3 has 364 bytes free (`make size`), so inlining the flat path would
-   spend nearly half the remaining headroom. The switches stay inside the
-   shipped frame budget (the worst-case flat storm check passes). */
+/* Fixed-bank collision wrapper for callers that can't call the bank-local
+   fast path directly (e.g. BANK5 calling flat collision). */
 unsigned char bank_adv_col(unsigned int wx, unsigned int wy, unsigned char tall) {
     unsigned char c, back;
-    if (tall) return adv_tall_col_lookup(wx, wy);
+    if (tall) {
+        zp_sy = (unsigned char)wy;
+        zp_st = (unsigned char)(wy >> 8);
+        return fast_adv_col_tall(wx);
+    }
     /* The flat asm fast path takes wy via zp_sy/zp_st (__fastcall__ ABI),
        so the wrapper must stage it -- same as the BANK1 macro in
        adv_common.h does before calling fast_adv_col directly. */

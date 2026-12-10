@@ -69,7 +69,7 @@ void adv_hurt_player_b1(unsigned char is_pit) {
                 if ((nx >= adv.cam_x ? nx - adv.cam_x : adv.cam_x - nx) <= 8) adv.cam_x = nx;
                 if ((ny >= adv.cam_y ? ny - adv.cam_y : adv.cam_y - ny) <= 8) adv.cam_y = ny;
             }
-            p_px[0] = adv_clip_sx(adv.px, adv.cam_y);
+            p_px[0] = adv_clip_sx(adv.px, adv.cam_x);
             p_py[0] = adv_clip_sy(adv.py, adv.cam_y);
             p_vx[0] = 0;
             p_vy[0] = 0;
@@ -511,9 +511,10 @@ static void adv_step_player(void) {
     p_anim[0]++;
 
     /* Save safe ledge checkpoint & pit check only outside locked boss chamber */
+    c1 = adv_col_at(adv.px + 3, py + PLR_H - 2);
     if (!adv.boss_lock) {
         if (gnd && adv_col_at(adv.px + 6, py + PLR_H + 1) >= COL_SOLID &&
-            adv_col_at(adv.px + 3, py + PLR_H - 2) != COL_SPIKE &&
+            c1 != COL_SPIKE &&
             adv_col_at(adv.px + 9, py + PLR_H - 2) != COL_SPIKE) {
             adv.safe_x = adv.px;
             adv.safe_y = py;
@@ -527,7 +528,7 @@ static void adv_step_player(void) {
 
     /* Spike check (3 HP system, hurts 1 HP & bounces up) */
     if (p_invuln[0] == 0) {
-        if (adv_col_at(adv.px + 3, py + PLR_H - 2) == COL_SPIKE ||
+        if (c1 == COL_SPIKE ||
             adv_col_at(adv.px + PLR_W - 4, py + PLR_H - 2) == COL_SPIKE ||
             adv_col_at(adv.px + (PLR_W >> 1), py + 3) == COL_SPIKE) {
             adv_hurt_player_b1(0);
@@ -879,10 +880,10 @@ void adv_step_b1(unsigned char *vbuf) {
         target_camy = (adv.py > 120) ? (signed int)(adv.py - 120) : 0;
         if (target_camy > max_camy) target_camy = max_camy;
         /* Flat view never scrolls vertically (sprite-0 split); tall view never
-           shows above world row 0. Both then quantise to the tile cycle. */
+           shows above world row 0. */
         if (target_camy < (tall ? (signed int)ARENA_Y_TOP : 0))
             target_camy = tall ? (signed int)ARENA_Y_TOP : 0;
-        target_camy &= ~7;
+        if (!tall) target_camy &= ~7;
         if (target_camy > max_camy) target_camy = max_camy;
         /* Tall boss_cam_x is 0, so the x test always passes there: also
            require the player to have reached the arena (past the lock band)
@@ -946,8 +947,8 @@ void adv_step_b1(unsigned char *vbuf) {
     /* Enemies/hazards/pickups/boss + tall streamer live in BANK5: one switch
        pair covers both (streamer moved before the px/py cache; it touches
        only vbuf/last_*, so the cache still sees actor-spawned arrows). */
-    if (vram_ok && tall) {
-        vpos = bank_adv_work(vbuf, vpos, 1);
+    if (tall) {
+        vpos = bank_adv_work(vbuf, vpos, vram_ok);
     } else {
         bank_adv_actors();
     }
@@ -955,17 +956,22 @@ void adv_step_b1(unsigned char *vbuf) {
     if (adv.boss_lock && adv.cam_x == adv.boss_cam_x) {
         fast_step_particles();
     } else {
+        unsigned int cam0 = adv.cam_x, cam1 = adv.cam_y, d;
         for (i = 0; i < MAX_ARROWS; i++) {
             if (a_state[i] != ARROW_FREE) {
-                a_px[i] = adv_clip_sx(adv_ax[i], adv.cam_x);
-                a_py[i] = adv_clip_sy(adv_ay[i], adv.cam_y);
+                d = adv_ax[i] - cam0;
+                a_px[i] = (d > 255U) ? 255 : (unsigned char)d;
+                d = adv_ay[i] - cam1;
+                a_py[i] = (d >= 240U) ? 255 : (unsigned char)d;
             }
         }
         for (i = 0; i < MAX_PARTICLES; i++) {
             if (pt_tmr[i] > 0) {
                 pt_tmr[i]--;
-                pt_x[i] = adv_clip_sx(adv_pwx[i], adv.cam_x);
-                pt_y[i] = adv_clip_sy(adv_pwy[i], adv.cam_y);
+                d = adv_pwx[i] - cam0;
+                pt_x[i] = (d > 255U) ? 255 : (unsigned char)d;
+                d = adv_pwy[i] - cam1;
+                pt_y[i] = (d >= 240U) ? 255 : (unsigned char)d;
             }
         }
     }

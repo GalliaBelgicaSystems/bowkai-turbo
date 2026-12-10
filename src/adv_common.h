@@ -36,23 +36,20 @@
     } \
 } while (0)
 
-/* Tile collision query. The tall lookup reads WRAM/ZP only and lives in
-   BANK5; flat collision is the crt0 asm fast path in BANK1.
+/* Tile collision query. The tall lookup is a fixed-bank asm fast path
+   (fast_adv_col_tall in crt0.s CODE); flat collision is the crt0 asm fast
+   path in BANK1.
 
    Define ADV_COL_IN_BANK5 before including this header from BANK5 code, where
-   the tall helper is local and only the flat path needs the fixed-bank
-   wrapper. Everywhere else the tall lookup itself needs the wrapper. */
+   the flat path needs the fixed-bank wrapper. */
+#define ADV_TALL_COL(wx, wy) (zp_sy = (unsigned char)(wy), zp_st = (unsigned char)((unsigned int)(wy) >> 8), fast_adv_col_tall((unsigned int)(wx)))
 #ifdef ADV_COL_IN_BANK5
 #define adv_spawn_particle(wx, wy, tile, pal) ADV_SPAWN_PARTICLE(wx, wy, tile, pal)
 #define ADV_FLAT_COL(wx, wy) bank_adv_col((unsigned int)(wx), (unsigned int)(wy), 0)
-#define adv_col_at(wx, wy) ((adv.rows > 26) \
-    ? (zp_sy = (unsigned char)(wy), zp_st = (unsigned char)((unsigned int)(wy) >> 8), fast_adv_col_tall((unsigned int)(wx))) \
-    : ADV_FLAT_COL(wx, wy))
+#define adv_col_at(wx, wy) ((adv.rows > 26) ? ADV_TALL_COL(wx, wy) : ADV_FLAT_COL(wx, wy))
 #else
 /* BANK1: fast_adv_col is linked into this bank, so call it directly. */
-#define adv_col_at(wx, wy) ((adv.rows > 26) \
-    ? bank_adv_col((unsigned int)(wx), (unsigned int)(wy), 1) \
-    : (zp_sy = (unsigned char)(wy), fast_adv_col((unsigned int)(wx))))
+#define adv_col_at(wx, wy) ((adv.rows > 26) ? ADV_TALL_COL(wx, wy) : (zp_sy = (unsigned char)(wy), fast_adv_col((unsigned int)(wx))))
 #endif
 
 #endif /* ADV_COMMON_H */

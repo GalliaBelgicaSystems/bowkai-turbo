@@ -735,8 +735,8 @@ void adv_decode_bank4(unsigned char stage);
 void adv_decode_zone0_b6(unsigned char stage);
 void build_match_award_b1(char *out);
 
-/* Bank 1 -> Bank 0 -> Bank 1 SFX bridge */
-void play_sfx_b1(unsigned char id);
+/* Bank 1 -> Bank 0 -> Bank 1 SFX bridge (shared with bank_sfx in fixed bank) */
+#define play_sfx_b1 bank_sfx
 
 extern unsigned char pad_cur[MAX_PLAYERS];
 extern unsigned char pad_prev[MAX_PLAYERS];
@@ -767,14 +767,23 @@ void draw_award_banner_b0(const char *line1, const char *line2, const char *line
 void init_title_demo_b0(void);
 void adv_clear_arena_nt_b0(void);
 
-/* Audio helpers (Bank 0: src/sfx.c) */
+/* Audio helpers (Bank 0: src/sfx.c + fixed-bank cooperative NMI pump) */
+extern volatile unsigned char nmi_cnt;
+#pragma zpsym("nmi_cnt");
+extern unsigned char nmi_last;
+#pragma zpsym("nmi_last");
+extern unsigned char bgm_pumping;
+#pragma zpsym("bgm_pumping");
+void audio_pump_fixed(void);
 void sfx_init_b0(void);
 void sfx_trigger_b0(unsigned char id);
 void bgm_start_b0(unsigned char track);
+void bgm_start_round_b0(void);
+void bgm_prepare_load_b0(unsigned char stage);
 void bgm_pause_b0(unsigned char paused);
 void bgm_stop_b0(void);
-void bgm_set_tempo_b0(unsigned char tempo);
-void sfx_update_b0(void);
+unsigned char sfx_pre_b0(void);
+void bgm_apply_b0(void);
 
 /* CPU Bot (Bank 6: src/bot.c) */
 void bot_update_all_b6(void);

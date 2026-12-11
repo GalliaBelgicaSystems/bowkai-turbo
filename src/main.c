@@ -191,27 +191,34 @@ static void bank0_sfx(unsigned char id) {
     sfx_trigger_b0(id);
 }
 
-void play_sfx_b1(unsigned char id) {
-    /* Per-frame SFX gate: arrow bursts can trigger up to 8 STICK/BREAK in
-       one pass (each costs 2 MMC1 switches, last wins anyway). Play the
-       first low-priority SFX per frame, drop the rest; high-priority
-       (WIN/DEATH/HURT/OVERTIME) always goes through. Saves ~1.6k cycles
-       on burst frames with no audible difference. */
-    if (id != SFX_WIN && id != SFX_DEATH && id != SFX_HURT && id != SFX_OVERTIME) {
-        if (sfx_gate_frame == frame_cnt) return;
-        sfx_gate_frame = frame_cnt;
-    }
-    {
-        unsigned char back = mmc1_bank;
-        mmc1_set_bank(0);
-        sfx_trigger_b0(id);
-        mmc1_set_bank(back);
-    }
-}
-
 static void bank0_bgm(unsigned char track) {
     mmc1_set_bank(0);
     bgm_start_b0(music_on ? track : BGM_OFF);
+}
+
+static void audio_frame(void) {
+    unsigned char mb;
+    mmc1_set_bank(0);
+    mb = sfx_pre_b0();
+    if (mb) {
+        mmc1_set_bank(mb);
+        if (mb == 7) music_step_b7();
+        else if (mb == 8) music_step_b8();
+        else music_step_b9();
+        mmc1_set_bank(0);
+        bgm_apply_b0();
+    }
+}
+
+void audio_pump_fixed(void) {
+    unsigned char back;
+    if (nmi_last == nmi_cnt) return;
+    back = mmc1_bank;
+    do {
+        nmi_last++;
+        audio_frame();
+    } while (nmi_last != nmi_cnt);
+    mmc1_set_bank(back);
 }
 
 static void prep_banner_b0(void) {
@@ -914,26 +921,27 @@ static void render_sprites(void) {
     render_sprites_b2();
 }
 
-static const unsigned char arena_bgm[ARENA_COUNT] = {
-    BGM_STAGE1, BGM_STAGE3, BGM_STAGE2, BGM_STAGE1, BGM_STAGE3, BGM_STAGE4
-};
-
 static void start_round(void) {
     char rbuf[16];
     char sname[20];
     adv_sp_idx = 0;
     ppu_off();
     set_vram_update(NULL);
+    game_state = STATE_ROUND_IN;
     /* adv_bg_pal_b0 lives in BANK0: map it explicitly instead of relying on
-       whatever bank the menu happened to leave behind. */
+       whatever bank the menu happened to leave behind. Keep stage music pumping
+       across Zone 0 -> Zone 1 wraps; hard-silence APU for new stages/arenas. */
     mmc1_set_bank(0);
+    bgm_prepare_load_b0(adv_stage_cur);
     pal_bg((game_mode == MODE_ADVENTURE) ? adv_bg_pal_b0(adv_stage_cur) : bg_pal);
     if (game_mode == MODE_ADVENTURE) {
         const char *sp;
         unsigned char k = 0;
         mmc1_set_bank(2);
         adv_load_stage_b2(adv_stage_cur);
+        if (bgm_pumping) audio_pump_fixed();
         adv_draw_init_vram_b2();
+        if (bgm_pumping) audio_pump_fixed();
         mmc1_set_bank(0);
         /* Stage names live in BANK0 (BANK2 rodata is full). */
         sp = adv_stage_name_b0(adv.stage);
@@ -986,13 +994,10 @@ static void start_round(void) {
     play_sec = 0;
     ot_ammo_tmr = 0;
     pal_col(14, 0x27);
-    game_state = STATE_ROUND_IN;
     state_timer = turbo_mode ? 34 : 50;
     ppu_on_all();
     refresh_hud_vram_b0();
-    /* 8 stages share the 4 stage tracks (Nobunaga reuses STAGE1, Kenshin STAGE2, ...). */
-    bank0_bgm((game_mode == MODE_ADVENTURE) ? (unsigned char)(BGM_STAGE1 + (adv.stage & 3)) : arena_bgm[arena_idx]);
-    bgm_set_tempo_b0(turbo_mode ? 6 : 7);
+    bgm_start_round_b0();
 }
 
 static void clear_banner_reload_arena(void) {
@@ -1084,11 +1089,11 @@ static void begin_ui_screen(void) {
 static void enter_title(unsigned char start_bgm) {
     begin_ui_screen();
     mmc1_set_bank(0);
+    if (start_bgm) bank0_bgm(BGM_TITLE);
     draw_title_screen_b0();
     init_title_demo_b0();
     game_state = STATE_TITLE;
     ppu_on_all();
-    if (start_bgm) bank0_bgm(BGM_TITLE);
 }
 
 static void enter_menu(unsigned char start_bgm) {
@@ -1099,11 +1104,11 @@ static void enter_menu(unsigned char start_bgm) {
         menu_cursor = 0;
     }
     mmc1_set_bank(0);
+    if (start_bgm) bank0_bgm(BGM_TITLE);
     draw_menu_screen_b0();
     update_menu_cursor_b0(menu_cursor);
     game_state = STATE_MENU;
     ppu_on_all();
-    if (start_bgm) bank0_bgm(BGM_TITLE);
 }
 
 static void poll_all_pads(void) {
@@ -1228,7 +1233,7 @@ void main(void) {
                 adv_step_b1(vram_buf);
                 if (adv.clear || !p_alive[0]) {
                     trade_tmr++;
-                    if (trade_tmr >= 40) {
+                    if (trade_tmr >= ((adv.clear == 1) ? 64 : 40)) {
                         if (adv.clear == 2) {
                             adv_zone_cur = 1;
                             adv_cp_active = 1;
@@ -1294,8 +1299,7 @@ void main(void) {
                    units were built with -- never here, and never at the top
                    of the loop (a mid-logic NMI must re-apply last frame's
                    complete scroll, not a half-built one or (0,0)). */
-                mmc1_set_bank(0);
-                sfx_update_b0();
+                audio_frame();
                 continue;
             }
 
@@ -1353,7 +1357,7 @@ void main(void) {
                             ot_active = 1;
                             shake_tmr = 8;
                             bank0_sfx(SFX_OVERTIME);
-                            bgm_set_tempo_b0(4);
+                            bank0_bgm(BGM_OVERTIME);
                         }
                     }
                 }
@@ -1378,8 +1382,7 @@ void main(void) {
             if (!round_done) {
                 if (u_t || b2_kill_mask) mmc1_set_bank(2);
                 render_sprites_b2();
-                mmc1_set_bank(0);
-                sfx_update_b0();
+                audio_frame();
                 continue;
             }
 
@@ -1504,8 +1507,7 @@ void main(void) {
                 mmc1_set_bank(2);
                 step_title_demo_b2();
                 render_sprites_b2();
-                mmc1_set_bank(0);
-                sfx_update_b0();
+                audio_frame();
                 continue;
             }
         } else if (game_state == STATE_MENU) {
@@ -1523,8 +1525,7 @@ void main(void) {
                 game_state = STATE_PLAY;
                 if (game_mode == MODE_ADVENTURE && adv.rows > 26) bank_tall_scroll();
                 render_sprites();
-                mmc1_set_bank(0);
-                sfx_update_b0();
+                audio_frame();
                 continue;
             }
         } else if (game_state == STATE_ROUND_END) {
@@ -1561,7 +1562,6 @@ void main(void) {
         }
 
         render_sprites();
-        mmc1_set_bank(0);
-        sfx_update_b0();
+        audio_frame();
     }
 }

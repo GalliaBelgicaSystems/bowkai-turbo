@@ -153,6 +153,7 @@ void adv_decode_bank4(unsigned char stage) {
         unsigned int row_step = 1U << stride;
         unsigned char *dst = arena_map;
         while (*rle) {
+            if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
             cnt = *rle++;
             t = u_char_to_tile(stage, (char)(*rle++));
             p2 = (t != TILE_EMPTY) ? u_tile_pal(t) : 0;
@@ -180,6 +181,7 @@ void adv_decode_bank4(unsigned char stage) {
                     c = 0; r++;
                     row_off += row_step;
                     dst = arena_map + row_off;
+                    if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
                 }
             }
         }

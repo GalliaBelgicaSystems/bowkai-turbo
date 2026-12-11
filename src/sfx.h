@@ -43,13 +43,6 @@
 #define SFX_HURT     20
 #define SFX_SLIDE    21
 
-#define BGM_OFF     0
-#define BGM_TITLE   1
-#define BGM_BATTLE  2
-#define BGM_VICTORY 3
-#define BGM_STAGE1  4
-#define BGM_STAGE2  5
-#define BGM_STAGE3  6
-#define BGM_STAGE4  7
+#include "music_defs.h"
 
 #endif

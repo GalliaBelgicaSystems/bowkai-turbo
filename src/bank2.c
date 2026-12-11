@@ -454,7 +454,7 @@ static const unsigned char pup_tiles2[9] = {
     0, SPR_PUP_SHIELD, SPR_PUP_WINGS, SPR_PUP_BOMB, SPR_PUP_BOLT,
     SPR_PUP_RICOCHET, SPR_PUP_DRILL, SPR_PUP_BRAMBLE, SPR_PUP_CLOAK
 };
-static const unsigned char pup_pals2[9] = { 0, 1, 2, 0, 3, 1, 3, 2, 0 };
+static const unsigned char pup_pals2[9] = { 0, 1, 0, 0, 3, 1, 3, 2, 1 };
 #pragma rodata-name (pop)
 
 #define d_idx zp_i
@@ -852,10 +852,9 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
 }
 
 static void adv_draw_arrows_part_b2(unsigned int cam0) {
-    unsigned char i, k, rot = frame_cnt & 7, sx8;
+    unsigned char i = (unsigned char)(frame_cnt & 7), k, sx8;
     (void)cam0;
-    for (k = 0; k < MAX_ARROWS; k++) {
-        i = (unsigned char)((k + rot) & 7);
+    for (k = 0; k < MAX_ARROWS; k++, i = (unsigned char)((i + 1) & 7)) {
         if (a_state[i] == ARROW_FREE) continue;
         if (a_py[i] >= 232) continue;
         if (adv.boss_lock && adv.cam_x == adv.boss_cam_x) {
@@ -869,36 +868,38 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
             sx8 = (unsigned char)(a_px[i] - 4);
         }
         if (a_owner[i] != 0) {
-            if (adv.boss_lock && (adv.boss_type == BOSS_OROCHI_FULL || adv.boss_type == BOSS_NUREONNA)) {
-                /* 16x16 boss blast (Orochi: 4 elements; Nure-onna: crimson-gold fireball) */
-                if (spr_idx < 216) {
-                    zp_sx = (sx8 >= 4) ? (unsigned char)(sx8 - 4) : 0;
-                    zp_sy = (unsigned char)(a_py[i] - 8);
-                    if (adv.boss_type == BOSS_NUREONNA) {
-                        zp_st = SPR_NURE_FIRE;
-                        zp_sa = (unsigned char)((frame_cnt & 4) ? OAM_FLIP_H : 0);
-                    } else {
-                        zp_st = (unsigned char)(SPR_OROCHI_FIRE + ((a_kind[i] & 3) << 2));
-                        zp_sa = (unsigned char)((a_kind[i] & 3) | ((frame_cnt & 4) ? OAM_FLIP_H : 0));
+            if (adv.boss_lock) {
+                if (adv.boss_type == BOSS_OROCHI_FULL || adv.boss_type == BOSS_NUREONNA) {
+                    /* 16x16 boss blast (Orochi: 4 elements; Nure-onna: crimson-gold fireball) */
+                    if (spr_idx < 216) {
+                        zp_sx = (sx8 >= 4) ? (unsigned char)(sx8 - 4) : 0;
+                        zp_sy = (unsigned char)(a_py[i] - 8);
+                        if (adv.boss_type == BOSS_NUREONNA) {
+                            zp_st = SPR_NURE_FIRE;
+                            zp_sa = (unsigned char)((frame_cnt & 4) ? OAM_FLIP_H : 0);
+                        } else {
+                            zp_st = (unsigned char)(SPR_OROCHI_FIRE + ((a_kind[i] & 3) << 2));
+                            zp_sa = (unsigned char)((a_kind[i] & 3) | ((frame_cnt & 4) ? OAM_FLIP_H : 0));
+                        }
+                        fast_archer_oam();
                     }
-                    fast_archer_oam();
+                    continue;
                 }
-                continue;
-            }
-            if (adv.boss_lock && (adv.boss_type == BOSS_TAMAMO || adv.boss_type == BOSS_YUKIMURA)) {
-                /* 16x8 blazing blue Kitsunebi fireball (Pal 1 cobalt blue + pure white) */
-                zp_tmp = (a_vx[i] < 0) ? OAM_FLIP_H : 0;
-                zp_sa = (unsigned char)(1 | zp_tmp);
-                zp_sy = (unsigned char)(a_py[i] - 4);
-                zp_sx = sx8;
-                zp_st = zp_tmp ? SPR_FOX_FIRE1 : SPR_FOX_FIRE0;
-                fast_spr();
-                if (sx8 < 244 && spr_idx < 236) {
-                    zp_sx = (unsigned char)(sx8 + 8);
-                    zp_st = zp_tmp ? SPR_FOX_FIRE0 : SPR_FOX_FIRE1;
+                if (adv.boss_type == BOSS_TAMAMO || adv.boss_type == BOSS_YUKIMURA) {
+                    /* 16x8 blazing blue Kitsunebi fireball (Pal 1 cobalt blue + pure white) */
+                    zp_tmp = (a_vx[i] < 0) ? OAM_FLIP_H : 0;
+                    zp_sa = (unsigned char)(1 | zp_tmp);
+                    zp_sy = (unsigned char)(a_py[i] - 4);
+                    zp_sx = sx8;
+                    zp_st = zp_tmp ? SPR_FOX_FIRE1 : SPR_FOX_FIRE0;
                     fast_spr();
+                    if (sx8 < 244 && spr_idx < 236) {
+                        zp_sx = (unsigned char)(sx8 + 8);
+                        zp_st = zp_tmp ? SPR_FOX_FIRE0 : SPR_FOX_FIRE1;
+                        fast_spr();
+                    }
+                    continue;
                 }
-                continue;
             }
             zp_st = SPR_FIREBALL;
             zp_sa = (frame_cnt & 2) ? 0 : 3;
@@ -1074,6 +1075,7 @@ static void adv_render_sprites_b2(void) {
     }
 
     /* Enemies (cull X before Y so offscreen enemies skip Y math completely) */
+    d_base = (unsigned char)(frame_cnt & 12); /* 0, 4, 8, 12: 4-frame 16x16 tile offset */
     for (i = 0; i < MAX_ADV_ENEMIES; i++) {
         unsigned char et = adv.en_type[i];
         if (et == EN_NONE) continue;
@@ -1086,12 +1088,21 @@ static void adv_render_sprites_b2(void) {
         } else {
             zp_sy = (unsigned char)adv.en_y[i];
         }
-        if (et == EN_SLIME) {
-            st = (frame_cnt & 8) ? SPR_SLIME1 : SPR_SLIME2;
-            sa = 2;
-        } else if (et == EN_BAT) {
-            st = (frame_cnt & 4) ? SPR_BAT1 : SPR_BAT2;
-            sa = 1;
+        if (et <= EN_BAT) {
+            /* Wanyudo (EN_SLIME: 0x60..0x6C) & Flying Tengu (EN_BAT: 0x70..0x7C) — 16x16 hero-sized */
+            zp_sx = (unsigned char)((unsigned char)dx - 4);
+            if (zp_sx < 240 && spr_idx < 240) {
+                if (et == EN_SLIME) {
+                    zp_sy -= 8;
+                    zp_st = (unsigned char)(SPR_WANYUDO_0 + d_base);
+                } else {
+                    zp_sy -= 4;
+                    zp_st = (unsigned char)(SPR_TENGU_EN_0 + d_base);
+                }
+                zp_sa = (adv.en_vx[i] >= 0) ? OAM_FLIP_H : 0;
+                fast_archer_oam();
+            }
+            continue;
         } else {
             st = (adv.en_tmr[i] < 18) ? SPR_SENTRY2 : SPR_SENTRY1;
             sa = (adv.px < adv.en_x[i]) ? OAM_FLIP_H : 0;
@@ -1143,13 +1154,13 @@ static void adv_render_sprites_b2(void) {
             zp_sx = (unsigned char)dx; zp_st = st; zp_sa = 0;
             fast_spr();
         } else {
-            /* Rotating fireball: tip ball only (matches the validator hitbox;
-               the pivot block in the map anchors it visually). Table fb_off
-               lives in fixed PRG3 (always mapped); dx/ph are dead here. */
+            /* Rotating fireball: cull offscreen pivot X before fb_off Y math */
+            if ((unsigned int)(adv.ah_minx[i] + 32 - cam0) >= 312) continue;
             ph = (unsigned char)((adv.ah_maxx[i] + (fb_tick[i] >> 3)) & 31);
             dx = adv.ah_minx[i] - cam0 + (unsigned int)fb_off[ph] - 4;
+            if (dx >= 244) continue;
             { unsigned int fsy = (unsigned int)((int)adv.ah_y[i] + fb_off[(unsigned char)((ph + 8) & 31)] - 4) - cam1;
-            if (dx < 244 && fsy < 232) {
+            if (fsy < 232) {
                 zp_sx = (unsigned char)dx;
                 zp_sy = (unsigned char)fsy;
                 zp_st = SPR_FIREBALL;

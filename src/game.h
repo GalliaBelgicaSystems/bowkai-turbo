@@ -155,6 +155,8 @@
 #define SPR_AMMO_EMPTY   0xEA   /* Tall-mode HUD empty quiver pip */
 #define SPR_SLIME1       0x48
 #define SPR_SLIME2       0x49
+#define SPR_WANYUDO_0    0x60   /* CHR1 bank 13: 16x16 Wanyudo rolling wheel (4 frames: 0x60..0x6C) */
+#define SPR_TENGU_EN_0   0x70   /* CHR1 bank 13: 16x16 Flying Tengu enemy (4 frames: 0x70..0x7C) */
 #define SPR_BAT1         0x4A
 #define SPR_BAT2         0x4B
 #define SPR_SENTRY1      0x4C

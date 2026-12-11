@@ -933,29 +933,93 @@ def build_chr():
         lambda p, x, y: 0 if p[3] < 128 else (3 if p[2] >= 220 else 2),
         tight_bbox=True,
     ))
-    # 0x35: TowerFall Shield Powerup (Kenney Shield row 23, col 27)
-    pt1[0x35] = encode_tile(kenney_tile_8x8(
-        sheet, 23, 27,
-        lambda p, x, y: 0 if p[3] < 128 else (3 if p[0] >= 210 and x >= 4 else (1 if (x == 0 or x == 7 or y == 0 or y == 7) else 2)),
-        tight_bbox=True,
-    ))
-    # 0x36: TowerFall Feather Wings Powerup
-    pt1[0x36] = encode_tile(parse_8x8([
-        ".3333...",
-        "332233..",
-        "3222233.",
-        ".222223.",
-        "..2233..",
-        ".223....",
-        ".33.....",
-        "........",
-    ]))
-    # 0x37: TowerFall Bomb Arrows Powerup (Kenney Bomb row 8, col 17)
-    pt1[0x37] = encode_tile(kenney_tile_8x8(
-        sheet, 8, 17,
-        lambda p, x, y: 0 if p[3] < 128 else (3 if (y <= 1 or (x == 2 and y == 3)) else (2 if p[1] >= 184 else 1)),
-        tight_bbox=True,
-    ))
+    # Powerups (8 icons from assets/reference/powerups.png, in exact README order):
+    #   (0,0) 0x35 Mirror Shield  (Pal 1: Cobalt Blue + White gleam + Black rim)
+    #   (0,1) 0x36 Tengu Wings    (Pal 0: Crimson top + Cream-White feathers + Black outline)
+    #   (0,2) 0x37 Bomb Arrows    (Pal 0: Crimson bomb + Cream fletching/spark + Black)
+    #   (0,3) 0x3B Bolt Arrows    (Pal 3: Gold lightning bolt + White highlight + Black)
+    #   (1,0) 0x3E Ricochet Arrow (Pal 1: Cobalt Blue crystal tip + White shaft + Black)
+    #   (1,1) 0x3F Drill Arrows   (Pal 3: Gold spiral drill tip + White shaft + Black)
+    #   (1,2) 0x40 Bramble Arrows (Pal 2: Jade Green vines + Cream arrow + Black)
+    #   (1,3) 0x41 Shadow Cloak   (Pal 1: Dark Blue hooded cloak + Glowing White eyes + Black)
+    pup_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "powerups.png")).convert("RGBA")
+    pup_cw, pup_ch = pup_im.size[0] // 4, pup_im.size[1] // 2
+
+    def powerup_8x8(row, col, mode):
+        cell = pup_im.crop((col * pup_cw, row * pup_ch, (col + 1) * pup_cw, (row + 1) * pup_ch))
+        cpx = cell.load()
+        xs, ys = [], []
+        for y in range(pup_ch):
+            for x in range(pup_cw):
+                r, g, b, a = cpx[x, y]
+                if a >= 128 and not (r > 245 and g > 245 and b > 245):
+                    xs.append(x); ys.append(y)
+        sub = cell.crop((min(xs), min(ys), max(xs) + 1, max(ys) + 1))
+        sw, sh = sub.size
+        spx = sub.load()
+        scale = min(8.0 / sw, 8.0 / sh)
+        nw = max(1, min(8, int(round(sw * scale))))
+        nh = max(1, min(8, int(round(sh * scale))))
+        ox = (8 - nw) // 2
+        oy = (8 - nh) // 2
+        grid = [[0] * 8 for _ in range(8)]
+        for ty in range(nh):
+            sy0 = int(ty * sh / nh)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / nh))
+            for tx in range(nw):
+                sx0 = int(tx * sw / nw)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / nw))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128:
+                            cnt[0] += 1
+                        else:
+                            lum = 0.299 * r + 0.587 * g + 0.114 * b
+                            if lum < 45:
+                                cnt[1] += 1
+                            elif mode == "cloak":
+                                if r > 150 and g > 150 and b > 180:
+                                    cnt[3] += 1  # glowing eyes
+                                else:
+                                    cnt[2] += 1  # dark indigo cloak
+                            elif mode == "shield":
+                                if r > 190 and g > 190 and b > 190:
+                                    cnt[3] += 1  # white mirror reflection & silver rim
+                                elif b > r + 40:
+                                    cnt[2] += 1  # cyan/blue mirror surface
+                                else:
+                                    cnt[3] += 1  # silver frame
+                            elif mode == "bolt":
+                                if r > 220 and g > 195:
+                                    cnt[3] += 1
+                                else:
+                                    cnt[2] += 1
+                            else:
+                                if r > 195 and g > 195 and b > 195:
+                                    cnt[3] += 1  # white wings / fletching / shaft
+                                elif mode == "bomb" and r > 220 and g > 170:
+                                    cnt[3] += 1  # yellow fuse spark
+                                else:
+                                    cnt[2] += 1  # colored head/wings/vines
+                fg = cnt[1] + cnt[2] + cnt[3]
+                total = fg + cnt[0]
+                if fg * 3 < total:
+                    continue
+                if mode == "cloak" and cnt[3] > 0:
+                    grid[oy + ty][ox + tx] = 3
+                elif cnt[2] >= cnt[3] and cnt[2] * 2 >= cnt[1]:
+                    grid[oy + ty][ox + tx] = 2
+                elif cnt[3] * 2 >= cnt[1]:
+                    grid[oy + ty][ox + tx] = 3
+                else:
+                    grid[oy + ty][ox + tx] = 1
+        return encode_tile(grid)
+
+    pt1[0x35] = powerup_8x8(0, 0, "shield")
+    pt1[0x36] = powerup_8x8(0, 1, "wings")
+    pt1[0x37] = powerup_8x8(0, 2, "bomb")
     # 0x38: Spinning Hazard Frame 1 (Kenney Sawblade/Gear row 7, col 24)
     def _gear_q(p, x, y):
         if p[3] < 128:
@@ -976,12 +1040,7 @@ def build_chr():
         "........",
         "........",
     ]))
-    # 0x3B: TowerFall Bolt/Laser Arrows Powerup (Kenney Bolt Sword row 23, col 24)
-    pt1[0x3B] = encode_tile(kenney_tile_8x8(
-        sheet, 23, 24,
-        lambda p, x, y: 0 if p[3] < 128 else (3 if p[1] >= 190 else (2 if p[0] >= 140 else 1)),
-        tight_bbox=True,
-    ))
+    pt1[0x3B] = powerup_8x8(0, 3, "bolt")
     # 0x3C: Bomb Arrow Fuse Ember / Orb
     pt1[0x3C] = encode_tile(parse_8x8([
         "........",
@@ -1004,48 +1063,18 @@ def build_chr():
         ".323323.",
         "3..22..3",
     ]))
-    # 0x3E: TowerFall Ricochet / Prism Arrows Powerup
-    pt1[0x3E] = encode_tile(parse_8x8([
-        "...33...",
-        "..3223..",
-        ".323323.",
-        "32333323",
-        "32333323",
-        ".322223.",
-        "..3223..",
-        "...11...",
-    ]))
-    # 0x3F: TowerFall Drill Arrows Powerup
-    pt1[0x3F] = encode_tile(parse_8x8([
-        "....3...",
-        "...323..",
-        "..33123.",
-        ".3223223",
-        "3223121.",
-        ".12231..",
-        "..121...",
-        "...1....",
-    ]))
-    # 0x40: TowerFall Bramble Thorn Seed Powerup
-    pt1[0x40] = encode_tile(parse_8x8([
-        "3..33..3",
-        ".322223.",
-        "32311323",
-        ".213312.",
-        "32133123",
-        ".322223.",
-        "3..11..3",
-        "........",
-    ]))
-    # 0x41: TowerFall Shadow Cloak Orb Powerup
+    pt1[0x3E] = powerup_8x8(1, 0, "ricochet")
+    pt1[0x3F] = powerup_8x8(1, 1, "drill")
+    pt1[0x40] = powerup_8x8(1, 2, "bramble")
+    # 0x41: Shadow Cloak — hooded dark blue cloak with two distinct glowing eyes
     pt1[0x41] = encode_tile(parse_8x8([
-        "..3333..",
-        ".322223.",
-        "32131223",
-        "32222223",
-        "32211223",
-        "32122123",
-        ".31..13.",
+        "..1221..",
+        ".121121.",
+        ".1231321",
+        ".121121.",
+        ".122221.",
+        "12211221",
+        "121..121",
         "........",
     ]))
     # 0x42: Powerup Treasure Chest Pedestal
@@ -2298,6 +2327,116 @@ def build_chr():
     ]
     put_str_grid(pt1_nure, 0xD4, nure_fire_16, 2, 2)
 
+    # --- Bank 13 (PT1 Adventure Standard Enemies — mapped while boss_lock == 0) ---
+    # 0x60..0x6F: Wanyudo 4x 16x16 rolling flaming wheel frames (top row of wanyudo.png)
+    # 0x70..0x7F: Flying Tengu 4x 16x16 flapping frames (first 4 sprites of tengu.png)
+    pt1_adv_enemies = list(pt1)
+    wanyudo_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "wanyudo.png")).convert("RGBA")
+    wy_cw, wy_ch = wanyudo_im.size[0] // 4, wanyudo_im.size[1] // 2
+    for w_idx in range(4):
+        w_base = 0x60 + w_idx * 4
+        cell = wanyudo_im.crop((w_idx * wy_cw, 0, (w_idx + 1) * wy_cw, wy_ch))
+        cpx = cell.load()
+        xs, ys = [], []
+        for y in range(wy_ch):
+            for x in range(wy_cw):
+                r, g, b, a = cpx[x, y]
+                if a >= 128 and not (r > 245 and g > 245 and b > 245):
+                    xs.append(x); ys.append(y)
+        sub = cell.crop((min(xs), min(ys), max(xs) + 1, max(ys) + 1))
+        sw, sh = sub.size
+        spx = sub.load()
+        grid = [[0] * 16 for _ in range(16)]
+        for ty in range(16):
+            sy0 = int(ty * sh / 16)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / 16))
+            for tx in range(16):
+                sx0 = int(tx * sw / 16)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / 16))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128 or (r > 245 and g > 245 and b > 245):
+                            cnt[0] += 1
+                        else:
+                            lum = 0.299 * r + 0.587 * g + 0.114 * b
+                            if lum < 40: cnt[1] += 1
+                            elif g > 110 or lum >= 145: cnt[3] += 1
+                            else: cnt[2] += 1
+                fg = cnt[1] + cnt[2] + cnt[3]
+                total = fg + cnt[0]
+                if fg * 2 < total: continue
+                in_face = (5 <= tx <= 10 and 5 <= ty <= 10)
+                if in_face and cnt[3] * 3 >= total: grid[ty][tx] = 3
+                elif cnt[3] >= cnt[2] and cnt[3] >= cnt[1]: grid[ty][tx] = 3
+                elif cnt[2] * 2 >= cnt[1]: grid[ty][tx] = 2
+                else: grid[ty][tx] = 1
+        w_faces = (
+            ((6, 7), (9, 7), (7, 9), (8, 9)),
+            ((6, 7), (8, 6), (7, 9), (8, 9)),
+            ((6, 8), (8, 6), (8, 9), (9, 8)),
+            ((6, 6), (9, 7), (7, 9), (8, 9)),
+        )
+        for fx, fy in w_faces[w_idx]:
+            grid[fy][fx] = 1
+        put_16x16_grid(pt1_adv_enemies, w_base, grid)
+
+    # Flying Tengu enemy (first 4 sprites of assets/reference/tengu.png) -> 0x70..0x7F
+    tengu_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "tengu.png")).convert("RGBA")
+    tengu_boxes = (
+        (24, 383, 574, 956),
+        (622, 454, 1220, 956),
+        (1244, 454, 1770, 956),
+        (1818, 406, 2368, 956),
+    )
+    for t_idx, tbox in enumerate(tengu_boxes):
+        sub = tengu_im.crop(tbox)
+        sw, sh = sub.size
+        spx = sub.load()
+        # Keep consistent scale relative to tallest frame (573px) so body stays steady while wings flap!
+        scale = min(16.0 / max(sw, 550), 16.0 / 573.0)
+        nw = max(1, min(16, int(round(sw * scale))))
+        nh = max(1, min(16, int(round(sh * scale))))
+        ox = (16 - nw) // 2
+        oy = 16 - nh  # bottom-aligned to feet
+        grid = [[0] * 16 for _ in range(16)]
+        for ty in range(nh):
+            sy0 = int(ty * sh / nh)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / nh))
+            for tx in range(nw):
+                sx0 = int(tx * sw / nw)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / nw))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128:
+                            cnt[0] += 1
+                        else:
+                            lum = 0.299 * r + 0.587 * g + 0.114 * b
+                            if lum < 45:
+                                cnt[1] += 1  # black outline, hair cap, fierce eye
+                            elif r > 185 and g > 185 and b > 185:
+                                cnt[3] += 1  # pure white flapping wings & sash
+                            else:
+                                cnt[2] += 1  # crimson red face, nose & body
+                fg = cnt[1] + cnt[2] + cnt[3]
+                total = fg + cnt[0]
+                if fg * 2 < total:
+                    continue
+                if cnt[3] * 3 >= fg * 2:
+                    grid[oy + ty][ox + tx] = 3
+                elif cnt[2] * 3 >= fg:
+                    grid[oy + ty][ox + tx] = 2
+                elif cnt[3] >= cnt[1]:
+                    grid[oy + ty][ox + tx] = 3
+                else:
+                    grid[oy + ty][ox + tx] = 1
+        # Crisp black eye inside Tengu's crimson face
+        grid[6][6] = 1
+        put_16x16_grid(pt1_adv_enemies, 0x70 + t_idx * 4, grid)
+
     # 64 KB CHR-ROM = 16 x 4KB MMC1 banks:
     #   Bank 0: PT0 background
     #   Bank 1: PT1 default sprites (Daitengu, Kenshin)
@@ -2312,12 +2451,13 @@ def build_chr():
     #   Bank 10: PT0 Yamata-no-Orochi full-screen 26x21 BG (frame 1 breathing shimmer)
     #   Bank 11: PT1 Yamata-no-Orochi sprites (16x16 head aura + 4 elemental attacks + neck/bite)
     #   Bank 12: PT1 Nure-onna sprites (7 poses + hole portal + blazing fireball)
-    #   Banks 13..15: spare PT1 banks
+    #   Bank 13: PT1 Adventure standard enemies (Wanyudo 0x60..0x6F + Flying Tengu 0x70..0x7F)
+    #   Banks 14..15: spare PT1 banks
     chr_data = (
         b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1_tsuchi)
         + b"".join(pt1_oni) + b"".join(pt1_gasha) + b"".join(pt0_gasha_idle) + b"".join(pt0_gasha_roar)
         + b"".join(pt1_fox) + b"".join(pt0_orochi0) + b"".join(pt0_orochi1) + b"".join(pt1_orochi)
-        + b"".join(pt1_nure) + b"".join(pt1) * 3
+        + b"".join(pt1_nure) + b"".join(pt1_adv_enemies) + b"".join(pt1) * 2
     )
     assert len(chr_data) == 65536, f"Expected 65536 bytes, got {len(chr_data)}"
 
@@ -2478,7 +2618,39 @@ def build_chr():
         blit_grid(p, pt1_nure, 0xD4, 2, 2, 30, 44, PAL_CRIMSON)
     save_preview("preview_nure_onna.png", 6 + 7 * 36 + 2, 66, _draw_nure)
 
-    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 8 sprite previews in assets/")
+    # 9. Wanyudo (4x 16x16 rolling flaming wheel frames in Bank 13 at 0x60..0x6F)
+    def _draw_wanyudo(p):
+        for i in range(4):
+            blit_grid(p, pt1_adv_enemies, 0x60 + i * 4, 2, 2, 6 + i * 20, 6, PAL_CRIMSON)
+    save_preview("preview_wanyudo.png", 6 + 4 * 20 + 2, 28, _draw_wanyudo)
+
+    # 10. Flying Tengu Enemy (first 4x 16x16 flapping frames in Bank 13 at 0x70..0x7F)
+    def _draw_tengu_en(p):
+        for i in range(4):
+            blit_grid(p, pt1_adv_enemies, 0x70 + i * 4, 2, 2, 6 + i * 20, 6, PAL_CRIMSON)
+    save_preview("preview_tengu_enemy.png", 6 + 4 * 20 + 2, 28, _draw_tengu_en)
+
+    # 11. Powerups (all 8 icons in README order + refresh screenshots/pup_*.png 60x60 README icons)
+    pup_preview_specs = [
+        ("shield",   0x35, PAL_BLUE),
+        ("wings",    0x36, PAL_CRIMSON),
+        ("bomb",     0x37, PAL_CRIMSON),
+        ("bolt",     0x3B, PAL_GOLD),
+        ("ricochet", 0x3E, PAL_BLUE),
+        ("drill",    0x3F, PAL_GOLD),
+        ("bramble",  0x40, PAL_JADE),
+        ("cloak",    0x41, PAL_BLUE),
+    ]
+    def _draw_pups(p):
+        for i, (_, tidx, pal) in enumerate(pup_preview_specs):
+            blit_tile(p, pt1, tidx, 6 + (i % 4) * 14, 6 + (i // 4) * 14, pal)
+    save_preview("preview_powerups.png", 6 + 4 * 14 + 2, 6 + 2 * 14 + 2, _draw_pups)
+    for pname, tidx, pal in pup_preview_specs:
+        icon = Image.new("RGB", (10, 10), BG_COL)
+        blit_tile(icon.load(), pt1, tidx, 1, 1, pal)
+        icon.resize((60, 60), Image.NEAREST).save(os.path.join(REPO_ROOT, "screenshots", f"pup_{pname}.png"))
+
+    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 11 sprite previews in assets/")
 
 
 if __name__ == "__main__":

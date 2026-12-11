@@ -226,33 +226,35 @@ void adv_load_stage_b2(unsigned char stage) {
     p_tap_dir[0] = 0; p_tap_tmr[0] = 0;
     p_duck[0] = 0; p_cloak[0] = 0; p_portal_cd[0] = 0;
 
-    for (c = 1; c < MAX_PLAYERS; c++) { p_active[c] = SLOT_OFF; p_alive[c] = 0; }
-    for (c = 0; c < MAX_ARROWS; c++) { a_state[c] = ARROW_FREE; a_kind[c] = ARR_NORMAL; a_bounce[c] = 0; }
-    for (c = 0; c < MAX_BRAMBLES; c++) br_tmr[c] = 0;
+    for (c = 0; c < MAX_ARROWS; c++) {
+        a_state[c] = ARROW_FREE; a_kind[c] = ARR_NORMAL; a_bounce[c] = 0;
+        if (c < MAX_PARTICLES) { pt_tmr[c] = 0; tr_alive[c] = 0; }
+        if (c < MAX_BRAMBLES) {
+            br_tmr[c] = 0;
+            if (c >= 1) { p_active[c] = SLOT_OFF; p_alive[c] = 0; }
+        }
+        if (c < MAX_HAZARDS) { gh_active[c] = 0; h_active[c] = 0; }
+    }
     br_active_cnt = 0;
-    for (c = 0; c < MAX_GHOSTS; c++) gh_active[c] = 0;
-    for (c = 0; c < MAX_TARGETS; c++) tr_alive[c] = 0;
-    for (c = 0; c < MAX_PARTICLES; c++) pt_tmr[c] = 0;
-    for (c = 0; c < MAX_HAZARDS; c++) h_active[c] = 0;
 
     for (c = 0; c < MAX_ADV_ENEMIES; c++) {
-        if (adv_boss_rush || (adv.chk_hit && adv.en_type[c] != EN_NONE && (adv.en_x[c] + 16 < adv_cp_x))) {
+        if (adv_boss_rush || (adv.chk_hit && (adv.en_x[c] + 16 < adv_cp_x))) {
             adv.en_type[c] = EN_NONE;
         }
-    }
-    for (c = 0; c < MAX_ADV_HAZARDS; c++) {
-        if (adv_boss_rush) adv.ah_active[c] = 0;
-        fb_tick[c] = 0;
+        if (c < MAX_ADV_HAZARDS) {
+            if (adv_boss_rush) adv.ah_active[c] = 0;
+            fb_tick[c] = 0;
+        }
     }
 
-    /* Map dedicated PT1 banks via lookup table (saves ~65B vs nested ternaries).
-       Map PT0 bank 6 (Gashadokuro IDLE) or bank 9 (Yamata-no-Orochi) on giant BG boss zones, else bank 0. */
+    /* Map PT1 bank 13 (Wanyudo + Flying Tengu) during level traversal, or the stage's Boss PT1
+       bank immediately in Boss Rush. Map PT0 bank 6 (Gashadokuro) or bank 9 (Orochi) on giant BG boss zones. */
     {
         static const unsigned char boss_chr1_tbl[14] = {
             1, 1, 1, 8, 1, 1, 1, 8, 2, 3, 4, 5, 11, 12
         };
         unsigned char bt = adv_boss_tbl[stage].type;
-        mmc1_set_chr1((bt < 14) ? boss_chr1_tbl[bt] : 1);
+        mmc1_set_chr1((adv_boss_rush && !adv.has_portal) ? ((bt < 14) ? boss_chr1_tbl[bt] : 1) : 13);
         if (bt == BOSS_GASHADOKURO && !adv.has_portal) {
             MMC1_SET_CHR0(6);
         } else if (bt == BOSS_OROCHI_FULL && !adv.has_portal) {

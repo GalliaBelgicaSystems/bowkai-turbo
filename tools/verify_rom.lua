@@ -1008,12 +1008,32 @@ check(memory.readbyte(ADDR_OAM_BUF + 0) == 15 and memory.readbyte(ADDR_OAM_BUF +
       memory.readbyte(ADDR_OAM_BUF + 2) == 0x23 and memory.readbyte(ADDR_OAM_BUF + 3) == 8,
     "Expected Sprite 0 split bar at OAM[0..3] (y=15, tile=0x46, attr=0x23, x=8)")
 
--- 7a. Shoot patrolling Slime 0 on its platform (cols 36..41, y=140)
+-- 7a. Verify Wanyudo 16x16 rolling wheel enemy OAM + screenshot, then shoot it on its platform
 local ex0 = read_u16(ADV_BASE + OFF_EN_X)
 local ey0 = read_u16(ADV_BASE + OFF_EN_Y)
+write_u16(ADV_BASE + OFF_PX, ex0 - 28)
+write_u16(ADV_BASE + OFF_PY, ey0 - 6)
+memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0); memory.writebyte(ADDR_P_GND, 1)
+-- Let camera scroll onto Wanyudo 0's platform (ex0=304) so it is visible on screen
+for _ = 1, 50 do
+    write_u16(ADV_BASE + OFF_PX, ex0 - 28)
+    write_u16(ADV_BASE + OFF_PY, ey0 - 6)
+    memory.writebyte(ADDR_P_GND, 1)
+    memory.writebyte(ADDR_P_INVULN, 0)
+    step_n(1)
+    if read_u16(ADV_BASE + OFF_CAM_X) + 220 >= ex0 then break end
+end
+local wy_oam = 0
+for e = 0, 63 do
+    if memory.readbyte(ADDR_OAM_BUF + e * 4) < 240 then
+        local t = memory.readbyte(ADDR_OAM_BUF + e * 4 + 1)
+        if t >= 0x60 and t <= 0x6F then wy_oam = wy_oam + 1 end
+    end
+end
+check(wy_oam >= 4, string.format("Expected 16x16 Wanyudo enemy OAM tiles (got %d)", wy_oam))
+save_shot("screenshots/adventure_wanyudo.png")
 write_u16(ADV_BASE + OFF_PX, ex0 - 16)
 write_u16(ADV_BASE + OFF_PY, ey0 - 4)
-memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0); memory.writebyte(ADDR_P_GND, 1)
 memory.writebyte(ADDR_P_INVULN, 20)
 local dbg_lag = 0
 step_n(1, { right = true }); if emu.lagged() then dbg_lag = dbg_lag + 1 end
@@ -1346,6 +1366,19 @@ local function check_zone_scroll_integrity(full_sweep)
             w2005 = 0
             step_n(1, btn)
             if w2005 < 4 then missed = missed + 1 end
+            if stg == 2 and zn == 1 and not _G._tengu_en_saved then
+                local tgo = 0
+                for e = 0, 63 do
+                    if memory.readbyte(ADDR_OAM_BUF + e * 4) < 240 then
+                        local t = memory.readbyte(ADDR_OAM_BUF + e * 4 + 1)
+                        if t >= 0x70 and t <= 0x7F then tgo = tgo + 1 end
+                    end
+                end
+                if tgo >= 4 then
+                    save_shot("screenshots/adventure_tengu_enemy.png")
+                    _G._tengu_en_saved = true
+                end
+            end
             if (f % 32 == 0 or f == nframes) and memory.readbyte(vseq_a) == memory.readbyte(vack_a)
                 and memory.readbyte(ADV_BASE + OFF_CRACK_CNT) == 0 then
                 local c0 = math.floor(read_u16(ADV_BASE + OFF_CAM_X) / 8)
@@ -1369,6 +1402,9 @@ local function check_zone_scroll_integrity(full_sweep)
         memory.registerwrite(0x2005, 1, nil)
         check(missed == 0, string.format("Stage %d zone %d missed %d flat NMI Sprite-0 splits during scroll", stg + 1, zn, missed))
         check(mism == 0, string.format("Stage %d zone %d VRAM mismatch during flat scroll: %d (%s)", stg + 1, zn, mism, first_mism))
+        if stg == 2 and zn == 1 then
+            check(_G._tengu_en_saved == true, "Expected 16x16 Flying Tengu enemy OAM tiles (0x70..0x7F) on Stage 3")
+        end
     elseif cols == 128 and rows == 52 then
         -- 2D hybrid: scroll across NT-A/NT-B wrap and verify full 30x32 window
         for f = 1, 140 do
@@ -2067,14 +2103,13 @@ else
     test_vbat(); test_archer()
 end
 
--- Verify deferred cracked-tile queue flushes cleanly to PPU nametable while col 12 is onscreen
-write_u16(ADV_BASE + OFF_PX, 40)
-write_u16(ADV_BASE + OFF_CAM_X, 0)
-memory.writebyte(ADV_BASE + OFF_LAST_CAM_COL, 0)
-write_u16(ADV_BASE + OFF_PY, 186); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40)
-local q_c = 12
+-- Verify deferred cracked-tile queue flushes cleanly to PPU nametable at the current onscreen camera
+local qc0 = math.floor(read_u16(ADV_BASE + OFF_CAM_X) / 8)
+local q_c = qc0 + 12
 local q_r = 20
-local q_addr = 0x2000 + (q_r + 3) * 32 + q_c
+local q_nt = ((q_c % 64) >= 32) and 0x2400 or 0x2000
+local q_addr = q_nt + (q_r + 3) * 32 + (q_c % 32)
+memory.writebyte(0x6000 + q_r * 256 + q_c, 0)
 memory.writebyte(ADV_BASE + OFF_CRACK_C, q_c)
 memory.writebyte(ADV_BASE + OFF_CRACK_R, q_r)
 memory.writebyte(ADV_BASE + OFF_CRACK_CNT, 1) -- crack_q_cnt = 1

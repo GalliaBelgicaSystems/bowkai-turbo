@@ -983,6 +983,12 @@ void adv_step_b1(unsigned char *vbuf) {
             adv.boss_lock = 1;
             adv_c_lock = 1;
             adv.boss_active = 1;
+            {
+                static const unsigned char b1_boss_chr1[14] = {
+                    1, 1, 1, 8, 1, 1, 1, 8, 2, 3, 4, 5, 11, 12
+                };
+                mmc1_set_chr1((adv.boss_type < 14) ? b1_boss_chr1[adv.boss_type] : 1);
+            }
             if (adv.boss_type >= BOSS_YUKIONNA) {
                 for (i = 0; i < MAX_ADV_ENEMIES; i++) adv.en_type[i] = EN_NONE;
                 adv.boss_drop = 0;
@@ -1050,8 +1056,12 @@ void adv_step_b1(unsigned char *vbuf) {
             if (a_state[i] != ARROW_FREE) {
                 d = adv_ax[i] - cam0;
                 a_px[i] = (d > 255U) ? 255 : (unsigned char)d;
-                d = adv_ay[i] - cam1;
-                a_py[i] = (d >= 240U) ? 255 : (unsigned char)d;
+                if (!tall) {
+                    a_py[i] = (unsigned char)adv_ay[i];
+                } else {
+                    d = adv_ay[i] - cam1;
+                    a_py[i] = (d >= 240U) ? 255 : (unsigned char)d;
+                }
             }
         }
         for (i = 0; i < MAX_PARTICLES; i++) {
@@ -1059,8 +1069,12 @@ void adv_step_b1(unsigned char *vbuf) {
                 pt_tmr[i]--;
                 d = adv_pwx[i] - cam0;
                 pt_x[i] = (d > 255U) ? 255 : (unsigned char)d;
-                d = adv_pwy[i] - cam1;
-                pt_y[i] = (d >= 240U) ? 255 : (unsigned char)d;
+                if (!tall) {
+                    pt_y[i] = (unsigned char)adv_pwy[i];
+                } else {
+                    d = adv_pwy[i] - cam1;
+                    pt_y[i] = (d >= 240U) ? 255 : (unsigned char)d;
+                }
             }
         }
     }
@@ -1072,13 +1086,13 @@ void adv_step_b1(unsigned char *vbuf) {
         if (!tall) {
             cam_col = (unsigned char)(adv.cam_x >> 3);
             if (cam_col > adv.last_cam_col) {
-                adv.last_cam_col = cam_col;
-                if (cam_col + 33 < adv.cols) {
-                    vpos = fast_adv_col_stream(vbuf, vpos, (unsigned char)(cam_col + 33));
+                adv.last_cam_col++;
+                if (adv.last_cam_col + 33 < adv.cols) {
+                    vpos = fast_adv_col_stream(vbuf, vpos, (unsigned char)(adv.last_cam_col + 33));
                 }
             } else if (cam_col < adv.last_cam_col) {
-                adv.last_cam_col = cam_col;
-                vpos = fast_adv_col_stream(vbuf, vpos, cam_col);
+                adv.last_cam_col--;
+                vpos = fast_adv_col_stream(vbuf, vpos, adv.last_cam_col);
             }
         }
 

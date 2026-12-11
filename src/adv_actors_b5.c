@@ -304,6 +304,8 @@ void adv_step_enemies_boss_b5(void) {
     unsigned int py0 = adv.py, ey, ay;
 
     if (!adv.boss_lock) {
+    unsigned int pxr = px0 + PLR_W, pyb = py0 + PLR_H;
+    unsigned char tall = (adv.rows > 26);
     /* Enemies: split across even/odd frames (5 per frame) to halve per-frame
        cost. Movement doubles to preserve speed; fire timers decrement by 2
        to preserve rate; headstomp windows (23px) tolerate 2-frame gaps.
@@ -312,10 +314,10 @@ void adv_step_enemies_boss_b5(void) {
         unsigned char et = adv.en_type[i];
         if (et == EN_NONE) continue;
         if (((i ^ frame_cnt) & 1) != 0) continue;
-        ey = adv.en_y[i];
-        if (adv.rows > 26 && (ey < cam1 || ey + 16 >= cam1 + 248)) continue;
         ex = adv.en_x[i];
         if ((unsigned int)(ex + 24 - cam0) >= 304) continue;
+        ey = adv.en_y[i];
+        if (tall && (ey < cam1 || ey + 16 >= cam1 + 248)) continue;
 
         if (et == EN_SLIME || (et == EN_BAT && adv.en_vx[i] != 0)) {
             if (adv.en_vx[i] > 0) {
@@ -369,9 +371,9 @@ void adv_step_enemies_boss_b5(void) {
 
         /* Player headstomp or hurt check */
         if (p_alive[0] &&
-            (unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 9) &&
-            py0 + PLR_H >= ey && py0 <= ey + 9) {
-            if (p_vy[0] > 8 && py0 + PLR_H <= ey + 6) {
+            (unsigned int)(pxr - ex) <= (PLR_W + 9) &&
+            pyb >= ey && py0 <= ey + 9) {
+            if (p_vy[0] > 8 && pyb <= ey + 6) {
                 p_vy[0] = -46;
                 adv.en_type[i] = EN_NONE;
                 adv_spawn_particle(ex, ey, SPR_PUFF_L, 2);
@@ -395,7 +397,9 @@ void adv_step_enemies_boss_b5(void) {
            exact tick+=vx per step the suite checks. */
         if (adv.ah_active[i] != HZ_SAW) {
             fb_tick[i] += adv.ah_vx[i];
-            if (p_alive[0] && p_invuln[0] == 0 && ABS_DIFF16_LT(py0 + 7, adv.ah_y[i], 36)) {
+            if (p_alive[0] && p_invuln[0] == 0 &&
+                ABS_DIFF16_LT(px0 + 6, adv.ah_minx[i], 38) &&
+                ABS_DIFF16_LT(py0 + 7, adv.ah_y[i], 36)) {
                 ey = (unsigned char)((adv.ah_maxx[i] + (fb_tick[i] >> 3)) & 31);
                 ex = (unsigned int)((int)adv.ah_minx[i] + fb_off[ey] - 4);
                 ay = (unsigned int)((int)adv.ah_y[i] + fb_off[(unsigned char)((ey + 8) & 31)]);

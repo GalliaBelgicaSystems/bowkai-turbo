@@ -142,8 +142,13 @@ void adv_hurt_player_b1(unsigned char is_pit) {
         p_duck[0] = 0;
         shake_tmr = 12;
         hud_dirty |= 0x01;
-        adv_spawn_particle(adv.px + 4, adv.py + 4, SPR_PUFF_L, 0);
-        adv_spawn_particle(adv.px, adv.py, SPR_PUFF_S, 0);
+        {
+            unsigned char sx = adv_clip_sx(adv.px, adv.cam_x);
+            unsigned char sy = adv_clip_sy(adv.py, adv.cam_y);
+            puff_x[0] = (sx > 234) ? 240 : (unsigned char)(sx + 6);
+            puff_y[0] = (sy > 204) ? 204 : (unsigned char)(sy + 5);
+            puff_tmr[0] = PUFF_FRAMES;
+        }
         play_sfx_b1(SFX_DEATH);
     }
 }
@@ -704,7 +709,17 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                         if (adv.boss_type >= BOSS_YUKIONNA) {
                             for (k = 0; k < MAX_ADV_ENEMIES; k++) adv.en_type[k] = EN_NONE;
                         }
-                        adv_spawn_particle(adv.boss_x + 10, adv.boss_y + 10, SPR_PUFF_L, 3);
+                        if (adv.boss_type == BOSS_GASHADOKURO) {
+                            puff_x[1] = 194; puff_y[1] = 72;  puff_tmr[1] = PUFF_BOSS_FRAMES;
+                            puff_x[2] = 194; puff_y[2] = 136; puff_tmr[2] = PUFF_BOSS_FRAMES;
+                        } else if (adv.boss_type == BOSS_OROCHI_FULL) {
+                            puff_x[1] = orochi_cx; puff_y[1] = orochi_cy; puff_tmr[1] = PUFF_BOSS_FRAMES;
+                            puff_x[2] = 128;       puff_y[2] = 76;        puff_tmr[2] = PUFF_BOSS_FRAMES;
+                        } else {
+                            puff_x[1] = (unsigned char)(adv.boss_x - cam0 + 16);
+                            puff_y[1] = (unsigned char)(adv.boss_y - cam1 + 16);
+                            puff_tmr[1] = PUFF_BOSS_FRAMES;
+                        }
                         play_sfx_b1(SFX_WIN);
                     }
                     continue;

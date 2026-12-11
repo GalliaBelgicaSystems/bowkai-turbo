@@ -1165,114 +1165,118 @@ def build_chr():
         "........",
         "........",
     ]))
-    # 0x48..0x49: Adventure Oni Slime (2 bounce frames)
-    pt1[0x48] = encode_tile(parse_8x8([
-        ".3....3.",
-        ".233332.",
-        ".222222.",
-        "22132132",
-        "22222222",
-        "22322322",
-        ".111111.",
-        "........",
-    ]))
-    pt1[0x49] = encode_tile(parse_8x8([
-        "........",
-        "3......3",
-        ".233332.",
-        "22132132",
-        "22222222",
-        "22322322",
-        "11111111",
-        "........",
-    ]))
-    # 0x4A..0x4B: Adventure Tengu Bat (2 wing flap frames)
-    pt1[0x4A] = encode_tile(parse_8x8([
-        "3......3",
-        "32.33.23",
-        "32322323",
-        ".212212.",
-        "..2332..",
-        "..2..2..",
-        "........",
-        "........",
-    ]))
-    pt1[0x4B] = encode_tile(parse_8x8([
-        "........",
-        "...33...",
-        "..3223..",
-        "32122123",
-        "32233223",
-        ".12..21.",
-        "........",
-        "........",
-    ]))
-    # 0x4C..0x4D: Adventure Oni Sentry Archer (8x8 hooded marksman, 2 aim/draw frames)
-    pt1[0x4C] = encode_tile(parse_8x8([
-        "..3333..",
-        ".322223.",
-        "32132132",
-        ".222222.",
-        "3.2332.3",
-        "3.2222.3",
-        ".11..11.",
-        "........",
-    ]))
-    pt1[0x4D] = encode_tile(parse_8x8([
-        "..3333..",
-        ".322223.",
-        "32132132",
-        ".222222.",
-        ".3233233",
-        ".3222233",
-        ".11..11.",
-        "........",
-    ]))
-    # 0x50..0x53: Boss 1 — Tengu Warden (16x16 winged boss metasprite)
-    def put_16x16_art(base_idx, rows):
-        tl, tr, bl, br = parse_16x16(rows)
-        pt1[base_idx + 0] = encode_tile(tl)
-        pt1[base_idx + 1] = encode_tile(tr)
-        pt1[base_idx + 2] = encode_tile(bl)
-        pt1[base_idx + 3] = encode_tile(br)
+    # 0x48..0x4B, 0x50..0x57, 0x5D..0x5E, 0xFD..0xFF:
+    # 6-Frame Death Smoke Puff animation from assets/reference/puff-smoke.png
+    # (4-way symmetric H/V mirrored sprites shared across EVERY PT1 bank — 0 CHR switches!):
+    #   Frame 0 (0x5D):       8x8  centered initial spark puff (Pal 3: Black/Gold/White)
+    #   Frame 1 (0x5E):       16x16 4-lobe burst (1 TL 8x8 tile mirrored 4 ways, Pal 1)
+    #   Frame 2 (0x50..0x53): 32x32 separating clouds (2x2 TL quadrant mirrored 4 ways, Pal 1)
+    #   Frame 3 (0x54..0x57): 32x32 full outward puffs (2x2 TL quadrant mirrored 4 ways, Pal 1)
+    #   Frame 4 (0x48..0x4B): 32x32 swirling crescents (2x2 TL quadrant mirrored 4 ways, Pal 1)
+    #   Frame 5 (0xFD..0xFF): 32x32 dissipating wisps (3 non-empty TL tiles [TL,TR,BL] mirrored 4 ways, Pal 1)
+    puff_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "puff-smoke.png")).convert("RGBA")
+    puff_px = puff_im.load()
+    puff_cy = 655.5
 
-    put_16x16_art(0x50, [
-        "3..3........3..3",
-        "33.33.3333.33.33",
-        "3232332222332323",
-        "3222222222222223",
-        ".22221322312222.",
-        ".12221122112221.",
-        "..222233332222..",
-        "..122221122221..",
-        "...2233223322...",
-        "...2222222222...",
-        "..322212212223..",
-        "..322222222223..",
-        "...1222..2221...",
-        "...111....111...",
-        "..331......133..",
-        "................",
-    ])
-    # 0x54..0x57: Boss 2 — Shogun Oni (16x16 horned armored warlord)
-    put_16x16_art(0x54, [
-        ".33..........33.",
-        ".333..3333..333.",
-        "..233322223332..",
-        "..222222222222..",
-        "..122132231221..",
-        "..122112211221..",
-        ".33222233222233.",
-        "3222231111322223",
-        "3222332222332223",
-        ".12222333322221.",
-        "..222222222222..",
-        "..223322223322..",
-        "..12221..12221..",
-        "..2222....2222..",
-        ".3311......1133.",
-        "................",
-    ])
+    def quant_puff_32(f):
+        cx = 252.5 + 510.5 * f
+        span = 424.0
+        x0, y0 = cx - span / 2.0, puff_cy - span / 2.0
+        grid = [[0] * 32 for _ in range(32)]
+        for ty in range(32):
+            sy0 = int(y0 + ty * span / 32)
+            sy1 = max(sy0 + 1, int(y0 + (ty + 1) * span / 32))
+            for tx in range(32):
+                sx0 = int(x0 + tx * span / 32)
+                sx1 = max(sx0 + 1, int(x0 + (tx + 1) * span / 32))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, sy1):
+                    for sx in range(sx0, sx1):
+                        r, g, b, a = puff_px[sx, sy]
+                        if a < (45 if f == 5 else 100):
+                            cnt[0] += 1
+                        else:
+                            lum = 0.299 * r + 0.587 * g + 0.114 * b
+                            if lum < 75:
+                                cnt[1] += 1
+                            elif lum < 200:
+                                cnt[2] += 1
+                            else:
+                                cnt[3] += 1
+                fg = cnt[1] + cnt[2] + cnt[3]
+                tot = fg + cnt[0]
+                if fg * (6 if f == 5 else 3) < tot:
+                    grid[ty][tx] = 0
+                elif f == 5:
+                    grid[ty][tx] = 3 if cnt[3] >= cnt[2] else 2
+                elif cnt[1] * 3 >= fg:
+                    grid[ty][tx] = 1
+                elif cnt[3] >= cnt[2]:
+                    grid[ty][tx] = 3
+                else:
+                    grid[ty][tx] = 2
+        return grid
+
+    # Frame 0: centered 8x8 rosette with golden 2x2 ignition spark from puff-smoke.png cell 0
+    f0_cx, f0_span = 252.5, 96.0
+    f0_x0, f0_y0 = f0_cx - f0_span / 2.0, puff_cy - f0_span / 2.0
+    f0_grid = [[0] * 8 for _ in range(8)]
+    for ty in range(8):
+        sy0 = int(f0_y0 + ty * f0_span / 8)
+        sy1 = max(sy0 + 1, int(f0_y0 + (ty + 1) * f0_span / 8))
+        for tx in range(8):
+            sx0 = int(f0_x0 + tx * f0_span / 8)
+            sx1 = max(sx0 + 1, int(f0_x0 + (tx + 1) * f0_span / 8))
+            cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+            spark = 0
+            for sy in range(sy0, sy1):
+                for sx in range(sx0, sx1):
+                    r, g, b, a = puff_px[sx, sy]
+                    if a < 100:
+                        cnt[0] += 1
+                    else:
+                        lum = 0.299 * r + 0.587 * g + 0.114 * b
+                        if r > 170 and g > 120 and b < 110:
+                            spark += 1
+                            cnt[2] += 1
+                        elif lum < 75:
+                            cnt[1] += 1
+                        elif lum < 200:
+                            cnt[2] += 1
+                        else:
+                            cnt[3] += 1
+            fg = cnt[1] + cnt[2] + cnt[3]
+            if fg * 3 < fg + cnt[0]:
+                v = 0
+            elif spark > 0 and spark * 5 >= fg:
+                v = 2
+            elif cnt[1] * 3 >= fg:
+                v = 1
+            else:
+                v = 3
+            f0_grid[ty][tx] = v
+    for y in range(4):
+        for x in range(4):
+            v = f0_grid[y][x]
+            f0_grid[y][7 - x] = f0_grid[7 - y][x] = f0_grid[7 - y][7 - x] = v
+    pt1[0x5D] = encode_tile(f0_grid)
+
+    # Frame 1: inner TL 8x8 tile (row 8..15, col 8..15) mirrored 4 ways -> 16x16
+    f1_grid = quant_puff_32(1)
+    pt1[0x5E] = encode_tile([[f1_grid[8 + y][8 + x] for x in range(8)] for y in range(8)])
+
+    # Frames 2..4: full 16x16 TL quadrant (4 tiles: TL, TR, BL, BR) mirrored 4 ways -> 32x32
+    for pf, base_slot in ((2, 0x50), (3, 0x54), (4, 0x48)):
+        pg = quant_puff_32(pf)
+        for qk in range(4):
+            qr, qc = (qk >> 1) * 8, (qk & 1) * 8
+            pt1[base_slot + qk] = encode_tile([[pg[qr + y][qc + x] for x in range(8)] for y in range(8)])
+
+    # Frame 5: 3 non-empty TL quadrant tiles (TL, TR, BL; inner BR tile is empty) -> 0xFD..0xFF
+    f5_grid = quant_puff_32(5)
+    for qk in range(3):
+        qr, qc = (qk >> 1) * 8, (qk & 1) * 8
+        pt1[0xFD + qk] = encode_tile([[f5_grid[qr + y][qc + x] for x in range(8)] for y in range(8)])
     # 0x58: Boss Energy Fireball / Orb
     pt1[0x58] = encode_tile(parse_8x8([
         "..3333..",
@@ -3746,6 +3750,42 @@ def build_chr():
         icon = Image.new("RGB", (10, 10), BG_COL)
         blit_tile(icon.load(), pt1, tidx, 1, 1, pal)
         icon.resize((60, 60), Image.NEAREST).save(os.path.join(REPO_ROOT, "screenshots", f"pup_{pname}.png"))
+
+    # 11b. 6-Frame Death Smoke Puff (4-way mirrored CHR tiles from assets/reference/puff-smoke.png)
+    def blit_tile_flip(img_px, bank, idx, dx, dy, pal, fh=False, fv=False):
+        t = decode_chr_tile(bank[idx])
+        for y in range(8):
+            sy = (7 - y) if fv else y
+            for x in range(8):
+                sx = (7 - x) if fh else x
+                c = t[sy][sx]
+                if c != 0:
+                    img_px[dx + x, dy + y] = pal[c]
+
+    def _draw_puff_smoke(p):
+        for pf in range(6):
+            cx = 22 + pf * 36
+            cy = 22
+            if pf == 0:
+                blit_tile_flip(p, pt1, 0x5D, cx - 4, cy - 4, PAL_GOLD)
+            elif pf == 1:
+                blit_tile_flip(p, pt1, 0x5E, cx - 8, cy - 8, PAL_BLUE, False, False)
+                blit_tile_flip(p, pt1, 0x5E, cx,     cy - 8, PAL_BLUE, True,  False)
+                blit_tile_flip(p, pt1, 0x5E, cx - 8, cy,     PAL_BLUE, False, True)
+                blit_tile_flip(p, pt1, 0x5E, cx,     cy,     PAL_BLUE, True,  True)
+            else:
+                base = (0x50, 0x54, 0x48, 0xFD)[pf - 2]
+                cnt = 3 if pf == 5 else 4
+                for qk in range(cnt):
+                    ox = -8 if (qk & 1) else -16
+                    oy = -8 if (qk & 2) else -16
+                    nx = 0  if (qk & 1) else 8
+                    ny = 0  if (qk & 2) else 8
+                    blit_tile_flip(p, pt1, base + qk, cx + ox, cy + oy, PAL_BLUE, False, False)
+                    blit_tile_flip(p, pt1, base + qk, cx + nx, cy + oy, PAL_BLUE, True,  False)
+                    blit_tile_flip(p, pt1, base + qk, cx + ox, cy + ny, PAL_BLUE, False, True)
+                    blit_tile_flip(p, pt1, base + qk, cx + nx, cy + ny, PAL_BLUE, True,  True)
+    save_preview("preview_puff_smoke.png", 6 + 6 * 36 + 2, 44, _draw_puff_smoke)
 
     # 12. Japanese Generic Tileset (Bank 14 pt0_japan: 20 tiles rendered with exact NES Stage 1/2 palettes)
     PAL_JP_WARM   = [BG_COL, (124, 52, 20), (200, 48, 36), (248, 224, 168)]   # 0F, 07, 16, 37

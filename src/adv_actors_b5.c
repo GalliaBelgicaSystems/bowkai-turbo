@@ -1026,7 +1026,9 @@ void adv_step_enemies_boss_b5(void) {
                     if (adv.boss_type >= BOSS_YUKIONNA) {
                         for (i = 0; i < MAX_ADV_ENEMIES; i++) adv.en_type[i] = EN_NONE;
                     }
-                    adv_spawn_particle(adv.boss_x + 10, adv.boss_y + 10, SPR_PUFF_L, 3);
+                    puff_x[1] = (unsigned char)(adv.boss_x - adv.cam_x + 16);
+                    puff_y[1] = (unsigned char)(adv.boss_y - adv.cam_y + 16);
+                    puff_tmr[1] = PUFF_BOSS_FRAMES;
                     adv_sfx(SFX_WIN);
                 } else {
                     adv_sfx(SFX_BREAK);

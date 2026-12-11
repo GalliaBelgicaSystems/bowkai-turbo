@@ -1,6 +1,10 @@
 #include "game.h"
 #include "arenas_content.h"
 
+unsigned char puff_tmr[MAX_PUFFS];
+unsigned char puff_x[MAX_PUFFS];
+unsigned char puff_y[MAX_PUFFS];
+
 /* Names live in this bank's RODATA, so they are copied out: callers in other
    banks would read the wrong data if we returned a pointer. */
 static void arena_copy_str(char *out, unsigned char max, const char *s) {
@@ -182,6 +186,7 @@ void load_arena_b3(unsigned char idx) {
     br_active_cnt = 0;
     for (c = 0; c < MAX_GHOSTS; c++) gh_active[c] = 0;
     for (c = 0; c < MAX_PARTICLES; c++) pt_tmr[c] = 0;
+    for (c = 0; c < MAX_PUFFS; c++) puff_tmr[c] = 0;
     pup_msg_tmr = 0;
 
     /* Spawn initial TowerFall powerups on arena pedestals (inactive in Trials) */
@@ -253,5 +258,88 @@ void restore_banner_area_b3(unsigned char idx) {
         }
         vram_adr(NTADR_A(4, sr));
         vram_write(nt_row, 24);
+    }
+}
+
+static const unsigned char puff_quad_base[4] = {
+    SPR_PUFF_F2, SPR_PUFF_F3, SPR_PUFF_F4, SPR_PUFF_F5
+};
+
+void smoke_step_oam_b3(void) {
+    unsigned char i, raw, rem, f, cx, cy, base, cnt, k;
+    unsigned char lx, rx, ty, by, t;
+
+    if (game_state == STATE_PAUSED) return;
+    if (game_state == STATE_ROUND_IN || game_state == STATE_TITLE ||
+        game_state == STATE_MENU || game_state == STATE_SPLASH) {
+        for (i = 0; i < MAX_PUFFS; i++) puff_tmr[i] = 0;
+        return;
+    }
+    if (game_mode == MODE_ADVENTURE && game_state != STATE_PLAY) {
+        for (i = 0; i < MAX_PUFFS; i++) puff_tmr[i] = 0;
+        return;
+    }
+
+    for (i = 0; i < MAX_PUFFS; i++) {
+        raw = puff_tmr[i];
+        if (raw == 0) continue;
+        if (raw & 0x80) {
+            rem = (unsigned char)(raw & 0x7F);
+            f = (unsigned char)(5 - ((rem - 1) >> 3));
+            if (f > 5) f = 5;
+            rem--;
+            puff_tmr[i] = rem ? (unsigned char)(0x80 | rem) : 0;
+        } else {
+            if (raw > 30)      f = 0;
+            else if (raw > 24) f = 1;
+            else if (raw > 18) f = 2;
+            else if (raw > 12) f = 3;
+            else if (raw > 6)  f = 4;
+            else               f = 5;
+            puff_tmr[i] = (unsigned char)(raw - 1);
+        }
+
+        cx = puff_x[i];
+        cy = puff_y[i];
+        if (cx < 16) cx = 16;
+        else if (cx > 240) cx = 240;
+        if (cy < 24) cy = 24;
+        else if (cy > 212) cy = 212;
+
+        if (f == 0) {
+            if (spr_idx < 252) {
+                zp_sx = (unsigned char)(cx - 4);
+                zp_sy = (unsigned char)(cy - 4);
+                zp_st = SPR_PUFF_F0;
+                zp_sa = 3; /* Black outline + Imperial Gold ignition spark + White puff */
+                fast_spr();
+            }
+        } else if (f == 1) {
+            if (spr_idx < 240) {
+                lx = (unsigned char)(cx - 8);
+                ty = (unsigned char)(cy - 8);
+                zp_st = SPR_PUFF_F1;
+                zp_sx = lx; zp_sy = ty; zp_sa = 1;                             fast_spr();
+                zp_sx = cx; zp_sy = ty; zp_sa = 1 | OAM_FLIP_H;                fast_spr();
+                zp_sx = lx; zp_sy = cy; zp_sa = 1 | OAM_FLIP_V;                fast_spr();
+                zp_sx = cx; zp_sy = cy; zp_sa = 1 | OAM_FLIP_H | OAM_FLIP_V;   fast_spr();
+            }
+        } else {
+            base = puff_quad_base[f - 2];
+            cnt = (f == 5) ? 3 : 4;
+            for (k = 0; k < cnt; k++) {
+                if (spr_idx >= 240) break;
+                lx = (k & 1) ? (unsigned char)(cx - 8) : (unsigned char)(cx - 16);
+                rx = (k & 1) ? cx                      : (unsigned char)(cx + 8);
+                ty = (k & 2) ? (unsigned char)(cy - 8) : (unsigned char)(cy - 16);
+                by = (k & 2) ? cy                      : (unsigned char)(cy + 8);
+                t = (unsigned char)(base + k);
+                zp_st = t;
+                zp_sx = lx; zp_sy = ty; zp_sa = 1;                             fast_spr();
+                zp_sx = rx; zp_sy = ty; zp_sa = 1 | OAM_FLIP_H;                fast_spr();
+                zp_sx = lx; zp_sy = by; zp_sa = 1 | OAM_FLIP_V;                fast_spr();
+                zp_sx = rx; zp_sy = by; zp_sa = 1 | OAM_FLIP_H | OAM_FLIP_V;   fast_spr();
+            }
+        }
     }
 }

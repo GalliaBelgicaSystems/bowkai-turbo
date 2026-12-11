@@ -1,36 +1,56 @@
 # BOWKAI TURBO OST (RetroDAW sources)
 
-12 loopable NES tracks, composed with [RETRO//DAW](https://foko-games.itch.io/retro-daw)
-(`retrodaw --check` clean, `--render` peaks 0.5–0.7).
-Direction: dark Samurai-Shodown vibe — wailing triangle **shinobue flute**
-(long tones with grace-note bends, call-and-response), low pulse **drone**,
-sparse triangle bass, big taiko **don/taka** drums. No bright Yo scales;
-Hirajoshi / Insen / Iwato only.
+26 loopable NES tracks (8 core OST + 12 Adventure stage themes + 6 arena fight loops),
+composed with [RETRO//DAW](https://foko-games.itch.io/retro-daw)
+(`retrodaw --check` clean, verified with `tools/analyze_music.py`).
 
-Voices: `FLUTE` = triangle, `DRONE` = pulse 50%, `BASS` = triangle,
-`DRUMS` = `chip` noise/taiko for audition (excluded from `.h` by design).
+## Adventure Stage Themes (12 stages, action Japanese run-and-gun, 128–135 BPM)
 
-| # | File | Role | Scale | BPM | Bars | Length |
-|---|------|------|-------|-----|------|--------|
-| 1 | `battle_hirajoshi` | Main battle | A Hirajoshi | 150 | 24 | ~38s |
-| 2 | `title_shinobue` | Title screen | A Insen | 96 | 16 | ~40s |
-| 3 | `stage1_bamboo_run` | Stage 1 | E Insen | 116 | 20 | ~41s |
-| 4 | `stage2_oni_assault` | Stage 2 | A Hirajoshi (low) | 128 | 20 | ~38s |
-| 5 | `stage3_torii_nagare` | Stage 3 | E Insen | 112 | 20 | ~43s |
-| 6 | `stage4_shadow_iwato` | Stage 4 | D Iwato | 120 | 20 | ~40s |
-| 7 | `victory_gagaku` | Victory (ceremonial) | C Hirajoshi | 100 | 16 | ~38s |
-| 8 | `overtime_turbo` | Sudden-death overtime (drum assault + finale) | A Iwato | 180 | 44 | ~59s |
-| 9 | `trials_kaze` | Trials time attack | D Hirajoshi | 144 | 24 | ~40s |
-| 10 | `menu_chaya` | Menu / lobby | A Insen (low) | 96 | 16 | ~40s |
-| 11 | `boss_shogun` | Boss / final | E Hirajoshi (low) | 120 | 20 | ~40s |
-| 12 | `ending_tera` | Ending | G Insen | 108 | 20 | ~44s |
+High-energy 24-bar seamless loops (`A-A'-B-B'-C-A''`) inspired by classic Japanese NES action
+run-and-gun soundtracks (*Ninja Gaiden*, *Shadow of the Ninja*, *Getsu Fuma Den*, *Mystical Ninja*):
+- **Lead**: expressive `SHINOBUE` flute (triangle) or hollow woody `SHAKUHACHI` (pulse 50%) with 16th-note *meri* pitch ornaments and call-and-response hooks.
+- **Rhythm**: driving Tsugaru-`SHAMISEN` pedal/*tataki* riffs and `KOTO` *chirashi* 16th-note pentatonic turnaround sweeps (pulse 50%).
+- **Bass**: pumping octave-and-fifth run-and-gun `BASS` (triangle) with 16th-note gallop pickups.
+- **Percussion**: `TAIKO` (`chip` O-daiko kick, Okedo/Shime-daiko toms, action backbeat snare, and Kabuki *hyoshigi* clapper turnarounds; excluded from `.h` by design).
+
+| Stage | File | Game Level | Scale | BPM | Bars | Length |
+|-------|------|------------|-------|-----|------|--------|
+| 1 | `stage1_bamboo_run` | Bamboo Gauntlet | E Insen | 130 | 24 | ~46s |
+| 2 | `stage2_oni_assault` | Oni Citadel | A Hirajoshi | 132 | 24 | ~46s |
+| 3 | `stage3_torii_nagare` | Mist Temple | D Miyako-bushi | 128 | 24 | ~47s |
+| 4 | `stage4_shadow_iwato` | Demon Spire | E Iwato | 134 | 24 | ~45s |
+| 5 | `stage5_frost_temple` | Frost Temple | B Miyako-bushi | 128 | 24 | ~47s |
+| 6 | `stage6_sky_shrine` | Sky Shrine | D Ritsu | 130 | 24 | ~46s |
+| 7 | `stage7_tiger_lair` | Tiger Lair | C# Hirajoshi | 132 | 24 | ~46s |
+| 8 | `stage8_crimson_keep` | Crimson Keep | F# Iwato | 134 | 24 | ~45s |
+| 9 | `stage9_iron_pagoda` | Iron Pagoda | C Insen | 130 | 24 | ~46s |
+| 10 | `stage10_ember_dunes` | Ember Dunes | D Iwato | 135 | 24 | ~45s |
+| 11 | `stage11_winter_palace` | Winter Palace | A Miyako-bushi | 130 | 24 | ~46s |
+| 12 | `stage12_sky_ascent` | Sky Ascent | E Ritsu | 134 | 24 | ~45s |
+
+## Core OST (Menus, Battle, Boss, Ending)
+
+Dark Samurai-Shodown vibe — wailing triangle **shinobue flute**, low pulse **drone**,
+triangle bass, big taiko **don/taka** drums. Hirajoshi / Insen / Iwato scales.
+
+| File | Role | Scale | BPM | Bars | Length |
+|------|------|-------|-----|------|--------|
+| `battle_hirajoshi` | Main battle | A Hirajoshi | 150 | 24 | ~38s |
+| `title_shinobue` | Title screen | A Insen | 96 | 16 | ~40s |
+| `victory_gagaku` | Victory (ceremonial) | C Hirajoshi | 100 | 16 | ~38s |
+| `overtime_turbo` | Sudden-death overtime (drum assault + finale) | A Iwato | 180 | 44 | ~59s |
+| `trials_kaze` | Trials time attack | D Hirajoshi | 144 | 24 | ~40s |
+| `menu_chaya` | Menu / lobby | A Insen (low) | 96 | 16 | ~40s |
+| `boss_shogun` | Boss / final | E Hirajoshi (low) | 120 | 20 | ~40s |
+| `ending_tera` | Ending | G Insen | 108 | 20 | ~44s |
 
 Files per track: `.rdaw` (source), `.h` (NES period + note tables,
-1 byte/16th: 1..96 note, 0 empty, 255 release), `.mp3` (96k preview).
-`battle_hirajoshi.wav` is the full-quality render of track 1.
+1 byte/16th: 1..96 note, 0 empty, 255 release), `.mp3` (preview).
+`battle_hirajoshi.wav` is the full-quality render of `battle_hirajoshi`.
 
 Re-render: `retrodaw --render music/<name>.rdaw out.wav`
-(`--check` first; `SONG_ROWS` = bars × 16, 6 frames/row @60Hz).
+(`--check` first; `SONG_ROWS` = bars × 16).
+Analyze all tracks: `nix-shell -p python3Packages.numpy --run "python3 tools/analyze_music.py"`
 
 ## Multiplayer arena fights (short loops, ~11-13s)
 

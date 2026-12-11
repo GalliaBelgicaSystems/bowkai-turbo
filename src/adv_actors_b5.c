@@ -77,12 +77,13 @@ static void yuki_spawn_shard(unsigned char sx, unsigned char sy, unsigned char d
     }
 }
 
-/* Step all active Yuki-Onna shards (is_sp==0) or Tsuchigumo curving webs (is_sp==1). */
-static void adv_step_boss_proj(unsigned char is_sp) {
+/* Step all active custom boss projectiles:
+   mode 0 = Yuki-Onna shards, 1 = Tsuchigumo curving webs, 2 = Oni wave + diagonal rocks. */
+static void adv_step_boss_proj(unsigned char mode) {
     for (sp_k = 0; sp_k < MAX_ADV_ENEMIES; sp_k++) {
         sp_d = adv.en_type[sp_k];
         if (sp_d == EN_NONE) continue;
-        if (is_sp && sp_d >= 2 && (adv.en_tmr[sp_k] & 3) == 0) {
+        if (mode == 1 && sp_d >= 2 && (adv.en_tmr[sp_k] & 3) == 0) {
             sp_sx = (unsigned char)(adv.en_x[sp_k] >> 4);
             sp_sy = (unsigned char)(adv.en_y[sp_k] >> 4);
             sp_sx = (sp_sx > p_px[0] + 6) ? (unsigned char)(sp_sx - (p_px[0] + 6))
@@ -101,10 +102,13 @@ static void adv_step_boss_proj(unsigned char is_sp) {
                 adv.en_vy[sp_k] = (signed char)sp_ny;
                 adv.en_hp[sp_k] = sp_d;
             }
+        } else if (mode == 2 && sp_d == 1 && (adv.en_tmr[sp_k] & 3) == 0) {
+            /* Oni Club Smash ground wave: cycle 3 animation sprites (0 -> 1 -> 2 -> 0) */
+            if (++adv.en_hp[sp_k] >= 3) adv.en_hp[sp_k] = 0;
         }
         sp_nx = (signed int)adv.en_x[sp_k] + (signed int)adv.en_vx[sp_k];
         sp_ny = (signed int)adv.en_y[sp_k] + (signed int)adv.en_vy[sp_k];
-        if (sp_nx < 0 || sp_nx >= (252 << 4) || sp_ny < (16 << 4) || sp_ny >= (232 << 4) || --adv.en_tmr[sp_k] == 0) {
+        if (sp_nx < 0 || sp_nx >= (244 << 4) || sp_ny < (12 << 4) || sp_ny >= (232 << 4) || --adv.en_tmr[sp_k] == 0) {
             adv.en_type[sp_k] = EN_NONE;
             continue;
         }
@@ -114,8 +118,14 @@ static void adv_step_boss_proj(unsigned char is_sp) {
         if (p_dash[0] >= 3 && p_catch[0] == 0) continue;
         sp_sx = (unsigned char)((unsigned int)sp_nx >> 4);
         sp_sy = (unsigned char)((unsigned int)sp_ny >> 4);
-        if ((unsigned char)(sp_sx + 4 - p_px[0]) <= PLR_W &&
-            (unsigned char)(sp_sy + 4 - p_py[0]) <= PLR_H) {
+        if (mode == 2 && adv.en_type[sp_k] == 1) {
+            /* 16x16 ground shockwave: low floor hitbox [sy+4..sy+15] so player can jump over it */
+            if (p_px[0] + PLR_W >= sp_sx + 2 && p_px[0] <= sp_sx + 14 &&
+                p_py[0] + PLR_H >= sp_sy + 4 && p_py[0] <= sp_sy + 15) {
+                if (p_invuln[0] == 0) adv_hurt_player(0);
+            }
+        } else if ((unsigned char)(sp_sx + 4 - p_px[0]) <= PLR_W &&
+                   (unsigned char)(sp_sy + 4 - p_py[0]) <= PLR_H) {
             adv.en_type[sp_k] = EN_NONE;
             if (p_catch[0] > 0 && p_ammo[0] < MAX_AMMO) {
                 p_ammo[0]++;
@@ -128,6 +138,22 @@ static void adv_step_boss_proj(unsigned char is_sp) {
             } else if (p_invuln[0] == 0) {
                 adv_hurt_player(0);
             }
+        }
+    }
+}
+
+/* Spawn one Oni projectile (kind 1 = 16x16 ground shockwave, kind 2 = diagonal rock). */
+static void oni_spawn_proj(unsigned char sx, unsigned char sy, signed char vx, signed char vy, unsigned char kind) {
+    for (sp_k = 0; sp_k < MAX_ADV_ENEMIES; sp_k++) {
+        if (adv.en_type[sp_k] == EN_NONE) {
+            adv.en_type[sp_k] = kind;
+            adv.en_x[sp_k] = ((unsigned int)sx) << 4;
+            adv.en_y[sp_k] = ((unsigned int)sy) << 4;
+            adv.en_vx[sp_k] = vx;
+            adv.en_vy[sp_k] = vy;
+            adv.en_hp[sp_k] = 0;
+            adv.en_tmr[sp_k] = 140;
+            return;
         }
     }
 }
@@ -449,14 +475,110 @@ void adv_step_enemies_boss_b5(void) {
         adv.boss_dir = (adv.px + 6 < adv.boss_x + 16) ? 1 : 0;
 
         { unsigned char bt = (unsigned char)BOSS_FAMILY(adv.boss_type);
-        if (adv.boss_type == BOSS_TSUCHIGUMO || adv.boss_type == BOSS_YUKIONNA) {
+        if (adv.boss_type >= BOSS_YUKIONNA) {
             unsigned int band_top = (adv.boss_floor_y >= 176) ? (adv.boss_floor_y - 144) : 40;
             unsigned int band_bot = (adv.boss_floor_y >= 96) ? (adv.boss_floor_y - 58) : 120;
-            unsigned char fast = (adv.boss_max_hp >= 10) ? 1 : 0;
-            adv.boss_gnd = 0;
-            if (adv.boss_type == BOSS_TSUCHIGUMO) {
+            unsigned char fast = (adv.boss_max_hp >= 12) ? 1 : 0;
+            if (adv.boss_type == BOSS_ONI) {
+                /* Oni: grounded club-smashing bruiser. Alternates Club Smash (sends 3-frame
+                   jumpable ground shockwave toward player) and Jump-Slam (landing ejects 2
+                   projectiles diagonally up-left and up-right). */
+                band_bot = adv.boss_floor_y - 32; /* floor_top */
+                adv_step_boss_proj(2);
+                if (adv.boss_phase == 0) {
+                    /* Settle onto arena floor if spawned higher (tall stage), then stalk player */
+                    if (adv.boss_y < band_bot) {
+                        adv.boss_y += 3;
+                        if (adv.boss_y > band_bot) adv.boss_y = band_bot;
+                    } else {
+                        adv.boss_y = band_bot;
+                    }
+                    adv.boss_gnd = 1;
+                    if (ABS_DIFF16_LT(adv.px + 6, adv.boss_x + 16, 40)) {
+                        adv.boss_vx = 0;
+                    } else {
+                        adv.boss_vx = adv.boss_dir ? -1 : 1;
+                        if (adv.boss_vx < 0) {
+                            if (adv.boss_x > min_bx) adv.boss_x--;
+                        } else {
+                            if (adv.boss_x < max_bx) adv.boss_x++;
+                        }
+                    }
+                    if (adv.boss_tmr > 0) adv.boss_tmr--;
+                    else {
+                        if ((adv.boss_drop & 1) == 0) {
+                            /* Club Smash windup */
+                            adv.boss_phase = 1;
+                            adv.boss_tmr = 20;
+                            adv.boss_vx = 0;
+                        } else {
+                            /* Oni high jump -> landing ejects 2 diagonal rising projectiles */
+                            adv.boss_phase = 3;
+                            adv.boss_gnd = 0;
+                            adv.boss_vy = -6;
+                            adv.boss_vx = adv.boss_dir ? -1 : 1;
+                            adv.boss_tmr = 0;
+                        }
+                        adv.boss_drop++;
+                    }
+                } else if (adv.boss_phase == 1) {
+                    /* Club Smash Windup: raise kanabo overhead, then slam & release wave */
+                    adv.boss_gnd = 1;
+                    if (adv.boss_tmr > 0) adv.boss_tmr--;
+                    else {
+                        adv.boss_phase = 2;
+                        adv.boss_tmr = 22;
+                        shake_tmr = 6;
+                        adv_sfx(SFX_BOMB);
+                        if (adv.boss_x >= adv.boss_cam_x && adv.boss_floor_y >= adv.boss_cam_y + 16) {
+                            sp_sx = (unsigned char)(adv.boss_x - adv.boss_cam_x);
+                            sp_sx = adv.boss_dir ? ((sp_sx > 8) ? (unsigned char)(sp_sx - 8) : 4)
+                                                 : ((sp_sx < 216) ? (unsigned char)(sp_sx + 20) : 224);
+                            sp_sy = (unsigned char)(adv.boss_floor_y - adv.boss_cam_y - 16);
+                            oni_spawn_proj(sp_sx, sp_sy, adv.boss_dir ? -30 : 30, 0, 1);
+                        }
+                    }
+                } else if (adv.boss_phase == 2) {
+                    /* Post-smash / post-landing recovery hold */
+                    adv.boss_gnd = 1;
+                    if (adv.boss_tmr > 0) adv.boss_tmr--;
+                    else {
+                        adv.boss_phase = 0;
+                        adv.boss_tmr = fast ? 34 : 44;
+                    }
+                } else {
+                    /* Phase 3: Jump & Fall -> landing ejects 2 diagonal rising projectiles L & R */
+                    adv.boss_gnd = 0;
+                    if (adv.boss_vx < 0) {
+                        if (adv.boss_x > min_bx) adv.boss_x--;
+                    } else if (adv.boss_vx > 0) {
+                        if (adv.boss_x < max_bx) adv.boss_x++;
+                    }
+                    sp_nx = (signed int)adv.boss_y + (signed int)adv.boss_vy;
+                    if (sp_nx < (signed int)band_top) sp_nx = (signed int)band_top;
+                    if ((frame_cnt & 3) == 0 && adv.boss_vy < 6) adv.boss_vy++;
+                    if (adv.boss_vy > 0 && sp_nx >= (signed int)band_bot) {
+                        adv.boss_y = band_bot;
+                        adv.boss_gnd = 1;
+                        adv.boss_vy = 0;
+                        adv.boss_phase = 2;
+                        adv.boss_tmr = 16;
+                        shake_tmr = 6;
+                        adv_sfx(SFX_BREAK);
+                        if (adv.boss_x >= adv.boss_cam_x && adv.boss_y >= adv.boss_cam_y) {
+                            sp_sx = (unsigned char)(adv.boss_x - adv.boss_cam_x);
+                            sp_sy = (unsigned char)(adv.boss_y - adv.boss_cam_y + 22);
+                            oni_spawn_proj((unsigned char)(sp_sx + 4), sp_sy, -22, -26, 2);
+                            oni_spawn_proj((unsigned char)(sp_sx + 20), sp_sy, 22, -26, 2);
+                        }
+                    } else {
+                        adv.boss_y = (unsigned int)sp_nx;
+                    }
+                }
+            } else if (adv.boss_type == BOSS_TSUCHIGUMO) {
                 /* Tsuchigumo: dangling in center of arena on vertical silk web string,
                    raising/lowering with 3-frame leg walk animation, then spitting 3 curving webs. */
+                adv.boss_gnd = 0;
                 adv.boss_x = adv.boss_cam_x + 112;
                 adv_step_boss_proj(1);
                 if (adv.boss_phase == 0) {
@@ -493,6 +615,7 @@ void adv_step_enemies_boss_b5(void) {
             } else {
                 /* Yuki-Onna: floating ice spirit (moving pose when drifting, ice-shards pose
                    when unleashing multi-directional bullet-hell ice shard bursts). */
+                adv.boss_gnd = 0;
                 adv_step_boss_proj(0);
                 if (adv.boss_phase == 0) {
                     sp_d = (fast || (frame_cnt & 1)) ? 2 : 1;
@@ -706,7 +829,7 @@ void adv_step_enemies_boss_b5(void) {
                 if (adv.boss_hp == 0) {
                     adv.boss_active = 0;
                     adv.clear = 1;
-                    if (adv.boss_type == BOSS_YUKIONNA || adv.boss_type == BOSS_TSUCHIGUMO) {
+                    if (adv.boss_type >= BOSS_YUKIONNA) {
                         for (i = 0; i < MAX_ADV_ENEMIES; i++) adv.en_type[i] = EN_NONE;
                     }
                     adv_spawn_particle(adv.boss_x + 10, adv.boss_y + 10, SPR_PUFF_L, 3);

@@ -1611,6 +1611,54 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
         check(str_oam >= 3 and saw_three and web_oam >= 3 and (not mid_drift) and side_curved, string.format(
             "Tsuchigumo check failed (str_oam=%d saw3=%s web_oam=%d mid_drift=%s curved=%s)",
             str_oam, tostring(saw_three), web_oam, tostring(mid_drift), tostring(side_curved)))
+    elseif expect_type == 10 then
+        -- Oni: verify (1) Club Smash spawns 16x16 ground shockwave alternating all 3 frames (0xEE..0xF9),
+        -- and (2) Jump landing ejects 2 diagonal rising projectiles left & right (0xFA, vy < 0, vx < 0 & vx > 0).
+        local wave_frames, wave_oam, wave_shot = {}, 0, false
+        local saw_rock_l, saw_rock_r, rock_oam, jump_shot = false, false, 0, false
+        for _ = 1, 240 do
+            memory.writebyte(ADDR_P_INVULN, 20)
+            step_n(1)
+            for ei = 0, 9 do
+                local et = memory.readbyte(ADV_BASE + OFF_EN_TYPE + ei)
+                if et == 1 then
+                    local wf = memory.readbyte(ADV_BASE + OFF_EN_VX + 20 + ei) -- en_hp = wave frame 0..2
+                    wave_frames[wf] = true
+                    local wo = 0
+                    for e = 0, 63 do
+                        local t = memory.readbyte(ADDR_OAM_BUF + e * 4 + 1)
+                        if t >= 0xEE and t <= 0xF9 then wo = wo + 1 end
+                    end
+                    if wo > wave_oam then wave_oam = wo end
+                    if wave_frames[2] and not wave_shot then
+                        -- Jump above the ground shockwave and capture it clearly separated on the floor
+                        step_n(10, { A = true })
+                        if not tall then save_shot("screenshots/adventure_boss_oni_wave.png") end
+                        wave_shot = true
+                    end
+                elseif et == 2 then
+                    local rvx = memory.readbytesigned(ADV_BASE + OFF_EN_VX + ei)
+                    local rvy = memory.readbytesigned(ADV_BASE + OFF_EN_VX + 10 + ei)
+                    if rvy < 0 and rvx < 0 then saw_rock_l = true end
+                    if rvy < 0 and rvx > 0 then saw_rock_r = true end
+                    local ro = 0
+                    for e = 0, 63 do
+                        if memory.readbyte(ADDR_OAM_BUF + e * 4 + 1) == 0xFA then ro = ro + 1 end
+                    end
+                    if ro > rock_oam then rock_oam = ro end
+                    if saw_rock_l and saw_rock_r and not jump_shot then
+                        step_n(8)
+                        if not tall then save_shot("screenshots/adventure_boss_oni_jump.png") end
+                        jump_shot = true
+                    end
+                end
+            end
+            if wave_shot and jump_shot then break end
+        end
+        local wfcnt = (wave_frames[0] and 1 or 0) + (wave_frames[1] and 1 or 0) + (wave_frames[2] and 1 or 0)
+        check(wfcnt == 3 and wave_oam >= 4 and saw_rock_l and saw_rock_r and rock_oam >= 2, string.format(
+            "Oni check failed (wave_frames=%d/3 wave_oam=%d rockL=%s rockR=%s rock_oam=%d)",
+            wfcnt, wave_oam, tostring(saw_rock_l), tostring(saw_rock_r), rock_oam))
     end
     local done = false
     for _ = 1, 360 do
@@ -2069,7 +2117,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 4 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 5 (ASHEN MARKET) with HP=3")
 
-check(run_boss_defeat(186, 5, 240, false, false), "Expected Boss 5 (Nobunaga) defeated -> Stage 6 (SKY SHRINE)")
+check(run_boss_defeat(186, 10, 240, false, false), "Expected Boss 5 (Oni) defeated -> Stage 6 (SKY SHRINE)")
 for _ = 1, 360 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 5 then break end
     step_n(1)
@@ -2196,7 +2244,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 9 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 10 (EMBER DUNES) with HP=3")
 
-check(run_boss_defeat(186, 5, 64, false, nil, true), "Expected Boss 10 (Nobunaga rematch) defeated -> Stage 11 (WINTER PALACE)")
+check(run_boss_defeat(186, 10, 64, false, nil, true), "Expected Boss 10 (Oni rematch) defeated -> Stage 11 (WINTER PALACE)")
 for _ = 1, 360 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 10 then break end
     step_n(1)

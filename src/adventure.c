@@ -735,7 +735,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                 if (adv.boss_hp == 0) {
                     adv.boss_active = 0;
                     adv.clear = 1;
-                    if (adv.boss_type == BOSS_YUKIONNA || adv.boss_type == BOSS_TSUCHIGUMO) {
+                    if (adv.boss_type >= BOSS_YUKIONNA) {
                         for (k = 0; k < MAX_ADV_ENEMIES; k++) adv.en_type[k] = EN_NONE;
                     }
                     adv_spawn_particle(adv.boss_x + 10, adv.boss_y + 10, SPR_PUFF_L, 3);
@@ -939,7 +939,7 @@ void adv_step_b1(unsigned char *vbuf) {
             adv.boss_lock = 1;
             adv_c_lock = 1;
             adv.boss_active = 1;
-            if (adv.boss_type == BOSS_YUKIONNA || adv.boss_type == BOSS_TSUCHIGUMO) {
+            if (adv.boss_type >= BOSS_YUKIONNA) {
                 for (i = 0; i < MAX_ADV_ENEMIES; i++) adv.en_type[i] = EN_NONE;
                 adv.boss_drop = 0;
             }

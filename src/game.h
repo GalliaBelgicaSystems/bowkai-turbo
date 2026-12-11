@@ -176,6 +176,18 @@
 #define SPR_SPIDER_WEB      0xA0  /* CHR1 bank 3: Spider web projectile */
 #define SPR_WEB_STR0        0xA1  /* CHR1 bank 3: Vertical dangling silk thread A */
 #define SPR_WEB_STR1        0xA2  /* CHR1 bank 3: Vertical dangling silk thread B */
+#define SPR_BOSS_ONI_IDLE   0x60  /* CHR1 bank 4: Oni 8 poses (0x60..0xDF step 0x10) */
+#define SPR_BOSS_ONI_W1     0x70
+#define SPR_BOSS_ONI_W2     0x80
+#define SPR_BOSS_ONI_W3     0x90
+#define SPR_BOSS_ONI_JUMP   0xA0
+#define SPR_BOSS_ONI_FALL   0xB0
+#define SPR_BOSS_ONI_WIND   0xC0
+#define SPR_BOSS_ONI_SLAM   0xD0
+#define SPR_ONI_WAVE0       0xEE  /* CHR1 bank 4: 16x16 Club Smash Wave frames 0..2 */
+#define SPR_ONI_WAVE1       0xF2
+#define SPR_ONI_WAVE2       0xF6
+#define SPR_ONI_ROCK        0xFA  /* CHR1 bank 4: 8x8 diagonal rising landing debris */
 #define SPR_ICE_SHARD_H     0xEB  /* Ice shard horizontal (E/W via OAM_FLIP_H) */
 #define SPR_ICE_SHARD_D    0xEC  /* Ice shard diagonal (NE/NW/SE/SW via OAM_FLIP_H/V) */
 #define SPR_ICE_SHARD_V    0xED  /* Ice shard vertical (N/S via OAM_FLIP_V) */
@@ -347,9 +359,9 @@ void __fastcall__ fast_arrow_save(void);
 #define BOSS_YUKIMURA   (BOSS_TAMAMO + 4)
 #define BOSS_YUKIONNA   8
 #define BOSS_TSUCHIGUMO 9
-/* AI handler + metasprite family: PT1 bank 1 holds 4 boss pairs, so the four
-   warlord remixes reuse the base bosses' art and code; BOSS_YUKIONNA uses
-   CHR1 bank 2 and BOSS_TSUCHIGUMO uses CHR1 bank 3. */
+#define BOSS_ONI        10
+/* AI handler + metasprite family: PT1 bank 1 holds 4 boss pairs; BOSS_YUKIONNA
+   uses CHR1 bank 2, BOSS_TSUCHIGUMO bank 3, BOSS_ONI bank 4. */
 #define BOSS_FAMILY(t)  ((t) & 3)
 typedef char boss_family_ok[1 - 2 * ((BOSS_FAMILY(BOSS_KENSHIN) - BOSS_TENGU) * (BOSS_FAMILY(BOSS_KENSHIN) - BOSS_TENGU)
                               + (BOSS_FAMILY(BOSS_NOBUNAGA) - BOSS_SHOGUN) * (BOSS_FAMILY(BOSS_NOBUNAGA) - BOSS_SHOGUN)

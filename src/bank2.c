@@ -658,7 +658,22 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
     if (dx >= 224) return;
     sy = adv.boss_y - adv.cam_y;
     if (sy >= 224) return;
-    if (adv.boss_type == BOSS_TSUCHIGUMO) {
+    if (adv.boss_type == BOSS_ONI) {
+        /* Oni: 8 poses in CHR1 bank 4 (0x60 idle, 0x70..0x90 walk, 0xA0 jump, 0xB0 fall, 0xC0 windup, 0xD0 slam) */
+        if (adv.boss_phase == 1)      base = SPR_BOSS_ONI_WIND;
+        else if (adv.boss_phase == 2) base = SPR_BOSS_ONI_SLAM;
+        else if (adv.boss_phase == 3) base = (adv.boss_vy <= 0) ? SPR_BOSS_ONI_JUMP : SPR_BOSS_ONI_FALL;
+        else if (adv.boss_vx != 0) {
+            unsigned char wf = (unsigned char)((frame_cnt >> 3) & 3);
+            if (wf == 3) wf = 1;
+            base = (unsigned char)(SPR_BOSS_ONI_W1 + (wf << 4));
+        } else {
+            base = SPR_BOSS_ONI_IDLE;
+        }
+        atk = 0;
+        sa = 0; /* Crimson red Oni + cream/gold horns, loincloth & spiked club */
+        if (adv.boss_dir) sa |= OAM_FLIP_H;
+    } else if (adv.boss_type == BOSS_TSUCHIGUMO) {
         /* Tsuchigumo: 3-frame leg walk animation while dangling (phase 0), web-spit pose (phase 1) */
         if (adv.boss_phase != 0) {
             base = SPR_BOSS_TSUCHI_ATK;
@@ -756,10 +771,8 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
         fast_spr();
     }
     if (adv.boss_lock) {
-        if (adv.boss_active && adv.boss_hp > 0 &&
-            (adv.boss_type == BOSS_YUKIONNA || adv.boss_type == BOSS_TSUCHIGUMO)) {
+        if (adv.boss_active && adv.boss_hp > 0 && adv.boss_type >= BOSS_YUKIONNA) {
             unsigned char srot = (unsigned char)(frame_cnt % MAX_ADV_ENEMIES);
-            unsigned char is_sp = (adv.boss_type == BOSS_TSUCHIGUMO);
             for (k = 0; k < MAX_ADV_ENEMIES; k++) {
                 unsigned char t, d;
                 if (spr_idx >= 220) break;
@@ -769,7 +782,20 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
                 if (t == EN_NONE) continue;
                 zp_sx = (unsigned char)(adv.en_x[i] >> 4);
                 zp_sy = (unsigned char)(adv.en_y[i] >> 4);
-                if (is_sp) {
+                if (adv.boss_type == BOSS_ONI) {
+                    if (t == 1) {
+                        /* 16x16 Club Smash Ground Wave alternating between 3 sprites (0xEE, 0xF2, 0xF6) */
+                        if (spr_idx >= 208) continue;
+                        d = adv.en_hp[i];
+                        if (d >= 3) d = 0;
+                        zp_st = (unsigned char)(SPR_ONI_WAVE0 + (d << 2));
+                        zp_sa = (unsigned char)(3 | ((adv.en_vx[i] > 0) ? OAM_FLIP_H : 0));
+                        fast_archer_oam();
+                        continue;
+                    }
+                    zp_st = SPR_ONI_ROCK;
+                    zp_sa = (unsigned char)(3 | (((frame_cnt + i) & 4) ? OAM_FLIP_H : 0) | (((frame_cnt + i) & 8) ? OAM_FLIP_V : 0));
+                } else if (adv.boss_type == BOSS_TSUCHIGUMO) {
                     zp_st = SPR_SPIDER_WEB;
                     zp_sa = (unsigned char)(1 | (((frame_cnt + i) & 4) ? OAM_FLIP_H : 0) | (((frame_cnt + i) & 8) ? OAM_FLIP_V : 0));
                 } else {

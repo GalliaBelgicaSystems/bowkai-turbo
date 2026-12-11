@@ -38,8 +38,8 @@ static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
     /* Yuki-Onna: floating bullet-hell ice spirit (Mist Temple) */
     { BOSS_YUKIONNA,   8,  168, 84,  -1, 1, 48, 0 },
     { BOSS_TAMAMO,     10, 176, 168, -2, 0, 35, BOSS_F_GND | BOSS_F_YFLOOR },
-    /* Nobunaga: Shuten-Doji art, Shogun-brawler stats */
-    { BOSS_NOBUNAGA,   10, 176, 168, -2, 0, 38, BOSS_F_GND },
+    /* Oni: club-smash ground shockwave & jump-slam diagonal rocks (Ashen Market) */
+    { BOSS_ONI,        10, 176, 168, -1, 0, 38, BOSS_F_GND },
     /* Kenshin: Daitengu art, Tengu-flyer stats (tall arena floor) */
     { BOSS_KENSHIN,    8,  168, 84,  -2, 1, 44, BOSS_F_YFLOOR },
     /* Shingen: Orochi art, Orochi-hunter stats */
@@ -48,8 +48,8 @@ static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
     { BOSS_YUKIMURA,   12, 176, 168, -2, 0, 30, BOSS_F_GND },
     /* Tsuchigumo rematch: Iron Pagoda 12 HP dangling spider (tall arena floor) */
     { BOSS_TSUCHIGUMO, 12, 112, 84,   0, 1, 32, BOSS_F_YFLOOR },
-    /* Nobunaga rematch: full 12 HP with a faster opener (tall arena floor) */
-    { BOSS_NOBUNAGA,   12, 176, 168, -2, 0, 30, BOSS_F_GND | BOSS_F_YFLOOR },
+    /* Oni rematch: Ember Dunes 12 HP club-smash & jump-slam Oni (tall arena floor) */
+    { BOSS_ONI,        12, 176, 168, -2, 0, 30, BOSS_F_GND | BOSS_F_YFLOOR },
     /* Yuki-Onna finale: Winter Palace full 12 HP bullet-hell ice spirit (tall arena floor) */
     { BOSS_YUKIONNA,   12, 168, 84,  -2, 1, 34, BOSS_F_YFLOOR },
     /* Proof ascent: Kenshin art over the scanned summit floor */
@@ -240,10 +240,12 @@ void adv_load_stage_b2(unsigned char stage) {
         fb_tick[c] = 0;
     }
 
-    /* Map dedicated PT1 banks: bank 2 for Yuki-Onna, bank 3 for Tsuchigumo, bank 1 default. */
+    /* Map dedicated PT1 banks: 2=Yuki-Onna, 3=Tsuchigumo, 4=Oni, 1=default. */
     {
         unsigned char bt = adv_boss_tbl[stage].type;
-        mmc1_set_chr1((bt == BOSS_YUKIONNA) ? 2 : ((bt == BOSS_TSUCHIGUMO) ? 3 : 1));
+        mmc1_set_chr1((bt == BOSS_YUKIONNA) ? 2 :
+                      ((bt == BOSS_TSUCHIGUMO) ? 3 :
+                       ((bt == BOSS_ONI) ? 4 : 1)));
     }
 
     if (!adv.has_portal) {

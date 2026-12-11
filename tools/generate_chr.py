@@ -1534,13 +1534,129 @@ def build_chr():
         "...3....",
     ]))
 
-    # 16 KB CHR-ROM = 4 x 4KB MMC1 banks:
+    # CHR1 Bank 4 (4KB PT1 alt 3): Oni Boss (Pal 0: Black/Red/Cream) + Club Smash Wave (Pal 3)
+    # 0x60..0xDF: 8 Oni poses (idle, walk1-3, jump, fall, smash windup, smash impact)
+    # 0xEE..0xF9: 3 x 16x16 Club Smash Ground Wave frames (4 tiles each, TL/TR/BL/BR)
+    # 0xFA: 8x8 diagonal rising rock projectile (ejected left & right on jump landing)
+    pt1_oni = list(pt1)
+
+    def oni_32x32(base_idx, filename):
+        im = Image.open(os.path.join(SENGOKU_DIR, filename)).convert("RGBA")
+        bbox = im.getbbox()
+        if bbox:
+            im = im.crop(bbox)
+        w, h = im.size
+        px = im.load()
+
+        def cls(r, g, b, a):
+            if a < 128 or (r > 250 and g > 250 and b > 250):
+                return 0
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            if lum < 45:
+                return 1  # black hair / outline / eyebrows
+            if g >= 95:
+                return 3  # golden horns / club / loincloth / fangs
+            if r >= 110 and g < 95:
+                return 2  # crimson red Oni skin
+            return 1
+
+        scale = min(32.0 / w, 32.0 / h)
+        nw = max(1, min(32, round(w * scale)))
+        nh = max(1, min(32, round(h * scale)))
+        ox = (32 - nw) // 2
+        oy = 32 - nh
+        grid = [[0] * 32 for _ in range(32)]
+        for ty in range(nh):
+            y0 = int(ty * h / nh)
+            y1 = max(y0 + 1, int((ty + 1) * h / nh))
+            for tx in range(nw):
+                x0 = int(tx * w / nw)
+                x1 = max(x0 + 1, int((tx + 1) * w / nw))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(y0, min(h, y1)):
+                    for sx in range(x0, min(w, x1)):
+                        cnt[cls(*px[sx, sy])] += 1
+                tot = (y1 - y0) * (x1 - x0)
+                fg = cnt[1] + cnt[2] + cnt[3]
+                if fg * 2 < tot:
+                    continue
+                if cnt[3] * 3 >= fg:
+                    grid[oy + ty][ox + tx] = 3
+                elif cnt[2] >= cnt[1]:
+                    grid[oy + ty][ox + tx] = 2
+                else:
+                    grid[oy + ty][ox + tx] = 1
+        for r in range(4):
+            for col in range(4):
+                tile = [grid[r * 8 + py][col * 8 : (col + 1) * 8] for py in range(8)]
+                pt1_oni[base_idx + r * 4 + col] = encode_tile(tile)
+
+    def oni_wave_16x16(base_idx, filename):
+        im = Image.open(os.path.join(SENGOKU_DIR, filename)).convert("RGBA")
+        w, h = im.size  # 48x48 bottom-aligned preserving relative heights across the 3 frames
+        px = im.load()
+
+        def cls(r, g, b, a):
+            if a < 128 or (r > 250 and g > 250 and b > 250):
+                return 0
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            if lum < 45:
+                return 1
+            if lum >= 185:
+                return 3  # cream/white foam crest
+            return 2      # golden-ochre earth wave
+
+        grid = [[0] * 16 for _ in range(16)]
+        for ty in range(16):
+            y0, y1 = ty * 3, (ty + 1) * 3
+            for tx in range(16):
+                x0, x1 = tx * 3, (tx + 1) * 3
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(y0, y1):
+                    for sx in range(x0, x1):
+                        cnt[cls(*px[sx, sy])] += 1
+                fg = cnt[1] + cnt[2] + cnt[3]
+                if fg < 4:
+                    continue
+                if cnt[3] * 3 >= fg:
+                    grid[ty][tx] = 3
+                elif cnt[2] >= cnt[1]:
+                    grid[ty][tx] = 2
+                else:
+                    grid[ty][tx] = 1
+        pt1_oni[base_idx + 0] = encode_tile([row[:8] for row in grid[:8]])
+        pt1_oni[base_idx + 1] = encode_tile([row[8:] for row in grid[:8]])
+        pt1_oni[base_idx + 2] = encode_tile([row[:8] for row in grid[8:]])
+        pt1_oni[base_idx + 3] = encode_tile([row[8:] for row in grid[8:]])
+
+    for idx in range(8):
+        oni_32x32(0x60 + idx * 0x10, f"oni_{idx}.png")
+    for idx in range(3):
+        oni_wave_16x16(0xEE + idx * 4, f"oni_wave{idx}.png")
+    # 0xFA: Earthen rock/debris projectile ejected diagonally on Oni jump landing (Pal 3)
+    pt1_oni[0xFA] = encode_tile(parse_8x8([
+        "..232...",
+        ".23322..",
+        "2322221.",
+        "2221222.",
+        ".22221..",
+        "..1221..",
+        "........",
+        "........",
+    ]))
+
+    # 32 KB CHR-ROM = 8 x 4KB MMC1 banks:
     #   Bank 0: PT0 background
     #   Bank 1: PT1 default sprites (Daitengu, Shuten-Doji, Orochi, Tamamo)
-    #   Bank 2: PT1 Yuki-Onna sprites (0x60 moving, 0x70 ice-shards attack)
-    #   Bank 3: PT1 Tsuchigumo sprites (0x60..0x8F walk0-2, 0x90 atk, 0xA0 web, 0xA1..0xA2 string)
-    chr_data = b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1_tsuchi)
-    assert len(chr_data) == 16384, f"Expected 16384 bytes, got {len(chr_data)}"
+    #   Bank 2: PT1 Yuki-Onna sprites
+    #   Bank 3: PT1 Tsuchigumo sprites
+    #   Bank 4: PT1 Oni sprites (8 poses + 3x 16x16 shockwaves + rock debris)
+    #   Banks 5..7: spare PT1 banks
+    chr_data = (
+        b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1_tsuchi)
+        + b"".join(pt1_oni) + b"".join(pt1) * 3
+    )
+    assert len(chr_data) == 32768, f"Expected 32768 bytes, got {len(chr_data)}"
 
     os.makedirs(os.path.dirname(OUT_CHR), exist_ok=True)
     with open(OUT_CHR, "wb") as f:

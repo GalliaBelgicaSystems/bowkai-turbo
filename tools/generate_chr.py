@@ -3288,6 +3288,183 @@ def build_chr():
     pt0_wartorn[0x88] = encode_tile(wt_rfl)                                                            # TILE_ROOF_L: Battle-chipped kawara roof left
     pt0_wartorn[0x89] = encode_tile([list(reversed(row)) for row in wt_rfl])                           # TILE_ROOF_R: Battle-chipped kawara roof right
 
+    # --- Bank 18 (PT0 Celestial Sky Palace Tileset from assets/reference/sky-tileset.png) ---
+    # Used for Stage 6 (Sky Shrine) and Stage 12 (Sky Ascent) — white marble, clouds, imperial gold!
+    pt0_sky = list(pt0)
+    sky_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "sky-tileset.png")).convert("RGBA")
+
+    def sky_quant_8x8(box, mode="sky_cloud", flip_v=False, opaque_bg=False):
+        """Downsample a source tile cell from sky-tileset.png into an 8x8 2bpp NES tile."""
+        sub = sky_im.crop(box)
+        sw, sh = sub.size
+        spx = sub.load()
+        grid = [[0] * 8 for _ in range(8)]
+        for ty in range(8):
+            sy0 = int(ty * sh / 8)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / 8))
+            for tx in range(8):
+                sx0 = int(tx * sw / 8)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / 8))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128 or (not opaque_bg and r > 246 and g > 246 and b > 246):
+                            cnt[0] += 1
+                            continue
+                        lum = 0.299 * r + 0.587 * g + 0.114 * b
+                        if mode == "sky_cloud":
+                            # Pal 1 (0F outline, 11 sky blue, 2C pale cyan cloud, 30 pure white marble/cloud)
+                            if lum < 75:
+                                cnt[0] += 1
+                            elif lum >= 225:
+                                cnt[3] += 1
+                            elif lum >= 170:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "sky_gold":
+                            # Pal 0 (0F outline, 08 bronze shadow, 27 imperial gold, 30 pure white marble)
+                            if lum < 55:
+                                cnt[0] += 1
+                            elif lum >= 210 and abs(r - b) < 35:
+                                cnt[3] += 1  # white marble
+                            elif r > b + 28 and lum >= 120:
+                                cnt[2] += 1  # imperial gold trim
+                            elif lum >= 165:
+                                cnt[3] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "sky_foliage":
+                            # Celestial jade bamboo & white-blossom sky bonsai (Pal 1: 3 white blossom, 2 cyan/jade, 1 blue/stem)
+                            if lum < 55:
+                                cnt[0] += 1
+                            elif lum >= 205:
+                                cnt[3] += 1
+                            elif lum >= 140:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        else:  # "sky_pillar" / gilded spikes (Pal 2: 0F, 1C turquoise, 27 gold, 30 white marble)
+                            if lum < 55:
+                                cnt[0] += 1
+                            elif r > b + 25 and lum >= 115:
+                                cnt[2] += 1  # imperial gold band/spike
+                            elif lum >= 195:
+                                cnt[3] += 1  # white marble / gleam
+                            else:
+                                cnt[1] += 1  # turquoise stone
+                fg = cnt[1] + cnt[2] + cnt[3]
+                tot = fg + cnt[0]
+                if not opaque_bg and fg * 3 < tot:
+                    val = 0
+                elif opaque_bg and cnt[0] * 3 > tot * 2:
+                    val = 0
+                else:
+                    best = max((1, 2, 3), key=lambda k: cnt[k])
+                    val = best if (opaque_bg or cnt[best] > 0) else 0
+                grid[7 - ty if flip_v else ty][tx] = val
+        return grid
+
+    # Solid celestial cloud & white-marble terrain
+    sky_top = [
+        [3, 3, 3, 2, 3, 3, 3, 2],  # billowing white cloud puffs
+        [3, 3, 2, 2, 3, 3, 2, 3],
+        [2, 2, 3, 3, 2, 2, 2, 2],
+        [1, 3, 3, 2, 3, 3, 1, 3],  # celestial white-and-sky marble base
+        [3, 3, 1, 3, 3, 2, 3, 3],
+        [3, 2, 3, 3, 1, 3, 3, 2],
+        [2, 3, 3, 2, 3, 3, 2, 3],
+        [1, 2, 2, 1, 1, 2, 2, 1],
+    ]
+    pt0_sky[0x10] = encode_tile(sky_top)                                                               # TILE_STONE_TOP: Cloud-topped celestial marble
+    sky_fill = [
+        [2, 2, 2, 1, 2, 2, 2, 1],  # sky-blue & cyan carved cloud stone blocks
+        [2, 3, 2, 1, 2, 3, 2, 1],
+        [2, 2, 2, 1, 2, 2, 2, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [2, 1, 2, 2, 2, 1, 2, 2],
+        [2, 1, 2, 3, 2, 1, 2, 3],
+        [2, 1, 2, 2, 2, 1, 2, 2],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+    ]
+    pt0_sky[0x11] = encode_tile(sky_fill)                                                              # TILE_STONE: Celestial sky-blue carved blocks
+    sky_wd = sky_quant_8x8((0, 226, 213, 432), mode="sky_gold")
+    sky_wd[0] = [2, 3, 3, 3, 3, 3, 3, 2]  # white marble slab with imperial gold trim
+    sky_wd[1] = [2, 2, 3, 3, 3, 3, 2, 2]
+    sky_wd[2] = [1, 2, 2, 2, 2, 2, 2, 1]
+    pt0_sky[0x12] = encode_tile(sky_wd)                                                                # TILE_WOOD: Gold-trimmed white marble beam
+    sky_br = sky_quant_8x8((2277, 887, 2488, 1091), mode="sky_gold")
+    sky_br[0] = [3, 2, 3, 2, 3, 2, 3, 2]  # gleaming imperial gold palace bridge
+    sky_br[1] = [2, 2, 2, 2, 2, 2, 2, 2]
+    pt0_sky[0x13] = encode_tile(sky_br)                                                                # TILE_BRIDGE: Imperial golden bridge deck
+    sky_spk = [
+        [0, 3, 0, 0, 3, 0, 0, 3],  # gilded golden palace spear spikes
+        [0, 3, 2, 0, 3, 2, 0, 3],
+        [0, 2, 2, 0, 2, 2, 0, 2],
+        [2, 3, 2, 2, 3, 2, 2, 3],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        [1, 3, 1, 1, 3, 1, 1, 3],
+        [1, 1, 3, 1, 1, 3, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+    ]
+    pt0_sky[0x14] = encode_tile(sky_spk)                                                               # TILE_SPIKE_UP: Golden celestial spikes
+    pt0_sky[0x15] = encode_tile(list(reversed(sky_spk)))                                               # TILE_SPIKE_DN: Ceiling golden spikes
+    sky_pil = [
+        [0, 0, 2, 2, 2, 2, 0, 0],  # gold-banded white marble column
+        [0, 0, 1, 3, 3, 1, 0, 0],
+        [0, 0, 1, 3, 3, 3, 0, 0],
+        [0, 0, 1, 3, 1, 3, 0, 0],
+        [0, 0, 1, 3, 3, 3, 0, 0],
+        [0, 0, 1, 3, 3, 1, 0, 0],
+        [0, 0, 2, 2, 2, 2, 0, 0],
+        [0, 2, 2, 3, 3, 2, 2, 0],
+    ]
+    pt0_sky[0x16] = encode_tile(sky_pil)                                                               # TILE_PILLAR: Gold-banded white marble pillar
+    sky_crk = [
+        [2, 2, 3, 3, 3, 3, 2, 2],  # ornamental marble slab with sky-blue crack
+        [2, 3, 3, 1, 3, 3, 3, 2],
+        [3, 3, 1, 0, 3, 3, 3, 3],
+        [3, 3, 3, 0, 1, 3, 3, 3],
+        [3, 3, 3, 1, 0, 3, 3, 3],
+        [3, 3, 3, 3, 1, 3, 3, 3],
+        [2, 3, 3, 3, 3, 3, 3, 2],
+        [2, 2, 3, 3, 3, 3, 2, 2],
+    ]
+    pt0_sky[0x18] = encode_tile(sky_crk)                                                               # TILE_CRACKED: Cracked celestial marble block
+    # Celestial Sky Palace architecture & sky flora
+    pt0_sky[0x80] = encode_tile(sky_quant_8x8((0, 887, 212, 1091), mode="sky_gold"))                   # TILE_TORII_L: Gold-capped marble Torii left
+    pt0_sky[0x81] = encode_tile(sky_quant_8x8((456, 887, 669, 1091), mode="sky_gold"))                 # TILE_TORII_M: Gold-capped marble Torii beam
+    pt0_sky[0x82] = encode_tile(sky_quant_8x8((228, 887, 441, 1091), mode="sky_gold"))                 # TILE_TORII_R: Gold-capped marble Torii right
+    pt0_sky[0x83] = encode_tile(sky_quant_8x8((705, 887, 875, 1091), mode="sky_gold"))                 # TILE_TORII_P: Gold-footed marble Torii pillar
+    sky_lant = [
+        [0, 0, 0, 1, 1, 0, 0, 0],
+        [0, 0, 1, 2, 2, 1, 0, 0],
+        [0, 2, 3, 3, 3, 3, 2, 0],  # glowing golden celestial chochin lantern
+        [0, 2, 2, 3, 3, 2, 2, 0],
+        [0, 2, 3, 3, 3, 3, 2, 0],
+        [0, 2, 2, 3, 3, 2, 2, 0],
+        [0, 0, 1, 2, 2, 1, 0, 0],
+        [0, 0, 0, 1, 1, 0, 0, 0],
+    ]
+    pt0_sky[0x84] = encode_tile(sky_lant)                                                              # TILE_LANTERN: Golden celestial lantern
+    pt0_sky[0x85] = encode_tile(sky_quant_8x8((1368, 1107, 1579, 1311), mode="sky_foliage"))           # TILE_BAMBOO: Celestial jade bamboo
+    pt0_sky[0x86] = encode_tile(sky_quant_8x8((1601, 1107, 1801, 1311), mode="sky_foliage"))           # TILE_BAMBOO_LF: Cloud-blossom sky bonsai
+    sky_shoji = [[3] * 8 for _ in range(8)]
+    for k in range(8):
+        sky_shoji[0][k] = 2; sky_shoji[7][k] = 2; sky_shoji[k][0] = 2; sky_shoji[k][7] = 2
+        sky_shoji[3][k] = 2; sky_shoji[k][3] = 2
+    sky_shoji[0][0] = 1; sky_shoji[0][7] = 1; sky_shoji[7][0] = 1; sky_shoji[7][7] = 1                 # Gold-framed celestial shoji screen
+    pt0_sky[0x87] = encode_tile(sky_shoji)                                                             # TILE_SHOJI: Gold-framed shoji screen
+    sky_rfl = sky_quant_8x8((0, 448, 213, 652), mode="sky_gold")
+    for k in range(8):
+        if 7 - k >= 0:
+            sky_rfl[k][7 - k] = 2
+            if 7 - k + 1 < 8:
+                sky_rfl[k][7 - k + 1] = 3
+    pt0_sky[0x88] = encode_tile(sky_rfl)                                                               # TILE_ROOF_L: Gold-trimmed celestial roof left
+    pt0_sky[0x89] = encode_tile([list(reversed(row)) for row in sky_rfl])                              # TILE_ROOF_R: Gold-trimmed celestial roof right
+
     # 128 KB CHR-ROM = 32 x 4KB MMC1 banks (NES_CHR_BANKS = 16 in nes.cfg):
     #   Bank 0: PT0 default background (Splash, Title, Menu, Arcade)
     #   Bank 1: PT1 default sprites (Daitengu, Kenshin, Arcade powerup labels)
@@ -3303,17 +3480,18 @@ def build_chr():
     #   Bank 11: PT1 Yamata-no-Orochi sprites (16x16 head aura + 4 elemental attacks + neck/bite)
     #   Bank 12: PT1 Nure-onna sprites (7 poses + hole portal + blazing fireball)
     #   Bank 13: PT1 Adventure standard enemies (Wanyudo 0x60..0x6F + Flying Tengu 0x70..0x7F + powerup labels)
-    #   Bank 14: PT0 Generic Japanese tileset (Stages 1, 2, 3, 12 from assets/reference/japanese-tileset.png)
+    #   Bank 14: PT0 Generic Japanese tileset (Stages 1, 2, 3 from assets/reference/japanese-tileset.png)
     #   Bank 15: PT0 Icy Japanese tileset (Stages 5 & 11 Yuki-Onna Ice levels from assets/reference/ice-tileset.png)
     #   Bank 16: PT0 Hellish Volcanic Jigoku tileset (Stages 4, 8 Z0, 10 from assets/reference/hell-tileset.png)
-    #   Bank 17: PT0 War-Torn Sengoku Battlefield tileset (Stages 6, 7 Z0, 9 from assets/reference/wartorn-tileset.png)
-    #   Banks 18..31: 14 spare 4KB CHR banks for future themes/bosses
+    #   Bank 17: PT0 War-Torn Sengoku Battlefield tileset (Stages 7 Z0, 9 from assets/reference/wartorn-tileset.png)
+    #   Bank 18: PT0 Celestial Sky Palace tileset (Stages 6 & 12 from assets/reference/sky-tileset.png)
+    #   Banks 19..31: 13 spare 4KB CHR banks for future themes/bosses
     chr_data = (
         b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1_tsuchi)
         + b"".join(pt1_oni) + b"".join(pt1_gasha) + b"".join(pt0_gasha_idle) + b"".join(pt0_gasha_roar)
         + b"".join(pt1_fox) + b"".join(pt0_orochi0) + b"".join(pt0_orochi1) + b"".join(pt1_orochi)
         + b"".join(pt1_nure) + b"".join(pt1_adv_enemies) + b"".join(pt0_japan) + b"".join(pt0_ice)
-        + b"".join(pt0_hell) + b"".join(pt0_wartorn) + b"".join(pt0) * 14
+        + b"".join(pt0_hell) + b"".join(pt0_wartorn) + b"".join(pt0_sky) + b"".join(pt0) * 13
     )
     assert len(chr_data) == 131072, f"Expected 131072 bytes, got {len(chr_data)}"
 
@@ -3571,7 +3749,22 @@ def build_chr():
             blit_tile(p, pt0_wartorn, tidx, 6 + (i % 5) * 14, 6 + (i // 5) * 14, pal)
     save_preview("preview_wartorn_tileset.png", 6 + 5 * 14 + 2, 6 + 4 * 14 + 2, _draw_wt_tiles)
 
-    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 15 sprite/tile previews in assets/")
+    # 16. Celestial Sky Palace Tileset (Bank 18 pt0_sky: 18 tiles with Sky Shrine / Sky Ascent palettes)
+    PAL_SKY_GOLD   = [BG_COL, (124, 80, 20),  (248, 184, 56), (248, 248, 248)]  # 0F, 08, 27, 30
+    PAL_SKY_CLOUD  = [BG_COL, (36, 80, 216),  (116, 216, 248),(248, 248, 248)]  # 0F, 11, 2C, 30
+    PAL_SKY_PILLAR = [BG_COL, (0, 128, 136),  (248, 184, 56), (248, 248, 248)]  # 0F, 1C, 27, 30
+    sky_preview_tiles = [
+        (0x10, PAL_SKY_CLOUD), (0x11, PAL_SKY_CLOUD), (0x18, PAL_SKY_CLOUD), (0x12, PAL_SKY_GOLD),   (0x13, PAL_SKY_GOLD),
+        (0x16, PAL_SKY_PILLAR),(0x14, PAL_SKY_PILLAR),(0x15, PAL_SKY_PILLAR),(0x84, PAL_SKY_GOLD),   (0x87, PAL_SKY_GOLD),
+        (0x80, PAL_SKY_GOLD),  (0x81, PAL_SKY_GOLD),  (0x82, PAL_SKY_GOLD),  (0x83, PAL_SKY_GOLD),   (0x85, PAL_SKY_CLOUD),
+        (0x86, PAL_SKY_CLOUD), (0x88, PAL_SKY_GOLD),  (0x89, PAL_SKY_GOLD),
+    ]
+    def _draw_sky_tiles(p):
+        for i, (tidx, pal) in enumerate(sky_preview_tiles):
+            blit_tile(p, pt0_sky, tidx, 6 + (i % 5) * 14, 6 + (i // 5) * 14, pal)
+    save_preview("preview_sky_tileset.png", 6 + 5 * 14 + 2, 6 + 4 * 14 + 2, _draw_sky_tiles)
+
+    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 16 sprite/tile previews in assets/")
 
 
 if __name__ == "__main__":

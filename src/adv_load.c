@@ -11,7 +11,6 @@ unsigned int  adv_cp_x;
 unsigned int  adv_cp_y;
 
 #include "adventure_levels.h"
-#include "gashadokuro_map.h"
 
 /* Boss init: type, HP, x offset from boss_cam_x, y, vx, vy, opening timer,
    grounded, y-from-floor. Tall stages (mixed snakes 8-10, proof ascent 11)
@@ -264,25 +263,6 @@ void adv_load_stage_b2(unsigned char stage) {
                           ((bt == BOSS_OROCHI_FULL) ? 11 : 1))))));
         if (bt == BOSS_GASHADOKURO && !adv.has_portal) {
             MMC1_SET_CHR0(6);
-            /* Clear boss chamber interior so stuck femurs are the only Kraid platforms */
-            for (zp_i = 1; zp_i < 22; zp_i++) {
-                off = (unsigned int)zp_i << 8;
-                for (c = (unsigned char)(adv.boss_col + 1); c < (unsigned char)(adv.boss_col + 31); c++) {
-                    arena_map[off + c] = TILE_EMPTY;
-                }
-            }
-            /* Stamp full-height 13x21 Gashadokuro BG skeleton on right side (cols +18..+30, world rows 1..21) */
-            for (zp_i = 0; zp_i < GASHA_TH; zp_i++) {
-                zp_sy = (unsigned char)(zp_i + 4); /* screen row 4..24 */
-                off = (unsigned int)(zp_i + 1) << 8;
-                for (zp_sx = 0; zp_sx < GASHA_TW; zp_sx++) {
-                    c = (unsigned char)(adv.boss_col + 18 + zp_sx);
-                    arena_map[off + c] = gasha_tile_map[zp_i][zp_sx];
-                    sh = (unsigned char)((c & 2) | ((zp_sy & 2) << 1));
-                    aidx = ((unsigned int)(zp_sy >> 2) << 6) | (c >> 2);
-                    adv_attrs[aidx] |= (unsigned char)(3 << sh);
-                }
-            }
         } else if (bt == BOSS_OROCHI_FULL && !adv.has_portal) {
             MMC1_SET_CHR0(9);
         } else {

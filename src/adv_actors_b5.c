@@ -20,6 +20,18 @@
 #define adv_fire_arrow(owner, wx, wy, dir, kind) bank_fire_arrow((owner), (wx), (wy), (dir), (kind))
 #define adv_sfx(id) bank_sfx((id))
 
+/* Bank-local particle helper: avoids inlining ADV_SPAWN_PARTICLE (~180B) at every call site */
+#undef adv_spawn_particle
+static void adv_spawn_particle(unsigned int wx, unsigned int wy, unsigned char tile, unsigned char pal) {
+    ADV_SPAWN_PARTICLE(wx, wy, tile, pal);
+}
+
+static unsigned char step_to8(unsigned char cur, unsigned char dst, unsigned char spd) {
+    if (cur + spd < dst) return (unsigned char)(cur + spd);
+    if (cur > dst + spd) return (unsigned char)(cur - spd);
+    return dst;
+}
+
 static void set_chr0_b5(unsigned char b) { MMC1_SET_CHR0(b); }
 
 /* Closest 8-way aim direction from (ox, oy) toward player center */
@@ -473,38 +485,72 @@ void adv_step_enemies_boss_b5(void) {
             unsigned char fast = (adv.boss_max_hp >= 12) ? 1 : 0;
             if (adv.boss_type == BOSS_OROCHI_FULL) {
                 /* Yamata-no-Orochi: full-screen 8-headed dragon in BG (CHR0 9/10 shimmer).
-                   Player walks freely in front; heads telegraph and attack ONE AT A TIME (0..7)
-                   with generous breathing room between heads. */
+                   Heads attack ONE AT A TIME (0..7): even heads fire elemental blasts,
+                   odd heads extend their green/crimson neck & throat down to bite the player's head! */
                 static const unsigned char orochi_hx[8] = { 38, 56, 94, 90, 158, 156, 196, 216 };
                 static const unsigned char orochi_hy[8] = { 114, 76, 52, 108, 108, 52, 76, 114 };
                 sp_d = (unsigned char)(adv.boss_vx & 7);
-                sp_sx = orochi_hx[sp_d];
-                sp_sy = orochi_hy[sp_d];
-                adv.boss_x = adv.boss_cam_x + sp_sx - 16;
-                adv.boss_y = (unsigned int)(sp_sy - 16);
+                orochi_ox = orochi_hx[sp_d];
+                orochi_oy = orochi_hy[sp_d];
                 adv.boss_gnd = 1;
                 if ((frame_cnt & 31) == 0) set_chr0_b5((frame_cnt & 32) ? 10 : 9);
-                if (adv.boss_phase == 0) {
-                    /* Breathing room between head attacks */
-                    if (adv.boss_tmr > 0) adv.boss_tmr--;
-                    else {
+                if (adv.boss_phase <= 1) {
+                    orochi_cx = orochi_ox;
+                    orochi_cy = orochi_oy;
+                    if (adv.boss_tmr > 0) {
+                        if (adv.boss_phase == 1 && !(sp_d & 1) && adv.boss_tmr == 10) {
+                            adv_boss_aim_bolt((unsigned char)((sp_d >> 1) & 3));
+                            adv_sfx(SFX_SHOOT);
+                        }
+                        adv.boss_tmr--;
+                    } else if (adv.boss_phase == 0) {
                         adv.boss_phase = 1;
                         adv.boss_tmr = 34;
                         adv_sfx(SFX_OVERTIME);
-                    }
-                } else {
-                    /* Single head telegraph & elemental blast */
-                    if (adv.boss_tmr == 10) {
-                        adv_boss_aim_bolt((unsigned char)(sp_d & 3));
+                    } else if (sp_d & 1) {
+                        /* Lock onto player's head and swoop neck + jaws down to bite */
+                        sp_sx = (unsigned char)(adv.px - adv.boss_cam_x + 6);
+                        if (sp_sx < 28) sp_sx = 28;
+                        else if (sp_sx > 224) sp_sx = 224;
+                        orochi_tx = sp_sx;
+                        sp_sy = (unsigned char)adv.py;
+                        if (sp_sy < 152) sp_sy = 152;
+                        else if (sp_sy > 194) sp_sy = 194;
+                        orochi_ty = sp_sy;
+                        adv.boss_phase = 2;
                         adv_sfx(SFX_SHOOT);
+                    } else {
+                        adv.boss_vx = (signed char)((sp_d + 1) & 7);
+                        adv.boss_phase = 0;
+                        adv.boss_tmr = (adv.boss_hp <= 6) ? 42 : 54;
                     }
+                } else if (adv.boss_phase == 2) {
+                    /* Lunging neck & open jaws down toward player's head */
+                    orochi_cx = step_to8(orochi_cx, orochi_tx, 9);
+                    orochi_cy = step_to8(orochi_cy, orochi_ty, 8);
+                    if (orochi_cx == orochi_tx && orochi_cy == orochi_ty) {
+                        adv.boss_phase = 3;
+                        adv.boss_tmr = 22;
+                        shake_tmr = 5;
+                        adv_spawn_particle(adv.boss_cam_x + orochi_cx - 4, orochi_cy, SPR_SPARK, 3);
+                        adv_sfx(SFX_BREAK);
+                    }
+                } else if (adv.boss_phase == 3) {
+                    /* Clamped bite/chomp hold at player's head */
                     if (adv.boss_tmr > 0) adv.boss_tmr--;
-                    else {
+                    else adv.boss_phase = 4;
+                } else {
+                    /* Retracting neck & head back into body */
+                    orochi_cx = step_to8(orochi_cx, orochi_ox, 9);
+                    orochi_cy = step_to8(orochi_cy, orochi_oy, 8);
+                    if (orochi_cx == orochi_ox && orochi_cy == orochi_oy) {
                         adv.boss_vx = (signed char)((sp_d + 1) & 7);
                         adv.boss_phase = 0;
                         adv.boss_tmr = (adv.boss_hp <= 6) ? 42 : 54;
                     }
                 }
+                adv.boss_x = adv.boss_cam_x + orochi_cx - 12;
+                adv.boss_y = (unsigned int)(orochi_cy - 12);
             } else if (adv.boss_type == BOSS_GASHADOKURO) {
                 /* Gashadokuro: full-height Kraid-style giant skeleton on right side of screen
                    (CHR0 bank 6=IDLE, bank 7=ROAR). Roars to throw long spiky-tipped femur bones
@@ -880,8 +926,13 @@ void adv_step_enemies_boss_b5(void) {
         }
         }
 
-        /* Player vs Boss collision (Orochi coils are background: player walks freely in front!) */
+        /* Player vs Boss collision (Orochi BG coils do 0 damage; descending biting jaws hurt!) */
         if (adv.boss_type == BOSS_OROCHI_FULL) {
+            if (p_alive[0] && (adv.boss_phase == 3 || (adv.boss_phase == 2 && orochi_cy + 24 >= orochi_ty))) {
+                sp_sx = (unsigned char)((unsigned char)(adv.px - adv.boss_cam_x) + 18 - orochi_cx);
+                sp_sy = (unsigned char)((unsigned char)adv.py + 18 - orochi_cy);
+                if (sp_sx <= 34 && sp_sy <= 34) adv_hurt_player(0);
+            }
         } else if (adv.boss_type == BOSS_GASHADOKURO) {
             if (p_alive[0] && adv.px + PLR_W >= adv.boss_cam_x + 156) {
                 adv.px = adv.boss_cam_x + 142;

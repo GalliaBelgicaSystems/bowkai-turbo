@@ -2062,6 +2062,127 @@ def build_chr():
     orochi_elem_16x16(0x6C, (2510, 745, 2635, 905), "venom")   # Dark/Venom Orb (Pal 2)
     orochi_elem_16x16(0x70, (2505, 550, 2630, 660), "boulder") # Boulder (Pal 3)
 
+    def put_str_grid(bank, base, rows_str, tw, th):
+        grid = [[0 if ch == "." else int(ch) for ch in row] for row in rows_str]
+        for r in range(th):
+            for c in range(tw):
+                bank[base + r * tw + c] = encode_tile(
+                    [row[c * 8 : c * 8 + 8] for row in grid[r * 8 : r * 8 + 8]]
+                )
+
+    # 0x74..0x75: 8x16 emerald green dragon neck back (Pal 2: 1=black, 2=green, 3=cream scale glint)
+    orochi_neck_g = [
+        "..112222",
+        ".1223222",
+        ".1222221",
+        ".1232221",
+        ".1222222",
+        ".1222222",
+        "..123222",
+        "..122221",
+        "..122221",
+        ".1223222",
+        ".1222222",
+        ".1232221",
+        ".1222221",
+        ".1222222",
+        "..123222",
+        "..122222",
+    ]
+    put_str_grid(pt1_orochi, 0x74, orochi_neck_g, 1, 2)
+
+    # 0x76..0x77: 8x16 crimson ribbed dragon throat/underbelly (Pal 0: 1=black rib, 2=crimson, 3=cream ridge)
+    orochi_neck_r = [
+        "222221..",
+        "111111..",
+        "2222321.",
+        "2222221.",
+        "222221..",
+        "111111..",
+        "2222321.",
+        "2222221.",
+        "222221..",
+        "111111..",
+        "2222321.",
+        "2222221.",
+        "222221..",
+        "111111..",
+        "2222321.",
+        "222221..",
+    ]
+    put_str_grid(pt1_orochi, 0x76, orochi_neck_r, 1, 2)
+
+    # 0x80..0x88: 24x24 (3x3) fierce serpent-dragon head with JAWS WIDE OPEN (Pal 2, facing right/down)
+    orochi_head_open = [
+        ".331..331...............",
+        "..1331.1331.............",
+        "...13311131.............",
+        "..1122222211............",
+        ".1222222222211..........",
+        "12222111222222111.......",
+        ".122113311222222211.....",
+        "..1221311222222222211...",
+        ".122221122222222212221..",
+        "12222222222222222222221.",
+        ".1222222222111111112221.",
+        "..12222221131..131.1311.",
+        "..1222221..3....3...3...",
+        "..1222211...............",
+        "...122211...............",
+        "...122211...3....3......",
+        "...12221111131..1311....",
+        "....12222222221112221...",
+        ".....122222222222221....",
+        "......1122222222211.....",
+        "........111222211.......",
+        "...........1111.........",
+        "........................",
+        "........................",
+    ]
+    put_str_grid(pt1_orochi, 0x80, orochi_head_open, 3, 3)
+
+    # 0x89: 8x8 crimson open throat / gullet inside gaping jaws (Pal 0)
+    orochi_maw = [
+        ".111111.",
+        "12222221",
+        "12223221",
+        "12232221",
+        "1222221.",
+        ".12221..",
+        "..111...",
+        "........",
+    ]
+    put_str_grid(pt1_orochi, 0x89, orochi_maw, 1, 1)
+
+    # 0x90..0x98: 24x24 (3x3) fierce serpent-dragon head with JAWS CLAMPED SHUT (Pal 2)
+    orochi_head_bite = [
+        ".331..331...............",
+        "..1331.1331.............",
+        "...13311131.............",
+        "..1122222211............",
+        ".1222222222211..........",
+        "12222111122222111.......",
+        ".122111331222222211.....",
+        "..1222111222222222211...",
+        ".122222222222222212221..",
+        "12222222222222222222221.",
+        ".1222222222222222222221.",
+        "..122222221111111112221.",
+        "..122222213131131313111.",
+        "...122221113131131311...",
+        "...12222211111111111....",
+        "....1222222222222221....",
+        ".....12222222222211.....",
+        "......11222222211.......",
+        "........1112211.........",
+        "...........11...........",
+        "........................",
+        "........................",
+        "........................",
+        "........................",
+    ]
+    put_str_grid(pt1_orochi, 0x90, orochi_head_bite, 3, 3)
+
     # 64 KB CHR-ROM = 16 x 4KB MMC1 banks:
     #   Bank 0: PT0 background
     #   Bank 1: PT1 default sprites (Daitengu, Kenshin)
@@ -2209,7 +2330,7 @@ def build_chr():
         blit_grid(p, pt1_fox, 0xF6, 2, 1, 74, 56, PAL_BLUE)
     save_preview("preview_9tail_fox.png", 6 + 8 * 36 + 2, 82, _draw_fox)
 
-    # 7. Yamata-no-Orochi (Full-screen 26x21 BG + charge aura + 4 elemental attacks)
+    # 7. Yamata-no-Orochi (Full-screen 26x21 BG + aura + 4 elements + descending neck & biting heads)
     PAL_OROCHI = [BG_COL, (0, 148, 0), (196, 40, 28), (248, 228, 168)]
     PAL_JADE   = [BG_COL, (0, 0, 0), (0, 168, 68), (248, 224, 168)]
     def _draw_orochi(p):
@@ -2219,11 +2340,19 @@ def build_chr():
                 if tidx:
                     blit_tile(p, pt0_orochi0, tidx, 6 + tx * 8, 6 + ty * 8, PAL_OROCHI)
         blit_grid(p, pt1_orochi, 0x60, 2, 2, 6, 180, PAL_GOLD)
-        blit_grid(p, pt1_orochi, 0x64, 2, 2, 30, 180, PAL_CRIMSON)
-        blit_grid(p, pt1_orochi, 0x68, 2, 2, 54, 180, PAL_BLUE)
-        blit_grid(p, pt1_orochi, 0x6C, 2, 2, 78, 180, PAL_JADE)
-        blit_grid(p, pt1_orochi, 0x70, 2, 2, 102, 180, PAL_GOLD)
-    save_preview("preview_orochi.png", 6 + OROCHI_TW * 8 + 6, 202, _draw_orochi)
+        blit_grid(p, pt1_orochi, 0x64, 2, 2, 26, 180, PAL_CRIMSON)
+        blit_grid(p, pt1_orochi, 0x68, 2, 2, 46, 180, PAL_BLUE)
+        blit_grid(p, pt1_orochi, 0x6C, 2, 2, 66, 180, PAL_JADE)
+        blit_grid(p, pt1_orochi, 0x70, 2, 2, 86, 180, PAL_GOLD)
+        # Neck segment (green scales + crimson ribbed throat)
+        blit_grid(p, pt1_orochi, 0x74, 1, 2, 110, 180, PAL_JADE)
+        blit_grid(p, pt1_orochi, 0x76, 1, 2, 118, 180, PAL_CRIMSON)
+        # Open-jaw lunging head + crimson gullet
+        blit_tile(p, pt1_orochi, 0x89, 134 + 10, 178 + 11, PAL_CRIMSON)
+        blit_grid(p, pt1_orochi, 0x80, 3, 3, 134, 178, PAL_JADE)
+        # Clamped-jaw biting head
+        blit_grid(p, pt1_orochi, 0x90, 3, 3, 166, 178, PAL_JADE)
+    save_preview("preview_orochi.png", 6 + OROCHI_TW * 8 + 6, 208, _draw_orochi)
 
     print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 7 sprite previews in assets/")
 

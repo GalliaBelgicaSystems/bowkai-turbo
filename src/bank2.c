@@ -655,16 +655,71 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
     if (!adv.boss_lock || !adv.boss_active || adv.boss_hp == 0) return;
     if (adv.boss_type == BOSS_GASHADOKURO) return; /* Full-height BG boss (CHR0 banks 6/7) */
     if (adv.boss_type == BOSS_OROCHI_FULL) {
-        /* Full-screen BG boss (CHR0 9/10): draw 16x16 elemental charge aura on active head */
-        if (adv.boss_phase != 0 || (frame_cnt & 8)) {
-            dx = adv.boss_x - cam0;
-            sy = adv.boss_y - adv.cam_y;
-            if (dx < 232 && sy < 216 && spr_idx < 216) {
-                zp_sx = (unsigned char)(dx + 8);
-                zp_sy = (unsigned char)(sy + 8);
-                zp_st = SPR_OROCHI_AURA;
-                zp_sa = (unsigned char)((adv.boss_vx & 3) | ((frame_cnt & 4) ? OAM_FLIP_H : 0));
-                fast_archer_oam();
+        /* Full-screen BG boss (CHR0 9/10):
+           Phase 0..1: 16x16 charge aura on active BG head.
+           Phase 2..4: descending green-and-crimson neck/throat + 24x24 lunging/biting dragon head! */
+        dx = adv.boss_x - cam0;
+        sy = adv.boss_y - adv.cam_y;
+        if (adv.boss_phase <= 1) {
+            if (adv.boss_phase != 0 || (frame_cnt & 8)) {
+                if (dx < 232 && sy < 216 && spr_idx < 216) {
+                    zp_sx = (unsigned char)(dx + 4);
+                    zp_sy = (unsigned char)(sy + 4);
+                    zp_st = SPR_OROCHI_AURA;
+                    zp_sa = (unsigned char)(((adv.boss_vx >> 1) & 3) | ((frame_cnt & 4) ? OAM_FLIP_H : 0));
+                    fast_archer_oam();
+                }
+            }
+        } else if (dx < 232 && sy < 216) {
+            /* Reuse static bank2 vars d_px..d_draw (0 bytes added to ADV_BSS) */
+            d_px = (unsigned char)dx;
+            d_py = (unsigned char)sy;
+            d_attr = (orochi_cx < orochi_ox) ? OAM_FLIP_H : 0;
+            d_base = (adv.boss_phase == 3) ? SPR_OROCHI_HEAD_BITE : SPR_OROCHI_HEAD_OPEN;
+            sa = (unsigned char)(2 | d_attr);
+            /* 1) Draw 24x24 (3x3) lunging (open jaws) or biting (clamped jaws) dragon head */
+            for (bt = 0; bt < 3; bt++) {
+                zp_sy = (unsigned char)(d_py + (bt << 3));
+                for (bf = 0; bf < 3; bf++) {
+                    if (spr_idx < 244) {
+                        zp_sx = (unsigned char)(d_px + ((d_attr ? (2 - bf) : bf) << 3));
+                        zp_st = d_base;
+                        zp_sa = sa;
+                        fast_spr();
+                    }
+                    d_base++;
+                }
+            }
+            /* Open-jaw crimson gullet/throat interior */
+            if (adv.boss_phase != 3 && spr_idx < 244) {
+                zp_sx = (unsigned char)(d_px + (d_attr ? 6 : 10));
+                zp_sy = (unsigned char)(d_py + 11);
+                zp_st = SPR_OROCHI_MAW;
+                zp_sa = d_attr;
+                fast_spr();
+            }
+            /* 2) Sinuous green & crimson-ribbed neck/throat in pure 8-bit steps (start at bt=1 behind skull) */
+            d_sx = (unsigned char)(orochi_cx + (d_attr ? 6 : -6));
+            d_sy = (unsigned char)(orochi_cy - 2);
+            d_alive = (unsigned char)(((signed int)orochi_ox - (signed int)d_sx) >> 3); /* signed 8-bit dx/8 */
+            d_draw = (unsigned char)(((signed int)orochi_oy - (signed int)d_sy) >> 3);  /* signed 8-bit dy/8 */
+            d_d = 255;
+            for (bt = 1; bt <= 8; bt++) {
+                d_sx = (unsigned char)((signed char)d_sx + (signed char)d_alive);
+                d_sy = (unsigned char)((signed char)d_sy + (signed char)d_draw);
+                bf = (unsigned char)(d_sx - 8);
+                if (bt == 2 || bt == 3) bf = (unsigned char)(bf + (d_attr ? -5 : 5));
+                else if (bt == 5 || bt == 6) bf = (unsigned char)(bf + (d_attr ? 4 : -4));
+                base = (unsigned char)(d_sy - 8);
+                if ((d_d == 255 || (unsigned char)(d_d - base) >= 9) && spr_idx < 232) {
+                    d_d = base;
+                    zp_sx = d_attr ? (unsigned char)(bf + 8) : bf;
+                    zp_sy = base; zp_st = SPR_OROCHI_NECK_G; zp_sa = sa; fast_spr();
+                    zp_sy = (unsigned char)(base + 8); zp_st = SPR_OROCHI_NECK_G + 1; fast_spr();
+                    zp_sx = d_attr ? bf : (unsigned char)(bf + 8);
+                    zp_sy = base; zp_st = SPR_OROCHI_NECK_R; zp_sa = d_attr; fast_spr();
+                    zp_sy = (unsigned char)(base + 8); zp_st = SPR_OROCHI_NECK_R + 1; fast_spr();
+                }
             }
         }
         return;

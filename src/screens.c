@@ -855,3 +855,5 @@ void init_title_demo_b0(void) {
     }
     for (i = 0; i < MAX_PARTICLES; i++) pt_tmr[i] = 0;
 }
+
+unsigned char orochi_ox, orochi_oy, orochi_tx, orochi_ty, orochi_cx, orochi_cy;

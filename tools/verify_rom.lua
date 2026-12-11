@@ -1754,37 +1754,68 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
         check(memory.readbyte(ADV_BASE + OFF_HP) == hp0,
             string.format("Expected player to walk freely in front of Orochi with 0 coil dmg (hp %d->%d)",
                 hp0, memory.readbyte(ADV_BASE + OFF_HP)))
-        -- Observe sequential single-head attacks (aura 0x60..0x63 + elemental blast 0x64..0x73)
-        local aura_oam, elem_oam, shot_saved = 0, 0, false
+        -- Observe sequential single-head attacks:
+        --   even heads: aura (0x60..0x63) + elemental blast (0x64..0x73)
+        --   odd heads:  descending green/crimson neck (0x74..0x77) + open-jaw lunge (0x80..0x89) + bite (0x90..0x98)
+        local aura_oam, elem_oam, neck_oam, open_oam, bite_oam = 0, 0, 0, 0, 0
+        local shot_saved, lunge_saved, bite_saved, bite_hurt = false, false, false, false
         local heads_seen = {}
-        for _ = 1, 220 do
-            memory.writebyte(ADDR_P_INVULN, 40)
+        for _ = 1, 260 do
+            local by = read_u16(ADV_BASE + OFF_BOSS_Y)
+            if by >= 165 and not bite_hurt then
+                memory.writebyte(ADDR_P_INVULN, 0)
+            else
+                memory.writebyte(ADDR_P_INVULN, 40)
+            end
+            local hp_pre = memory.readbyte(ADV_BASE + OFF_HP)
             step_n(1)
-            local hd = read_u16(ADV_BASE + OFF_BOSS_X) -- active head X moves across heads 0..7
+            if by >= 165 and memory.readbyte(ADV_BASE + OFF_HP) < hp_pre then
+                bite_hurt = true
+                memory.writebyte(ADV_BASE + OFF_HP, hp0)
+            end
+            local hd = read_u16(ADV_BASE + OFF_BOSS_X)
             heads_seen[hd] = true
-            local ao, eo = 0, 0
+            local ao, eo, no, oo, bo = 0, 0, 0, 0, 0
             for e = 0, 63 do
                 local oy = memory.readbyte(ADDR_OAM_BUF + e * 4)
                 if oy < 240 then
                     local t = memory.readbyte(ADDR_OAM_BUF + e * 4 + 1)
                     if t >= 0x60 and t <= 0x63 then ao = ao + 1 end
                     if t >= 0x64 and t <= 0x73 then eo = eo + 1 end
+                    if t >= 0x74 and t <= 0x77 then no = no + 1 end
+                    if t >= 0x80 and t <= 0x89 then oo = oo + 1 end
+                    if t >= 0x90 and t <= 0x98 then bo = bo + 1 end
                 end
             end
             if ao > aura_oam then aura_oam = ao end
             if eo > elem_oam then elem_oam = eo end
+            if no > neck_oam then neck_oam = no end
+            if oo > open_oam then open_oam = oo end
+            if bo > bite_oam then bite_oam = bo end
             if eo >= 4 and not shot_saved then
                 memory.writebyte(ADDR_P_INVULN, 0)
                 step_n(6)
                 save_shot("screenshots/adventure_boss_orochi_attack.png")
                 shot_saved = true
             end
+            if oo >= 9 and no >= 12 and not lunge_saved then
+                memory.writebyte(ADDR_P_INVULN, 0)
+                step_n(1)
+                save_shot("screenshots/adventure_boss_orochi_lunge.png")
+                lunge_saved = true
+            end
+            if bo >= 9 and no >= 16 and not bite_saved then
+                memory.writebyte(ADDR_P_INVULN, 0)
+                step_n(2)
+                save_shot("screenshots/adventure_boss_orochi_bite.png")
+                bite_saved = true
+            end
         end
         local hcnt = 0
         for _ in pairs(heads_seen) do hcnt = hcnt + 1 end
-        check(aura_oam >= 4 and elem_oam >= 4 and hcnt >= 2, string.format(
-            "Yamata-no-Orochi check failed (aura_oam=%d elem_oam=%d heads_cycled=%d)",
-            aura_oam, elem_oam, hcnt))
+        check(aura_oam >= 4 and elem_oam >= 4 and neck_oam >= 12 and open_oam >= 9 and bite_oam >= 9 and bite_hurt and hcnt >= 2, string.format(
+            "Yamata-no-Orochi check failed (aura=%d elem=%d neck=%d open=%d bite=%d hurt=%s heads=%d)",
+            aura_oam, elem_oam, neck_oam, open_oam, bite_oam, tostring(bite_hurt), hcnt))
     end
     local done = false
     for _ = 1, 360 do

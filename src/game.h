@@ -202,8 +202,13 @@
 #define SPR_FOX_WHIP_TIP    0xF0  /* 24x16 (3x2) extended whip lash + electric spark */
 #define SPR_FOX_FIRE0       0xF6  /* 16x8 (2x1) blazing blue Kitsunebi fireball */
 #define SPR_FOX_FIRE1       0xF7
-#define SPR_OROCHI_AURA     0x60  /* CHR1 bank 11: 16x16 active head elemental charge aura */
-#define SPR_OROCHI_FIRE     0x64  /* 16x16 elemental attacks: +0 Fire, +4 Ice, +8 Venom, +12 Boulder */
+#define SPR_OROCHI_AURA      0x60  /* CHR1 bank 11: 16x16 active head elemental charge aura */
+#define SPR_OROCHI_FIRE      0x64  /* 16x16 elemental attacks: +0 Fire, +4 Ice, +8 Venom, +12 Boulder */
+#define SPR_OROCHI_NECK_G    0x74  /* 8x16 emerald green scaled neck back (top, bot) */
+#define SPR_OROCHI_NECK_R    0x76  /* 8x16 crimson ribbed dragon throat (top, bot) */
+#define SPR_OROCHI_HEAD_OPEN 0x80  /* 24x24 (3x3) open-jaw lunging dragon head */
+#define SPR_OROCHI_MAW       0x89  /* 8x8 crimson open gullet/throat */
+#define SPR_OROCHI_HEAD_BITE 0x90  /* 24x24 (3x3) jaws-clamped biting dragon head */
 #define SPR_ICE_SHARD_H     0xEB  /* Ice shard horizontal (E/W via OAM_FLIP_H) */
 #define SPR_ICE_SHARD_D    0xEC  /* Ice shard diagonal (NE/NW/SE/SW via OAM_FLIP_H/V) */
 #define SPR_ICE_SHARD_V    0xED  /* Ice shard vertical (N/S via OAM_FLIP_V) */
@@ -763,6 +768,7 @@ void bot_update_all_b6(void);
 unsigned char step_world_b2(unsigned char double_haz);
 extern unsigned char b2_kill_mask;
 extern unsigned char b2_killer[MAX_PLAYERS];
+extern unsigned char orochi_ox, orochi_oy, orochi_tx, orochi_ty, orochi_cx, orochi_cy;
 void update_particles_b2(void);
 void drop_quiver_arrows_b2(unsigned char idx);
 void spawn_bramble_b2(unsigned char bx, unsigned char by, unsigned char owner);

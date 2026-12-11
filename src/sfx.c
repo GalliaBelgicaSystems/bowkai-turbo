@@ -71,20 +71,20 @@ static const unsigned char env_tbl[5][8] = {
     { 8, 8, 7, 6, 5, 4, 3, 2 }
 };
 
-/* NES Noise drum periods & 6-frame decay envelopes for drum codes 1..7:
+/* NES Noise drum periods & 8-entry power-of-2 decay envelopes (zero 6502 mul!)
  * 1=KICK(O-daiko), 2=SNARE, 3=TOM L, 4=TOM H, 5=CLAP(Hyoshigi), 6=C-HAT, 7=O-HAT */
 static const unsigned char drm_lo_tbl[8] = {
     0x00, 0x0F, 0x06, 0x0D, 0x09, 0x04, 0x02, 0x03
 };
-static const unsigned char drm_env_tbl[8][6] = {
-    { 0, 0, 0, 0, 0, 0 },
-    { 9, 6, 4, 2, 0, 0 },
-    { 8, 6, 4, 2, 1, 0 },
-    { 7, 5, 3, 1, 0, 0 },
-    { 6, 4, 2, 1, 0, 0 },
-    { 6, 3, 1, 0, 0, 0 },
-    { 3, 1, 0, 0, 0, 0 },
-    { 5, 3, 2, 1, 0, 0 }
+static const unsigned char drm_env_tbl[8][8] = {
+    { 0, 0, 0, 0, 0, 0, 0, 0 },
+    { 9, 6, 4, 2, 0, 0, 0, 0 },
+    { 8, 6, 4, 2, 1, 0, 0, 0 },
+    { 7, 5, 3, 1, 0, 0, 0, 0 },
+    { 6, 4, 2, 1, 0, 0, 0, 0 },
+    { 6, 3, 1, 0, 0, 0, 0, 0 },
+    { 3, 1, 0, 0, 0, 0, 0, 0 },
+    { 5, 3, 2, 1, 0, 0, 0, 0 }
 };
 
 /* Arena -> dedicated fight theme lookup (matches src/arenas_content.h order) */
@@ -146,19 +146,13 @@ static unsigned char sq1_on;
 static unsigned char sq1_env_pos;
 static unsigned char drm_kind;
 static unsigned char drm_pos;
+static unsigned char sfx_id;
+static unsigned char sfx_rem;
+static unsigned char sfx_last_hi;
+static const unsigned char *sfx_cur;
+static unsigned char noise_sfx_tmr;
+static unsigned char noise_sfx_id;
 #pragma bss-name(pop)
-
-static unsigned char sfx_id = 0;
-static unsigned char sfx_tmr = 0;
-static unsigned int  sfx_per = 0;
-static unsigned char noise_sfx_tmr = 0;
-
-static void play_sq1(unsigned char vol, unsigned int per) {
-    APU_SQ1_SWEEP = 0x08;
-    APU_SQ1_VOL = vol;
-    APU_SQ1_LO = (unsigned char)(per & 0xFF);
-    APU_SQ1_HI = (unsigned char)((per >> 8) & 0x07) | 0x08;
-}
 
 void sfx_init_b0(void) {
     APU_STATUS = 0x0F;
@@ -167,8 +161,10 @@ void sfx_init_b0(void) {
     APU_TRI_CTRL = 0x00;
     APU_NOISE_VOL = 0x30;
     sfx_id = SFX_NONE;
-    sfx_tmr = 0;
+    sfx_rem = 0;
+    sfx_last_hi = 0xFF;
     noise_sfx_tmr = 0;
+    noise_sfx_id = SFX_NONE;
     bgm_track = BGM_OFF;
     bgm_bank = 0;
     bgm_paused = 0;
@@ -176,6 +172,123 @@ void sfx_init_b0(void) {
     sq1_on = 0;
     drm_kind = 0;
 }
+
+/* Kirby-inspired shaped SFX frame streams: 3 bytes per 60Hz frame (vol, lo, hi).
+ * Pre-packed at compile time so step_sfx() needs zero 6502 multiplies or shifts. */
+#define SF(v, p) (unsigned char)(v), (unsigned char)((p) & 0xFF), (unsigned char)((((p) >> 8) & 0x07) | 0x08)
+
+/* 1: SFX_JUMP — bubbly upward Kirby boing-chirp (25% pulse, 9f) */
+static const unsigned char sfx_jump_s[] = {
+    SF(0x77,420), SF(0x78,360), SF(0x78,305), SF(0x77,258), SF(0x76,220),
+    SF(0x75,188), SF(0x74,165), SF(0x73,150), SF(0x71,142)
+};
+/* 2: SFX_DRAW — delicate woody bowstring tension creak (50% pulse, 4f) */
+static const unsigned char sfx_draw_s[] = {
+    SF(0xB4,440), SF(0xB5,390), SF(0xB4,355), SF(0xB2,330)
+};
+/* 3: SFX_SHOOT — snappy feathered fwip-twang (25% pulse, 7f + 3f airy puff) */
+static const unsigned char sfx_shoot_s[] = {
+    SF(0x78,155), SF(0x77,185), SF(0x76,225), SF(0x75,275), SF(0x74,330),
+    SF(0x72,380), SF(0x71,420)
+};
+/* 4: SFX_STICK — crisp hollow wood thok (50% pulse, 4f + 2f wood tap) */
+static const unsigned char sfx_stick_s[] = {
+    SF(0xB6,340), SF(0xB5,450), SF(0xB3,560), SF(0xB1,640)
+};
+/* 5: SFX_PICKUP — cheerful 2-note Kirby b'ding! (E5 -> A5, 25% pulse, 7f) */
+static const unsigned char sfx_pick_s[] = {
+    SF(0x77,169), SF(0x75,169), SF(0x78,126), SF(0x77,126), SF(0x75,126),
+    SF(0x73,126), SF(0x71,126)
+};
+/* 6: SFX_CATCH — sparkling 4-note parry bling! (A4->C5->E5->A5, 50% pulse, 10f) */
+static const unsigned char sfx_catch_s[] = {
+    SF(0xB8,253), SF(0xB9,213), SF(0xB9,169), SF(0xB9,169), SF(0xB9,126),
+    SF(0xB8,126), SF(0xB6,126), SF(0xB4,126), SF(0xB2,126), SF(0xB1,126)
+};
+/* 7: SFX_DEATH — tumbling bouncy stair-step KO spiral (25% pulse, 16f + 8f puff) */
+static const unsigned char sfx_death_s[] = {
+    SF(0x78,180), SF(0x78,165), SF(0x78,220), SF(0x77,200), SF(0x77,265), SF(0x76,245),
+    SF(0x76,320), SF(0x75,300), SF(0x75,380), SF(0x74,430), SF(0x74,490), SF(0x73,550),
+    SF(0x73,620), SF(0x72,690), SF(0x72,760), SF(0x71,820)
+};
+/* 8: SFX_MENU — cute light Kirby pip (25% pulse, 4f) */
+static const unsigned char sfx_menu_s[] = {
+    SF(0x76,253), SF(0x75,213), SF(0x73,190), SF(0x71,190)
+};
+/* 9: SFX_ACCEPT — bright ba-ding confirm (E5 -> A5, 25% pulse, 9f) */
+static const unsigned char sfx_acc_s[] = {
+    SF(0x77,169), SF(0x76,169), SF(0x74,169), SF(0x78,126), SF(0x77,126),
+    SF(0x75,126), SF(0x74,126), SF(0x72,126), SF(0x71,126)
+};
+/* 10: SFX_WIN — triumphant pentatonic Kirby-samurai chime (50% pulse, 20f) */
+static const unsigned char sfx_win_s[] = {
+    SF(0xB8,253), SF(0xB7,253), SF(0xB5,253), SF(0xB8,225), SF(0xB6,225),
+    SF(0xB8,213), SF(0xB7,213), SF(0xB5,213), SF(0xB9,169), SF(0xB8,169),
+    SF(0xB6,169), SF(0xB5,169), SF(0xB9,126), SF(0xB9,126), SF(0xB8,126),
+    SF(0xB7,126), SF(0xB5,126), SF(0xB4,126), SF(0xB2,126), SF(0xB1,126)
+};
+/* 11: SFX_POWERUP — joyful sparkling pickup arpeggio (25% pulse, 14f) */
+static const unsigned char sfx_pup_s[] = {
+    SF(0x77,253), SF(0x76,253), SF(0x78,213), SF(0x76,213), SF(0x78,169),
+    SF(0x76,169), SF(0x79,126), SF(0x77,126), SF(0x77,169), SF(0x79,126),
+    SF(0x77,126), SF(0x75,126), SF(0x73,126), SF(0x71,126)
+};
+/* 12: SFX_BOMB — chunky retro sub-drop + rolling noise boom (50% pulse, 10f + 12f) */
+static const unsigned char sfx_bomb_s[] = {
+    SF(0xB8,240), SF(0xB7,310), SF(0xB6,390), SF(0xB5,480), SF(0xB4,570),
+    SF(0xB3,660), SF(0xB3,740), SF(0xB2,810), SF(0xB1,870), SF(0xB1,920)
+};
+/* 13: SFX_SHIELD — bouncy bubble-ring pop (50% pulse, 10f + 3f pop) */
+static const unsigned char sfx_shd_s[] = {
+    SF(0xB7,253), SF(0xB8,213), SF(0xB7,190), SF(0xB8,169), SF(0xB6,190),
+    SF(0xB7,169), SF(0xB6,142), SF(0xB4,142), SF(0xB2,142), SF(0xB1,142)
+};
+/* 14: SFX_DASH — breezy upward zip-whoosh (50% pulse, 6f + 4f wind) */
+static const unsigned char sfx_dash_s[] = {
+    SF(0xB6,310), SF(0xB7,250), SF(0xB6,200), SF(0xB5,168), SF(0xB3,150), SF(0xB1,140)
+};
+/* 15: SFX_OVERTIME — urgent double warning chime (E5->F5 x2, 25% pulse, 14f) */
+static const unsigned char sfx_ot_s[] = {
+    SF(0x78,169), SF(0x76,169), SF(0x79,159), SF(0x77,159), SF(0x75,159), SF(0x73,159), SF(0x71,159),
+    SF(0x78,169), SF(0x76,169), SF(0x79,159), SF(0x77,159), SF(0x75,159), SF(0x73,159), SF(0x71,159)
+};
+/* 16: SFX_BOOT — warm iconic Game-Boy/Kirby startup chime (50% pulse, 16f) */
+static const unsigned char sfx_boot_s[] = {
+    SF(0xB7,253), SF(0xB6,253), SF(0xB4,253), SF(0xB7,213), SF(0xB6,213), SF(0xB4,213),
+    SF(0xB8,169), SF(0xB7,169), SF(0xB5,169), SF(0xB9,126), SF(0xB8,126), SF(0xB7,126),
+    SF(0xB5,126), SF(0xB4,126), SF(0xB2,126), SF(0xB1,126)
+};
+/* 17: SFX_PORTAL — whimsical swirling warp shimmer (50% pulse, 10f) */
+static const unsigned char sfx_port_s[] = {
+    SF(0xB6,284), SF(0xB7,213), SF(0xB7,169), SF(0xB6,213), SF(0xB7,142),
+    SF(0xB6,169), SF(0xB5,126), SF(0xB4,142), SF(0xB2,112), SF(0xB1,126)
+};
+/* 18: SFX_BREAK — juicy Kirby enemy/boss hit & block pop! (smack + pop, 9f + 4f) */
+static const unsigned char sfx_brk_s[] = {
+    SF(0x79,215), SF(0x78,165), SF(0x77,255), SF(0x77,310), SF(0x76,225),
+    SF(0x75,182), SF(0x74,152), SF(0x72,136), SF(0x71,126)
+};
+/* 19: SFX_CLANG — crisp metallic armor/parry tink-ring (12.5% pulse, 7f + 2f spark) */
+static const unsigned char sfx_clg_s[] = {
+    SF(0x38,112), SF(0x36,142), SF(0x37,112), SF(0x35,142), SF(0x34,112), SF(0x32,112), SF(0x31,112)
+};
+/* 20: SFX_HURT — expressive Kirby ow-wobble downward vibrato (12.5%->25% pulse, 12f + 5f) */
+static const unsigned char sfx_hurt_s[] = {
+    SF(0x39,190), SF(0x38,235), SF(0x78,205), SF(0x77,265), SF(0x77,230), SF(0x76,305),
+    SF(0x76,270), SF(0x75,350), SF(0x74,390), SF(0x73,430), SF(0x72,470), SF(0x71,510)
+};
+
+static const unsigned char sfx_len_tbl[22] = {
+    0, 9, 4, 7, 4, 7, 10, 16, 4, 9, 20, 14, 10, 10, 6, 14, 16, 10, 9, 7, 12, 0
+};
+static const unsigned char sfx_nlen_tbl[22] = {
+    0, 0, 0, 3, 2, 0, 0, 8, 0, 0, 0, 0, 12, 3, 4, 0, 0, 0, 4, 2, 5, 3
+};
+static const unsigned char * const sfx_ptr_tbl[22] = {
+    0, sfx_jump_s, sfx_draw_s, sfx_shoot_s, sfx_stick_s, sfx_pick_s, sfx_catch_s,
+    sfx_death_s, sfx_menu_s, sfx_acc_s, sfx_win_s, sfx_pup_s, sfx_bomb_s, sfx_shd_s,
+    sfx_dash_s, sfx_ot_s, sfx_boot_s, sfx_port_s, sfx_brk_s, sfx_clg_s, sfx_hurt_s, 0
+};
 
 /* Explicit SFX priority tiers (higher value protects active sound from lower-tier clicks) */
 static const unsigned char sfx_prio[22] = {
@@ -197,47 +310,36 @@ static const unsigned char sfx_prio[22] = {
     3, /* SFX_OVERTIME */
     2, /* SFX_BOOT */
     1, /* SFX_PORTAL */
-    1, /* SFX_BREAK */
+    2, /* SFX_BREAK (enemy/boss hit!) */
     1, /* SFX_CLANG */
     3, /* SFX_HURT */
     0  /* SFX_SLIDE */
 };
 
 void sfx_trigger_b0(unsigned char id) {
+    unsigned char n;
     if (id == SFX_NONE || id >= sizeof(sfx_prio)) return;
-    /* Protect higher-priority SFX (e.g. WIN/DEATH/CATCH) from lower-priority replacement */
-    if (sfx_tmr > 0 && sfx_prio[id] < sfx_prio[sfx_id]) {
+    /* Protect higher-priority SFX (e.g. WIN/DEATH/HURT/CATCH/BREAK) from lower-tier replacement */
+    if (sfx_rem > 0 && sfx_prio[id] < sfx_prio[sfx_id]) {
         return;
     }
-    sfx_id = id;
-    sfx_tmr = 0;
-    /* Mute BGM SQ1 envelope so SFX owns SQ1 cleanly without stale sustain */
-    sq1_on = 0;
-    switch (id) {
-        case SFX_JUMP:     sfx_tmr = 9;  sfx_per = 360; break;
-        case SFX_DRAW:     sfx_tmr = 4;  break;
-        case SFX_SHOOT:    sfx_tmr = 8;  sfx_per = 180; noise_sfx_tmr = 6; break;
-        case SFX_STICK:    sfx_tmr = 5;  sfx_per = 520; noise_sfx_tmr = 4; break;
-        case SFX_PICKUP:   sfx_tmr = 10; break;
-        case SFX_CATCH:    sfx_tmr = 14; break;
-        case SFX_DEATH:    sfx_tmr = 20; sfx_per = 260; noise_sfx_tmr = 16; break;
-        case SFX_MENU:     sfx_tmr = 4;  break;
-        case SFX_ACCEPT:   sfx_tmr = 10; break;
-        case SFX_WIN:      sfx_tmr = 22; break;
-        case SFX_POWERUP:  sfx_tmr = 15; break;
-        case SFX_BOMB:     sfx_tmr = 18; sfx_per = 420; noise_sfx_tmr = 16; break;
-        case SFX_SHIELD:   sfx_tmr = 14; noise_sfx_tmr = 6; break;
-        case SFX_DASH:     sfx_tmr = 6;  sfx_per = 320; noise_sfx_tmr = 5; break;
-        case SFX_OVERTIME: sfx_tmr = 18; break;
-        case SFX_BOOT:     sfx_tmr = 18; break;
-        case SFX_PORTAL:   sfx_tmr = 12; break;
-        case SFX_BREAK:    sfx_tmr = 10; sfx_per = 300; noise_sfx_tmr = 10; break;
-        case SFX_CLANG:    sfx_tmr = 8;  break;
-        case SFX_HURT:     sfx_tmr = 12; sfx_per = 220; noise_sfx_tmr = 10; break;
-        case SFX_SLIDE:    sfx_tmr = 5;  noise_sfx_tmr = 5; break;
-        default:           sfx_tmr = 6;  break;
+    n = sfx_len_tbl[id];
+    if (n > 0) {
+        sfx_id = id;
+        sfx_rem = n;
+        sfx_cur = sfx_ptr_tbl[id];
+        sfx_last_hi = 0xFF; /* force clean initial phase load on frame 0 */
+        /* Mute BGM SQ1 envelope so SFX owns SQ1 cleanly without stale sustain */
+        sq1_on = 0;
     }
-    if (noise_sfx_tmr > 0) drm_kind = 0;
+    n = sfx_nlen_tbl[id];
+    if (n > 0) {
+        if (noise_sfx_tmr == 0 || sfx_prio[id] >= sfx_prio[noise_sfx_id]) {
+            noise_sfx_id = id;
+            noise_sfx_tmr = n;
+            drm_kind = 0;
+        }
+    }
 }
 
 void bgm_start_b0(unsigned char track) {
@@ -255,7 +357,7 @@ void bgm_start_b0(unsigned char track) {
     APU_SQ2_VOL = 0x30;
     APU_TRI_CTRL = 0x00;
     if (noise_sfx_tmr == 0) APU_NOISE_VOL = 0x30;
-    if (sfx_tmr == 0) APU_SQ1_VOL = 0x30;
+    if (sfx_rem == 0) APU_SQ1_VOL = 0x30;
 }
 
 void bgm_start_round_b0(void) {
@@ -284,7 +386,7 @@ void bgm_pause_b0(unsigned char paused) {
         APU_SQ2_VOL = 0x30;
         APU_TRI_CTRL = 0x00;
         if (noise_sfx_tmr == 0) APU_NOISE_VOL = 0x30;
-        if (sfx_tmr == 0) APU_SQ1_VOL = 0x30;
+        if (sfx_rem == 0) APU_SQ1_VOL = 0x30;
     }
 }
 
@@ -293,122 +395,62 @@ void bgm_stop_b0(void) {
 }
 
 static void step_sfx(void) {
-    unsigned int p;
+    unsigned char v, nlo, hi;
     if (noise_sfx_tmr > 0) {
         noise_sfx_tmr--;
-        if (sfx_id == SFX_SHOOT) {
-            APU_NOISE_VOL = 0x30 | (noise_sfx_tmr + 3);
-            APU_NOISE_LO = 0x03;
-            APU_NOISE_HI = 0x08;
-        } else if (sfx_id == SFX_DEATH || sfx_id == SFX_BOMB) {
-            APU_NOISE_VOL = 0x30 | (noise_sfx_tmr > 12 ? 12 : noise_sfx_tmr);
-            APU_NOISE_LO = (sfx_id == SFX_BOMB) ? 0x0E : 0x0C;
-            APU_NOISE_HI = 0x08;
-        } else if (sfx_id == SFX_SLIDE) {
-            APU_NOISE_VOL = 0x30 | 3;
-            APU_NOISE_LO = 0x05;
-            APU_NOISE_HI = 0x08;
+        if (noise_sfx_id == SFX_SHOOT) {
+            v = (unsigned char)((noise_sfx_tmr << 1) + 1);
+            nlo = 0x03;
+        } else if (noise_sfx_id == SFX_BOMB) {
+            v = (noise_sfx_tmr > 9) ? 10 : (unsigned char)(noise_sfx_tmr + 1);
+            nlo = (noise_sfx_tmr > 6) ? 0x0E : 0x0F;
+        } else if (noise_sfx_id == SFX_DEATH) {
+            v = (unsigned char)(noise_sfx_tmr + 1);
+            if (v > 7) v = 7;
+            nlo = 0x0D;
+        } else if (noise_sfx_id == SFX_BREAK) {
+            v = (unsigned char)((noise_sfx_tmr << 1) + 1);
+            nlo = 0x08;
+        } else if (noise_sfx_id == SFX_HURT) {
+            v = (unsigned char)(noise_sfx_tmr + 2);
+            nlo = 0x0B;
+        } else if (noise_sfx_id == SFX_DASH) {
+            v = (unsigned char)(noise_sfx_tmr + 2);
+            nlo = 0x04;
+        } else if (noise_sfx_id == SFX_CLANG) {
+            v = (unsigned char)((noise_sfx_tmr << 1) + 2);
+            nlo = 0x02;
+        } else if (noise_sfx_id == SFX_SLIDE) {
+            v = (noise_sfx_tmr > 0) ? 2 : 1;
+            nlo = 0x05;
         } else {
-            APU_NOISE_VOL = 0x30 | 4;
-            APU_NOISE_LO = 0x0A;
-            APU_NOISE_HI = 0x08;
+            v = (unsigned char)((noise_sfx_tmr << 1) + 1);
+            nlo = (noise_sfx_id == SFX_STICK) ? 0x0A : 0x06;
         }
+        APU_NOISE_VOL = 0x30 | v;
+        APU_NOISE_LO = nlo;
+        APU_NOISE_HI = 0x08;
         if (noise_sfx_tmr == 0) {
             APU_NOISE_VOL = 0x30;
+            noise_sfx_id = SFX_NONE;
         }
     }
 
-    if (sfx_tmr == 0) return;
-    sfx_tmr--;
+    if (sfx_rem == 0) return;
 
-    switch (sfx_id) {
-        case SFX_JUMP:
-            sfx_per -= 24;
-            play_sq1(0x76, sfx_per);
-            break;
-        case SFX_DRAW:
-            play_sq1(0x34, 420);
-            break;
-        case SFX_SHOOT:
-            sfx_per += 28;
-            play_sq1(0xB8, sfx_per);
-            break;
-        case SFX_STICK:
-            sfx_per += 30;
-            play_sq1(0x35, sfx_per);
-            break;
-        case SFX_PICKUP:
-            play_sq1(0x77, sfx_tmr > 5 ? 253 : 169);
-            break;
-        case SFX_CATCH:
-            play_sq1(0xB9, (sfx_tmr & 2) ? 159 : 126);
-            break;
-        case SFX_DEATH:
-            sfx_per += 26;
-            play_sq1(0x79, sfx_per);
-            break;
-        case SFX_MENU:
-            play_sq1(0x75, 225);
-            break;
-        case SFX_ACCEPT:
-            play_sq1(0x78, sfx_tmr > 5 ? 253 : 169);
-            break;
-        case SFX_WIN:
-            if (sfx_tmr > 16) p = 253;
-            else if (sfx_tmr > 10) p = 213;
-            else p = 169;
-            play_sq1(0xB8, p);
-            break;
-        case SFX_POWERUP:
-            if (sfx_tmr > 10) p = 338;
-            else if (sfx_tmr > 5) p = 253;
-            else p = 169;
-            play_sq1(0xB9, p);
-            break;
-        case SFX_BOMB:
-            sfx_per += 20;
-            play_sq1(0x78, sfx_per);
-            break;
-        case SFX_SHIELD:
-            play_sq1(0xB9, (sfx_tmr & 2) ? 169 : 213);
-            break;
-        case SFX_DASH:
-            sfx_per -= 24;
-            play_sq1(0x76, sfx_per);
-            break;
-        case SFX_OVERTIME:
-            if (sfx_tmr > 12) p = 338;
-            else if (sfx_tmr > 6) p = 253;
-            else p = 169;
-            play_sq1(0xB9, p);
-            break;
-        case SFX_BOOT:
-            if (sfx_tmr > 12) p = 253;      /* A4 */
-            else if (sfx_tmr > 6) p = 213;  /* C5 */
-            else p = 169;                   /* E5 */
-            play_sq1(0xB8, p);
-            break;
-        case SFX_PORTAL:
-            play_sq1(0xB7, (sfx_tmr & 2) ? 142 : 213);
-            break;
-        case SFX_BREAK:
-            sfx_per += 34;
-            play_sq1(0x76, sfx_per);
-            break;
-        case SFX_CLANG:
-            play_sq1(0xB9, (sfx_tmr > 4) ? 126 : 169);
-            break;
-        case SFX_HURT:
-            sfx_per += 38;
-            play_sq1(0xB9, sfx_per);
-            break;
-        default:
-            break;
+    APU_SQ1_SWEEP = 0x08;
+    APU_SQ1_VOL = *sfx_cur++;
+    APU_SQ1_LO  = *sfx_cur++;
+    hi          = *sfx_cur++;
+    if (hi != sfx_last_hi) {
+        APU_SQ1_HI = hi;
+        sfx_last_hi = hi;
     }
-
-    if (sfx_tmr == 0) {
-        APU_SQ1_VOL = 0x30;
+    sfx_rem--;
+    if (sfx_rem == 0) {
         sfx_id = SFX_NONE;
+        sfx_last_hi = 0xFF;
+        APU_SQ1_VOL = 0x30;
     }
 }
 
@@ -420,7 +462,7 @@ static void step_bgm_envelopes(void) {
         APU_SQ2_VOL = (bgm_sq2_cfg & 0xC0) | 0x30 | v;
         if (sq2_env_pos < 7) sq2_env_pos++;
     }
-    if (sfx_tmr == 0 && sq1_on && bgm_sq1_cfg != 0xFF) {
+    if (sfx_rem == 0 && sq1_on && bgm_sq1_cfg != 0xFF) {
         v = env_tbl[bgm_sq1_cfg & 0x07][sq1_env_pos];
         if (v > 2) v -= 2;
         else if (v > 0) v = 1;
@@ -510,7 +552,7 @@ void bgm_apply_b0(void) {
     }
 
     /* SQ1 (Rhythm / Drone — yields cleanly to SFX) */
-    if (sfx_tmr == 0 && bgm_sq1_cfg != 0xFF) {
+    if (sfx_rem == 0 && bgm_sq1_cfg != 0xFF) {
         ev = bgm_ev_sq1;
         if (ev == 97) {
             sq1_on = 0;

@@ -286,8 +286,9 @@ static void kill_player_by(unsigned char idx, signed char killer) {
     p_cloak[idx] = 0;
     shake_tmr = 10;
     hud_dirty |= bit_mask[idx];
-    SPAWN_PARTICLE(p_px[idx] + 4, p_py[idx] + 4, SPR_PUFF_L, idx);
-    SPAWN_PARTICLE(p_px[idx], p_py[idx], SPR_PUFF_S, idx);
+    puff_x[idx] = p_px[idx] + 6;
+    puff_y[idx] = p_py[idx] + 5;
+    puff_tmr[idx] = PUFF_FRAMES;
     bank0_sfx(SFX_DEATH);
 }
 
@@ -1401,11 +1402,14 @@ void main(void) {
                         bank0_bgm(BGM_VICTORY);
                         bank0_sfx(SFX_WIN);
                     } else {
-                        game_state = STATE_ROUND_END;
-                        state_timer = 50;
-                        prep_banner_b0();
-                        draw_banner_b0("TRY AGAIN!", "RETRYING TRIAL...");
-                        ppu_on_all();
+                        trade_tmr++;
+                        if (trade_tmr >= 36) {
+                            game_state = STATE_ROUND_END;
+                            state_timer = 50;
+                            prep_banner_b0();
+                            draw_banner_b0("TRY AGAIN!", "RETRYING TRIAL...");
+                            ppu_on_all();
+                        }
                     }
                 } else {
                     trade_tmr++;

@@ -473,12 +473,13 @@ static void draw_archer_oam_b2(void) {
     d_draw = p_draw[d_idx];
 
     if (!d_alive) {
-        if (game_state == STATE_ROUND_END || game_state == STATE_MATCH_END || game_state == STATE_TITLE) {
+        if (game_state == STATE_TITLE) {
             d_base = SPR_DEAD;
         } else {
             return;
         }
     } else {
+        if (game_mode == MODE_ADVENTURE && adv.clear == 2 && puff_tmr[0] <= 24) return;
         if (p_invuln[d_idx] > 0 && (frame_cnt & 2)) return;
         if (p_cloak[d_idx] > 0 && !d_draw && (((frame_cnt ^ d_idx) & 7) != 0)) return;
 
@@ -975,6 +976,8 @@ static void adv_render_sprites_b2(void) {
     if (!tall) PUT_SPR2(8, 15, SPR_S0_HIT, 0x23);
     else bank_adv_hud();
 
+    if (puff_tmr[0] | puff_tmr[1] | puff_tmr[2] | puff_tmr[3]) bank_smoke_oam();
+
     d_idx = 0;
     /* Rotate OAM priority across Player/Boss/Arrows (4-phase) for 8-sprites/scanline fairness */
     ph = frame_cnt & 3;
@@ -1126,31 +1129,25 @@ void render_sprites_b2(void) {
 
     if (game_mode == MODE_ADVENTURE && game_state != STATE_TITLE) {
         adv_render_sprites_b2();
-        i = spr_idx;
-        while (i < prev_spr) {
-            OAM_BUF[i] = 0xFF;
-            i += 4;
+    } else {
+        if (puff_tmr[0] | puff_tmr[1] | puff_tmr[2] | puff_tmr[3]) bank_smoke_oam();
+        /* Alternate player vs. arrow/world OAM order each frame for 8-sprites/scanline fairness */
+        rot = frame_cnt & 3;
+        if (frame_cnt & 1) {
+            fast_arrows_oam();
+            if (game_state != STATE_TITLE) draw_world_oam_b2();
         }
-        prev_spr = spr_idx;
-        return;
-    }
+        for (i = 0; i < MAX_PLAYERS; i++) {
+            d_idx = (rot + i) & 3;
+            if (p_active[d_idx]) draw_archer_oam_b2();
+        }
+        if (!(frame_cnt & 1)) {
+            fast_arrows_oam();
+            if (game_state != STATE_TITLE) draw_world_oam_b2();
+        }
 
-    /* Alternate player vs. arrow/world OAM order each frame for 8-sprites/scanline fairness */
-    rot = frame_cnt & 3;
-    if (frame_cnt & 1) {
-        fast_arrows_oam();
-        if (game_state != STATE_TITLE) draw_world_oam_b2();
+        fast_particles_oam();
     }
-    for (i = 0; i < MAX_PLAYERS; i++) {
-        d_idx = (rot + i) & 3;
-        if (p_active[d_idx]) draw_archer_oam_b2();
-    }
-    if (!(frame_cnt & 1)) {
-        fast_arrows_oam();
-        if (game_state != STATE_TITLE) draw_world_oam_b2();
-    }
-
-    fast_particles_oam();
 
     i = spr_idx;
     while (i < prev_spr) {

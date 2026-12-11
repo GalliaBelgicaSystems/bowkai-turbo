@@ -153,16 +153,29 @@
 #define SPR_HUD_AMMO     0x4F
 #define SPR_DIGIT_BASE   0xE0   /* Tall-mode HUD stage digits 0-9 */
 #define SPR_AMMO_EMPTY   0xEA   /* Tall-mode HUD empty quiver pip */
-#define SPR_SLIME1       0x48
-#define SPR_SLIME2       0x49
+/* 6-frame death smoke puff (shared across ALL PT1 banks, 4-way H/V mirrored) */
+#define MAX_PUFFS        4
+#define PUFF_FRAMES      36     /* Hero death: 6 frames x 6 ticks (0.60s) */
+#define PUFF_BOSS_FRAMES (0x80 | 48) /* Boss death: 6 frames x 8 ticks (0.80s) */
+#define SPR_PUFF_F0      0x5D   /* Frame 0: 8x8 centered spark puff (Pal 3) */
+#define SPR_PUFF_F1      0x5E   /* Frame 1: 8x8 TL quad -> 16x16 mirrored (Pal 1) */
+#define SPR_PUFF_F2      0x50   /* Frame 2: 2x2 TL quad -> 32x32 mirrored (Pal 1) */
+#define SPR_PUFF_F3      0x54   /* Frame 3: 2x2 TL quad -> 32x32 mirrored (Pal 1) */
+#define SPR_PUFF_F4      0x48   /* Frame 4: 2x2 TL quad -> 32x32 mirrored (Pal 1) */
+#define SPR_PUFF_F5      0xFD   /* Frame 5: 3-tile TL quad -> 32x32 mirrored (Pal 1) */
 #define SPR_WANYUDO_0    0x60   /* CHR1 bank 13: 16x16 Wanyudo rolling wheel (4 frames: 0x60..0x6C) */
 #define SPR_TENGU_EN_0   0x70   /* CHR1 bank 13: 16x16 Flying Tengu enemy (4 frames: 0x70..0x7C) */
 #define SPR_SENTRY16_IDLE 0xC0  /* CHR1 bank 13: 16x16 Hooded Shadow Archer sentry (idle) */
 #define SPR_SENTRY16_DRAW 0xC4  /* CHR1 bank 13: 16x16 Hooded Shadow Archer sentry (drawing bow) */
-#define SPR_BAT1         0x4A
-#define SPR_BAT2         0x4B
-#define SPR_SENTRY1      0x4C
-#define SPR_SENTRY2      0x4D
+#define SPR_TELE_F0      0xC8   /* CHR1 bank 13: Zone teleport beam F0 (16x8 H-mirrored) */
+#define SPR_TELE_F1      0xC9   /* CHR1 bank 13: Zone teleport beam F1 (16x40 H-mirrored) */
+#define SPR_TELE_F2_BASE 0xCE   /* CHR1 bank 13: Zone teleport beam F2 base (32x16 H-mirrored) */
+#define SPR_TELE_F2_SHFT 0xD2   /* CHR1 bank 13: Zone teleport beam F2 shaft (16x16 tiled) */
+#define SPR_TELE_F3      0xD4   /* CHR1 bank 13: Zone teleport beam F3 swirling rings (32x64) */
+#define SPR_TELE_STAR_L  0xDE   /* CHR1 bank 13: Zone teleport beam F5 large star */
+#define SPR_TELE_STAR_S  0xDF   /* CHR1 bank 13: Zone teleport beam F5 small twinkle */
+#define SPR_TELE_F4_A    0xEE   /* CHR1 bank 13: Zone teleport beam F4 tiles 0..14 (0xEE..0xFC) */
+#define SPR_TELE_F4_B    0xB6   /* CHR1 bank 13: Zone teleport beam F4 tiles 15..17 (0xB6..0xB8) */
 #define SPR_BOSS_TENGU_F0  0x60
 #define SPR_BOSS_TENGU_F1  0x70
 #define SPR_BOSS_SHOGUN_F0 0x80
@@ -549,6 +562,11 @@ extern unsigned char pt_y[MAX_PARTICLES];
 extern unsigned char pt_tile[MAX_PARTICLES];
 extern unsigned char pt_pal[MAX_PARTICLES];
 
+/* 6-frame death smoke puffs (hero & boss vanish animations) */
+extern unsigned char puff_tmr[MAX_PUFFS];
+extern unsigned char puff_x[MAX_PUFFS];
+extern unsigned char puff_y[MAX_PUFFS];
+
 extern unsigned char game_state;
 extern unsigned char state_timer;
 extern unsigned char round_num;
@@ -723,6 +741,7 @@ void bank_arena_load(unsigned char idx);
 void bank_arena_restore(unsigned char idx);
 void bank_arena_name(unsigned char idx, char *out, unsigned char max);
 void bank_arena_label(unsigned char idx, char *out, unsigned char max);
+void bank_smoke_oam(void);
 void adv_load_stage_b2(unsigned char stage);
 const char *adv_stage_name_b0(unsigned char stage);
 /* Rotating-firebar baked arm offsets (fixed PRG3, src/firebar.c): (cos*24)//128.
@@ -755,6 +774,7 @@ void load_arena_b3(unsigned char idx);
 void restore_banner_area_b3(unsigned char idx);
 void arena_name_b3(unsigned char idx, char *out, unsigned char max);
 void arena_menu_label_b3(unsigned char idx, char *out, unsigned char max);
+void smoke_step_oam_b3(void);
 
 /* Screen / Menu helpers (Bank 0: src/screens.c) */
 void draw_splash_screen_b0(void);

@@ -20,6 +20,8 @@
 #define adv_fire_arrow(owner, wx, wy, dir, kind) bank_fire_arrow((owner), (wx), (wy), (dir), (kind))
 #define adv_sfx(id) bank_sfx((id))
 
+static void set_chr0_b5(unsigned char b) { MMC1_SET_CHR0(b); }
+
 /* Closest 8-way aim direction from (ox, oy) toward player center */
 static unsigned char adv_aim_8way_to_p1(unsigned int ox, unsigned int oy) {
     signed int sdx = (signed int)(adv.px + 6) - (signed int)ox;
@@ -479,7 +481,88 @@ void adv_step_enemies_boss_b5(void) {
             unsigned int band_top = (adv.boss_floor_y >= 176) ? (adv.boss_floor_y - 144) : 40;
             unsigned int band_bot = (adv.boss_floor_y >= 96) ? (adv.boss_floor_y - 58) : 120;
             unsigned char fast = (adv.boss_max_hp >= 12) ? 1 : 0;
-            if (adv.boss_type == BOSS_ONI) {
+            if (adv.boss_type == BOSS_GASHADOKURO) {
+                /* Gashadokuro: full-height Kraid-style giant skeleton on right side of screen
+                   (CHR0 bank 6=IDLE, bank 7=ROAR). Roars to throw long spiky-tipped femur bones
+                   that impale into the left wall so the player can jump on them to shoot its skull. */
+                static const unsigned char gasha_tier_y[3] = { 166, 134, 102 };
+                adv.boss_x = adv.boss_cam_x + 160;
+                adv.boss_y = 48;
+                adv.boss_gnd = 1;
+                if (adv.boss_vy > 0) {
+                    adv.boss_vy--;
+                    set_chr0_b5(7); /* Jaw wide open roaring */
+                    if (adv.boss_vy == 20) {
+                        /* Prefer an empty tier starting at boss_vx so Low->Mid->High staircase builds fast */
+                        sp_sx = (unsigned char)adv.boss_vx;
+                        if (sp_sx >= 3) sp_sx = 0;
+                        sp_sy = sp_sx;
+                        for (i = 0; i < 3; i++) {
+                            if (adv.en_type[sp_sy] == EN_NONE) break;
+                            sp_sy++;
+                            if (sp_sy >= 3) sp_sy = 0;
+                        }
+                        adv.en_type[sp_sy] = 1; /* Flying left */
+                        adv.en_x[sp_sy] = (140U << 4);
+                        adv.en_y[sp_sy] = ((unsigned int)gasha_tier_y[sp_sy] << 4);
+                        adv.en_vx[sp_sy] = -40; /* -2.5 px/frame */
+                        adv.en_tmr[sp_sy] = 0;
+                        adv.en_hp[sp_sy] = 0;
+                        sp_sx++;
+                        if (sp_sx >= 3) sp_sx = 0;
+                        adv.boss_vx = (signed char)sp_sx;
+                        adv_sfx(SFX_SHOOT);
+                    } else if (adv.boss_vy == 0 && adv.boss_inv == 0) {
+                        set_chr0_b5(6); /* Return to idle */
+                    }
+                } else {
+                    set_chr0_b5((adv.boss_inv > 0) ? 7 : 6);
+                    if (adv.boss_tmr > 0) adv.boss_tmr--;
+                    else {
+                        adv.boss_vy = 34;
+                        adv.boss_tmr = (adv.boss_hp <= 6) ? 44 : 56;
+                        shake_tmr = 8;
+                        set_chr0_b5(7);
+                        adv_sfx(SFX_OVERTIME);
+                    }
+                }
+                /* Step 3 femur slots (en_type: 1=flying left, 2=impaled in left wall as platform) */
+                for (i = 0; i < 3; i++) {
+                    if (adv.en_type[i] == 1) {
+                        sp_nx = (signed int)adv.en_x[i] + (signed int)adv.en_vx[i];
+                        if (sp_nx <= (4 << 4)) {
+                            adv.en_x[i] = (4U << 4);
+                            adv.en_type[i] = 2; /* Stuck into left wall! */
+                            adv.en_vx[i] = 0;
+                            adv.en_tmr[i] = 255;
+                            adv.en_hp[i] = 2; /* ~8.5s platform lifetime */
+                            shake_tmr = 4;
+                            adv_spawn_particle(adv.boss_cam_x + 8, (adv.en_y[i] >> 4) + 6, SPR_SPARK, 3);
+                            adv_sfx(SFX_CLANG);
+                        } else {
+                            adv.en_x[i] = (unsigned int)sp_nx;
+                            sp_sx = (unsigned char)(adv.en_x[i] >> 4);
+                            sp_sy = (unsigned char)((adv.en_y[i] >> 4) + 3);
+                            if (p_alive[0] &&
+                                adv.px + PLR_W > adv.boss_cam_x + sp_sx + 2 &&
+                                adv.px < adv.boss_cam_x + sp_sx + 44 &&
+                                adv.py + PLR_H > (unsigned int)sp_sy &&
+                                adv.py < (unsigned int)(sp_sy + 10)) {
+                                adv_hurt_player(0);
+                            }
+                        }
+                    } else if (adv.en_type[i] == 2) {
+                        if (adv.en_tmr[i] > 0) adv.en_tmr[i]--;
+                        else if (adv.en_hp[i] > 1) {
+                            adv.en_hp[i]--;
+                            adv.en_tmr[i] = 255;
+                        } else {
+                            adv.en_type[i] = EN_NONE;
+                            adv_spawn_particle(adv.boss_cam_x + 24, (adv.en_y[i] >> 4) + 6, SPR_PUFF_S, 3);
+                        }
+                    }
+                }
+            } else if (adv.boss_type == BOSS_ONI) {
                 /* Oni: grounded club-smashing bruiser. Alternates Club Smash (sends 3-frame
                    jumpable ground shockwave toward player) and Jump-Slam (landing ejects 2
                    projectiles diagonally up-left and up-right). */
@@ -729,59 +812,6 @@ void adv_step_enemies_boss_b5(void) {
                 adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 14,
                     adv_aim_8way_to_p1(adv.boss_x + 16, adv.boss_y + 16), ARR_BOLT);
             }
-        } else if (bt == BOSS_SHOGUN) {
-            /* Shuten-Doji: Oni Fortress brawler using player-style jumps, Turbo Dash & 8-way aim */
-            if (adv.boss_phase == 0) {
-                adv.boss_vx = adv.boss_dir ? -1 : 1;
-                if (ABS_DIFF16_LT(adv.px + 6, adv.boss_x + 16, 40) && adv.boss_gnd) adv.boss_vx = 0;
-                adv_step_boss_platformer(5);
-                if (adv.boss_tmr > 0) adv.boss_tmr--;
-                else {
-                    adv.boss_phase = 1;
-                    adv.boss_tmr = 22;
-                    adv.boss_vx = 0;
-                }
-            } else if (adv.boss_phase == 1) {
-                adv_step_boss_platformer(5);
-                if (adv.boss_tmr > 0) adv.boss_tmr--;
-                else {
-                    adv.boss_phase = 2;
-                    adv.boss_tmr = 22;
-                    adv.boss_vx = adv.boss_dir ? -3 : 3;
-                    adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 14,
-                        adv_aim_8way_to_p1(adv.boss_x + 16, adv.boss_y + 16), ARR_BOLT);
-                }
-            } else {
-                adv_step_boss_platformer(5);
-                if (adv.boss_tmr > 0) adv.boss_tmr--;
-                else {
-                    adv.boss_phase = 0;
-                    adv.boss_tmr = 48;
-                }
-            }
-        } else if (bt == BOSS_OROCHI) {
-            /* Yamata-no-Orochi: Torii Shrine agile hunter that leaps tiers and fires 2-bolt volleys */
-            if (adv.boss_phase == 0) {
-                adv.boss_vx = adv.boss_dir ? -1 : 1;
-                adv_step_boss_platformer(5);
-                if (adv.boss_tmr > 0) adv.boss_tmr--;
-                else {
-                    adv.boss_phase = 1;
-                    adv.boss_tmr = 16;
-                    adv.boss_vx = 0;
-                }
-            } else {
-                adv_step_boss_platformer(5);
-                if (adv.boss_tmr > 0) adv.boss_tmr--;
-                else {
-                    unsigned char adir = adv_aim_8way_to_p1(adv.boss_x + 16, adv.boss_y + 16);
-                    unsigned char adir2 = (unsigned char)((adir + 1) & 7);
-                    adv.boss_phase = 0;
-                    adv.boss_tmr = 44;
-                    adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 12, adir, ARR_BOLT);
-                    adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 10, adir2, ARR_BOLT);
-                }
-            }
         } else {
             /* Tamamo-no-Mae / Yukimura share Tamamo art: duelists with fast
                leaps, dashes & mid-air 8-way shots; Yukimura differs only by
@@ -815,7 +845,13 @@ void adv_step_enemies_boss_b5(void) {
         }
 
         /* Player vs Boss collision (headstomp deals 1 damage; body hit hurts player) */
-        if (p_alive[0] &&
+        if (adv.boss_type == BOSS_GASHADOKURO) {
+            if (p_alive[0] && adv.px + PLR_W >= adv.boss_cam_x + 156) {
+                adv.px = adv.boss_cam_x + 142;
+                p_vx[0] = -32;
+                adv_hurt_player(0);
+            }
+        } else if (p_alive[0] &&
             adv.px + PLR_W >= adv.boss_x + 2 && adv.px <= adv.boss_x + 28 &&
             adv.py + PLR_H >= adv.boss_y + 2 && adv.py <= adv.boss_y + 30) {
             if (p_vy[0] > 8 && adv.py + PLR_H <= adv.boss_y + 10 && adv.boss_inv == 0) {

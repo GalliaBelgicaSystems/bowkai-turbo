@@ -71,6 +71,7 @@ static const char *arena_opt_label(unsigned char a) {
 
 void draw_splash_screen_b0(void) {
     unsigned char r;
+    MMC1_SET_CHR0(0);
     vram_adr(NAMETABLE_A);
     vram_fill(TILE_EMPTY, 960);
 
@@ -109,6 +110,7 @@ void draw_title_screen_b0(void) {
     unsigned char i;
     unsigned char attr[64];
 
+    MMC1_SET_CHR0(0);
     mmc1_set_chr1(1);
     draw_torii_header();
 
@@ -189,6 +191,7 @@ void draw_menu_screen_b0(void) {
     unsigned char i;
     unsigned char attr[64];
 
+    MMC1_SET_CHR0(0);
     draw_torii_header();
 
     put_str(8, 4,  "B  O  W  K  A  I");

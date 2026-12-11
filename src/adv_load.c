@@ -11,6 +11,7 @@ unsigned int  adv_cp_x;
 unsigned int  adv_cp_y;
 
 #include "adventure_levels.h"
+#include "gashadokuro_map.h"
 
 /* Boss init: type, HP, x offset from boss_cam_x, y, vx, vy, opening timer,
    grounded, y-from-floor. Tall stages (mixed snakes 8-10, proof ascent 11)
@@ -42,8 +43,8 @@ static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
     { BOSS_ONI,        10, 176, 168, -1, 0, 38, BOSS_F_GND },
     /* Kenshin: Daitengu art, Tengu-flyer stats (tall arena floor) */
     { BOSS_KENSHIN,    8,  168, 84,  -2, 1, 44, BOSS_F_YFLOOR },
-    /* Shingen: Orochi art, Orochi-hunter stats */
-    { BOSS_SHINGEN,    10, 176, 168, -2, 0, 36, BOSS_F_GND },
+    /* Gashadokuro: full-height Kraid-style giant skeleton throwing wall-sticking femurs */
+    { BOSS_GASHADOKURO, 12, 160, 48,   0, 0, 18, 0 },
     /* Yukimura: Tamamo art, Tamamo-duelist stats */
     { BOSS_YUKIMURA,   12, 176, 168, -2, 0, 30, BOSS_F_GND },
     /* Tsuchigumo rematch: Iron Pagoda 12 HP dangling spider (tall arena floor) */
@@ -251,12 +252,38 @@ void adv_load_stage_b2(unsigned char stage) {
         fb_tick[c] = 0;
     }
 
-    /* Map dedicated PT1 banks: 2=Yuki-Onna, 3=Tsuchigumo, 4=Oni, 1=default. */
+    /* Map dedicated PT1 banks: 2=Yuki-Onna, 3=Tsuchigumo, 4=Oni, 5=Gashadokuro, 1=default.
+       Map PT0 bank 6 (Gashadokuro IDLE) on Gashadokuro's boss zone, else bank 0. */
     {
         unsigned char bt = adv_boss_tbl[stage].type;
         mmc1_set_chr1((bt == BOSS_YUKIONNA) ? 2 :
                       ((bt == BOSS_TSUCHIGUMO) ? 3 :
-                       ((bt == BOSS_ONI) ? 4 : 1)));
+                       ((bt == BOSS_ONI) ? 4 :
+                        ((bt == BOSS_GASHADOKURO) ? 5 : 1))));
+        if (bt == BOSS_GASHADOKURO && !adv.has_portal) {
+            MMC1_SET_CHR0(6);
+            /* Clear boss chamber interior so stuck femurs are the only Kraid platforms */
+            for (zp_i = 1; zp_i < 22; zp_i++) {
+                off = (unsigned int)zp_i << 8;
+                for (c = (unsigned char)(adv.boss_col + 1); c < (unsigned char)(adv.boss_col + 31); c++) {
+                    arena_map[off + c] = TILE_EMPTY;
+                }
+            }
+            /* Stamp full-height 13x21 Gashadokuro BG skeleton on right side (cols +18..+30, world rows 1..21) */
+            for (zp_i = 0; zp_i < GASHA_TH; zp_i++) {
+                zp_sy = (unsigned char)(zp_i + 4); /* screen row 4..24 */
+                off = (unsigned int)(zp_i + 1) << 8;
+                for (zp_sx = 0; zp_sx < GASHA_TW; zp_sx++) {
+                    c = (unsigned char)(adv.boss_col + 18 + zp_sx);
+                    arena_map[off + c] = gasha_tile_map[zp_i][zp_sx];
+                    sh = (unsigned char)((c & 2) | ((zp_sy & 2) << 1));
+                    aidx = ((unsigned int)(zp_sy >> 2) << 6) | (c >> 2);
+                    adv_attrs[aidx] |= (unsigned char)(3 << sh);
+                }
+            }
+        } else {
+            MMC1_SET_CHR0(0);
+        }
     }
 
     if (!adv.has_portal) {

@@ -188,6 +188,8 @@
 #define SPR_ONI_WAVE1       0xF2
 #define SPR_ONI_WAVE2       0xF6
 #define SPR_ONI_ROCK        0xFA  /* CHR1 bank 4: 8x8 diagonal rising landing debris */
+#define SPR_FEMUR_TOP       0xE0  /* CHR1 bank 5: 48x16 spiky lance-tipped femur bone (6x2) */
+#define SPR_FEMUR_BOT       0xE6
 #define SPR_ICE_SHARD_H     0xEB  /* Ice shard horizontal (E/W via OAM_FLIP_H) */
 #define SPR_ICE_SHARD_D    0xEC  /* Ice shard diagonal (NE/NW/SE/SW via OAM_FLIP_H/V) */
 #define SPR_ICE_SHARD_V    0xED  /* Ice shard vertical (N/S via OAM_FLIP_V) */
@@ -233,8 +235,17 @@ extern unsigned char zp_i;
 /* Shadow of the PRG bank mapped at $8000-$BFFF, kept by mmc1_set_bank.
    Read it to save the current bank; never write it directly. */
 extern unsigned char mmc1_bank;
-/* Switch 4KB CHR bank mapped at PPU $1000-$1FFF (PT1 sprites). Call with rendering off. */
+/* Switch 4KB CHR bank mapped at PPU $1000-$1FFF (PT1 sprites). */
 void __fastcall__ mmc1_set_chr1(unsigned char bank);
+/* Switch 4KB CHR bank mapped at PPU $0000-$0FFF (PT0 background). Zero FIXED/BSS cost. */
+#define MMC1_SET_CHR0(b) do { \
+    zp_tmp = (b); \
+    *(volatile unsigned char *)0xA000 = zp_tmp; zp_tmp >>= 1; \
+    *(volatile unsigned char *)0xA000 = zp_tmp; zp_tmp >>= 1; \
+    *(volatile unsigned char *)0xA000 = zp_tmp; zp_tmp >>= 1; \
+    *(volatile unsigned char *)0xA000 = zp_tmp; zp_tmp >>= 1; \
+    *(volatile unsigned char *)0xA000 = zp_tmp; \
+} while (0)
 extern unsigned char adv_sp_idx;
 extern unsigned char adv_sp_x[2];
 extern unsigned char adv_sp_c[2];
@@ -360,6 +371,7 @@ void __fastcall__ fast_arrow_save(void);
 #define BOSS_YUKIONNA   8
 #define BOSS_TSUCHIGUMO 9
 #define BOSS_ONI        10
+#define BOSS_GASHADOKURO 11
 /* AI handler + metasprite family: PT1 bank 1 holds 4 boss pairs; BOSS_YUKIONNA
    uses CHR1 bank 2, BOSS_TSUCHIGUMO bank 3, BOSS_ONI bank 4. */
 #define BOSS_FAMILY(t)  ((t) & 3)

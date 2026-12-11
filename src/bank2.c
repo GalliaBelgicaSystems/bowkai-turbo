@@ -653,6 +653,7 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
     unsigned int dx, sy;
     unsigned char bt, bf, atk, sa, base;
     if (!adv.boss_lock || !adv.boss_active || adv.boss_hp == 0) return;
+    if (adv.boss_type == BOSS_GASHADOKURO) return; /* Full-height BG boss (CHR0 banks 6/7) */
     if (adv.boss_inv > 0 && (frame_cnt & 2)) return;
     dx = adv.boss_x - cam0;
     if (dx >= 224) return;
@@ -771,7 +772,27 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
         fast_spr();
     }
     if (adv.boss_lock) {
-        if (adv.boss_active && adv.boss_hp > 0 && adv.boss_type >= BOSS_YUKIONNA) {
+        if (adv.boss_active && adv.boss_hp > 0 && adv.boss_type == BOSS_GASHADOKURO) {
+            /* Render up to 3 long 48x16 spiky lance-tipped femur bones (6x2 sprites each, Pal 3) */
+            for (k = 0; k < 3; k++) {
+                unsigned char t = adv.en_type[k], fx, fy, fi;
+                if (t == EN_NONE) continue;
+                if (t == 2 && adv.en_hp[k] == 1 && adv.en_tmr[k] < 40 && (frame_cnt & 2)) continue;
+                if (spr_idx >= 196) break;
+                fx = (unsigned char)(adv.en_x[k] >> 4);
+                fy = (unsigned char)(adv.en_y[k] >> 4);
+                zp_sa = 3;
+                for (fi = 0; fi < 6; fi++) {
+                    zp_sx = (unsigned char)(fx + (fi << 3));
+                    zp_sy = fy;
+                    zp_st = (unsigned char)(SPR_FEMUR_TOP + fi);
+                    fast_spr();
+                    zp_sy = (unsigned char)(fy + 8);
+                    zp_st = (unsigned char)(SPR_FEMUR_BOT + fi);
+                    fast_spr();
+                }
+            }
+        } else if (adv.boss_active && adv.boss_hp > 0 && adv.boss_type >= BOSS_YUKIONNA) {
             unsigned char srot = (unsigned char)(frame_cnt % MAX_ADV_ENEMIES);
             for (k = 0; k < MAX_ADV_ENEMIES; k++) {
                 unsigned char t, d;

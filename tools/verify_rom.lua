@@ -1667,21 +1667,91 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
         check(wfcnt == 3 and wave_oam >= 4 and saw_rock_l and saw_rock_r and rock_oam >= 2, string.format(
             "Oni check failed (wave_frames=%d/3 wave_oam=%d rockL=%s rockR=%s rock_oam=%d)",
             wfcnt, wave_oam, tostring(saw_rock_l), tostring(saw_rock_r), rock_oam))
+    elseif expect_type == 11 then
+        -- Gashadokuro: full-height Kraid-style giant BG skeleton on right side.
+        -- Verify (1) roar throws 48x16 spiky femur bone (12 OAM tiles 0xE0..0xEB),
+        -- (2) femur impales into left wall (en_type==2, sx==4),
+        -- (3) player can land and stand on the stuck femur platform (p_ground==1, py==158),
+        -- (4) body below jaw is armored while elevated skull shots damage the boss.
+        local bcam = read_u16(ADV_BASE + OFF_BOSS_CAM)
+        local saw_fly, femur_oam, saw_stuck, roar_shot = false, 0, false, false
+        for _ = 1, 220 do
+            memory.writebyte(ADDR_P_INVULN, 20)
+            step_n(1)
+            local et0 = memory.readbyte(ADV_BASE + OFF_EN_TYPE)
+            if et0 == 1 then
+                saw_fly = true
+                local fo = 0
+                for e = 0, 63 do
+                    local t = memory.readbyte(ADDR_OAM_BUF + e * 4 + 1)
+                    if t >= 0xE0 and t <= 0xEB then fo = fo + 1 end
+                end
+                if fo > femur_oam then femur_oam = fo end
+                if not roar_shot and fo >= 12 then
+                    step_n(4)
+                    save_shot("screenshots/adventure_boss_gashadokuro_roar.png")
+                    roar_shot = true
+                end
+            elseif et0 == 2 then
+                local sx0 = math.floor(read_u16(ADV_BASE + OFF_EN_X) / 16)
+                if sx0 == 4 then saw_stuck = true end
+                -- Wait for a second femur too so staircase looks awesome in screenshot!
+                if memory.readbyte(ADV_BASE + OFF_EN_TYPE + 1) == 2 then break end
+            end
+        end
+        check(saw_fly and femur_oam >= 12 and saw_stuck, string.format(
+            "Gashadokuro femur check failed (fly=%s oam=%d stuck=%s)",
+            tostring(saw_fly), femur_oam, tostring(saw_stuck)))
+        -- Drop player onto stuck Tier-0 femur (top=169 -> player py=155) and verify solid platform landing!
+        write_u16(ADV_BASE + OFF_PX, bcam + 28)
+        write_u16(ADV_BASE + OFF_PY, 146)
+        memory.writebyte(ADDR_P_GND, 0)
+        memory.writebyte(ADDR_P_VX, 0)
+        memory.writebyte(ADDR_P_VY, 0)
+        memory.writebyte(ADDR_P_INVULN, 40)
+        local landed = false
+        for _ = 1, 20 do
+            memory.writebyte(ADDR_P_INVULN, 40)
+            step_n(1)
+            local py_now = read_u16(ADV_BASE + OFF_PY)
+            if memory.readbyte(ADDR_P_GND) == 1 and py_now == 155 then
+                landed = true
+                break
+            end
+        end
+        check(landed, string.format("Expected player to land on stuck femur at py=155 (py=%d gnd=%d)",
+            read_u16(ADV_BASE + OFF_PY), memory.readbyte(ADDR_P_GND)))
+        -- Aim up-right toward Gashadokuro's skull with player clearly visible (invuln=0) and capture!
+        memory.writebyte(ADDR_P_INVULN, 0)
+        step_n(3, { right = true, up = true, B = true })
+        save_shot("screenshots/adventure_boss_gashadokuro_femur.png")
     end
     local done = false
     for _ = 1, 360 do
         local bx = read_u16(ADV_BASE + OFF_BOSS_X)
         local by = read_u16(ADV_BASE + OFF_BOSS_Y)
-        -- Tall: stand on the arena floor 18px under the boss (the same lane
-        -- a flat-stage duelist sits on) so rising arrows meet it.
-        local use_py = tall and (by + 18) or (((expect_type == 1 or expect_type == 9) and by < 120) and 122 or stand_py)
-        write_u16(ADV_BASE + OFF_PX, bx + 12)
-        write_u16(ADV_BASE + OFF_PY, use_py); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 20)
-        memory.writebyte(ADDR_P_AMMO, 3)
-        memory.writebyte(ADV_BASE + OFF_BOSS_INV, 0)
-        step_n(2, { up = true, B = true })
-        step_n(1, { up = true })
-        step_n(6)
+        if expect_type == 11 then
+            local bcam = read_u16(ADV_BASE + OFF_BOSS_CAM)
+            write_u16(ADV_BASE + OFF_PX, bcam + 32)
+            write_u16(ADV_BASE + OFF_PY, 91)
+            memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 20)
+            memory.writebyte(ADDR_P_AMMO, 3)
+            memory.writebyte(ADV_BASE + OFF_BOSS_INV, 0)
+            step_n(2, { right = true, B = true })
+            step_n(1, { right = true })
+            step_n(8)
+        else
+            -- Tall: stand on the arena floor 18px under the boss (the same lane
+            -- a flat-stage duelist sits on) so rising arrows meet it.
+            local use_py = tall and (by + 18) or (((expect_type == 1 or expect_type == 9) and by < 120) and 122 or stand_py)
+            write_u16(ADV_BASE + OFF_PX, bx + 12)
+            write_u16(ADV_BASE + OFF_PY, use_py); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 20)
+            memory.writebyte(ADDR_P_AMMO, 3)
+            memory.writebyte(ADV_BASE + OFF_BOSS_INV, 0)
+            step_n(2, { up = true, B = true })
+            step_n(1, { up = true })
+            step_n(6)
+        end
         if wait_victory then
             if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then done = true; break end
         else
@@ -2141,7 +2211,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 6 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 7 (TIGER LAIR) with HP=3")
 
-check(run_boss_defeat(186, 6, 240, false), "Expected Boss 7 (Shingen) defeated -> Stage 8 (CRIMSON KEEP)")
+check(run_boss_defeat(186, 11, 240, false), "Expected Boss 7 (Gashadokuro) defeated -> Stage 8 (CRIMSON KEEP)")
 for _ = 1, 360 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 7 then break end
     step_n(1)
@@ -2512,7 +2582,7 @@ local function test_boss_rush()
     -- Chain through ALL 11 campaign bosses (0..10) -> ADVENTURE CLEAR!
     local expected_types = {
         [0] = 0,  [1] = 9,  [2] = 8,  [3] = 3,
-        [4] = 10, [5] = 4,  [6] = 6,  [7] = 7,
+        [4] = 10, [5] = 4,  [6] = 11, [7] = 7,
         [8] = 9,  [9] = 10, [10] = 8
     }
     for stg = 0, 9 do

@@ -1645,16 +1645,146 @@ def build_chr():
         "........",
     ]))
 
+    # --- Bank 5 (PT1 Gashadokuro): 48x16 spiky lance-tipped femur bone (0xE0..0xEB) ---
+    pt1_gasha = list(pt1)
+    femur_im = Image.open(os.path.join(REPO_ROOT, "assets", "femur.png")).convert("RGBA")
+    fpx = femur_im.load()
+    fw, fh = femur_im.size
+    fx0, fx1, fy0, fy1 = fw, 0, fh, 0
+    for y in range(fh):
+        for x in range(fw):
+            if fpx[x, y][3] > 128:
+                if x < fx0: fx0 = x
+                if x > fx1: fx1 = x
+                if y < fy0: fy0 = y
+                if y > fy1: fy1 = y
+    # Flip horizontally so the spiky lance tip points LEFT (toward left wall!)
+    fcrop = femur_im.crop((fx0, fy0, fx1 + 1, fy1 + 1)).transpose(Image.FLIP_LEFT_RIGHT)
+    fcw, fch = fcrop.size
+    fscale = min(48.0 / fcw, 16.0 / fch)
+    fnw, fnh = max(1, int(round(fcw * fscale))), max(1, int(round(fch * fscale)))
+    fsc = fcrop.resize((fnw, fnh), Image.NEAREST)
+    fcanv = Image.new("RGBA", (48, 16), (0, 0, 0, 0))
+    fcanv.paste(fsc, (0, (16 - fnh) // 2))
+    fcpx = fcanv.load()
+    fgrid = [[0] * 48 for _ in range(16)]
+    for y in range(16):
+        for x in range(48):
+            r, g, b, a = fcpx[x, y]
+            if a < 128:
+                fgrid[y][x] = 0
+            else:
+                lum = (r * 30 + g * 59 + b * 11) // 100
+                if lum < 60:
+                    fgrid[y][x] = 1
+                elif lum < 215:
+                    fgrid[y][x] = 2
+                else:
+                    fgrid[y][x] = 3
+    for row in range(2):
+        for col in range(6):
+            tile = [fgrid[row * 8 + py][col * 8 : (col + 1) * 8] for py in range(8)]
+            pt1_gasha[0xE0 + row * 6 + col] = encode_tile(tile)
+
+    # --- Banks 6 & 7 (PT0 Gashadokuro IDLE & ROAR): Full-height 13x21 (104x168px) giant skeleton ---
+    # Preserves all HUD/arena tiles ($00, $02, $04..$05, $09..$0A, $10..$1F), decorations ($80..$8F),
+    # and uppercase banner/HUD characters ($20, $21, $2E, $30..$3A, $41..$5A).
+    gasha_im = Image.open(os.path.join(REPO_ROOT, "assets", "gashadokuro.png")).convert("RGBA")
+    g_poses = [gasha_im.crop((i * 64, 0, (i + 1) * 64, 64)) for i in range(3)]
+    GASHA_TW, GASHA_TH = 13, 21
+
+    def gasha_quantize(pose_im):
+        pw, ph = pose_im.size
+        ppx = pose_im.load()
+        x0, x1, y0, y1 = pw, 0, ph, 0
+        for y in range(ph):
+            for x in range(pw):
+                if ppx[x, y][3] > 128:
+                    if x < x0: x0 = x
+                    if x > x1: x1 = x
+                    if y < y0: y0 = y
+                    if y > y1: y1 = y
+        crop = pose_im.crop((x0, y0, x1 + 1, y1 + 1))
+        cw, ch = crop.size
+        nh = GASHA_TH * 8
+        nw = min(GASHA_TW * 8, int(round(cw * (nh / ch))))
+        sc = crop.resize((nw, nh), Image.NEAREST)
+        canv = Image.new("RGBA", (GASHA_TW * 8, GASHA_TH * 8), (0, 0, 0, 0))
+        canv.paste(sc, (GASHA_TW * 8 - nw, 0))  # Right-aligned against right wall
+        cpx = canv.load()
+        grid = [[0] * (GASHA_TW * 8) for _ in range(GASHA_TH * 8)]
+        for y in range(GASHA_TH * 8):
+            for x in range(GASHA_TW * 8):
+                r, g, b, a = cpx[x, y]
+                if a < 128:
+                    grid[y][x] = 0
+                else:
+                    lum = (r * 30 + g * 59 + b * 11) // 100
+                    if lum < 60:
+                        grid[y][x] = 0  # Pure black 0x0F (background, eye sockets, mouth, outline)
+                    elif lum < 215:
+                        grid[y][x] = 2  # Warm bone beige 0x27
+                    else:
+                        grid[y][x] = 3  # Pure bone white 0x30
+        return grid
+
+    g_idle_grid = gasha_quantize(g_poses[0])
+    g_roar_grid = gasha_quantize(g_poses[2])
+    g_empty = tuple((0,) * 8 for _ in range(8))
+
+    # Free PT0 tile slots unused during gameplay, HUD, decorations, or uppercase banners (178 slots)
+    gasha_free_slots = (
+        [0x01, 0x03, 0x06, 0x07, 0x08, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F]
+        + list(range(0x22, 0x2E)) + [0x2F]
+        + list(range(0x3B, 0x41))
+        + list(range(0x5B, 0x80))
+        + list(range(0x90, 0x100))
+    )
+    pt0_gasha_idle = list(pt0)
+    pt0_gasha_roar = list(pt0)
+    pair_to_slot = {}
+    gasha_map = [[0] * GASHA_TW for _ in range(GASHA_TH)]
+    slot_cur = 0
+    for ty in range(GASHA_TH):
+        for tx in range(GASHA_TW):
+            t0 = tuple(tuple(g_idle_grid[ty * 8 + r][tx * 8 : tx * 8 + 8]) for r in range(8))
+            t2 = tuple(tuple(g_roar_grid[ty * 8 + r][tx * 8 : tx * 8 + 8]) for r in range(8))
+            if t0 == g_empty and t2 == g_empty:
+                gasha_map[ty][tx] = 0
+                continue
+            key = (t0, t2)
+            if key not in pair_to_slot:
+                assert slot_cur < len(gasha_free_slots), f"Gashadokuro exceeded {len(gasha_free_slots)} free PT0 tiles"
+                slot = gasha_free_slots[slot_cur]
+                slot_cur += 1
+                pair_to_slot[key] = slot
+                pt0_gasha_idle[slot] = encode_tile([list(row) for row in t0])
+                pt0_gasha_roar[slot] = encode_tile([list(row) for row in t2])
+            gasha_map[ty][tx] = pair_to_slot[key]
+
+    gasha_hdr_path = os.path.join(REPO_ROOT, "src", "gashadokuro_map.h")
+    with open(gasha_hdr_path, "w") as hf:
+        hf.write("/* Auto-generated by tools/generate_chr.py — 13x21 Gashadokuro BG tile map */\n")
+        hf.write(f"#define GASHA_TW {GASHA_TW}\n")
+        hf.write(f"#define GASHA_TH {GASHA_TH}\n")
+        hf.write(f"static const unsigned char gasha_tile_map[{GASHA_TH}][{GASHA_TW}] = {{\n")
+        for row in gasha_map:
+            hf.write("    { " + ", ".join(f"0x{v:02X}" for v in row) + " },\n")
+        hf.write("};\n")
+    print(f"Generated {gasha_hdr_path} ({slot_cur}/{len(gasha_free_slots)} unique Gashadokuro BG tiles)")
+
     # 32 KB CHR-ROM = 8 x 4KB MMC1 banks:
     #   Bank 0: PT0 background
     #   Bank 1: PT1 default sprites (Daitengu, Shuten-Doji, Orochi, Tamamo)
     #   Bank 2: PT1 Yuki-Onna sprites
     #   Bank 3: PT1 Tsuchigumo sprites
     #   Bank 4: PT1 Oni sprites (8 poses + 3x 16x16 shockwaves + rock debris)
-    #   Banks 5..7: spare PT1 banks
+    #   Bank 5: PT1 Gashadokuro sprites (48x16 spiky femur bone at 0xE0..0xEB)
+    #   Bank 6: PT0 Gashadokuro IDLE (full-height 13x21 BG skeleton)
+    #   Bank 7: PT0 Gashadokuro ROAR (full-height 13x21 roaring BG skeleton)
     chr_data = (
         b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1_tsuchi)
-        + b"".join(pt1_oni) + b"".join(pt1) * 3
+        + b"".join(pt1_oni) + b"".join(pt1_gasha) + b"".join(pt0_gasha_idle) + b"".join(pt0_gasha_roar)
     )
     assert len(chr_data) == 32768, f"Expected 32768 bytes, got {len(chr_data)}"
 

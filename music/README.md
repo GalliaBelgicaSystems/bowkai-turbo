@@ -1,8 +1,25 @@
 # BOWKAI TURBO OST (RetroDAW sources)
 
-26 loopable NES tracks (8 core OST + 12 Adventure stage themes + 6 arena fight loops),
+34 loopable NES tracks (9 core OST + 12 Adventure stage themes + 7 Yokai boss themes + 6 arena fight loops),
 composed with [RETRO//DAW](https://foko-games.itch.io/retro-daw)
 (`retrodaw --check` clean, verified with `tools/analyze_music.py`).
+
+## Yokai Boss Themes (`overtime_turbo` vein, 164–182 BPM, 44 bars)
+
+Relentless sudden-death boss energy with zero shrill flutes:
+- **Lead**: percussive `SHAMISEN` / `KOTO_ICE` (NES pulse 50%) playing jagged flat-2 & tritone alarm riffs in the warm mid-register.
+- **Drone & Bass**: ominous power-fifth `DRONE` + pumping 8th-note octave-slap / gallop / skitter `BASS` (triangle).
+- **Drums**: Matsuri Taiko + action snare featuring a pure 4-bar taiko drum-assault break (bars 24–27), a 12-bar `CB` climax (bars 28–39), and a 2-bar suspense countdown drop (bars 40–41).
+
+| File | Boss | Scale | BPM | Bars | Length |
+|------|------|-------|-----|------|--------|
+| `boss_yukionna` | Yuki-Onna (ice shards) | B Miyako-bushi | 172 | 44 | ~63s |
+| `boss_tsuchigumo` | Tsuchigumo (giant spider) | D Iwato | 176 | 44 | ~62s |
+| `boss_oni` | Oni (club-smash juggernaut) | E Hirajoshi | 164 | 44 | ~66s |
+| `boss_gashadokuro` | Gashadokuro (giant skeleton) | C Iwato | 168 | 44 | ~65s |
+| `boss_orochi` | Yamata-no-Orochi (8-headed serpent) | F# Iwato | 182 | 44 | ~60s |
+| `boss_nureonna` | Nure-onna (serpent-woman) | F Insen | 174 | 44 | ~63s |
+| `boss_tamamo` | 9-Tailed Fox (Tamamo / Yukimura) | G Hirajoshi | 178 | 44 | ~61s |
 
 ## Adventure Stage Themes (12 stages, action Japanese run-and-gun, 128–135 BPM)
 
@@ -36,7 +53,8 @@ triangle bass, big taiko **don/taka** drums. Hirajoshi / Insen / Iwato scales.
 | File | Role | Scale | BPM | Bars | Length |
 |------|------|-------|-----|------|--------|
 | `battle_hirajoshi` | Main battle | A Hirajoshi | 150 | 24 | ~38s |
-| `title_shinobue` | Title screen | A Insen | 96 | 16 | ~40s |
+| `title_bowkai_turbo` | Title screen (action shamisen/koto anthem + taiko break) | A Hirajoshi | 146 | 32 | ~55s |
+| `title_shinobue` | Title screen (ambient alt) | A Insen | 96 | 16 | ~40s |
 | `victory_gagaku` | Victory (ceremonial) | C Hirajoshi | 100 | 16 | ~38s |
 | `overtime_turbo` | Sudden-death overtime (shamisen alarm + taiko drum assault) | A Iwato | 180 | 44 | ~61s |
 | `trials_kaze` | Trials time attack | D Hirajoshi | 144 | 24 | ~40s |

@@ -152,6 +152,13 @@ static unsigned char sfx_last_hi;
 static const unsigned char *sfx_cur;
 static unsigned char noise_sfx_tmr;
 static unsigned char noise_sfx_id;
+static unsigned char boss_was_alive;
+static unsigned char shriek_active;
+static unsigned char shriek_wave;
+static unsigned char shriek_sub;
+static unsigned char shriek_hi1;
+static unsigned char shriek_hi2;
+static unsigned char bgm_queued;
 #pragma bss-name(pop)
 
 void sfx_init_b0(void) {
@@ -165,6 +172,13 @@ void sfx_init_b0(void) {
     sfx_last_hi = 0xFF;
     noise_sfx_tmr = 0;
     noise_sfx_id = SFX_NONE;
+    boss_was_alive = 0;
+    shriek_active = 0;
+    shriek_wave = 0;
+    shriek_sub = 0;
+    shriek_hi1 = 0xFF;
+    shriek_hi2 = 0xFF;
+    bgm_queued = BGM_OFF;
     bgm_track = BGM_OFF;
     bgm_bank = 0;
     bgm_paused = 0;
@@ -316,9 +330,127 @@ static const unsigned char sfx_prio[22] = {
     0  /* SFX_SLIDE */
 };
 
+/* 24-frame core Yokai Boss Death Shriek contour (4 reverberating echo waves = 96f = 1.6s).
+ * SQ1 plays the primary screech, SQ2 plays a real 5-frame (~83ms) delayed & detuned
+ * reverb reflection, and NOISE layers an eerie fading dissolution rush. */
+static const unsigned int shriek_per[24] = {
+    112,  98, 118, 102, 126, 108,
+    138, 116, 152, 128, 168, 142,
+    184, 158, 202, 174, 224, 194,
+    248, 218, 274, 246, 304, 336
+};
+/* Per-wave (0..3) primary SQ1 duty, detune offset, starting peak vol, echo SQ2 duty, noise period */
+static const unsigned char shriek_duty1[4] = { 0x30, 0x70, 0xB0, 0xB0 }; /* 12.5% -> 25% -> 50% -> 50% */
+static const unsigned char shriek_duty2[4] = { 0x70, 0xB0, 0xB0, 0xB0 };
+static const unsigned char shriek_det[4]   = {    0,   10,   22,   36 };
+static const unsigned char shriek_v1[4]    = {   14,    9,    5,    3 };
+static const unsigned char shriek_v2[4]    = {   10,    6,    3,    2 };
+static const unsigned char shriek_vn[4]    = {    9,    5,    3,    1 };
+static const unsigned char shriek_nlo[4]   = { 0x04, 0x07, 0x0A, 0x0C };
+
+static void start_boss_shriek(void) {
+    /* Stop all music and competing SFX immediately so the shriek echoes into silence */
+    bgm_track = BGM_OFF;
+    bgm_bank = 0;
+    bgm_need_init = 0;
+    bgm_paused = 0;
+    sq2_on = 0;
+    sq1_on = 0;
+    drm_kind = 0;
+    sfx_rem = 0;
+    sfx_id = SFX_NONE;
+    noise_sfx_tmr = 0;
+    noise_sfx_id = SFX_NONE;
+    APU_TRI_CTRL = 0x00;
+    APU_SQ1_SWEEP = 0x08;
+    APU_SQ2_SWEEP = 0x08;
+    APU_SQ1_VOL = 0x30;
+    APU_SQ2_VOL = 0x30;
+    APU_NOISE_VOL = 0x30;
+
+    shriek_active = 1;
+    shriek_wave = 0;
+    shriek_sub = 0;
+    shriek_hi1 = 0xFF;
+    shriek_hi2 = 0xFF;
+}
+
+static void step_boss_shriek(void) {
+    unsigned char w = shriek_wave;
+    unsigned char f = shriek_sub;
+    unsigned char decay = (unsigned char)(f >> 2); /* 0..5 across 24 frames */
+    unsigned char v, hi;
+    unsigned int p;
+
+    /* SQ1: Primary shriek / echo burst */
+    v = shriek_v1[w];
+    v = (v > decay) ? (unsigned char)(v - decay) : 0;
+    if (v > 0) {
+        p = shriek_per[f] + shriek_det[w];
+        hi = (unsigned char)((p >> 8) & 0x07) | 0x08;
+        APU_SQ1_VOL = shriek_duty1[w] | v;
+        APU_SQ1_LO  = (unsigned char)(p & 0xFF);
+        if (hi != shriek_hi1) { APU_SQ1_HI = hi; shriek_hi1 = hi; }
+    } else {
+        APU_SQ1_VOL = 0x30;
+    }
+
+    /* SQ2: 5-frame (~83ms) delayed, slightly detuned reverb reflection */
+    if (f >= 5 || w > 0) {
+        unsigned char f2 = (f >= 5) ? (unsigned char)(f - 5) : (unsigned char)(f + 19);
+        unsigned char w2 = (f >= 5) ? w : (unsigned char)(w - 1);
+        unsigned char d2 = (unsigned char)(f2 >> 2);
+        v = shriek_v2[w2];
+        v = (v > d2) ? (unsigned char)(v - d2) : 0;
+        if (v > 0) {
+            p = shriek_per[f2] + shriek_det[w2] + 4;
+            hi = (unsigned char)((p >> 8) & 0x07) | 0x08;
+            APU_SQ2_VOL = shriek_duty2[w2] | v;
+            APU_SQ2_LO  = (unsigned char)(p & 0xFF);
+            if (hi != shriek_hi2) { APU_SQ2_HI = hi; shriek_hi2 = hi; }
+        } else {
+            APU_SQ2_VOL = 0x30;
+        }
+    } else {
+        APU_SQ2_VOL = 0x30;
+    }
+
+    /* NOISE: Supernatural wind/dissolution echo wash */
+    v = shriek_vn[w];
+    v = (v > decay) ? (unsigned char)(v - decay) : 0;
+    if (v > 0) {
+        APU_NOISE_VOL = 0x30 | v;
+        APU_NOISE_LO  = shriek_nlo[w];
+        APU_NOISE_HI  = 0x08;
+    } else {
+        APU_NOISE_VOL = 0x30;
+    }
+
+    shriek_sub++;
+    if (shriek_sub >= 24) {
+        shriek_sub = 0;
+        shriek_wave++;
+        if (shriek_wave >= 4) {
+            shriek_active = 0;
+            shriek_hi1 = 0xFF;
+            shriek_hi2 = 0xFF;
+            APU_SQ1_VOL = 0x30;
+            APU_SQ2_VOL = 0x30;
+            APU_NOISE_VOL = 0x30;
+            if (bgm_queued != BGM_OFF) {
+                unsigned char q = bgm_queued;
+                bgm_queued = BGM_OFF;
+                bgm_start_b0(q);
+            }
+        }
+    }
+}
+
 void sfx_trigger_b0(unsigned char id) {
     unsigned char n;
     if (id == SFX_NONE || id >= sizeof(sfx_prio)) return;
+    /* Let the boss death shriek echo uninterrupted (suppress competing SFX_WIN/BREAK) */
+    if (shriek_active && (id == SFX_WIN || id == SFX_BREAK)) return;
     /* Protect higher-priority SFX (e.g. WIN/DEATH/HURT/CATCH/BREAK) from lower-tier replacement */
     if (sfx_rem > 0 && sfx_prio[id] < sfx_prio[sfx_id]) {
         return;
@@ -344,6 +476,14 @@ void sfx_trigger_b0(unsigned char id) {
 
 void bgm_start_b0(unsigned char track) {
     if (track >= BGM_COUNT) track = BGM_OFF;
+    /* If Adventure Clear victory music is requested while the final boss shriek is
+     * still echoing, queue it so the shriek fades out cleanly first. */
+    if (shriek_active && track == BGM_VICTORY) {
+        bgm_queued = BGM_VICTORY;
+        return;
+    }
+    shriek_active = 0;
+    bgm_queued = BGM_OFF;
     bgm_track = track;
     bgm_bank = bgm_song_bank[track];
     bgm_local = bgm_song_local[track];
@@ -354,14 +494,19 @@ void bgm_start_b0(unsigned char track) {
     sq2_on = 0;
     sq1_on = 0;
     drm_kind = 0;
+    /* Unconditionally silence noise & held BGM channels on track change so no
+     * frozen drum/SFX white noise ever carries across a screen transition. */
+    noise_sfx_tmr = 0;
+    noise_sfx_id = SFX_NONE;
     APU_SQ2_VOL = 0x30;
     APU_TRI_CTRL = 0x00;
-    if (noise_sfx_tmr == 0) APU_NOISE_VOL = 0x30;
+    APU_NOISE_VOL = 0x30;
     if (sfx_rem == 0) APU_SQ1_VOL = 0x30;
 }
 
 void bgm_start_round_b0(void) {
     unsigned char trk;
+    boss_was_alive = 0;
     if (!music_on) {
         bgm_start_b0(BGM_OFF);
         return;
@@ -385,13 +530,24 @@ void bgm_pause_b0(unsigned char paused) {
     if (paused) {
         APU_SQ2_VOL = 0x30;
         APU_TRI_CTRL = 0x00;
-        if (noise_sfx_tmr == 0) APU_NOISE_VOL = 0x30;
+        APU_NOISE_VOL = 0x30;
         if (sfx_rem == 0) APU_SQ1_VOL = 0x30;
     }
 }
 
 void bgm_stop_b0(void) {
+    /* Hard silence all 4 APU channels + clear SFX/noise timers so long loads
+     * (like Adventure stage RLE unpacking) are 100% silent with zero white noise. */
+    sfx_rem = 0;
+    sfx_id = SFX_NONE;
+    sfx_last_hi = 0xFF;
+    noise_sfx_tmr = 0;
+    noise_sfx_id = SFX_NONE;
+    boss_was_alive = 0;
+    shriek_active = 0;
+    bgm_queued = BGM_OFF;
     bgm_start_b0(BGM_OFF);
+    APU_SQ1_VOL = 0x30;
 }
 
 static void step_sfx(void) {
@@ -485,21 +641,43 @@ static void step_bgm_envelopes(void) {
  * to map before calling music_step_bN() and bgm_apply_b0(). */
 unsigned char sfx_pre_b0(void) {
     unsigned int acc;
+
+    /* Menu / Title screen guard: never allow stale level or boss music to keep playing */
+    if (game_state == STATE_MENU || game_state == STATE_TITLE) {
+        boss_was_alive = 0;
+        if (shriek_active) {
+            shriek_active = 0;
+            APU_SQ1_VOL = 0x30;
+            APU_SQ2_VOL = 0x30;
+            APU_NOISE_VOL = 0x30;
+        }
+        if (music_on) {
+            if (bgm_track != BGM_TITLE) bgm_start_b0(BGM_TITLE);
+        } else if (bgm_track != BGM_OFF) {
+            bgm_stop_b0();
+        }
+    } else if (game_state == STATE_PLAY && game_mode == MODE_ADVENTURE) {
+        if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0) {
+            boss_was_alive = 1;
+            if (music_on && bgm_track != BGM_VICTORY) {
+                unsigned char want = (adv.boss_type < 14) ? boss_bgm_tbl[adv.boss_type] : BGM_BOSS_SHOGUN;
+                if (bgm_track != want) bgm_start_b0(want);
+            }
+        } else if (boss_was_alive && adv.boss_hp == 0 && adv.clear == 1) {
+            boss_was_alive = 0;
+            start_boss_shriek();
+        }
+    }
+
+    if (shriek_active) {
+        step_boss_shriek();
+        return 0;
+    }
+
     step_sfx();
 
     if (bgm_track == BGM_OFF || bgm_paused) {
         return 0;
-    }
-
-    /* Automatically switch to the exact Yokai boss theme the instant any
-     * Adventure boss lock engages (covers all 12 stages AND Boss Rush!). */
-    if (music_on && game_mode == MODE_ADVENTURE &&
-        adv.boss_lock && adv.boss_active && adv.boss_hp > 0 &&
-        bgm_track != BGM_VICTORY) {
-        unsigned char want = (adv.boss_type < 14) ? boss_bgm_tbl[adv.boss_type] : BGM_BOSS_SHOGUN;
-        if (bgm_track != want) {
-            bgm_start_b0(want);
-        }
     }
 
     if (bgm_need_init) {

@@ -935,8 +935,10 @@ static void start_round(void) {
     ppu_off();
     set_vram_update(NULL);
     /* adv_bg_pal_b0 lives in BANK0: map it explicitly instead of relying on
-       whatever bank the menu happened to leave behind. */
+       whatever bank the menu happened to leave behind. Stop BGM & silence APU
+       hardware immediately so level unpacking never holds a frozen noise note. */
     mmc1_set_bank(0);
+    bgm_stop_b0();
     pal_bg((game_mode == MODE_ADVENTURE) ? adv_bg_pal_b0(adv_stage_cur) : bg_pal);
     if (game_mode == MODE_ADVENTURE) {
         const char *sp;
@@ -1092,11 +1094,11 @@ static void begin_ui_screen(void) {
 static void enter_title(unsigned char start_bgm) {
     begin_ui_screen();
     mmc1_set_bank(0);
+    if (start_bgm) bank0_bgm(BGM_TITLE);
     draw_title_screen_b0();
     init_title_demo_b0();
     game_state = STATE_TITLE;
     ppu_on_all();
-    if (start_bgm) bank0_bgm(BGM_TITLE);
 }
 
 static void enter_menu(unsigned char start_bgm) {
@@ -1107,11 +1109,11 @@ static void enter_menu(unsigned char start_bgm) {
         menu_cursor = 0;
     }
     mmc1_set_bank(0);
+    if (start_bgm) bank0_bgm(BGM_TITLE);
     draw_menu_screen_b0();
     update_menu_cursor_b0(menu_cursor);
     game_state = STATE_MENU;
     ppu_on_all();
-    if (start_bgm) bank0_bgm(BGM_TITLE);
 }
 
 static void poll_all_pads(void) {

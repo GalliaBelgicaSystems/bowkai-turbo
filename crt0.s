@@ -5,7 +5,7 @@
 
 	.export _exit,__STARTUP__:absolute=1
 	.export _mmc1_set_bank,_mmc1_set_chr1
-	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run,_fast_boss_proj_oam,_fast_boss_proj_step,_adv_draw_hud_b1
+	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run,_fast_boss_proj_oam,_fast_boss_proj_step,_adv_draw_hud_b1,_fast_adv_arrow_step,_fast_adv_arrow_en_hit,_fast_adv_sync_screen
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.exportzp _mmc1_bank,_adv_sp_idx,_adv_sp_x,_adv_sp_c,_nmi_cnt
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
@@ -13,6 +13,7 @@
 	.import _a_state,_a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age,_a_kind,_a_owner,_a_dir,_frame_cnt
 	.import _pt_tmr,_pt_x,_pt_y,_pt_tile,_pt_pal
 	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol,_adv_c_rows
+	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy
 
 	; Linker generated symbols
 	.import __RAM_START__   ,__RAM_SIZE__
@@ -1397,6 +1398,387 @@ _adv_draw_hud_b1:
 	bcc @bh_loop
 @hud_done:
 	stx <_spr_idx
+	rts
+
+; AdvState ($7C00) camera/dimensions addresses (pinned by tools/check_adv_offsets.py)
+ADV_CAM_X       = $7C00 + 4
+ADV_CAM_Y       = $7C00 + 6
+ADV_COLS        = $7C00 + 253
+ADV_ROWS        = $7C00 + 254
+
+; unsigned char __fastcall__ fast_adv_arrow_step(unsigned char idx);
+; BANK1: advances flying arrow idx (grace, age, gravity, 16-bit 4.4 X/Y move,
+; world/camera bounds, a_px/a_py). Returns 1 if alive, 0 if freed (OOB).
+_fast_adv_arrow_step:
+	tax                 ; X = idx (0..7)
+	asl a
+	tay                 ; Y = idx * 2
+	; Grace & age
+	lda _a_owner,x
+	bne @no_gr
+	lda _a_grace,x
+	beq @no_gr
+	dec _a_grace,x
+@no_gr:
+	lda _a_age,x
+	cmp #255
+	beq @age_max
+	clc
+	adc #1
+	sta _a_age,x
+@age_max:
+	; Gravity: kind != ARR_BOLT(2) && kind != ARR_LASER(3) && age > 12 -> if (vy < 60) vy += 2
+	cmp #13
+	bcc @no_grav
+	lda _a_kind,x
+	cmp #2
+	beq @no_grav
+	cmp #3
+	beq @no_grav
+	lda _a_vy,x
+	bmi @add_grav
+	cmp #60
+	bcs @no_grav
+@add_grav:
+	clc
+	adc #2
+	sta _a_vy,x
+@no_grav:
+	; 16-bit 4.4 X step
+	lda _a_vx,x
+	bmi @vx_neg
+	clc
+	adc _a_subx,x
+	sta <TEMP
+	and #$0F
+	sta _a_subx,x
+	lda <TEMP
+	lsr a
+	lsr a
+	lsr a
+	lsr a
+	clc
+	adc _adv_ax,y
+	sta _adv_ax,y
+	lda _adv_ax+1,y
+	adc #0
+	sta _adv_ax+1,y
+	jmp @do_y
+@vx_neg:
+	clc
+	adc _a_subx,x
+	bcs @vx_nocarry_pos ; subx + signed_vx >= 0 -> dx = 0
+	sta <TEMP
+	and #$0F
+	sta _a_subx,x
+	lda <TEMP
+	lsr a
+	lsr a
+	lsr a
+	lsr a
+	ora #$F0            ; arithmetic >> 4 (-8..-1)
+	clc
+	adc _adv_ax,y
+	sta _adv_ax,y
+	lda _adv_ax+1,y
+	adc #$FF
+	sta _adv_ax+1,y
+	jmp @do_y
+@vx_nocarry_pos:
+	and #$0F
+	sta _a_subx,x
+
+@do_y:
+	; 16-bit 4.4 Y step
+	lda _a_vy,x
+	bmi @vy_neg
+	clc
+	adc _a_suby,x
+	sta <TEMP
+	and #$0F
+	sta _a_suby,x
+	lda <TEMP
+	lsr a
+	lsr a
+	lsr a
+	lsr a
+	clc
+	adc _adv_ay,y
+	sta _adv_ay,y
+	lda _adv_ay+1,y
+	adc #0
+	sta _adv_ay+1,y
+	jmp @chk_bounds
+@vy_neg:
+	clc
+	adc _a_suby,x
+	bcs @vy_nocarry_pos
+	sta <TEMP
+	and #$0F
+	sta _a_suby,x
+	lda <TEMP
+	lsr a
+	lsr a
+	lsr a
+	lsr a
+	ora #$F0
+	clc
+	adc _adv_ay,y
+	sta _adv_ay,y
+	lda _adv_ay+1,y
+	adc #$FF
+	sta _adv_ay+1,y
+	jmp @chk_bounds
+@vy_nocarry_pos:
+	and #$0F
+	sta _a_suby,x
+
+@chk_bounds:
+	; World X bound: nx < (ADV_COLS << 3)
+	lda _adv_ax+1,y
+	cmp #8
+	bcs @oob_near
+	sta <_zp_tmp
+	lda _adv_ax,y
+	lsr <_zp_tmp
+	ror a
+	lsr <_zp_tmp
+	ror a
+	lsr <_zp_tmp
+	ror a
+	cmp ADV_COLS
+	bcc @chk_wy
+@oob_near:
+	jmp @oob
+@chk_wy:
+	; World Y bound: 24 <= ny < 24 + (ADV_ROWS << 3)
+	lda _adv_ay,y
+	sec
+	sbc #24
+	sta <TEMP
+	lda _adv_ay+1,y
+	sbc #0
+	bcc @oob_near
+	cmp #8
+	bcs @oob_near
+	lsr a
+	ror <TEMP
+	lsr a
+	ror <TEMP
+	lsr a
+	ror <TEMP
+	lda <TEMP
+	cmp ADV_ROWS
+	bcs @oob_near
+
+	; Camera X check & a_px[x]: dx = nx - cam_x
+	lda _adv_ax,y
+	sec
+	sbc ADV_CAM_X
+	sta <TEMP
+	lda _adv_ax+1,y
+	sbc ADV_CAM_X+1
+	beq @dx_vis         ; 0..255 -> a_px = lo
+	cmp #1
+	beq @dx_hi
+	cmp #$FF
+	bne @oob
+	lda <TEMP
+	cmp #$F0            ; -16..-1 -> a_px = 255
+	bcc @oob
+	lda #255
+	bne @st_px
+@dx_hi:
+	lda <TEMP
+	cmp #24             ; 256..279 -> a_px = 255
+	bcs @oob
+	lda #255
+	bne @st_px
+@dx_vis:
+	lda <TEMP
+@st_px:
+	sta _a_px,x
+
+	; Camera Y check & a_py[x]: dy = ny - cam_y
+	lda _adv_ay,y
+	sec
+	sbc ADV_CAM_Y
+	sta <TEMP
+	lda _adv_ay+1,y
+	sbc ADV_CAM_Y+1
+	beq @dy_vis
+	cmp #$FF
+	bne @oob
+	lda <TEMP
+	cmp #$F8            ; -8..-1 -> a_py = 255
+	bcc @oob
+	lda #255
+	bne @st_py
+@dy_vis:
+	lda <TEMP
+	cmp #240
+	bcs @oob
+@st_py:
+	sta _a_py,x
+	lda #1
+	ldx #0
+	rts
+@oob:
+	lda #0
+	sta _a_state,x
+	ldx #0
+	rts
+
+; unsigned char __fastcall__ fast_adv_arrow_en_hit(unsigned char idx);
+; BANK1: checks arrow idx against all 10 enemies in adv.en_* (ascending order).
+; Hit iff (uint16)(ax+3 - en_x) <= 13 && (uint16)(ay+3 - en_y) < 15.
+; Returns enemy index 0..9 or 255.
+_fast_adv_arrow_en_hit:
+	asl a
+	tay
+	lda _adv_ax,y
+	clc
+	adc #3
+	sta <TEMP+0
+	lda _adv_ax+1,y
+	adc #0
+	sta <TEMP+1
+	lda _adv_ay,y
+	clc
+	adc #3
+	sta <TEMP+2
+	lda _adv_ay+1,y
+	adc #0
+	sta <TEMP+3
+	ldx #0
+	ldy #0
+@eh_loop:
+	lda ADV_EN_TYPE,x
+	beq @eh_next
+	lda <TEMP+0
+	sec
+	sbc ADV_EN_X,y
+	sta <_zp_tmp
+	lda <TEMP+1
+	sbc ADV_EN_X+1,y
+	bne @eh_next
+	lda <_zp_tmp
+	cmp #14
+	bcs @eh_next
+	lda <TEMP+2
+	sec
+	sbc ADV_EN_Y,y
+	sta <_zp_tmp
+	lda <TEMP+3
+	sbc ADV_EN_Y+1,y
+	bne @eh_next
+	lda <_zp_tmp
+	cmp #15
+	bcs @eh_next
+	txa
+	ldx #0
+	rts
+@eh_next:
+	iny
+	iny
+	inx
+	cpx #10
+	bcc @eh_loop
+	lda #255
+	ldx #0
+	rts
+
+; void __fastcall__ fast_adv_sync_screen(unsigned char tall);
+; BANK1: updates a_px/a_py for active arrows and steps+updates pt_x/pt_y for
+; active particles relative to (adv.cam_x, adv.cam_y).
+_fast_adv_sync_screen:
+	sta <_zp_i          ; tall (0 or 1)
+	ldx #7
+	ldy #14
+@sa_loop:
+	lda _a_state,x
+	beq @sa_next
+	lda _adv_ax,y
+	sec
+	sbc ADV_CAM_X
+	sta <TEMP
+	lda _adv_ax+1,y
+	sbc ADV_CAM_X+1
+	beq @sa_xok
+	lda #255
+	bne @sa_stx
+@sa_xok:
+	lda <TEMP
+@sa_stx:
+	sta _a_px,x
+	lda <_zp_i
+	bne @sa_tall
+	lda _adv_ay,y
+	jmp @sa_sty
+@sa_tall:
+	lda _adv_ay,y
+	sec
+	sbc ADV_CAM_Y
+	sta <TEMP
+	lda _adv_ay+1,y
+	sbc ADV_CAM_Y+1
+	bne @sa_yoff
+	lda <TEMP
+	cmp #240
+	bcc @sa_sty
+@sa_yoff:
+	lda #255
+@sa_sty:
+	sta _a_py,x
+@sa_next:
+	dey
+	dey
+	dex
+	bpl @sa_loop
+
+	ldx #5
+	ldy #10
+@sp_loop:
+	lda _pt_tmr,x
+	beq @sp_next
+	dec _pt_tmr,x
+	lda _adv_pwx,y
+	sec
+	sbc ADV_CAM_X
+	sta <TEMP
+	lda _adv_pwx+1,y
+	sbc ADV_CAM_X+1
+	beq @sp_xok
+	lda #255
+	bne @sp_stx
+@sp_xok:
+	lda <TEMP
+@sp_stx:
+	sta _pt_x,x
+	lda <_zp_i
+	bne @sp_tall
+	lda _adv_pwy,y
+	jmp @sp_sty
+@sp_tall:
+	lda _adv_pwy,y
+	sec
+	sbc ADV_CAM_Y
+	sta <TEMP
+	lda _adv_pwy+1,y
+	sbc ADV_CAM_Y+1
+	bne @sp_yoff
+	lda <TEMP
+	cmp #240
+	bcc @sp_sty
+@sp_yoff:
+	lda #255
+@sp_sty:
+	sta _pt_y,x
+@sp_next:
+	dey
+	dey
+	dex
+	bpl @sp_loop
 	rts
 
 .segment "BANK2"

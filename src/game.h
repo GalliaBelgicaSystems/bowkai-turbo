@@ -691,6 +691,9 @@ unsigned char __fastcall__ fast_adv_col_tall(unsigned int wx);
 void __fastcall__ fast_adv_boss_oam(void);
 void __fastcall__ fast_boss_proj_oam(unsigned char boss_type);
 unsigned char __fastcall__ fast_boss_proj_step(unsigned char mode);
+unsigned char __fastcall__ fast_adv_arrow_step(unsigned char idx);
+unsigned char __fastcall__ fast_adv_arrow_en_hit(unsigned char idx);
+void __fastcall__ fast_adv_sync_screen(unsigned char tall);
 extern unsigned char adv_c_cols, adv_c_lock, adv_c_bcol, adv_c_rows;
 /* Tall-mode stream scheduler (BANK5): streams one pending row or column */
 unsigned char __fastcall__ tall_stream_b5(unsigned char *vbuf, unsigned char pos);

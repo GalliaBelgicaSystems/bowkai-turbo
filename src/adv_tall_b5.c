@@ -197,5 +197,8 @@ void tall_store_scroll_b5(void) {
         scx = (shake_tmr & 2) ? scx + 2 : (scx >= 2 ? scx - 2 : 0);
         scy = (shake_tmr & 1) ? scy + 2 : (scy >= 2 ? scy - 2 : 0);
     }
+    /* neslib scroll() only handles y in 0..479 (single -240 subtract); tall
+       stages up to 96 rows reach scy=552, so wrap modulo 480 (2 NT heights). */
+    while (scy >= 480) scy -= 480;
     scroll(scx, scy);
 }

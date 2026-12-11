@@ -1406,15 +1406,47 @@ local function check_zone_scroll_integrity(full_sweep)
             check(_G._tengu_en_saved == true, "Expected 16x16 Flying Tengu enemy OAM tiles (0x70..0x7F) on Stage 3")
         end
     elseif cols == 128 and rows == 52 then
-        -- 2D hybrid: scroll across NT-A/NT-B wrap and verify full 30x32 window
+        -- 2D hybrid: first scroll horizontally with Y fixed (exercises
+        -- fast_adv_col_run 128-stride without row-streaming overwrite), then
+        -- scroll diagonally across NT-A/NT-B wrap and verify full 30x32 window.
+        local init_py = read_u16(ADV_BASE + OFF_PY)
         for f = 1, 140 do
             local px = read_u16(ADV_BASE + OFF_PX)
             if px + 3 < max_px then write_u16(ADV_BASE + OFF_PX, px + 3) end
-            write_u16(ADV_BASE + OFF_PY, 160)
+            write_u16(ADV_BASE + OFF_PY, (f <= 48) and init_py or 160)
             memory.writebyte(ADDR_P_VY, 0)
             memory.writebyte(ADDR_P_GND, 1)
             memory.writebyte(ADDR_P_INVULN, 20)
             step_n(1, { right = true })
+            if f == 48 then
+                for _ = 1, 8 do
+                    memory.writebyte(ADDR_P_INVULN, 20)
+                    memory.writebyte(ADDR_P_VY, 0)
+                    memory.writebyte(ADDR_P_GND, 1)
+                    step_n(1)
+                end
+                local hc0 = math.floor(read_u16(ADV_BASE + OFF_CAM_X) / 8)
+                local hcy = read_u16(ADV_BASE + OFF_CAM_Y)
+                local hr0 = math.floor(hcy / 8) - 3
+                if hr0 + 30 > rows then hr0 = rows - 30 end
+                if hr0 < 0 then hr0 = 0 end
+                local hmism, hfirst = 0, ""
+                for w = hr0, hr0 + 29 do
+                    local R = (w + 3) % 30
+                    for c = hc0, math.min(hc0 + 31, cols - 1) do
+                        local nt = ((c % 64) >= 32) and 0x2400 or 0x2000
+                        local want = memory.readbyte(0x6000 + w * 128 + c)
+                        local got = ppu.readbyte(nt + R * 32 + (c % 32))
+                        if got ~= want then
+                            hmism = hmism + 1
+                            if hfirst == "" then
+                                hfirst = string.format("w=%d c=%d want=%02X got=%02X", w, c, want, got)
+                            end
+                        end
+                    end
+                end
+                check(hmism == 0, string.format("Stage %d zone %d 128x52 horiz-only VRAM mismatch: %d (%s)", stg + 1, zn, hmism, hfirst))
+            end
             if read_u16(ADV_BASE + OFF_PX) + 3 >= max_px then break end
         end
         for _ = 1, 16 do

@@ -350,7 +350,7 @@ static void adv_draw_init_tall_b2(void) {
     vram_adr(NAMETABLE_B);
     vram_fill(TILE_EMPTY, 960);
     if (adv.cols > 64) {
-        for (c = c0; (unsigned int)c < (unsigned int)c0 + ncols && c < adv.cols; c += 4) {
+        for (c = (unsigned char)(c0 & 0xFC); (unsigned int)c < (unsigned int)c0 + ncols && c < adv.cols; c += 4) {
             unsigned char nc = c & 63;
             unsigned char acol = (nc & 31) >> 2;
             unsigned int aadr = ((nc & 32) ? 0x27C0 : 0x23C0) + acol;

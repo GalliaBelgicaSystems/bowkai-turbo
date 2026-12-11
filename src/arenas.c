@@ -265,6 +265,115 @@ static const unsigned char puff_quad_base[4] = {
     SPR_PUFF_F2, SPR_PUFF_F3, SPR_PUFF_F4, SPR_PUFF_F5
 };
 
+static const unsigned char tele_f3_up[10]  = { 64, 56, 48, 40, 32, 24, 16, 16,  8,  8 };
+static const unsigned char tele_f3_out[10] = {  0,  0,  0,  0,  0,  0,  1,  0,  1,  0 };
+static const unsigned char tele_f4_up[18]  = {
+    56,
+    48, 48, 48,
+    40, 40,
+    32, 32, 32,
+    24, 24, 24,
+    16, 16, 16,
+     8,  8,  8
+};
+static const signed char tele_f4_dx[18] = {
+    -4,
+    -12, -4, 4,
+    -12,  4,
+    -12, -4, 4,
+    -12, -4, 4,
+    -12, -4, 4,
+    -12, -4, 4
+};
+static const signed char tele_f5_dx[7]   = { -8, -1,  5, -1,  5, -10,  3 };
+static const unsigned char tele_f5_up[7] = { 38, 33, 22, 47, 45,  12, 10 };
+
+static void teleport_oam_b3(unsigned char f) {
+    unsigned char cx, ybot, ymin, k, up, ty, lx, rx, st;
+
+    cx = (unsigned char)(p_px[0] + 6);
+    ybot = (unsigned char)(p_py[0] + PLR_H);
+    if (cx < 16) cx = 16;
+    else if (cx > 240) cx = 240;
+    if (ybot < 32) ybot = 32;
+    else if (ybot > 224) ybot = 224;
+    ymin = (adv.rows > 26) ? 8 : ARENA_Y_TOP;
+
+    if (f == 0) {
+        if (ybot >= (unsigned char)(ymin + 8) && spr_idx < 248) {
+            ty = (unsigned char)(ybot - 8);
+            zp_st = SPR_TELE_F0;
+            zp_sy = ty; zp_sx = (unsigned char)(cx - 8); zp_sa = 1;              fast_spr();
+            zp_sy = ty; zp_sx = cx;                      zp_sa = 1 | OAM_FLIP_H; fast_spr();
+        }
+    } else if (f == 1) {
+        for (k = 0; k < 5; k++) {
+            up = (unsigned char)(40 - (k << 3));
+            if (ybot < (unsigned char)(ymin + up) || spr_idx >= 248) continue;
+            ty = (unsigned char)(ybot - up);
+            zp_st = (unsigned char)(SPR_TELE_F1 + k);
+            zp_sy = ty; zp_sx = (unsigned char)(cx - 8); zp_sa = 1;              fast_spr();
+            zp_sy = ty; zp_sx = cx;                      zp_sa = 1 | OAM_FLIP_H; fast_spr();
+        }
+    } else if (f == 2) {
+        /* 32x16 blazing base splash */
+        for (k = 0; k < 2; k++) {
+            up = (unsigned char)(16 - (k << 3));
+            if (ybot < (unsigned char)(ymin + up) || spr_idx >= 240) continue;
+            ty = (unsigned char)(ybot - up);
+            st = (unsigned char)(SPR_TELE_F2_BASE + (k << 1));
+            zp_sy = ty; zp_st = st;     zp_sx = (unsigned char)(cx - 16); zp_sa = 1;              fast_spr();
+            zp_sy = ty; zp_st = st + 1; zp_sx = (unsigned char)(cx - 8);  zp_sa = 1;              fast_spr();
+            zp_sy = ty; zp_st = st + 1; zp_sx = cx;                       zp_sa = 1 | OAM_FLIP_H; fast_spr();
+            zp_sy = ty; zp_st = st;     zp_sx = (unsigned char)(cx + 8);  zp_sa = 1 | OAM_FLIP_H; fast_spr();
+        }
+        /* Repeating 16px-wide energy pillar shooting straight up to top of screen */
+        if (ybot >= (unsigned char)(ymin + 24)) {
+            ty = (unsigned char)(ybot - 24);
+            st = 1;
+            while (spr_idx < 248) {
+                zp_st = (unsigned char)(SPR_TELE_F2_SHFT + st);
+                zp_sy = ty; zp_sx = (unsigned char)(cx - 8); zp_sa = 1;              fast_spr();
+                zp_sy = ty; zp_sx = cx;                      zp_sa = 1 | OAM_FLIP_H; fast_spr();
+                if (ty < (unsigned char)(ymin + 8)) break;
+                ty = (unsigned char)(ty - 8);
+                st ^= 1;
+            }
+        }
+    } else if (f == 3) {
+        for (k = 0; k < 10; k++) {
+            up = tele_f3_up[k];
+            if (ybot < (unsigned char)(ymin + up) || spr_idx >= 248) continue;
+            ty = (unsigned char)(ybot - up);
+            lx = tele_f3_out[k] ? (unsigned char)(cx - 16) : (unsigned char)(cx - 8);
+            rx = tele_f3_out[k] ? (unsigned char)(cx + 8)  : cx;
+            zp_st = (unsigned char)(SPR_TELE_F3 + k);
+            zp_sy = ty; zp_sx = lx; zp_sa = 1;              fast_spr();
+            zp_sy = ty; zp_sx = rx; zp_sa = 1 | OAM_FLIP_H; fast_spr();
+        }
+    } else if (f == 4) {
+        for (k = 0; k < 18; k++) {
+            up = tele_f4_up[k];
+            if (ybot < (unsigned char)(ymin + up) || spr_idx >= 252) continue;
+            zp_sy = (unsigned char)(ybot - up);
+            zp_sx = (unsigned char)((signed char)cx + tele_f4_dx[k]);
+            zp_st = (k < 15) ? (unsigned char)(SPR_TELE_F4_A + k) : (unsigned char)(SPR_TELE_F4_B + k - 15);
+            zp_sa = 1;
+            fast_spr();
+        }
+    } else {
+        for (k = 0; k < 7; k++) {
+            up = tele_f5_up[k];
+            if (ybot < (unsigned char)(ymin + up) || spr_idx >= 252) continue;
+            zp_sy = (unsigned char)(ybot - up);
+            zp_sx = (unsigned char)((signed char)cx + tele_f5_dx[k]);
+            zp_st = (k < 3) ? SPR_TELE_STAR_L : SPR_TELE_STAR_S;
+            zp_sa = 1;
+            fast_spr();
+        }
+    }
+}
+
 void smoke_step_oam_b3(void) {
     unsigned char i, raw, rem, f, cx, cy, base, cnt, k, pal;
     unsigned char lx, rx, ty, by, t;
@@ -277,6 +386,20 @@ void smoke_step_oam_b3(void) {
     }
     if (game_mode == MODE_ADVENTURE && game_state != STATE_PLAY) {
         for (i = 0; i < MAX_PUFFS; i++) puff_tmr[i] = 0;
+        return;
+    }
+
+    if (game_mode == MODE_ADVENTURE && adv.clear == 2) {
+        raw = puff_tmr[0];
+        if (raw == 0) return;
+        if (raw > 30)      f = 0;
+        else if (raw > 24) f = 1;
+        else if (raw > 18) f = 2;
+        else if (raw > 12) f = 3;
+        else if (raw > 6)  f = 4;
+        else               f = 5;
+        puff_tmr[0] = (unsigned char)(raw - 1);
+        teleport_oam_b3(f);
         return;
     }
 

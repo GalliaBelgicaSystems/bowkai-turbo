@@ -167,6 +167,15 @@
 #define SPR_TENGU_EN_0   0x70   /* CHR1 bank 13: 16x16 Flying Tengu enemy (4 frames: 0x70..0x7C) */
 #define SPR_SENTRY16_IDLE 0xC0  /* CHR1 bank 13: 16x16 Hooded Shadow Archer sentry (idle) */
 #define SPR_SENTRY16_DRAW 0xC4  /* CHR1 bank 13: 16x16 Hooded Shadow Archer sentry (drawing bow) */
+#define SPR_TELE_F0      0xC8   /* CHR1 bank 13: Zone teleport beam F0 (16x8 H-mirrored) */
+#define SPR_TELE_F1      0xC9   /* CHR1 bank 13: Zone teleport beam F1 (16x40 H-mirrored) */
+#define SPR_TELE_F2_BASE 0xCE   /* CHR1 bank 13: Zone teleport beam F2 base (32x16 H-mirrored) */
+#define SPR_TELE_F2_SHFT 0xD2   /* CHR1 bank 13: Zone teleport beam F2 shaft (16x16 tiled) */
+#define SPR_TELE_F3      0xD4   /* CHR1 bank 13: Zone teleport beam F3 swirling rings (32x64) */
+#define SPR_TELE_STAR_L  0xDE   /* CHR1 bank 13: Zone teleport beam F5 large star */
+#define SPR_TELE_STAR_S  0xDF   /* CHR1 bank 13: Zone teleport beam F5 small twinkle */
+#define SPR_TELE_F4_A    0xEE   /* CHR1 bank 13: Zone teleport beam F4 tiles 0..14 (0xEE..0xFC) */
+#define SPR_TELE_F4_B    0xB6   /* CHR1 bank 13: Zone teleport beam F4 tiles 15..17 (0xB6..0xB8) */
 #define SPR_BOSS_TENGU_F0  0x60
 #define SPR_BOSS_TENGU_F1  0x70
 #define SPR_BOSS_SHOGUN_F0 0x80

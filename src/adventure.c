@@ -45,7 +45,7 @@ static void adv_spawn_particle(unsigned int wx, unsigned int wy, unsigned char t
    state owned by this bank, so they call back in rather than duplicate it. */
 void adv_hurt_player_b1(unsigned char is_pit);
 void adv_hurt_player_b1(unsigned char is_pit) {
-    if (!p_alive[0]) return;
+    if (!p_alive[0] || adv.clear) return;
     if (adv_godmode) {
         /* GODMODE YES: player can't die. Pits still rescue to the safe
            ledge (otherwise the fall would never resolve); hits just grant
@@ -236,7 +236,7 @@ static void adv_step_player(void) {
     unsigned int max_x = ((unsigned int)adv.cols << 3) - 20;
     unsigned int xl, xr;
 
-    if (!p_alive[0]) return;
+    if (!p_alive[0] || adv.clear == 2) return;
 
     zp_i = 0;
     fast_dec_timers();
@@ -881,6 +881,13 @@ void adv_step_b1(unsigned char *vbuf) {
             adv_col_at(adv.px + 2, pym) == COL_PORTAL ||
             adv_col_at(adv.px + PLR_W - 3, pym) == COL_PORTAL) {
             adv.clear = 2;
+            p_vx[0] = 0;
+            p_vy[0] = 0;
+            p_draw[0] = 0;
+            p_duck[0] = 0;
+            puff_x[0] = (unsigned char)(p_px[0] + 6);
+            puff_y[0] = (unsigned char)(p_py[0] + PLR_H);
+            puff_tmr[0] = PUFF_FRAMES;
             play_sfx_b1(SFX_POWERUP);
         }
     }

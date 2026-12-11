@@ -479,6 +479,7 @@ static void draw_archer_oam_b2(void) {
             return;
         }
     } else {
+        if (game_mode == MODE_ADVENTURE && adv.clear == 2 && puff_tmr[0] <= 24) return;
         if (p_invuln[d_idx] > 0 && (frame_cnt & 2)) return;
         if (p_cloak[d_idx] > 0 && !d_draw && (((frame_cnt ^ d_idx) & 7) != 0)) return;
 

@@ -2598,6 +2598,119 @@ def build_chr():
             pt1[base_slot + t_off] = t_bytes
             pt1_adv_enemies[base_slot + t_off] = t_bytes
 
+    # --- 6-Frame Zone-to-Zone Teleportation Beam (CHR1 Bank 13 pt1_adv_enemies only) ---
+    # Extracted from assets/reference/teleportation.png (Pal 1: Cobalt Blue 0x12 + Pure White 0x30):
+    #   0xC8:       F0 (1 tile: 8x8 left half, H-mirrored -> 16x8 ground spark)
+    #   0xC9..0xCD: F1 (5 tiles: 8x40 left half top-to-bottom, H-mirrored -> 16x40 rising flame)
+    #   0xCE..0xD1: F2 base (4 tiles: 16x16 left half [TL,TR,BL,BR], H-mirrored -> 32x16 base splash)
+    #   0xD2..0xD3: F2 shaft (2 tiles: 8x16 left half, H-mirrored & tiled up to top of screen)
+    #   0xD4..0xDD: F3 (10 tiles: rows 0..5 inner [6] + rows 6..7 outer+inner [4], H-mirrored -> 32x64 rings)
+    #   0xDE..0xDF: F5 (2 tiles: large 5x5 star sparkle + small 3x3 twinkle)
+    #   0xEE..0xFC (15) + 0xB6..0xB8 (3): F4 (18 non-empty tiles of 24x56 dissolving energy streaks)
+    tele_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "teleportation.png")).convert("RGBA")
+    tele_px = tele_im.load()
+    tele_w, tele_h = tele_im.size
+    tele_bot_y = 1228.0
+    tele_scale = 14.0
+
+    def quant_tele_box(cx, y_bot, nw, nh, mirror_h=True, boost_spark=False):
+        x0 = cx - (nw * tele_scale) / 2.0
+        y0 = y_bot - nh * tele_scale
+        grid = [[0] * nw for _ in range(nh)]
+        for ty in range(nh):
+            sy0 = max(0, int(y0 + ty * tele_scale))
+            sy1 = min(tele_h, max(sy0 + 1, int(y0 + (ty + 1) * tele_scale)))
+            for tx in range(nw):
+                sx0 = max(0, int(x0 + tx * tele_scale))
+                sx1 = min(tele_w, max(sx0 + 1, int(x0 + (tx + 1) * tele_scale)))
+                c0 = c2 = c3 = 0
+                for sy in range(sy0, sy1):
+                    for sx in range(sx0, sx1):
+                        r, g, b, a = tele_px[sx, sy]
+                        if a < 80:
+                            c0 += 1
+                        elif (r > 175 and g > 210) or (g > 170 and b > 220):
+                            c3 += 1
+                        else:
+                            c2 += 1
+                fg = c2 + c3
+                tot = fg + c0
+                if fg * (6 if boost_spark else 4) < tot:
+                    grid[ty][tx] = 0
+                elif c3 * 2 >= fg:
+                    grid[ty][tx] = 3
+                else:
+                    grid[ty][tx] = 2
+        if mirror_h:
+            for y in range(nh):
+                for x in range(nw // 2):
+                    grid[y][nw - 1 - x] = grid[y][x]
+        return grid
+
+    def slice_tile(g, r, c):
+        return [[g[r * 8 + y][c * 8 + x] for x in range(8)] for y in range(8)]
+
+    # F0: 16x16 bottom-left 8x8 -> 0xC8
+    tf0 = quant_tele_box(253.5, tele_bot_y, 16, 16, mirror_h=True)
+    pt1_adv_enemies[0xC8] = encode_tile(slice_tile(tf0, 1, 0))
+
+    # F1: 16x40 left column (5 rows top-to-bottom) -> 0xC9..0xCD
+    tf1 = quant_tele_box(765.0, tele_bot_y, 16, 40, mirror_h=True)
+    for tr in range(5):
+        pt1_adv_enemies[0xC9 + tr] = encode_tile(slice_tile(tf1, tr, 0))
+
+    # F2: 32x16 base left 16x16 (4 tiles) -> 0xCE..0xD1; 16x16 repeating shaft left 8x16 (2 tiles) -> 0xD2..0xD3
+    tf2_base = quant_tele_box(1276.0, tele_bot_y, 32, 16, mirror_h=True)
+    for tr in range(2):
+        for tc in range(2):
+            pt1_adv_enemies[0xCE + tr * 2 + tc] = encode_tile(slice_tile(tf2_base, tr, tc))
+    tf2_shaft = quant_tele_box(1276.0, tele_bot_y - 16 * tele_scale, 16, 16, mirror_h=True)
+    pt1_adv_enemies[0xD2] = encode_tile(slice_tile(tf2_shaft, 0, 0))
+    pt1_adv_enemies[0xD3] = encode_tile(slice_tile(tf2_shaft, 1, 0))
+
+    # F3: 32x64 swirling-ring pillar left half -> 10 tiles (0xD4..0xDD)
+    tf3 = quant_tele_box(1784.0, tele_bot_y, 32, 64, mirror_h=True)
+    tele_f3_rc = [(0, 1), (1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 0), (6, 1), (7, 0), (7, 1)]
+    for ti, (tr, tc) in enumerate(tele_f3_rc):
+        pt1_adv_enemies[0xD4 + ti] = encode_tile(slice_tile(tf3, tr, tc))
+
+    # F5: crisp star sparkles -> 0xDE (5x5 star), 0xDF (3x3 twinkle)
+    pt1_adv_enemies[0xDE] = encode_tile(parse_8x8([
+        "........",
+        "...2....",
+        "..232...",
+        ".23332..",
+        "..232...",
+        "...2....",
+        "........",
+        "........",
+    ]))
+    pt1_adv_enemies[0xDF] = encode_tile(parse_8x8([
+        "........",
+        "........",
+        "...2....",
+        "..232...",
+        "...2....",
+        "........",
+        "........",
+        "........",
+    ]))
+
+    # F4: 24x56 dissolving vertical streaks & stars (18 non-empty tiles -> 0xEE..0xFC, 0xB6..0xB8)
+    tf4 = quant_tele_box(2280.0, tele_bot_y, 24, 56, mirror_h=False, boost_spark=True)
+    tele_f4_rc = [
+        (0, 1),
+        (1, 0), (1, 1), (1, 2),
+        (2, 0), (2, 2),
+        (3, 0), (3, 1), (3, 2),
+        (4, 0), (4, 1), (4, 2),
+        (5, 0), (5, 1), (5, 2),
+        (6, 0), (6, 1), (6, 2),
+    ]
+    tele_f4_slots = list(range(0xEE, 0xFD)) + [0xB6, 0xB7, 0xB8]
+    for (tr, tc), slot in zip(tele_f4_rc, tele_f4_slots):
+        pt1_adv_enemies[slot] = encode_tile(slice_tile(tf4, tr, tc))
+
     # --- Bank 14 (PT0 Generic Japanese Tileset from assets/reference/japanese-tileset.png) ---
     # Used for Japanese village/citadel/temple/shrine/pagoda stages (Stages 1, 2, 3, 6, 9, 12)
     # while Bank 0 stays for Ice/Snow (Yuki-Onna), Desert, Title/Menu, and Arcade arenas.
@@ -3786,6 +3899,53 @@ def build_chr():
                     blit_tile_flip(p, pt1, base + qk, cx + ox, cy + ny, PAL_BLUE, False, True)
                     blit_tile_flip(p, pt1, base + qk, cx + nx, cy + ny, PAL_BLUE, True,  True)
     save_preview("preview_puff_smoke.png", 6 + 6 * 36 + 2, 44, _draw_puff_smoke)
+
+    # 11c. 6-Frame Zone Teleportation Beam (CHR1 Bank 13 pt1_adv_enemies from teleportation.png)
+    def _draw_teleport(p):
+        ybot = 94
+        # F0
+        cx = 22
+        blit_tile_flip(p, pt1_adv_enemies, 0xC8, cx - 8, ybot - 8, PAL_BLUE, False, False)
+        blit_tile_flip(p, pt1_adv_enemies, 0xC8, cx,     ybot - 8, PAL_BLUE, True,  False)
+        # F1
+        cx = 22 + 38
+        for tr in range(5):
+            ty = ybot - 40 + tr * 8
+            blit_tile_flip(p, pt1_adv_enemies, 0xC9 + tr, cx - 8, ty, PAL_BLUE, False, False)
+            blit_tile_flip(p, pt1_adv_enemies, 0xC9 + tr, cx,     ty, PAL_BLUE, True,  False)
+        # F2 (base + tiled shaft to top)
+        cx = 22 + 2 * 38
+        for tr in range(2):
+            ty = ybot - 16 + tr * 8
+            blit_tile_flip(p, pt1_adv_enemies, 0xCE + tr * 2 + 0, cx - 16, ty, PAL_BLUE, False, False)
+            blit_tile_flip(p, pt1_adv_enemies, 0xCE + tr * 2 + 1, cx - 8,  ty, PAL_BLUE, False, False)
+            blit_tile_flip(p, pt1_adv_enemies, 0xCE + tr * 2 + 1, cx,      ty, PAL_BLUE, True,  False)
+            blit_tile_flip(p, pt1_adv_enemies, 0xCE + tr * 2 + 0, cx + 8,  ty, PAL_BLUE, True,  False)
+        sy = ybot - 24
+        st = 1
+        while sy >= 4:
+            blit_tile_flip(p, pt1_adv_enemies, 0xD2 + st, cx - 8, sy, PAL_BLUE, False, False)
+            blit_tile_flip(p, pt1_adv_enemies, 0xD2 + st, cx,     sy, PAL_BLUE, True,  False)
+            sy -= 8
+            st ^= 1
+        # F3
+        cx = 22 + 3 * 38
+        for ti, (tr, tc) in enumerate(tele_f3_rc):
+            ty = ybot - 64 + tr * 8
+            lx = (cx - 16) if tc == 0 else (cx - 8)
+            rx = (cx + 8)  if tc == 0 else cx
+            blit_tile_flip(p, pt1_adv_enemies, 0xD4 + ti, lx, ty, PAL_BLUE, False, False)
+            blit_tile_flip(p, pt1_adv_enemies, 0xD4 + ti, rx, ty, PAL_BLUE, True,  False)
+        # F4
+        cx = 22 + 4 * 38
+        for (tr, tc), slot in zip(tele_f4_rc, tele_f4_slots):
+            blit_tile_flip(p, pt1_adv_enemies, slot, cx - 12 + tc * 8, ybot - 56 + tr * 8, PAL_BLUE, False, False)
+        # F5
+        cx = 22 + 5 * 38
+        for dx, dy, st in ((-8, -38, 0xDE), (-1, -33, 0xDE), (5, -22, 0xDE),
+                           (-1, -47, 0xDF), (5, -45, 0xDF), (-10, -12, 0xDF), (3, -10, 0xDF)):
+            blit_tile_flip(p, pt1_adv_enemies, st, cx + dx, ybot + dy, PAL_BLUE, False, False)
+    save_preview("preview_teleportation.png", 6 + 6 * 38 + 4, 100, _draw_teleport)
 
     # 12. Japanese Generic Tileset (Bank 14 pt0_japan: 20 tiles rendered with exact NES Stage 1/2 palettes)
     PAL_JP_WARM   = [BG_COL, (124, 52, 20), (200, 48, 36), (248, 224, 168)]   # 0F, 07, 16, 37

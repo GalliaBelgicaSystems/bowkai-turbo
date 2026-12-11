@@ -266,7 +266,7 @@ static const unsigned char puff_quad_base[4] = {
 };
 
 void smoke_step_oam_b3(void) {
-    unsigned char i, raw, rem, f, cx, cy, base, cnt, k;
+    unsigned char i, raw, rem, f, cx, cy, base, cnt, k, pal;
     unsigned char lx, rx, ty, by, t;
 
     if (game_state == STATE_PAUSED) return;
@@ -306,12 +306,14 @@ void smoke_step_oam_b3(void) {
         if (cy < 24) cy = 24;
         else if (cy > 212) cy = 212;
 
+        pal = (game_mode != MODE_ADVENTURE) ? i : 1;
+
         if (f == 0) {
             if (spr_idx < 252) {
                 zp_sx = (unsigned char)(cx - 4);
                 zp_sy = (unsigned char)(cy - 4);
                 zp_st = SPR_PUFF_F0;
-                zp_sa = 3; /* Black outline + Imperial Gold ignition spark + White puff */
+                zp_sa = (game_mode != MODE_ADVENTURE) ? pal : 3;
                 fast_spr();
             }
         } else if (f == 1) {
@@ -319,10 +321,10 @@ void smoke_step_oam_b3(void) {
                 lx = (unsigned char)(cx - 8);
                 ty = (unsigned char)(cy - 8);
                 zp_st = SPR_PUFF_F1;
-                zp_sx = lx; zp_sy = ty; zp_sa = 1;                             fast_spr();
-                zp_sx = cx; zp_sy = ty; zp_sa = 1 | OAM_FLIP_H;                fast_spr();
-                zp_sx = lx; zp_sy = cy; zp_sa = 1 | OAM_FLIP_V;                fast_spr();
-                zp_sx = cx; zp_sy = cy; zp_sa = 1 | OAM_FLIP_H | OAM_FLIP_V;   fast_spr();
+                zp_sx = lx; zp_sy = ty; zp_sa = pal;                                            fast_spr();
+                zp_sx = cx; zp_sy = ty; zp_sa = (unsigned char)(pal | OAM_FLIP_H);              fast_spr();
+                zp_sx = lx; zp_sy = cy; zp_sa = (unsigned char)(pal | OAM_FLIP_V);              fast_spr();
+                zp_sx = cx; zp_sy = cy; zp_sa = (unsigned char)(pal | OAM_FLIP_H | OAM_FLIP_V); fast_spr();
             }
         } else {
             base = puff_quad_base[f - 2];
@@ -335,10 +337,10 @@ void smoke_step_oam_b3(void) {
                 by = (k & 2) ? cy                      : (unsigned char)(cy + 8);
                 t = (unsigned char)(base + k);
                 zp_st = t;
-                zp_sx = lx; zp_sy = ty; zp_sa = 1;                             fast_spr();
-                zp_sx = rx; zp_sy = ty; zp_sa = 1 | OAM_FLIP_H;                fast_spr();
-                zp_sx = lx; zp_sy = by; zp_sa = 1 | OAM_FLIP_V;                fast_spr();
-                zp_sx = rx; zp_sy = by; zp_sa = 1 | OAM_FLIP_H | OAM_FLIP_V;   fast_spr();
+                zp_sx = lx; zp_sy = ty; zp_sa = pal;                                            fast_spr();
+                zp_sx = rx; zp_sy = ty; zp_sa = (unsigned char)(pal | OAM_FLIP_H);              fast_spr();
+                zp_sx = lx; zp_sy = by; zp_sa = (unsigned char)(pal | OAM_FLIP_V);              fast_spr();
+                zp_sx = rx; zp_sy = by; zp_sa = (unsigned char)(pal | OAM_FLIP_H | OAM_FLIP_V); fast_spr();
             }
         }
     }

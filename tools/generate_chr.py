@@ -2746,8 +2746,191 @@ def build_chr():
     pt0_japan[0x88] = encode_tile(jp_rfl)                                                              # TILE_ROOF_L: Sloped kawara tiled roof left
     pt0_japan[0x89] = encode_tile([list(reversed(row)) for row in jp_rfl])                             # TILE_ROOF_R: Sloped kawara tiled roof right
 
+    # --- Bank 15 (PT0 Icy Japanese Tileset from assets/reference/ice-tileset.png) ---
+    # Used for all Snow/Ice Adventure levels (Stage 5 Frost Temple & Stage 11 Winter Palace — Yuki-Onna).
+    pt0_ice = list(pt0)
+    ice_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "ice-tileset.png")).convert("RGBA")
+
+    def ice_quant_8x8(box, mode="snow_stone", flip_v=False, opaque_bg=False):
+        """Downsample a source tile cell from ice-tileset.png into an 8x8 2bpp NES tile."""
+        sub = ice_im.crop(box)
+        sw, sh = sub.size
+        spx = sub.load()
+        grid = [[0] * 8 for _ in range(8)]
+        for ty in range(8):
+            sy0 = int(ty * sh / 8)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / 8))
+            for tx in range(8):
+                sx0 = int(tx * sw / 8)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / 8))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128 or (not opaque_bg and r > 246 and g > 246 and b > 246):
+                            cnt[0] += 1
+                            continue
+                        lum = 0.299 * r + 0.587 * g + 0.114 * b
+                        if mode == "snow_stone":
+                            # Pal 1 (0F mortar, 11 glacier blue stone, 21 light ice, 30 pure snow white)
+                            if lum < 64:
+                                cnt[0] += 1
+                            elif lum >= 205 or (b > 215 and lum >= 185):
+                                cnt[3] += 1
+                            elif lum >= 132:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "cracked_ice":
+                            # Shattered ice block (Pal 1: 0/1 dark fracture lines, 2 glacier blue, 3 frost highlight)
+                            if lum < 125:
+                                cnt[0] += 1
+                            elif lum < 162:
+                                cnt[1] += 1
+                            elif lum >= 215:
+                                cnt[3] += 1
+                            else:
+                                cnt[2] += 1
+                        elif mode == "ice_wood":
+                            # Pal 0 (0F outline, 1 dark wood/teal, 2 mid, 3 snow & icicles!)
+                            if lum < 52:
+                                cnt[0] += 1
+                            elif lum >= 195 or (b > r + 20 and lum >= 155):
+                                cnt[3] += 1
+                            elif r > g + 30 and r > 125:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "ice_torii":
+                            # Snow-draped red Torii / frosted bridge (Pal 0: 3 snow/icicles, 2 red/cyan, 1 dark)
+                            if lum < 52:
+                                cnt[0] += 1
+                            elif lum >= 195 or (b > r + 20 and lum >= 155):
+                                cnt[3] += 1
+                            elif r > g + 35 and r > 120:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "ice_foliage":
+                            # Frosted bamboo & snow-capped bonsai (Pal 1: 3 snow cap, 2 pale ice needles, 1 dark trunk/stalk)
+                            if lum < 48:
+                                cnt[0] += 1
+                            elif lum >= 195 or (b > r + 15 and lum >= 165):
+                                cnt[3] += 1
+                            elif g > r + 8 or lum >= 120:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "ice_roof":
+                            # Snow-covered sloped kawara roof (Pal 0: 3 thick snow, 2 mid roof, 1 shadow)
+                            if lum < 48:
+                                cnt[0] += 1
+                            elif lum >= 185:
+                                cnt[3] += 1
+                            elif lum >= 105:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        else:  # "icicle" / "ice_spike" (Pal 2: 0F, 02 deep blue, 2C ice cyan, 30 white glint)
+                            if lum < 52:
+                                cnt[0] += 1
+                            elif lum >= 205:
+                                cnt[3] += 1
+                            elif lum >= 135:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                fg = cnt[1] + cnt[2] + cnt[3]
+                tot = fg + cnt[0]
+                if not opaque_bg and fg * 3 < tot:
+                    val = 0
+                elif opaque_bg and cnt[0] * 3 > tot * 2:
+                    val = 0
+                else:
+                    best = max((1, 2, 3), key=lambda k: cnt[k])
+                    val = best if (opaque_bg or cnt[best] > 0) else 0
+                grid[7 - ty if flip_v else ty][tx] = val
+        return grid
+
+    # Solid snow/ice terrain & interactive tiles
+    ice_top = ice_quant_8x8((685, 0, 898, 212), mode="snow_stone", opaque_bg=True)
+    ice_top[0] = [3, 3, 3, 3, 3, 3, 3, 3]
+    ice_top[1] = [3, 3, 2, 3, 3, 3, 2, 3]
+    pt0_ice[0x1B] = encode_tile(ice_top)                                                               # TILE_SNOW_TOP: Snow-capped cobblestone
+    pt0_ice[0x1C] = encode_tile(ice_quant_8x8((1140, 52, 1352, 212), mode="snow_stone", opaque_bg=True))# TILE_SNOW_FILL: Seamless frosted cobblestone fill
+    ice_wood = ice_quant_8x8((0, 228, 213, 432), mode="ice_wood")
+    ice_wood[0] = [0, 3, 3, 3, 3, 3, 3, 0]
+    ice_wood[1] = [3, 3, 1, 3, 3, 1, 3, 3]
+    ice_wood[2] = [1, 1, 1, 1, 1, 1, 1, 1]
+    ice_wood[3] = [0, 3, 1, 0, 3, 0, 1, 3]  # hanging white icicles under frosted beam
+    pt0_ice[0x12] = encode_tile(ice_wood)                                                              # TILE_WOOD: Snow-draped wooden beam + icicles
+    ice_br = ice_quant_8x8((2276, 887, 2488, 1091), mode="ice_torii")
+    ice_br[0] = [3, 3, 3, 2, 3, 3, 3, 2]
+    pt0_ice[0x13] = encode_tile(ice_br)                                                                # TILE_BRIDGE: Frost-laden red bridge deck
+    ice_spk = ice_quant_8x8((0, 1150, 213, 1311), mode="icicle")
+    ice_spk[0] = [0, 3, 0, 0, 3, 0, 0, 3]
+    ice_spk[1] = [0, 3, 2, 0, 3, 2, 0, 3]
+    ice_spk[2] = [2, 3, 2, 2, 3, 2, 2, 3]
+    pt0_ice[0x14] = encode_tile(ice_spk)                                                               # TILE_SPIKE_UP: Crystal ice spikes
+    pt0_ice[0x15] = encode_tile(list(reversed(ice_spk)))                                               # TILE_SPIKE_DN: Ceiling ice spikes
+    ice_ic = ice_quant_8x8((913, 0, 1125, 212), mode="icicle")
+    ice_ic[0] = [3, 3, 3, 3, 3, 3, 3, 3]
+    ice_ic[1] = [2, 3, 2, 2, 3, 2, 3, 2]
+    ice_ic[2] = [1, 3, 2, 1, 3, 2, 2, 1]
+    ice_ic[3] = [0, 3, 2, 0, 2, 3, 0, 0]
+    ice_ic[4] = [0, 2, 0, 0, 2, 3, 0, 0]
+    ice_ic[5] = [0, 3, 0, 0, 0, 3, 0, 0]
+    ice_ic[6] = [0, 0, 0, 0, 0, 2, 0, 0]
+    ice_ic[7] = [0, 0, 0, 0, 0, 0, 0, 0]
+    pt0_ice[0x1F] = encode_tile(ice_ic)                                                                # TILE_ICICLE_DN: Jagged ceiling icicles
+    pt0_ice[0x16] = encode_tile(ice_quant_8x8((726, 228, 856, 432), mode="icicle"))                    # TILE_PILLAR: Frost-draped timber pillar
+    ice_crk = ice_quant_8x8((456, 1107, 670, 1311), mode="cracked_ice", opaque_bg=True)
+    # Crisp glacier cube with bright snow rim and dark starburst fracture crack
+    ice_crk[0] = [3, 3, 3, 3, 3, 3, 3, 2]
+    for k in range(1, 7):
+        ice_crk[k][0] = 3; ice_crk[k][7] = 1
+    ice_crk[7] = [2, 1, 1, 1, 1, 1, 1, 1]
+    for cy_i, cx_i in ((2, 3), (3, 3), (3, 4), (4, 2), (4, 4), (4, 5), (5, 3), (5, 5)):
+        ice_crk[cy_i][cx_i] = 0
+    pt0_ice[0x18] = encode_tile(ice_crk)                                                               # TILE_CRACKED: Shattered glacier ice block
+    # Frozen Japanese architectural & winter nature decorations
+    pt0_ice[0x80] = encode_tile(ice_quant_8x8((0, 887, 213, 1091), mode="ice_torii"))                  # TILE_TORII_L: Snow-draped Torii left
+    pt0_ice[0x81] = encode_tile(ice_quant_8x8((456, 887, 670, 1091), mode="ice_torii"))                # TILE_TORII_M: Snow-draped Torii crossbar
+    pt0_ice[0x82] = encode_tile(ice_quant_8x8((228, 887, 442, 1091), mode="ice_torii"))                # TILE_TORII_R: Snow-draped Torii right
+    pt0_ice[0x83] = encode_tile(ice_quant_8x8((705, 887, 875, 1091), mode="ice_torii"))                # TILE_TORII_P: Snow-draped Torii pillar
+    ice_lant = [
+        [0, 0, 0, 1, 1, 0, 0, 0],
+        [0, 0, 3, 3, 3, 3, 0, 0],  # snow cap on lantern
+        [0, 2, 3, 3, 3, 3, 2, 0],
+        [0, 2, 2, 3, 3, 2, 2, 0],
+        [0, 2, 3, 3, 3, 3, 2, 0],
+        [0, 2, 2, 3, 3, 2, 2, 0],
+        [0, 0, 1, 2, 2, 1, 0, 0],
+        [0, 0, 0, 1, 1, 0, 0, 0],
+    ]
+    pt0_ice[0x84] = encode_tile(ice_lant)                                                              # TILE_LANTERN: Snow-capped chochin lantern
+    pt0_ice[0x85] = encode_tile(ice_quant_8x8((1368, 1107, 1579, 1311), mode="ice_foliage"))           # TILE_BAMBOO: Frosted bamboo stalks
+    pt0_ice[0x86] = encode_tile(ice_quant_8x8((1600, 1107, 1806, 1311), mode="ice_foliage"))           # TILE_BAMBOO_LF: Snow-capped bonsai pine
+    ice_shoji = [[3] * 8 for _ in range(8)]
+    for k in range(8):
+        ice_shoji[0][k] = 1; ice_shoji[7][k] = 1
+        ice_shoji[k][0] = 1; ice_shoji[k][7] = 1
+        ice_shoji[3][k] = 1; ice_shoji[k][3] = 1
+    ice_shoji[1][1] = 2; ice_shoji[1][2] = 2; ice_shoji[6][5] = 2; ice_shoji[6][6] = 2                 # Icy/frosted corner accents
+    pt0_ice[0x87] = encode_tile(ice_shoji)                                                             # TILE_SHOJI: Frosted shoji screen
+    ice_rfl = ice_quant_8x8((0, 447, 213, 652), mode="ice_roof")
+    for k in range(8):
+        if 7 - k >= 0:
+            ice_rfl[k][7 - k] = 3
+            if 7 - k + 1 < 8:
+                ice_rfl[k][7 - k + 1] = 3
+            if 7 - k + 2 < 8:
+                ice_rfl[k][7 - k + 2] = 2
+    pt0_ice[0x88] = encode_tile(ice_rfl)                                                               # TILE_ROOF_L: Snow-blanketed kawara roof left
+    pt0_ice[0x89] = encode_tile([list(reversed(row)) for row in ice_rfl])                              # TILE_ROOF_R: Snow-blanketed kawara roof right
+
     # 64 KB CHR-ROM = 16 x 4KB MMC1 banks:
-    #   Bank 0: PT0 default background (Splash, Title, Menu, Arcade, Ice/Snow, Desert)
+    #   Bank 0: PT0 default background (Splash, Title, Menu, Arcade, Desert)
     #   Bank 1: PT1 default sprites (Daitengu, Kenshin, Arcade powerup labels)
     #   Bank 2: PT1 Yuki-Onna sprites
     #   Bank 3: PT1 Tsuchigumo sprites
@@ -2762,12 +2945,12 @@ def build_chr():
     #   Bank 12: PT1 Nure-onna sprites (7 poses + hole portal + blazing fireball)
     #   Bank 13: PT1 Adventure standard enemies (Wanyudo 0x60..0x6F + Flying Tengu 0x70..0x7F + powerup labels)
     #   Bank 14: PT0 Generic Japanese tileset (Stages 1, 2, 3, 6, 9, 12 from assets/reference/japanese-tileset.png)
-    #   Bank 15: spare bank
+    #   Bank 15: PT0 Icy Japanese tileset (Stages 5 & 11 Yuki-Onna Ice levels from assets/reference/ice-tileset.png)
     chr_data = (
         b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1_tsuchi)
         + b"".join(pt1_oni) + b"".join(pt1_gasha) + b"".join(pt0_gasha_idle) + b"".join(pt0_gasha_roar)
         + b"".join(pt1_fox) + b"".join(pt0_orochi0) + b"".join(pt0_orochi1) + b"".join(pt1_orochi)
-        + b"".join(pt1_nure) + b"".join(pt1_adv_enemies) + b"".join(pt0_japan) + b"".join(pt1)
+        + b"".join(pt1_nure) + b"".join(pt1_adv_enemies) + b"".join(pt0_japan) + b"".join(pt0_ice)
     )
     assert len(chr_data) == 65536, f"Expected 65536 bytes, got {len(chr_data)}"
 
@@ -2979,7 +3162,22 @@ def build_chr():
             blit_tile(p, pt0_japan, tidx, 6 + (i % 5) * 14, 6 + (i // 5) * 14, pal)
     save_preview("preview_japan_tileset.png", 6 + 5 * 14 + 2, 6 + 4 * 14 + 2, _draw_jp_tiles)
 
-    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 12 sprite/tile previews in assets/")
+    # 13. Icy Japanese Tileset (Bank 15 pt0_ice: 19 tiles rendered with exact NES Frost Temple palettes)
+    PAL_ICE_WARM  = [BG_COL, (124, 52, 20), (200, 48, 36), (248, 248, 248)]    # 0F, 07, 16, 30
+    PAL_ICE_SNOW  = [BG_COL, (36, 80, 216), (104, 168, 248), (248, 248, 248)]  # 0F, 11, 21, 30
+    PAL_ICE_SPIKE = [BG_COL, (24, 40, 148), (116, 216, 248), (248, 248, 248)]  # 0F, 02, 2C, 30
+    ice_preview_tiles = [
+        (0x1B, PAL_ICE_SNOW),  (0x1C, PAL_ICE_SNOW),  (0x18, PAL_ICE_SNOW),  (0x1F, PAL_ICE_SPIKE), (0x16, PAL_ICE_SPIKE),
+        (0x12, PAL_ICE_WARM),  (0x13, PAL_ICE_WARM),  (0x14, PAL_ICE_SPIKE), (0x15, PAL_ICE_SPIKE), (0x84, PAL_ICE_WARM),
+        (0x80, PAL_ICE_WARM),  (0x81, PAL_ICE_WARM),  (0x82, PAL_ICE_WARM),  (0x83, PAL_ICE_WARM),  (0x87, PAL_ICE_WARM),
+        (0x85, PAL_ICE_SNOW),  (0x86, PAL_ICE_SNOW),  (0x88, PAL_ICE_WARM),  (0x89, PAL_ICE_WARM),
+    ]
+    def _draw_ice_tiles(p):
+        for i, (tidx, pal) in enumerate(ice_preview_tiles):
+            blit_tile(p, pt0_ice, tidx, 6 + (i % 5) * 14, 6 + (i // 5) * 14, pal)
+    save_preview("preview_ice_tileset.png", 6 + 5 * 14 + 2, 6 + 4 * 14 + 2, _draw_ice_tiles)
+
+    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 13 sprite/tile previews in assets/")
 
 
 if __name__ == "__main__":

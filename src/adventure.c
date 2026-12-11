@@ -731,9 +731,9 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                 if (hit_en) continue;
             }
 
-            /* Player arrows hit End Boss (Gashadokuro skull weak point vs armored body, or 32x32 boss) */
+            /* Player arrows hit End Boss (Gashadokuro: HEAD ONLY weak point, body armored) */
             if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0 && adv.boss_type == BOSS_GASHADOKURO) {
-                if (ax >= adv.boss_cam_x + 154 && ay >= 32 && ay <= 124) {
+                if (ax >= adv.boss_cam_x + 170 && ax <= adv.boss_cam_x + 218 && ay >= 32 && ay <= 112) {
                     if (adv.boss_inv == 0) {
                         unsigned char dmg = (kind == ARR_BOMB) ? 2 : 1;
                         if (adv.boss_hp > dmg) adv.boss_hp -= dmg;
@@ -753,20 +753,21 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                             adv.boss_active = 0;
                             adv.clear = 1;
                             for (k = 0; k < MAX_ADV_ENEMIES; k++) adv.en_type[k] = EN_NONE;
-                            adv_spawn_particle(adv.boss_cam_x + 180, 64, SPR_PUFF_L, 3);
+                            adv_spawn_particle(adv.boss_cam_x + 188, 64, SPR_PUFF_L, 3);
                             play_sfx_b1(SFX_WIN);
                         }
                         continue;
                     }
-                } else if (ax >= adv.boss_cam_x + 150 && ay > 124 && ay < 200) {
-                    /* Armored giant ribcage/legs: bounce arrow back onto open floor */
+                } else if (ay > 112 && ay < 200 &&
+                           ax >= adv.boss_cam_x + ((ay <= 136) ? 176 : 152)) {
+                    /* Armored giant ribcage/arms/legs: bounce arrow back onto open floor */
                     a_vx[i] = -24;
                     a_vy[i] = -36;
                     a_dir[i] = DIR_NW;
                     a_age[i] = 20;
-                    adv_ax[i] = adv.boss_cam_x + 146;
+                    adv_ax[i] = ax - 4;
                     a_px[i] = adv_clip_sx(adv_ax[i], cam0);
-                    adv_spawn_particle(adv.boss_cam_x + 148, ay - 4, SPR_SPARK, 0);
+                    adv_spawn_particle(ax - 2, ay - 4, SPR_SPARK, 0);
                     play_sfx_b1(SFX_CLANG);
                     continue;
                 }

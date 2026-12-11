@@ -493,7 +493,8 @@ void adv_step_enemies_boss_b5(void) {
                     adv.boss_vy--;
                     set_chr0_b5(7); /* Jaw wide open roaring */
                     if (adv.boss_vy == 20) {
-                        /* Prefer an empty tier starting at boss_vx so Low->Mid->High staircase builds fast */
+                        /* Only throw a femur into an empty tier so stuck femurs last their full 15s;
+                           when all 3 tiers are already occupied, spit a bolt from the roaring mouth. */
                         sp_sx = (unsigned char)adv.boss_vx;
                         if (sp_sx >= 3) sp_sx = 0;
                         sp_sy = sp_sx;
@@ -502,16 +503,21 @@ void adv_step_enemies_boss_b5(void) {
                             sp_sy++;
                             if (sp_sy >= 3) sp_sy = 0;
                         }
-                        adv.en_type[sp_sy] = 1; /* Flying left */
-                        adv.en_x[sp_sy] = (140U << 4);
-                        adv.en_y[sp_sy] = ((unsigned int)gasha_tier_y[sp_sy] << 4);
-                        adv.en_vx[sp_sy] = -40; /* -2.5 px/frame */
-                        adv.en_tmr[sp_sy] = 0;
-                        adv.en_hp[sp_sy] = 0;
-                        sp_sx++;
-                        if (sp_sx >= 3) sp_sx = 0;
-                        adv.boss_vx = (signed char)sp_sx;
-                        adv_sfx(SFX_SHOOT);
+                        if (adv.en_type[sp_sy] == EN_NONE) {
+                            adv.en_type[sp_sy] = 1; /* Flying left */
+                            adv.en_x[sp_sy] = (140U << 4);
+                            adv.en_y[sp_sy] = ((unsigned int)gasha_tier_y[sp_sy] << 4);
+                            adv.en_vx[sp_sy] = -40; /* -2.5 px/frame */
+                            adv.en_tmr[sp_sy] = 0;
+                            adv.en_hp[sp_sy] = 0;
+                            sp_sx++;
+                            if (sp_sx >= 3) sp_sx = 0;
+                            adv.boss_vx = (signed char)sp_sx;
+                            adv_sfx(SFX_SHOOT);
+                        } else {
+                            adv_fire_arrow(4, adv.boss_cam_x + 178, 86,
+                                adv_aim_8way_to_p1(adv.boss_cam_x + 178, 86), ARR_BOLT);
+                        }
                     } else if (adv.boss_vy == 0 && adv.boss_inv == 0) {
                         set_chr0_b5(6); /* Return to idle */
                     }
@@ -534,8 +540,8 @@ void adv_step_enemies_boss_b5(void) {
                             adv.en_x[i] = (4U << 4);
                             adv.en_type[i] = 2; /* Stuck into left wall! */
                             adv.en_vx[i] = 0;
-                            adv.en_tmr[i] = 255;
-                            adv.en_hp[i] = 2; /* ~8.5s platform lifetime */
+                            adv.en_tmr[i] = 135;
+                            adv.en_hp[i] = 4; /* 135 + 3*255 = 900 frames = 15.0s platform lifetime */
                             shake_tmr = 4;
                             adv_spawn_particle(adv.boss_cam_x + 8, (adv.en_y[i] >> 4) + 6, SPR_SPARK, 3);
                             adv_sfx(SFX_CLANG);

@@ -1725,6 +1725,21 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
         memory.writebyte(ADDR_P_INVULN, 0)
         step_n(3, { right = true, up = true, B = true })
         save_shot("screenshots/adventure_boss_gashadokuro_femur.png")
+        -- Verify ~15s femur lifetime (en_hp==4, ~900 frames total)
+        check(memory.readbyte(ADV_BASE + OFF_EN_VX + 20 + 1) >= 3,
+            string.format("Expected ~15s stuck femur lifetime (en_hp>=3), got %d",
+                memory.readbyte(ADV_BASE + OFF_EN_VX + 20 + 1)))
+        -- Verify body/ribcage shots below the head do NOT damage Gashadokuro (HEAD ONLY!)
+        local hp_before = memory.readbyte(ADV_BASE + OFF_BOSS_HP)
+        write_u16(ADV_BASE + OFF_PX, bcam + 96)
+        write_u16(ADV_BASE + OFF_PY, 150)
+        memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 40); memory.writebyte(ADDR_P_AMMO, 3)
+        step_n(2, { right = true, B = true })
+        step_n(1, { right = true })
+        step_n(25)
+        check(memory.readbyte(ADV_BASE + OFF_BOSS_HP) == hp_before,
+            string.format("Expected Gashadokuro body shot to deal 0 dmg (hp %d->%d)",
+                hp_before, memory.readbyte(ADV_BASE + OFF_BOSS_HP)))
     end
     local done = false
     for _ = 1, 360 do
@@ -1732,13 +1747,14 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
         local by = read_u16(ADV_BASE + OFF_BOSS_Y)
         if expect_type == 11 then
             local bcam = read_u16(ADV_BASE + OFF_BOSS_CAM)
+            -- Stand on Mid Femur (Tier 1, py=123) and shoot NE into Gashadokuro's head!
             write_u16(ADV_BASE + OFF_PX, bcam + 32)
-            write_u16(ADV_BASE + OFF_PY, 91)
+            write_u16(ADV_BASE + OFF_PY, 123)
             memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 20)
             memory.writebyte(ADDR_P_AMMO, 3)
             memory.writebyte(ADV_BASE + OFF_BOSS_INV, 0)
-            step_n(2, { right = true, B = true })
-            step_n(1, { right = true })
+            step_n(2, { right = true, up = true, B = true })
+            step_n(1, { right = true, up = true })
             step_n(8)
         else
             -- Tall: stand on the arena floor 18px under the boss (the same lane

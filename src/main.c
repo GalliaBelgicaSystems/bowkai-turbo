@@ -935,10 +935,11 @@ static void start_round(void) {
     ppu_off();
     set_vram_update(NULL);
     /* adv_bg_pal_b0 lives in BANK0: map it explicitly instead of relying on
-       whatever bank the menu happened to leave behind. Stop BGM & silence APU
-       hardware immediately so level unpacking never holds a frozen noise note. */
+       whatever bank the menu happened to leave behind. Pause & silence APU
+       hardware immediately so level unpacking never holds a frozen noise note,
+       while preserving stream position for same-stage Zone 0 -> Zone 1 wraps. */
     mmc1_set_bank(0);
-    bgm_stop_b0();
+    bgm_pause_b0(1);
     pal_bg((game_mode == MODE_ADVENTURE) ? adv_bg_pal_b0(adv_stage_cur) : bg_pal);
     if (game_mode == MODE_ADVENTURE) {
         const char *sp;
@@ -1238,7 +1239,7 @@ void main(void) {
                 adv_step_b1(vram_buf);
                 if (adv.clear || !p_alive[0]) {
                     trade_tmr++;
-                    if (trade_tmr >= 40) {
+                    if (trade_tmr >= ((adv.clear == 1) ? 64 : 40)) {
                         if (adv.clear == 2) {
                             adv_zone_cur = 1;
                             adv_cp_active = 1;

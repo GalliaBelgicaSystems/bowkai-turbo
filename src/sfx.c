@@ -516,6 +516,11 @@ void bgm_start_round_b0(void) {
             trk = (adv.boss_type < 14) ? boss_bgm_tbl[adv.boss_type] : BGM_BOSS_SHOGUN;
         } else {
             trk = (unsigned char)(BGM_STAGE1 + ((adv.stage < 12) ? adv.stage : 0));
+            /* Changing Zone 0 -> Zone 1 within the same stage: continue seamlessly! */
+            if (adv_zone_cur != 0 && bgm_track == trk && !shriek_active) {
+                bgm_pause_b0(0);
+                return;
+            }
         }
     } else if (game_mode == MODE_TRIALS) {
         trk = BGM_TRIALS;
@@ -528,10 +533,22 @@ void bgm_start_round_b0(void) {
 void bgm_pause_b0(unsigned char paused) {
     bgm_paused = paused;
     if (paused) {
+        /* Hard-silence all 4 APU channels & clear SFX/noise timers so pause and
+         * level-load transitions never hold frozen white noise, while preserving
+         * BGM stream position for resume / Zone 0 -> Zone 1 continuation. */
+        sfx_rem = 0;
+        sfx_id = SFX_NONE;
+        sfx_last_hi = 0xFF;
+        noise_sfx_tmr = 0;
+        noise_sfx_id = SFX_NONE;
+        sq2_on = 0;
+        sq1_on = 0;
+        drm_kind = 0;
+        shriek_active = 0;
+        APU_SQ1_VOL = 0x30;
         APU_SQ2_VOL = 0x30;
         APU_TRI_CTRL = 0x00;
         APU_NOISE_VOL = 0x30;
-        if (sfx_rem == 0) APU_SQ1_VOL = 0x30;
     }
 }
 

@@ -157,6 +157,8 @@
 #define SPR_SLIME2       0x49
 #define SPR_WANYUDO_0    0x60   /* CHR1 bank 13: 16x16 Wanyudo rolling wheel (4 frames: 0x60..0x6C) */
 #define SPR_TENGU_EN_0   0x70   /* CHR1 bank 13: 16x16 Flying Tengu enemy (4 frames: 0x70..0x7C) */
+#define SPR_SENTRY16_IDLE 0xC0  /* CHR1 bank 13: 16x16 Hooded Shadow Archer sentry (idle) */
+#define SPR_SENTRY16_DRAW 0xC4  /* CHR1 bank 13: 16x16 Hooded Shadow Archer sentry (drawing bow) */
 #define SPR_BAT1         0x4A
 #define SPR_BAT2         0x4B
 #define SPR_SENTRY1      0x4C

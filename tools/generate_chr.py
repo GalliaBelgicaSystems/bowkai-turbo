@@ -2437,6 +2437,60 @@ def build_chr():
         grid[6][6] = 1
         put_16x16_grid(pt1_adv_enemies, 0x70 + t_idx * 4, grid)
 
+    # Hooded Shadow Archer Sentry (EN_SENTRY): 2x 16x16 hero-sized poses at 0xC0..0xC7 in Bank 13 (Pal 1: Black/Cobalt/White)
+    sentry_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "sentry-enemy.png")).convert("RGBA")
+    sentry_boxes = [
+        (312, 215, 1129, 1297),   # 0xC0..0xC3: Standing hooded archer holding bow left
+        (1511, 120, 2761, 1297),  # 0xC4..0xC7: Battle stance drawing bow & aiming arrow left
+    ]
+    for s_idx, s_box in enumerate(sentry_boxes):
+        sub = sentry_im.crop(s_box)
+        sw, sh = sub.size
+        spx = sub.load()
+        scale = min(16.0 / sw, 16.0 / sh)
+        nw = max(1, min(16, int(round(sw * scale))))
+        nh = max(1, min(16, int(round(sh * scale))))
+        ox = (16 - nw) // 2
+        oy = 16 - nh  # bottom-aligned to platform feet
+        grid = [[0] * 16 for _ in range(16)]
+        for ty in range(nh):
+            sy0 = int(ty * sh / nh)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / nh))
+            for tx in range(nw):
+                sx0 = int(tx * sw / nw)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / nw))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128 or (r > 245 and g > 245 and b > 245):
+                            cnt[0] += 1
+                            continue
+                        lum = 0.299 * r + 0.587 * g + 0.114 * b
+                        if lum < 40:
+                            cnt[1] += 1  # black outline & deep hood shadow
+                        elif lum >= 162 or (r > 185 and g > 135):
+                            cnt[3] += 1  # white shinobi mask, hands, arrow tip, bowstring, quiver fletchings
+                        else:
+                            cnt[2] += 1  # deep indigo/cobalt hooded cloak, bow, sash
+                fg = cnt[1] + cnt[2] + cnt[3]
+                tot = fg + cnt[0]
+                if fg * 3 < tot:
+                    continue
+                if cnt[3] * 3 >= fg:
+                    grid[oy + ty][ox + tx] = 3
+                elif cnt[2] * 3 >= fg:
+                    grid[oy + ty][ox + tx] = 2
+                else:
+                    grid[oy + ty][ox + tx] = 1
+        # Crisp white shinobi face mask under hood (+ gleaming arrow shaft/tip when drawing!)
+        if s_idx == 0:
+            grid[4][6] = 3; grid[4][7] = 3
+        else:
+            grid[4][7] = 3; grid[4][8] = 3
+            grid[6][0] = 3; grid[6][1] = 3; grid[6][2] = 3; grid[6][3] = 3; grid[6][4] = 3; grid[6][5] = 3
+        put_16x16_grid(pt1_adv_enemies, 0xC0 + s_idx * 4, grid)
+
     # --- Floating Powerup Pickup Name Banners (0x80..0xB5: 9 x 6 tiles = 54 tiles) ---
     # Written into BOTH pt1 (Arcade) and pt1_adv_enemies (Adventure traversal) AFTER all boss
     # banks have already cloned pt1, so zero boss tiles are affected.
@@ -3663,6 +3717,12 @@ def build_chr():
         for i in range(4):
             blit_grid(p, pt1_adv_enemies, 0x70 + i * 4, 2, 2, 6 + i * 20, 6, PAL_CRIMSON)
     save_preview("preview_tengu_enemy.png", 6 + 4 * 20 + 2, 28, _draw_tengu_en)
+
+    # 10b. Hooded Shadow Archer Sentry (2x 16x16 idle/draw frames in Bank 13 at 0xC0..0xC7)
+    def _draw_sentry_en(p):
+        for i in range(2):
+            blit_grid(p, pt1_adv_enemies, 0xC0 + i * 4, 2, 2, 6 + i * 20, 6, PAL_BLUE)
+    save_preview("preview_sentry_enemy.png", 6 + 2 * 20 + 2, 28, _draw_sentry_en)
 
     # 11. Powerups (all 8 icons + floating pickup text labels + refresh screenshots/pup_*.png 60x60 README icons)
     pup_preview_specs = [

@@ -1094,27 +1094,20 @@ static void adv_render_sprites_b2(void) {
         } else {
             zp_sy = (unsigned char)adv.en_y[i];
         }
-        if (et <= EN_BAT) {
-            /* Wanyudo (EN_SLIME: 0x60..0x6C) & Flying Tengu (EN_BAT: 0x70..0x7C) — 16x16 hero-sized */
-            zp_sx = (unsigned char)((unsigned char)dx - 4);
-            if (zp_sx < 240 && spr_idx < 240) {
-                if (et == EN_SLIME) {
-                    zp_sy -= 8;
-                    zp_st = (unsigned char)(SPR_WANYUDO_0 + d_base);
-                } else {
-                    zp_sy -= 4;
-                    zp_st = (unsigned char)(SPR_TENGU_EN_0 + d_base);
-                }
+        /* All standard Adventure enemies are 16x16 hero-sized (CHR1 bank 13):
+           Wanyudo (0x60..0x6C), Flying Tengu (0x70..0x7C), Shadow Archer Sentry (0xC0/0xC4). */
+        zp_sx = (unsigned char)((unsigned char)dx - 4);
+        if (zp_sx < 240 && spr_idx < 240) {
+            zp_sy -= (et == EN_BAT) ? 4 : 8;
+            if (et <= EN_BAT) {
+                zp_st = (unsigned char)(((et == EN_SLIME) ? SPR_WANYUDO_0 : SPR_TENGU_EN_0) + d_base);
                 zp_sa = (adv.en_vx[i] >= 0) ? OAM_FLIP_H : 0;
-                fast_archer_oam();
+            } else {
+                zp_st = (adv.en_tmr[i] < 24) ? SPR_SENTRY16_DRAW : SPR_SENTRY16_IDLE;
+                zp_sa = (adv.px > adv.en_x[i]) ? (1 | OAM_FLIP_H) : 1;
             }
-            continue;
-        } else {
-            st = (adv.en_tmr[i] < 18) ? SPR_SENTRY2 : SPR_SENTRY1;
-            sa = (adv.px < adv.en_x[i]) ? OAM_FLIP_H : 0;
+            fast_archer_oam();
         }
-        zp_sx = (unsigned char)dx; zp_st = st; zp_sa = sa;
-        fast_spr();
     }
 
     /* Pickups (cull X first) */

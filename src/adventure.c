@@ -187,40 +187,7 @@ unsigned char adv_fire_arrow_b1(unsigned char owner, unsigned int wx, unsigned i
     return 1;
 }
 
-/* Tall sprite HUD (BANK1: BANK2 is nearly full). Hearts/ammo pinned
-   top-left, stage number top-right, boss bar under it while locked.
-   Called once per frame via the bank_adv_hud wrapper (fixed bank). */
-#define ADV_PUT_SPR(sx, sy, tile, attr) do { \
-    zp_sx = (sx); zp_sy = (sy); zp_st = (tile); zp_sa = (attr); \
-    fast_spr(); \
-} while (0)
-
-void adv_draw_hud_b1(void) {
-    unsigned char i, n, m, stg, tens, ones;
-    for (i = 0; i < ADV_MAX_HP; i++) {
-        ADV_PUT_SPR((unsigned char)(8 + (i << 3)), 8, (i < adv.hp) ? SPR_HEART : SPR_HUD_NONE, 0);
-    }
-    n = (p_ammo[0] > MAX_AMMO) ? MAX_AMMO : p_ammo[0];
-    for (i = 0; i < MAX_AMMO; i++) {
-        ADV_PUT_SPR((unsigned char)(44 + (i << 3)), 8, (i < n) ? SPR_HUD_AMMO : SPR_AMMO_EMPTY, 0);
-    }
-    /* Stage number, two digits, gold palette so it reads as info, not HP. */
-    stg = (unsigned char)(adv.stage + 1);
-    tens = (stg >= 10) ? 1 : 0;
-    ones = (unsigned char)(stg - (tens ? 10 : 0));
-    ADV_PUT_SPR(232, 16, (unsigned char)(SPR_DIGIT_BASE + tens), 3);
-    ADV_PUT_SPR(240, 16, (unsigned char)(SPR_DIGIT_BASE + ones), 3);
-    if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0) {
-        /* Two rows of 8: 12 max-HP (Yukimura) on one scanline would exceed
-           the 8-sprites-per-scanline limit and flicker/drop. */
-        m = (adv.boss_max_hp > 12) ? 12 : adv.boss_max_hp;
-        for (i = 0; i < m; i++) {
-            unsigned char bx = (i < 8) ? (unsigned char)(248 - (i << 3))
-                                      : (unsigned char)(248 - ((i - 8) << 3));
-            ADV_PUT_SPR(bx, (i < 8) ? 17 : 25, (i < adv.boss_hp) ? SPR_HEART : SPR_HUD_NONE, 0);
-        }
-    }
-}
+/* Tall sprite HUD lives in BANK1 asm (_adv_draw_hud_b1 in crt0.s). */
 
 static unsigned char adv_append_hud(unsigned char *vbuf, unsigned char pos) {
     unsigned char i;

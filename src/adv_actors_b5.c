@@ -90,77 +90,76 @@ static unsigned char boss_alloc_proj(unsigned char kind, unsigned int x4, unsign
 }
 
 /* Spawn one independent ice shard sprite in adv.en_* (reused while boss_lock == 1
-   and boss_type == BOSS_YUKIONNA so player MAX_ARROWS slots stay completely free). */
-static void yuki_spawn_shard(unsigned char sx, unsigned char sy, unsigned char dir16) {
+   and boss_type == BOSS_YUKIONNA so player MAX_ARROWS slots stay completely free).
+   Caller presets sp_nx = (sx << 4), sp_ny = (sy << 4) once per volley. */
+static void __fastcall__ yuki_spawn_shard(unsigned char dir16) {
     signed char vx = yuki_vx16[dir16];
     signed char vy = YUKI_VY16(dir16);
-    sp_nx = ((signed int)sx << 4) + (vx << 2);
-    sp_ny = ((signed int)sy << 4) + (vy << 2);
-    if (sp_nx < 0 || sp_nx >= (248 << 4) || sp_ny < (16 << 4) || sp_ny >= (232 << 4)) return;
-    boss_alloc_proj((unsigned char)(dir16 + 1), (unsigned int)sp_nx, (unsigned int)sp_ny, vx, vy, 160);
+    unsigned int ux = (unsigned int)(sp_nx + (vx << 2));
+    unsigned int uy = (unsigned int)(sp_ny + (vy << 2));
+    if (ux >= (248U << 4) || (unsigned int)(uy - (16U << 4)) >= ((232U - 16U) << 4)) return;
+    for (sp_k = 0; sp_k < MAX_ADV_ENEMIES; sp_k++) {
+        if (adv.en_type[sp_k] == EN_NONE) {
+            adv.en_type[sp_k] = (unsigned char)(dir16 + 1);
+            adv.en_x[sp_k] = ux;
+            adv.en_y[sp_k] = uy;
+            adv.en_vx[sp_k] = vx;
+            adv.en_vy[sp_k] = vy;
+            adv.en_hp[sp_k] = 0;
+            adv.en_tmr[sp_k] = 160;
+            return;
+        }
+    }
 }
 
 /* Step all active custom boss projectiles:
    mode 0 = Yuki-Onna shards, 1 = Tsuchigumo curving webs, 2 = Oni wave + diagonal rocks. */
 static void adv_step_boss_proj(unsigned char mode) {
-    for (sp_k = 0; sp_k < MAX_ADV_ENEMIES; sp_k++) {
-        sp_d = adv.en_type[sp_k];
-        if (sp_d == EN_NONE) continue;
-        if (mode == 1 && sp_d >= 2 && (adv.en_tmr[sp_k] & 3) == 0) {
-            sp_sx = (unsigned char)(adv.en_x[sp_k] >> 4);
-            sp_sy = (unsigned char)(adv.en_y[sp_k] >> 4);
-            sp_sx = (sp_sx > p_px[0] + 6) ? (unsigned char)(sp_sx - (p_px[0] + 6))
-                                          : (unsigned char)((p_px[0] + 6) - sp_sx);
-            sp_sy = (sp_sy > p_py[0] + 7) ? (unsigned char)(sp_sy - (p_py[0] + 7))
-                                          : (unsigned char)((p_py[0] + 7) - sp_sy);
-            sp_d = (unsigned char)(((unsigned int)sp_sx + (unsigned int)sp_sy) >> 1);
-            if (sp_d < adv.en_hp[sp_k]) {
-                sp_nx = (signed int)adv.en_vx[sp_k] + (signed int)(signed char)(adv.en_minx[sp_k] & 0xFF);
-                if (sp_nx > 52) sp_nx = 52;
-                else if (sp_nx < -52) sp_nx = -52;
-                adv.en_vx[sp_k] = (signed char)sp_nx;
-                sp_ny = (signed int)adv.en_vy[sp_k] + (signed int)(signed char)(adv.en_minx[sp_k] >> 8);
-                if (sp_ny > 52) sp_ny = 52;
-                else if (sp_ny < -52) sp_ny = -52;
-                adv.en_vy[sp_k] = (signed char)sp_ny;
-                adv.en_hp[sp_k] = sp_d;
+    if (mode != 0) {
+        for (sp_k = 0; sp_k < MAX_ADV_ENEMIES; sp_k++) {
+            sp_d = adv.en_type[sp_k];
+            if (sp_d == EN_NONE) continue;
+            if (mode == 1 && sp_d >= 2 && (adv.en_tmr[sp_k] & 3) == 0) {
+                sp_sx = (unsigned char)(adv.en_x[sp_k] >> 4);
+                sp_sy = (unsigned char)(adv.en_y[sp_k] >> 4);
+                sp_sx = (sp_sx > p_px[0] + 6) ? (unsigned char)(sp_sx - (p_px[0] + 6))
+                                              : (unsigned char)((p_px[0] + 6) - sp_sx);
+                sp_sy = (sp_sy > p_py[0] + 7) ? (unsigned char)(sp_sy - (p_py[0] + 7))
+                                              : (unsigned char)((p_py[0] + 7) - sp_sy);
+                sp_d = (unsigned char)(((unsigned int)sp_sx + (unsigned int)sp_sy) >> 1);
+                if (sp_d < adv.en_hp[sp_k]) {
+                    sp_nx = (signed int)adv.en_vx[sp_k] + (signed int)(signed char)(adv.en_minx[sp_k] & 0xFF);
+                    if (sp_nx > 52) sp_nx = 52;
+                    else if (sp_nx < -52) sp_nx = -52;
+                    adv.en_vx[sp_k] = (signed char)sp_nx;
+                    sp_ny = (signed int)adv.en_vy[sp_k] + (signed int)(signed char)(adv.en_minx[sp_k] >> 8);
+                    if (sp_ny > 52) sp_ny = 52;
+                    else if (sp_ny < -52) sp_ny = -52;
+                    adv.en_vy[sp_k] = (signed char)sp_ny;
+                    adv.en_hp[sp_k] = sp_d;
+                }
+            } else if (mode == 2 && sp_d == 1 && (adv.en_tmr[sp_k] & 3) == 0) {
+                /* Oni Club Smash ground wave: cycle 3 animation sprites (0 -> 1 -> 2 -> 0) */
+                if (++adv.en_hp[sp_k] >= 3) adv.en_hp[sp_k] = 0;
             }
-        } else if (mode == 2 && sp_d == 1 && (adv.en_tmr[sp_k] & 3) == 0) {
-            /* Oni Club Smash ground wave: cycle 3 animation sprites (0 -> 1 -> 2 -> 0) */
-            if (++adv.en_hp[sp_k] >= 3) adv.en_hp[sp_k] = 0;
         }
-        sp_nx = (signed int)adv.en_x[sp_k] + (signed int)adv.en_vx[sp_k];
-        sp_ny = (signed int)adv.en_y[sp_k] + (signed int)adv.en_vy[sp_k];
-        if (sp_nx < 0 || sp_nx >= (244 << 4) || sp_ny < (12 << 4) || sp_ny >= (232 << 4) || --adv.en_tmr[sp_k] == 0) {
-            adv.en_type[sp_k] = EN_NONE;
-            continue;
-        }
-        adv.en_x[sp_k] = (unsigned int)sp_nx;
-        adv.en_y[sp_k] = (unsigned int)sp_ny;
-        if (!p_alive[0] || p_px[0] >= 248 || p_py[0] >= 232) continue;
-        if (p_dash[0] >= 3 && p_catch[0] == 0) continue;
-        sp_sx = (unsigned char)((unsigned int)sp_nx >> 4);
-        sp_sy = (unsigned char)((unsigned int)sp_ny >> 4);
-        if (mode == 2 && adv.en_type[sp_k] == 1) {
-            /* 16x16 ground shockwave: low floor hitbox [sy+4..sy+15] so player can jump over it */
-            if (p_px[0] + PLR_W >= sp_sx + 2 && p_px[0] <= sp_sx + 14 &&
-                p_py[0] + PLR_H >= sp_sy + 4 && p_py[0] <= sp_sy + 15) {
-                if (p_invuln[0] == 0) adv_hurt_player(0);
-            }
-        } else if ((unsigned char)(sp_sx + 4 - p_px[0]) <= PLR_W &&
-                   (unsigned char)(sp_sy + 4 - p_py[0]) <= PLR_H) {
-            adv.en_type[sp_k] = EN_NONE;
-            if (p_catch[0] > 0 && p_ammo[0] < MAX_AMMO) {
-                p_ammo[0]++;
-                p_dash_cd[0] = 0;
-                p_arrtype[0] = ARR_BOLT;
-                if (p_spec_cnt[0] < MAX_AMMO) p_spec_cnt[0]++;
-                hud_dirty |= 1;
-                adv_spawn_particle(adv.px + 2, adv.py + 2, SPR_CATCH2, 1);
-                adv_sfx(SFX_CATCH);
-            } else if (p_invuln[0] == 0) {
-                adv_hurt_player(0);
-            }
+    }
+    sp_d = fast_boss_proj_step(mode);
+    if (sp_d & 0x80) {
+        if (p_invuln[0] == 0) adv_hurt_player(0);
+    }
+    sp_d &= 0x7F;
+    while (sp_d--) {
+        if (p_catch[0] > 0 && p_ammo[0] < MAX_AMMO) {
+            p_ammo[0]++;
+            p_dash_cd[0] = 0;
+            p_arrtype[0] = ARR_BOLT;
+            if (p_spec_cnt[0] < MAX_AMMO) p_spec_cnt[0]++;
+            hud_dirty |= 1;
+            adv_spawn_particle(adv.px + 2, adv.py + 2, SPR_CATCH2, 1);
+            adv_sfx(SFX_CATCH);
+        } else if (p_invuln[0] == 0) {
+            adv_hurt_player(0);
         }
     }
 }
@@ -879,29 +878,29 @@ void adv_step_enemies_boss_b5(void) {
                         }
                     }
                     if (adv.boss_x >= adv.boss_cam_x && adv.boss_y >= adv.boss_cam_y) {
-                        sp_sx = (unsigned char)(adv.boss_x - adv.boss_cam_x + 12);
-                        sp_sy = (unsigned char)(adv.boss_y - adv.boss_cam_y + 12);
+                        sp_nx = (signed int)((unsigned int)(unsigned char)(adv.boss_x - adv.boss_cam_x + 12) << 4);
+                        sp_ny = (signed int)((unsigned int)(unsigned char)(adv.boss_y - adv.boss_cam_y + 12) << 4);
                         if (sp_d == 0) {
                             if (adv.boss_tmr == 44) {
-                                for (sp_d = 0; sp_d < 16; sp_d += 2) yuki_spawn_shard(sp_sx, sp_sy, sp_d);
+                                for (sp_d = 0; sp_d < 16; sp_d += 2) yuki_spawn_shard(sp_d);
                                 adv_sfx(SFX_CLANG);
                             } else if (fast && adv.boss_tmr == 20) {
-                                for (sp_d = 1; sp_d < 16; sp_d += 4) yuki_spawn_shard(sp_sx, sp_sy, sp_d);
+                                for (sp_d = 1; sp_d < 16; sp_d += 4) yuki_spawn_shard(sp_d);
                                 adv_sfx(SFX_SHOOT);
                             }
                         } else if (sp_d == 1) {
                             if (adv.boss_tmr <= 44 && adv.boss_tmr >= 12 && ((adv.boss_tmr & 3) == 0)) {
                                 sp_d = (unsigned char)((44 - adv.boss_tmr) >> 2);
-                                yuki_spawn_shard(sp_sx, sp_sy, (unsigned char)((sp_d * 2 + (adv.boss_dir ? 0 : 8)) & 15));
+                                yuki_spawn_shard((unsigned char)((sp_d * 2 + (adv.boss_dir ? 0 : 8)) & 15));
                                 if (sp_d == 0 || sp_d == 4) adv_sfx(SFX_SHOOT);
                             }
                         } else {
                             if (adv.boss_tmr == 44) {
-                                for (sp_d = 8; sp_d <= 16; sp_d += 2) yuki_spawn_shard(sp_sx, sp_sy, (unsigned char)(sp_d & 15));
+                                for (sp_d = 8; sp_d <= 16; sp_d += 2) yuki_spawn_shard((unsigned char)(sp_d & 15));
                                 adv_sfx(SFX_CLANG);
                             } else if (adv.boss_tmr == 26) {
-                                for (sp_d = 9; sp_d < 16; sp_d += 2) yuki_spawn_shard(sp_sx, sp_sy, sp_d);
-                                yuki_spawn_shard(sp_sx, sp_sy, 4);
+                                for (sp_d = 9; sp_d < 16; sp_d += 2) yuki_spawn_shard(sp_d);
+                                yuki_spawn_shard(4);
                                 adv_sfx(SFX_SHOOT);
                             }
                         }

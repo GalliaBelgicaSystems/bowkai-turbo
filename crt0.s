@@ -5,7 +5,7 @@
 
 	.export _exit,__STARTUP__:absolute=1
 	.export _mmc1_set_bank,_mmc1_set_chr1
-	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run
+	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run,_fast_boss_proj_oam,_fast_boss_proj_step,_adv_draw_hud_b1
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.exportzp _mmc1_bank,_adv_sp_idx,_adv_sp_x,_adv_sp_c,_nmi_cnt
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
@@ -1245,6 +1245,160 @@ _fast_adv_col:
 	ldx #0
 	rts
 
+; void adv_draw_hud_b1(void);
+; BANK1: fast OAM emitter for tall-stage sprite HUD (3 hearts, 3 ammo, 2 stage
+; digits, and up to 12 boss hearts in 2 rows of 8). Cuts ~4,300 cycles/frame.
+ADV_HP          = $7C00 + 12
+ADV_STAGE       = $7C00 + 14
+ADV_BOSS_LOCK   = $7C00 + 16
+ADV_BOSS_ACTIVE = $7C00 + 17
+ADV_BOSS_HP     = $7C00 + 19
+ADV_BOSS_MAX_HP = $7C00 + 20
+
+_adv_draw_hud_b1:
+	ldx <_spr_idx
+	; 3 Player hearts at x=8,16,24 y=8
+	ldy #0
+	lda #8
+	sta <_zp_sx
+@hp_loop:
+	lda #8
+	sta OAM_BUF+0,x
+	cpy ADV_HP
+	lda #$4E            ; SPR_HUD_NONE
+	bcs @hp_t
+	lda #$47            ; SPR_HEART
+@hp_t:
+	sta OAM_BUF+1,x
+	lda #0
+	sta OAM_BUF+2,x
+	lda <_zp_sx
+	sta OAM_BUF+3,x
+	clc
+	adc #8
+	sta <_zp_sx
+	inx
+	inx
+	inx
+	inx
+	iny
+	cpy #3
+	bcc @hp_loop
+
+	; 3 Player ammo pips at x=44,52,60 y=8
+	ldy #0
+	lda #44
+	sta <_zp_sx
+@am_loop:
+	lda #8
+	sta OAM_BUF+0,x
+	cpy _p_ammo
+	lda #$EA            ; SPR_AMMO_EMPTY
+	bcs @am_t
+	lda #$4F            ; SPR_HUD_AMMO
+@am_t:
+	sta OAM_BUF+1,x
+	lda #0
+	sta OAM_BUF+2,x
+	lda <_zp_sx
+	sta OAM_BUF+3,x
+	clc
+	adc #8
+	sta <_zp_sx
+	inx
+	inx
+	inx
+	inx
+	iny
+	cpy #3
+	bcc @am_loop
+
+	; Stage number (adv.stage + 1) as two gold digits at x=232,240 y=16
+	lda ADV_STAGE
+	clc
+	adc #1
+	ldy #$E0            ; SPR_DIGIT_BASE ('0')
+	cmp #10
+	bcc @stg_lt10
+	sec
+	sbc #10
+	iny                 ; '1'
+@stg_lt10:
+	clc
+	adc #$E0            ; ones tile
+	sta <_zp_st
+	lda #16
+	sta OAM_BUF+0,x
+	sta OAM_BUF+4,x
+	tya
+	sta OAM_BUF+1,x
+	lda <_zp_st
+	sta OAM_BUF+5,x
+	lda #3
+	sta OAM_BUF+2,x
+	sta OAM_BUF+6,x
+	lda #232
+	sta OAM_BUF+3,x
+	lda #240
+	sta OAM_BUF+7,x
+	txa
+	clc
+	adc #8
+	tax
+
+	; Boss HP bar (up to 12 hearts: 8 on y=17, remainder on y=25, right-aligned from x=248)
+	lda ADV_BOSS_LOCK
+	beq @hud_done
+	lda ADV_BOSS_ACTIVE
+	beq @hud_done
+	lda ADV_BOSS_HP
+	beq @hud_done
+	lda ADV_BOSS_MAX_HP
+	cmp #12
+	bcc @bm_ok
+	lda #12
+@bm_ok:
+	beq @hud_done
+	sta <_zp_i          ; m (1..12)
+	ldy #0
+	lda #248
+	sta <_zp_sx
+	lda #17
+	sta <_zp_sy
+@bh_loop:
+	cpy #8
+	bne @bh_same_row
+	lda #248
+	sta <_zp_sx
+	lda #25
+	sta <_zp_sy
+@bh_same_row:
+	lda <_zp_sy
+	sta OAM_BUF+0,x
+	cpy ADV_BOSS_HP
+	lda #$4E            ; SPR_HUD_NONE
+	bcs @bh_t
+	lda #$47            ; SPR_HEART
+@bh_t:
+	sta OAM_BUF+1,x
+	lda #0
+	sta OAM_BUF+2,x
+	lda <_zp_sx
+	sta OAM_BUF+3,x
+	sec
+	sbc #8
+	sta <_zp_sx
+	inx
+	inx
+	inx
+	inx
+	iny
+	cpy <_zp_i
+	bcc @bh_loop
+@hud_done:
+	stx <_spr_idx
+	rts
+
 .segment "BANK2"
 ; void __fastcall__ fast_adv_boss_oam(void);
 ; Emits 32x32 (16-sprite) boss at (_zp_sx, _zp_sy), base tile _zp_st, attr _zp_sa.
@@ -1325,6 +1479,416 @@ _fast_adv_boss_oam:
 	jmp @row_loop
 @done_boss:
 	stx <_spr_idx
+	rts
+
+; AdvState ($7C00) enemy/projectile field addresses (pinned by tools/check_adv_offsets.py)
+ADV_EN_TYPE	= $7C00 + 36
+ADV_EN_X	= $7C00 + 46
+ADV_EN_Y	= $7C00 + 66
+ADV_EN_VX	= $7C00 + 86
+ADV_EN_VY	= $7C00 + 96
+ADV_EN_HP	= $7C00 + 106
+ADV_EN_TMR	= $7C00 + 116
+
+; 16-way Yuki-Onna ice shard tile & OAM attribute LUTs (Pal 1: Cobalt/White)
+yuki_shard_tile_b2:
+	.byte $EB, $EC, $EC, $EC, $ED, $EC, $EC, $EC
+	.byte $EB, $EC, $EC, $EC, $ED, $EC, $EC, $EC
+yuki_shard_attr_b2:
+	.byte $01, $01, $01, $01, $01, $41, $41, $41
+	.byte $41, $C1, $C1, $C1, $81, $81, $81, $81
+
+; void __fastcall__ fast_boss_proj_oam(unsigned char boss_type);
+; BANK2: emits OAM for Yuki-Onna (8), Tsuchigumo (9), or Oni (10) projectiles
+; stored in adv.en_* (12.4 fixed-point coords), rotating slot order each frame.
+_fast_boss_proj_oam:
+	sta <_zp_i          ; boss_type (8=Yuki, 9=Tsuchi, 10=Oni)
+	lda _frame_cnt
+	and #$0F
+	cmp #10
+	bcc @rot_ok
+	sbc #10
+@rot_ok:
+	sta <TEMP+1         ; current slot (0..9)
+	lda #10
+	sta <TEMP+0         ; remaining slots
+	ldx <_spr_idx
+@oam_loop:
+	cpx #220
+	bcc @oam_room
+	jmp @oam_done
+@oam_room:
+	ldy <TEMP+1
+	lda ADV_EN_TYPE,y
+	bne @oam_active
+	jmp @oam_next
+@oam_active:
+	sta <_zp_tmp        ; t
+	tya
+	asl a
+	tay                 ; Y = slot * 2
+	; sx = en_x >> 4
+	lda ADV_EN_X+1,y
+	asl a
+	asl a
+	asl a
+	asl a
+	sta <TEMP+2
+	lda ADV_EN_X,y
+	lsr a
+	lsr a
+	lsr a
+	lsr a
+	ora <TEMP+2
+	sta <TEMP+2         ; sx
+	; sy = en_y >> 4
+	lda ADV_EN_Y+1,y
+	asl a
+	asl a
+	asl a
+	asl a
+	sta <TEMP+3
+	lda ADV_EN_Y,y
+	lsr a
+	lsr a
+	lsr a
+	lsr a
+	ora <TEMP+3
+	sta <TEMP+3         ; sy
+
+	lda <_zp_i          ; boss_type
+	cmp #8              ; BOSS_YUKIONNA (hot path)
+	bne @oam_not_yuki
+	ldy <_zp_tmp
+	dey
+	tya
+	and #$0F
+	tay
+	lda <TEMP+3
+	sta OAM_BUF+0,x
+	lda yuki_shard_tile_b2,y
+	sta OAM_BUF+1,x
+	lda yuki_shard_attr_b2,y
+	sta OAM_BUF+2,x
+	lda <TEMP+2
+	sta OAM_BUF+3,x
+	inx
+	inx
+	inx
+	inx
+	jmp @oam_next
+
+@oam_not_yuki:
+	cmp #10             ; BOSS_ONI
+	bne @oam_tsuchi
+	lda <_zp_tmp
+	cmp #1              ; 16x16 Oni Club Smash Wave
+	bne @oam_oni_rock
+	cpx #208
+	bcs @oam_next
+	stx <_spr_idx
+	lda <TEMP+2
+	sta <_zp_sx
+	lda <TEMP+3
+	sta <_zp_sy
+	ldy <TEMP+1
+	lda ADV_EN_HP,y
+	cmp #3
+	bcc @wave_fok
+	lda #0
+@wave_fok:
+	asl a
+	asl a
+	clc
+	adc #$EE            ; SPR_ONI_WAVE0
+	sta <_zp_st
+	lda ADV_EN_VX,y
+	beq @wave_noflip
+	bmi @wave_noflip
+	lda #$43            ; 3 | OAM_FLIP_H
+	bne @wave_emit
+@wave_noflip:
+	lda #$03
+@wave_emit:
+	sta <_zp_sa
+	jsr _fast_archer_oam
+	ldx <_spr_idx
+	jmp @oam_next
+
+@oam_oni_rock:
+	lda #$FA            ; SPR_ONI_ROCK
+	sta OAM_BUF+1,x
+	lda #$03            ; pal 3
+	bne @oam_spin
+
+@oam_tsuchi:
+	lda #$A0            ; SPR_SPIDER_WEB
+	sta OAM_BUF+1,x
+	lda #$01            ; pal 1
+@oam_spin:
+	sta <_zp_sa
+	lda _frame_cnt
+	clc
+	adc <TEMP+1
+	tay
+	and #$04
+	beq @spin_v
+	lda <_zp_sa
+	ora #$40
+	sta <_zp_sa
+@spin_v:
+	tya
+	and #$08
+	beq @spin_emit
+	lda <_zp_sa
+	ora #$80
+	sta <_zp_sa
+@spin_emit:
+	lda <TEMP+3
+	sta OAM_BUF+0,x
+	lda <_zp_sa
+	sta OAM_BUF+2,x
+	lda <TEMP+2
+	sta OAM_BUF+3,x
+	inx
+	inx
+	inx
+	inx
+
+@oam_next:
+	inc <TEMP+1
+	lda <TEMP+1
+	cmp #10
+	bcc @oam_dec
+	lda #0
+	sta <TEMP+1
+@oam_dec:
+	dec <TEMP+0
+	beq @oam_done
+	jmp @oam_loop
+@oam_done:
+	stx <_spr_idx
+	rts
+
+.segment "BANK5"
+; unsigned char __fastcall__ fast_boss_proj_step(unsigned char mode);
+; BANK5: steps all 10 custom boss projectiles (12.4 fixed point in adv.en_*),
+; applies bounds/timer expiry, and checks player hitboxes.
+; Returns bits 0..6 = count of 8x8 projectile hits (killed on hit),
+; bit 7 = Oni 16x16 ground shockwave hit (persists, uncatchable).
+_fast_boss_proj_step:
+	cmp #2
+	bne @not_m2
+	lda #$80
+	bne @st_m
+@not_m2:
+	lda #0
+@st_m:
+	sta <_zp_i          ; bit 7 set iff mode == 2 (Oni)
+	lda #0
+	sta <_zp_st         ; hit result bitmask/count
+	sta <_zp_sa         ; can_hit = 0
+	lda _p_alive
+	beq @no_hit
+	lda _p_px
+	cmp #248
+	bcs @no_hit
+	lda _p_py
+	cmp #232
+	bcs @no_hit
+	lda _p_dash
+	cmp #3
+	bcc @can_hit
+	lda _p_catch
+	beq @no_hit
+@can_hit:
+	lda #1
+	sta <_zp_sa         ; can_hit = 1
+	lda _p_px
+	sec
+	sbc #4
+	sta <_zp_sx         ; px - 4
+	lda _p_py
+	sec
+	sbc #4
+	sta <_zp_sy         ; py - 4
+@no_hit:
+	ldx #9
+	ldy #18
+@step_loop:
+	lda ADV_EN_TYPE,x
+	bne @step_act
+	jmp @step_next
+@step_act:
+	; nx = en_x + (signed char)en_vx
+	lda ADV_EN_VX,x
+	bpl @vx_pos
+	clc
+	adc ADV_EN_X,y
+	sta ADV_EN_X,y
+	lda ADV_EN_X+1,y
+	adc #$FF
+	jmp @chk_x
+@vx_pos:
+	clc
+	adc ADV_EN_X,y
+	sta ADV_EN_X,y
+	lda ADV_EN_X+1,y
+	adc #$00
+@chk_x:
+	sta ADV_EN_X+1,y
+	; 0 <= nx < (244 << 4) = $0F40
+	cmp #$0F
+	bcc @x_ok
+	bne @step_kill
+	lda ADV_EN_X,y
+	cmp #$40
+	bcs @step_kill
+@x_ok:
+	; ny = en_y + (signed char)en_vy
+	lda ADV_EN_VY,x
+	bpl @vy_pos
+	clc
+	adc ADV_EN_Y,y
+	sta ADV_EN_Y,y
+	lda ADV_EN_Y+1,y
+	adc #$FF
+	jmp @chk_y
+@vy_pos:
+	clc
+	adc ADV_EN_Y,y
+	sta ADV_EN_Y,y
+	lda ADV_EN_Y+1,y
+	adc #$00
+@chk_y:
+	sta ADV_EN_Y+1,y
+	; (12 << 4) = $00C0 <= ny < (232 << 4) = $0E80
+	beq @chk_ylo
+	cmp #$0E
+	bcc @y_ok
+	bne @step_kill
+	lda ADV_EN_Y,y
+	bmi @step_kill
+	bpl @y_ok
+@chk_ylo:
+	lda ADV_EN_Y,y
+	cmp #$C0
+	bcc @step_kill
+@y_ok:
+	dec ADV_EN_TMR,x
+	bne @chk_hit
+@step_kill:
+	lda #0
+	sta ADV_EN_TYPE,x
+	jmp @step_next
+
+@chk_hit:
+	lda <_zp_sa         ; can_hit
+	bne @do_hit
+	jmp @step_next
+@do_hit:
+	; Compute sx = en_x >> 4
+	lda ADV_EN_X+1,y
+	asl a
+	asl a
+	asl a
+	asl a
+	sta <_zp_tmp
+	lda ADV_EN_X,y
+	lsr a
+	lsr a
+	lsr a
+	lsr a
+	ora <_zp_tmp        ; A = sx
+	; Oni 16x16 wave check only when mode == 2 (bit 7 of _zp_i) && en_type == 1
+	bit <_zp_i
+	bpl @hit8
+	sta <TEMP+0         ; save sx
+	lda ADV_EN_TYPE,x
+	cmp #1
+	bne @hit8_reload
+	; Oni 16x16 wave hitbox:
+	; p_px + 12 >= sx + 2 (sx <= p_px + 10) && p_px <= sx + 14
+	lda <TEMP+0
+	clc
+	adc #14
+	bcs @ow_x2
+	cmp _p_px
+	bcc @step_next
+@ow_x2:
+	lda _p_px
+	clc
+	adc #10
+	bcs @ow_y
+	cmp <TEMP+0
+	bcc @step_next
+@ow_y:
+	; Compute sy = en_y >> 4
+	lda ADV_EN_Y+1,y
+	asl a
+	asl a
+	asl a
+	asl a
+	sta <_zp_tmp
+	lda ADV_EN_Y,y
+	lsr a
+	lsr a
+	lsr a
+	lsr a
+	ora <_zp_tmp        ; A = sy
+	sta <TEMP+1
+	; p_py + 14 >= sy + 4 (p_py + 10 >= sy) && p_py <= sy + 15
+	clc
+	adc #15
+	cmp _p_py
+	bcc @step_next
+	lda _p_py
+	clc
+	adc #10
+	cmp <TEMP+1
+	bcc @step_next
+	lda <_zp_st
+	ora #$80
+	sta <_zp_st
+	jmp @step_next
+
+@hit8_reload:
+	lda <TEMP+0         ; A = sx
+@hit8:
+	sec
+	sbc <_zp_sx         ; sx - (p_px - 4) == sx + 4 - p_px
+	cmp #13             ; <= PLR_W (12)
+	bcs @step_next
+	; X overlapped: now compute sy = en_y >> 4
+	lda ADV_EN_Y+1,y
+	asl a
+	asl a
+	asl a
+	asl a
+	sta <_zp_tmp
+	lda ADV_EN_Y,y
+	lsr a
+	lsr a
+	lsr a
+	lsr a
+	ora <_zp_tmp        ; A = sy
+	sec
+	sbc <_zp_sy         ; sy - (p_py - 4) == sy + 4 - p_py
+	cmp #15             ; <= PLR_H (14)
+	bcs @step_next
+	; Hit! Kill projectile and increment hit counter
+	lda #0
+	sta ADV_EN_TYPE,x
+	inc <_zp_st
+@step_next:
+	dey
+	dey
+	dex
+	bmi @step_done
+	jmp @step_loop
+@step_done:
+	lda <_zp_st
+	ldx #0
 	rts
 
 .segment "CHARS"

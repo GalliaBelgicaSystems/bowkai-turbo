@@ -643,32 +643,6 @@ static const unsigned char adv_boss_base2[4] = {
 };
 static const unsigned char adv_boss_pal2[8] = { 0, 0, 2, 3, 1, 3, 1, 2 };
 
-/* 16-way Yuki-Onna ice shard tile & OAM attribute LUTs (Pal 1: Cobalt/White). */
-static const unsigned char yuki_shard_tile2[16] = {
-    SPR_ICE_SHARD_H, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D,
-    SPR_ICE_SHARD_V, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D,
-    SPR_ICE_SHARD_H, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D,
-    SPR_ICE_SHARD_V, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D
-};
-static const unsigned char yuki_shard_attr2[16] = {
-    1,
-    1,
-    1,
-    1,
-    1,
-    1 | OAM_FLIP_H,
-    1 | OAM_FLIP_H,
-    1 | OAM_FLIP_H,
-    1 | OAM_FLIP_H,
-    1 | OAM_FLIP_H | OAM_FLIP_V,
-    1 | OAM_FLIP_H | OAM_FLIP_V,
-    1 | OAM_FLIP_H | OAM_FLIP_V,
-    1 | OAM_FLIP_V,
-    1 | OAM_FLIP_V,
-    1 | OAM_FLIP_V,
-    1 | OAM_FLIP_V
-};
-
 static void adv_draw_boss_spr_b2(unsigned int cam0) {
     unsigned int dx, sy;
     unsigned char bt, bf, atk, sa, base;
@@ -964,39 +938,7 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
             }
         } else if (adv.boss_active && adv.boss_hp > 0 &&
                    adv.boss_type >= BOSS_YUKIONNA && adv.boss_type <= BOSS_ONI) {
-            unsigned char srot = (unsigned char)(frame_cnt % MAX_ADV_ENEMIES);
-            for (k = 0; k < MAX_ADV_ENEMIES; k++) {
-                unsigned char t, d;
-                if (spr_idx >= 220) break;
-                i = (unsigned char)(k + srot);
-                if (i >= MAX_ADV_ENEMIES) i -= MAX_ADV_ENEMIES;
-                t = adv.en_type[i];
-                if (t == EN_NONE) continue;
-                zp_sx = (unsigned char)(adv.en_x[i] >> 4);
-                zp_sy = (unsigned char)(adv.en_y[i] >> 4);
-                if (adv.boss_type == BOSS_ONI) {
-                    if (t == 1) {
-                        /* 16x16 Club Smash Ground Wave alternating between 3 sprites (0xEE, 0xF2, 0xF6) */
-                        if (spr_idx >= 208) continue;
-                        d = adv.en_hp[i];
-                        if (d >= 3) d = 0;
-                        zp_st = (unsigned char)(SPR_ONI_WAVE0 + (d << 2));
-                        zp_sa = (unsigned char)(3 | ((adv.en_vx[i] > 0) ? OAM_FLIP_H : 0));
-                        fast_archer_oam();
-                        continue;
-                    }
-                    zp_st = SPR_ONI_ROCK;
-                    zp_sa = (unsigned char)(3 | (((frame_cnt + i) & 4) ? OAM_FLIP_H : 0) | (((frame_cnt + i) & 8) ? OAM_FLIP_V : 0));
-                } else if (adv.boss_type == BOSS_TSUCHIGUMO) {
-                    zp_st = SPR_SPIDER_WEB;
-                    zp_sa = (unsigned char)(1 | (((frame_cnt + i) & 4) ? OAM_FLIP_H : 0) | (((frame_cnt + i) & 8) ? OAM_FLIP_V : 0));
-                } else {
-                    d = (unsigned char)((t - 1) & 15);
-                    zp_st = yuki_shard_tile2[d];
-                    zp_sa = yuki_shard_attr2[d];
-                }
-                fast_spr();
-            }
+            fast_boss_proj_oam(adv.boss_type);
         }
         fast_particles_oam();
         return;

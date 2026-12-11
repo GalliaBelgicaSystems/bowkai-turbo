@@ -2,6 +2,8 @@
 #include "sfx.h"
 #include "splash_logo_map.h"
 
+unsigned char adv_boss_rush;
+
 static void put_str(unsigned char x, unsigned char y, const char *s) {
     vram_adr(NTADR_A(x, y));
     while (*s) {
@@ -198,13 +200,15 @@ void draw_menu_screen_b0(void) {
     if (game_mode == MODE_ADVENTURE) {
         char stg[13];
         fmt_adv_stage(stg);
-        put_str(8, 11, "STAGE :");
-        put_str(16, 11, stg);
-        put_str(8, 13, "GODMODE :");
-        put_str(16, 13, adv_godmode ? "YES" : "NO ");
-        put_str(8, 15, "MUSIC :");
-        put_str(16, 15, music_on ? "ON " : "OFF");
-        put_str(8, 17, "START QUEST!");
+        put_str(8, 11, "STAGE    :");
+        put_str(19, 11, stg);
+        put_str(8, 13, "GODMODE  :");
+        put_str(19, 13, adv_godmode ? "YES" : "NO ");
+        put_str(8, 15, "BOSS RUSH:");
+        put_str(19, 15, adv_boss_rush ? "YES" : "NO ");
+        put_str(8, 17, "MUSIC    :");
+        put_str(19, 17, music_on ? "ON " : "OFF");
+        put_str(8, 19, "START QUEST!");
     } else {
         static const char * const mp_lbls[6] = {
             "ARENA :", "MATCH :", "BOTS  :", "SPEED :", "RULES :", "MUSIC :"
@@ -262,8 +266,9 @@ static unsigned char menu_cur_row(unsigned char c) {
     if (game_mode == MODE_ADVENTURE) {
         if (c == 5)  return 11;
         if (c == 6)  return 13;
-        if (c == 10) return 15;
-        return 17;
+        if (c == 7)  return 15;
+        if (c == 10) return 17;
+        return 19;
     }
     return menu_cur_rows[c];
 }
@@ -334,11 +339,11 @@ void build_menu_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsign
             if (game_mode == MODE_ADVENTURE) {
                 char stg[13];
                 fmt_adv_stage(stg);
-                adr = NTADR_A(16, menu_cur_row(5));
+                adr = NTADR_A(19, menu_cur_row(5));
                 buf[pos++] = (unsigned char)(adr >> 8) | NT_UPD_HORZ;
                 buf[pos++] = (unsigned char)(adr & 0xFF);
-                buf[pos++] = 12;
-                for (len = 0; len < 12; len++) buf[pos++] = (unsigned char)stg[len];
+                buf[pos++] = 8;
+                for (len = 0; len < 8; len++) buf[pos++] = (unsigned char)stg[len];
                 buf[pos] = NT_UPD_EOF;
                 return;
             }
@@ -353,8 +358,13 @@ void build_menu_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsign
                 len = 10;
             }
         } else if (new_cur == 7) {
-            s = bot_diff_label(bot_diff);
-            len = 6;
+            if (game_mode == MODE_ADVENTURE) {
+                s = adv_boss_rush ? "YES" : "NO ";
+                len = 3;
+            } else {
+                s = bot_diff_label(bot_diff);
+                len = 6;
+            }
         } else if (new_cur == 8) {
             s = turbo_mode ? "TURBO " : "NORMAL";
             len = 6;
@@ -365,7 +375,7 @@ void build_menu_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsign
             s = music_on ? "ON " : "OFF";
             len = 3;
         }
-        adr = NTADR_A(16, menu_cur_row(new_cur));
+        adr = NTADR_A((game_mode == MODE_ADVENTURE) ? 19 : 16, menu_cur_row(new_cur));
         buf[pos++] = (unsigned char)(adr >> 8) | NT_UPD_HORZ;
         buf[pos++] = (unsigned char)(adr & 0xFF);
         buf[pos++] = len;
@@ -391,7 +401,8 @@ unsigned char handle_menu_b0(unsigned char *buf) {
         if (game_mode == MODE_ADVENTURE) {
             if (menu_cursor == 5) menu_cursor = 11;
             else if (menu_cursor == 6) menu_cursor = 5;
-            else if (menu_cursor == 10) menu_cursor = 6;
+            else if (menu_cursor == 7) menu_cursor = 6;
+            else if (menu_cursor == 10) menu_cursor = 7;
             else menu_cursor = 10;
         } else if (game_mode == MODE_TRIALS && menu_cursor == 5) {
             menu_cursor = 0;
@@ -402,7 +413,8 @@ unsigned char handle_menu_b0(unsigned char *buf) {
     } else if (trig & PAD_DOWN) {
         if (game_mode == MODE_ADVENTURE) {
             if (menu_cursor == 5) menu_cursor = 6;
-            else if (menu_cursor == 6) menu_cursor = 10;
+            else if (menu_cursor == 6) menu_cursor = 7;
+            else if (menu_cursor == 7) menu_cursor = 10;
             else if (menu_cursor == 10) menu_cursor = 11;
             else menu_cursor = 5;
         } else if (game_mode == MODE_TRIALS && menu_cursor == 0) {
@@ -435,7 +447,11 @@ unsigned char handle_menu_b0(unsigned char *buf) {
                 target_wins = (target_wins == 3) ? 5 : 3;
             }
         } else if (menu_cursor == 7) {
-            bot_diff = (unsigned char)((bot_diff + 3 + d) % 3);
+            if (game_mode == MODE_ADVENTURE) {
+                adv_boss_rush = !adv_boss_rush;
+            } else {
+                bot_diff = (unsigned char)((bot_diff + 3 + d) % 3);
+            }
         } else if (menu_cursor == 8) {
             turbo_mode = !turbo_mode;
         } else if (menu_cursor == 9) {
@@ -481,6 +497,12 @@ void draw_hud_static_b0(void) {
                 vram_put((unsigned char)('0' + (sn - 10)));
             } else {
                 vram_put((unsigned char)('0' + sn));
+            }
+        }
+        if (adv.boss_lock && adv.boss_max_hp > 0) {
+            put_str(20, 1, "B:");
+            for (i = 0; i < adv.boss_max_hp; i++) {
+                vram_put((i < adv.boss_hp) ? TILE_HEART_FULL : TILE_HEART_NONE);
             }
         }
     } else if (game_mode == MODE_TRIALS) {

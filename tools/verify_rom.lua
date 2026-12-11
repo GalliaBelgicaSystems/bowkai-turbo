@@ -982,8 +982,16 @@ tap("start", 8)
 check(memory.readbyte(ADDR_STATE) == STATE_MENU and memory.readbyte(ADDR_MODE) == 3,
     "Expected Adventure Setup menu (MODE=ADVENTURE) after selecting ADVENTURE MODE")
 local adv_st = ""
-for i = 0, 6 do adv_st = adv_st .. string.char(ppu.readbyte(0x2000 + 11 * 32 + 16 + i)) end
+for i = 0, 6 do adv_st = adv_st .. string.char(ppu.readbyte(0x2000 + 11 * 32 + 19 + i)) end
 check(adv_st == "STAGE 1", "Expected STAGE row to show 'STAGE 1' in Adventure setup, got '" .. adv_st .. "'")
+local adv_br_lbl = ""
+for i = 0, 9 do adv_br_lbl = adv_br_lbl .. string.char(ppu.readbyte(0x2000 + 15 * 32 + 8 + i)) end
+check(adv_br_lbl == "BOSS RUSH:", "Expected 'BOSS RUSH:' row below GODMODE in Adventure setup, got '" .. adv_br_lbl .. "'")
+local adv_br_val = ""
+for i = 0, 2 do adv_br_val = adv_br_val .. string.char(ppu.readbyte(0x2000 + 15 * 32 + 19 + i)) end
+check(adv_br_val == "NO ", "Expected BOSS RUSH default OFF ('NO '), got '" .. adv_br_val .. "'")
+check(memory.readbyte(SYM["_adv_boss_rush"]) == 0, "Expected _adv_boss_rush=0 by default")
+save_shot("screenshots/adv_menu.png")
 tap("start", 10)
 for _ = 1, 180 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY then break end
@@ -2409,6 +2417,141 @@ log("[8] TALL STAGE: load=OK scroll=OK pause=OK")
 end
 
 test_tall()
+
+local function test_boss_rush()
+    local ADV_BASE        = 0x7C00
+    local OFF_PX          = 0
+    local OFF_PY          = 2
+    local OFF_CAM_X       = 4
+    local OFF_CAM_Y       = 6
+    local OFF_HP          = 12
+    local OFF_STAGE       = 14
+    local OFF_CLEAR       = 15
+    local OFF_BOSS_LOCK   = 16
+    local OFF_BOSS_ACTIVE = 17
+    local OFF_BOSS_TYPE   = 18
+    local OFF_BOSS_HP     = 19
+    local OFF_BOSS_X      = 24
+    local OFF_BOSS_Y      = 26
+    local OFF_BOSS_CAM    = 256
+    local OFF_ZONE        = 274
+    local function r16(a) return memory.readbyte(a) + memory.readbyte(a + 1) * 256 end
+    local function w16(a, v)
+        memory.writebyte(a, v % 256)
+        memory.writebyte(a + 1, math.floor(v / 256))
+    end
+
+    -- Return to Adventure setup menu via SELECT+START
+    step_n(3, { select = true, start = true })
+    step_n(12)
+    check(memory.readbyte(ADDR_STATE) == STATE_MENU and memory.readbyte(ADDR_MODE) == 3,
+        "Expected Adventure setup menu before Boss Rush check")
+
+    -- Reset stage_opt to 0 (STAGE 1) cleanly via RAM so menu navigation starts from Stage 1
+    memory.writebyte(SYM["_adv_stage_opt"], 0)
+    memory.writebyte(SYM["_adv_godmode"], 0)
+    memory.writebyte(SYM["_adv_boss_rush"], 0)
+    -- Re-enter Adventure setup menu cleanly (B -> START) so VRAM reflects defaults
+    tap("B", 8)
+    tap("start", 8)
+    check(memory.readbyte(ADDR_STATE) == STATE_MENU and memory.readbyte(ADDR_MODE) == 3,
+        "Expected fresh Adventure setup menu for Boss Rush toggle check")
+    check(ppu.readbyte(0x2000 + 11 * 32 + 6) == 0x03, "Expected cursor on STAGE row 11")
+
+    -- Navigate DOWN to GODMODE (row 13), toggle RIGHT -> YES; DOWN to BOSS RUSH (row 15), toggle RIGHT -> YES
+    local ppu_off_cnt = 0
+    memory.registerwrite(0x2001, 1, function(addr, size, val)
+        if bit.band(val, 0x18) == 0 then ppu_off_cnt = ppu_off_cnt + 1 end
+    end)
+    tap("down", 6)
+    check(ppu.readbyte(0x2000 + 13 * 32 + 6) == 0x03, "Expected cursor on GODMODE row 13")
+    tap("right", 6)
+    check(memory.readbyte(SYM["_adv_godmode"]) == 1, "Expected _adv_godmode=1 after RIGHT")
+    local gm_v = ""
+    for i = 0, 2 do gm_v = gm_v .. string.char(ppu.readbyte(0x2000 + 13 * 32 + 19 + i)) end
+    check(gm_v == "YES", "Expected GODMODE VRAM to show 'YES', got '" .. gm_v .. "'")
+
+    tap("down", 6)
+    check(ppu.readbyte(0x2000 + 15 * 32 + 6) == 0x03, "Expected cursor on BOSS RUSH row 15")
+    tap("right", 6)
+    check(memory.readbyte(SYM["_adv_boss_rush"]) == 1, "Expected _adv_boss_rush=1 after RIGHT")
+    local br_v = ""
+    for i = 0, 2 do br_v = br_v .. string.char(ppu.readbyte(0x2000 + 15 * 32 + 19 + i)) end
+    check(br_v == "YES", "Expected BOSS RUSH VRAM to show 'YES', got '" .. br_v .. "'")
+    memory.registerwrite(0x2001, 1, nil)
+    check(ppu_off_cnt == 0, "Adventure menu GODMODE/BOSS RUSH toggle turned off PPU (" .. ppu_off_cnt .. " times)")
+
+    -- Launch Boss Rush!
+    tap("start", 8)
+    for _ = 1, 180 do
+        if memory.readbyte(ADDR_STATE) == STATE_PLAY then break end
+        step_n(1)
+    end
+    check(memory.readbyte(ADDR_STATE) == STATE_PLAY, "Expected STATE_PLAY on Boss Rush Stage 1")
+    check(memory.readbyte(ADV_BASE + OFF_STAGE) == 0, "Expected Boss Rush Stage 0")
+    check(memory.readbyte(ADV_BASE + OFF_BOSS_LOCK) == 1 and memory.readbyte(ADV_BASE + OFF_BOSS_ACTIVE) == 1,
+        "Expected Boss Rush Stage 0 to spawn directly in locked boss chamber")
+    check(r16(ADV_BASE + OFF_CAM_X) == r16(ADV_BASE + OFF_BOSS_CAM),
+        string.format("Expected cam_x==boss_cam_x on Boss Rush Stage 0 (%d vs %d)",
+            r16(ADV_BASE + OFF_CAM_X), r16(ADV_BASE + OFF_BOSS_CAM)))
+    -- Verify boss HP bar ('B:') was drawn immediately in static HUD on row 1 col 20
+    check(ppu.readbyte(0x2000 + 1 * 32 + 20) == string.byte('B') and ppu.readbyte(0x2000 + 1 * 32 + 21) == string.byte(':'),
+        "Expected Boss HP 'B:' HUD immediately on Boss Rush Stage 0")
+
+    -- Verify GODMODE protects player from boss collision damage
+    memory.writebyte(ADDR_P_INVULN, 0)
+    local bx0 = r16(ADV_BASE + OFF_BOSS_X)
+    local by0 = r16(ADV_BASE + OFF_BOSS_Y)
+    w16(ADV_BASE + OFF_PX, bx0)
+    w16(ADV_BASE + OFF_PY, by0)
+    step_n(8)
+    check(memory.readbyte(ADV_BASE + OFF_HP) == 3 and memory.readbyte(ADDR_P_ALIVE) == 1,
+        string.format("Expected GODMODE to keep player alive at HP=3 on boss contact (hp=%d alive=%d)",
+            memory.readbyte(ADV_BASE + OFF_HP), memory.readbyte(ADDR_P_ALIVE)))
+
+    -- Chain through ALL 11 campaign bosses (0..10) -> ADVENTURE CLEAR!
+    local expected_types = {
+        [0] = 0,  [1] = 9,  [2] = 8,  [3] = 3,
+        [4] = 10, [5] = 4,  [6] = 6,  [7] = 7,
+        [8] = 9,  [9] = 10, [10] = 8
+    }
+    for stg = 0, 9 do
+        memory.writebyte(ADV_BASE + OFF_BOSS_HP, 0)
+        memory.writebyte(ADV_BASE + OFF_CLEAR, 1)
+        for _ = 1, 450 do
+            if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == stg + 1 then break end
+            step_n(1)
+        end
+        local ns = stg + 1
+        check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == ns,
+            string.format("Expected Boss Rush transition to Stage %d (state=%d stg=%d)",
+                ns, memory.readbyte(ADDR_STATE), memory.readbyte(ADV_BASE + OFF_STAGE)))
+        check(memory.readbyte(ADV_BASE + OFF_ZONE) == 1,
+            string.format("Expected Boss Rush Stage %d to skip Zone 0 (zone=%d)", ns, memory.readbyte(ADV_BASE + OFF_ZONE)))
+        check(memory.readbyte(ADV_BASE + OFF_BOSS_LOCK) == 1 and memory.readbyte(ADV_BASE + OFF_BOSS_ACTIVE) == 1,
+            string.format("Expected Boss Rush Stage %d locked directly in boss chamber", ns))
+        check(memory.readbyte(ADV_BASE + OFF_BOSS_TYPE) == expected_types[ns],
+            string.format("Expected Boss Rush Stage %d boss_type=%d, got %d",
+                ns, expected_types[ns], memory.readbyte(ADV_BASE + OFF_BOSS_TYPE)))
+        check(r16(ADV_BASE + OFF_CAM_X) == r16(ADV_BASE + OFF_BOSS_CAM),
+            string.format("Expected cam_x==boss_cam_x on Boss Rush Stage %d", ns))
+        step_n(20)
+        check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADDR_P_ALIVE) == 1 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
+            string.format("Expected stable boss combat + godmode on Boss Rush Stage %d", ns))
+    end
+    -- Defeat 11th boss (Stage 10: Winter Palace Yuki-Onna) -> ADVENTURE CLEAR! (STATE_MATCH_END)
+    memory.writebyte(ADV_BASE + OFF_BOSS_HP, 0)
+    memory.writebyte(ADV_BASE + OFF_CLEAR, 1)
+    local rush_clear = false
+    for _ = 1, 120 do
+        if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then rush_clear = true; break end
+        step_n(1)
+    end
+    check(rush_clear, "Expected ADVENTURE CLEAR! (STATE_MATCH_END) after defeating all 11 Boss Rush bosses")
+    log("[9] BOSS RUSH MODE: menu=OK godmode=OK all_11_bosses=OK clear=OK")
+end
+
+test_boss_rush()
 
 log("ALL 8 BOWKAI VERIFICATION CHECKS PASSED!")
 os.exit(0)

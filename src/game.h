@@ -608,6 +608,7 @@ extern unsigned int adv_pwx[MAX_PARTICLES];
 extern unsigned int adv_pwy[MAX_PARTICLES];
 extern unsigned char adv_stage_opt;
 extern unsigned char adv_godmode;  /* 1=GODMODE (player can't die), 0=normal */
+extern unsigned char adv_boss_rush; /* 1=BOSS RUSH (fight all bosses in sequence), 0=normal */
 extern unsigned char adv_cp_active;
 extern unsigned char adv_cp_stage;
 extern unsigned char adv_cp_zone;

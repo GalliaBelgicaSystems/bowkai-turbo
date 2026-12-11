@@ -107,11 +107,11 @@ void adv_load_stage_b2(unsigned char stage) {
     (void)adv_has_zone0;
     if (stage >= ADV_STAGE_COUNT) stage = 0;
     adv.stage = stage;
-    adv.zone = adv_zone_cur;
+    adv.zone = adv_boss_rush ? 1 : adv_zone_cur;
     adv.hp = ADV_MAX_HP;
 
     /* Banked decode: maps BANK4 (Zone 1) or BANK6 (Zone 0), fills adv.* metadata/entities & unpacks RLE. */
-    adv_decode_rle_fixed(stage, adv_zone_cur);
+    adv_decode_rle_fixed(stage, adv.zone);
     ncols = adv.cols;
     nrows = adv.rows;
     if (!adv.has_portal) {
@@ -188,7 +188,17 @@ void adv_load_stage_b2(unsigned char stage) {
         }
     }
 
-    if (adv_cp_active && adv_cp_stage == stage && adv_cp_zone == adv.zone && adv_cp_x > 0) {
+    if (adv_boss_rush && !adv.has_portal) {
+        adv.cam_x = adv.boss_cam_x;
+        adv.cam_y = adv.boss_cam_y;
+        adv.px = ((unsigned int)adv.boss_col << 3) + 10;
+        adv.py = adv.boss_floor_y - PLR_H;
+        adv.safe_x = adv.px;
+        adv.safe_y = adv.py;
+        p_px[0] = (unsigned char)(adv.px - adv.cam_x);
+        p_py[0] = (unsigned char)(adv.py - adv.cam_y);
+        adv.chk_hit = 3;
+    } else if (adv_cp_active && adv_cp_stage == stage && adv_cp_zone == adv.zone && adv_cp_x > 0) {
         adv.px = adv_cp_x;
         adv.py = adv_cp_y;
         adv.safe_x = adv_cp_x;
@@ -232,11 +242,12 @@ void adv_load_stage_b2(unsigned char stage) {
     for (c = 0; c < MAX_HAZARDS; c++) h_active[c] = 0;
 
     for (c = 0; c < MAX_ADV_ENEMIES; c++) {
-        if (adv.chk_hit && adv.en_type[c] != EN_NONE && (adv.en_x[c] + 16 < adv_cp_x)) {
+        if (adv_boss_rush || (adv.chk_hit && adv.en_type[c] != EN_NONE && (adv.en_x[c] + 16 < adv_cp_x))) {
             adv.en_type[c] = EN_NONE;
         }
     }
     for (c = 0; c < MAX_ADV_HAZARDS; c++) {
+        if (adv_boss_rush) adv.ah_active[c] = 0;
         fb_tick[c] = 0;
     }
 
@@ -260,6 +271,15 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.boss_vy = bs->vy;
         adv.boss_tmr = bs->tmr;
         adv.boss_gnd = (unsigned char)(bs->flags & BOSS_F_GND);
+        if (adv_boss_rush) {
+            adv.boss_lock = 1;
+            adv_c_lock = 1;
+            adv.boss_active = 1;
+            adv.boss_drop = 0;
+            if (nrows > 26 && adv.boss_x >= adv.px && adv.boss_x < adv.px + 48) {
+                adv.boss_x = adv.boss_cam_x + 212;
+            }
+        }
     }
 }
 

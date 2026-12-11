@@ -658,11 +658,25 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
     if (dx >= 224) return;
     sy = adv.boss_y - adv.cam_y;
     if (sy >= 224) return;
-    if (adv.boss_type == BOSS_YUKIONNA) {
+    if (adv.boss_type == BOSS_TSUCHIGUMO) {
+        /* Tsuchigumo: 3-frame leg walk animation while dangling (phase 0), web-spit pose (phase 1) */
+        if (adv.boss_phase != 0) {
+            base = SPR_BOSS_TSUCHI_ATK;
+            atk = 0;
+        } else {
+            /* 3-frame walk cycle (0, 1, 2) without pulling modulo into FIXED */
+            unsigned char wf = (unsigned char)((frame_cnt >> 3) & 3);
+            if (wf == 3) wf = 1; /* smooth 0 -> 1 -> 2 -> 1 scuttle */
+            base = SPR_BOSS_TSUCHI_W0;
+            atk = (unsigned char)(wf << 4);
+        }
+        sa = 3; /* Golden-amber spider body + white fangs & eye glints */
+    } else if (adv.boss_type == BOSS_YUKIONNA) {
         /* Yuki-Onna: moving pose while floating (phase 0), ice-shards pose while casting (phase 1) */
         base = SPR_BOSS_YUKI_F0;
         atk = (adv.boss_phase != 0) ? 0x10 : 0;
         sa = 1; /* Cobalt Blue + Pure White + Black */
+        if (!adv.boss_dir) sa |= OAM_FLIP_H;
     } else {
         bt = (unsigned char)(adv.boss_type & 7);   /* palette row */
         bf = (unsigned char)BOSS_FAMILY(adv.boss_type);  /* metasprite pair */
@@ -670,13 +684,37 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
         atk = (adv.boss_phase == 1 || adv.boss_tmr < 14 || (frame_cnt & 16)) ? 0x10 : 0;
         sa = adv_boss_pal2[bt];
         if (bf == BOSS_SHOGUN && adv.boss_phase == 1 && (frame_cnt & 4)) sa = 3;
+        if (!adv.boss_dir) sa |= OAM_FLIP_H;
     }
-    if (!adv.boss_dir) sa |= OAM_FLIP_H;
     zp_sx = (unsigned char)dx;
     zp_sy = (unsigned char)sy;
     zp_st = (unsigned char)(base + atk);
     zp_sa = sa;
     fast_adv_boss_oam();
+
+    if (adv.boss_type == BOSS_TSUCHIGUMO && (unsigned char)sy > ((adv.rows > 26) ? 0 : 24)) {
+        /* Draw vertical spider silk thread from spider top upward to ceiling,
+           reserving OAM headroom (spr_idx < 196) so player/arrows/webs never wrap OAM_BUF. */
+        unsigned char y_min = (adv.rows > 26) ? 0 : 24;
+        unsigned char wy = (unsigned char)sy;
+        unsigned char si = 0;
+        while (wy >= (unsigned char)(y_min + 8) && spr_idx < 196) {
+            wy -= 8;
+            zp_sx = (unsigned char)(dx + 12);
+            zp_sy = wy;
+            zp_st = (si & 1) ? SPR_WEB_STR1 : SPR_WEB_STR0;
+            zp_sa = 1; /* Pure white + pale silk blue */
+            fast_spr();
+            si++;
+        }
+        if (wy > y_min && spr_idx < 196) {
+            zp_sx = (unsigned char)(dx + 12);
+            zp_sy = y_min;
+            zp_st = (si & 1) ? SPR_WEB_STR1 : SPR_WEB_STR0;
+            zp_sa = 1;
+            fast_spr();
+        }
+    }
 }
 
 static void adv_draw_arrows_part_b2(unsigned int cam0) {
@@ -718,19 +756,27 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
         fast_spr();
     }
     if (adv.boss_lock) {
-        if (adv.boss_active && adv.boss_hp > 0 && adv.boss_type == BOSS_YUKIONNA) {
+        if (adv.boss_active && adv.boss_hp > 0 &&
+            (adv.boss_type == BOSS_YUKIONNA || adv.boss_type == BOSS_TSUCHIGUMO)) {
             unsigned char srot = (unsigned char)(frame_cnt % MAX_ADV_ENEMIES);
+            unsigned char is_sp = (adv.boss_type == BOSS_TSUCHIGUMO);
             for (k = 0; k < MAX_ADV_ENEMIES; k++) {
                 unsigned char t, d;
+                if (spr_idx >= 220) break;
                 i = (unsigned char)(k + srot);
                 if (i >= MAX_ADV_ENEMIES) i -= MAX_ADV_ENEMIES;
                 t = adv.en_type[i];
                 if (t == EN_NONE) continue;
-                d = (unsigned char)((t - 1) & 15);
                 zp_sx = (unsigned char)(adv.en_x[i] >> 4);
                 zp_sy = (unsigned char)(adv.en_y[i] >> 4);
-                zp_st = yuki_shard_tile2[d];
-                zp_sa = yuki_shard_attr2[d];
+                if (is_sp) {
+                    zp_st = SPR_SPIDER_WEB;
+                    zp_sa = (unsigned char)(1 | (((frame_cnt + i) & 4) ? OAM_FLIP_H : 0) | (((frame_cnt + i) & 8) ? OAM_FLIP_V : 0));
+                } else {
+                    d = (unsigned char)((t - 1) & 15);
+                    zp_st = yuki_shard_tile2[d];
+                    zp_sa = yuki_shard_attr2[d];
+                }
                 fast_spr();
             }
         }

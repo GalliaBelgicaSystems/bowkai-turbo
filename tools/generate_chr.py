@@ -1430,12 +1430,116 @@ def build_chr():
     sengoku_boss_32x32(0x60, "yukionna_moving.png", dark_thresh=40, bright_thresh=180, target_pt=pt1_yuki, preserve_dark=True)
     sengoku_boss_32x32(0x70, "yukionna_atk.png", dark_thresh=40, bright_thresh=180, target_pt=pt1_yuki, preserve_dark=True)
 
+    # CHR1 Bank 3 (4KB PT1 alt 2): Tsuchigumo dangling spider boss (Pal 3: Black/Gold/White)
+    # 0x60..0x8F: 3-frame walking/scuttling animation; 0x90..0x9F: web-spit attack pose;
+    # 0xA0: circular white spider web projectile; 0xA1..0xA2: vertical dangling silk string.
+    pt1_tsuchi = list(pt1)
+
+    def tsuchigumo_32x32(base_idx, filename):
+        im = Image.open(os.path.join(SENGOKU_DIR, filename)).convert("RGBA")
+        bbox = im.getbbox()
+        if bbox:
+            im = im.crop(bbox)
+        w, h = im.size
+        px = im.load()
+
+        def cls(r, g, b, a):
+            if a < 128 or (r > 250 and g > 250 and b > 250):
+                return 0
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            if lum < 45:
+                return 1  # black outline / leg creases
+            if r > 180 and g > 180 and b > 180:
+                return 3  # white fangs
+            if r >= 150 and g < 75 and b < 50:
+                return 4  # red eyes / leg tips / abdomen stripes -> highlight
+            return 2      # golden-amber spider body & legs
+
+        cxs, cys = [], []
+        for y in range(h):
+            for x in range(w):
+                if cls(*px[x, y]) in (2, 3, 4):
+                    cxs.append(x)
+                    cys.append(y)
+        pad = max(1, w // 48)
+        im = im.crop((max(0, min(cxs) - pad), max(0, min(cys) - pad),
+                      min(w, max(cxs) + 1 + pad), min(h, max(cys) + 1 + pad)))
+        w, h = im.size
+        px = im.load()
+        scale = min(32.0 / w, 32.0 / h)
+        nw = max(1, min(32, round(w * scale)))
+        nh = max(1, min(32, round(h * scale)))
+        ox = (32 - nw) // 2
+        oy = (32 - nh) // 2
+        grid = [[0] * 32 for _ in range(32)]
+        for ty in range(nh):
+            y0 = int(ty * h / nh)
+            y1 = max(y0 + 1, int((ty + 1) * h / nh))
+            for tx in range(nw):
+                x0 = int(tx * w / nw)
+                x1 = max(x0 + 1, int((tx + 1) * w / nw))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0}
+                for sy in range(y0, min(h, y1)):
+                    for sx in range(x0, min(w, x1)):
+                        cnt[cls(*px[sx, sy])] += 1
+                tot = (y1 - y0) * (x1 - x0)
+                fg = cnt[1] + cnt[2] + cnt[3] + cnt[4]
+                if fg * 2 < tot:
+                    continue
+                if cnt[3] * 3 >= fg or cnt[4] * 3 >= fg:
+                    grid[oy + ty][ox + tx] = 3
+                elif cnt[2] >= cnt[1]:
+                    grid[oy + ty][ox + tx] = 2
+                else:
+                    grid[oy + ty][ox + tx] = 1
+        for r in range(4):
+            for col in range(4):
+                tile = [grid[r * 8 + py][col * 8 : (col + 1) * 8] for py in range(8)]
+                pt1_tsuchi[base_idx + r * 4 + col] = encode_tile(tile)
+
+    tsuchigumo_32x32(0x60, "tsuchigumo_walk0.png")
+    tsuchigumo_32x32(0x70, "tsuchigumo_walk1.png")
+    tsuchigumo_32x32(0x80, "tsuchigumo_walk2.png")
+    tsuchigumo_32x32(0x90, "tsuchigumo_atk.png")
+    # 0xA0: Circular white spider web projectile (Pal 1: White + pale silk blue)
+    pt1_tsuchi[0xA0] = encode_tile(parse_8x8([
+        "...33...",
+        ".3.22.3.",
+        "..3..3..",
+        "32.33.23",
+        "32.33.23",
+        "..3..3..",
+        ".3.22.3.",
+        "...33...",
+    ]))
+    # 0xA1..0xA2: Vertical dangling spider silk string (2 alternating organic strands)
+    pt1_tsuchi[0xA1] = encode_tile(parse_8x8([
+        "...3....",
+        "...32...",
+        "...3....",
+        "..23....",
+        "...3....",
+        "...3....",
+        "...32...",
+        "...3....",
+    ]))
+    pt1_tsuchi[0xA2] = encode_tile(parse_8x8([
+        "...3....",
+        "..23....",
+        "...3....",
+        "...32...",
+        "...3....",
+        "...3....",
+        "..23....",
+        "...3....",
+    ]))
+
     # 16 KB CHR-ROM = 4 x 4KB MMC1 banks:
     #   Bank 0: PT0 background
     #   Bank 1: PT1 default sprites (Daitengu, Shuten-Doji, Orochi, Tamamo)
     #   Bank 2: PT1 Yuki-Onna sprites (0x60 moving, 0x70 ice-shards attack)
-    #   Bank 3: PT1 spare (copy of Bank 1)
-    chr_data = b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1)
+    #   Bank 3: PT1 Tsuchigumo sprites (0x60..0x8F walk0-2, 0x90 atk, 0xA0 web, 0xA1..0xA2 string)
+    chr_data = b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1_tsuchi)
     assert len(chr_data) == 16384, f"Expected 16384 bytes, got {len(chr_data)}"
 
     os.makedirs(os.path.dirname(OUT_CHR), exist_ok=True)

@@ -1485,6 +1485,8 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
     save_shot(string.format("screenshots/adventure_boss%d.png", expect_type + 1))
     if expect_type == 8 and not tall then
         save_shot("screenshots/adventure_boss_yukionna_moving.png")
+    elseif expect_type == 9 and not tall then
+        save_shot("screenshots/adventure_boss_tsuchigumo_dangling.png")
     end
     -- Runtime proof that the loader paired this ID with the matching AI: the
     -- Tengu flyer never reports ground contact and stays in its y=56..152
@@ -1542,6 +1544,73 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
         check(max_shards >= 6 and max_dirs >= 6 and shard_oam >= 6, string.format(
             "Expected Yuki-Onna to fire multi-directional ice shard sprites (shards=%d dirs=%d oam=%d)",
             max_shards, max_dirs, shard_oam))
+    elseif expect_type == 9 then
+        -- Tsuchigumo: verify centered dangling position, silk string OAM tiles (0xA1..0xA2),
+        -- 3 spider web projectiles (OAM 0xA0), middle stays straight while left/right curve outward.
+        local str_oam, web_oam, saw_three, shot_saved = 0, 0, false, false
+        local mid_slot, mid_vx0, mid_vy0, mid_tmr_prev, mid_drift = nil, nil, nil, 255, false
+        local side_slot, side_vx0, side_vy0, side_curved = nil, nil, nil, false
+        local bcam = read_u16(ADV_BASE + OFF_BOSS_CAM)
+        check(read_u16(ADV_BASE + OFF_BOSS_X) == bcam + 112,
+            string.format("Expected Tsuchigumo centered at boss_cam_x+112 (%d), got %d",
+                bcam + 112, read_u16(ADV_BASE + OFF_BOSS_X)))
+        for e = 0, 63 do
+            local t = memory.readbyte(ADDR_OAM_BUF + e * 4 + 1)
+            if t == 0xA1 or t == 0xA2 then str_oam = str_oam + 1 end
+        end
+        for _ = 1, 90 do
+            memory.writebyte(ADDR_P_INVULN, 20)
+            step_n(1)
+            local cnt = 0
+            local m_i, l_i, r_i = nil, nil, nil
+            for ei = 0, 9 do
+                local et = memory.readbyte(ADV_BASE + OFF_EN_TYPE + ei)
+                if et ~= 0 then
+                    cnt = cnt + 1
+                    if et == 1 and not m_i then m_i = ei end
+                    if et == 2 and not l_i then l_i = ei end
+                    if et == 3 and not r_i then r_i = ei end
+                end
+            end
+            if cnt >= 3 and m_i and l_i and r_i then
+                saw_three = true
+                if not mid_slot then
+                    mid_slot, side_slot = m_i, l_i
+                    mid_vx0 = memory.readbytesigned(ADV_BASE + OFF_EN_VX + mid_slot)
+                    mid_vy0 = memory.readbytesigned(ADV_BASE + OFF_EN_VX + 10 + mid_slot)
+                    mid_tmr_prev = memory.readbyte(ADV_BASE + OFF_EN_TMR + mid_slot)
+                    side_vx0 = memory.readbytesigned(ADV_BASE + OFF_EN_VX + side_slot)
+                    side_vy0 = memory.readbytesigned(ADV_BASE + OFF_EN_VX + 10 + side_slot)
+                end
+                local wo = 0
+                for e = 0, 63 do
+                    if memory.readbyte(ADDR_OAM_BUF + e * 4 + 1) == 0xA0 then wo = wo + 1 end
+                end
+                if wo > web_oam then web_oam = wo end
+            end
+            if mid_slot and memory.readbyte(ADV_BASE + OFF_EN_TYPE + mid_slot) == 1 then
+                local mt = memory.readbyte(ADV_BASE + OFF_EN_TMR + mid_slot)
+                if mt < mid_tmr_prev then
+                    mid_tmr_prev = mt
+                    local mvx = memory.readbytesigned(ADV_BASE + OFF_EN_VX + mid_slot)
+                    local mvy = memory.readbytesigned(ADV_BASE + OFF_EN_VX + 10 + mid_slot)
+                    if mvx ~= mid_vx0 or mvy ~= mid_vy0 then mid_drift = true end
+                end
+            end
+            if side_slot and memory.readbyte(ADV_BASE + OFF_EN_TYPE + side_slot) == 2 then
+                local lvx = memory.readbytesigned(ADV_BASE + OFF_EN_VX + side_slot)
+                local lvy = memory.readbytesigned(ADV_BASE + OFF_EN_VX + 10 + side_slot)
+                if lvx ~= side_vx0 or lvy ~= side_vy0 then side_curved = true end
+            end
+            if side_curved and not shot_saved then
+                step_n(16)
+                if not tall then save_shot("screenshots/adventure_boss_tsuchigumo_webs.png") end
+                shot_saved = true
+            end
+        end
+        check(str_oam >= 3 and saw_three and web_oam >= 3 and (not mid_drift) and side_curved, string.format(
+            "Tsuchigumo check failed (str_oam=%d saw3=%s web_oam=%d mid_drift=%s curved=%s)",
+            str_oam, tostring(saw_three), web_oam, tostring(mid_drift), tostring(side_curved)))
     end
     local done = false
     for _ = 1, 360 do
@@ -1549,7 +1618,7 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
         local by = read_u16(ADV_BASE + OFF_BOSS_Y)
         -- Tall: stand on the arena floor 18px under the boss (the same lane
         -- a flat-stage duelist sits on) so rising arrows meet it.
-        local use_py = tall and (by + 18) or ((expect_type == 1 and by < 100) and 122 or stand_py)
+        local use_py = tall and (by + 18) or (((expect_type == 1 or expect_type == 9) and by < 120) and 122 or stand_py)
         write_u16(ADV_BASE + OFF_PX, bx + 12)
         write_u16(ADV_BASE + OFF_PY, use_py); memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 20)
         memory.writebyte(ADDR_P_AMMO, 3)
@@ -1566,7 +1635,7 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
     return done
 end
 
-check(run_boss_defeat(186, 1, 232, false), "Expected Boss 2 (Shuten-Doji) defeated -> Stage 3")
+check(run_boss_defeat(186, 9, 232, false, true), "Expected Boss 2 (Tsuchigumo) defeated -> Stage 3")
 for _ = 1, 360 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 2 then break end
     step_n(1)
@@ -2119,7 +2188,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 8 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 9 (IRON PAGODA) with HP=3")
 
-check(run_boss_defeat(186, 6, 64, false, nil, true), "Expected Boss 9 (Shingen rematch) defeated -> Stage 10 (EMBER DUNES)")
+check(run_boss_defeat(186, 9, 64, false, nil, true), "Expected Boss 9 (Tsuchigumo rematch) defeated -> Stage 10 (EMBER DUNES)")
 for _ = 1, 360 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 9 then break end
     step_n(1)

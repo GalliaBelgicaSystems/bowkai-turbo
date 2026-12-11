@@ -167,9 +167,16 @@
 #define SPR_BOSS_OROCHI_F1 0xB0
 #define SPR_BOSS_TAMAMO_F0 0xC0
 #define SPR_BOSS_TAMAMO_F1 0xD0
-#define SPR_BOSS_YUKI_F0   0x60  /* CHR1 bank 2: Yuki-Onna moving pose */
-#define SPR_BOSS_YUKI_F1   0x70  /* CHR1 bank 2: Yuki-Onna ice shards attack pose */
-#define SPR_ICE_SHARD_H    0xEB  /* Ice shard horizontal (E/W via OAM_FLIP_H) */
+#define SPR_BOSS_YUKI_F0    0x60  /* CHR1 bank 2: Yuki-Onna moving pose */
+#define SPR_BOSS_YUKI_F1    0x70  /* CHR1 bank 2: Yuki-Onna ice shards attack pose */
+#define SPR_BOSS_TSUCHI_W0  0x60  /* CHR1 bank 3: Tsuchigumo walk frame 0 */
+#define SPR_BOSS_TSUCHI_W1  0x70  /* CHR1 bank 3: Tsuchigumo walk frame 1 */
+#define SPR_BOSS_TSUCHI_W2  0x80  /* CHR1 bank 3: Tsuchigumo walk frame 2 */
+#define SPR_BOSS_TSUCHI_ATK 0x90  /* CHR1 bank 3: Tsuchigumo web-spit attack pose */
+#define SPR_SPIDER_WEB      0xA0  /* CHR1 bank 3: Spider web projectile */
+#define SPR_WEB_STR0        0xA1  /* CHR1 bank 3: Vertical dangling silk thread A */
+#define SPR_WEB_STR1        0xA2  /* CHR1 bank 3: Vertical dangling silk thread B */
+#define SPR_ICE_SHARD_H     0xEB  /* Ice shard horizontal (E/W via OAM_FLIP_H) */
 #define SPR_ICE_SHARD_D    0xEC  /* Ice shard diagonal (NE/NW/SE/SW via OAM_FLIP_H/V) */
 #define SPR_ICE_SHARD_V    0xED  /* Ice shard vertical (N/S via OAM_FLIP_V) */
 #define SPR_FIREBALL       0x58
@@ -339,9 +346,10 @@ void __fastcall__ fast_arrow_save(void);
 #define BOSS_SHINGEN    (BOSS_OROCHI + 4)
 #define BOSS_YUKIMURA   (BOSS_TAMAMO + 4)
 #define BOSS_YUKIONNA   8
+#define BOSS_TSUCHIGUMO 9
 /* AI handler + metasprite family: PT1 bank 1 holds 4 boss pairs, so the four
    warlord remixes reuse the base bosses' art and code; BOSS_YUKIONNA uses
-   CHR1 bank 2 and its own floating bullet-hell AI. */
+   CHR1 bank 2 and BOSS_TSUCHIGUMO uses CHR1 bank 3. */
 #define BOSS_FAMILY(t)  ((t) & 3)
 typedef char boss_family_ok[1 - 2 * ((BOSS_FAMILY(BOSS_KENSHIN) - BOSS_TENGU) * (BOSS_FAMILY(BOSS_KENSHIN) - BOSS_TENGU)
                               + (BOSS_FAMILY(BOSS_NOBUNAGA) - BOSS_SHOGUN) * (BOSS_FAMILY(BOSS_NOBUNAGA) - BOSS_SHOGUN)

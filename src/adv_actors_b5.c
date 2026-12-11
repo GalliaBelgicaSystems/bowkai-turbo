@@ -52,50 +52,71 @@ static const signed char yuki_vy16[16] = {
       0,  11,  20,  26,  28,  26,  20,  11
 };
 
+/* Shared scratch locals for Yuki-Onna & Tsuchigumo helpers (keeps ADV_BSS tiny under -Cl). */
+static unsigned char sp_k, sp_sx, sp_sy, sp_d;
+static signed int sp_nx, sp_ny;
+
 /* Spawn one independent ice shard sprite in adv.en_* (reused while boss_lock == 1
    and boss_type == BOSS_YUKIONNA so player MAX_ARROWS slots stay completely free). */
 static void yuki_spawn_shard(unsigned char sx, unsigned char sy, unsigned char dir16) {
-    unsigned char k;
-    for (k = 0; k < MAX_ADV_ENEMIES; k++) {
-        if (adv.en_type[k] == EN_NONE) {
+    for (sp_k = 0; sp_k < MAX_ADV_ENEMIES; sp_k++) {
+        if (adv.en_type[sp_k] == EN_NONE) {
             signed char vx = yuki_vx16[dir16];
             signed char vy = yuki_vy16[dir16];
-            signed int px = ((signed int)sx << 4) + (vx << 2);
-            signed int py = ((signed int)sy << 4) + (vy << 2);
-            if (px < 0 || px >= (248 << 4) || py < (16 << 4) || py >= (232 << 4)) return;
-            adv.en_type[k] = (unsigned char)(dir16 + 1);
-            adv.en_x[k] = (unsigned int)px;
-            adv.en_y[k] = (unsigned int)py;
-            adv.en_vx[k] = vx;
-            adv.en_vy[k] = vy;
-            adv.en_tmr[k] = 160;
+            sp_nx = ((signed int)sx << 4) + (vx << 2);
+            sp_ny = ((signed int)sy << 4) + (vy << 2);
+            if (sp_nx < 0 || sp_nx >= (248 << 4) || sp_ny < (16 << 4) || sp_ny >= (232 << 4)) return;
+            adv.en_type[sp_k] = (unsigned char)(dir16 + 1);
+            adv.en_x[sp_k] = (unsigned int)sp_nx;
+            adv.en_y[sp_k] = (unsigned int)sp_ny;
+            adv.en_vx[sp_k] = vx;
+            adv.en_vy[sp_k] = vy;
+            adv.en_tmr[sp_k] = 160;
             return;
         }
     }
 }
 
-/* Step all active Yuki-Onna bullet-hell ice shards (12.4 screen-relative coords). */
-static void adv_step_yuki_shards(void) {
-    unsigned char k, sx, sy;
-    signed int nx, ny;
-    for (k = 0; k < MAX_ADV_ENEMIES; k++) {
-        if (adv.en_type[k] == EN_NONE) continue;
-        nx = (signed int)adv.en_x[k] + (signed int)adv.en_vx[k];
-        ny = (signed int)adv.en_y[k] + (signed int)adv.en_vy[k];
-        if (nx < 0 || nx >= (252 << 4) || ny < (16 << 4) || ny >= (232 << 4) || --adv.en_tmr[k] == 0) {
-            adv.en_type[k] = EN_NONE;
+/* Step all active Yuki-Onna shards (is_sp==0) or Tsuchigumo curving webs (is_sp==1). */
+static void adv_step_boss_proj(unsigned char is_sp) {
+    for (sp_k = 0; sp_k < MAX_ADV_ENEMIES; sp_k++) {
+        sp_d = adv.en_type[sp_k];
+        if (sp_d == EN_NONE) continue;
+        if (is_sp && sp_d >= 2 && (adv.en_tmr[sp_k] & 3) == 0) {
+            sp_sx = (unsigned char)(adv.en_x[sp_k] >> 4);
+            sp_sy = (unsigned char)(adv.en_y[sp_k] >> 4);
+            sp_sx = (sp_sx > p_px[0] + 6) ? (unsigned char)(sp_sx - (p_px[0] + 6))
+                                          : (unsigned char)((p_px[0] + 6) - sp_sx);
+            sp_sy = (sp_sy > p_py[0] + 7) ? (unsigned char)(sp_sy - (p_py[0] + 7))
+                                          : (unsigned char)((p_py[0] + 7) - sp_sy);
+            sp_d = (unsigned char)(((unsigned int)sp_sx + (unsigned int)sp_sy) >> 1);
+            if (sp_d < adv.en_hp[sp_k]) {
+                sp_nx = (signed int)adv.en_vx[sp_k] + (signed int)(signed char)(adv.en_minx[sp_k] & 0xFF);
+                if (sp_nx > 52) sp_nx = 52;
+                else if (sp_nx < -52) sp_nx = -52;
+                adv.en_vx[sp_k] = (signed char)sp_nx;
+                sp_ny = (signed int)adv.en_vy[sp_k] + (signed int)(signed char)(adv.en_minx[sp_k] >> 8);
+                if (sp_ny > 52) sp_ny = 52;
+                else if (sp_ny < -52) sp_ny = -52;
+                adv.en_vy[sp_k] = (signed char)sp_ny;
+                adv.en_hp[sp_k] = sp_d;
+            }
+        }
+        sp_nx = (signed int)adv.en_x[sp_k] + (signed int)adv.en_vx[sp_k];
+        sp_ny = (signed int)adv.en_y[sp_k] + (signed int)adv.en_vy[sp_k];
+        if (sp_nx < 0 || sp_nx >= (252 << 4) || sp_ny < (16 << 4) || sp_ny >= (232 << 4) || --adv.en_tmr[sp_k] == 0) {
+            adv.en_type[sp_k] = EN_NONE;
             continue;
         }
-        adv.en_x[k] = (unsigned int)nx;
-        adv.en_y[k] = (unsigned int)ny;
+        adv.en_x[sp_k] = (unsigned int)sp_nx;
+        adv.en_y[sp_k] = (unsigned int)sp_ny;
         if (!p_alive[0] || p_px[0] >= 248 || p_py[0] >= 232) continue;
         if (p_dash[0] >= 3 && p_catch[0] == 0) continue;
-        sx = (unsigned char)((unsigned int)nx >> 4);
-        sy = (unsigned char)((unsigned int)ny >> 4);
-        /* Tight shmup hitbox: shard center (sx+4, sy+4) vs player body */
-        if ((unsigned char)(sx + 4 - p_px[0]) <= PLR_W &&
-            (unsigned char)(sy + 4 - p_py[0]) <= PLR_H) {
-            adv.en_type[k] = EN_NONE;
+        sp_sx = (unsigned char)((unsigned int)sp_nx >> 4);
+        sp_sy = (unsigned char)((unsigned int)sp_ny >> 4);
+        if ((unsigned char)(sp_sx + 4 - p_px[0]) <= PLR_W &&
+            (unsigned char)(sp_sy + 4 - p_py[0]) <= PLR_H) {
+            adv.en_type[sp_k] = EN_NONE;
             if (p_catch[0] > 0 && p_ammo[0] < MAX_AMMO) {
                 p_ammo[0]++;
                 p_dash_cd[0] = 0;
@@ -106,6 +127,52 @@ static void adv_step_yuki_shards(void) {
                 adv_sfx(SFX_CATCH);
             } else if (p_invuln[0] == 0) {
                 adv_hurt_player(0);
+            }
+        }
+    }
+}
+
+/* Fire 3 Tsuchigumo spider webs toward player: center stays straight on course;
+   left & right widen their angle outward as distance to player decreases. */
+static void tsuchi_spawn_volley(unsigned char mx, unsigned char my) {
+    signed char bvx, bvy, sx0, sy0;
+    unsigned char w, d0;
+    /* Closest 16-way aim (shift/add only — avoids pulling cc65 mul into FIXED) */
+    sp_nx = (signed int)(p_px[0] + 6) - (signed int)mx;
+    sp_ny = (signed int)(p_py[0] + 7) - (signed int)my;
+    {
+        unsigned int adx = (sp_nx < 0) ? (unsigned int)(-sp_nx) : (unsigned int)sp_nx;
+        unsigned int ady = (sp_ny < 0) ? (unsigned int)(-sp_ny) : (unsigned int)sp_ny;
+        d0 = (unsigned char)((adx + ady) >> 1);
+        if (adx >= ((ady << 2) + ady)) sp_d = (sp_nx >= 0) ? 0 : 8;
+        else if (ady >= ((adx << 2) + adx)) sp_d = (sp_ny >= 0) ? 12 : 4;
+        else {
+            if ((adx << 1) > ((ady << 1) + ady)) w = 0;
+            else if ((ady << 1) > ((adx << 1) + adx)) w = 2;
+            else w = 1;
+            if (sp_ny < 0) sp_d = (sp_nx >= 0) ? (unsigned char)(1 + w) : (unsigned char)(7 - w);
+            else           sp_d = (sp_nx >= 0) ? (unsigned char)(15 - w) : (unsigned char)(9 + w);
+        }
+    }
+    bvx = yuki_vx16[sp_d];
+    bvy = yuki_vy16[sp_d];
+    sp_d = (unsigned char)((sp_d + 4) & 15);
+    sx0 = (signed char)(yuki_vx16[sp_d] >> 3);
+    sy0 = (signed char)(yuki_vy16[sp_d] >> 3);
+    for (w = 1; w <= 3; w++) {
+        signed char ax = (w == 1) ? 0 : ((w == 2) ? sx0 : (signed char)(-sx0));
+        signed char ay = (w == 1) ? 0 : ((w == 2) ? sy0 : (signed char)(-sy0));
+        for (sp_k = 0; sp_k < MAX_ADV_ENEMIES; sp_k++) {
+            if (adv.en_type[sp_k] == EN_NONE) {
+                adv.en_type[sp_k] = w;
+                adv.en_x[sp_k] = ((unsigned int)mx) << 4;
+                adv.en_y[sp_k] = ((unsigned int)my) << 4;
+                adv.en_vx[sp_k] = (signed char)(bvx + ax);
+                adv.en_vy[sp_k] = (signed char)(bvy + ay);
+                adv.en_minx[sp_k] = ((unsigned int)(unsigned char)ay << 8) | (unsigned char)ax;
+                adv.en_hp[sp_k] = d0;
+                adv.en_tmr[sp_k] = 160;
+                break;
             }
         }
     }
@@ -382,99 +449,130 @@ void adv_step_enemies_boss_b5(void) {
         adv.boss_dir = (adv.px + 6 < adv.boss_x + 16) ? 1 : 0;
 
         { unsigned char bt = (unsigned char)BOSS_FAMILY(adv.boss_type);
-        if (adv.boss_type == BOSS_YUKIONNA) {
-            /* Yuki-Onna: floating ice spirit (moving pose when drifting, ice-shards pose
-               when unleashing multi-directional bullet-hell ice shard bursts). */
-            unsigned int band_top = (adv.boss_floor_y >= 176) ? (adv.boss_floor_y - 136) : 40;
-            unsigned int band_bot = (adv.boss_floor_y >= 96) ? (adv.boss_floor_y - 56) : 120;
+        if (adv.boss_type == BOSS_TSUCHIGUMO || adv.boss_type == BOSS_YUKIONNA) {
+            unsigned int band_top = (adv.boss_floor_y >= 176) ? (adv.boss_floor_y - 144) : 40;
+            unsigned int band_bot = (adv.boss_floor_y >= 96) ? (adv.boss_floor_y - 58) : 120;
             unsigned char fast = (adv.boss_max_hp >= 10) ? 1 : 0;
             adv.boss_gnd = 0;
-            adv_step_yuki_shards();
-
-            if (adv.boss_phase == 0) {
-                /* Phase 0 (Moving pose): smooth ghostly float across the arena */
-                unsigned char hstep = (fast || (frame_cnt & 1)) ? 2 : 1;
-                if (adv.boss_vx > 0) {
-                    adv.boss_x += hstep;
-                    if (adv.boss_x >= max_bx) adv.boss_vx = -1;
-                } else {
-                    adv.boss_x -= hstep;
-                    if (adv.boss_x <= min_bx) adv.boss_vx = 1;
-                }
-                if ((frame_cnt & 1) == 0) {
-                    if (adv.boss_vy > 0) {
-                        adv.boss_y++;
-                        if (adv.boss_y >= band_bot) adv.boss_vy = -1;
-                    } else {
-                        adv.boss_y--;
-                        if (adv.boss_y <= band_top) adv.boss_vy = 1;
+            if (adv.boss_type == BOSS_TSUCHIGUMO) {
+                /* Tsuchigumo: dangling in center of arena on vertical silk web string,
+                   raising/lowering with 3-frame leg walk animation, then spitting 3 curving webs. */
+                adv.boss_x = adv.boss_cam_x + 112;
+                adv_step_boss_proj(1);
+                if (adv.boss_phase == 0) {
+                    if (fast || (frame_cnt & 1) == 0) {
+                        if (adv.boss_vy >= 0) {
+                            adv.boss_y++;
+                            if (adv.boss_y >= band_bot) adv.boss_vy = -1;
+                        } else {
+                            adv.boss_y--;
+                            if (adv.boss_y <= band_top) adv.boss_vy = 1;
+                        }
                     }
-                }
-                if (adv.boss_tmr > 0) adv.boss_tmr--;
-                else {
-                    adv.boss_phase = 1;
-                    adv.boss_tmr = 56;
+                    if (adv.boss_tmr > 0) adv.boss_tmr--;
+                    else {
+                        adv.boss_phase = 1;
+                        adv.boss_tmr = 34;
+                    }
+                } else {
+                    if (adv.boss_x >= adv.boss_cam_x && adv.boss_y >= adv.boss_cam_y) {
+                        sp_sx = (unsigned char)(adv.boss_x - adv.boss_cam_x + 12);
+                        sp_sy = (unsigned char)(adv.boss_y - adv.boss_cam_y + 24);
+                        if (adv.boss_tmr == 22 || (fast && adv.boss_tmr == 8)) {
+                            tsuchi_spawn_volley(sp_sx, sp_sy);
+                            adv_sfx(SFX_SHOOT);
+                        }
+                    }
+                    if (adv.boss_tmr > 0) adv.boss_tmr--;
+                    else {
+                        adv.boss_phase = 0;
+                        adv.boss_tmr = fast ? 46 : 62;
+                        adv.boss_vy = (adv.boss_vy >= 0) ? -1 : 1;
+                    }
                 }
             } else {
-                /* Phase 1 (Ice Shards casting pose): hover gently & fire bullet-hell patterns */
-                unsigned char pat = (unsigned char)(adv.boss_drop % 3);
-                if ((frame_cnt & 7) == 0) {
-                    if ((frame_cnt & 16) == 0) {
-                        if (adv.boss_y > band_top) adv.boss_y--;
+                /* Yuki-Onna: floating ice spirit (moving pose when drifting, ice-shards pose
+                   when unleashing multi-directional bullet-hell ice shard bursts). */
+                adv_step_boss_proj(0);
+                if (adv.boss_phase == 0) {
+                    sp_d = (fast || (frame_cnt & 1)) ? 2 : 1;
+                    if (adv.boss_vx > 0) {
+                        adv.boss_x += sp_d;
+                        if (adv.boss_x >= max_bx) adv.boss_vx = -1;
                     } else {
-                        if (adv.boss_y < band_bot) adv.boss_y++;
+                        adv.boss_x -= sp_d;
+                        if (adv.boss_x <= min_bx) adv.boss_vx = 1;
                     }
-                }
-                if (adv.boss_x >= adv.boss_cam_x && adv.boss_y >= adv.boss_cam_y) {
-                    unsigned char bcx = (unsigned char)(adv.boss_x - adv.boss_cam_x + 12);
-                    unsigned char bcy = (unsigned char)(adv.boss_y - adv.boss_cam_y + 12);
-                    if (pat == 0) {
-                        /* Pattern 0: 8-way radial Ice Nova (+ offset 4-way ring on Winter Palace) */
-                        if (adv.boss_tmr == 44) {
-                            unsigned char d;
-                            for (d = 0; d < 16; d += 2) yuki_spawn_shard(bcx, bcy, d);
-                            adv_sfx(SFX_CLANG);
-                        } else if (fast && adv.boss_tmr == 20) {
-                            yuki_spawn_shard(bcx, bcy, 1);
-                            yuki_spawn_shard(bcx, bcy, 5);
-                            yuki_spawn_shard(bcx, bcy, 9);
-                            yuki_spawn_shard(bcx, bcy, 13);
-                            adv_sfx(SFX_SHOOT);
-                        }
-                    } else if (pat == 1) {
-                        /* Pattern 1: Rotating 16-way bullet-hell spiral pinwheel */
-                        if (adv.boss_tmr <= 44 && adv.boss_tmr >= 12 && ((adv.boss_tmr & 3) == 0)) {
-                            unsigned char step_i = (unsigned char)((44 - adv.boss_tmr) >> 2);
-                            unsigned char d = (unsigned char)((step_i * 2 + (adv.boss_dir ? 0 : 8)) & 15);
-                            yuki_spawn_shard(bcx, bcy, d);
-                            if (step_i == 0 || step_i == 4) adv_sfx(SFX_SHOOT);
-                        }
-                    } else {
-                        /* Pattern 2: Twin interleaved 5-way shmup fan & cross */
-                        if (adv.boss_tmr == 44) {
-                            yuki_spawn_shard(bcx, bcy, 8);
-                            yuki_spawn_shard(bcx, bcy, 10);
-                            yuki_spawn_shard(bcx, bcy, 12);
-                            yuki_spawn_shard(bcx, bcy, 14);
-                            yuki_spawn_shard(bcx, bcy, 0);
-                            adv_sfx(SFX_CLANG);
-                        } else if (adv.boss_tmr == 26) {
-                            yuki_spawn_shard(bcx, bcy, 9);
-                            yuki_spawn_shard(bcx, bcy, 11);
-                            yuki_spawn_shard(bcx, bcy, 13);
-                            yuki_spawn_shard(bcx, bcy, 15);
-                            yuki_spawn_shard(bcx, bcy, 4);
-                            adv_sfx(SFX_SHOOT);
+                    if ((frame_cnt & 1) == 0) {
+                        if (adv.boss_vy > 0) {
+                            adv.boss_y++;
+                            if (adv.boss_y >= band_bot) adv.boss_vy = -1;
+                        } else {
+                            adv.boss_y--;
+                            if (adv.boss_y <= band_top) adv.boss_vy = 1;
                         }
                     }
-                }
-                if (adv.boss_tmr > 0) adv.boss_tmr--;
-                else {
-                    adv.boss_phase = 0;
-                    adv.boss_tmr = fast ? 52 : 68;
-                    adv.boss_drop++;
-                    if (adv.boss_drop >= 3) adv.boss_drop = 0;
-                    adv.boss_vx = (adv.boss_x > adv.boss_cam_x + 112) ? -1 : 1;
+                    if (adv.boss_tmr > 0) adv.boss_tmr--;
+                    else {
+                        adv.boss_phase = 1;
+                        adv.boss_tmr = 56;
+                    }
+                } else {
+                    sp_d = adv.boss_drop;
+                    if (sp_d >= 3) sp_d = 0;
+                    if ((frame_cnt & 7) == 0) {
+                        if ((frame_cnt & 16) == 0) {
+                            if (adv.boss_y > band_top) adv.boss_y--;
+                        } else {
+                            if (adv.boss_y < band_bot) adv.boss_y++;
+                        }
+                    }
+                    if (adv.boss_x >= adv.boss_cam_x && adv.boss_y >= adv.boss_cam_y) {
+                        sp_sx = (unsigned char)(adv.boss_x - adv.boss_cam_x + 12);
+                        sp_sy = (unsigned char)(adv.boss_y - adv.boss_cam_y + 12);
+                        if (sp_d == 0) {
+                            if (adv.boss_tmr == 44) {
+                                for (sp_d = 0; sp_d < 16; sp_d += 2) yuki_spawn_shard(sp_sx, sp_sy, sp_d);
+                                adv_sfx(SFX_CLANG);
+                            } else if (fast && adv.boss_tmr == 20) {
+                                yuki_spawn_shard(sp_sx, sp_sy, 1);
+                                yuki_spawn_shard(sp_sx, sp_sy, 5);
+                                yuki_spawn_shard(sp_sx, sp_sy, 9);
+                                yuki_spawn_shard(sp_sx, sp_sy, 13);
+                                adv_sfx(SFX_SHOOT);
+                            }
+                        } else if (sp_d == 1) {
+                            if (adv.boss_tmr <= 44 && adv.boss_tmr >= 12 && ((adv.boss_tmr & 3) == 0)) {
+                                sp_d = (unsigned char)((44 - adv.boss_tmr) >> 2);
+                                yuki_spawn_shard(sp_sx, sp_sy, (unsigned char)((sp_d * 2 + (adv.boss_dir ? 0 : 8)) & 15));
+                                if (sp_d == 0 || sp_d == 4) adv_sfx(SFX_SHOOT);
+                            }
+                        } else {
+                            if (adv.boss_tmr == 44) {
+                                yuki_spawn_shard(sp_sx, sp_sy, 8);
+                                yuki_spawn_shard(sp_sx, sp_sy, 10);
+                                yuki_spawn_shard(sp_sx, sp_sy, 12);
+                                yuki_spawn_shard(sp_sx, sp_sy, 14);
+                                yuki_spawn_shard(sp_sx, sp_sy, 0);
+                                adv_sfx(SFX_CLANG);
+                            } else if (adv.boss_tmr == 26) {
+                                yuki_spawn_shard(sp_sx, sp_sy, 9);
+                                yuki_spawn_shard(sp_sx, sp_sy, 11);
+                                yuki_spawn_shard(sp_sx, sp_sy, 13);
+                                yuki_spawn_shard(sp_sx, sp_sy, 15);
+                                yuki_spawn_shard(sp_sx, sp_sy, 4);
+                                adv_sfx(SFX_SHOOT);
+                            }
+                        }
+                    }
+                    if (adv.boss_tmr > 0) adv.boss_tmr--;
+                    else {
+                        adv.boss_phase = 0;
+                        adv.boss_tmr = fast ? 52 : 68;
+                        adv.boss_drop++;
+                        if (adv.boss_drop >= 3) adv.boss_drop = 0;
+                        adv.boss_vx = (adv.boss_x > adv.boss_cam_x + 112) ? -1 : 1;
+                    }
                 }
             }
         } else if (bt == BOSS_TENGU) {
@@ -608,7 +706,7 @@ void adv_step_enemies_boss_b5(void) {
                 if (adv.boss_hp == 0) {
                     adv.boss_active = 0;
                     adv.clear = 1;
-                    if (adv.boss_type == BOSS_YUKIONNA) {
+                    if (adv.boss_type == BOSS_YUKIONNA || adv.boss_type == BOSS_TSUCHIGUMO) {
                         for (i = 0; i < MAX_ADV_ENEMIES; i++) adv.en_type[i] = EN_NONE;
                     }
                     adv_spawn_particle(adv.boss_x + 10, adv.boss_y + 10, SPR_PUFF_L, 3);

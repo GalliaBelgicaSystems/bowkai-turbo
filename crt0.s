@@ -997,8 +997,8 @@ _fast_adv_copy_run:
 	rts
 
 ; void __fastcall__ fast_adv_col_run(unsigned char n);
-; Copy n bytes from (zp_sx,zp_sy) to (zp_st,zp_sa), advancing source by 64
-; per byte (tall-map 64-byte stride). Same ZP/NMI constraints as above.
+; Copy n bytes from (zp_sx,zp_sy) to (zp_st,zp_sa), advancing source by 64 or
+; 128 per byte depending on _adv_c_cols. Same ZP/NMI constraints as above.
 _fast_adv_col_run:
 	tax
 	beq @done
@@ -1006,13 +1006,13 @@ _fast_adv_col_run:
 @loop:
 	lda (_zp_sx),y
 	sta (_zp_st),y
-	clc
 	lda _adv_c_cols
 	cmp #65
 	lda #64
 	bcc @s64
 	lda #128
 @s64:
+	clc
 	adc <_zp_sx
 	sta <_zp_sx
 	bcc @nowrap

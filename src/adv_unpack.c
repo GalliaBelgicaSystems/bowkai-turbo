@@ -5,22 +5,24 @@
    Tables below are const (RODATA4); function autos live on the shared C
    stack (compiled without -Cl; see Makefile). */
 #include "game.h"
+#include "gashadokuro_map.h"
+#include "orochi_map.h"
 
 /* Per-stage biome decoration, indexed by stage (no stage-number tests). */
 static const unsigned char u_biome_top[ADV_STAGE_COUNT] = {
-    TILE_STONE_TOP, TILE_CASTLE_TOP, TILE_SNOW_TOP, TILE_SAND_TOP,
-    TILE_CASTLE_TOP, TILE_STONE_TOP, TILE_SNOW_TOP, TILE_SAND_TOP,
+    TILE_STONE_TOP, TILE_CASTLE_TOP, TILE_CASTLE_TOP, TILE_SAND_TOP,
+    TILE_SNOW_TOP, TILE_STONE_TOP, TILE_CASTLE_TOP, TILE_SAND_TOP,
     TILE_CASTLE_TOP, TILE_SAND_TOP, TILE_SNOW_TOP,
     TILE_STONE_TOP
 };
 static const unsigned char u_biome_fill[ADV_STAGE_COUNT] = {
-    TILE_STONE, TILE_CASTLE_FILL, TILE_SNOW_FILL, TILE_SAND_FILL,
-    TILE_CASTLE_FILL, TILE_STONE, TILE_SNOW_FILL, TILE_SAND_FILL,
+    TILE_STONE, TILE_CASTLE_FILL, TILE_CASTLE_FILL, TILE_SAND_FILL,
+    TILE_SNOW_FILL, TILE_STONE, TILE_CASTLE_FILL, TILE_SAND_FILL,
     TILE_CASTLE_FILL, TILE_SAND_FILL, TILE_SNOW_FILL,
     TILE_STONE
 };
 /* Ceiling icicles (snow) and cactus picks (desert) per stage. */
-static const unsigned char u_icicle[ADV_STAGE_COUNT] = { 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0 };
+static const unsigned char u_icicle[ADV_STAGE_COUNT] = { 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0 };
 static const unsigned char u_cactus[ADV_STAGE_COUNT] = { 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0 };
 
 /* Stage RLE lives in BANK4 with this unpacker; only this file may read it.
@@ -178,6 +180,41 @@ void adv_decode_bank4(unsigned char stage) {
                     c = 0; r++;
                     row_off += row_step;
                     dst = arena_map + row_off;
+                }
+            }
+        }
+    }
+    /* Stage 6 (Tiger Lair) & Stage 7 (Crimson Keep): clear boss chamber & stamp giant BG boss */
+    if (stage == 6 || stage == 7) {
+        unsigned char oc, orow;
+        for (orow = 1; orow < 22; orow++) {
+            unsigned int ro = (unsigned int)orow << 8;
+            for (oc = (unsigned char)(adv.boss_col + 1); oc < (unsigned char)(adv.boss_col + 31); oc++) {
+                arena_map[ro + oc] = TILE_EMPTY;
+            }
+        }
+        if (stage == 6) {
+            for (orow = 0; orow < GASHA_TH; orow++) {
+                unsigned int ro = (unsigned int)(orow + 1) << 8;
+                sr = (unsigned char)(orow + 4);
+                for (oc = 0; oc < GASHA_TW; oc++) {
+                    c = (unsigned char)(adv.boss_col + 18 + oc);
+                    arena_map[ro + c] = gasha_tile_map[orow][oc];
+                    sh = (unsigned char)(((sr & 2) << 1) | (c & 2));
+                    aidx = (((unsigned int)sr >> 2) << 6) | (c >> 2);
+                    adv_attrs[aidx] |= (unsigned char)(3 << sh);
+                }
+            }
+        } else {
+            for (orow = 0; orow < OROCHI_TH; orow++) {
+                unsigned int ro = (unsigned int)(orow + 1) << 8;
+                sr = (unsigned char)(orow + 4);
+                for (oc = 0; oc < OROCHI_TW; oc++) {
+                    c = (unsigned char)(adv.boss_col + 3 + oc);
+                    arena_map[ro + c] = orochi_tile_map[orow][oc];
+                    sh = (unsigned char)(((sr & 2) << 1) | (c & 2));
+                    aidx = (((unsigned int)sr >> 2) << 6) | (c >> 2);
+                    adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | (2 << sh));
                 }
             }
         }

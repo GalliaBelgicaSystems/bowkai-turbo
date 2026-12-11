@@ -4,7 +4,7 @@
 	USE_NESLIB_EXTRAS = 1
 
 	.export _exit,__STARTUP__:absolute=1
-	.export _mmc1_set_bank
+	.export _mmc1_set_bank,_mmc1_set_chr1
 	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.exportzp _mmc1_bank,_adv_sp_idx,_adv_sp_x,_adv_sp_c
@@ -126,10 +126,10 @@ _exit:
     sei
     ldx #$ff
     txs
-    ; Initialize MMC1 (Mapper 1): Vertical mirroring (10), fix Bank 3 at $C000 (11), 8KB CHR (0)
+    ; Initialize MMC1 (Mapper 1): Vertical mirroring (10), fix Bank 3 at $C000 (11), 4KB CHR (1)
     lda #$80
     sta $8000
-    lda #%00001110
+    lda #%00011110
     sta $8000
     lsr a
     sta $8000
@@ -139,13 +139,16 @@ _exit:
     sta $8000
     lsr a
     sta $8000
-    ; CHR bank 0 -> $A000
+    ; CHR0 bank 0 -> $A000 (PT0 background)
     lda #0
     sta $a000
     sta $a000
     sta $a000
     sta $a000
     sta $a000
+    ; CHR1 bank 1 -> $C000 (PT1 default sprites)
+    lda #1
+    jsr _mmc1_set_chr1
     ; PRG bank 0 -> $E000 (bit 4=0 enables 8KB battery WRAM at $6000-$7FFF)
     lda #0
     jsr _mmc1_set_bank
@@ -281,6 +284,18 @@ _mmc1_set_bank:
 	sta $e000
 	lsr a
 	sta $e000
+	rts
+
+_mmc1_set_chr1:
+	sta $c000
+	lsr a
+	sta $c000
+	lsr a
+	sta $c000
+	lsr a
+	sta $c000
+	lsr a
+	sta $c000
 	rts
 
 ; unsigned char __fastcall__ col_at_px(unsigned char x, unsigned char y);

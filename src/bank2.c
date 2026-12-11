@@ -50,6 +50,9 @@ unsigned char update_powerups_b2(void) {
             }
             pup_type[i] = PUP_NONE;
             pup_tmr[i] = 120;
+            pup_msg_id = t;
+            pup_msg_p = j;
+            pup_msg_tmr = 120;
             spawn_particle(px, py, SPR_SPARK, j);
             return SFX_POWERUP;
         }
@@ -454,7 +457,7 @@ static const unsigned char pup_tiles2[9] = {
     0, SPR_PUP_SHIELD, SPR_PUP_WINGS, SPR_PUP_BOMB, SPR_PUP_BOLT,
     SPR_PUP_RICOCHET, SPR_PUP_DRILL, SPR_PUP_BRAMBLE, SPR_PUP_CLOAK
 };
-static const unsigned char pup_pals2[9] = { 0, 1, 2, 0, 3, 1, 3, 2, 0 };
+static const unsigned char pup_pals2[9] = { 0, 1, 0, 0, 3, 1, 3, 2, 1 };
 #pragma rodata-name (pop)
 
 #define d_idx zp_i
@@ -478,10 +481,19 @@ static void draw_archer_oam_b2(void) {
     } else {
         if (p_invuln[d_idx] > 0 && (frame_cnt & 2)) return;
         if (p_cloak[d_idx] > 0 && !d_draw && (((frame_cnt ^ d_idx) & 7) != 0)) return;
-        if (p_duck[d_idx]) d_sy += 2;
 
-        if (d_draw) {
-            d_base = SPR_DRAW;
+        if ((game_state == STATE_MATCH_END &&
+             ((game_mode == MODE_ADVENTURE) ? adv.clear :
+              ((game_mode == MODE_TEAMS) ? ((d_idx & 1) == winner_id) : (d_idx == winner_id)))) ||
+            (game_mode == MODE_ADVENTURE && adv.clear)) {
+            d_base = SPR_WIN;
+        } else if (game_mode == MODE_ADVENTURE && p_invuln[d_idx] > 55) {
+            d_base = SPR_WALL;
+        } else if (d_draw) {
+            unsigned char aim = p_aim[d_idx];
+            d_base = (aim == DIR_N || aim == DIR_NE || aim == DIR_NW) ? SPR_DRAW_UP : SPR_DRAW;
+        } else if (p_duck[d_idx]) {
+            d_base = SPR_DUCK;
         } else if (!p_ground[d_idx]) {
             d_base = p_wall[d_idx] ? SPR_WALL : SPR_JUMP;
         } else if (p_vx[d_idx] != 0) {
@@ -522,17 +534,16 @@ static void draw_archer_oam_b2(void) {
             fast_spr();
         }
 
-        if (p_shield[d_idx] && (!p_wings[d_idx] || (frame_cnt & 4))) {
-            zp_sx = d_sx; zp_sx += 10;
-            zp_sy = d_sy; zp_sy += 2;
-            zp_st = SPR_PUP_SHIELD;
-            zp_sa = 1;
-            fast_spr();
-        } else if (p_wings[d_idx]) {
-            zp_sx = d_sx; zp_sx += 10;
-            zp_sy = d_sy; zp_sy += 2;
-            zp_st = SPR_PUP_WINGS;
-            zp_sa = 2;
+        if (p_shield[d_idx] || p_wings[d_idx]) {
+            zp_sx = (unsigned char)(d_sx + 10);
+            zp_sy = (unsigned char)(d_sy + 2);
+            if (p_shield[d_idx] && (!p_wings[d_idx] || (frame_cnt & 4))) {
+                zp_st = SPR_PUP_SHIELD;
+                zp_sa = 1;
+            } else {
+                zp_st = SPR_PUP_WINGS;
+                zp_sa = 2;
+            }
             fast_spr();
         }
 
@@ -547,26 +558,44 @@ static void draw_archer_oam_b2(void) {
     }
 }
 
+/* Floating flashing powerup pickup name above the hero for ~2 seconds (120 frames).
+   Reuses static bank2 vars d_px..d_d (0 bytes added to ADV_BSS). */
+static void draw_pup_msg_b2(void) {
+    if (pup_msg_tmr == 0 || game_state != STATE_PLAY) return;
+    pup_msg_tmr--;
+    /* Crisp readable flash: ON 12 frames, OFF 4 frames */
+    if ((pup_msg_tmr & 15) >= 12) return;
+    if (!p_alive[pup_msg_p]) return;
+    d_px = p_px[pup_msg_p];
+    d_py = p_py[pup_msg_p];
+    if (d_py >= 240) return;
+    d_sx = (d_px >= 20) ? ((d_px <= 224) ? (unsigned char)(d_px - 18) : 206) : 2;
+    d_sy = (d_py >= 22) ? (unsigned char)(d_py - 14) : 8;
+    d_d = (unsigned char)(pup_msg_id - 1);
+    d_d <<= 1;
+    d_base = (unsigned char)(SPR_PUP_LBL_BASE + d_d + (d_d << 1));
+    d_attr = (pup_msg_id <= 8) ? pup_pals2[pup_msg_id] : 0;
+    for (d_d = 0; d_d < 6; d_d++) {
+        if (spr_idx >= 244) break;
+        PUT_SPR2(d_sx, d_sy, d_base, d_attr);
+        d_sx += 8;
+        d_base++;
+    }
+}
+
 static void draw_world_oam_b2(void) {
     unsigned char i;
     d_d = (frame_cnt & 8) ? 1 : 0;
-    if (pup_type[0]) {
-        zp_sx = pup_x[0];
-        zp_sy = pup_y[0]; if (d_d) zp_sy--;
-        zp_st = pup_tiles2[pup_type[0]];
-        zp_sa = pup_pals2[pup_type[0]];
-        fast_spr();
-    } else if (pup_tmr[0] > 0 && pup_tmr[0] < 32) {
-        PUT_SPR2(pup_x[0], pup_y[0], SPR_CHEST, 3);
-    }
-    if (pup_type[1]) {
-        zp_sx = pup_x[1];
-        zp_sy = pup_y[1]; if (d_d) zp_sy--;
-        zp_st = pup_tiles2[pup_type[1]];
-        zp_sa = pup_pals2[pup_type[1]];
-        fast_spr();
-    } else if (pup_tmr[1] > 0 && pup_tmr[1] < 32) {
-        PUT_SPR2(pup_x[1], pup_y[1], SPR_CHEST, 3);
+    for (i = 0; i < MAX_PUPS; i++) {
+        if (pup_type[i]) {
+            zp_sx = pup_x[i];
+            zp_sy = pup_y[i]; if (d_d) zp_sy--;
+            zp_st = pup_tiles2[pup_type[i]];
+            zp_sa = pup_pals2[pup_type[i]];
+            fast_spr();
+        } else if (pup_tmr[i] > 0 && pup_tmr[i] < 32) {
+            PUT_SPR2(pup_x[i], pup_y[i], SPR_CHEST, 3);
+        }
     }
 
     if (br_active_cnt > 0) {
@@ -594,12 +623,12 @@ static void draw_world_oam_b2(void) {
     }
 
     d_base = (frame_cnt & 4) ? SPR_SHURIKEN1 : SPR_SHURIKEN2;
-    if (h_active[0]) {
-        PUT_SPR2(h_x[0], h_y[0], d_base, 0);
+    for (i = 0; i < MAX_HAZARDS; i++) {
+        if (h_active[i]) {
+            PUT_SPR2(h_x[i], h_y[i], d_base, 0);
+        }
     }
-    if (h_active[1]) {
-        PUT_SPR2(h_x[1], h_y[1], d_base, 0);
-    }
+    draw_pup_msg_b2();
 }
 
 static const unsigned char adv_arr_tile2[8] = {
@@ -614,33 +643,238 @@ static const unsigned char adv_boss_base2[4] = {
 };
 static const unsigned char adv_boss_pal2[8] = { 0, 0, 2, 3, 1, 3, 1, 2 };
 
+/* 16-way Yuki-Onna ice shard tile & OAM attribute LUTs (Pal 1: Cobalt/White). */
+static const unsigned char yuki_shard_tile2[16] = {
+    SPR_ICE_SHARD_H, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D,
+    SPR_ICE_SHARD_V, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D,
+    SPR_ICE_SHARD_H, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D,
+    SPR_ICE_SHARD_V, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D, SPR_ICE_SHARD_D
+};
+static const unsigned char yuki_shard_attr2[16] = {
+    1,
+    1,
+    1,
+    1,
+    1,
+    1 | OAM_FLIP_H,
+    1 | OAM_FLIP_H,
+    1 | OAM_FLIP_H,
+    1 | OAM_FLIP_H,
+    1 | OAM_FLIP_H | OAM_FLIP_V,
+    1 | OAM_FLIP_H | OAM_FLIP_V,
+    1 | OAM_FLIP_H | OAM_FLIP_V,
+    1 | OAM_FLIP_V,
+    1 | OAM_FLIP_V,
+    1 | OAM_FLIP_V,
+    1 | OAM_FLIP_V
+};
+
 static void adv_draw_boss_spr_b2(unsigned int cam0) {
     unsigned int dx, sy;
-    unsigned char bt, bf, atk, sa;
+    unsigned char bt, bf, atk, sa, base;
     if (!adv.boss_lock || !adv.boss_active || adv.boss_hp == 0) return;
+    if (adv.boss_type == BOSS_GASHADOKURO) return; /* Full-height BG boss (CHR0 banks 6/7) */
+    if (adv.boss_type == BOSS_OROCHI_FULL) {
+        /* Full-screen BG boss (CHR0 9/10):
+           Phase 0..1: 16x16 charge aura on active BG head.
+           Phase 2..4: descending green-and-crimson neck/throat + 24x24 lunging/biting dragon head! */
+        dx = adv.boss_x - cam0;
+        sy = adv.boss_y - adv.cam_y;
+        if (adv.boss_phase <= 1) {
+            if (adv.boss_phase != 0 || (frame_cnt & 8)) {
+                if (dx < 232 && sy < 216 && spr_idx < 216) {
+                    zp_sx = (unsigned char)(dx + 4);
+                    zp_sy = (unsigned char)(sy + 4);
+                    zp_st = SPR_OROCHI_AURA;
+                    zp_sa = (unsigned char)(((adv.boss_vx >> 1) & 3) | ((frame_cnt & 4) ? OAM_FLIP_H : 0));
+                    fast_archer_oam();
+                }
+            }
+        } else if (dx < 232 && sy < 216) {
+            /* Reuse static bank2 vars d_px..d_draw (0 bytes added to ADV_BSS) */
+            d_px = (unsigned char)dx;
+            d_py = (unsigned char)sy;
+            d_attr = (orochi_cx < orochi_ox) ? OAM_FLIP_H : 0;
+            d_base = (adv.boss_phase == 3) ? SPR_OROCHI_HEAD_BITE : SPR_OROCHI_HEAD_OPEN;
+            sa = (unsigned char)(2 | d_attr);
+            /* 1) Draw 24x24 (3x3) lunging (open jaws) or biting (clamped jaws) dragon head */
+            for (bt = 0; bt < 3; bt++) {
+                zp_sy = (unsigned char)(d_py + (bt << 3));
+                for (bf = 0; bf < 3; bf++) {
+                    if (spr_idx < 244) {
+                        zp_sx = (unsigned char)(d_px + ((d_attr ? (2 - bf) : bf) << 3));
+                        zp_st = d_base;
+                        zp_sa = sa;
+                        fast_spr();
+                    }
+                    d_base++;
+                }
+            }
+            /* Open-jaw crimson gullet/throat interior */
+            if (adv.boss_phase != 3 && spr_idx < 244) {
+                zp_sx = (unsigned char)(d_px + (d_attr ? 6 : 10));
+                zp_sy = (unsigned char)(d_py + 11);
+                zp_st = SPR_OROCHI_MAW;
+                zp_sa = d_attr;
+                fast_spr();
+            }
+            /* 2) Sinuous green & crimson-ribbed neck/throat in pure 8-bit steps (start at bt=1 behind skull) */
+            d_sx = (unsigned char)(orochi_cx + (d_attr ? 6 : -6));
+            d_sy = (unsigned char)(orochi_cy - 2);
+            d_alive = (unsigned char)(((signed int)orochi_ox - (signed int)d_sx) >> 3); /* signed 8-bit dx/8 */
+            d_draw = (unsigned char)(((signed int)orochi_oy - (signed int)d_sy) >> 3);  /* signed 8-bit dy/8 */
+            d_d = 255;
+            for (bt = 1; bt <= 8; bt++) {
+                d_sx = (unsigned char)((signed char)d_sx + (signed char)d_alive);
+                d_sy = (unsigned char)((signed char)d_sy + (signed char)d_draw);
+                bf = (unsigned char)(d_sx - 8);
+                if (bt == 2 || bt == 3) bf = (unsigned char)(bf + (d_attr ? -5 : 5));
+                else if (bt == 5 || bt == 6) bf = (unsigned char)(bf + (d_attr ? 4 : -4));
+                base = (unsigned char)(d_sy - 8);
+                if ((d_d == 255 || (unsigned char)(d_d - base) >= 9) && spr_idx < 232) {
+                    d_d = base;
+                    zp_sx = d_attr ? (unsigned char)(bf + 8) : bf;
+                    zp_sy = base; zp_st = SPR_OROCHI_NECK_G; zp_sa = sa; fast_spr();
+                    zp_sy = (unsigned char)(base + 8); zp_st = SPR_OROCHI_NECK_G + 1; fast_spr();
+                    zp_sx = d_attr ? bf : (unsigned char)(bf + 8);
+                    zp_sy = base; zp_st = SPR_OROCHI_NECK_R; zp_sa = d_attr; fast_spr();
+                    zp_sy = (unsigned char)(base + 8); zp_st = SPR_OROCHI_NECK_R + 1; fast_spr();
+                }
+            }
+        }
+        return;
+    }
     if (adv.boss_inv > 0 && (frame_cnt & 2)) return;
     dx = adv.boss_x - cam0;
     if (dx >= 224) return;
     sy = adv.boss_y - adv.cam_y;
     if (sy >= 224) return;
-    bt = (unsigned char)(adv.boss_type & 7);   /* palette row */
-    bf = (unsigned char)BOSS_FAMILY(adv.boss_type);  /* metasprite pair */
-    atk = (adv.boss_phase == 1 || adv.boss_tmr < 14 || (frame_cnt & 16)) ? 0x10 : 0;
-    sa = adv_boss_pal2[bt];
-    if (bf == BOSS_SHOGUN && adv.boss_phase == 1 && (frame_cnt & 4)) sa = 3;
-    if (!adv.boss_dir) sa |= OAM_FLIP_H;
+    if (adv.boss_type == BOSS_NUREONNA) {
+        if ((adv.boss_phase == 0 || (adv.boss_phase == 2 && orochi_tx < 232 && orochi_ty < 216)) && spr_idx < 200) {
+            zp_sx = (unsigned char)((adv.boss_phase == 0 ? (unsigned char)dx : orochi_tx) + 8);
+            zp_sy = (unsigned char)((adv.boss_phase == 0 ? (unsigned char)sy : orochi_ty) + 8);
+            zp_st = SPR_NURE_HOLE;
+            zp_sa = (unsigned char)(1 | ((frame_cnt & 4) ? OAM_FLIP_H : 0));
+            fast_archer_oam();
+        }
+        if (adv.boss_phase == 0) return;
+        base = orochi_ox;
+        atk = 0;
+        sa = orochi_oy;
+    } else if (adv.boss_type == BOSS_ONI) {
+        /* Oni: 8 poses in CHR1 bank 4 (0x60 idle, 0x70..0x90 walk, 0xA0 jump, 0xB0 fall, 0xC0 windup, 0xD0 slam) */
+        if (adv.boss_phase == 1)      base = SPR_BOSS_ONI_WIND;
+        else if (adv.boss_phase == 2) base = SPR_BOSS_ONI_SLAM;
+        else if (adv.boss_phase == 3) base = (adv.boss_vy <= 0) ? SPR_BOSS_ONI_JUMP : SPR_BOSS_ONI_FALL;
+        else if (adv.boss_vx != 0) {
+            unsigned char wf = (unsigned char)((frame_cnt >> 3) & 3);
+            if (wf == 3) wf = 1;
+            base = (unsigned char)(SPR_BOSS_ONI_W1 + (wf << 4));
+        } else {
+            base = SPR_BOSS_ONI_IDLE;
+        }
+        atk = 0;
+        sa = 0; /* Crimson red Oni + cream/gold horns, loincloth & spiked club */
+        if (adv.boss_dir) sa |= OAM_FLIP_H;
+    } else if (adv.boss_type == BOSS_TSUCHIGUMO) {
+        /* Tsuchigumo: 3-frame leg walk animation while dangling (phase 0), web-spit pose (phase 1) */
+        if (adv.boss_phase != 0) {
+            base = SPR_BOSS_TSUCHI_ATK;
+            atk = 0;
+        } else {
+            /* 3-frame walk cycle (0, 1, 2) without pulling modulo into FIXED */
+            unsigned char wf = (unsigned char)((frame_cnt >> 3) & 3);
+            if (wf == 3) wf = 1; /* smooth 0 -> 1 -> 2 -> 1 scuttle */
+            base = SPR_BOSS_TSUCHI_W0;
+            atk = (unsigned char)(wf << 4);
+        }
+        sa = 3; /* Golden-amber spider body + white fangs & eye glints */
+    } else if (adv.boss_type == BOSS_YUKIONNA) {
+        /* Yuki-Onna: moving pose while floating (phase 0), ice-shards pose while casting (phase 1) */
+        base = SPR_BOSS_YUKI_F0;
+        atk = (adv.boss_phase != 0) ? 0x10 : 0;
+        sa = 1; /* Cobalt Blue + Pure White + Black */
+        if (!adv.boss_dir) sa |= OAM_FLIP_H;
+    } else if (adv.boss_type == BOSS_TAMAMO || adv.boss_type == BOSS_YUKIMURA) {
+        /* 9-Tailed Fox (CHR1 bank 8): running, jumping, Kitsunebi fireballs, dedicated tail whip */
+        if (adv.boss_phase == 2) {
+            if (adv.boss_tmr > 20)      base = SPR_BOSS_FOX_WHIP1;
+            else if (adv.boss_tmr > 12) base = SPR_BOSS_FOX_WHIP2;
+            else                        base = SPR_BOSS_FOX_WHIP3;
+        } else if (adv.boss_phase == 1) {
+            if (adv.boss_tmr >= 20)      base = SPR_BOSS_FOX_SGND;
+            else if (adv.boss_tmr <= 14 && !adv.boss_gnd) base = SPR_BOSS_FOX_SAIR;
+            else if (!adv.boss_gnd)      base = (adv.boss_vy <= 0) ? SPR_BOSS_FOX_JUP : SPR_BOSS_FOX_JDN;
+            else                         base = SPR_BOSS_FOX_SGND;
+        } else {
+            if (!adv.boss_gnd) base = (adv.boss_vy <= 0) ? SPR_BOSS_FOX_JUP : SPR_BOSS_FOX_JDN;
+            else               base = (frame_cnt & 4) ? SPR_BOSS_FOX_R1 : SPR_BOSS_FOX_R2;
+        }
+        atk = 0;
+        sa = 1; /* Midnight Cobalt Blue + Pure White tail tips & Kitsunebi + Black */
+        if (adv.boss_dir) sa |= OAM_FLIP_H;
+    } else {
+        bt = (unsigned char)(adv.boss_type & 7);   /* palette row */
+        bf = (unsigned char)BOSS_FAMILY(adv.boss_type);  /* metasprite pair */
+        base = adv_boss_base2[bf];
+        atk = (adv.boss_phase == 1 || adv.boss_tmr < 14 || (frame_cnt & 16)) ? 0x10 : 0;
+        sa = adv_boss_pal2[bt];
+        if (bf == BOSS_SHOGUN && adv.boss_phase == 1 && (frame_cnt & 4)) sa = 3;
+        if (!adv.boss_dir) sa |= OAM_FLIP_H;
+    }
     zp_sx = (unsigned char)dx;
     zp_sy = (unsigned char)sy;
-    zp_st = (unsigned char)(adv_boss_base2[bf] + atk);
+    zp_st = (unsigned char)(base + atk);
     zp_sa = sa;
     fast_adv_boss_oam();
+
+    if ((adv.boss_type == BOSS_TAMAMO || adv.boss_type == BOSS_YUKIMURA) &&
+        adv.boss_phase == 2 && adv.boss_tmr <= 12 && spr_idx < 216) {
+        /* Draw 24x16 extended tail whip tip + electric spark (3x2 sprites) in front of fox */
+        zp_sa = sa;
+        for (zp_i = 0; zp_i < 3; zp_i++) {
+            unsigned int wx = adv.boss_dir ? (dx - 8 - ((unsigned int)zp_i << 3))
+                                           : (dx + 32 + ((unsigned int)zp_i << 3));
+            if (wx >= 248U) continue;
+            zp_sx = (unsigned char)wx;
+            zp_sy = (unsigned char)(sy + 12);
+            zp_st = (unsigned char)(SPR_FOX_WHIP_TIP + zp_i);
+            fast_spr();
+            zp_sy = (unsigned char)(sy + 20);
+            zp_st = (unsigned char)(SPR_FOX_WHIP_TIP + 3 + zp_i);
+            fast_spr();
+        }
+    }
+
+    if (adv.boss_type == BOSS_TSUCHIGUMO && (unsigned char)sy > ((adv.rows > 26) ? 0 : 24)) {
+        /* Draw vertical spider silk thread from spider top upward to ceiling,
+           reserving OAM headroom (spr_idx < 196) so player/arrows/webs never wrap OAM_BUF. */
+        unsigned char y_min = (adv.rows > 26) ? 0 : 24;
+        unsigned char wy = (unsigned char)sy;
+        unsigned char si = 0;
+        while (wy >= (unsigned char)(y_min + 8) && spr_idx < 196) {
+            wy -= 8;
+            zp_sx = (unsigned char)(dx + 12);
+            zp_sy = wy;
+            zp_st = (si & 1) ? SPR_WEB_STR1 : SPR_WEB_STR0;
+            zp_sa = 1; /* Pure white + pale silk blue */
+            fast_spr();
+            si++;
+        }
+        if (wy > y_min && spr_idx < 196) {
+            zp_sx = (unsigned char)(dx + 12);
+            zp_sy = y_min;
+            zp_st = (si & 1) ? SPR_WEB_STR1 : SPR_WEB_STR0;
+            zp_sa = 1;
+            fast_spr();
+        }
+    }
 }
 
 static void adv_draw_arrows_part_b2(unsigned int cam0) {
-    unsigned char i, k, rot = frame_cnt & 7, sx8;
+    unsigned char i = (unsigned char)(frame_cnt & 7), k, sx8;
     (void)cam0;
-    for (k = 0; k < MAX_ARROWS; k++) {
-        i = (unsigned char)((k + rot) & 7);
+    for (k = 0; k < MAX_ARROWS; k++, i = (unsigned char)((i + 1) & 7)) {
         if (a_state[i] == ARROW_FREE) continue;
         if (a_py[i] >= 232) continue;
         if (adv.boss_lock && adv.cam_x == adv.boss_cam_x) {
@@ -654,6 +888,39 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
             sx8 = (unsigned char)(a_px[i] - 4);
         }
         if (a_owner[i] != 0) {
+            if (adv.boss_lock) {
+                if (adv.boss_type == BOSS_OROCHI_FULL || adv.boss_type == BOSS_NUREONNA) {
+                    /* 16x16 boss blast (Orochi: 4 elements; Nure-onna: crimson-gold fireball) */
+                    if (spr_idx < 216) {
+                        zp_sx = (sx8 >= 4) ? (unsigned char)(sx8 - 4) : 0;
+                        zp_sy = (unsigned char)(a_py[i] - 8);
+                        if (adv.boss_type == BOSS_NUREONNA) {
+                            zp_st = SPR_NURE_FIRE;
+                            zp_sa = (unsigned char)((frame_cnt & 4) ? OAM_FLIP_H : 0);
+                        } else {
+                            zp_st = (unsigned char)(SPR_OROCHI_FIRE + ((a_kind[i] & 3) << 2));
+                            zp_sa = (unsigned char)((a_kind[i] & 3) | ((frame_cnt & 4) ? OAM_FLIP_H : 0));
+                        }
+                        fast_archer_oam();
+                    }
+                    continue;
+                }
+                if (adv.boss_type == BOSS_TAMAMO || adv.boss_type == BOSS_YUKIMURA) {
+                    /* 16x8 blazing blue Kitsunebi fireball (Pal 1 cobalt blue + pure white) */
+                    zp_tmp = (a_vx[i] < 0) ? OAM_FLIP_H : 0;
+                    zp_sa = (unsigned char)(1 | zp_tmp);
+                    zp_sy = (unsigned char)(a_py[i] - 4);
+                    zp_sx = sx8;
+                    zp_st = zp_tmp ? SPR_FOX_FIRE1 : SPR_FOX_FIRE0;
+                    fast_spr();
+                    if (sx8 < 244 && spr_idx < 236) {
+                        zp_sx = (unsigned char)(sx8 + 8);
+                        zp_st = zp_tmp ? SPR_FOX_FIRE0 : SPR_FOX_FIRE1;
+                        fast_spr();
+                    }
+                    continue;
+                }
+            }
             zp_st = SPR_FIREBALL;
             zp_sa = (frame_cnt & 2) ? 0 : 3;
         } else if (a_state[i] == ARROW_STUCK && (((i ^ frame_cnt) & 31) == 0)) {
@@ -675,6 +942,62 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
         fast_spr();
     }
     if (adv.boss_lock) {
+        if (adv.boss_active && adv.boss_hp > 0 && adv.boss_type == BOSS_GASHADOKURO) {
+            /* Render up to 3 long 48x16 spiky lance-tipped femur bones (6x2 sprites each, Pal 3) */
+            for (k = 0; k < 3; k++) {
+                unsigned char t = adv.en_type[k], fx, fy, fi;
+                if (t == EN_NONE) continue;
+                if (t == 2 && adv.en_hp[k] == 1 && adv.en_tmr[k] < 40 && (frame_cnt & 2)) continue;
+                if (spr_idx >= 196) break;
+                fx = (unsigned char)(adv.en_x[k] >> 4);
+                fy = (unsigned char)(adv.en_y[k] >> 4);
+                zp_sa = 3;
+                for (fi = 0; fi < 6; fi++) {
+                    zp_sx = (unsigned char)(fx + (fi << 3));
+                    zp_sy = fy;
+                    zp_st = (unsigned char)(SPR_FEMUR_TOP + fi);
+                    fast_spr();
+                    zp_sy = (unsigned char)(fy + 8);
+                    zp_st = (unsigned char)(SPR_FEMUR_BOT + fi);
+                    fast_spr();
+                }
+            }
+        } else if (adv.boss_active && adv.boss_hp > 0 &&
+                   adv.boss_type >= BOSS_YUKIONNA && adv.boss_type <= BOSS_ONI) {
+            unsigned char srot = (unsigned char)(frame_cnt % MAX_ADV_ENEMIES);
+            for (k = 0; k < MAX_ADV_ENEMIES; k++) {
+                unsigned char t, d;
+                if (spr_idx >= 220) break;
+                i = (unsigned char)(k + srot);
+                if (i >= MAX_ADV_ENEMIES) i -= MAX_ADV_ENEMIES;
+                t = adv.en_type[i];
+                if (t == EN_NONE) continue;
+                zp_sx = (unsigned char)(adv.en_x[i] >> 4);
+                zp_sy = (unsigned char)(adv.en_y[i] >> 4);
+                if (adv.boss_type == BOSS_ONI) {
+                    if (t == 1) {
+                        /* 16x16 Club Smash Ground Wave alternating between 3 sprites (0xEE, 0xF2, 0xF6) */
+                        if (spr_idx >= 208) continue;
+                        d = adv.en_hp[i];
+                        if (d >= 3) d = 0;
+                        zp_st = (unsigned char)(SPR_ONI_WAVE0 + (d << 2));
+                        zp_sa = (unsigned char)(3 | ((adv.en_vx[i] > 0) ? OAM_FLIP_H : 0));
+                        fast_archer_oam();
+                        continue;
+                    }
+                    zp_st = SPR_ONI_ROCK;
+                    zp_sa = (unsigned char)(3 | (((frame_cnt + i) & 4) ? OAM_FLIP_H : 0) | (((frame_cnt + i) & 8) ? OAM_FLIP_V : 0));
+                } else if (adv.boss_type == BOSS_TSUCHIGUMO) {
+                    zp_st = SPR_SPIDER_WEB;
+                    zp_sa = (unsigned char)(1 | (((frame_cnt + i) & 4) ? OAM_FLIP_H : 0) | (((frame_cnt + i) & 8) ? OAM_FLIP_V : 0));
+                } else {
+                    d = (unsigned char)((t - 1) & 15);
+                    zp_st = yuki_shard_tile2[d];
+                    zp_sa = yuki_shard_attr2[d];
+                }
+                fast_spr();
+            }
+        }
         fast_particles_oam();
         return;
     }
@@ -733,33 +1056,19 @@ static void adv_render_sprites_b2(void) {
 
     if (adv.boss_lock) return;
 
+    draw_pup_msg_b2();
+
     /* Mid-level Checkpoint Flagpoles (chk1 + optional chk2) */
-    if (adv.chk_x) {
-        dx = adv.chk_x - cam0;
+    for (i = 0; i < 2; i++) {
+        unsigned int ckx = i ? adv.chk2_x : adv.chk_x;
+        if (!ckx) continue;
+        dx = ckx - cam0;
         if (dx < 248) {
-            unsigned int sy = tall ? (adv.chk_y - cam1) : adv.chk_y;
+            unsigned int sy = tall ? ((i ? adv.chk2_y : adv.chk_y) - cam1) : (i ? adv.chk2_y : adv.chk_y);
             if (sy >= 12 && sy < 224) {
                 unsigned char cx = (unsigned char)dx;
                 unsigned char cys = (unsigned char)sy;
-                unsigned char fhit = (unsigned char)(adv.chk_hit & 1);
-                unsigned char f_y = fhit ? (unsigned char)(cys - 9 + adv.chk_anim) : (unsigned char)(cys + 5);
-                st = fhit ? ((frame_cnt & 8) ? SPR_FLAG_0 : SPR_FLAG_1) : SPR_FLAG_0;
-                sa = fhit ? 0 : 1;
-                PUT_SPR2(cx, (unsigned char)(cys - 10), SPR_FLAG_TOP, 3);
-                PUT_SPR2(cx, (unsigned char)(cys - 2),  SPR_FLAG_POLE, 3);
-                PUT_SPR2(cx, (unsigned char)(cys + 6),  SPR_FLAG_POLE, 3);
-                PUT_SPR2((unsigned char)(cx + 5), f_y, st, sa);
-            }
-        }
-    }
-    if (adv.chk2_x) {
-        dx = adv.chk2_x - cam0;
-        if (dx < 248) {
-            unsigned int sy = tall ? (adv.chk2_y - cam1) : adv.chk2_y;
-            if (sy >= 12 && sy < 224) {
-                unsigned char cx = (unsigned char)dx;
-                unsigned char cys = (unsigned char)sy;
-                unsigned char fhit = (unsigned char)(adv.chk_hit & 2);
+                unsigned char fhit = (unsigned char)(adv.chk_hit & (i ? 2 : 1));
                 unsigned char f_y = fhit ? (unsigned char)(cys - 9 + adv.chk_anim) : (unsigned char)(cys + 5);
                 st = fhit ? ((frame_cnt & 8) ? SPR_FLAG_0 : SPR_FLAG_1) : SPR_FLAG_0;
                 sa = fhit ? 0 : 1;
@@ -772,6 +1081,7 @@ static void adv_render_sprites_b2(void) {
     }
 
     /* Enemies (cull X before Y so offscreen enemies skip Y math completely) */
+    d_base = (unsigned char)(frame_cnt & 12); /* 0, 4, 8, 12: 4-frame 16x16 tile offset */
     for (i = 0; i < MAX_ADV_ENEMIES; i++) {
         unsigned char et = adv.en_type[i];
         if (et == EN_NONE) continue;
@@ -784,18 +1094,20 @@ static void adv_render_sprites_b2(void) {
         } else {
             zp_sy = (unsigned char)adv.en_y[i];
         }
-        if (et == EN_SLIME) {
-            st = (frame_cnt & 8) ? SPR_SLIME1 : SPR_SLIME2;
-            sa = 2;
-        } else if (et == EN_BAT) {
-            st = (frame_cnt & 4) ? SPR_BAT1 : SPR_BAT2;
-            sa = 1;
-        } else {
-            st = (adv.en_tmr[i] < 18) ? SPR_SENTRY2 : SPR_SENTRY1;
-            sa = (adv.px < adv.en_x[i]) ? OAM_FLIP_H : 0;
+        /* All standard Adventure enemies are 16x16 hero-sized (CHR1 bank 13):
+           Wanyudo (0x60..0x6C), Flying Tengu (0x70..0x7C), Shadow Archer Sentry (0xC0/0xC4). */
+        zp_sx = (unsigned char)((unsigned char)dx - 4);
+        if (zp_sx < 240 && spr_idx < 240) {
+            zp_sy -= (et == EN_BAT) ? 4 : 8;
+            if (et <= EN_BAT) {
+                zp_st = (unsigned char)(((et == EN_SLIME) ? SPR_WANYUDO_0 : SPR_TENGU_EN_0) + d_base);
+                zp_sa = (adv.en_vx[i] >= 0) ? OAM_FLIP_H : 0;
+            } else {
+                zp_st = (adv.en_tmr[i] < 24) ? SPR_SENTRY16_DRAW : SPR_SENTRY16_IDLE;
+                zp_sa = (adv.px > adv.en_x[i]) ? (1 | OAM_FLIP_H) : 1;
+            }
+            fast_archer_oam();
         }
-        zp_sx = (unsigned char)dx; zp_st = st; zp_sa = sa;
-        fast_spr();
     }
 
     /* Pickups (cull X first) */
@@ -841,13 +1153,13 @@ static void adv_render_sprites_b2(void) {
             zp_sx = (unsigned char)dx; zp_st = st; zp_sa = 0;
             fast_spr();
         } else {
-            /* Rotating fireball: tip ball only (matches the validator hitbox;
-               the pivot block in the map anchors it visually). Table fb_off
-               lives in fixed PRG3 (always mapped); dx/ph are dead here. */
+            /* Rotating fireball: cull offscreen pivot X before fb_off Y math */
+            if ((unsigned int)(adv.ah_minx[i] + 32 - cam0) >= 312) continue;
             ph = (unsigned char)((adv.ah_maxx[i] + (fb_tick[i] >> 3)) & 31);
             dx = adv.ah_minx[i] - cam0 + (unsigned int)fb_off[ph] - 4;
+            if (dx >= 244) continue;
             { unsigned int fsy = (unsigned int)((int)adv.ah_y[i] + fb_off[(unsigned char)((ph + 8) & 31)] - 4) - cam1;
-            if (dx < 244 && fsy < 232) {
+            if (fsy < 232) {
                 zp_sx = (unsigned char)dx;
                 zp_sy = (unsigned char)fsy;
                 zp_st = SPR_FIREBALL;
@@ -881,21 +1193,17 @@ void render_sprites_b2(void) {
         return;
     }
 
-    /* Use a local rotation base (draw_archer_oam_b2 overwrites static d_base) and
-       alternate player vs. arrow/world OAM order each frame for 8-sprites/scanline fairness */
+    /* Alternate player vs. arrow/world OAM order each frame for 8-sprites/scanline fairness */
     rot = frame_cnt & 3;
     if (frame_cnt & 1) {
         fast_arrows_oam();
         if (game_state != STATE_TITLE) draw_world_oam_b2();
-        for (i = 0; i < MAX_PLAYERS; i++) {
-            d_idx = (rot + i) & 3;
-            if (p_active[d_idx]) draw_archer_oam_b2();
-        }
-    } else {
-        for (i = 0; i < MAX_PLAYERS; i++) {
-            d_idx = (rot + i) & 3;
-            if (p_active[d_idx]) draw_archer_oam_b2();
-        }
+    }
+    for (i = 0; i < MAX_PLAYERS; i++) {
+        d_idx = (rot + i) & 3;
+        if (p_active[d_idx]) draw_archer_oam_b2();
+    }
+    if (!(frame_cnt & 1)) {
         fast_arrows_oam();
         if (game_state != STATE_TITLE) draw_world_oam_b2();
     }

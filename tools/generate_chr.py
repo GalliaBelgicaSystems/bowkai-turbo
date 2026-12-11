@@ -19,6 +19,7 @@ OUT_SPLASH_H = os.path.join(REPO_ROOT, "src", "splash_logo_map.h")
 SPLASH_TILE_BASE = 0x90
 
 KENNEY_SHEET = os.path.join(REPO_ROOT, "assets", "kenney", "tilemap_packed.png")
+HERO_SHEET = os.path.join(REPO_ROOT, "assets", "hero_sprites.png")
 SENGOKU_DIR = os.path.join(REPO_ROOT, "assets", "sengoku_bosses")
 TILE_STEP = 21
 
@@ -33,6 +34,96 @@ def kenney_cell(sheet, row, col):
     x0 = col * TILE_STEP
     y0 = row * TILE_STEP
     return sheet.crop((x0, y0, x0 + TILE_STEP, y0 + TILE_STEP))
+
+
+def hero_pose_16x16(hero_sheet, pose_idx):
+    """Convert one 48x48 cell of assets/hero_sprites.png into a crisp 16x16 2bpp NES metasprite.
+
+    Maps: 0=transparent, 1=black interior eyes/mouth ($0F),
+          2=team color headband/bow ($16/$12/$1A/$27), 3=body/arrow highlight ($37/$30).
+    """
+    cell_sz = 48
+    cell = hero_sheet.crop((pose_idx * cell_sz, 0, (pose_idx + 1) * cell_sz, cell_sz))
+    spx = cell.load()
+
+    def classify(r, g, b, a):
+        if a < 128 or (r > 245 and g > 245 and b > 245):
+            return 0
+        lum = 0.299 * r + 0.587 * g + 0.114 * b
+        if lum < 55:
+            return 1
+        if r >= 135 and g < 75 and b < 55:
+            return 2
+        if abs(r - g) < 20 and abs(g - b) < 20 and lum < 190:
+            return 0
+        if r >= 180 and g < 130:
+            return 4
+        return 3
+
+    cxs, cys = [], []
+    for y in range(cell_sz):
+        for x in range(cell_sz):
+            if classify(*spx[x, y]) in (2, 3, 4):
+                cxs.append(x)
+                cys.append(y)
+    sub = cell.crop((min(cxs), min(cys), max(cxs) + 1, max(cys) + 1))
+    sw, sh = sub.size
+    spx = sub.load()
+
+    if pose_idx == 8:
+        nh = 9
+        nw = min(16, max(12, round(sw * (nh / sh))))
+    elif pose_idx == 6:
+        nh = 12
+        nw = min(16, max(13, round(sw * (nh / sh))))
+    else:
+        scale = min(16.0 / sw, 16.0 / sh)
+        nw = max(1, min(16, round(sw * scale)))
+        nh = max(1, min(16, round(sh * scale)))
+    ox = (16 - nw) // 2
+    oy = 16 - nh
+
+    grid = [[0] * 16 for _ in range(16)]
+    for ty in range(nh):
+        sy0 = int(ty * sh / nh)
+        sy1 = max(sy0 + 1, int((ty + 1) * sh / nh))
+        for tx in range(nw):
+            sx0 = int(tx * sw / nw)
+            sx1 = max(sx0 + 1, int((tx + 1) * sw / nw))
+            counts = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0}
+            for sy in range(sy0, min(sh, sy1)):
+                for sx in range(sx0, min(sw, sx1)):
+                    counts[classify(*spx[sx, sy])] += 1
+            total = (sy1 - sy0) * (sx1 - sx0)
+            col_fg = counts[2] + counts[3] + counts[4]
+            all_fg = col_fg + counts[1]
+            if counts[2] * 5 >= total:
+                grid[oy + ty][ox + tx] = 2
+                continue
+            if all_fg * 2 < total:
+                continue
+            if counts[1] * 3 >= total and (counts[3] + counts[4]) * 5 >= total:
+                grid[oy + ty][ox + tx] = 1
+            elif counts[3] + counts[4] >= counts[1]:
+                grid[oy + ty][ox + tx] = 2 if counts[4] >= counts[3] * 2 else 3
+            else:
+                grid[oy + ty][ox + tx] = 1
+
+    cleaned = [row[:] for row in grid]
+    for y in range(16):
+        for x in range(16):
+            if grid[y][x] == 1:
+                for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    nx, ny = x + dx, y + dy
+                    if nx < 0 or nx >= 16 or ny < 0 or ny >= 16 or grid[ny][nx] == 0:
+                        cleaned[y][x] = 0
+                        break
+
+    tl = [row_[:8] for row_ in cleaned[:8]]
+    tr = [row_[8:] for row_ in cleaned[:8]]
+    bl = [row_[:8] for row_ in cleaned[8:]]
+    br = [row_[8:] for row_ in cleaned[8:]]
+    return tl, tr, bl, br
 
 
 def kenney_char_16x16(sheet, row, col, add_bow=False):
@@ -675,24 +766,29 @@ def build_chr():
     print(f"Splash tiles: {len(tile_order)} (0x{SPLASH_TILE_BASE:02X}..0x{SPLASH_TILE_BASE+len(tile_order)-1:02X}), Title logo tiles: {len(tl_tiles)} (0x{TITLE_BASE:02X}..0x{TITLE_BASE+len(tl_tiles)-1:02X})")
 
     # =========================================================================
-    # PT1: Sprites (16x16 Archer Frames, 8-dir Arrows, Reticles, Hazards, FX)
+    # PT1: Sprites (16x16 Hero Archer Frames, 8-dir Arrows, Reticles, Hazards, FX)
     # =========================================================================
 
-    def put_kenney_16x16(base_idx, row, col, add_bow=False):
-        tl, tr, bl, br = kenney_char_16x16(sheet, row, col, add_bow=add_bow)
+    hero_sheet = Image.open(HERO_SHEET).convert("RGBA")
+
+    def put_hero_16x16(base_idx, pose_idx):
+        tl, tr, bl, br = hero_pose_16x16(hero_sheet, pose_idx)
         pt1[base_idx + 0] = encode_tile(tl)
         pt1[base_idx + 1] = encode_tile(tr)
         pt1[base_idx + 2] = encode_tile(bl)
         pt1[base_idx + 3] = encode_tile(br)
 
-    # Kenney Platformer Art: Pixel Redux character frames (row 0, cols 19..28)
-    put_kenney_16x16(0x00, 0, 19)                # IDLE
-    put_kenney_16x16(0x04, 0, 26)                # RUN 1
-    put_kenney_16x16(0x08, 0, 27)                # RUN 2
-    put_kenney_16x16(0x0C, 0, 28)                # JUMP
-    put_kenney_16x16(0x10, 0, 21, add_bow=True)  # DRAW BOW
-    put_kenney_16x16(0x14, 0, 23)                # WALL SLIDE / BRACE
-    put_kenney_16x16(0x18, 0, 22)                # DEAD / KO
+    # Custom high-res Hero Archer sprites (assets/hero_sprites.png, 10 poses)
+    put_hero_16x16(0x00, 0)  # SPR_IDLE
+    put_hero_16x16(0x04, 1)  # SPR_RUN1
+    put_hero_16x16(0x08, 2)  # SPR_RUN2
+    put_hero_16x16(0x0C, 3)  # SPR_JUMP
+    put_hero_16x16(0x10, 4)  # SPR_DRAW (forward)
+    put_hero_16x16(0x14, 7)  # SPR_WALL / HURT recoil
+    put_hero_16x16(0x18, 8)  # SPR_DEAD / KO
+    put_hero_16x16(0x1C, 6)  # SPR_DUCK / crouch
+    put_hero_16x16(0x24, 5)  # SPR_DRAW_UP (aiming up / NE / NW)
+    put_hero_16x16(0x2C, 9)  # SPR_WIN (victory cheer)
 
     # --- 8-Direction Arrows (0x20..0x23) ---
     # 0x20: Arrow RIGHT (OAM_FLIP_H -> LEFT)
@@ -837,29 +933,93 @@ def build_chr():
         lambda p, x, y: 0 if p[3] < 128 else (3 if p[2] >= 220 else 2),
         tight_bbox=True,
     ))
-    # 0x35: TowerFall Shield Powerup (Kenney Shield row 23, col 27)
-    pt1[0x35] = encode_tile(kenney_tile_8x8(
-        sheet, 23, 27,
-        lambda p, x, y: 0 if p[3] < 128 else (3 if p[0] >= 210 and x >= 4 else (1 if (x == 0 or x == 7 or y == 0 or y == 7) else 2)),
-        tight_bbox=True,
-    ))
-    # 0x36: TowerFall Feather Wings Powerup
-    pt1[0x36] = encode_tile(parse_8x8([
-        ".3333...",
-        "332233..",
-        "3222233.",
-        ".222223.",
-        "..2233..",
-        ".223....",
-        ".33.....",
-        "........",
-    ]))
-    # 0x37: TowerFall Bomb Arrows Powerup (Kenney Bomb row 8, col 17)
-    pt1[0x37] = encode_tile(kenney_tile_8x8(
-        sheet, 8, 17,
-        lambda p, x, y: 0 if p[3] < 128 else (3 if (y <= 1 or (x == 2 and y == 3)) else (2 if p[1] >= 184 else 1)),
-        tight_bbox=True,
-    ))
+    # Powerups (8 icons from assets/reference/powerups.png, in exact README order):
+    #   (0,0) 0x35 Mirror Shield  (Pal 1: Cobalt Blue + White gleam + Black rim)
+    #   (0,1) 0x36 Tengu Wings    (Pal 0: Crimson top + Cream-White feathers + Black outline)
+    #   (0,2) 0x37 Bomb Arrows    (Pal 0: Crimson bomb + Cream fletching/spark + Black)
+    #   (0,3) 0x3B Bolt Arrows    (Pal 3: Gold lightning bolt + White highlight + Black)
+    #   (1,0) 0x3E Ricochet Arrow (Pal 1: Cobalt Blue crystal tip + White shaft + Black)
+    #   (1,1) 0x3F Drill Arrows   (Pal 3: Gold spiral drill tip + White shaft + Black)
+    #   (1,2) 0x40 Bramble Arrows (Pal 2: Jade Green vines + Cream arrow + Black)
+    #   (1,3) 0x41 Shadow Cloak   (Pal 1: Dark Blue hooded cloak + Glowing White eyes + Black)
+    pup_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "powerups.png")).convert("RGBA")
+    pup_cw, pup_ch = pup_im.size[0] // 4, pup_im.size[1] // 2
+
+    def powerup_8x8(row, col, mode):
+        cell = pup_im.crop((col * pup_cw, row * pup_ch, (col + 1) * pup_cw, (row + 1) * pup_ch))
+        cpx = cell.load()
+        xs, ys = [], []
+        for y in range(pup_ch):
+            for x in range(pup_cw):
+                r, g, b, a = cpx[x, y]
+                if a >= 128 and not (r > 245 and g > 245 and b > 245):
+                    xs.append(x); ys.append(y)
+        sub = cell.crop((min(xs), min(ys), max(xs) + 1, max(ys) + 1))
+        sw, sh = sub.size
+        spx = sub.load()
+        scale = min(8.0 / sw, 8.0 / sh)
+        nw = max(1, min(8, int(round(sw * scale))))
+        nh = max(1, min(8, int(round(sh * scale))))
+        ox = (8 - nw) // 2
+        oy = (8 - nh) // 2
+        grid = [[0] * 8 for _ in range(8)]
+        for ty in range(nh):
+            sy0 = int(ty * sh / nh)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / nh))
+            for tx in range(nw):
+                sx0 = int(tx * sw / nw)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / nw))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128:
+                            cnt[0] += 1
+                        else:
+                            lum = 0.299 * r + 0.587 * g + 0.114 * b
+                            if lum < 45:
+                                cnt[1] += 1
+                            elif mode == "cloak":
+                                if r > 150 and g > 150 and b > 180:
+                                    cnt[3] += 1  # glowing eyes
+                                else:
+                                    cnt[2] += 1  # dark indigo cloak
+                            elif mode == "shield":
+                                if r > 190 and g > 190 and b > 190:
+                                    cnt[3] += 1  # white mirror reflection & silver rim
+                                elif b > r + 40:
+                                    cnt[2] += 1  # cyan/blue mirror surface
+                                else:
+                                    cnt[3] += 1  # silver frame
+                            elif mode == "bolt":
+                                if r > 220 and g > 195:
+                                    cnt[3] += 1
+                                else:
+                                    cnt[2] += 1
+                            else:
+                                if r > 195 and g > 195 and b > 195:
+                                    cnt[3] += 1  # white wings / fletching / shaft
+                                elif mode == "bomb" and r > 220 and g > 170:
+                                    cnt[3] += 1  # yellow fuse spark
+                                else:
+                                    cnt[2] += 1  # colored head/wings/vines
+                fg = cnt[1] + cnt[2] + cnt[3]
+                total = fg + cnt[0]
+                if fg * 3 < total:
+                    continue
+                if mode == "cloak" and cnt[3] > 0:
+                    grid[oy + ty][ox + tx] = 3
+                elif cnt[2] >= cnt[3] and cnt[2] * 2 >= cnt[1]:
+                    grid[oy + ty][ox + tx] = 2
+                elif cnt[3] * 2 >= cnt[1]:
+                    grid[oy + ty][ox + tx] = 3
+                else:
+                    grid[oy + ty][ox + tx] = 1
+        return encode_tile(grid)
+
+    pt1[0x35] = powerup_8x8(0, 0, "shield")
+    pt1[0x36] = powerup_8x8(0, 1, "wings")
+    pt1[0x37] = powerup_8x8(0, 2, "bomb")
     # 0x38: Spinning Hazard Frame 1 (Kenney Sawblade/Gear row 7, col 24)
     def _gear_q(p, x, y):
         if p[3] < 128:
@@ -880,12 +1040,7 @@ def build_chr():
         "........",
         "........",
     ]))
-    # 0x3B: TowerFall Bolt/Laser Arrows Powerup (Kenney Bolt Sword row 23, col 24)
-    pt1[0x3B] = encode_tile(kenney_tile_8x8(
-        sheet, 23, 24,
-        lambda p, x, y: 0 if p[3] < 128 else (3 if p[1] >= 190 else (2 if p[0] >= 140 else 1)),
-        tight_bbox=True,
-    ))
+    pt1[0x3B] = powerup_8x8(0, 3, "bolt")
     # 0x3C: Bomb Arrow Fuse Ember / Orb
     pt1[0x3C] = encode_tile(parse_8x8([
         "........",
@@ -908,48 +1063,18 @@ def build_chr():
         ".323323.",
         "3..22..3",
     ]))
-    # 0x3E: TowerFall Ricochet / Prism Arrows Powerup
-    pt1[0x3E] = encode_tile(parse_8x8([
-        "...33...",
-        "..3223..",
-        ".323323.",
-        "32333323",
-        "32333323",
-        ".322223.",
-        "..3223..",
-        "...11...",
-    ]))
-    # 0x3F: TowerFall Drill Arrows Powerup
-    pt1[0x3F] = encode_tile(parse_8x8([
-        "....3...",
-        "...323..",
-        "..33123.",
-        ".3223223",
-        "3223121.",
-        ".12231..",
-        "..121...",
-        "...1....",
-    ]))
-    # 0x40: TowerFall Bramble Thorn Seed Powerup
-    pt1[0x40] = encode_tile(parse_8x8([
-        "3..33..3",
-        ".322223.",
-        "32311323",
-        ".213312.",
-        "32133123",
-        ".322223.",
-        "3..11..3",
-        "........",
-    ]))
-    # 0x41: TowerFall Shadow Cloak Orb Powerup
+    pt1[0x3E] = powerup_8x8(1, 0, "ricochet")
+    pt1[0x3F] = powerup_8x8(1, 1, "drill")
+    pt1[0x40] = powerup_8x8(1, 2, "bramble")
+    # 0x41: Shadow Cloak — hooded dark blue cloak with two distinct glowing eyes
     pt1[0x41] = encode_tile(parse_8x8([
-        "..3333..",
-        ".322223.",
-        "32131223",
-        "32222223",
-        "32211223",
-        "32122123",
-        ".31..13.",
+        "..1221..",
+        ".121121.",
+        ".1231321",
+        ".121121.",
+        ".122221.",
+        "12211221",
+        "121..121",
         "........",
     ]))
     # 0x42: Powerup Treasure Chest Pedestal
@@ -1226,9 +1351,45 @@ def build_chr():
         "........",
         "........",
     ]))
+    # 0xEB..0xED: Yuki-Onna directional 8x8 ice shard projectiles (Pal 1: Cobalt/White).
+    # 0xEB: Horizontal shard (pointing East; OAM_FLIP_H for West)
+    pt1[0xEB] = encode_tile(parse_8x8([
+        "........",
+        "........",
+        "..222...",
+        "2233322.",
+        "23333332",
+        "2233322.",
+        "..222...",
+        "........",
+    ]))
+    # 0xEC: Diagonal shard (pointing NE; OAM_FLIP_H/V for NW/SE/SW)
+    pt1[0xEC] = encode_tile(parse_8x8([
+        "......22",
+        "....2232",
+        "...23332",
+        "..23332.",
+        ".23332..",
+        "23322...",
+        "222.....",
+        "........",
+    ]))
+    # 0xED: Vertical shard (pointing North; OAM_FLIP_V for South)
+    pt1[0xED] = encode_tile(parse_8x8([
+        "...2....",
+        "..232...",
+        "..232...",
+        ".23332..",
+        ".23332..",
+        "..232...",
+        "..222...",
+        "...2....",
+    ]))
 
     # 0x60..0xDF: Sengoku Pixel Pack 32x32 Boss Metasprites (4 bosses x 2 frames x 16 tiles)
-    def sengoku_boss_32x32(base_idx, filename, dark_thresh=28, bright_thresh=152, trim_px=(0, 0, 0, 0)):
+    def sengoku_boss_32x32(base_idx, filename, dark_thresh=28, bright_thresh=152, trim_px=(0, 0, 0, 0), target_pt=None, preserve_dark=False):
+        if target_pt is None:
+            target_pt = pt1
         im = Image.open(os.path.join(SENGOKU_DIR, filename)).convert("RGBA")
         bbox = im.getbbox()
         if bbox:
@@ -1263,18 +1424,21 @@ def build_chr():
                 if len(lums) * 2 >= total:
                     avg_lum = sum(lums) / len(lums)
                     max_lum = max(lums)
-                    if max_lum >= bright_thresh and avg_lum >= bright_thresh - 25:
+                    min_lum = min(lums)
+                    if preserve_dark and min_lum <= dark_thresh and avg_lum <= 140:
+                        c = 1
+                    elif max_lum >= bright_thresh and avg_lum >= bright_thresh - 25:
                         c = 3
                     elif avg_lum <= dark_thresh:
                         c = 1
                     else:
                         c = 2
                     grid[oy + ty][ox + tx] = c
-        # Write row-major 4x4 8x8 tiles into pt1[base_idx + r*4 + c]
+        # Write row-major 4x4 8x8 tiles into target_pt[base_idx + r*4 + c]
         for r in range(4):
             for col in range(4):
                 tile = [grid[r * 8 + py][col * 8 : (col + 1) * 8] for py in range(8)]
-                pt1[base_idx + r * 4 + col] = encode_tile(tile)
+                target_pt[base_idx + r * 4 + col] = encode_tile(tile)
 
     # Stage 1: Daitengu (Pal 0: Black/Red/Cream)
     sengoku_boss_32x32(0x60, "daitengu_idle.png", dark_thresh=26, bright_thresh=150)
@@ -1289,8 +1453,2101 @@ def build_chr():
     sengoku_boss_32x32(0xC0, "tamamo_idle.png", dark_thresh=45, bright_thresh=165)
     sengoku_boss_32x32(0xD0, "tamamo_move.png", dark_thresh=45, bright_thresh=165)
 
-    chr_data = b"".join(pt0) + b"".join(pt1)
-    assert len(chr_data) == 8192, f"Expected 8192 bytes, got {len(chr_data)}"
+    # CHR1 Bank 2 (4KB PT1 alt): Yuki-Onna (Pal 1: Black/Cobalt Blue/Pure White)
+    # All non-boss tiles (0x00..0x5F, 0xE0..0xFF) stay identical to Bank 1.
+    pt1_yuki = list(pt1)
+    sengoku_boss_32x32(0x60, "yukionna_moving.png", dark_thresh=40, bright_thresh=180, target_pt=pt1_yuki, preserve_dark=True)
+    sengoku_boss_32x32(0x70, "yukionna_atk.png", dark_thresh=40, bright_thresh=180, target_pt=pt1_yuki, preserve_dark=True)
+
+    # CHR1 Bank 3 (4KB PT1 alt 2): Tsuchigumo dangling spider boss (Pal 3: Black/Gold/White)
+    # 0x60..0x8F: 3-frame walking/scuttling animation; 0x90..0x9F: web-spit attack pose;
+    # 0xA0: circular white spider web projectile; 0xA1..0xA2: vertical dangling silk string.
+    pt1_tsuchi = list(pt1)
+
+    def tsuchigumo_32x32(base_idx, filename):
+        im = Image.open(os.path.join(SENGOKU_DIR, filename)).convert("RGBA")
+        bbox = im.getbbox()
+        if bbox:
+            im = im.crop(bbox)
+        w, h = im.size
+        px = im.load()
+
+        def cls(r, g, b, a):
+            if a < 128 or (r > 250 and g > 250 and b > 250):
+                return 0
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            if lum < 45:
+                return 1  # black outline / leg creases
+            if r > 180 and g > 180 and b > 180:
+                return 3  # white fangs
+            if r >= 150 and g < 75 and b < 50:
+                return 4  # red eyes / leg tips / abdomen stripes -> highlight
+            return 2      # golden-amber spider body & legs
+
+        cxs, cys = [], []
+        for y in range(h):
+            for x in range(w):
+                if cls(*px[x, y]) in (2, 3, 4):
+                    cxs.append(x)
+                    cys.append(y)
+        pad = max(1, w // 48)
+        im = im.crop((max(0, min(cxs) - pad), max(0, min(cys) - pad),
+                      min(w, max(cxs) + 1 + pad), min(h, max(cys) + 1 + pad)))
+        w, h = im.size
+        px = im.load()
+        scale = min(32.0 / w, 32.0 / h)
+        nw = max(1, min(32, round(w * scale)))
+        nh = max(1, min(32, round(h * scale)))
+        ox = (32 - nw) // 2
+        oy = (32 - nh) // 2
+        grid = [[0] * 32 for _ in range(32)]
+        for ty in range(nh):
+            y0 = int(ty * h / nh)
+            y1 = max(y0 + 1, int((ty + 1) * h / nh))
+            for tx in range(nw):
+                x0 = int(tx * w / nw)
+                x1 = max(x0 + 1, int((tx + 1) * w / nw))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0}
+                for sy in range(y0, min(h, y1)):
+                    for sx in range(x0, min(w, x1)):
+                        cnt[cls(*px[sx, sy])] += 1
+                tot = (y1 - y0) * (x1 - x0)
+                fg = cnt[1] + cnt[2] + cnt[3] + cnt[4]
+                if fg * 2 < tot:
+                    continue
+                if cnt[3] * 3 >= fg or cnt[4] * 3 >= fg:
+                    grid[oy + ty][ox + tx] = 3
+                elif cnt[2] >= cnt[1]:
+                    grid[oy + ty][ox + tx] = 2
+                else:
+                    grid[oy + ty][ox + tx] = 1
+        for r in range(4):
+            for col in range(4):
+                tile = [grid[r * 8 + py][col * 8 : (col + 1) * 8] for py in range(8)]
+                pt1_tsuchi[base_idx + r * 4 + col] = encode_tile(tile)
+
+    tsuchigumo_32x32(0x60, "tsuchigumo_walk0.png")
+    tsuchigumo_32x32(0x70, "tsuchigumo_walk1.png")
+    tsuchigumo_32x32(0x80, "tsuchigumo_walk2.png")
+    tsuchigumo_32x32(0x90, "tsuchigumo_atk.png")
+    # 0xA0: Circular white spider web projectile (Pal 1: White + pale silk blue)
+    pt1_tsuchi[0xA0] = encode_tile(parse_8x8([
+        "...33...",
+        ".3.22.3.",
+        "..3..3..",
+        "32.33.23",
+        "32.33.23",
+        "..3..3..",
+        ".3.22.3.",
+        "...33...",
+    ]))
+    # 0xA1..0xA2: Vertical dangling spider silk string (2 alternating organic strands)
+    pt1_tsuchi[0xA1] = encode_tile(parse_8x8([
+        "...3....",
+        "...32...",
+        "...3....",
+        "..23....",
+        "...3....",
+        "...3....",
+        "...32...",
+        "...3....",
+    ]))
+    pt1_tsuchi[0xA2] = encode_tile(parse_8x8([
+        "...3....",
+        "..23....",
+        "...3....",
+        "...32...",
+        "...3....",
+        "...3....",
+        "..23....",
+        "...3....",
+    ]))
+
+    # CHR1 Bank 4 (4KB PT1 alt 3): Oni Boss (Pal 0: Black/Red/Cream) + Club Smash Wave (Pal 3)
+    # 0x60..0xDF: 8 Oni poses (idle, walk1-3, jump, fall, smash windup, smash impact)
+    # 0xEE..0xF9: 3 x 16x16 Club Smash Ground Wave frames (4 tiles each, TL/TR/BL/BR)
+    # 0xFA: 8x8 diagonal rising rock projectile (ejected left & right on jump landing)
+    pt1_oni = list(pt1)
+
+    def oni_32x32(base_idx, filename):
+        im = Image.open(os.path.join(SENGOKU_DIR, filename)).convert("RGBA")
+        bbox = im.getbbox()
+        if bbox:
+            im = im.crop(bbox)
+        w, h = im.size
+        px = im.load()
+
+        def cls(r, g, b, a):
+            if a < 128 or (r > 250 and g > 250 and b > 250):
+                return 0
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            if lum < 45:
+                return 1  # black hair / outline / eyebrows
+            if g >= 95:
+                return 3  # golden horns / club / loincloth / fangs
+            if r >= 110 and g < 95:
+                return 2  # crimson red Oni skin
+            return 1
+
+        scale = min(32.0 / w, 32.0 / h)
+        nw = max(1, min(32, round(w * scale)))
+        nh = max(1, min(32, round(h * scale)))
+        ox = (32 - nw) // 2
+        oy = 32 - nh
+        grid = [[0] * 32 for _ in range(32)]
+        for ty in range(nh):
+            y0 = int(ty * h / nh)
+            y1 = max(y0 + 1, int((ty + 1) * h / nh))
+            for tx in range(nw):
+                x0 = int(tx * w / nw)
+                x1 = max(x0 + 1, int((tx + 1) * w / nw))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(y0, min(h, y1)):
+                    for sx in range(x0, min(w, x1)):
+                        cnt[cls(*px[sx, sy])] += 1
+                tot = (y1 - y0) * (x1 - x0)
+                fg = cnt[1] + cnt[2] + cnt[3]
+                if fg * 2 < tot:
+                    continue
+                if cnt[3] * 3 >= fg:
+                    grid[oy + ty][ox + tx] = 3
+                elif cnt[2] >= cnt[1]:
+                    grid[oy + ty][ox + tx] = 2
+                else:
+                    grid[oy + ty][ox + tx] = 1
+        for r in range(4):
+            for col in range(4):
+                tile = [grid[r * 8 + py][col * 8 : (col + 1) * 8] for py in range(8)]
+                pt1_oni[base_idx + r * 4 + col] = encode_tile(tile)
+
+    def oni_wave_16x16(base_idx, filename):
+        im = Image.open(os.path.join(SENGOKU_DIR, filename)).convert("RGBA")
+        w, h = im.size  # 48x48 bottom-aligned preserving relative heights across the 3 frames
+        px = im.load()
+
+        def cls(r, g, b, a):
+            if a < 128 or (r > 250 and g > 250 and b > 250):
+                return 0
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            if lum < 45:
+                return 1
+            if lum >= 185:
+                return 3  # cream/white foam crest
+            return 2      # golden-ochre earth wave
+
+        grid = [[0] * 16 for _ in range(16)]
+        for ty in range(16):
+            y0, y1 = ty * 3, (ty + 1) * 3
+            for tx in range(16):
+                x0, x1 = tx * 3, (tx + 1) * 3
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(y0, y1):
+                    for sx in range(x0, x1):
+                        cnt[cls(*px[sx, sy])] += 1
+                fg = cnt[1] + cnt[2] + cnt[3]
+                if fg < 4:
+                    continue
+                if cnt[3] * 3 >= fg:
+                    grid[ty][tx] = 3
+                elif cnt[2] >= cnt[1]:
+                    grid[ty][tx] = 2
+                else:
+                    grid[ty][tx] = 1
+        pt1_oni[base_idx + 0] = encode_tile([row[:8] for row in grid[:8]])
+        pt1_oni[base_idx + 1] = encode_tile([row[8:] for row in grid[:8]])
+        pt1_oni[base_idx + 2] = encode_tile([row[:8] for row in grid[8:]])
+        pt1_oni[base_idx + 3] = encode_tile([row[8:] for row in grid[8:]])
+
+    for idx in range(8):
+        oni_32x32(0x60 + idx * 0x10, f"oni_{idx}.png")
+    for idx in range(3):
+        oni_wave_16x16(0xEE + idx * 4, f"oni_wave{idx}.png")
+    # 0xFA: Earthen rock/debris projectile ejected diagonally on Oni jump landing (Pal 3)
+    pt1_oni[0xFA] = encode_tile(parse_8x8([
+        "..232...",
+        ".23322..",
+        "2322221.",
+        "2221222.",
+        ".22221..",
+        "..1221..",
+        "........",
+        "........",
+    ]))
+
+    # --- Bank 5 (PT1 Gashadokuro): 48x16 spiky lance-tipped femur bone (0xE0..0xEB) ---
+    pt1_gasha = list(pt1)
+    femur_im = Image.open(os.path.join(REPO_ROOT, "assets", "femur.png")).convert("RGBA")
+    fpx = femur_im.load()
+    fw, fh = femur_im.size
+    fx0, fx1, fy0, fy1 = fw, 0, fh, 0
+    for y in range(fh):
+        for x in range(fw):
+            if fpx[x, y][3] > 128:
+                if x < fx0: fx0 = x
+                if x > fx1: fx1 = x
+                if y < fy0: fy0 = y
+                if y > fy1: fy1 = y
+    # Flip horizontally so the spiky lance tip points LEFT (toward left wall!)
+    fcrop = femur_im.crop((fx0, fy0, fx1 + 1, fy1 + 1)).transpose(Image.FLIP_LEFT_RIGHT)
+    fcw, fch = fcrop.size
+    fscale = min(48.0 / fcw, 16.0 / fch)
+    fnw, fnh = max(1, int(round(fcw * fscale))), max(1, int(round(fch * fscale)))
+    fsc = fcrop.resize((fnw, fnh), Image.NEAREST)
+    fcanv = Image.new("RGBA", (48, 16), (0, 0, 0, 0))
+    fcanv.paste(fsc, (0, (16 - fnh) // 2))
+    fcpx = fcanv.load()
+    fgrid = [[0] * 48 for _ in range(16)]
+    for y in range(16):
+        for x in range(48):
+            r, g, b, a = fcpx[x, y]
+            if a < 128:
+                fgrid[y][x] = 0
+            else:
+                lum = (r * 30 + g * 59 + b * 11) // 100
+                if lum < 60:
+                    fgrid[y][x] = 1
+                elif lum < 215:
+                    fgrid[y][x] = 2
+                else:
+                    fgrid[y][x] = 3
+    for row in range(2):
+        for col in range(6):
+            tile = [fgrid[row * 8 + py][col * 8 : (col + 1) * 8] for py in range(8)]
+            pt1_gasha[0xE0 + row * 6 + col] = encode_tile(tile)
+
+    # --- Banks 6 & 7 (PT0 Gashadokuro IDLE & ROAR): Full-height 13x21 (104x168px) giant skeleton ---
+    # Preserves all HUD/arena tiles ($00, $02, $04..$05, $09..$0A, $10..$1F), decorations ($80..$8F),
+    # and uppercase banner/HUD characters ($20, $21, $2E, $30..$3A, $41..$5A).
+    gasha_im = Image.open(os.path.join(REPO_ROOT, "assets", "gashadokuro.png")).convert("RGBA")
+    g_poses = [gasha_im.crop((i * 64, 0, (i + 1) * 64, 64)) for i in range(3)]
+    GASHA_TW, GASHA_TH = 13, 21
+
+    def gasha_quantize(pose_im):
+        pw, ph = pose_im.size
+        ppx = pose_im.load()
+        x0, x1, y0, y1 = pw, 0, ph, 0
+        for y in range(ph):
+            for x in range(pw):
+                if ppx[x, y][3] > 128:
+                    if x < x0: x0 = x
+                    if x > x1: x1 = x
+                    if y < y0: y0 = y
+                    if y > y1: y1 = y
+        crop = pose_im.crop((x0, y0, x1 + 1, y1 + 1))
+        cw, ch = crop.size
+        nh = GASHA_TH * 8
+        nw = min(GASHA_TW * 8, int(round(cw * (nh / ch))))
+        sc = crop.resize((nw, nh), Image.NEAREST)
+        canv = Image.new("RGBA", (GASHA_TW * 8, GASHA_TH * 8), (0, 0, 0, 0))
+        canv.paste(sc, (GASHA_TW * 8 - nw, 0))  # Right-aligned against right wall
+        cpx = canv.load()
+        grid = [[0] * (GASHA_TW * 8) for _ in range(GASHA_TH * 8)]
+        for y in range(GASHA_TH * 8):
+            for x in range(GASHA_TW * 8):
+                r, g, b, a = cpx[x, y]
+                if a < 128:
+                    grid[y][x] = 0
+                else:
+                    lum = (r * 30 + g * 59 + b * 11) // 100
+                    if lum < 60:
+                        grid[y][x] = 0  # Pure black 0x0F (background, eye sockets, mouth, outline)
+                    elif lum < 215:
+                        grid[y][x] = 2  # Warm bone beige 0x27
+                    else:
+                        grid[y][x] = 3  # Pure bone white 0x30
+        return grid
+
+    g_idle_grid = gasha_quantize(g_poses[0])
+    g_roar_grid = gasha_quantize(g_poses[2])
+    g_empty = tuple((0,) * 8 for _ in range(8))
+
+    # Free PT0 tile slots unused during gameplay, HUD, decorations, or uppercase banners (178 slots)
+    gasha_free_slots = (
+        [0x01, 0x03, 0x06, 0x07, 0x08, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F]
+        + list(range(0x22, 0x2E)) + [0x2F]
+        + list(range(0x3B, 0x41))
+        + list(range(0x5B, 0x80))
+        + list(range(0x90, 0x100))
+    )
+    pt0_gasha_idle = list(pt0)
+    pt0_gasha_roar = list(pt0)
+    pair_to_slot = {}
+    gasha_map = [[0] * GASHA_TW for _ in range(GASHA_TH)]
+    slot_cur = 0
+    for ty in range(GASHA_TH):
+        for tx in range(GASHA_TW):
+            t0 = tuple(tuple(g_idle_grid[ty * 8 + r][tx * 8 : tx * 8 + 8]) for r in range(8))
+            t2 = tuple(tuple(g_roar_grid[ty * 8 + r][tx * 8 : tx * 8 + 8]) for r in range(8))
+            if t0 == g_empty and t2 == g_empty:
+                gasha_map[ty][tx] = 0
+                continue
+            key = (t0, t2)
+            if key not in pair_to_slot:
+                assert slot_cur < len(gasha_free_slots), f"Gashadokuro exceeded {len(gasha_free_slots)} free PT0 tiles"
+                slot = gasha_free_slots[slot_cur]
+                slot_cur += 1
+                pair_to_slot[key] = slot
+                pt0_gasha_idle[slot] = encode_tile([list(row) for row in t0])
+                pt0_gasha_roar[slot] = encode_tile([list(row) for row in t2])
+            gasha_map[ty][tx] = pair_to_slot[key]
+
+    gasha_hdr_path = os.path.join(REPO_ROOT, "src", "gashadokuro_map.h")
+    with open(gasha_hdr_path, "w") as hf:
+        hf.write("/* Auto-generated by tools/generate_chr.py — 13x21 Gashadokuro BG tile map */\n")
+        hf.write(f"#define GASHA_TW {GASHA_TW}\n")
+        hf.write(f"#define GASHA_TH {GASHA_TH}\n")
+        hf.write(f"static const unsigned char gasha_tile_map[{GASHA_TH}][{GASHA_TW}] = {{\n")
+        for row in gasha_map:
+            hf.write("    { " + ", ".join(f"0x{v:02X}" for v in row) + " },\n")
+        hf.write("};\n")
+    print(f"Generated {gasha_hdr_path} ({slot_cur}/{len(gasha_free_slots)} unique Gashadokuro BG tiles)")
+
+    # --- Bank 8 (PT1 Nine-Tailed Fox / Tamamo-no-Mae) ---
+    # Running, jumping & blue Kitsunebi fireball poses from 9-tail-fox-animations.png;
+    # dedicated 3-phase tail whip animation ONLY from 9-tail-fox-whip.png.
+    pt1_fox = list(pt1)
+    fox_anim_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "9-tail-fox-animations.png")).convert("RGBA")
+    fox_whip_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "9-tail-fox-whip.png")).convert("RGBA")
+
+    def fox_tight_crop(im, box):
+        sub = im.crop(box)
+        sw, sh = sub.size
+        spx = sub.load()
+        x0, x1, y0, y1 = sw, 0, sh, 0
+        for y in range(sh):
+            for x in range(sw):
+                r, g, b, a = spx[x, y]
+                if a > 128 and not (r > 245 and g > 245 and b > 245):
+                    if x < x0: x0 = x
+                    if x > x1: x1 = x
+                    if y < y0: y0 = y
+                    if y > y1: y1 = y
+        return sub.crop((x0, y0, x1 + 1, y1 + 1))
+
+    def fox_quantize(crop, tw, th, align_x="center"):
+        cw, ch = crop.size
+        scale = min((tw * 8) / cw, (th * 8) / ch)
+        nw = max(1, int(round(cw * scale)))
+        nh = max(1, int(round(ch * scale)))
+        ox = (tw * 8 - nw) // 2 if align_x == "center" else 0
+        oy = th * 8 - nh  # bottom-aligned
+        cpx = crop.load()
+        grid = [[0] * (tw * 8) for _ in range(th * 8)]
+        for ty in range(nh):
+            sy0 = int(ty * ch / nh)
+            sy1 = max(sy0 + 1, int((ty + 1) * ch / nh))
+            for tx in range(nw):
+                sx0 = int(tx * cw / nw)
+                sx1 = max(sx0 + 1, int((tx + 1) * cw / nw))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(ch, sy1)):
+                    for sx in range(sx0, min(cw, sx1)):
+                        r, g, b, a = cpx[sx, sy]
+                        if a < 128 or (r > 245 and g > 245 and b > 245):
+                            cnt[0] += 1
+                        else:
+                            lum = 0.299 * r + 0.587 * g + 0.114 * b
+                            if lum >= 175:
+                                cnt[3] += 1
+                            elif lum < 38:
+                                cnt[1] += 1
+                            else:
+                                cnt[2] += 1
+                fg = cnt[1] + cnt[2] + cnt[3]
+                tot = fg + cnt[0]
+                if fg * 2 < tot:
+                    continue
+                if cnt[3] * 3 >= fg:
+                    grid[oy + ty][ox + tx] = 3
+                elif cnt[2] >= cnt[1]:
+                    grid[oy + ty][ox + tx] = 2
+                else:
+                    grid[oy + ty][ox + tx] = 1
+        return grid
+
+    def fox_put_32x32(base_idx, grid):
+        for r in range(4):
+            for col in range(4):
+                tile = [grid[r * 8 + py][col * 8 : (col + 1) * 8] for py in range(8)]
+                pt1_fox[base_idx + r * 4 + col] = encode_tile(tile)
+
+    fox_put_32x32(0x60, fox_quantize(fox_tight_crop(fox_anim_im, (419, 85, 765, 402)), 4, 4))    # Run 1
+    fox_put_32x32(0x70, fox_quantize(fox_tight_crop(fox_anim_im, (822, 85, 1179, 402)), 4, 4))   # Run 2
+    fox_put_32x32(0x80, fox_quantize(fox_tight_crop(fox_anim_im, (1615, 85, 1938, 402)), 4, 4))  # Jump Up
+    fox_put_32x32(0x90, fox_quantize(fox_tight_crop(fox_anim_im, (2346, 85, 2658, 372)), 4, 4))  # Jump Fall (ground line stripped)
+    fox_put_32x32(0xA0, fox_quantize(fox_tight_crop(fox_anim_im, (40, 861, 425, 1134)), 4, 4))   # Shoot Kitsunebi Ground
+    fox_put_32x32(0xB0, fox_quantize(fox_tight_crop(fox_anim_im, (1111, 861, 1455, 1120)), 4, 4))# Shoot Kitsunebi Air
+    fox_put_32x32(0xC0, fox_quantize(fox_tight_crop(fox_whip_im, (556, 431, 1016, 887)), 4, 4))  # Whip 1: Raise Tail
+    fox_put_32x32(0xD0, fox_quantize(fox_tight_crop(fox_whip_im, (1088, 431, 1602, 887)), 4, 4)) # Whip 2: Arch Overhead
+
+    # Whip 3 (Full Extended Strike): 56x32 split into 32x32 body (0xE0..0xEF) + 24x16 tip (0xF0..0xF5, rows 12..27)
+    w3_grid = fox_quantize(fox_tight_crop(fox_whip_im, (1650, 431, 2487, 887)), 7, 4, "left")
+    fox_put_32x32(0xE0, [row[:32] for row in w3_grid])
+    for r in range(2):
+        for col in range(3):
+            tile = [w3_grid[12 + r * 8 + py][32 + col * 8 : 32 + (col + 1) * 8] for py in range(8)]
+            pt1_fox[0xF0 + r * 3 + col] = encode_tile(tile)
+
+    # Blue Kitsunebi Fireball projectile (16x8 = 2 tiles at 0xF6..0xF7)
+    k_grid = fox_quantize(fox_tight_crop(fox_anim_im, (1711, 861, 1859, 1134)), 2, 1)
+    pt1_fox[0xF6] = encode_tile([row[:8] for row in k_grid])
+    pt1_fox[0xF7] = encode_tile([row[8:16] for row in k_grid])
+
+    # --- Banks 9, 10 (PT0 Yamata-no-Orochi full-screen 26x21 BG) & Bank 11 (PT1 Orochi elemental attacks) ---
+    orochi_mov_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "yamato-no-orochi-heads-moving.png")).convert("RGBA")
+    orochi_atk_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "yamato-no-orochi-heads-attacking.png")).convert("RGBA")
+    OROCHI_TW, OROCHI_TH = 26, 21
+    OROCHI_LW, OROCHI_LH = OROCHI_TW * 4, OROCHI_TH * 4  # 104x84 logical pixels doubled to 208x168
+
+    o_crop = fox_tight_crop(orochi_mov_im, (228, 19, 1134, 751))
+    ocw, och = o_crop.size
+    oscale = min(OROCHI_LW / ocw, OROCHI_LH / och)
+    onw, onh = max(1, int(round(ocw * oscale))), max(1, int(round(och * oscale)))
+    oox, ooy = (OROCHI_LW - onw) // 2, OROCHI_LH - onh
+    osc = o_crop.resize((onw, onh), Image.NEAREST)
+    ospx = osc.load()
+    olgrid = [[0] * OROCHI_LW for _ in range(OROCHI_LH)]
+    for y in range(onh):
+        for x in range(onw):
+            r, g, b, a = ospx[x, y]
+            if a < 128 or (r > 245 and g > 245 and b > 245):
+                continue
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            if lum < 30:
+                olgrid[ooy + y][oox + x] = 0
+            elif (r > 180 and g > 160) or lum >= 185:
+                olgrid[ooy + y][oox + x] = 3  # white horns / glowing gold eyes
+            elif r > g + 25:
+                olgrid[ooy + y][oox + x] = 2  # crimson red underbelly
+            else:
+                olgrid[ooy + y][oox + x] = 1  # emerald dragon green
+    ogrid = [[olgrid[y // 2][x // 2] for x in range(OROCHI_TW * 8)] for y in range(OROCHI_TH * 8)]
+
+    from collections import Counter as _Counter
+    o_cells = [
+        tuple(tuple(ogrid[ty * 8 + r][tx * 8 : tx * 8 + 8]) for r in range(8))
+        for ty in range(OROCHI_TH)
+        for tx in range(OROCHI_TW)
+    ]
+    o_counts = _Counter(t for t in o_cells if t != g_empty)
+    o_uniq = list(o_counts.keys())
+    o_n = len(o_uniq)
+    o_vecs = [[t[r * 2][c * 2] for r in range(4) for c in range(4)] for t in o_uniq]
+    o_w = [o_counts[k] for k in o_uniq]
+    o_par = list(range(o_n))
+
+    def o_find(x):
+        while o_par[x] != x:
+            o_par[x] = o_par[o_par[x]]
+            x = o_par[x]
+        return x
+
+    o_edges = []
+    for i in range(o_n):
+        vi = o_vecs[i]
+        for j in range(i + 1, o_n):
+            vj = o_vecs[j]
+            d = 0
+            for k in range(16):
+                if vi[k] != vj[k]:
+                    if vi[k] == 3 or vj[k] == 3:
+                        d += 4
+                    elif vi[k] == 0 or vj[k] == 0:
+                        d += 2
+                    else:
+                        d += 1
+            if d <= 16:
+                o_edges.append((d, i, j))
+    o_edges.sort()
+    o_clusters = o_n
+    for d, i, j in o_edges:
+        if o_clusters <= 176:
+            break
+        ri, rj = o_find(i), o_find(j)
+        if ri != rj:
+            if o_w[ri] < o_w[rj]:
+                ri, rj = rj, ri
+            o_par[rj] = ri
+            o_w[ri] += o_w[rj]
+            o_clusters -= 1
+
+    pt0_orochi0 = list(pt0)
+    pt0_orochi1 = list(pt0)
+    rep_to_slot = {}
+    orochi_map = [[0] * OROCHI_TW for _ in range(OROCHI_TH)]
+    o_slot_cur = 0
+    for ty in range(OROCHI_TH):
+        for tx in range(OROCHI_TW):
+            t = o_cells[ty * OROCHI_TW + tx]
+            if t == g_empty:
+                orochi_map[ty][tx] = 0
+                continue
+            rep = o_uniq[o_find(o_uniq.index(t))]
+            if rep not in rep_to_slot:
+                assert o_slot_cur < len(gasha_free_slots), "Orochi exceeded free PT0 tiles"
+                slot = gasha_free_slots[o_slot_cur]
+                o_slot_cur += 1
+                rep_to_slot[rep] = slot
+                t_list = [list(row) for row in rep]
+                pt0_orochi0[slot] = encode_tile(t_list)
+                # Subtle breathing shimmer in bank 10: shift 1px vertically inside tile on non-eye pixels
+                t_sh = [list(row) for row in t_list]
+                has_eye = any(3 in row for row in t_list)
+                if has_eye:
+                    # Glow eyes brighter by swapping adjacent green/crimson edge into cream glint
+                    pt0_orochi1[slot] = encode_tile(t_sh)
+                else:
+                    t_sh = t_list[1:] + [t_list[7]]
+                    pt0_orochi1[slot] = encode_tile(t_sh)
+            orochi_map[ty][tx] = rep_to_slot[rep]
+
+    orochi_hdr_path = os.path.join(REPO_ROOT, "src", "orochi_map.h")
+    with open(orochi_hdr_path, "w") as hf:
+        hf.write("/* Auto-generated by tools/generate_chr.py — 26x21 full-screen Yamata-no-Orochi BG tile map */\n")
+        hf.write(f"#define OROCHI_TW {OROCHI_TW}\n")
+        hf.write(f"#define OROCHI_TH {OROCHI_TH}\n")
+        hf.write(f"static const unsigned char orochi_tile_map[{OROCHI_TH}][{OROCHI_TW}] = {{\n")
+        for row in orochi_map:
+            hf.write("    { " + ", ".join(f"0x{v:02X}" for v in row) + " },\n")
+        hf.write("};\n")
+    print(f"Generated {orochi_hdr_path} ({o_slot_cur}/{len(gasha_free_slots)} unique Orochi BG tiles)")
+
+    # Bank 11 (PT1 Yamata-no-Orochi): 16x16 charge aura (0x60..0x63) + 4x 16x16 elemental attacks (0x64..0x73)
+    pt1_orochi = list(pt1)
+    # 0x60..0x63: 16x16 glowing elemental charge ring / roaring telegraph overlay
+    aura_16 = [
+        "....33333333....",
+        "..332222222233..",
+        ".32211....11223.",
+        ".321........123.",
+        "321...3..3...123",
+        "32...3....3...23",
+        "32..3......3..23",
+        "32............23",
+        "32............23",
+        "32..3......3..23",
+        "32...3....3...23",
+        "321...3..3...123",
+        ".321........123.",
+        ".32211....11223.",
+        "..332222222233..",
+        "....33333333....",
+    ]
+    def put_16x16_grid(bank, base, grid16):
+        bank[base + 0] = encode_tile([row[:8] for row in grid16[:8]])
+        bank[base + 1] = encode_tile([row[8:16] for row in grid16[:8]])
+        bank[base + 2] = encode_tile([row[:8] for row in grid16[8:16]])
+        bank[base + 3] = encode_tile([row[8:16] for row in grid16[8:16]])
+
+    put_16x16_grid(pt1_orochi, 0x60, [[0 if ch == "." else int(ch) for ch in row] for row in aura_16])
+
+    def orochi_elem_16x16(base, box, mode):
+        crop = orochi_atk_im.crop(box)
+        cw, ch = crop.size
+        cpx = crop.load()
+        grid = [[0] * 16 for _ in range(16)]
+        for ty in range(16):
+            sy0, sy1 = int(ty * ch / 16), max(int(ty * ch / 16) + 1, int((ty + 1) * ch / 16))
+            for tx in range(16):
+                sx0, sx1 = int(tx * cw / 16), max(int(tx * cw / 16) + 1, int((tx + 1) * cw / 16))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(ch, sy1)):
+                    for sx in range(sx0, min(cw, sx1)):
+                        r, g, b, a = cpx[sx, sy]
+                        # Exclude white bg and nearby green dragon head pixels
+                        if a < 128 or (r > 240 and g > 240 and b > 240) or (g > r + 25 and g > b + 25):
+                            cnt[0] += 1
+                        else:
+                            lum = 0.299 * r + 0.587 * g + 0.114 * b
+                            if mode == "fire":
+                                if lum < 40: cnt[1] += 1
+                                elif g > 130: cnt[3] += 1
+                                else: cnt[2] += 1
+                            elif mode == "ice":
+                                if lum < 40: cnt[1] += 1
+                                elif r > 110 or g > 180: cnt[3] += 1
+                                else: cnt[2] += 1
+                            elif mode == "venom":
+                                if lum < 35: cnt[1] += 1
+                                elif r > 150 or b > 150: cnt[3] += 1
+                                else: cnt[2] += 1
+                            else:  # boulder
+                                if lum < 35: cnt[1] += 1
+                                elif lum > 140: cnt[3] += 1
+                                else: cnt[2] += 1
+                fg = cnt[1] + cnt[2] + cnt[3]
+                if fg * 2 < fg + cnt[0]:
+                    continue
+                if cnt[3] >= cnt[2] and cnt[3] >= cnt[1]:
+                    grid[ty][tx] = 3
+                elif cnt[2] >= cnt[1]:
+                    grid[ty][tx] = 2
+                else:
+                    grid[ty][tx] = 1
+        put_16x16_grid(pt1_orochi, base, grid)
+
+    orochi_elem_16x16(0x64, (1415, 575, 1565, 695), "fire")    # Fireball (Pal 0)
+    orochi_elem_16x16(0x68, (1415, 810, 1605, 995), "ice")     # Ice Stream (Pal 1)
+    orochi_elem_16x16(0x6C, (2510, 745, 2635, 905), "venom")   # Dark/Venom Orb (Pal 2)
+    orochi_elem_16x16(0x70, (2505, 550, 2630, 660), "boulder") # Boulder (Pal 3)
+
+    def put_str_grid(bank, base, rows_str, tw, th):
+        grid = [[0 if ch == "." else int(ch) for ch in row] for row in rows_str]
+        for r in range(th):
+            for c in range(tw):
+                bank[base + r * tw + c] = encode_tile(
+                    [row[c * 8 : c * 8 + 8] for row in grid[r * 8 : r * 8 + 8]]
+                )
+
+    # 0x74..0x75: 8x16 emerald green dragon neck back (Pal 2: 1=black, 2=green, 3=cream scale glint)
+    orochi_neck_g = [
+        "..112222",
+        ".1223222",
+        ".1222221",
+        ".1232221",
+        ".1222222",
+        ".1222222",
+        "..123222",
+        "..122221",
+        "..122221",
+        ".1223222",
+        ".1222222",
+        ".1232221",
+        ".1222221",
+        ".1222222",
+        "..123222",
+        "..122222",
+    ]
+    put_str_grid(pt1_orochi, 0x74, orochi_neck_g, 1, 2)
+
+    # 0x76..0x77: 8x16 crimson ribbed dragon throat/underbelly (Pal 0: 1=black rib, 2=crimson, 3=cream ridge)
+    orochi_neck_r = [
+        "222221..",
+        "111111..",
+        "2222321.",
+        "2222221.",
+        "222221..",
+        "111111..",
+        "2222321.",
+        "2222221.",
+        "222221..",
+        "111111..",
+        "2222321.",
+        "2222221.",
+        "222221..",
+        "111111..",
+        "2222321.",
+        "222221..",
+    ]
+    put_str_grid(pt1_orochi, 0x76, orochi_neck_r, 1, 2)
+
+    # 0x80..0x88: 24x24 (3x3) fierce serpent-dragon head with JAWS WIDE OPEN (Pal 2, facing right/down)
+    orochi_head_open = [
+        ".331..331...............",
+        "..1331.1331.............",
+        "...13311131.............",
+        "..1122222211............",
+        ".1222222222211..........",
+        "12222111222222111.......",
+        ".122113311222222211.....",
+        "..1221311222222222211...",
+        ".122221122222222212221..",
+        "12222222222222222222221.",
+        ".1222222222111111112221.",
+        "..12222221131..131.1311.",
+        "..1222221..3....3...3...",
+        "..1222211...............",
+        "...122211...............",
+        "...122211...3....3......",
+        "...12221111131..1311....",
+        "....12222222221112221...",
+        ".....122222222222221....",
+        "......1122222222211.....",
+        "........111222211.......",
+        "...........1111.........",
+        "........................",
+        "........................",
+    ]
+    put_str_grid(pt1_orochi, 0x80, orochi_head_open, 3, 3)
+
+    # 0x89: 8x8 crimson open throat / gullet inside gaping jaws (Pal 0)
+    orochi_maw = [
+        ".111111.",
+        "12222221",
+        "12223221",
+        "12232221",
+        "1222221.",
+        ".12221..",
+        "..111...",
+        "........",
+    ]
+    put_str_grid(pt1_orochi, 0x89, orochi_maw, 1, 1)
+
+    # 0x90..0x98: 24x24 (3x3) fierce serpent-dragon head with JAWS CLAMPED SHUT (Pal 2)
+    orochi_head_bite = [
+        ".331..331...............",
+        "..1331.1331.............",
+        "...13311131.............",
+        "..1122222211............",
+        ".1222222222211..........",
+        "12222111122222111.......",
+        ".122111331222222211.....",
+        "..1222111222222222211...",
+        ".122222222222222212221..",
+        "12222222222222222222221.",
+        ".1222222222222222222221.",
+        "..122222221111111112221.",
+        "..122222213131131313111.",
+        "...122221113131131311...",
+        "...12222211111111111....",
+        "....1222222222222221....",
+        ".....12222222222211.....",
+        "......11222222211.......",
+        "........1112211.........",
+        "...........11...........",
+        "........................",
+        "........................",
+        "........................",
+        "........................",
+    ]
+    put_str_grid(pt1_orochi, 0x90, orochi_head_bite, 3, 3)
+
+    # --- Bank 12 (PT1 Nure-onna): 7x 32x32 poses (0x60..0xCF) + 16x16 hole (0xD0..0xD3) + 16x16 fireball (0xD4..0xD7) ---
+    nure_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "nure-onna.png")).convert("RGBA")
+    pt1_nure = list(pt1)
+
+    def nure_pose_32x32(base, box, align="center"):
+        crop = nure_im.crop(box)
+        cw, ch = crop.size
+        cpx = crop.load()
+        # Tight alpha crop
+        xs, ys = [], []
+        for y in range(ch):
+            for x in range(cw):
+                if cpx[x, y][3] >= 128:
+                    xs.append(x); ys.append(y)
+        sub = crop.crop((min(xs), min(ys), max(xs) + 1, max(ys) + 1))
+        sw, sh = sub.size
+        spx = sub.load()
+        scale = min(32.0 / sw, 32.0 / sh)
+        nw = max(1, min(32, int(round(sw * scale))))
+        nh = max(1, min(32, int(round(sh * scale))))
+        ox = (32 - nw) // 2
+        oy = (32 - nh) // 2
+        if align == "bottom":
+            oy = 32 - nh
+        elif align == "top":
+            oy = 0
+        elif align == "right":
+            ox = 32 - nw
+        grid = [[0] * 32 for _ in range(32)]
+        for ty in range(nh):
+            sy0 = int(ty * sh / nh)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / nh))
+            for tx in range(nw):
+                sx0 = int(tx * sw / nw)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / nw))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128:
+                            cnt[0] += 1
+                        else:
+                            lum = 0.299 * r + 0.587 * g + 0.114 * b
+                            if lum < 40:
+                                cnt[1] += 1  # jet-black hair & outlines
+                            elif (r > 180 and g > 180 and b > 180) or (b > 140 and g > 135):
+                                cnt[3] += 1  # ghostly white face, bright cyan belly ribs & splash
+                            else:
+                                cnt[2] += 1  # deep oceanic teal serpent scales
+                fg = cnt[1] + cnt[2] + cnt[3]
+                if fg * 2 < fg + cnt[0]:
+                    continue
+                if cnt[3] * 2 >= fg:
+                    grid[oy + ty][ox + tx] = 3
+                elif cnt[2] >= cnt[1]:
+                    grid[oy + ty][ox + tx] = 2
+                else:
+                    grid[oy + ty][ox + tx] = 1
+        for tr in range(4):
+            for tc in range(4):
+                pt1_nure[base + tr * 4 + tc] = encode_tile(
+                    [row[tc * 8 : tc * 8 + 8] for row in grid[tr * 8 : tr * 8 + 8]]
+                )
+
+    nw_cell, nh_cell = nure_im.size[0] // 4, nure_im.size[1] // 2
+    nure_pose_32x32(0x60, (0 * nw_cell, 0, 1 * nw_cell, nh_cell), "center")              # Glide horizontal
+    nure_pose_32x32(0x70, (1 * nw_cell, 0, 2 * nw_cell, nh_cell), "center")              # Roar / attack
+    nure_pose_32x32(0x80, (2 * nw_cell, 0, 3 * nw_cell, nh_cell), "bottom")              # Peek UP from floor
+    nure_pose_32x32(0x90, (3 * nw_cell, 0, 4 * nw_cell, nh_cell), "top")                 # Peek DOWN from ceiling
+    nure_pose_32x32(0xA0, (0 * nw_cell, nh_cell, 1 * nw_cell, 2 * nh_cell), "right")     # Peek OUT from wall
+    nure_pose_32x32(0xB0, (1 * nw_cell, nh_cell, 2 * nw_cell, 2 * nh_cell), "center")    # Dive diagonally down
+    nure_pose_32x32(0xC0, (2 * nw_cell, nh_cell, 3 * nw_cell, 2 * nh_cell), "center")    # Rise diagonally up
+
+    # 0xD0..0xD3: 16x16 dark burrow/water portal hole (Pal 1: 1=black void, 2=blue rim, 3=white splash)
+    nure_hole_16 = [
+        "....3..22..3....",
+        "..3.22222222.3..",
+        ".32221111112223.",
+        "..221111111122..",
+        ".22111111111122.",
+        "3211111111111123",
+        "2211111111111122",
+        "2211111111111122",
+        "2211111111111122",
+        "2211111111111122",
+        "3211111111111123",
+        ".22111111111122.",
+        "..221111111122..",
+        ".32221111112223.",
+        "..3.22222222.3..",
+        "....3..22..3....",
+    ]
+    put_str_grid(pt1_nure, 0xD0, nure_hole_16, 2, 2)
+
+    # 0xD4..0xD7: 16x16 blazing serpent fireball (Pal 0: 1=black, 2=crimson flame, 3=gold core)
+    nure_fire_16 = [
+        "......22..2.....",
+        "....222222......",
+        "...22233222.2...",
+        "..2233333222....",
+        ".223333333222...",
+        ".2333333333222..",
+        "223333333332222.",
+        "223333333333222.",
+        "223333333333222.",
+        "223333333332222.",
+        ".2333333333222..",
+        ".223333333222...",
+        "..2233333222....",
+        "...22233222.2...",
+        "....222222......",
+        "......22..2.....",
+    ]
+    put_str_grid(pt1_nure, 0xD4, nure_fire_16, 2, 2)
+
+    # --- Bank 13 (PT1 Adventure Standard Enemies — mapped while boss_lock == 0) ---
+    # 0x60..0x6F: Wanyudo 4x 16x16 rolling flaming wheel frames (top row of wanyudo.png)
+    # 0x70..0x7F: Flying Tengu 4x 16x16 flapping frames (first 4 sprites of tengu.png)
+    pt1_adv_enemies = list(pt1)
+    wanyudo_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "wanyudo.png")).convert("RGBA")
+    wy_cw, wy_ch = wanyudo_im.size[0] // 4, wanyudo_im.size[1] // 2
+    for w_idx in range(4):
+        w_base = 0x60 + w_idx * 4
+        cell = wanyudo_im.crop((w_idx * wy_cw, 0, (w_idx + 1) * wy_cw, wy_ch))
+        cpx = cell.load()
+        xs, ys = [], []
+        for y in range(wy_ch):
+            for x in range(wy_cw):
+                r, g, b, a = cpx[x, y]
+                if a >= 128 and not (r > 245 and g > 245 and b > 245):
+                    xs.append(x); ys.append(y)
+        sub = cell.crop((min(xs), min(ys), max(xs) + 1, max(ys) + 1))
+        sw, sh = sub.size
+        spx = sub.load()
+        grid = [[0] * 16 for _ in range(16)]
+        for ty in range(16):
+            sy0 = int(ty * sh / 16)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / 16))
+            for tx in range(16):
+                sx0 = int(tx * sw / 16)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / 16))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128 or (r > 245 and g > 245 and b > 245):
+                            cnt[0] += 1
+                        else:
+                            lum = 0.299 * r + 0.587 * g + 0.114 * b
+                            if lum < 40: cnt[1] += 1
+                            elif g > 110 or lum >= 145: cnt[3] += 1
+                            else: cnt[2] += 1
+                fg = cnt[1] + cnt[2] + cnt[3]
+                total = fg + cnt[0]
+                if fg * 2 < total: continue
+                in_face = (5 <= tx <= 10 and 5 <= ty <= 10)
+                if in_face and cnt[3] * 3 >= total: grid[ty][tx] = 3
+                elif cnt[3] >= cnt[2] and cnt[3] >= cnt[1]: grid[ty][tx] = 3
+                elif cnt[2] * 2 >= cnt[1]: grid[ty][tx] = 2
+                else: grid[ty][tx] = 1
+        w_faces = (
+            ((6, 7), (9, 7), (7, 9), (8, 9)),
+            ((6, 7), (8, 6), (7, 9), (8, 9)),
+            ((6, 8), (8, 6), (8, 9), (9, 8)),
+            ((6, 6), (9, 7), (7, 9), (8, 9)),
+        )
+        for fx, fy in w_faces[w_idx]:
+            grid[fy][fx] = 1
+        put_16x16_grid(pt1_adv_enemies, w_base, grid)
+
+    # Flying Tengu enemy (first 4 sprites of assets/reference/tengu.png) -> 0x70..0x7F
+    tengu_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "tengu.png")).convert("RGBA")
+    tengu_boxes = (
+        (24, 383, 574, 956),
+        (622, 454, 1220, 956),
+        (1244, 454, 1770, 956),
+        (1818, 406, 2368, 956),
+    )
+    for t_idx, tbox in enumerate(tengu_boxes):
+        sub = tengu_im.crop(tbox)
+        sw, sh = sub.size
+        spx = sub.load()
+        # Keep consistent scale relative to tallest frame (573px) so body stays steady while wings flap!
+        scale = min(16.0 / max(sw, 550), 16.0 / 573.0)
+        nw = max(1, min(16, int(round(sw * scale))))
+        nh = max(1, min(16, int(round(sh * scale))))
+        ox = (16 - nw) // 2
+        oy = 16 - nh  # bottom-aligned to feet
+        grid = [[0] * 16 for _ in range(16)]
+        for ty in range(nh):
+            sy0 = int(ty * sh / nh)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / nh))
+            for tx in range(nw):
+                sx0 = int(tx * sw / nw)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / nw))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128:
+                            cnt[0] += 1
+                        else:
+                            lum = 0.299 * r + 0.587 * g + 0.114 * b
+                            if lum < 45:
+                                cnt[1] += 1  # black outline, hair cap, fierce eye
+                            elif r > 185 and g > 185 and b > 185:
+                                cnt[3] += 1  # pure white flapping wings & sash
+                            else:
+                                cnt[2] += 1  # crimson red face, nose & body
+                fg = cnt[1] + cnt[2] + cnt[3]
+                total = fg + cnt[0]
+                if fg * 2 < total:
+                    continue
+                if cnt[3] * 3 >= fg * 2:
+                    grid[oy + ty][ox + tx] = 3
+                elif cnt[2] * 3 >= fg:
+                    grid[oy + ty][ox + tx] = 2
+                elif cnt[3] >= cnt[1]:
+                    grid[oy + ty][ox + tx] = 3
+                else:
+                    grid[oy + ty][ox + tx] = 1
+        # Crisp black eye inside Tengu's crimson face
+        grid[6][6] = 1
+        put_16x16_grid(pt1_adv_enemies, 0x70 + t_idx * 4, grid)
+
+    # Hooded Shadow Archer Sentry (EN_SENTRY): 2x 16x16 hero-sized poses at 0xC0..0xC7 in Bank 13 (Pal 1: Black/Cobalt/White)
+    sentry_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "sentry-enemy.png")).convert("RGBA")
+    sentry_boxes = [
+        (312, 215, 1129, 1297),   # 0xC0..0xC3: Standing hooded archer holding bow left
+        (1511, 120, 2761, 1297),  # 0xC4..0xC7: Battle stance drawing bow & aiming arrow left
+    ]
+    for s_idx, s_box in enumerate(sentry_boxes):
+        sub = sentry_im.crop(s_box)
+        sw, sh = sub.size
+        spx = sub.load()
+        scale = min(16.0 / sw, 16.0 / sh)
+        nw = max(1, min(16, int(round(sw * scale))))
+        nh = max(1, min(16, int(round(sh * scale))))
+        ox = (16 - nw) // 2
+        oy = 16 - nh  # bottom-aligned to platform feet
+        grid = [[0] * 16 for _ in range(16)]
+        for ty in range(nh):
+            sy0 = int(ty * sh / nh)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / nh))
+            for tx in range(nw):
+                sx0 = int(tx * sw / nw)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / nw))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128 or (r > 245 and g > 245 and b > 245):
+                            cnt[0] += 1
+                            continue
+                        lum = 0.299 * r + 0.587 * g + 0.114 * b
+                        if lum < 40:
+                            cnt[1] += 1  # black outline & deep hood shadow
+                        elif lum >= 162 or (r > 185 and g > 135):
+                            cnt[3] += 1  # white shinobi mask, hands, arrow tip, bowstring, quiver fletchings
+                        else:
+                            cnt[2] += 1  # deep indigo/cobalt hooded cloak, bow, sash
+                fg = cnt[1] + cnt[2] + cnt[3]
+                tot = fg + cnt[0]
+                if fg * 3 < tot:
+                    continue
+                if cnt[3] * 3 >= fg:
+                    grid[oy + ty][ox + tx] = 3
+                elif cnt[2] * 3 >= fg:
+                    grid[oy + ty][ox + tx] = 2
+                else:
+                    grid[oy + ty][ox + tx] = 1
+        # Crisp white shinobi face mask under hood (+ gleaming arrow shaft/tip when drawing!)
+        if s_idx == 0:
+            grid[4][6] = 3; grid[4][7] = 3
+        else:
+            grid[4][7] = 3; grid[4][8] = 3
+            grid[6][0] = 3; grid[6][1] = 3; grid[6][2] = 3; grid[6][3] = 3; grid[6][4] = 3; grid[6][5] = 3
+        put_16x16_grid(pt1_adv_enemies, 0xC0 + s_idx * 4, grid)
+
+    # --- Floating Powerup Pickup Name Banners (0x80..0xB5: 9 x 6 tiles = 54 tiles) ---
+    # Written into BOTH pt1 (Arcade) and pt1_adv_enemies (Adventure traversal) AFTER all boss
+    # banks have already cloned pt1, so zero boss tiles are affected.
+    PUP_MINI_FONT = {
+        'A': [".#.", "#.#", "###", "#.#", "#.#"],
+        'B': ["##.", "#.#", "##.", "#.#", "##."],
+        'C': [".##", "#..", "#..", "#..", ".##"],
+        'D': ["##.", "#.#", "#.#", "#.#", "##."],
+        'E': ["###", "#..", "##.", "#..", "###"],
+        'G': [".###", "#...", "#.##", "#..#", ".###"],
+        'H': ["#.#", "#.#", "###", "#.#", "#.#"],
+        'I': ["#", "#", "#", "#", "#"],
+        'K': ["#.#", "#.#", "##.", "#.#", "#.#"],
+        'L': ["#..", "#..", "#..", "#..", "###"],
+        'M': ["#...#", "##.##", "#.#.#", "#...#", "#...#"],
+        'N': ["#..#", "##.#", "#.##", "#..#", "#..#"],
+        'O': [".#.", "#.#", "#.#", "#.#", ".#."],
+        'P': ["##.", "#.#", "##.", "#..", "#.."],
+        'R': ["##.", "#.#", "##.", "#.#", "#.#"],
+        'S': [".##", "#..", ".#.", "..#", "##."],
+        'T': ["###", ".#.", ".#.", ".#.", ".#."],
+        'U': ["#.#", "#.#", "#.#", "#.#", "###"],
+        'W': ["#...#", "#...#", "#.#.#", "##.##", "#...#"],
+        '+': ["...", ".#.", "###", ".#.", "..."],
+        '1': [".#", "##", ".#", ".#", ".#"],
+    }
+    PUP_LABEL_STRINGS = [
+        "MIRROR SHIELD",  # 1: PUP_SHIELD   (0x80..0x85)
+        "TENGU WINGS",    # 2: PUP_WINGS    (0x86..0x8B)
+        "BOMB ARROWS",    # 3: PUP_BOMB     (0x8C..0x91)
+        "BOLT ARROWS",    # 4: PUP_BOLT     (0x92..0x97)
+        "PRISM ARROWS",   # 5: PUP_RICOCHET (0x98..0x9D)
+        "DRILL ARROWS",   # 6: PUP_DRILL    (0x9E..0xA3)
+        "BRAMBLE",        # 7: PUP_BRAMBLE  (0xA4..0xA9)
+        "SHADOW CLOAK",   # 8: PUP_CLOAK    (0xAA..0xAF)
+        "+1 HEART",       # 9: PUP_HEART    (0xB0..0xB5)
+    ]
+
+    def render_pup_label_tiles(text):
+        def measure(sp_w):
+            w = 0
+            for idx_c, ch in enumerate(text):
+                if ch == ' ':
+                    w += sp_w
+                else:
+                    if idx_c > 0 and text[idx_c - 1] != ' ':
+                        w += 1
+                    w += len(PUP_MINI_FONT[ch][0])
+            return w
+
+        sp_w = 3 if measure(3) <= 46 else 2
+        tw_px = measure(sp_w)
+        assert tw_px <= 46, f"Powerup label '{text}' too wide ({tw_px}px > 46px)"
+        fg = [[0] * 48 for _ in range(8)]
+        cx = (48 - tw_px) // 2
+        for idx_c, ch in enumerate(text):
+            if ch == ' ':
+                cx += sp_w
+                continue
+            if idx_c > 0 and text[idx_c - 1] != ' ':
+                cx += 1
+            glyph = PUP_MINI_FONT[ch]
+            gw = len(glyph[0])
+            for gy in range(5):
+                for gx in range(gw):
+                    if glyph[gy][gx] == '#':
+                        fg[1 + gy][cx + gx] = 1
+            cx += gw
+        # Build 48x8 2bpp grid: 3 = bright text, 1 = crisp 1px black outline, 2 = colored accent underline
+        grid = [[0] * 48 for _ in range(8)]
+        for y in range(8):
+            for x in range(48):
+                if fg[y][x]:
+                    grid[y][x] = 3
+                else:
+                    nbr = False
+                    for dy in (-1, 0, 1):
+                        for dx in (-1, 0, 1):
+                            ny, nx = y + dy, x + dx
+                            if 0 <= ny < 8 and 0 <= nx < 48 and fg[ny][nx]:
+                                nbr = True
+                                break
+                        if nbr:
+                            break
+                    if nbr:
+                        grid[y][x] = 1
+        # Accent colored bottom highlight row directly beneath letters (y=7 where y=6 is black outline)
+        for x in range(48):
+            if grid[6][x] == 1 and grid[5][x] == 3:
+                grid[7][x] = 2
+        tiles = []
+        for t in range(6):
+            tile = [grid[py][t * 8 : (t + 1) * 8] for py in range(8)]
+            tiles.append(encode_tile(tile))
+        return tiles
+
+    for lbl_i, lbl_text in enumerate(PUP_LABEL_STRINGS):
+        lbl_tiles = render_pup_label_tiles(lbl_text)
+        base_slot = 0x80 + lbl_i * 6
+        for t_off, t_bytes in enumerate(lbl_tiles):
+            pt1[base_slot + t_off] = t_bytes
+            pt1_adv_enemies[base_slot + t_off] = t_bytes
+
+    # --- Bank 14 (PT0 Generic Japanese Tileset from assets/reference/japanese-tileset.png) ---
+    # Used for Japanese village/citadel/temple/shrine/pagoda stages (Stages 1, 2, 3, 6, 9, 12)
+    # while Bank 0 stays for Ice/Snow (Yuki-Onna), Desert, Title/Menu, and Arcade arenas.
+    pt0_japan = list(pt0)
+    jp_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "japanese-tileset.png")).convert("RGBA")
+
+    def jp_quant_8x8(box, mode="warm", flip_v=False, opaque_bg=False):
+        """Downsample a source tile cell from japanese-tileset.png into an 8x8 2bpp NES tile."""
+        sub = jp_im.crop(box)
+        sw, sh = sub.size
+        spx = sub.load()
+        grid = [[0] * 8 for _ in range(8)]
+        for ty in range(8):
+            sy0 = int(ty * sh / 8)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / 8))
+            for tx in range(8):
+                sx0 = int(tx * sw / 8)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / 8))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128 or (not opaque_bg and r > 246 and g > 246 and b > 246):
+                            cnt[0] += 1
+                            continue
+                        lum = 0.299 * r + 0.587 * g + 0.114 * b
+                        if mode == "grass":
+                            # Pal 1 on Forest (0F, 07 earth, 1A green, 2A bright green)
+                            if lum < 36:
+                                cnt[0] += 1
+                            elif g > r + 15 and g > b + 15:
+                                cnt[3 if g > 148 else 2] += 1
+                            else:
+                                cnt[1] += 1  # rich earth brown
+                        elif mode == "earth":
+                            # Packed earth fill: solid rich brown (1) with subtle darker soil specks (0)
+                            if lum < 64:
+                                cnt[0] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "stone":
+                            # Cobblestone masonry (Pal 1: 0F, 00 dark grey, 10 mid grey, 30 white)
+                            if lum < 68:
+                                cnt[0] += 1
+                            elif lum < 122:
+                                cnt[1] += 1
+                            elif lum < 168:
+                                cnt[2] += 1
+                            else:
+                                cnt[3] += 1
+                        elif mode == "wood":
+                            # Pal 0 (0F outline, 07 warm cedar wood, 37 sunlit plank top highlight)
+                            if lum < 52:
+                                cnt[0] += 1
+                            elif lum >= 145:
+                                cnt[3] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "torii":
+                            # Crimson Torii gate / red bridge (Pal 0: 0F, 07 shadow, 16 red, 37 highlight)
+                            if lum < 56:
+                                cnt[0] += 1
+                            elif r > g + 35 and r > 125:
+                                cnt[2] += 1
+                            elif lum >= 155:
+                                cnt[3] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "shoji":
+                            # Shoji sliding screen (Pal 0: 0F outline, 07 wood frame, 37 cream paper)
+                            if lum < 55:
+                                cnt[0] += 1
+                            elif lum < 155:
+                                cnt[1] += 1
+                            else:
+                                cnt[3] += 1
+                        elif mode == "lantern":
+                            # Hanging chochin paper lantern (Pal 0: 0F, 07 rim, 16 warm band, 37 cream glow)
+                            if lum < 55:
+                                cnt[0] += 1
+                            elif lum >= 195:
+                                cnt[3] += 1
+                            elif lum >= 135:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "foliage":
+                            # Bamboo / Bonsai pine (Pal 1: 0F, 07 trunk, 1A green, 2A bright green)
+                            if lum < 45:
+                                cnt[0] += 1
+                            elif g > r + 8 and g > b + 8:
+                                cnt[3 if lum >= 132 else 2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "roof":
+                            # Kawara tiled roof (Pal 0: 0F, 07 shadow, 16 ridge, 37 tile highlight)
+                            if lum < 46:
+                                cnt[0] += 1
+                            elif lum < 84:
+                                cnt[1] += 1
+                            elif lum < 114:
+                                cnt[2] += 1
+                            else:
+                                cnt[3] += 1
+                        elif mode == "crate":
+                            # Destructible cracked timber/stone block (Pal 1: 0 cracks, 1 body, 2 highlight)
+                            if lum < 74:
+                                cnt[0] += 1
+                            elif lum < 146:
+                                cnt[1] += 1
+                            else:
+                                cnt[2] += 1
+                        else:  # "spike" / steel (Pal 2: 0F, 01/02 dark, 11/12 mid steel, 30 bright glint)
+                            if lum < 48:
+                                cnt[0] += 1
+                            elif lum < 105:
+                                cnt[1] += 1
+                            elif lum < 158:
+                                cnt[2] += 1
+                            else:
+                                cnt[3] += 1
+                fg = cnt[1] + cnt[2] + cnt[3]
+                tot = fg + cnt[0]
+                if not opaque_bg and fg * 3 < tot:
+                    val = 0
+                elif opaque_bg and cnt[0] * 3 > tot * 2:
+                    val = 0
+                else:
+                    best = max((1, 2, 3), key=lambda k: cnt[k])
+                    val = best if (opaque_bg or cnt[best] > 0) else 0
+                grid[7 - ty if flip_v else ty][tx] = val
+        return grid
+
+    # Solid terrain & interactive tiles
+    jp_grass = jp_quant_8x8((0, 0, 213, 213), mode="grass", opaque_bg=True)
+    # Lush grass crown flush on top of rich brown earth (no floating gap)
+    jp_grass[0] = [3, 2, 3, 2, 2, 3, 2, 3]
+    jp_grass[1] = [2, 3, 2, 3, 2, 2, 3, 2]
+    jp_grass[2] = [2, 2, 1, 2, 2, 1, 2, 2]
+    pt0_japan[0x10] = encode_tile(jp_grass)                                                            # TILE_STONE_TOP: Grass on earth
+    # Rich seamless packed earth fill (brown soil with subtle darker organic pebbles)
+    jp_earth = [[1] * 8 for _ in range(8)]
+    for py_e, px_e in ((1, 2), (1, 6), (3, 4), (4, 1), (5, 5), (6, 2), (7, 6)):
+        jp_earth[py_e][px_e] = 0
+    pt0_japan[0x11] = encode_tile(jp_earth)                                                            # TILE_STONE: Rich earth fill
+    jp_wood = jp_quant_8x8((0, 226, 213, 433), mode="wood")
+    jp_wood[0] = [0, 3, 3, 3, 3, 3, 3, 0]
+    jp_wood[1] = [1, 3, 1, 3, 3, 1, 3, 1]
+    jp_wood[2] = [1, 1, 1, 1, 1, 1, 1, 1]
+    pt0_japan[0x12] = encode_tile(jp_wood)                                                             # TILE_WOOD: Warm cedar wooden beam
+    jp_bridge = jp_quant_8x8((2276, 887, 2488, 1091), mode="torii")
+    jp_bridge[0] = [3, 2, 3, 2, 3, 2, 3, 2]
+    pt0_japan[0x13] = encode_tile(jp_bridge)                                                           # TILE_BRIDGE: Red Japanese bridge deck
+    jp_spk = jp_quant_8x8((0, 1170, 213, 1311), mode="spike")
+    # Crisp gleaming 3-prong steel floor spikes on cobblestone base
+    jp_spk[0] = [0, 3, 0, 0, 3, 0, 0, 3]
+    jp_spk[1] = [0, 3, 2, 0, 3, 2, 0, 3]
+    jp_spk[2] = [2, 3, 2, 2, 3, 2, 2, 3]
+    pt0_japan[0x14] = encode_tile(jp_spk)                                                              # TILE_SPIKE_UP: Steel spikes on stone
+    pt0_japan[0x15] = encode_tile(list(reversed(jp_spk)))                                              # TILE_SPIKE_DN: Ceiling spikes
+    pt0_japan[0x16] = encode_tile(jp_quant_8x8((726, 226, 856, 433), mode="wood"))                     # TILE_PILLAR: Timber pillar
+    jp_crate = jp_quant_8x8((11, 1331, 201, 1524), mode="crate", opaque_bg=True)
+    # Crisp diagonal crate brace + X crack lines so destructible blocks are instantly readable
+    jp_crate[0] = [0, 1, 1, 1, 1, 1, 1, 0]
+    jp_crate[7] = [0, 1, 1, 1, 1, 1, 1, 0]
+    for k in range(1, 7):
+        jp_crate[k][0] = 0; jp_crate[k][7] = 0
+        jp_crate[k][k] = 0
+    pt0_japan[0x18] = encode_tile(jp_crate)                                                            # TILE_CRACKED: Destructible wooden crate
+    pt0_japan[0x19] = encode_tile(jp_quant_8x8((685, 0, 898, 213), mode="stone", opaque_bg=True))      # TILE_CASTLE_TOP: Cobblestone masonry top
+    pt0_japan[0x1A] = encode_tile(jp_quant_8x8((1140, 0, 1352, 213), mode="stone", opaque_bg=True))    # TILE_CASTLE_FILL: Stacked cobblestone wall
+    # Japanese architectural & nature decorations
+    pt0_japan[0x80] = encode_tile(jp_quant_8x8((0, 887, 213, 1091), mode="torii"))                     # TILE_TORII_L: Red Torii left roof
+    pt0_japan[0x81] = encode_tile(jp_quant_8x8((456, 887, 670, 1091), mode="torii"))                   # TILE_TORII_M: Red Torii crossbar
+    pt0_japan[0x82] = encode_tile(jp_quant_8x8((228, 887, 441, 1091), mode="torii"))                   # TILE_TORII_R: Red Torii right roof
+    pt0_japan[0x83] = encode_tile(jp_quant_8x8((705, 887, 875, 1091), mode="torii"))                   # TILE_TORII_P: Red Torii stone-footed pillar
+    jp_lant = jp_quant_8x8((2074, 1107, 2234, 1311), mode="lantern")
+    # Symmetric glowing chochin paper lantern with hanging cord & wooden caps
+    jp_lant = [
+        [0, 0, 0, 1, 1, 0, 0, 0],
+        [0, 0, 1, 1, 1, 1, 0, 0],
+        [0, 2, 3, 3, 3, 3, 2, 0],
+        [0, 2, 2, 3, 3, 2, 2, 0],
+        [0, 2, 3, 3, 3, 3, 2, 0],
+        [0, 2, 2, 3, 3, 2, 2, 0],
+        [0, 0, 1, 2, 2, 1, 0, 0],
+        [0, 0, 0, 1, 1, 0, 0, 0],
+    ]
+    pt0_japan[0x84] = encode_tile(jp_lant)                                                             # TILE_LANTERN: Hanging chochin paper lantern
+    pt0_japan[0x85] = encode_tile(jp_quant_8x8((1368, 1107, 1579, 1311), mode="foliage"))              # TILE_BAMBOO: Japanese bamboo stalks
+    pt0_japan[0x86] = encode_tile(jp_quant_8x8((1601, 1107, 1806, 1311), mode="foliage"))              # TILE_BAMBOO_LF: Japanese bonsai/pine tree
+    jp_shoji = jp_quant_8x8((0, 667, 213, 872), mode="shoji", opaque_bg=True)
+    # Preserve crisp inner Japanese shoji lattice muntins inside warm cream paper
+    for k in range(1, 7):
+        jp_shoji[3][k] = 1
+        jp_shoji[k][3] = 1
+    pt0_japan[0x87] = encode_tile(jp_shoji)                                                            # TILE_SHOJI: Shoji sliding screen
+    jp_rfl = jp_quant_8x8((0, 448, 213, 652), mode="roof")
+    for k in range(8):
+        if 7 - k >= 0:
+            jp_rfl[k][7 - k] = 3
+            if 7 - k + 1 < 8:
+                jp_rfl[k][7 - k + 1] = 2
+    pt0_japan[0x88] = encode_tile(jp_rfl)                                                              # TILE_ROOF_L: Sloped kawara tiled roof left
+    pt0_japan[0x89] = encode_tile([list(reversed(row)) for row in jp_rfl])                             # TILE_ROOF_R: Sloped kawara tiled roof right
+
+    # --- Bank 15 (PT0 Icy Japanese Tileset from assets/reference/ice-tileset.png) ---
+    # Used for all Snow/Ice Adventure levels (Stage 5 Frost Temple & Stage 11 Winter Palace — Yuki-Onna).
+    pt0_ice = list(pt0)
+    ice_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "ice-tileset.png")).convert("RGBA")
+
+    def ice_quant_8x8(box, mode="snow_stone", flip_v=False, opaque_bg=False):
+        """Downsample a source tile cell from ice-tileset.png into an 8x8 2bpp NES tile."""
+        sub = ice_im.crop(box)
+        sw, sh = sub.size
+        spx = sub.load()
+        grid = [[0] * 8 for _ in range(8)]
+        for ty in range(8):
+            sy0 = int(ty * sh / 8)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / 8))
+            for tx in range(8):
+                sx0 = int(tx * sw / 8)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / 8))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128 or (not opaque_bg and r > 246 and g > 246 and b > 246):
+                            cnt[0] += 1
+                            continue
+                        lum = 0.299 * r + 0.587 * g + 0.114 * b
+                        if mode == "snow_stone":
+                            # Pal 1 (0F mortar, 11 glacier blue stone, 21 light ice, 30 pure snow white)
+                            if lum < 64:
+                                cnt[0] += 1
+                            elif lum >= 205 or (b > 215 and lum >= 185):
+                                cnt[3] += 1
+                            elif lum >= 132:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "cracked_ice":
+                            # Shattered ice block (Pal 1: 0/1 dark fracture lines, 2 glacier blue, 3 frost highlight)
+                            if lum < 125:
+                                cnt[0] += 1
+                            elif lum < 162:
+                                cnt[1] += 1
+                            elif lum >= 215:
+                                cnt[3] += 1
+                            else:
+                                cnt[2] += 1
+                        elif mode == "ice_wood":
+                            # Pal 0 (0F outline, 1 dark wood/teal, 2 mid, 3 snow & icicles!)
+                            if lum < 52:
+                                cnt[0] += 1
+                            elif lum >= 195 or (b > r + 20 and lum >= 155):
+                                cnt[3] += 1
+                            elif r > g + 30 and r > 125:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "ice_torii":
+                            # Snow-draped red Torii / frosted bridge (Pal 0: 3 snow/icicles, 2 red/cyan, 1 dark)
+                            if lum < 52:
+                                cnt[0] += 1
+                            elif lum >= 195 or (b > r + 20 and lum >= 155):
+                                cnt[3] += 1
+                            elif r > g + 35 and r > 120:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "ice_foliage":
+                            # Frosted bamboo & snow-capped bonsai (Pal 1: 3 snow cap, 2 pale ice needles, 1 dark trunk/stalk)
+                            if lum < 48:
+                                cnt[0] += 1
+                            elif lum >= 195 or (b > r + 15 and lum >= 165):
+                                cnt[3] += 1
+                            elif g > r + 8 or lum >= 120:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "ice_roof":
+                            # Snow-covered sloped kawara roof (Pal 0: 3 thick snow, 2 mid roof, 1 shadow)
+                            if lum < 48:
+                                cnt[0] += 1
+                            elif lum >= 185:
+                                cnt[3] += 1
+                            elif lum >= 105:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        else:  # "icicle" / "ice_spike" (Pal 2: 0F, 02 deep blue, 2C ice cyan, 30 white glint)
+                            if lum < 52:
+                                cnt[0] += 1
+                            elif lum >= 205:
+                                cnt[3] += 1
+                            elif lum >= 135:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                fg = cnt[1] + cnt[2] + cnt[3]
+                tot = fg + cnt[0]
+                if not opaque_bg and fg * 3 < tot:
+                    val = 0
+                elif opaque_bg and cnt[0] * 3 > tot * 2:
+                    val = 0
+                else:
+                    best = max((1, 2, 3), key=lambda k: cnt[k])
+                    val = best if (opaque_bg or cnt[best] > 0) else 0
+                grid[7 - ty if flip_v else ty][tx] = val
+        return grid
+
+    # Solid snow/ice terrain & interactive tiles
+    ice_top = ice_quant_8x8((685, 0, 898, 212), mode="snow_stone", opaque_bg=True)
+    ice_top[0] = [3, 3, 3, 3, 3, 3, 3, 3]
+    ice_top[1] = [3, 3, 2, 3, 3, 3, 2, 3]
+    pt0_ice[0x1B] = encode_tile(ice_top)                                                               # TILE_SNOW_TOP: Snow-capped cobblestone
+    pt0_ice[0x1C] = encode_tile(ice_quant_8x8((1140, 52, 1352, 212), mode="snow_stone", opaque_bg=True))# TILE_SNOW_FILL: Seamless frosted cobblestone fill
+    ice_wood = ice_quant_8x8((0, 228, 213, 432), mode="ice_wood")
+    ice_wood[0] = [0, 3, 3, 3, 3, 3, 3, 0]
+    ice_wood[1] = [3, 3, 1, 3, 3, 1, 3, 3]
+    ice_wood[2] = [1, 1, 1, 1, 1, 1, 1, 1]
+    ice_wood[3] = [0, 3, 1, 0, 3, 0, 1, 3]  # hanging white icicles under frosted beam
+    pt0_ice[0x12] = encode_tile(ice_wood)                                                              # TILE_WOOD: Snow-draped wooden beam + icicles
+    ice_br = ice_quant_8x8((2276, 887, 2488, 1091), mode="ice_torii")
+    ice_br[0] = [3, 3, 3, 2, 3, 3, 3, 2]
+    pt0_ice[0x13] = encode_tile(ice_br)                                                                # TILE_BRIDGE: Frost-laden red bridge deck
+    ice_spk = ice_quant_8x8((0, 1150, 213, 1311), mode="icicle")
+    ice_spk[0] = [0, 3, 0, 0, 3, 0, 0, 3]
+    ice_spk[1] = [0, 3, 2, 0, 3, 2, 0, 3]
+    ice_spk[2] = [2, 3, 2, 2, 3, 2, 2, 3]
+    pt0_ice[0x14] = encode_tile(ice_spk)                                                               # TILE_SPIKE_UP: Crystal ice spikes
+    pt0_ice[0x15] = encode_tile(list(reversed(ice_spk)))                                               # TILE_SPIKE_DN: Ceiling ice spikes
+    ice_ic = ice_quant_8x8((913, 0, 1125, 212), mode="icicle")
+    ice_ic[0] = [3, 3, 3, 3, 3, 3, 3, 3]
+    ice_ic[1] = [2, 3, 2, 2, 3, 2, 3, 2]
+    ice_ic[2] = [1, 3, 2, 1, 3, 2, 2, 1]
+    ice_ic[3] = [0, 3, 2, 0, 2, 3, 0, 0]
+    ice_ic[4] = [0, 2, 0, 0, 2, 3, 0, 0]
+    ice_ic[5] = [0, 3, 0, 0, 0, 3, 0, 0]
+    ice_ic[6] = [0, 0, 0, 0, 0, 2, 0, 0]
+    ice_ic[7] = [0, 0, 0, 0, 0, 0, 0, 0]
+    pt0_ice[0x1F] = encode_tile(ice_ic)                                                                # TILE_ICICLE_DN: Jagged ceiling icicles
+    pt0_ice[0x16] = encode_tile(ice_quant_8x8((726, 228, 856, 432), mode="icicle"))                    # TILE_PILLAR: Frost-draped timber pillar
+    ice_crk = ice_quant_8x8((456, 1107, 670, 1311), mode="cracked_ice", opaque_bg=True)
+    # Crisp glacier cube with bright snow rim and dark starburst fracture crack
+    ice_crk[0] = [3, 3, 3, 3, 3, 3, 3, 2]
+    for k in range(1, 7):
+        ice_crk[k][0] = 3; ice_crk[k][7] = 1
+    ice_crk[7] = [2, 1, 1, 1, 1, 1, 1, 1]
+    for cy_i, cx_i in ((2, 3), (3, 3), (3, 4), (4, 2), (4, 4), (4, 5), (5, 3), (5, 5)):
+        ice_crk[cy_i][cx_i] = 0
+    pt0_ice[0x18] = encode_tile(ice_crk)                                                               # TILE_CRACKED: Shattered glacier ice block
+    # Frozen Japanese architectural & winter nature decorations
+    pt0_ice[0x80] = encode_tile(ice_quant_8x8((0, 887, 213, 1091), mode="ice_torii"))                  # TILE_TORII_L: Snow-draped Torii left
+    pt0_ice[0x81] = encode_tile(ice_quant_8x8((456, 887, 670, 1091), mode="ice_torii"))                # TILE_TORII_M: Snow-draped Torii crossbar
+    pt0_ice[0x82] = encode_tile(ice_quant_8x8((228, 887, 442, 1091), mode="ice_torii"))                # TILE_TORII_R: Snow-draped Torii right
+    pt0_ice[0x83] = encode_tile(ice_quant_8x8((705, 887, 875, 1091), mode="ice_torii"))                # TILE_TORII_P: Snow-draped Torii pillar
+    ice_lant = [
+        [0, 0, 0, 1, 1, 0, 0, 0],
+        [0, 0, 3, 3, 3, 3, 0, 0],  # snow cap on lantern
+        [0, 2, 3, 3, 3, 3, 2, 0],
+        [0, 2, 2, 3, 3, 2, 2, 0],
+        [0, 2, 3, 3, 3, 3, 2, 0],
+        [0, 2, 2, 3, 3, 2, 2, 0],
+        [0, 0, 1, 2, 2, 1, 0, 0],
+        [0, 0, 0, 1, 1, 0, 0, 0],
+    ]
+    pt0_ice[0x84] = encode_tile(ice_lant)                                                              # TILE_LANTERN: Snow-capped chochin lantern
+    pt0_ice[0x85] = encode_tile(ice_quant_8x8((1368, 1107, 1579, 1311), mode="ice_foliage"))           # TILE_BAMBOO: Frosted bamboo stalks
+    pt0_ice[0x86] = encode_tile(ice_quant_8x8((1600, 1107, 1806, 1311), mode="ice_foliage"))           # TILE_BAMBOO_LF: Snow-capped bonsai pine
+    ice_shoji = [[3] * 8 for _ in range(8)]
+    for k in range(8):
+        ice_shoji[0][k] = 1; ice_shoji[7][k] = 1
+        ice_shoji[k][0] = 1; ice_shoji[k][7] = 1
+        ice_shoji[3][k] = 1; ice_shoji[k][3] = 1
+    ice_shoji[1][1] = 2; ice_shoji[1][2] = 2; ice_shoji[6][5] = 2; ice_shoji[6][6] = 2                 # Icy/frosted corner accents
+    pt0_ice[0x87] = encode_tile(ice_shoji)                                                             # TILE_SHOJI: Frosted shoji screen
+    ice_rfl = ice_quant_8x8((0, 447, 213, 652), mode="ice_roof")
+    for k in range(8):
+        if 7 - k >= 0:
+            ice_rfl[k][7 - k] = 3
+            if 7 - k + 1 < 8:
+                ice_rfl[k][7 - k + 1] = 3
+            if 7 - k + 2 < 8:
+                ice_rfl[k][7 - k + 2] = 2
+    pt0_ice[0x88] = encode_tile(ice_rfl)                                                               # TILE_ROOF_L: Snow-blanketed kawara roof left
+    pt0_ice[0x89] = encode_tile([list(reversed(row)) for row in ice_rfl])                              # TILE_ROOF_R: Snow-blanketed kawara roof right
+
+    # --- Bank 16 (PT0 Hellish Volcanic Jigoku Tileset from assets/reference/hell-tileset.png) ---
+    # Used for Hellish/Volcanic/Demon Adventure stages: Stage 4 (Demon Spire), Stage 8 (Crimson Keep Zone 0),
+    # and Stage 10 (Ember Dunes).
+    pt0_hell = list(pt0)
+    hell_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "hell-tileset.png")).convert("RGBA")
+
+    def hell_quant_8x8(box, mode="lava_rock", flip_v=False, opaque_bg=False):
+        """Downsample a source tile cell from hell-tileset.png into an 8x8 2bpp NES tile."""
+        sub = hell_im.crop(box)
+        sw, sh = sub.size
+        spx = sub.load()
+        grid = [[0] * 8 for _ in range(8)]
+        for ty in range(8):
+            sy0 = int(ty * sh / 8)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / 8))
+            for tx in range(8):
+                sx0 = int(tx * sw / 8)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / 8))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128 or (not opaque_bg and r > 246 and g > 246 and b > 246):
+                            cnt[0] += 1
+                            continue
+                        lum = 0.299 * r + 0.587 * g + 0.114 * b
+                        if mode == "lava_rock":
+                            # Pal 1 (0F obsidian crack, 00 dark basalt, 16 crimson magma, 27 molten gold/bone)
+                            if lum < 44:
+                                cnt[0] += 1
+                            elif (r > 205 and g > 125) or lum >= 185:
+                                cnt[3] += 1  # bright molten lava / bone highlight
+                            elif r > g + 45 and r > 125:
+                                cnt[2] += 1  # glowing red magma veins
+                            else:
+                                cnt[1] += 1  # dark basalt boulders
+                        elif mode == "hell_wood":
+                            # Pal 0 (0F outline, 06 charred dark wood, 16 crimson ember, 27 bright flame/gold)
+                            if lum < 44:
+                                cnt[0] += 1
+                            elif (r > 195 and g > 115) or lum >= 170:
+                                cnt[3] += 1
+                            elif r > g + 35 and r > 115:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "hell_torii":
+                            # Horned-skull blood Torii / scorched red bridge (Pal 0: 3 bone/gold, 2 red, 1 charred)
+                            if lum < 44:
+                                cnt[0] += 1
+                            elif lum >= 165 and g > 120:
+                                cnt[3] += 1  # horned skull bone & bright embers
+                            elif r > g + 35 and r > 115:
+                                cnt[2] += 1  # blood red lacquer
+                            else:
+                                cnt[1] += 1
+                        elif mode == "hell_flame":
+                            # Flaming skull stakes / spider lilies (Pal 1: 3 yellow-gold flame/skull, 2 red fire, 1 charred)
+                            if lum < 48:
+                                cnt[0] += 1
+                            elif (r > 200 and g > 135) or lum >= 180:
+                                cnt[3] += 1
+                            elif r > g + 35 and r > 115:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        else:  # "hell_spike" / pillar (Pal 2: 0F, 06 charred, 16 blood/flame, 37 bone/glint)
+                            if lum < 48:
+                                cnt[0] += 1
+                            elif lum >= 165:
+                                cnt[3] += 1
+                            elif r > g + 30 and r > 115:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                fg = cnt[1] + cnt[2] + cnt[3]
+                tot = fg + cnt[0]
+                if not opaque_bg and fg * 3 < tot:
+                    val = 0
+                elif opaque_bg and cnt[0] * 3 > tot * 2:
+                    val = 0
+                else:
+                    best = max((1, 2, 3), key=lambda k: cnt[k])
+                    val = best if (opaque_bg or cnt[best] > 0) else 0
+                grid[7 - ty if flip_v else ty][tx] = val
+        return grid
+
+    # Solid volcanic terrain & interactive tiles
+    h_top = hell_quant_8x8((685, 0, 898, 212), mode="lava_rock", opaque_bg=True)
+    # Molten lava crust cascading over dark volcanic basalt boulders
+    h_top[0] = [3, 3, 2, 3, 3, 2, 3, 3]
+    h_top[1] = [2, 3, 3, 2, 2, 3, 2, 2]
+    pt0_hell[0x1D] = encode_tile(h_top)                                                                # TILE_SAND_TOP: Molten lava basalt top
+    h_fill = [
+        [1, 1, 1, 0, 1, 1, 2, 0],
+        [1, 1, 0, 2, 1, 1, 1, 0],
+        [0, 2, 3, 2, 0, 0, 2, 1],
+        [1, 0, 2, 0, 1, 1, 1, 1],
+        [1, 1, 1, 0, 1, 1, 1, 0],
+        [1, 1, 0, 2, 0, 0, 2, 3],
+        [0, 0, 2, 3, 2, 1, 0, 2],
+        [1, 1, 1, 2, 1, 1, 1, 0],
+    ]
+    pt0_hell[0x1E] = encode_tile(h_fill)                                                               # TILE_SAND_FILL: Basalt cobbles + glowing magma veins
+    h_wood = hell_quant_8x8((0, 226, 213, 432), mode="hell_wood")
+    h_wood[0] = [0, 2, 3, 2, 1, 2, 3, 0]
+    h_wood[1] = [1, 2, 2, 1, 2, 3, 2, 1]
+    h_wood[2] = [1, 1, 0, 1, 1, 0, 1, 1]
+    pt0_hell[0x12] = encode_tile(h_wood)                                                               # TILE_WOOD: Charred ember-cracked plank
+    h_br = hell_quant_8x8((2277, 887, 2488, 1091), mode="hell_torii")
+    h_br[0] = [3, 2, 2, 3, 2, 2, 3, 2]
+    pt0_hell[0x13] = encode_tile(h_br)                                                                 # TILE_BRIDGE: Scorched blood-red bridge
+    h_spk = hell_quant_8x8((0, 1150, 212, 1311), mode="hell_spike")
+    h_spk[0] = [0, 3, 0, 0, 3, 0, 0, 3]
+    h_spk[1] = [0, 2, 3, 0, 2, 3, 0, 2]
+    h_spk[2] = [1, 2, 3, 1, 2, 3, 1, 2]
+    pt0_hell[0x14] = encode_tile(h_spk)                                                                # TILE_SPIKE_UP: Blood-tipped bone spikes
+    pt0_hell[0x15] = encode_tile(list(reversed(h_spk)))                                                # TILE_SPIKE_DN: Ceiling bone spikes
+    pt0_hell[0x16] = encode_tile(hell_quant_8x8((726, 226, 856, 432), mode="hell_spike"))              # TILE_PILLAR: Burning timber pillar
+    h_crk = [[1] * 8 for _ in range(8)]
+    for k in range(8):
+        h_crk[0][k] = 0; h_crk[7][k] = 0; h_crk[k][0] = 0; h_crk[k][7] = 0
+    for k in range(1, 7):
+        h_crk[k][k] = 2
+        h_crk[k][7 - k] = 2
+    h_crk[3][3] = 3; h_crk[3][4] = 3; h_crk[4][3] = 3; h_crk[4][4] = 3                                 # Glowing molten core in cracked crate
+    pt0_hell[0x18] = encode_tile(h_crk)                                                                # TILE_CRACKED: Magma-cracked volcanic crate
+    # Hellish Japanese architectural & Jigoku decorations
+    pt0_hell[0x80] = encode_tile(hell_quant_8x8((0, 887, 212, 1091), mode="hell_torii"))               # TILE_TORII_L: Horned-skull blood Torii left
+    pt0_hell[0x81] = encode_tile(hell_quant_8x8((456, 887, 669, 1091), mode="hell_torii"))             # TILE_TORII_M: Cracked blood Torii crossbar
+    pt0_hell[0x82] = encode_tile(hell_quant_8x8((228, 887, 441, 1091), mode="hell_torii"))             # TILE_TORII_R: Horned-skull blood Torii right
+    pt0_hell[0x83] = encode_tile(hell_quant_8x8((705, 887, 875, 1091), mode="hell_torii"))             # TILE_TORII_P: Cracked blood Torii pillar
+    h_lant = [
+        [0, 0, 0, 1, 1, 0, 0, 0],
+        [0, 0, 1, 1, 1, 1, 0, 0],
+        [0, 2, 2, 3, 3, 2, 2, 0],
+        [0, 2, 3, 3, 3, 3, 2, 0],
+        [0, 2, 2, 3, 3, 2, 2, 0],
+        [0, 2, 2, 3, 2, 2, 2, 0],
+        [0, 0, 1, 2, 2, 1, 0, 0],
+        [0, 0, 0, 1, 1, 0, 0, 0],
+    ]
+    pt0_hell[0x84] = encode_tile(h_lant)                                                               # TILE_LANTERN: Cursed hellfire chochin lantern
+    pt0_hell[0x85] = encode_tile(hell_quant_8x8((1368, 1107, 1579, 1311), mode="hell_flame"))          # TILE_BAMBOO: Charred dead bamboo
+    pt0_hell[0x86] = encode_tile(hell_quant_8x8((1827, 1107, 2031, 1311), mode="hell_flame"))          # TILE_BAMBOO_LF: Crimson Higanbana spider lilies
+    h_shoji = [[3] * 8 for _ in range(8)]
+    for k in range(8):
+        h_shoji[0][k] = 1; h_shoji[7][k] = 1; h_shoji[k][0] = 1; h_shoji[k][7] = 1
+        h_shoji[3][k] = 1; h_shoji[k][3] = 1
+    h_shoji[2][2] = 0; h_shoji[2][5] = 2; h_shoji[5][2] = 2; h_shoji[5][5] = 0; h_shoji[6][5] = 2      # Torn blood-stained shoji
+    pt0_hell[0x87] = encode_tile(h_shoji)                                                              # TILE_SHOJI: Torn blood-stained shoji screen
+    h_rfl = hell_quant_8x8((0, 448, 213, 652), mode="hell_wood")
+    for k in range(8):
+        if 7 - k >= 0:
+            h_rfl[k][7 - k] = 3 if (k & 1) else 2
+            if 7 - k + 1 < 8:
+                h_rfl[k][7 - k + 1] = 2
+    pt0_hell[0x88] = encode_tile(h_rfl)                                                                # TILE_ROOF_L: Ember-veined obsidian roof left
+    pt0_hell[0x89] = encode_tile([list(reversed(row)) for row in h_rfl])                               # TILE_ROOF_R: Ember-veined obsidian roof right
+    pt0_hell[0x8B] = encode_tile(hell_quant_8x8((228, 1107, 441, 1311), mode="hell_flame"))            # TILE_CACTUS: Flaming skull torch stakes
+
+    # --- Bank 17 (PT0 War-Torn Sengoku Battlefield Tileset from assets/reference/wartorn-tileset.png) ---
+    # Used for Stage 6 (Sky Shrine - Kenshin), Stage 7 (Tiger Lair Zone 0 -> Gashadokuro), and Stage 9 (Iron Pagoda - Nure-onna).
+    pt0_wartorn = list(pt0)
+    wt_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "wartorn-tileset.png")).convert("RGBA")
+
+    def wt_quant_8x8(box, mode="wt_stone", flip_v=False, opaque_bg=False):
+        """Downsample a source tile cell from wartorn-tileset.png into an 8x8 2bpp NES tile."""
+        sub = wt_im.crop(box)
+        sw, sh = sub.size
+        spx = sub.load()
+        grid = [[0] * 8 for _ in range(8)]
+        for ty in range(8):
+            sy0 = int(ty * sh / 8)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / 8))
+            for tx in range(8):
+                sx0 = int(tx * sw / 8)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / 8))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128 or (not opaque_bg and r > 246 and g > 246 and b > 246):
+                            cnt[0] += 1
+                            continue
+                        lum = 0.299 * r + 0.587 * g + 0.114 * b
+                        if mode == "wt_grass":
+                            # Pal 1 on Stage 6 (0F crater, 07 muddy earth, 19 scorched grass, 37 bone/debris)
+                            if lum < 44:
+                                cnt[0] += 1
+                            elif lum >= 175:
+                                cnt[3] += 1
+                            elif g > r + 10 and g > b + 10:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "wt_stone":
+                            # Pal 1 on Stage 7/9 (0F crack/blast, 00 dark ash stone, 10 mid cobble, 37 embedded bones!)
+                            if lum < 52:
+                                cnt[0] += 1
+                            elif (r > 195 and g > 175 and b > 120) or lum >= 188:
+                                cnt[3] += 1  # scattered battlefield bones
+                            elif lum >= 112:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "wt_wood":
+                            # Pal 0 (0F scorch/gap, 07 dark timber, 16 ember/red, 37 arrow fletching/light wood)
+                            if lum < 50:
+                                cnt[0] += 1
+                            elif lum >= 175:
+                                cnt[3] += 1
+                            elif r > g + 35 and r > 125:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "wt_torii":
+                            # Shattered arrow-stuck red Torii / splintered bridge (Pal 0: 3 arrow/parchment, 2 red, 1 dark)
+                            if lum < 50:
+                                cnt[0] += 1
+                            elif lum >= 175:
+                                cnt[3] += 1
+                            elif r > g + 35 and r > 120:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "wt_banner":
+                            # Tattered samurai war banners / battlefield pine (Pal 1: 3 tattered cloth, 2 sage/mid, 1 pole/trunk)
+                            if lum < 48:
+                                cnt[0] += 1
+                            elif lum >= 170:
+                                cnt[3] += 1
+                            elif g > r + 8 or lum >= 115:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        else:  # "wt_spike" / arrow-pierced pillar (Pal 2: 0F, 00/02 dark iron, 10/12 steel, 30 glint/arrows)
+                            if lum < 50:
+                                cnt[0] += 1
+                            elif lum >= 175:
+                                cnt[3] += 1
+                            elif lum >= 108:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                fg = cnt[1] + cnt[2] + cnt[3]
+                tot = fg + cnt[0]
+                if not opaque_bg and fg * 3 < tot:
+                    val = 0
+                elif opaque_bg and cnt[0] * 3 > tot * 2:
+                    val = 0
+                else:
+                    best = max((1, 2, 3), key=lambda k: cnt[k])
+                    val = best if (opaque_bg or cnt[best] > 0) else 0
+                grid[7 - ty if flip_v else ty][tx] = val
+        return grid
+
+    # Solid war-torn battlefield terrain & interactive tiles
+    wt_gr = wt_quant_8x8((0, 0, 213, 213), mode="wt_grass", opaque_bg=True)
+    # Cratered scorched grass on muddy trench earth
+    wt_gr[0] = [2, 2, 0, 0, 2, 3, 2, 0]
+    wt_gr[1] = [2, 0, 0, 0, 0, 2, 2, 2]
+    wt_gr[2] = [1, 2, 1, 0, 1, 2, 1, 2]
+    pt0_wartorn[0x10] = encode_tile(wt_gr)                                                             # TILE_STONE_TOP: Cratered battlefield grass
+    wt_mud = [[1] * 8 for _ in range(8)]
+    for my_w, mx_w in ((1, 2), (1, 3), (2, 2), (4, 5), (5, 5), (6, 1), (6, 6)):
+        wt_mud[my_w][mx_w] = 0
+    wt_mud[3][5] = 3; wt_mud[5][2] = 3                                                                 # Mud craters + bone splinters
+    pt0_wartorn[0x11] = encode_tile(wt_mud)                                                            # TILE_STONE: Shell-cratered trench mud
+    wt_ct = wt_quant_8x8((685, 0, 898, 213), mode="wt_stone", opaque_bg=True)
+    wt_ct[0] = [2, 2, 0, 2, 2, 3, 2, 0]
+    wt_ct[1] = [1, 0, 0, 1, 2, 2, 0, 1]
+    pt0_wartorn[0x19] = encode_tile(wt_ct)                                                             # TILE_CASTLE_TOP: Cracked battle-scarred stone
+    wt_cf = [
+        [2, 2, 1, 0, 2, 2, 1, 0],
+        [1, 1, 0, 3, 3, 1, 0, 2],
+        [0, 0, 1, 0, 1, 0, 2, 2],
+        [2, 1, 1, 2, 2, 0, 1, 0],
+        [1, 0, 2, 2, 1, 0, 0, 1],
+        [0, 3, 0, 1, 0, 2, 3, 0],
+        [2, 2, 1, 0, 1, 1, 0, 2],
+        [1, 1, 0, 2, 2, 1, 1, 0],
+    ]
+    pt0_wartorn[0x1A] = encode_tile(wt_cf)                                                             # TILE_CASTLE_FILL: Shattered cobble + bones
+    wt_wd = wt_quant_8x8((0, 226, 213, 432), mode="wt_wood")
+    wt_wd[0] = [0, 3, 1, 0, 1, 1, 3, 0]  # splintered top + stuck arrow tip
+    wt_wd[1] = [1, 1, 2, 0, 2, 3, 1, 1]  # scorched ember burn mark
+    wt_wd[2] = [1, 0, 1, 1, 1, 1, 0, 1]
+    pt0_wartorn[0x12] = encode_tile(wt_wd)                                                             # TILE_WOOD: Scorched arrow-pierced beam
+    wt_br = wt_quant_8x8((2277, 887, 2488, 1091), mode="wt_torii")
+    wt_br[0] = [2, 0, 2, 3, 2, 2, 0, 2]
+    pt0_wartorn[0x13] = encode_tile(wt_br)                                                             # TILE_BRIDGE: Splintered crimson bridge
+    wt_spk = wt_quant_8x8((0, 1130, 212, 1311), mode="wt_spike")
+    wt_spk[0] = [3, 3, 0, 0, 3, 0, 3, 3]  # iron spikes + stuck arrow fletchings
+    wt_spk[1] = [0, 3, 2, 0, 3, 2, 0, 3]
+    wt_spk[2] = [1, 2, 2, 1, 2, 2, 1, 2]
+    pt0_wartorn[0x14] = encode_tile(wt_spk)                                                            # TILE_SPIKE_UP: Arrow-riddled iron spikes
+    pt0_wartorn[0x15] = encode_tile(list(reversed(wt_spk)))                                            # TILE_SPIKE_DN: Ceiling war spikes
+    wt_pil = [
+        [0, 3, 0, 1, 2, 0, 0, 0],  # arrow stuck diagonally in top left
+        [0, 0, 3, 1, 2, 0, 0, 0],
+        [0, 0, 0, 1, 0, 0, 0, 0],
+        [0, 0, 0, 2, 1, 0, 3, 0],  # arrow stuck diagonally in middle right
+        [0, 0, 0, 1, 2, 3, 0, 0],
+        [0, 0, 0, 1, 2, 0, 0, 0],
+        [0, 0, 0, 2, 1, 0, 0, 0],
+        [0, 0, 1, 1, 2, 1, 0, 0],
+    ]
+    pt0_wartorn[0x16] = encode_tile(wt_pil)                                                            # TILE_PILLAR: Arrow-pierced timber pillar
+    wt_crk = [[1] * 8 for _ in range(8)]
+    for k in range(8):
+        wt_crk[0][k] = 0; wt_crk[7][k] = 0; wt_crk[k][0] = 0; wt_crk[k][7] = 0
+    for k in range(1, 7):
+        wt_crk[k][k] = 0
+    wt_crk[1][6] = 3; wt_crk[2][5] = 3; wt_crk[4][2] = 2; wt_crk[5][2] = 2                             # Arrow-pierced cracked supply crate
+    pt0_wartorn[0x18] = encode_tile(wt_crk)                                                            # TILE_CRACKED: Battle-scarred supply crate
+    # War-torn Japanese architecture & battlefield relics
+    pt0_wartorn[0x80] = encode_tile(wt_quant_8x8((0, 887, 212, 1091), mode="wt_torii"))                # TILE_TORII_L: Shattered Torii left
+    pt0_wartorn[0x81] = encode_tile(wt_quant_8x8((456, 887, 669, 1091), mode="wt_torii"))              # TILE_TORII_M: Cracked Torii crossbar
+    pt0_wartorn[0x82] = encode_tile(wt_quant_8x8((228, 887, 441, 1091), mode="wt_torii"))              # TILE_TORII_R: Shattered Torii right
+    pt0_wartorn[0x83] = encode_tile(wt_quant_8x8((705, 887, 875, 1091), mode="wt_torii"))              # TILE_TORII_P: Cracked Torii pillar
+    wt_lant = [
+        [0, 0, 0, 1, 0, 0, 0, 0],
+        [0, 0, 1, 1, 1, 0, 0, 0],
+        [0, 2, 3, 0, 3, 2, 0, 0],  # torn/cracked flickering war lantern
+        [0, 2, 3, 3, 2, 0, 0, 0],
+        [0, 0, 2, 3, 3, 2, 0, 0],
+        [0, 2, 0, 2, 2, 0, 0, 0],
+        [0, 0, 1, 2, 1, 0, 0, 0],
+        [0, 0, 0, 1, 0, 0, 0, 0],
+    ]
+    pt0_wartorn[0x84] = encode_tile(wt_lant)                                                           # TILE_LANTERN: Cracked flickering war lantern
+    wt_flag = [
+        [0, 1, 3, 3, 0, 0, 1, 0],  # twin tattered samurai sashimono battle banners
+        [0, 1, 3, 2, 3, 0, 1, 3],
+        [0, 1, 3, 3, 0, 0, 1, 2],
+        [0, 1, 3, 0, 0, 0, 1, 3],
+        [0, 1, 0, 0, 0, 0, 1, 0],
+        [0, 1, 0, 0, 0, 0, 1, 0],
+        [0, 1, 0, 0, 0, 1, 0, 0],
+        [1, 1, 0, 0, 1, 1, 0, 0],
+    ]
+    pt0_wartorn[0x85] = encode_tile(wt_flag)                                                           # TILE_BAMBOO: Tattered samurai war banners
+    pt0_wartorn[0x86] = encode_tile(wt_quant_8x8((1601, 1107, 1801, 1311), mode="wt_banner"))          # TILE_BAMBOO_LF: Wind-swept battlefield pine
+    wt_shoji = [[3] * 8 for _ in range(8)]
+    for k in range(8):
+        wt_shoji[0][k] = 1; wt_shoji[7][k] = 1; wt_shoji[k][0] = 1; wt_shoji[k][7] = 1
+        wt_shoji[3][k] = 1; wt_shoji[k][3] = 1
+    wt_shoji[1][2] = 0; wt_shoji[2][1] = 0; wt_shoji[4][5] = 0; wt_shoji[5][4] = 0; wt_shoji[5][6] = 2 # Slashed & arrow-torn shoji screen
+    pt0_wartorn[0x87] = encode_tile(wt_shoji)                                                          # TILE_SHOJI: Torn battle-scarred shoji screen
+    wt_rfl = wt_quant_8x8((0, 448, 213, 652), mode="wt_wood")
+    for k in range(8):
+        if 7 - k >= 0:
+            wt_rfl[k][7 - k] = 0 if (k == 3) else 3
+            if 7 - k + 1 < 8:
+                wt_rfl[k][7 - k + 1] = 2 if (k in (2, 5)) else 1
+    pt0_wartorn[0x88] = encode_tile(wt_rfl)                                                            # TILE_ROOF_L: Battle-chipped kawara roof left
+    pt0_wartorn[0x89] = encode_tile([list(reversed(row)) for row in wt_rfl])                           # TILE_ROOF_R: Battle-chipped kawara roof right
+
+    # --- Bank 18 (PT0 Celestial Sky Palace Tileset from assets/reference/sky-tileset.png) ---
+    # Used for Stage 6 (Sky Shrine) and Stage 12 (Sky Ascent) — white marble, clouds, imperial gold!
+    pt0_sky = list(pt0)
+    sky_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "sky-tileset.png")).convert("RGBA")
+
+    def sky_quant_8x8(box, mode="sky_cloud", flip_v=False, opaque_bg=False):
+        """Downsample a source tile cell from sky-tileset.png into an 8x8 2bpp NES tile."""
+        sub = sky_im.crop(box)
+        sw, sh = sub.size
+        spx = sub.load()
+        grid = [[0] * 8 for _ in range(8)]
+        for ty in range(8):
+            sy0 = int(ty * sh / 8)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / 8))
+            for tx in range(8):
+                sx0 = int(tx * sw / 8)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / 8))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128 or (not opaque_bg and r > 246 and g > 246 and b > 246):
+                            cnt[0] += 1
+                            continue
+                        lum = 0.299 * r + 0.587 * g + 0.114 * b
+                        if mode == "sky_cloud":
+                            # Pal 1 (0F outline, 11 sky blue, 2C pale cyan cloud, 30 pure white marble/cloud)
+                            if lum < 75:
+                                cnt[0] += 1
+                            elif lum >= 225:
+                                cnt[3] += 1
+                            elif lum >= 170:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "sky_gold":
+                            # Pal 0 (0F outline, 08 bronze shadow, 27 imperial gold, 30 pure white marble)
+                            if lum < 55:
+                                cnt[0] += 1
+                            elif lum >= 210 and abs(r - b) < 35:
+                                cnt[3] += 1  # white marble
+                            elif r > b + 28 and lum >= 120:
+                                cnt[2] += 1  # imperial gold trim
+                            elif lum >= 165:
+                                cnt[3] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "sky_foliage":
+                            # Celestial jade bamboo & white-blossom sky bonsai (Pal 1: 3 white blossom, 2 cyan/jade, 1 blue/stem)
+                            if lum < 55:
+                                cnt[0] += 1
+                            elif lum >= 205:
+                                cnt[3] += 1
+                            elif lum >= 140:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        else:  # "sky_pillar" / gilded spikes (Pal 2: 0F, 1C turquoise, 27 gold, 30 white marble)
+                            if lum < 55:
+                                cnt[0] += 1
+                            elif r > b + 25 and lum >= 115:
+                                cnt[2] += 1  # imperial gold band/spike
+                            elif lum >= 195:
+                                cnt[3] += 1  # white marble / gleam
+                            else:
+                                cnt[1] += 1  # turquoise stone
+                fg = cnt[1] + cnt[2] + cnt[3]
+                tot = fg + cnt[0]
+                if not opaque_bg and fg * 3 < tot:
+                    val = 0
+                elif opaque_bg and cnt[0] * 3 > tot * 2:
+                    val = 0
+                else:
+                    best = max((1, 2, 3), key=lambda k: cnt[k])
+                    val = best if (opaque_bg or cnt[best] > 0) else 0
+                grid[7 - ty if flip_v else ty][tx] = val
+        return grid
+
+    # Solid celestial cloud & white-marble terrain
+    sky_top = [
+        [3, 3, 3, 2, 3, 3, 3, 2],  # billowing white cloud puffs
+        [3, 3, 2, 2, 3, 3, 2, 3],
+        [2, 2, 3, 3, 2, 2, 2, 2],
+        [1, 3, 3, 2, 3, 3, 1, 3],  # celestial white-and-sky marble base
+        [3, 3, 1, 3, 3, 2, 3, 3],
+        [3, 2, 3, 3, 1, 3, 3, 2],
+        [2, 3, 3, 2, 3, 3, 2, 3],
+        [1, 2, 2, 1, 1, 2, 2, 1],
+    ]
+    pt0_sky[0x10] = encode_tile(sky_top)                                                               # TILE_STONE_TOP: Cloud-topped celestial marble
+    sky_fill = [
+        [2, 2, 2, 1, 2, 2, 2, 1],  # sky-blue & cyan carved cloud stone blocks
+        [2, 3, 2, 1, 2, 3, 2, 1],
+        [2, 2, 2, 1, 2, 2, 2, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [2, 1, 2, 2, 2, 1, 2, 2],
+        [2, 1, 2, 3, 2, 1, 2, 3],
+        [2, 1, 2, 2, 2, 1, 2, 2],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+    ]
+    pt0_sky[0x11] = encode_tile(sky_fill)                                                              # TILE_STONE: Celestial sky-blue carved blocks
+    sky_wd = sky_quant_8x8((0, 226, 213, 432), mode="sky_gold")
+    sky_wd[0] = [2, 3, 3, 3, 3, 3, 3, 2]  # white marble slab with imperial gold trim
+    sky_wd[1] = [2, 2, 3, 3, 3, 3, 2, 2]
+    sky_wd[2] = [1, 2, 2, 2, 2, 2, 2, 1]
+    pt0_sky[0x12] = encode_tile(sky_wd)                                                                # TILE_WOOD: Gold-trimmed white marble beam
+    sky_br = sky_quant_8x8((2277, 887, 2488, 1091), mode="sky_gold")
+    sky_br[0] = [3, 2, 3, 2, 3, 2, 3, 2]  # gleaming imperial gold palace bridge
+    sky_br[1] = [2, 2, 2, 2, 2, 2, 2, 2]
+    pt0_sky[0x13] = encode_tile(sky_br)                                                                # TILE_BRIDGE: Imperial golden bridge deck
+    sky_spk = [
+        [0, 3, 0, 0, 3, 0, 0, 3],  # gilded golden palace spear spikes
+        [0, 3, 2, 0, 3, 2, 0, 3],
+        [0, 2, 2, 0, 2, 2, 0, 2],
+        [2, 3, 2, 2, 3, 2, 2, 3],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        [1, 3, 1, 1, 3, 1, 1, 3],
+        [1, 1, 3, 1, 1, 3, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+    ]
+    pt0_sky[0x14] = encode_tile(sky_spk)                                                               # TILE_SPIKE_UP: Golden celestial spikes
+    pt0_sky[0x15] = encode_tile(list(reversed(sky_spk)))                                               # TILE_SPIKE_DN: Ceiling golden spikes
+    sky_pil = [
+        [0, 0, 2, 2, 2, 2, 0, 0],  # gold-banded white marble column
+        [0, 0, 1, 3, 3, 1, 0, 0],
+        [0, 0, 1, 3, 3, 3, 0, 0],
+        [0, 0, 1, 3, 1, 3, 0, 0],
+        [0, 0, 1, 3, 3, 3, 0, 0],
+        [0, 0, 1, 3, 3, 1, 0, 0],
+        [0, 0, 2, 2, 2, 2, 0, 0],
+        [0, 2, 2, 3, 3, 2, 2, 0],
+    ]
+    pt0_sky[0x16] = encode_tile(sky_pil)                                                               # TILE_PILLAR: Gold-banded white marble pillar
+    sky_crk = [
+        [2, 2, 3, 3, 3, 3, 2, 2],  # ornamental marble slab with sky-blue crack
+        [2, 3, 3, 1, 3, 3, 3, 2],
+        [3, 3, 1, 0, 3, 3, 3, 3],
+        [3, 3, 3, 0, 1, 3, 3, 3],
+        [3, 3, 3, 1, 0, 3, 3, 3],
+        [3, 3, 3, 3, 1, 3, 3, 3],
+        [2, 3, 3, 3, 3, 3, 3, 2],
+        [2, 2, 3, 3, 3, 3, 2, 2],
+    ]
+    pt0_sky[0x18] = encode_tile(sky_crk)                                                               # TILE_CRACKED: Cracked celestial marble block
+    # Celestial Sky Palace architecture & sky flora
+    pt0_sky[0x80] = encode_tile(sky_quant_8x8((0, 887, 212, 1091), mode="sky_gold"))                   # TILE_TORII_L: Gold-capped marble Torii left
+    pt0_sky[0x81] = encode_tile(sky_quant_8x8((456, 887, 669, 1091), mode="sky_gold"))                 # TILE_TORII_M: Gold-capped marble Torii beam
+    pt0_sky[0x82] = encode_tile(sky_quant_8x8((228, 887, 441, 1091), mode="sky_gold"))                 # TILE_TORII_R: Gold-capped marble Torii right
+    pt0_sky[0x83] = encode_tile(sky_quant_8x8((705, 887, 875, 1091), mode="sky_gold"))                 # TILE_TORII_P: Gold-footed marble Torii pillar
+    sky_lant = [
+        [0, 0, 0, 1, 1, 0, 0, 0],
+        [0, 0, 1, 2, 2, 1, 0, 0],
+        [0, 2, 3, 3, 3, 3, 2, 0],  # glowing golden celestial chochin lantern
+        [0, 2, 2, 3, 3, 2, 2, 0],
+        [0, 2, 3, 3, 3, 3, 2, 0],
+        [0, 2, 2, 3, 3, 2, 2, 0],
+        [0, 0, 1, 2, 2, 1, 0, 0],
+        [0, 0, 0, 1, 1, 0, 0, 0],
+    ]
+    pt0_sky[0x84] = encode_tile(sky_lant)                                                              # TILE_LANTERN: Golden celestial lantern
+    pt0_sky[0x85] = encode_tile(sky_quant_8x8((1368, 1107, 1579, 1311), mode="sky_foliage"))           # TILE_BAMBOO: Celestial jade bamboo
+    pt0_sky[0x86] = encode_tile(sky_quant_8x8((1601, 1107, 1801, 1311), mode="sky_foliage"))           # TILE_BAMBOO_LF: Cloud-blossom sky bonsai
+    sky_shoji = [[3] * 8 for _ in range(8)]
+    for k in range(8):
+        sky_shoji[0][k] = 2; sky_shoji[7][k] = 2; sky_shoji[k][0] = 2; sky_shoji[k][7] = 2
+        sky_shoji[3][k] = 2; sky_shoji[k][3] = 2
+    sky_shoji[0][0] = 1; sky_shoji[0][7] = 1; sky_shoji[7][0] = 1; sky_shoji[7][7] = 1                 # Gold-framed celestial shoji screen
+    pt0_sky[0x87] = encode_tile(sky_shoji)                                                             # TILE_SHOJI: Gold-framed shoji screen
+    sky_rfl = sky_quant_8x8((0, 448, 213, 652), mode="sky_gold")
+    for k in range(8):
+        if 7 - k >= 0:
+            sky_rfl[k][7 - k] = 2
+            if 7 - k + 1 < 8:
+                sky_rfl[k][7 - k + 1] = 3
+    pt0_sky[0x88] = encode_tile(sky_rfl)                                                               # TILE_ROOF_L: Gold-trimmed celestial roof left
+    pt0_sky[0x89] = encode_tile([list(reversed(row)) for row in sky_rfl])                              # TILE_ROOF_R: Gold-trimmed celestial roof right
+
+    # 128 KB CHR-ROM = 32 x 4KB MMC1 banks (NES_CHR_BANKS = 16 in nes.cfg):
+    #   Bank 0: PT0 default background (Splash, Title, Menu, Arcade)
+    #   Bank 1: PT1 default sprites (Daitengu, Kenshin, Arcade powerup labels)
+    #   Bank 2: PT1 Yuki-Onna sprites
+    #   Bank 3: PT1 Tsuchigumo sprites
+    #   Bank 4: PT1 Oni sprites (8 poses + 3x 16x16 shockwaves + rock debris)
+    #   Bank 5: PT1 Gashadokuro sprites (48x16 spiky femur bone at 0xE0..0xEB)
+    #   Bank 6: PT0 Gashadokuro IDLE (full-height 13x21 BG skeleton)
+    #   Bank 7: PT0 Gashadokuro ROAR (full-height 13x21 roaring BG skeleton)
+    #   Bank 8: PT1 Nine-Tailed Fox / Tamamo sprites (run, jump, Kitsunebi fireballs, dedicated whip)
+    #   Bank 9: PT0 Yamata-no-Orochi full-screen 26x21 BG (frame 0)
+    #   Bank 10: PT0 Yamata-no-Orochi full-screen 26x21 BG (frame 1 breathing shimmer)
+    #   Bank 11: PT1 Yamata-no-Orochi sprites (16x16 head aura + 4 elemental attacks + neck/bite)
+    #   Bank 12: PT1 Nure-onna sprites (7 poses + hole portal + blazing fireball)
+    #   Bank 13: PT1 Adventure standard enemies (Wanyudo 0x60..0x6F + Flying Tengu 0x70..0x7F + powerup labels)
+    #   Bank 14: PT0 Generic Japanese tileset (Stages 1, 2, 3 from assets/reference/japanese-tileset.png)
+    #   Bank 15: PT0 Icy Japanese tileset (Stages 5 & 11 Yuki-Onna Ice levels from assets/reference/ice-tileset.png)
+    #   Bank 16: PT0 Hellish Volcanic Jigoku tileset (Stages 4, 8 Z0, 10 from assets/reference/hell-tileset.png)
+    #   Bank 17: PT0 War-Torn Sengoku Battlefield tileset (Stages 7 Z0, 9 from assets/reference/wartorn-tileset.png)
+    #   Bank 18: PT0 Celestial Sky Palace tileset (Stages 6 & 12 from assets/reference/sky-tileset.png)
+    #   Banks 19..31: 13 spare 4KB CHR banks for future themes/bosses
+    chr_data = (
+        b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1_tsuchi)
+        + b"".join(pt1_oni) + b"".join(pt1_gasha) + b"".join(pt0_gasha_idle) + b"".join(pt0_gasha_roar)
+        + b"".join(pt1_fox) + b"".join(pt0_orochi0) + b"".join(pt0_orochi1) + b"".join(pt1_orochi)
+        + b"".join(pt1_nure) + b"".join(pt1_adv_enemies) + b"".join(pt0_japan) + b"".join(pt0_ice)
+        + b"".join(pt0_hell) + b"".join(pt0_wartorn) + b"".join(pt0_sky) + b"".join(pt0) * 13
+    )
+    assert len(chr_data) == 131072, f"Expected 131072 bytes, got {len(chr_data)}"
 
     os.makedirs(os.path.dirname(OUT_CHR), exist_ok=True)
     with open(OUT_CHR, "wb") as f:
@@ -1327,7 +3584,247 @@ def build_chr():
                     c = ((b0 >> bit) & 1) | (((b1 >> bit) & 1) << 1)
                     px[tx + x, ty + y] = palette[c]
     im.save(OUT_PREVIEW)
-    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes) and {OUT_PREVIEW}")
+
+    # --- Export crisp 3x-scaled NES-palette sprite preview PNGs into assets/ ---
+    def decode_chr_tile(tile_bytes):
+        out_t = [[0] * 8 for _ in range(8)]
+        for y in range(8):
+            b0 = tile_bytes[y]
+            b1 = tile_bytes[y + 8]
+            for x in range(8):
+                bit = 7 - x
+                out_t[y][x] = ((b0 >> bit) & 1) | (((b1 >> bit) & 1) << 1)
+        return out_t
+
+    def blit_tile(img_px, bank, idx, dx, dy, pal):
+        t = decode_chr_tile(bank[idx])
+        for y in range(8):
+            for x in range(8):
+                c = t[y][x]
+                if c != 0:
+                    img_px[dx + x, dy + y] = pal[c]
+
+    def blit_grid(img_px, bank, base, tw, th, dx, dy, pal):
+        for r in range(th):
+            for col in range(tw):
+                blit_tile(img_px, bank, base + r * tw + col, dx + col * 8, dy + r * 8, pal)
+
+    BG_COL = (18, 18, 28)
+    PAL_CRIMSON = [BG_COL, (0, 0, 0), (200, 48, 36), (248, 224, 168)]
+    PAL_BLUE    = [BG_COL, (0, 0, 0), (36, 80, 216), (248, 248, 248)]
+    PAL_GOLD    = [BG_COL, (0, 0, 0), (224, 176, 88), (248, 248, 248)]
+    PAL_BONE    = [BG_COL, (90, 50, 15), (224, 176, 88), (248, 248, 248)]
+
+    def save_preview(filename, w, h, draw_fn):
+        p_im = Image.new("RGB", (w, h), BG_COL)
+        draw_fn(p_im.load())
+        p_im.resize((w * 3, h * 3), Image.NEAREST).save(os.path.join(REPO_ROOT, "assets", filename))
+
+    # 1. Hero Archer (10 poses 16x16 at 0x00..0x27)
+    def _draw_hero(p):
+        for i in range(10):
+            blit_grid(p, pt1, i * 4, 2, 2, 6 + i * 20, 6, PAL_CRIMSON)
+    save_preview("preview_hero.png", 6 + 10 * 20 + 2, 28, _draw_hero)
+
+    # 2. Yuki-Onna (2 poses 32x32 + 3 ice shards)
+    def _draw_yuki(p):
+        blit_grid(p, pt1_yuki, 0x60, 4, 4, 6, 6, PAL_BLUE)
+        blit_grid(p, pt1_yuki, 0x70, 4, 4, 44, 6, PAL_BLUE)
+        for i in range(3):
+            blit_tile(p, pt1_yuki, 0xEB + i, 84 + i * 12, 18, PAL_BLUE)
+    save_preview("preview_yuki_onna.png", 124, 44, _draw_yuki)
+
+    # 3. Tsuchigumo (3 walk poses + attack pose + web + silk string)
+    def _draw_tsuchi(p):
+        for i in range(4):
+            blit_grid(p, pt1_tsuchi, 0x60 + i * 0x10, 4, 4, 6 + i * 38, 6, PAL_GOLD)
+        blit_tile(p, pt1_tsuchi, 0xA0, 160, 18, PAL_BLUE)
+        blit_tile(p, pt1_tsuchi, 0xA1, 176, 14, PAL_BLUE)
+        blit_tile(p, pt1_tsuchi, 0xA2, 176, 22, PAL_BLUE)
+    save_preview("preview_tsuchigumo.png", 192, 44, _draw_tsuchi)
+
+    # 4. Oni (8 poses 32x32 + 3x 16x16 ground waves + rock)
+    def _draw_oni(p):
+        for i in range(8):
+            blit_grid(p, pt1_oni, 0x60 + i * 0x10, 4, 4, 6 + i * 36, 6, PAL_CRIMSON)
+        for i in range(3):
+            blit_grid(p, pt1_oni, 0xEE + i * 4, 2, 2, 6 + i * 22, 44, PAL_GOLD)
+        blit_tile(p, pt1_oni, 0xFA, 76, 48, PAL_GOLD)
+    save_preview("preview_oni.png", 6 + 8 * 36 + 2, 66, _draw_oni)
+
+    # 5. Gashadokuro (Idle + Roar full-height 13x21 BG + 48x16 spiky femur)
+    def _draw_gasha(p):
+        for ty in range(GASHA_TH):
+            for tx in range(GASHA_TW):
+                tidx = gasha_map[ty][tx]
+                if tidx:
+                    blit_tile(p, pt0_gasha_idle, tidx, 6 + tx * 8, 6 + ty * 8, PAL_BONE)
+                    blit_tile(p, pt0_gasha_roar, tidx, 120 + tx * 8, 6 + ty * 8, PAL_BONE)
+        blit_grid(p, pt1_gasha, 0xE0, 6, 2, 6, 180, PAL_GOLD)
+    save_preview("preview_gashadokuro.png", 232, 202, _draw_gasha)
+
+    # 6. 9-Tailed Fox (Run 1/2, Jump Up/Fall, Ground/Air Kitsunebi, Whip 1/2/3+tip, Blue Fireball)
+    def _draw_fox(p):
+        for i in range(8):
+            blit_grid(p, pt1_fox, 0x60 + i * 0x10, 4, 4, 6 + i * 36, 6, PAL_BLUE)
+        # Full 56x32 Whip 3 strike (32x32 body + 24x16 extended tip)
+        blit_grid(p, pt1_fox, 0xE0, 4, 4, 6, 44, PAL_BLUE)
+        blit_grid(p, pt1_fox, 0xF0, 3, 2, 6 + 32, 44 + 12, PAL_BLUE)
+        # 16x8 Blue Kitsunebi fireball
+        blit_grid(p, pt1_fox, 0xF6, 2, 1, 74, 56, PAL_BLUE)
+    save_preview("preview_9tail_fox.png", 6 + 8 * 36 + 2, 82, _draw_fox)
+
+    # 7. Yamata-no-Orochi (Full-screen 26x21 BG + aura + 4 elements + descending neck & biting heads)
+    PAL_OROCHI = [BG_COL, (0, 148, 0), (196, 40, 28), (248, 228, 168)]
+    PAL_JADE   = [BG_COL, (0, 0, 0), (0, 168, 68), (248, 224, 168)]
+    def _draw_orochi(p):
+        for ty in range(OROCHI_TH):
+            for tx in range(OROCHI_TW):
+                tidx = orochi_map[ty][tx]
+                if tidx:
+                    blit_tile(p, pt0_orochi0, tidx, 6 + tx * 8, 6 + ty * 8, PAL_OROCHI)
+        blit_grid(p, pt1_orochi, 0x60, 2, 2, 6, 180, PAL_GOLD)
+        blit_grid(p, pt1_orochi, 0x64, 2, 2, 26, 180, PAL_CRIMSON)
+        blit_grid(p, pt1_orochi, 0x68, 2, 2, 46, 180, PAL_BLUE)
+        blit_grid(p, pt1_orochi, 0x6C, 2, 2, 66, 180, PAL_JADE)
+        blit_grid(p, pt1_orochi, 0x70, 2, 2, 86, 180, PAL_GOLD)
+        # Neck segment (green scales + crimson ribbed throat)
+        blit_grid(p, pt1_orochi, 0x74, 1, 2, 110, 180, PAL_JADE)
+        blit_grid(p, pt1_orochi, 0x76, 1, 2, 118, 180, PAL_CRIMSON)
+        # Open-jaw lunging head + crimson gullet
+        blit_tile(p, pt1_orochi, 0x89, 134 + 10, 178 + 11, PAL_CRIMSON)
+        blit_grid(p, pt1_orochi, 0x80, 3, 3, 134, 178, PAL_JADE)
+        # Clamped-jaw biting head
+        blit_grid(p, pt1_orochi, 0x90, 3, 3, 166, 178, PAL_JADE)
+    save_preview("preview_orochi.png", 6 + OROCHI_TW * 8 + 6, 208, _draw_orochi)
+
+    # 8. Nure-onna (7 poses 32x32 + hole portal + fireball)
+    def _draw_nure(p):
+        for i in range(7):
+            blit_grid(p, pt1_nure, 0x60 + i * 0x10, 4, 4, 6 + i * 36, 6, PAL_BLUE)
+        blit_grid(p, pt1_nure, 0xD0, 2, 2, 6, 44, PAL_BLUE)
+        blit_grid(p, pt1_nure, 0xD4, 2, 2, 30, 44, PAL_CRIMSON)
+    save_preview("preview_nure_onna.png", 6 + 7 * 36 + 2, 66, _draw_nure)
+
+    # 9. Wanyudo (4x 16x16 rolling flaming wheel frames in Bank 13 at 0x60..0x6F)
+    def _draw_wanyudo(p):
+        for i in range(4):
+            blit_grid(p, pt1_adv_enemies, 0x60 + i * 4, 2, 2, 6 + i * 20, 6, PAL_CRIMSON)
+    save_preview("preview_wanyudo.png", 6 + 4 * 20 + 2, 28, _draw_wanyudo)
+
+    # 10. Flying Tengu Enemy (first 4x 16x16 flapping frames in Bank 13 at 0x70..0x7F)
+    def _draw_tengu_en(p):
+        for i in range(4):
+            blit_grid(p, pt1_adv_enemies, 0x70 + i * 4, 2, 2, 6 + i * 20, 6, PAL_CRIMSON)
+    save_preview("preview_tengu_enemy.png", 6 + 4 * 20 + 2, 28, _draw_tengu_en)
+
+    # 10b. Hooded Shadow Archer Sentry (2x 16x16 idle/draw frames in Bank 13 at 0xC0..0xC7)
+    def _draw_sentry_en(p):
+        for i in range(2):
+            blit_grid(p, pt1_adv_enemies, 0xC0 + i * 4, 2, 2, 6 + i * 20, 6, PAL_BLUE)
+    save_preview("preview_sentry_enemy.png", 6 + 2 * 20 + 2, 28, _draw_sentry_en)
+
+    # 11. Powerups (all 8 icons + floating pickup text labels + refresh screenshots/pup_*.png 60x60 README icons)
+    pup_preview_specs = [
+        ("shield",   0x35, PAL_BLUE),
+        ("wings",    0x36, PAL_CRIMSON),
+        ("bomb",     0x37, PAL_CRIMSON),
+        ("bolt",     0x3B, PAL_GOLD),
+        ("ricochet", 0x3E, PAL_BLUE),
+        ("drill",    0x3F, PAL_GOLD),
+        ("bramble",  0x40, PAL_JADE),
+        ("cloak",    0x41, PAL_BLUE),
+    ]
+    def _draw_pups(p):
+        all_rows = pup_preview_specs + [("heart", 0x47, PAL_CRIMSON)]
+        for i, (_, tidx, pal) in enumerate(all_rows):
+            ry = 6 + i * 12
+            blit_tile(p, pt1, tidx, 6, ry, pal)
+            blit_grid(p, pt1, 0x80 + i * 6, 6, 1, 18, ry, pal)
+    save_preview("preview_powerups.png", 18 + 48 + 6, 6 + 9 * 12 + 4, _draw_pups)
+    for pname, tidx, pal in pup_preview_specs:
+        icon = Image.new("RGB", (10, 10), BG_COL)
+        blit_tile(icon.load(), pt1, tidx, 1, 1, pal)
+        icon.resize((60, 60), Image.NEAREST).save(os.path.join(REPO_ROOT, "screenshots", f"pup_{pname}.png"))
+
+    # 12. Japanese Generic Tileset (Bank 14 pt0_japan: 20 tiles rendered with exact NES Stage 1/2 palettes)
+    PAL_JP_WARM   = [BG_COL, (124, 52, 20), (200, 48, 36), (248, 224, 168)]   # 0F, 07, 16, 37
+    PAL_JP_FOREST = [BG_COL, (124, 52, 20), (0, 168, 68), (88, 216, 84)]      # 0F, 07, 1A, 2A
+    PAL_JP_STONE  = [BG_COL, (100, 100, 100), (168, 168, 168), (248, 248, 248)]  # 0F, 00, 10, 30
+    PAL_JP_STEEL  = [BG_COL, (32, 56, 136), (80, 128, 216), (248, 248, 248)]  # 0F, 01, 11, 30
+    jp_preview_tiles = [
+        (0x10, PAL_JP_FOREST), (0x11, PAL_JP_FOREST), (0x19, PAL_JP_STONE), (0x1A, PAL_JP_STONE), (0x18, PAL_JP_FOREST),
+        (0x12, PAL_JP_WARM),   (0x13, PAL_JP_WARM),   (0x16, PAL_JP_WARM),  (0x14, PAL_JP_STEEL), (0x15, PAL_JP_STEEL),
+        (0x80, PAL_JP_WARM),   (0x81, PAL_JP_WARM),   (0x82, PAL_JP_WARM),  (0x83, PAL_JP_WARM),  (0x84, PAL_JP_WARM),
+        (0x85, PAL_JP_FOREST), (0x86, PAL_JP_FOREST), (0x87, PAL_JP_WARM),  (0x88, PAL_JP_WARM),  (0x89, PAL_JP_WARM),
+    ]
+    def _draw_jp_tiles(p):
+        for i, (tidx, pal) in enumerate(jp_preview_tiles):
+            blit_tile(p, pt0_japan, tidx, 6 + (i % 5) * 14, 6 + (i // 5) * 14, pal)
+    save_preview("preview_japan_tileset.png", 6 + 5 * 14 + 2, 6 + 4 * 14 + 2, _draw_jp_tiles)
+
+    # 13. Icy Japanese Tileset (Bank 15 pt0_ice: 19 tiles rendered with exact NES Frost Temple palettes)
+    PAL_ICE_WARM  = [BG_COL, (124, 52, 20), (200, 48, 36), (248, 248, 248)]    # 0F, 07, 16, 30
+    PAL_ICE_SNOW  = [BG_COL, (36, 80, 216), (104, 168, 248), (248, 248, 248)]  # 0F, 11, 21, 30
+    PAL_ICE_SPIKE = [BG_COL, (24, 40, 148), (116, 216, 248), (248, 248, 248)]  # 0F, 02, 2C, 30
+    ice_preview_tiles = [
+        (0x1B, PAL_ICE_SNOW),  (0x1C, PAL_ICE_SNOW),  (0x18, PAL_ICE_SNOW),  (0x1F, PAL_ICE_SPIKE), (0x16, PAL_ICE_SPIKE),
+        (0x12, PAL_ICE_WARM),  (0x13, PAL_ICE_WARM),  (0x14, PAL_ICE_SPIKE), (0x15, PAL_ICE_SPIKE), (0x84, PAL_ICE_WARM),
+        (0x80, PAL_ICE_WARM),  (0x81, PAL_ICE_WARM),  (0x82, PAL_ICE_WARM),  (0x83, PAL_ICE_WARM),  (0x87, PAL_ICE_WARM),
+        (0x85, PAL_ICE_SNOW),  (0x86, PAL_ICE_SNOW),  (0x88, PAL_ICE_WARM),  (0x89, PAL_ICE_WARM),
+    ]
+    def _draw_ice_tiles(p):
+        for i, (tidx, pal) in enumerate(ice_preview_tiles):
+            blit_tile(p, pt0_ice, tidx, 6 + (i % 5) * 14, 6 + (i // 5) * 14, pal)
+    save_preview("preview_ice_tileset.png", 6 + 5 * 14 + 2, 6 + 4 * 14 + 2, _draw_ice_tiles)
+
+    # 14. Hellish Volcanic Jigoku Tileset (Bank 16 pt0_hell: 19 tiles rendered with exact NES Demon Spire palettes)
+    PAL_HELL_WARM  = [BG_COL, (104, 24, 16), (200, 48, 36), (248, 184, 56)]    # 0F, 06, 16, 27
+    PAL_HELL_LAVA  = [BG_COL, (92, 92, 92),  (200, 48, 36), (248, 184, 56)]    # 0F, 00, 16, 27
+    PAL_HELL_SPIKE = [BG_COL, (104, 24, 16), (200, 48, 36), (248, 224, 168)]   # 0F, 06, 16, 37
+    hell_preview_tiles = [
+        (0x1D, PAL_HELL_LAVA),  (0x1E, PAL_HELL_LAVA),  (0x18, PAL_HELL_LAVA),  (0x8B, PAL_HELL_LAVA),  (0x16, PAL_HELL_SPIKE),
+        (0x12, PAL_HELL_WARM),  (0x13, PAL_HELL_WARM),  (0x14, PAL_HELL_SPIKE), (0x15, PAL_HELL_SPIKE), (0x84, PAL_HELL_WARM),
+        (0x80, PAL_HELL_WARM),  (0x81, PAL_HELL_WARM),  (0x82, PAL_HELL_WARM),  (0x83, PAL_HELL_WARM),  (0x87, PAL_HELL_WARM),
+        (0x85, PAL_HELL_LAVA),  (0x86, PAL_HELL_LAVA),  (0x88, PAL_HELL_WARM),  (0x89, PAL_HELL_WARM),
+    ]
+    def _draw_hell_tiles(p):
+        for i, (tidx, pal) in enumerate(hell_preview_tiles):
+            blit_tile(p, pt0_hell, tidx, 6 + (i % 5) * 14, 6 + (i // 5) * 14, pal)
+    save_preview("preview_hell_tileset.png", 6 + 5 * 14 + 2, 6 + 4 * 14 + 2, _draw_hell_tiles)
+
+    # 15. War-Torn Sengoku Battlefield Tileset (Bank 17 pt0_wartorn: 20 tiles with Stage 6/7/9 palettes)
+    PAL_WT_WARM  = [BG_COL, (124, 52, 20),  (200, 48, 36),  (248, 224, 168)]  # 0F, 07, 16, 37
+    PAL_WT_GRASS = [BG_COL, (124, 52, 20),  (88, 168, 32),  (248, 224, 168)]  # 0F, 07, 19, 37
+    PAL_WT_STONE = [BG_COL, (92, 92, 92),   (168, 168, 168),(248, 224, 168)]  # 0F, 00, 10, 37
+    PAL_WT_IRON  = [BG_COL, (92, 92, 92),   (168, 168, 168),(248, 248, 248)]  # 0F, 00, 10, 30
+    wt_preview_tiles = [
+        (0x10, PAL_WT_GRASS), (0x11, PAL_WT_GRASS), (0x19, PAL_WT_STONE), (0x1A, PAL_WT_STONE), (0x18, PAL_WT_STONE),
+        (0x12, PAL_WT_WARM),  (0x13, PAL_WT_WARM),  (0x16, PAL_WT_IRON),  (0x14, PAL_WT_IRON),  (0x15, PAL_WT_IRON),
+        (0x80, PAL_WT_WARM),  (0x81, PAL_WT_WARM),  (0x82, PAL_WT_WARM),  (0x83, PAL_WT_WARM),  (0x84, PAL_WT_WARM),
+        (0x85, PAL_WT_STONE), (0x86, PAL_WT_GRASS), (0x87, PAL_WT_WARM),  (0x88, PAL_WT_WARM),  (0x89, PAL_WT_WARM),
+    ]
+    def _draw_wt_tiles(p):
+        for i, (tidx, pal) in enumerate(wt_preview_tiles):
+            blit_tile(p, pt0_wartorn, tidx, 6 + (i % 5) * 14, 6 + (i // 5) * 14, pal)
+    save_preview("preview_wartorn_tileset.png", 6 + 5 * 14 + 2, 6 + 4 * 14 + 2, _draw_wt_tiles)
+
+    # 16. Celestial Sky Palace Tileset (Bank 18 pt0_sky: 18 tiles with Sky Shrine / Sky Ascent palettes)
+    PAL_SKY_GOLD   = [BG_COL, (124, 80, 20),  (248, 184, 56), (248, 248, 248)]  # 0F, 08, 27, 30
+    PAL_SKY_CLOUD  = [BG_COL, (36, 80, 216),  (116, 216, 248),(248, 248, 248)]  # 0F, 11, 2C, 30
+    PAL_SKY_PILLAR = [BG_COL, (0, 128, 136),  (248, 184, 56), (248, 248, 248)]  # 0F, 1C, 27, 30
+    sky_preview_tiles = [
+        (0x10, PAL_SKY_CLOUD), (0x11, PAL_SKY_CLOUD), (0x18, PAL_SKY_CLOUD), (0x12, PAL_SKY_GOLD),   (0x13, PAL_SKY_GOLD),
+        (0x16, PAL_SKY_PILLAR),(0x14, PAL_SKY_PILLAR),(0x15, PAL_SKY_PILLAR),(0x84, PAL_SKY_GOLD),   (0x87, PAL_SKY_GOLD),
+        (0x80, PAL_SKY_GOLD),  (0x81, PAL_SKY_GOLD),  (0x82, PAL_SKY_GOLD),  (0x83, PAL_SKY_GOLD),   (0x85, PAL_SKY_CLOUD),
+        (0x86, PAL_SKY_CLOUD), (0x88, PAL_SKY_GOLD),  (0x89, PAL_SKY_GOLD),
+    ]
+    def _draw_sky_tiles(p):
+        for i, (tidx, pal) in enumerate(sky_preview_tiles):
+            blit_tile(p, pt0_sky, tidx, 6 + (i % 5) * 14, 6 + (i // 5) * 14, pal)
+    save_preview("preview_sky_tileset.png", 6 + 5 * 14 + 2, 6 + 4 * 14 + 2, _draw_sky_tiles)
+
+    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 16 sprite/tile previews in assets/")
 
 
 if __name__ == "__main__":

@@ -31,27 +31,30 @@ typedef struct {
 #define BOSS_F_YFLOOR 0x02
 
 static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
-    /* Daitengu: airborne opener */
-    { BOSS_TENGU,    6,  168, 84,  -1, 1, 50, 0 },
-    { BOSS_SHOGUN,   8,  176, 168, -1, 0, 45, BOSS_F_GND },
-    { BOSS_OROCHI,   8,  176, 168, -1, 0, 42, BOSS_F_GND },
-    { BOSS_TAMAMO,   10, 176, 168, -2, 0, 35, BOSS_F_GND | BOSS_F_YFLOOR },
-    /* Nobunaga: Shuten-Doji art, Shogun-brawler stats */
-    { BOSS_NOBUNAGA, 10, 176, 168, -2, 0, 38, BOSS_F_GND },
-    /* Kenshin: Daitengu art, Tengu-flyer stats (tall arena floor) */
-    { BOSS_KENSHIN,  8,  168, 84,  -2, 1, 44, BOSS_F_YFLOOR },
-    /* Shingen: Orochi art, Orochi-hunter stats */
-    { BOSS_SHINGEN,  10, 176, 168, -2, 0, 36, BOSS_F_GND },
-    /* Yukimura: Tamamo art, Tamamo-duelist stats */
-    { BOSS_YUKIMURA, 12, 176, 168, -2, 0, 30, BOSS_F_GND },
-    /* Shingen rematch: full 12 HP with a faster opener (tall arena floor) */
-    { BOSS_SHINGEN,  12, 176, 168, -2, 0, 32, BOSS_F_GND | BOSS_F_YFLOOR },
-    /* Nobunaga rematch: full 12 HP with a faster opener (tall arena floor) */
-    { BOSS_NOBUNAGA, 12, 176, 168, -2, 0, 30, BOSS_F_GND | BOSS_F_YFLOOR },
-    /* Yukimura rematch: the fastest opener of the campaign (tall arena floor) */
-    { BOSS_YUKIMURA, 12, 176, 168, -2, 0, 24, BOSS_F_GND | BOSS_F_YFLOOR },
-    /* Proof ascent: Kenshin art over the scanned summit floor */
-    { BOSS_KENSHIN,  8,  120, 0,   -2, 1, 44, BOSS_F_YFLOOR }
+    /* Stage 1 (Bamboo Gauntlet, Japanese village): Daitengu airborne opener */
+    { BOSS_TENGU,      6,  168, 84,  -1, 1, 50, 0 },
+    /* Stage 2 (Oni Citadel, Japanese stone castle): Oni club-smash & jump-slam */
+    { BOSS_ONI,        8,  176, 168, -1, 0, 38, BOSS_F_GND },
+    /* Stage 3 (Mist Temple, Japanese shrine): Tsuchigumo dangling center spider */
+    { BOSS_TSUCHIGUMO, 8,  112, 84,   0, 1, 44, 0 },
+    /* Stage 4 (Demon Spire, desert ruins): Tamamo-no-Mae 9-tailed fox */
+    { BOSS_TAMAMO,     10, 176, 168, -2, 0, 35, BOSS_F_GND | BOSS_F_YFLOOR },
+    /* Stage 5 (Frost Temple, snow & ice): Yuki-Onna floating bullet-hell ice spirit */
+    { BOSS_YUKIONNA,   10, 168, 84,  -1, 1, 44, 0 },
+    /* Stage 6 (Sky Shrine, Japanese shrine): Kenshin alpine duel (tall arena floor) */
+    { BOSS_KENSHIN,    8,  168, 84,  -2, 1, 44, BOSS_F_YFLOOR },
+    /* Stage 7 (Tiger Lair): Gashadokuro full-height Kraid-style giant skeleton */
+    { BOSS_GASHADOKURO, 12, 160, 48,   0, 0, 18, 0 },
+    /* Stage 8 (Crimson Keep): Yamata-no-Orochi full-screen 8-headed hydra in BG */
+    { BOSS_OROCHI_FULL, 12,  22, 98,   0, 0, 44, 0 },
+    /* Stage 9 (Iron Pagoda, Japanese pagoda): Nure-onna flying hole-to-hole serpent */
+    { BOSS_NUREONNA,   12, 172, 84,   0, 0, 28, BOSS_F_YFLOOR },
+    /* Stage 10 (Ember Dunes, desert): Oni 12 HP rematch (tall arena floor) */
+    { BOSS_ONI,        12, 176, 168, -2, 0, 30, BOSS_F_GND | BOSS_F_YFLOOR },
+    /* Stage 11 (Winter Palace, snow & ice): Yuki-Onna 12 HP finale (tall arena floor) */
+    { BOSS_YUKIONNA,   12, 168, 84,  -2, 1, 34, BOSS_F_YFLOOR },
+    /* Stage 12 (Sky Ascent, tall Japanese climb): Kenshin over scanned summit floor */
+    { BOSS_KENSHIN,    8,  120, 0,   -2, 1, 44, BOSS_F_YFLOOR }
 };
 
 /* Tile mapping lives in the BANK4 unpacker (src/adv_unpack.c: u_char_to_tile /
@@ -91,6 +94,13 @@ static unsigned char adv_tile_at_sr(unsigned char sr, unsigned char c) {
     return arena_map[((unsigned int)(sr - ARENA_ROW_OFF) << 8) + c];
 }
 
+static void set_chr0_b2(unsigned char b) {
+    for (zp_i = 0; zp_i < 5; zp_i++) {
+        *(volatile unsigned char *)0xA000 = b;
+        b >>= 1;
+    }
+}
+
 void adv_load_stage_b2(unsigned char stage) {
     unsigned char c, ncols, nrows, sh;
     unsigned char *p;
@@ -105,11 +115,11 @@ void adv_load_stage_b2(unsigned char stage) {
     (void)adv_has_zone0;
     if (stage >= ADV_STAGE_COUNT) stage = 0;
     adv.stage = stage;
-    adv.zone = adv_zone_cur;
+    adv.zone = adv_boss_rush ? 1 : adv_zone_cur;
     adv.hp = ADV_MAX_HP;
 
     /* Banked decode: maps BANK4 (Zone 1) or BANK6 (Zone 0), fills adv.* metadata/entities & unpacks RLE. */
-    adv_decode_rle_fixed(stage, adv_zone_cur);
+    adv_decode_rle_fixed(stage, adv.zone);
     ncols = adv.cols;
     nrows = adv.rows;
     if (!adv.has_portal) {
@@ -186,24 +196,28 @@ void adv_load_stage_b2(unsigned char stage) {
         }
     }
 
-    if (adv_cp_active && adv_cp_stage == stage && adv_cp_zone == adv.zone && adv_cp_x > 0) {
+    if (adv_boss_rush && !adv.has_portal) {
+        adv.cam_x = adv.boss_cam_x;
+        adv.cam_y = adv.boss_cam_y;
+        adv.px = ((unsigned int)adv.boss_col << 3) + 10;
+        adv.py = adv.boss_floor_y - PLR_H;
+        adv.chk_hit = 3;
+    } else if (adv_cp_active && adv_cp_stage == stage && adv_cp_zone == adv.zone && adv_cp_x > 0) {
         adv.px = adv_cp_x;
         adv.py = adv_cp_y;
-        adv.safe_x = adv_cp_x;
-        adv.safe_y = adv_cp_y;
         adv_snap_cam_b2();
         if (!adv.has_portal && nrows <= 26 && adv.cam_x >= adv.boss_cam_x) adv.cam_x = adv.boss_cam_x - 8;
-        p_px[0] = (unsigned char)(adv.px - adv.cam_x);
-        p_py[0] = (unsigned char)(adv.py - adv.cam_y);
         adv.chk_hit = (adv.chk2_x > 0 && adv_cp_x == adv.chk2_x && adv_cp_y == adv.chk2_y) ? 3 : 1;
     } else {
         adv.px = 24;
         adv.py = (stage == ADV_CAMPAIGN_COUNT) ? 394
             : (nrows > 26 ? (unsigned int)(24 + ((unsigned int)(nrows - 26) << 3) - 14) : 186);
-        adv.safe_x = adv.px;
-        adv.safe_y = adv.py;
         adv_snap_cam_b2();
     }
+    adv.safe_x = adv.px;
+    adv.safe_y = adv.py;
+    p_px[0] = (unsigned char)(adv.px - adv.cam_x);
+    p_py[0] = (unsigned char)(adv.py - adv.cam_y);
     p_active[0] = SLOT_HUMAN;
     p_alive[0] = 1;
     p_subx[0] = 0; p_suby[0] = 0;
@@ -220,22 +234,46 @@ void adv_load_stage_b2(unsigned char stage) {
     p_tap_dir[0] = 0; p_tap_tmr[0] = 0;
     p_duck[0] = 0; p_cloak[0] = 0; p_portal_cd[0] = 0;
 
-    for (c = 1; c < MAX_PLAYERS; c++) { p_active[c] = SLOT_OFF; p_alive[c] = 0; }
-    for (c = 0; c < MAX_ARROWS; c++) { a_state[c] = ARROW_FREE; a_kind[c] = ARR_NORMAL; a_bounce[c] = 0; }
-    for (c = 0; c < MAX_BRAMBLES; c++) br_tmr[c] = 0;
+    for (c = 0; c < MAX_ARROWS; c++) {
+        a_state[c] = ARROW_FREE; a_kind[c] = ARR_NORMAL; a_bounce[c] = 0;
+        if (c < MAX_PARTICLES) { pt_tmr[c] = 0; tr_alive[c] = 0; }
+        if (c < MAX_BRAMBLES) {
+            br_tmr[c] = 0;
+            if (c >= 1) { p_active[c] = SLOT_OFF; p_alive[c] = 0; }
+        }
+        if (c < MAX_HAZARDS) { gh_active[c] = 0; h_active[c] = 0; }
+    }
     br_active_cnt = 0;
-    for (c = 0; c < MAX_GHOSTS; c++) gh_active[c] = 0;
-    for (c = 0; c < MAX_TARGETS; c++) tr_alive[c] = 0;
-    for (c = 0; c < MAX_PARTICLES; c++) pt_tmr[c] = 0;
-    for (c = 0; c < MAX_HAZARDS; c++) h_active[c] = 0;
+    pup_msg_tmr = 0;
 
     for (c = 0; c < MAX_ADV_ENEMIES; c++) {
-        if (adv.chk_hit && adv.en_type[c] != EN_NONE && (adv.en_x[c] + 16 < adv_cp_x)) {
+        if (adv_boss_rush || (adv.chk_hit && (adv.en_x[c] + 16 < adv_cp_x))) {
             adv.en_type[c] = EN_NONE;
         }
+        if (c < MAX_ADV_HAZARDS) {
+            if (adv_boss_rush) adv.ah_active[c] = 0;
+            fb_tick[c] = 0;
+        }
     }
-    for (c = 0; c < MAX_ADV_HAZARDS; c++) {
-        fb_tick[c] = 0;
+
+    /* Map PT1 bank 13 (Wanyudo + Flying Tengu) during level traversal, or the stage's Boss PT1
+       bank immediately in Boss Rush. Map PT0 bank 14 (generic Japanese tileset) on Japanese
+       stages (1, 2, 3, 6, 9, 12), bank 6/9 on giant BG boss zones, or bank 0 on Ice/Desert. */
+    {
+        static const unsigned char boss_chr1_tbl[14] = {
+            1, 1, 1, 8, 1, 1, 1, 8, 2, 3, 4, 5, 11, 12
+        };
+        static const unsigned char stage_chr0_tbl[ADV_STAGE_COUNT] = {
+            14, 14, 14, 16, 15, 18, 17, 16, 17, 16, 15, 18
+        };
+        unsigned char bt = adv_boss_tbl[stage].type;
+        mmc1_set_chr1((adv_boss_rush && !adv.has_portal) ? ((bt < 14) ? boss_chr1_tbl[bt] : 1) : 13);
+        c = stage_chr0_tbl[stage];
+        if (!adv.has_portal) {
+            if (bt == BOSS_GASHADOKURO) c = 6;
+            else if (bt == BOSS_OROCHI_FULL) c = 9;
+        }
+        set_chr0_b2(c);
     }
 
     if (!adv.has_portal) {
@@ -250,6 +288,15 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.boss_vy = bs->vy;
         adv.boss_tmr = bs->tmr;
         adv.boss_gnd = (unsigned char)(bs->flags & BOSS_F_GND);
+        if (adv_boss_rush) {
+            adv.boss_lock = 1;
+            adv_c_lock = 1;
+            adv.boss_active = 1;
+            adv.boss_drop = 0;
+            if (nrows > 26 && adv.boss_x >= adv.px && adv.boss_x < adv.px + 48) {
+                adv.boss_x = adv.boss_cam_x + 212;
+            }
+        }
     }
 }
 

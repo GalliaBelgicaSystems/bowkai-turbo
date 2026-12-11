@@ -83,7 +83,7 @@ def render_archer_16x16(chr_data, pal_idx, facing_left=False):
 def main():
     with open(CHR_PATH, "rb") as f:
         chr_data = f.read()
-    assert len(chr_data) == 8192, f"Expected 8192 bytes in {CHR_PATH}, got {len(chr_data)}"
+    assert len(chr_data) >= 8192, f"Expected >= 8192 bytes in {CHR_PATH}, got {len(chr_data)}"
 
     os.makedirs(OUT_TILES, exist_ok=True)
     os.makedirs(OUT_SPRITES, exist_ok=True)

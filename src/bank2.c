@@ -729,7 +729,19 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
     if (dx >= 224) return;
     sy = adv.boss_y - adv.cam_y;
     if (sy >= 224) return;
-    if (adv.boss_type == BOSS_ONI) {
+    if (adv.boss_type == BOSS_NUREONNA) {
+        if ((adv.boss_phase == 0 || (adv.boss_phase == 2 && orochi_tx < 232 && orochi_ty < 216)) && spr_idx < 200) {
+            zp_sx = (unsigned char)((adv.boss_phase == 0 ? (unsigned char)dx : orochi_tx) + 8);
+            zp_sy = (unsigned char)((adv.boss_phase == 0 ? (unsigned char)sy : orochi_ty) + 8);
+            zp_st = SPR_NURE_HOLE;
+            zp_sa = (unsigned char)(1 | ((frame_cnt & 4) ? OAM_FLIP_H : 0));
+            fast_archer_oam();
+        }
+        if (adv.boss_phase == 0) return;
+        base = orochi_ox;
+        atk = 0;
+        sa = orochi_oy;
+    } else if (adv.boss_type == BOSS_ONI) {
         /* Oni: 8 poses in CHR1 bank 4 (0x60 idle, 0x70..0x90 walk, 0xA0 jump, 0xB0 fall, 0xC0 windup, 0xD0 slam) */
         if (adv.boss_phase == 1)      base = SPR_BOSS_ONI_WIND;
         else if (adv.boss_phase == 2) base = SPR_BOSS_ONI_SLAM;
@@ -857,13 +869,18 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
             sx8 = (unsigned char)(a_px[i] - 4);
         }
         if (a_owner[i] != 0) {
-            if (adv.boss_lock && adv.boss_type == BOSS_OROCHI_FULL) {
-                /* 16x16 elemental blast (Fire Pal0, Ice Pal1, Venom Pal2, Boulder Pal3) */
+            if (adv.boss_lock && (adv.boss_type == BOSS_OROCHI_FULL || adv.boss_type == BOSS_NUREONNA)) {
+                /* 16x16 boss blast (Orochi: 4 elements; Nure-onna: crimson-gold fireball) */
                 if (spr_idx < 216) {
                     zp_sx = (sx8 >= 4) ? (unsigned char)(sx8 - 4) : 0;
                     zp_sy = (unsigned char)(a_py[i] - 8);
-                    zp_st = (unsigned char)(SPR_OROCHI_FIRE + ((a_kind[i] & 3) << 2));
-                    zp_sa = (unsigned char)((a_kind[i] & 3) | ((frame_cnt & 4) ? OAM_FLIP_H : 0));
+                    if (adv.boss_type == BOSS_NUREONNA) {
+                        zp_st = SPR_NURE_FIRE;
+                        zp_sa = (unsigned char)((frame_cnt & 4) ? OAM_FLIP_H : 0);
+                    } else {
+                        zp_st = (unsigned char)(SPR_OROCHI_FIRE + ((a_kind[i] & 3) << 2));
+                        zp_sa = (unsigned char)((a_kind[i] & 3) | ((frame_cnt & 4) ? OAM_FLIP_H : 0));
+                    }
                     fast_archer_oam();
                 }
                 continue;

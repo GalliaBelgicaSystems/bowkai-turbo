@@ -209,6 +209,15 @@
 #define SPR_OROCHI_HEAD_OPEN 0x80  /* 24x24 (3x3) open-jaw lunging dragon head */
 #define SPR_OROCHI_MAW       0x89  /* 8x8 crimson open gullet/throat */
 #define SPR_OROCHI_HEAD_BITE 0x90  /* 24x24 (3x3) jaws-clamped biting dragon head */
+#define SPR_BOSS_NURE_GLIDE  0x60  /* CHR1 bank 12: Nure-onna 7 poses (0x60..0xC0 step 0x10) */
+#define SPR_BOSS_NURE_ROAR   0x70
+#define SPR_BOSS_NURE_FLOOR  0x80
+#define SPR_BOSS_NURE_CEIL   0x90
+#define SPR_BOSS_NURE_WALL   0xA0
+#define SPR_BOSS_NURE_DIVE   0xB0
+#define SPR_BOSS_NURE_RISE   0xC0
+#define SPR_NURE_HOLE        0xD0  /* 16x16 dark burrow/water portal hole */
+#define SPR_NURE_FIRE        0xD4  /* 16x16 blazing crimson-gold serpent fireball */
 #define SPR_ICE_SHARD_H     0xEB  /* Ice shard horizontal (E/W via OAM_FLIP_H) */
 #define SPR_ICE_SHARD_D    0xEC  /* Ice shard diagonal (NE/NW/SE/SW via OAM_FLIP_H/V) */
 #define SPR_ICE_SHARD_V    0xED  /* Ice shard vertical (N/S via OAM_FLIP_V) */
@@ -392,6 +401,7 @@ void __fastcall__ fast_arrow_save(void);
 #define BOSS_ONI        10
 #define BOSS_GASHADOKURO 11
 #define BOSS_OROCHI_FULL 12
+#define BOSS_NUREONNA    13
 /* AI handler + metasprite family: PT1 bank 1 holds 4 boss pairs; BOSS_YUKIONNA
    uses CHR1 bank 2, BOSS_TSUCHIGUMO bank 3, BOSS_ONI bank 4. */
 #define BOSS_FAMILY(t)  ((t) & 3)

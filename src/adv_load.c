@@ -46,8 +46,8 @@ static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
     { BOSS_GASHADOKURO, 12, 160, 48,   0, 0, 18, 0 },
     /* Yamata-no-Orochi: full-screen 8-headed hydra in BG (player walks in front; heads attack one at a time) */
     { BOSS_OROCHI_FULL, 12,  22, 98,   0, 0, 44, 0 },
-    /* Tsuchigumo rematch: Iron Pagoda 12 HP dangling spider (tall arena floor) */
-    { BOSS_TSUCHIGUMO, 12, 112, 84,   0, 1, 32, BOSS_F_YFLOOR },
+    /* Nure-onna: serpent-woman flying between floor/wall/ceiling holes & throwing fireballs (Iron Pagoda) */
+    { BOSS_NUREONNA,   12, 172, 84,   0, 0, 28, BOSS_F_YFLOOR },
     /* Oni rematch: Ember Dunes 12 HP club-smash & jump-slam Oni (tall arena floor) */
     { BOSS_ONI,        12, 176, 168, -2, 0, 30, BOSS_F_GND | BOSS_F_YFLOOR },
     /* Yuki-Onna finale: Winter Palace full 12 HP bullet-hell ice spirit (tall arena floor) */
@@ -193,29 +193,23 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.cam_y = adv.boss_cam_y;
         adv.px = ((unsigned int)adv.boss_col << 3) + 10;
         adv.py = adv.boss_floor_y - PLR_H;
-        adv.safe_x = adv.px;
-        adv.safe_y = adv.py;
-        p_px[0] = (unsigned char)(adv.px - adv.cam_x);
-        p_py[0] = (unsigned char)(adv.py - adv.cam_y);
         adv.chk_hit = 3;
     } else if (adv_cp_active && adv_cp_stage == stage && adv_cp_zone == adv.zone && adv_cp_x > 0) {
         adv.px = adv_cp_x;
         adv.py = adv_cp_y;
-        adv.safe_x = adv_cp_x;
-        adv.safe_y = adv_cp_y;
         adv_snap_cam_b2();
         if (!adv.has_portal && nrows <= 26 && adv.cam_x >= adv.boss_cam_x) adv.cam_x = adv.boss_cam_x - 8;
-        p_px[0] = (unsigned char)(adv.px - adv.cam_x);
-        p_py[0] = (unsigned char)(adv.py - adv.cam_y);
         adv.chk_hit = (adv.chk2_x > 0 && adv_cp_x == adv.chk2_x && adv_cp_y == adv.chk2_y) ? 3 : 1;
     } else {
         adv.px = 24;
         adv.py = (stage == ADV_CAMPAIGN_COUNT) ? 394
             : (nrows > 26 ? (unsigned int)(24 + ((unsigned int)(nrows - 26) << 3) - 14) : 186);
-        adv.safe_x = adv.px;
-        adv.safe_y = adv.py;
         adv_snap_cam_b2();
     }
+    adv.safe_x = adv.px;
+    adv.safe_y = adv.py;
+    p_px[0] = (unsigned char)(adv.px - adv.cam_x);
+    p_py[0] = (unsigned char)(adv.py - adv.cam_y);
     p_active[0] = SLOT_HUMAN;
     p_alive[0] = 1;
     p_subx[0] = 0; p_suby[0] = 0;
@@ -251,16 +245,14 @@ void adv_load_stage_b2(unsigned char stage) {
         fb_tick[c] = 0;
     }
 
-    /* Map dedicated PT1 banks: 2=Yuki-Onna, 3=Tsuchigumo, 4=Oni, 5=Gashadokuro, 8=9-Tail Fox, 11=Orochi, 1=default.
+    /* Map dedicated PT1 banks via lookup table (saves ~65B vs nested ternaries).
        Map PT0 bank 6 (Gashadokuro IDLE) or bank 9 (Yamata-no-Orochi) on giant BG boss zones, else bank 0. */
     {
+        static const unsigned char boss_chr1_tbl[14] = {
+            1, 1, 1, 8, 1, 1, 1, 8, 2, 3, 4, 5, 11, 12
+        };
         unsigned char bt = adv_boss_tbl[stage].type;
-        mmc1_set_chr1((bt == BOSS_YUKIONNA) ? 2 :
-                      ((bt == BOSS_TSUCHIGUMO) ? 3 :
-                       ((bt == BOSS_ONI) ? 4 :
-                        ((bt == BOSS_GASHADOKURO) ? 5 :
-                         ((bt == BOSS_TAMAMO || bt == BOSS_YUKIMURA) ? 8 :
-                          ((bt == BOSS_OROCHI_FULL) ? 11 : 1))))));
+        mmc1_set_chr1((bt < 14) ? boss_chr1_tbl[bt] : 1);
         if (bt == BOSS_GASHADOKURO && !adv.has_portal) {
             MMC1_SET_CHR0(6);
         } else if (bt == BOSS_OROCHI_FULL && !adv.has_portal) {

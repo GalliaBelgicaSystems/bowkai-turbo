@@ -746,6 +746,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                         continue;
                     }
                 } else if (adv.boss_inv == 0 &&
+                           !(adv.boss_type == BOSS_NUREONNA && adv.boss_phase == 0) &&
                            (unsigned int)(ax + 3 - adv.boss_x) <= 31 &&
                            ay >= adv.boss_y + 2 && ay <= adv.boss_y + 30) {
                     hit_en = 1;

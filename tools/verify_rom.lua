@@ -1539,11 +1539,13 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
             for _ in pairs(dirs) do dcnt = dcnt + 1 end
             if cnt > max_shards then max_shards = cnt end
             if dcnt > max_dirs then max_dirs = dcnt end
+            local cur_so = 0
+            for e = 0, 63 do
+                local t = memory.readbyte(ADDR_OAM_BUF + e * 4 + 1)
+                if t >= 0xEB and t <= 0xED then cur_so = cur_so + 1 end
+            end
+            if cur_so > shard_oam then shard_oam = cur_so end
             if cnt >= 6 and not shot_saved then
-                for e = 0, 63 do
-                    local t = memory.readbyte(ADDR_OAM_BUF + e * 4 + 1)
-                    if t >= 0xEB and t <= 0xED then shard_oam = shard_oam + 1 end
-                end
                 step_n(10)
                 if not tall then save_shot("screenshots/adventure_boss_yukionna_shards.png") end
                 shot_saved = true
@@ -1816,6 +1818,52 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
         check(aura_oam >= 4 and elem_oam >= 4 and neck_oam >= 12 and open_oam >= 9 and bite_oam >= 9 and bite_hurt and hcnt >= 2, string.format(
             "Yamata-no-Orochi check failed (aura=%d elem=%d neck=%d open=%d bite=%d hurt=%s heads=%d)",
             aura_oam, elem_oam, neck_oam, open_oam, bite_oam, tostring(bite_hurt), hcnt))
+    elseif expect_type == 13 then
+        -- Nure-onna: verify floor/wall/ceiling hole portals (0xD0..0xD3), hole-to-hole flight
+        -- (0x60..0x7F or 0xB0..0xCF), peeking poses (0x80..0xAF), and thrown fireball (0xD4..0xD7).
+        local hole_oam, peek_oam, fly_oam, fire_oam = 0, 0, 0, 0
+        local fly_saved, fire_saved = false, false
+        local min_bx, max_bx, min_by, max_by = 9999, 0, 9999, 0
+        for _ = 1, 240 do
+            memory.writebyte(ADDR_P_INVULN, 40)
+            step_n(1)
+            local bx = read_u16(ADV_BASE + OFF_BOSS_X)
+            local by = read_u16(ADV_BASE + OFF_BOSS_Y)
+            if bx < min_bx then min_bx = bx end
+            if bx > max_bx then max_bx = bx end
+            if by < min_by then min_by = by end
+            if by > max_by then max_by = by end
+            local ho, po, fo, fbo = 0, 0, 0, 0
+            for e = 0, 63 do
+                local oy = memory.readbyte(ADDR_OAM_BUF + e * 4)
+                if oy < 240 then
+                    local t = memory.readbyte(ADDR_OAM_BUF + e * 4 + 1)
+                    if t >= 0xD0 and t <= 0xD3 then ho = ho + 1 end
+                    if t >= 0x80 and t <= 0xAF then po = po + 1 end
+                    if (t >= 0x60 and t <= 0x7F) or (t >= 0xB0 and t <= 0xCF) then fo = fo + 1 end
+                    if t >= 0xD4 and t <= 0xD7 then fbo = fbo + 1 end
+                end
+            end
+            if ho > hole_oam then hole_oam = ho end
+            if po > peek_oam then peek_oam = po end
+            if fo > fly_oam then fly_oam = fo end
+            if fbo > fire_oam then fire_oam = fbo end
+            if fo >= 12 and ho >= 4 and not fly_saved then
+                memory.writebyte(ADDR_P_INVULN, 0)
+                step_n(12)
+                save_shot("screenshots/adventure_boss_nureonna_fly.png")
+                fly_saved = true
+            end
+            if fbo >= 4 and po >= 12 and not fire_saved then
+                memory.writebyte(ADDR_P_INVULN, 0)
+                step_n(5)
+                save_shot("screenshots/adventure_boss_nureonna_fireball.png")
+                fire_saved = true
+            end
+        end
+        check(hole_oam >= 4 and peek_oam >= 12 and fly_oam >= 12 and fire_oam >= 4 and (max_bx - min_bx) >= 80 and (max_by - min_by) >= 60, string.format(
+            "Nure-onna check failed (hole=%d peek=%d fly=%d fire=%d dx=%d dy=%d)",
+            hole_oam, peek_oam, fly_oam, fire_oam, max_bx - min_bx, max_by - min_by))
     end
     local done = false
     for _ = 1, 360 do
@@ -2406,7 +2454,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 8 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 9 (IRON PAGODA) with HP=3")
 
-check(run_boss_defeat(186, 9, 64, false, nil, true), "Expected Boss 9 (Tsuchigumo rematch) defeated -> Stage 10 (EMBER DUNES)")
+check(run_boss_defeat(186, 13, 64, false, nil, true), "Expected Boss 9 (Nure-onna) defeated -> Stage 10 (EMBER DUNES)")
 for _ = 1, 360 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 9 then break end
     step_n(1)
@@ -2675,7 +2723,7 @@ local function test_boss_rush()
     local expected_types = {
         [0] = 0,  [1] = 9,  [2] = 8,  [3] = 3,
         [4] = 10, [5] = 4,  [6] = 11, [7] = 12,
-        [8] = 9,  [9] = 10, [10] = 8
+        [8] = 13, [9] = 10, [10] = 8
     }
     for stg = 0, 9 do
         memory.writebyte(ADV_BASE + OFF_BOSS_HP, 0)

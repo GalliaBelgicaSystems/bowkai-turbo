@@ -317,7 +317,7 @@ void adv_step_enemies_boss_b5(void) {
         ex = adv.en_x[i];
         if ((unsigned int)(ex + 24 - cam0) >= 304) continue;
 
-        if (et == EN_SLIME) {
+        if (et == EN_SLIME || (et == EN_BAT && adv.en_vx[i] != 0)) {
             if (adv.en_vx[i] > 0) {
                 ex += 2;
                 if (ex >= adv.en_maxx[i]) { ex = adv.en_maxx[i]; adv.en_vx[i] = -1; }
@@ -326,33 +326,21 @@ void adv_step_enemies_boss_b5(void) {
                 if (ex <= adv.en_minx[i]) { ex = adv.en_minx[i]; adv.en_vx[i] = 1; }
             }
             adv.en_x[i] = ex;
-        } else if (et == EN_BAT) {
-            if (adv.en_vx[i] != 0) {
-                if (adv.en_vx[i] > 0) {
-                    ex += 2;
-                    if (ex >= adv.en_maxx[i]) { ex = adv.en_maxx[i]; adv.en_vx[i] = -1; }
-                } else {
-                    ex -= 2;
-                    if (ex <= adv.en_minx[i]) { ex = adv.en_minx[i]; adv.en_vx[i] = 1; }
-                }
-                adv.en_x[i] = ex;
-                if ((frame_cnt & 3) == 0) {
-                    ey += ((frame_cnt & 32) ? 2 : -2);
-                    adv.en_y[i] = ey;
-                }
-            } else {
-                /* Vertical-patrol guide bat: outer split already runs at
-                   30Hz; move 2px here to preserve speed (was 1px at 60Hz
-                   gated by (frame_cnt&1)==0, i.e. 0.5px/frame avg). */
-                if (adv.en_vy[i] >= 0) {
-                    ey += 1;
-                    if ((unsigned int)ey >= adv.en_maxx[i]) adv.en_vy[i] = -1;
-                } else {
-                    ey -= 1;
-                    if ((unsigned int)ey <= adv.en_minx[i]) adv.en_vy[i] = 1;
-                }
+            if (et == EN_BAT && (frame_cnt & 3) == 0) {
+                ey += ((frame_cnt & 32) ? 2 : -2);
                 adv.en_y[i] = ey;
             }
+        } else if (et == EN_BAT) {
+            /* Vertical-patrol guide bat: outer split already runs at
+               30Hz; move 1px here to preserve speed. */
+            if (adv.en_vy[i] >= 0) {
+                ey += 1;
+                if ((unsigned int)ey >= adv.en_maxx[i]) adv.en_vy[i] = -1;
+            } else {
+                ey -= 1;
+                if ((unsigned int)ey <= adv.en_minx[i]) adv.en_vy[i] = 1;
+            }
+            adv.en_y[i] = ey;
         } else {
             { unsigned char t = adv.en_tmr[i];
               if (t >= 2) adv.en_tmr[i] = (unsigned char)(t - 2);
@@ -483,7 +471,82 @@ void adv_step_enemies_boss_b5(void) {
             unsigned int band_top = (adv.boss_floor_y >= 176) ? (adv.boss_floor_y - 144) : 40;
             unsigned int band_bot = (adv.boss_floor_y >= 96) ? (adv.boss_floor_y - 58) : 120;
             unsigned char fast = (adv.boss_max_hp >= 12) ? 1 : 0;
-            if (adv.boss_type == BOSS_OROCHI_FULL) {
+            if (adv.boss_type == BOSS_NUREONNA) {
+                /* Nure-onna: ghostly sea-serpent emerging from 6 floor/wall/ceiling holes,
+                   flying hole-to-hole across the chamber, and sometimes peeking out to throw a fireball! */
+                static const unsigned char nure_hx[6] = { 44, 180, 0, 216, 180, 44 };
+                static const unsigned char nure_hym[6] = { 0, 1, 2, 2, 0, 1 };
+                static const unsigned char nure_hspr[6] = {
+                    SPR_BOSS_NURE_FLOOR, SPR_BOSS_NURE_CEIL, SPR_BOSS_NURE_WALL,
+                    SPR_BOSS_NURE_WALL,  SPR_BOSS_NURE_FLOOR, SPR_BOSS_NURE_CEIL
+                };
+                /* Reuse existing locals band_top/band_bot/ex/ey/ay (0 bytes added to ADV_BSS) */
+                band_top = adv.cam_y + 24;
+                band_bot = (adv.boss_floor_y >= 32) ? (adv.boss_floor_y - 32) : 160;
+                ay = (band_top + band_bot) >> 1;
+                sp_d = (unsigned char)adv.boss_vx;
+                if (sp_d >= 6) sp_d = 0;
+                ey = (nure_hym[sp_d] == 0) ? band_bot : ((nure_hym[sp_d] == 1) ? band_top : ay);
+                adv.boss_gnd = 0;
+                if (adv.boss_phase != 2) {
+                    adv.boss_x = adv.boss_cam_x + nure_hx[sp_d];
+                    adv.boss_y = ey;
+                    orochi_ox = nure_hspr[sp_d];
+                    orochi_oy = (unsigned char)(1 | ((sp_d == 2 || (nure_hym[sp_d] != 2 && !adv.boss_dir)) ? OAM_FLIP_H : 0));
+                    orochi_tx = 255;
+                    if (adv.boss_phase == 3 && adv.boss_tmr == 24) {
+                        adv_boss_aim_bolt(ARR_BOLT);
+                        adv_spawn_particle(adv.boss_x + 12, adv.boss_y + 12, SPR_SPARK, 0);
+                        adv_sfx(SFX_SHOOT);
+                    }
+                    if (adv.boss_tmr > 0) adv.boss_tmr--;
+                    else if (adv.boss_phase == 0) {
+                        adv.boss_phase = 1;
+                        adv.boss_tmr = 16;
+                        adv_spawn_particle(adv.boss_x + 12, adv.boss_y + 12, SPR_PUFF_S, 1);
+                        adv_sfx(SFX_OVERTIME);
+                    } else if (adv.boss_phase == 1) {
+                        if (adv.boss_drop == 1) {
+                            adv.boss_phase = 3;
+                            adv.boss_tmr = 46;
+                        } else {
+                            adv.boss_vy = (signed char)((sp_d + 1 >= 6) ? 0 : (sp_d + 1));
+                            adv.boss_phase = 2;
+                            adv_sfx(SFX_SHOOT);
+                        }
+                    } else {
+                        adv_spawn_particle(adv.boss_x + 12, adv.boss_y + 12, SPR_PUFF_S, 1);
+                        adv.boss_vx = (signed char)((sp_d + 1 >= 6) ? 0 : (sp_d + 1));
+                        if (++adv.boss_drop >= 3) adv.boss_drop = 0;
+                        adv.boss_phase = 0;
+                        adv.boss_tmr = 26;
+                    }
+                } else {
+                    /* Flying across chamber from hole sp_d into destination hole sp_k */
+                    sp_k = (unsigned char)adv.boss_vy;
+                    if (sp_k >= 6) sp_k = 0;
+                    ex = adv.boss_cam_x + nure_hx[sp_k];
+                    ey = (nure_hym[sp_k] == 0) ? band_bot : ((nure_hym[sp_k] == 1) ? band_top : ay);
+                    orochi_tx = nure_hx[sp_k];
+                    orochi_ty = (unsigned char)(ey - adv.cam_y);
+                    adv.boss_x = adv.boss_cam_x + step_to8((unsigned char)(adv.boss_x - adv.boss_cam_x), nure_hx[sp_k], 3);
+                    if (adv.boss_y + 3 < ey) adv.boss_y += 3;
+                    else if (adv.boss_y > ey + 3) adv.boss_y -= 3;
+                    else adv.boss_y = ey;
+                    if (ey > adv.boss_y + 18)      orochi_ox = SPR_BOSS_NURE_DIVE;
+                    else if (adv.boss_y > ey + 18) orochi_ox = SPR_BOSS_NURE_RISE;
+                    else                           orochi_ox = (frame_cnt & 16) ? SPR_BOSS_NURE_ROAR : SPR_BOSS_NURE_GLIDE;
+                    orochi_oy = (unsigned char)(1 | ((ex > adv.boss_x) ? OAM_FLIP_H : 0));
+                    if (adv.boss_x == ex && adv.boss_y == ey) {
+                        adv_spawn_particle(ex + 12, ey + 12, SPR_PUFF_S, 1);
+                        adv_sfx(SFX_CLANG);
+                        adv.boss_vx = (signed char)sp_k;
+                        if (++adv.boss_drop >= 3) adv.boss_drop = 0;
+                        adv.boss_phase = 0;
+                        adv.boss_tmr = 26;
+                    }
+                }
+            } else if (adv.boss_type == BOSS_OROCHI_FULL) {
                 /* Yamata-no-Orochi: full-screen 8-headed dragon in BG (CHR0 9/10 shimmer).
                    Heads attack ONE AT A TIME (0..7): even heads fire elemental blasts,
                    odd heads extend their green/crimson neck & throat down to bite the player's head! */
@@ -926,8 +989,9 @@ void adv_step_enemies_boss_b5(void) {
         }
         }
 
-        /* Player vs Boss collision (Orochi BG coils do 0 damage; descending biting jaws hurt!) */
-        if (adv.boss_type == BOSS_OROCHI_FULL) {
+        /* Player vs Boss collision (Orochi BG coils do 0 damage; Nure-onna hidden in hole does 0 damage) */
+        if (adv.boss_type == BOSS_NUREONNA && adv.boss_phase == 0) {
+        } else if (adv.boss_type == BOSS_OROCHI_FULL) {
             if (p_alive[0] && (adv.boss_phase == 3 || (adv.boss_phase == 2 && orochi_cy + 24 >= orochi_ty))) {
                 sp_sx = (unsigned char)((unsigned char)(adv.px - adv.boss_cam_x) + 18 - orochi_cx);
                 sp_sy = (unsigned char)((unsigned char)adv.py + 18 - orochi_cy);

@@ -2183,6 +2183,121 @@ def build_chr():
     ]
     put_str_grid(pt1_orochi, 0x90, orochi_head_bite, 3, 3)
 
+    # --- Bank 12 (PT1 Nure-onna): 7x 32x32 poses (0x60..0xCF) + 16x16 hole (0xD0..0xD3) + 16x16 fireball (0xD4..0xD7) ---
+    nure_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "nure-onna.png")).convert("RGBA")
+    pt1_nure = list(pt1)
+
+    def nure_pose_32x32(base, box, align="center"):
+        crop = nure_im.crop(box)
+        cw, ch = crop.size
+        cpx = crop.load()
+        # Tight alpha crop
+        xs, ys = [], []
+        for y in range(ch):
+            for x in range(cw):
+                if cpx[x, y][3] >= 128:
+                    xs.append(x); ys.append(y)
+        sub = crop.crop((min(xs), min(ys), max(xs) + 1, max(ys) + 1))
+        sw, sh = sub.size
+        spx = sub.load()
+        scale = min(32.0 / sw, 32.0 / sh)
+        nw = max(1, min(32, int(round(sw * scale))))
+        nh = max(1, min(32, int(round(sh * scale))))
+        ox = (32 - nw) // 2
+        oy = (32 - nh) // 2
+        if align == "bottom":
+            oy = 32 - nh
+        elif align == "top":
+            oy = 0
+        elif align == "right":
+            ox = 32 - nw
+        grid = [[0] * 32 for _ in range(32)]
+        for ty in range(nh):
+            sy0 = int(ty * sh / nh)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / nh))
+            for tx in range(nw):
+                sx0 = int(tx * sw / nw)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / nw))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128:
+                            cnt[0] += 1
+                        else:
+                            lum = 0.299 * r + 0.587 * g + 0.114 * b
+                            if lum < 40:
+                                cnt[1] += 1  # jet-black hair & outlines
+                            elif (r > 180 and g > 180 and b > 180) or (b > 140 and g > 135):
+                                cnt[3] += 1  # ghostly white face, bright cyan belly ribs & splash
+                            else:
+                                cnt[2] += 1  # deep oceanic teal serpent scales
+                fg = cnt[1] + cnt[2] + cnt[3]
+                if fg * 2 < fg + cnt[0]:
+                    continue
+                if cnt[3] * 2 >= fg:
+                    grid[oy + ty][ox + tx] = 3
+                elif cnt[2] >= cnt[1]:
+                    grid[oy + ty][ox + tx] = 2
+                else:
+                    grid[oy + ty][ox + tx] = 1
+        for tr in range(4):
+            for tc in range(4):
+                pt1_nure[base + tr * 4 + tc] = encode_tile(
+                    [row[tc * 8 : tc * 8 + 8] for row in grid[tr * 8 : tr * 8 + 8]]
+                )
+
+    nw_cell, nh_cell = nure_im.size[0] // 4, nure_im.size[1] // 2
+    nure_pose_32x32(0x60, (0 * nw_cell, 0, 1 * nw_cell, nh_cell), "center")              # Glide horizontal
+    nure_pose_32x32(0x70, (1 * nw_cell, 0, 2 * nw_cell, nh_cell), "center")              # Roar / attack
+    nure_pose_32x32(0x80, (2 * nw_cell, 0, 3 * nw_cell, nh_cell), "bottom")              # Peek UP from floor
+    nure_pose_32x32(0x90, (3 * nw_cell, 0, 4 * nw_cell, nh_cell), "top")                 # Peek DOWN from ceiling
+    nure_pose_32x32(0xA0, (0 * nw_cell, nh_cell, 1 * nw_cell, 2 * nh_cell), "right")     # Peek OUT from wall
+    nure_pose_32x32(0xB0, (1 * nw_cell, nh_cell, 2 * nw_cell, 2 * nh_cell), "center")    # Dive diagonally down
+    nure_pose_32x32(0xC0, (2 * nw_cell, nh_cell, 3 * nw_cell, 2 * nh_cell), "center")    # Rise diagonally up
+
+    # 0xD0..0xD3: 16x16 dark burrow/water portal hole (Pal 1: 1=black void, 2=blue rim, 3=white splash)
+    nure_hole_16 = [
+        "....3..22..3....",
+        "..3.22222222.3..",
+        ".32221111112223.",
+        "..221111111122..",
+        ".22111111111122.",
+        "3211111111111123",
+        "2211111111111122",
+        "2211111111111122",
+        "2211111111111122",
+        "2211111111111122",
+        "3211111111111123",
+        ".22111111111122.",
+        "..221111111122..",
+        ".32221111112223.",
+        "..3.22222222.3..",
+        "....3..22..3....",
+    ]
+    put_str_grid(pt1_nure, 0xD0, nure_hole_16, 2, 2)
+
+    # 0xD4..0xD7: 16x16 blazing serpent fireball (Pal 0: 1=black, 2=crimson flame, 3=gold core)
+    nure_fire_16 = [
+        "......22..2.....",
+        "....222222......",
+        "...22233222.2...",
+        "..2233333222....",
+        ".223333333222...",
+        ".2333333333222..",
+        "223333333332222.",
+        "223333333333222.",
+        "223333333333222.",
+        "223333333332222.",
+        ".2333333333222..",
+        ".223333333222...",
+        "..2233333222....",
+        "...22233222.2...",
+        "....222222......",
+        "......22..2.....",
+    ]
+    put_str_grid(pt1_nure, 0xD4, nure_fire_16, 2, 2)
+
     # 64 KB CHR-ROM = 16 x 4KB MMC1 banks:
     #   Bank 0: PT0 background
     #   Bank 1: PT1 default sprites (Daitengu, Kenshin)
@@ -2195,13 +2310,14 @@ def build_chr():
     #   Bank 8: PT1 Nine-Tailed Fox / Tamamo sprites (run, jump, Kitsunebi fireballs, dedicated whip)
     #   Bank 9: PT0 Yamata-no-Orochi full-screen 26x21 BG (frame 0)
     #   Bank 10: PT0 Yamata-no-Orochi full-screen 26x21 BG (frame 1 breathing shimmer)
-    #   Bank 11: PT1 Yamata-no-Orochi sprites (16x16 head aura + 4 elemental attacks)
-    #   Banks 12..15: spare PT1 banks
+    #   Bank 11: PT1 Yamata-no-Orochi sprites (16x16 head aura + 4 elemental attacks + neck/bite)
+    #   Bank 12: PT1 Nure-onna sprites (7 poses + hole portal + blazing fireball)
+    #   Banks 13..15: spare PT1 banks
     chr_data = (
         b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1_tsuchi)
         + b"".join(pt1_oni) + b"".join(pt1_gasha) + b"".join(pt0_gasha_idle) + b"".join(pt0_gasha_roar)
         + b"".join(pt1_fox) + b"".join(pt0_orochi0) + b"".join(pt0_orochi1) + b"".join(pt1_orochi)
-        + b"".join(pt1) * 4
+        + b"".join(pt1_nure) + b"".join(pt1) * 3
     )
     assert len(chr_data) == 65536, f"Expected 65536 bytes, got {len(chr_data)}"
 
@@ -2354,7 +2470,15 @@ def build_chr():
         blit_grid(p, pt1_orochi, 0x90, 3, 3, 166, 178, PAL_JADE)
     save_preview("preview_orochi.png", 6 + OROCHI_TW * 8 + 6, 208, _draw_orochi)
 
-    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 7 sprite previews in assets/")
+    # 8. Nure-onna (7 poses 32x32 + hole portal + fireball)
+    def _draw_nure(p):
+        for i in range(7):
+            blit_grid(p, pt1_nure, 0x60 + i * 0x10, 4, 4, 6 + i * 36, 6, PAL_BLUE)
+        blit_grid(p, pt1_nure, 0xD0, 2, 2, 6, 44, PAL_BLUE)
+        blit_grid(p, pt1_nure, 0xD4, 2, 2, 30, 44, PAL_CRIMSON)
+    save_preview("preview_nure_onna.png", 6 + 7 * 36 + 2, 66, _draw_nure)
+
+    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 8 sprite previews in assets/")
 
 
 if __name__ == "__main__":

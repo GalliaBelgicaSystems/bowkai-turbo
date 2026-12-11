@@ -2929,8 +2929,169 @@ def build_chr():
     pt0_ice[0x88] = encode_tile(ice_rfl)                                                               # TILE_ROOF_L: Snow-blanketed kawara roof left
     pt0_ice[0x89] = encode_tile([list(reversed(row)) for row in ice_rfl])                              # TILE_ROOF_R: Snow-blanketed kawara roof right
 
-    # 64 KB CHR-ROM = 16 x 4KB MMC1 banks:
-    #   Bank 0: PT0 default background (Splash, Title, Menu, Arcade, Desert)
+    # --- Bank 16 (PT0 Hellish Volcanic Jigoku Tileset from assets/reference/hell-tileset.png) ---
+    # Used for Hellish/Volcanic/Demon Adventure stages: Stage 4 (Demon Spire), Stage 8 (Crimson Keep Zone 0),
+    # and Stage 10 (Ember Dunes).
+    pt0_hell = list(pt0)
+    hell_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "hell-tileset.png")).convert("RGBA")
+
+    def hell_quant_8x8(box, mode="lava_rock", flip_v=False, opaque_bg=False):
+        """Downsample a source tile cell from hell-tileset.png into an 8x8 2bpp NES tile."""
+        sub = hell_im.crop(box)
+        sw, sh = sub.size
+        spx = sub.load()
+        grid = [[0] * 8 for _ in range(8)]
+        for ty in range(8):
+            sy0 = int(ty * sh / 8)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / 8))
+            for tx in range(8):
+                sx0 = int(tx * sw / 8)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / 8))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128 or (not opaque_bg and r > 246 and g > 246 and b > 246):
+                            cnt[0] += 1
+                            continue
+                        lum = 0.299 * r + 0.587 * g + 0.114 * b
+                        if mode == "lava_rock":
+                            # Pal 1 (0F obsidian crack, 00 dark basalt, 16 crimson magma, 27 molten gold/bone)
+                            if lum < 44:
+                                cnt[0] += 1
+                            elif (r > 205 and g > 125) or lum >= 185:
+                                cnt[3] += 1  # bright molten lava / bone highlight
+                            elif r > g + 45 and r > 125:
+                                cnt[2] += 1  # glowing red magma veins
+                            else:
+                                cnt[1] += 1  # dark basalt boulders
+                        elif mode == "hell_wood":
+                            # Pal 0 (0F outline, 06 charred dark wood, 16 crimson ember, 27 bright flame/gold)
+                            if lum < 44:
+                                cnt[0] += 1
+                            elif (r > 195 and g > 115) or lum >= 170:
+                                cnt[3] += 1
+                            elif r > g + 35 and r > 115:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "hell_torii":
+                            # Horned-skull blood Torii / scorched red bridge (Pal 0: 3 bone/gold, 2 red, 1 charred)
+                            if lum < 44:
+                                cnt[0] += 1
+                            elif lum >= 165 and g > 120:
+                                cnt[3] += 1  # horned skull bone & bright embers
+                            elif r > g + 35 and r > 115:
+                                cnt[2] += 1  # blood red lacquer
+                            else:
+                                cnt[1] += 1
+                        elif mode == "hell_flame":
+                            # Flaming skull stakes / spider lilies (Pal 1: 3 yellow-gold flame/skull, 2 red fire, 1 charred)
+                            if lum < 48:
+                                cnt[0] += 1
+                            elif (r > 200 and g > 135) or lum >= 180:
+                                cnt[3] += 1
+                            elif r > g + 35 and r > 115:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        else:  # "hell_spike" / pillar (Pal 2: 0F, 06 charred, 16 blood/flame, 37 bone/glint)
+                            if lum < 48:
+                                cnt[0] += 1
+                            elif lum >= 165:
+                                cnt[3] += 1
+                            elif r > g + 30 and r > 115:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                fg = cnt[1] + cnt[2] + cnt[3]
+                tot = fg + cnt[0]
+                if not opaque_bg and fg * 3 < tot:
+                    val = 0
+                elif opaque_bg and cnt[0] * 3 > tot * 2:
+                    val = 0
+                else:
+                    best = max((1, 2, 3), key=lambda k: cnt[k])
+                    val = best if (opaque_bg or cnt[best] > 0) else 0
+                grid[7 - ty if flip_v else ty][tx] = val
+        return grid
+
+    # Solid volcanic terrain & interactive tiles
+    h_top = hell_quant_8x8((685, 0, 898, 212), mode="lava_rock", opaque_bg=True)
+    # Molten lava crust cascading over dark volcanic basalt boulders
+    h_top[0] = [3, 3, 2, 3, 3, 2, 3, 3]
+    h_top[1] = [2, 3, 3, 2, 2, 3, 2, 2]
+    pt0_hell[0x1D] = encode_tile(h_top)                                                                # TILE_SAND_TOP: Molten lava basalt top
+    h_fill = [
+        [1, 1, 1, 0, 1, 1, 2, 0],
+        [1, 1, 0, 2, 1, 1, 1, 0],
+        [0, 2, 3, 2, 0, 0, 2, 1],
+        [1, 0, 2, 0, 1, 1, 1, 1],
+        [1, 1, 1, 0, 1, 1, 1, 0],
+        [1, 1, 0, 2, 0, 0, 2, 3],
+        [0, 0, 2, 3, 2, 1, 0, 2],
+        [1, 1, 1, 2, 1, 1, 1, 0],
+    ]
+    pt0_hell[0x1E] = encode_tile(h_fill)                                                               # TILE_SAND_FILL: Basalt cobbles + glowing magma veins
+    h_wood = hell_quant_8x8((0, 226, 213, 432), mode="hell_wood")
+    h_wood[0] = [0, 2, 3, 2, 1, 2, 3, 0]
+    h_wood[1] = [1, 2, 2, 1, 2, 3, 2, 1]
+    h_wood[2] = [1, 1, 0, 1, 1, 0, 1, 1]
+    pt0_hell[0x12] = encode_tile(h_wood)                                                               # TILE_WOOD: Charred ember-cracked plank
+    h_br = hell_quant_8x8((2277, 887, 2488, 1091), mode="hell_torii")
+    h_br[0] = [3, 2, 2, 3, 2, 2, 3, 2]
+    pt0_hell[0x13] = encode_tile(h_br)                                                                 # TILE_BRIDGE: Scorched blood-red bridge
+    h_spk = hell_quant_8x8((0, 1150, 212, 1311), mode="hell_spike")
+    h_spk[0] = [0, 3, 0, 0, 3, 0, 0, 3]
+    h_spk[1] = [0, 2, 3, 0, 2, 3, 0, 2]
+    h_spk[2] = [1, 2, 3, 1, 2, 3, 1, 2]
+    pt0_hell[0x14] = encode_tile(h_spk)                                                                # TILE_SPIKE_UP: Blood-tipped bone spikes
+    pt0_hell[0x15] = encode_tile(list(reversed(h_spk)))                                                # TILE_SPIKE_DN: Ceiling bone spikes
+    pt0_hell[0x16] = encode_tile(hell_quant_8x8((726, 226, 856, 432), mode="hell_spike"))              # TILE_PILLAR: Burning timber pillar
+    h_crk = [[1] * 8 for _ in range(8)]
+    for k in range(8):
+        h_crk[0][k] = 0; h_crk[7][k] = 0; h_crk[k][0] = 0; h_crk[k][7] = 0
+    for k in range(1, 7):
+        h_crk[k][k] = 2
+        h_crk[k][7 - k] = 2
+    h_crk[3][3] = 3; h_crk[3][4] = 3; h_crk[4][3] = 3; h_crk[4][4] = 3                                 # Glowing molten core in cracked crate
+    pt0_hell[0x18] = encode_tile(h_crk)                                                                # TILE_CRACKED: Magma-cracked volcanic crate
+    # Hellish Japanese architectural & Jigoku decorations
+    pt0_hell[0x80] = encode_tile(hell_quant_8x8((0, 887, 212, 1091), mode="hell_torii"))               # TILE_TORII_L: Horned-skull blood Torii left
+    pt0_hell[0x81] = encode_tile(hell_quant_8x8((456, 887, 669, 1091), mode="hell_torii"))             # TILE_TORII_M: Cracked blood Torii crossbar
+    pt0_hell[0x82] = encode_tile(hell_quant_8x8((228, 887, 441, 1091), mode="hell_torii"))             # TILE_TORII_R: Horned-skull blood Torii right
+    pt0_hell[0x83] = encode_tile(hell_quant_8x8((705, 887, 875, 1091), mode="hell_torii"))             # TILE_TORII_P: Cracked blood Torii pillar
+    h_lant = [
+        [0, 0, 0, 1, 1, 0, 0, 0],
+        [0, 0, 1, 1, 1, 1, 0, 0],
+        [0, 2, 2, 3, 3, 2, 2, 0],
+        [0, 2, 3, 3, 3, 3, 2, 0],
+        [0, 2, 2, 3, 3, 2, 2, 0],
+        [0, 2, 2, 3, 2, 2, 2, 0],
+        [0, 0, 1, 2, 2, 1, 0, 0],
+        [0, 0, 0, 1, 1, 0, 0, 0],
+    ]
+    pt0_hell[0x84] = encode_tile(h_lant)                                                               # TILE_LANTERN: Cursed hellfire chochin lantern
+    pt0_hell[0x85] = encode_tile(hell_quant_8x8((1368, 1107, 1579, 1311), mode="hell_flame"))          # TILE_BAMBOO: Charred dead bamboo
+    pt0_hell[0x86] = encode_tile(hell_quant_8x8((1827, 1107, 2031, 1311), mode="hell_flame"))          # TILE_BAMBOO_LF: Crimson Higanbana spider lilies
+    h_shoji = [[3] * 8 for _ in range(8)]
+    for k in range(8):
+        h_shoji[0][k] = 1; h_shoji[7][k] = 1; h_shoji[k][0] = 1; h_shoji[k][7] = 1
+        h_shoji[3][k] = 1; h_shoji[k][3] = 1
+    h_shoji[2][2] = 0; h_shoji[2][5] = 2; h_shoji[5][2] = 2; h_shoji[5][5] = 0; h_shoji[6][5] = 2      # Torn blood-stained shoji
+    pt0_hell[0x87] = encode_tile(h_shoji)                                                              # TILE_SHOJI: Torn blood-stained shoji screen
+    h_rfl = hell_quant_8x8((0, 448, 213, 652), mode="hell_wood")
+    for k in range(8):
+        if 7 - k >= 0:
+            h_rfl[k][7 - k] = 3 if (k & 1) else 2
+            if 7 - k + 1 < 8:
+                h_rfl[k][7 - k + 1] = 2
+    pt0_hell[0x88] = encode_tile(h_rfl)                                                                # TILE_ROOF_L: Ember-veined obsidian roof left
+    pt0_hell[0x89] = encode_tile([list(reversed(row)) for row in h_rfl])                               # TILE_ROOF_R: Ember-veined obsidian roof right
+    pt0_hell[0x8B] = encode_tile(hell_quant_8x8((228, 1107, 441, 1311), mode="hell_flame"))            # TILE_CACTUS: Flaming skull torch stakes
+
+    # 128 KB CHR-ROM = 32 x 4KB MMC1 banks (NES_CHR_BANKS = 16 in nes.cfg):
+    #   Bank 0: PT0 default background (Splash, Title, Menu, Arcade)
     #   Bank 1: PT1 default sprites (Daitengu, Kenshin, Arcade powerup labels)
     #   Bank 2: PT1 Yuki-Onna sprites
     #   Bank 3: PT1 Tsuchigumo sprites
@@ -2946,13 +3107,16 @@ def build_chr():
     #   Bank 13: PT1 Adventure standard enemies (Wanyudo 0x60..0x6F + Flying Tengu 0x70..0x7F + powerup labels)
     #   Bank 14: PT0 Generic Japanese tileset (Stages 1, 2, 3, 6, 9, 12 from assets/reference/japanese-tileset.png)
     #   Bank 15: PT0 Icy Japanese tileset (Stages 5 & 11 Yuki-Onna Ice levels from assets/reference/ice-tileset.png)
+    #   Bank 16: PT0 Hellish Volcanic Jigoku tileset (Stages 4, 8 Z0, 10 from assets/reference/hell-tileset.png)
+    #   Banks 17..31: 15 spare 4KB CHR banks for future themes/bosses
     chr_data = (
         b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1_tsuchi)
         + b"".join(pt1_oni) + b"".join(pt1_gasha) + b"".join(pt0_gasha_idle) + b"".join(pt0_gasha_roar)
         + b"".join(pt1_fox) + b"".join(pt0_orochi0) + b"".join(pt0_orochi1) + b"".join(pt1_orochi)
         + b"".join(pt1_nure) + b"".join(pt1_adv_enemies) + b"".join(pt0_japan) + b"".join(pt0_ice)
+        + b"".join(pt0_hell) + b"".join(pt0) * 15
     )
-    assert len(chr_data) == 65536, f"Expected 65536 bytes, got {len(chr_data)}"
+    assert len(chr_data) == 131072, f"Expected 131072 bytes, got {len(chr_data)}"
 
     os.makedirs(os.path.dirname(OUT_CHR), exist_ok=True)
     with open(OUT_CHR, "wb") as f:
@@ -3177,7 +3341,22 @@ def build_chr():
             blit_tile(p, pt0_ice, tidx, 6 + (i % 5) * 14, 6 + (i // 5) * 14, pal)
     save_preview("preview_ice_tileset.png", 6 + 5 * 14 + 2, 6 + 4 * 14 + 2, _draw_ice_tiles)
 
-    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 13 sprite/tile previews in assets/")
+    # 14. Hellish Volcanic Jigoku Tileset (Bank 16 pt0_hell: 19 tiles rendered with exact NES Demon Spire palettes)
+    PAL_HELL_WARM  = [BG_COL, (104, 24, 16), (200, 48, 36), (248, 184, 56)]    # 0F, 06, 16, 27
+    PAL_HELL_LAVA  = [BG_COL, (92, 92, 92),  (200, 48, 36), (248, 184, 56)]    # 0F, 00, 16, 27
+    PAL_HELL_SPIKE = [BG_COL, (104, 24, 16), (200, 48, 36), (248, 224, 168)]   # 0F, 06, 16, 37
+    hell_preview_tiles = [
+        (0x1D, PAL_HELL_LAVA),  (0x1E, PAL_HELL_LAVA),  (0x18, PAL_HELL_LAVA),  (0x8B, PAL_HELL_LAVA),  (0x16, PAL_HELL_SPIKE),
+        (0x12, PAL_HELL_WARM),  (0x13, PAL_HELL_WARM),  (0x14, PAL_HELL_SPIKE), (0x15, PAL_HELL_SPIKE), (0x84, PAL_HELL_WARM),
+        (0x80, PAL_HELL_WARM),  (0x81, PAL_HELL_WARM),  (0x82, PAL_HELL_WARM),  (0x83, PAL_HELL_WARM),  (0x87, PAL_HELL_WARM),
+        (0x85, PAL_HELL_LAVA),  (0x86, PAL_HELL_LAVA),  (0x88, PAL_HELL_WARM),  (0x89, PAL_HELL_WARM),
+    ]
+    def _draw_hell_tiles(p):
+        for i, (tidx, pal) in enumerate(hell_preview_tiles):
+            blit_tile(p, pt0_hell, tidx, 6 + (i % 5) * 14, 6 + (i // 5) * 14, pal)
+    save_preview("preview_hell_tileset.png", 6 + 5 * 14 + 2, 6 + 4 * 14 + 2, _draw_hell_tiles)
+
+    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 14 sprite/tile previews in assets/")
 
 
 if __name__ == "__main__":

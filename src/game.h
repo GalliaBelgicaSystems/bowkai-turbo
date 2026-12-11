@@ -771,10 +771,11 @@ void adv_clear_arena_nt_b0(void);
 void sfx_init_b0(void);
 void sfx_trigger_b0(unsigned char id);
 void bgm_start_b0(unsigned char track);
+void bgm_start_round_b0(void);
 void bgm_pause_b0(unsigned char paused);
 void bgm_stop_b0(void);
-void bgm_set_tempo_b0(unsigned char tempo);
-void sfx_update_b0(void);
+unsigned char sfx_pre_b0(void);
+void bgm_apply_b0(void);
 
 /* CPU Bot (Bank 6: src/bot.c) */
 void bot_update_all_b6(void);

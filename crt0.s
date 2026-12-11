@@ -1355,6 +1355,22 @@ _fast_adv_boss_oam:
 	MMC1_STUB
 .segment "STUB6"
 	MMC1_STUB
+.segment "STUB7"
+	MMC1_STUB
+.segment "STUB8"
+	MMC1_STUB
+.segment "STUB9"
+	MMC1_STUB
+.segment "STUB10"
+	MMC1_STUB
+.segment "STUB11"
+	MMC1_STUB
+.segment "STUB12"
+	MMC1_STUB
+.segment "STUB13"
+	MMC1_STUB
+.segment "STUB14"
+	MMC1_STUB
 
 .segment "VECTORS"
 

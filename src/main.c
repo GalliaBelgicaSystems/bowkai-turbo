@@ -214,6 +214,20 @@ static void bank0_bgm(unsigned char track) {
     bgm_start_b0(music_on ? track : BGM_OFF);
 }
 
+static void audio_frame(void) {
+    unsigned char mb;
+    mmc1_set_bank(0);
+    mb = sfx_pre_b0();
+    if (mb) {
+        mmc1_set_bank(mb);
+        if (mb == 7) music_step_b7();
+        else if (mb == 8) music_step_b8();
+        else music_step_b9();
+        mmc1_set_bank(0);
+        bgm_apply_b0();
+    }
+}
+
 static void prep_banner_b0(void) {
     adv_sp_idx = 0;
     set_vram_update(NULL);
@@ -914,10 +928,6 @@ static void render_sprites(void) {
     render_sprites_b2();
 }
 
-static const unsigned char arena_bgm[ARENA_COUNT] = {
-    BGM_STAGE1, BGM_STAGE3, BGM_STAGE2, BGM_STAGE1, BGM_STAGE3, BGM_STAGE4
-};
-
 static void start_round(void) {
     char rbuf[16];
     char sname[20];
@@ -990,9 +1000,7 @@ static void start_round(void) {
     state_timer = turbo_mode ? 34 : 50;
     ppu_on_all();
     refresh_hud_vram_b0();
-    /* 8 stages share the 4 stage tracks (Nobunaga reuses STAGE1, Kenshin STAGE2, ...). */
-    bank0_bgm((game_mode == MODE_ADVENTURE) ? (unsigned char)(BGM_STAGE1 + (adv.stage & 3)) : arena_bgm[arena_idx]);
-    bgm_set_tempo_b0(turbo_mode ? 6 : 7);
+    bgm_start_round_b0();
 }
 
 static void clear_banner_reload_arena(void) {
@@ -1294,8 +1302,7 @@ void main(void) {
                    units were built with -- never here, and never at the top
                    of the loop (a mid-logic NMI must re-apply last frame's
                    complete scroll, not a half-built one or (0,0)). */
-                mmc1_set_bank(0);
-                sfx_update_b0();
+                audio_frame();
                 continue;
             }
 
@@ -1353,7 +1360,7 @@ void main(void) {
                             ot_active = 1;
                             shake_tmr = 8;
                             bank0_sfx(SFX_OVERTIME);
-                            bgm_set_tempo_b0(4);
+                            bank0_bgm(BGM_OVERTIME);
                         }
                     }
                 }
@@ -1378,8 +1385,7 @@ void main(void) {
             if (!round_done) {
                 if (u_t || b2_kill_mask) mmc1_set_bank(2);
                 render_sprites_b2();
-                mmc1_set_bank(0);
-                sfx_update_b0();
+                audio_frame();
                 continue;
             }
 
@@ -1504,8 +1510,7 @@ void main(void) {
                 mmc1_set_bank(2);
                 step_title_demo_b2();
                 render_sprites_b2();
-                mmc1_set_bank(0);
-                sfx_update_b0();
+                audio_frame();
                 continue;
             }
         } else if (game_state == STATE_MENU) {
@@ -1523,8 +1528,7 @@ void main(void) {
                 game_state = STATE_PLAY;
                 if (game_mode == MODE_ADVENTURE && adv.rows > 26) bank_tall_scroll();
                 render_sprites();
-                mmc1_set_bank(0);
-                sfx_update_b0();
+                audio_frame();
                 continue;
             }
         } else if (game_state == STATE_ROUND_END) {
@@ -1561,7 +1565,6 @@ void main(void) {
         }
 
         render_sprites();
-        mmc1_set_bank(0);
-        sfx_update_b0();
+        audio_frame();
     }
 }

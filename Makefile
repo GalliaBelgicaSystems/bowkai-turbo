@@ -9,7 +9,7 @@ OUT     = build/Bowkai.nes
 DIST    = dist/Bowkai.nes
 CHR     = assets/tiles.chr
 
-OBJ = src/main.o src/bank_x.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/adventure.o src/adv_load.o src/bank2.o src/firebar.o src/adv_rle.o src/adv_unpack.o src/adv_decode.o src/adv_tall_b5.o src/adv_actors_b5.o src/adv_zone0_b6.o crt0.o
+OBJ = src/main.o src/bank_x.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/adventure.o src/adv_load.o src/bank2.o src/firebar.o src/adv_rle.o src/adv_unpack.o src/adv_decode.o src/adv_tall_b5.o src/adv_actors_b5.o src/adv_zone0_b6.o src/music_b7.o src/music_b8.o src/music_b9.o crt0.o
 
 all: $(OUT)
 
@@ -37,9 +37,18 @@ src/adv_col_lut.h: tools/gen_col_lut.py
 src/adv_col_lut.inc: src/adv_col_lut.h
 	@test -f $@ || python3 tools/gen_col_lut.py
 
+music: tools/compile_music.py music/*.rdaw
+	python3 tools/compile_music.py
+
+src/music_defs.h: tools/compile_music.py music/*.rdaw
+	python3 tools/compile_music.py
+
+src/music_b7.c src/music_b8.c src/music_b9.c: src/music_defs.h
+	@test -f $@ || python3 tools/compile_music.py
+
 # First build has no .d files yet, so spell the generated-header ordering
 # explicitly instead of relying on --create-dep side effects.
-$(OBJ): | src/adv_col_lut.h
+$(OBJ): | src/adv_col_lut.h src/music_defs.h
 
 # --- Per-object flags -------------------------------------------------------
 # Fixed bank (PRG3) on purpose: the bank switch/restore must execute from a
@@ -62,6 +71,9 @@ src/adv_rle.o:          CFLAGS = $(CLOCAL) --code-name BANK4 --rodata-name RODAT
 src/adv_zone0_b6.o:     CFLAGS = $(BASE) --code-name BANK6 --rodata-name RODATA6
 src/adv_tall_b5.o:      CFLAGS = $(CLOCAL) --code-name BANK5 --rodata-name RODATA5 --bss-name ADV_BSS
 src/adv_actors_b5.o:    CFLAGS = $(CLOCAL) --code-name BANK5 --rodata-name RODATA5 --bss-name ADV_BSS
+src/music_b7.o:         CFLAGS = $(BASE) --code-name BANK7 --rodata-name RODATA7
+src/music_b8.o:         CFLAGS = $(BASE) --code-name BANK8 --rodata-name RODATA8
+src/music_b9.o:         CFLAGS = $(BASE) --code-name BANK9 --rodata-name RODATA9
 
 %.o: %.c
 	$(CC) -c $(CFLAGS) $< -o $@
@@ -119,4 +131,4 @@ editor:
 size: $(OUT)
 	python3 tools/bank_sizes.py
 
-.PHONY: all assets arenas dist test test-mesen size clean editor
+.PHONY: all assets arenas music dist test test-mesen size clean editor

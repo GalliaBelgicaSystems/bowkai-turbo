@@ -457,6 +457,9 @@ void adv_step_enemies_boss_b5(void) {
                 }
             }
             adv.ap_type[i] = PUP_NONE;
+            pup_msg_id = pt;
+            pup_msg_p = 0;
+            pup_msg_tmr = 120;
             adv_spawn_particle(ex, adv.ap_y[i], SPR_SPARK, 3);
             adv_sfx(SFX_POWERUP);
         }

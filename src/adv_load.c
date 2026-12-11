@@ -31,28 +31,29 @@ typedef struct {
 #define BOSS_F_YFLOOR 0x02
 
 static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
-    /* Daitengu: airborne opener */
+    /* Stage 1 (Bamboo Gauntlet, Japanese village): Daitengu airborne opener */
     { BOSS_TENGU,      6,  168, 84,  -1, 1, 50, 0 },
-    /* Tsuchigumo: dangling center spider spitting 3 flaring webs (Oni Citadel) */
+    /* Stage 2 (Oni Citadel, Japanese stone castle): Oni club-smash & jump-slam */
+    { BOSS_ONI,        8,  176, 168, -1, 0, 38, BOSS_F_GND },
+    /* Stage 3 (Mist Temple, Japanese shrine): Tsuchigumo dangling center spider */
     { BOSS_TSUCHIGUMO, 8,  112, 84,   0, 1, 44, 0 },
-    /* Yuki-Onna: floating bullet-hell ice spirit (Mist Temple) */
-    { BOSS_YUKIONNA,   8,  168, 84,  -1, 1, 48, 0 },
+    /* Stage 4 (Demon Spire, desert ruins): Tamamo-no-Mae 9-tailed fox */
     { BOSS_TAMAMO,     10, 176, 168, -2, 0, 35, BOSS_F_GND | BOSS_F_YFLOOR },
-    /* Oni: club-smash ground shockwave & jump-slam diagonal rocks (Ashen Market) */
-    { BOSS_ONI,        10, 176, 168, -1, 0, 38, BOSS_F_GND },
-    /* Kenshin: Daitengu art, Tengu-flyer stats (tall arena floor) */
+    /* Stage 5 (Frost Temple, snow & ice): Yuki-Onna floating bullet-hell ice spirit */
+    { BOSS_YUKIONNA,   10, 168, 84,  -1, 1, 44, 0 },
+    /* Stage 6 (Sky Shrine, Japanese shrine): Kenshin alpine duel (tall arena floor) */
     { BOSS_KENSHIN,    8,  168, 84,  -2, 1, 44, BOSS_F_YFLOOR },
-    /* Gashadokuro: full-height Kraid-style giant skeleton throwing wall-sticking femurs */
+    /* Stage 7 (Tiger Lair): Gashadokuro full-height Kraid-style giant skeleton */
     { BOSS_GASHADOKURO, 12, 160, 48,   0, 0, 18, 0 },
-    /* Yamata-no-Orochi: full-screen 8-headed hydra in BG (player walks in front; heads attack one at a time) */
+    /* Stage 8 (Crimson Keep): Yamata-no-Orochi full-screen 8-headed hydra in BG */
     { BOSS_OROCHI_FULL, 12,  22, 98,   0, 0, 44, 0 },
-    /* Nure-onna: serpent-woman flying between floor/wall/ceiling holes & throwing fireballs (Iron Pagoda) */
+    /* Stage 9 (Iron Pagoda, Japanese pagoda): Nure-onna flying hole-to-hole serpent */
     { BOSS_NUREONNA,   12, 172, 84,   0, 0, 28, BOSS_F_YFLOOR },
-    /* Oni rematch: Ember Dunes 12 HP club-smash & jump-slam Oni (tall arena floor) */
+    /* Stage 10 (Ember Dunes, desert): Oni 12 HP rematch (tall arena floor) */
     { BOSS_ONI,        12, 176, 168, -2, 0, 30, BOSS_F_GND | BOSS_F_YFLOOR },
-    /* Yuki-Onna finale: Winter Palace full 12 HP bullet-hell ice spirit (tall arena floor) */
+    /* Stage 11 (Winter Palace, snow & ice): Yuki-Onna 12 HP finale (tall arena floor) */
     { BOSS_YUKIONNA,   12, 168, 84,  -2, 1, 34, BOSS_F_YFLOOR },
-    /* Proof ascent: Kenshin art over the scanned summit floor */
+    /* Stage 12 (Sky Ascent, tall Japanese climb): Kenshin over scanned summit floor */
     { BOSS_KENSHIN,    8,  120, 0,   -2, 1, 44, BOSS_F_YFLOOR }
 };
 
@@ -91,6 +92,13 @@ static unsigned char adv_tile_at_sr(unsigned char sr, unsigned char c) {
         return arena_map[(25U << 8) + c];
     }
     return arena_map[((unsigned int)(sr - ARENA_ROW_OFF) << 8) + c];
+}
+
+static void set_chr0_b2(unsigned char b) {
+    for (zp_i = 0; zp_i < 5; zp_i++) {
+        *(volatile unsigned char *)0xA000 = b;
+        b >>= 1;
+    }
 }
 
 void adv_load_stage_b2(unsigned char stage) {
@@ -236,6 +244,7 @@ void adv_load_stage_b2(unsigned char stage) {
         if (c < MAX_HAZARDS) { gh_active[c] = 0; h_active[c] = 0; }
     }
     br_active_cnt = 0;
+    pup_msg_tmr = 0;
 
     for (c = 0; c < MAX_ADV_ENEMIES; c++) {
         if (adv_boss_rush || (adv.chk_hit && (adv.en_x[c] + 16 < adv_cp_x))) {
@@ -248,20 +257,23 @@ void adv_load_stage_b2(unsigned char stage) {
     }
 
     /* Map PT1 bank 13 (Wanyudo + Flying Tengu) during level traversal, or the stage's Boss PT1
-       bank immediately in Boss Rush. Map PT0 bank 6 (Gashadokuro) or bank 9 (Orochi) on giant BG boss zones. */
+       bank immediately in Boss Rush. Map PT0 bank 14 (generic Japanese tileset) on Japanese
+       stages (1, 2, 3, 6, 9, 12), bank 6/9 on giant BG boss zones, or bank 0 on Ice/Desert. */
     {
         static const unsigned char boss_chr1_tbl[14] = {
             1, 1, 1, 8, 1, 1, 1, 8, 2, 3, 4, 5, 11, 12
         };
+        static const unsigned char stage_chr0_tbl[ADV_STAGE_COUNT] = {
+            14, 14, 14, 0, 0, 14, 0, 0, 14, 0, 0, 14
+        };
         unsigned char bt = adv_boss_tbl[stage].type;
         mmc1_set_chr1((adv_boss_rush && !adv.has_portal) ? ((bt < 14) ? boss_chr1_tbl[bt] : 1) : 13);
-        if (bt == BOSS_GASHADOKURO && !adv.has_portal) {
-            MMC1_SET_CHR0(6);
-        } else if (bt == BOSS_OROCHI_FULL && !adv.has_portal) {
-            MMC1_SET_CHR0(9);
-        } else {
-            MMC1_SET_CHR0(0);
+        c = stage_chr0_tbl[stage];
+        if (!adv.has_portal) {
+            if (bt == BOSS_GASHADOKURO) c = 6;
+            else if (bt == BOSS_OROCHI_FULL) c = 9;
         }
+        set_chr0_b2(c);
     }
 
     if (!adv.has_portal) {

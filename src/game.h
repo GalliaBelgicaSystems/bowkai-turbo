@@ -220,6 +220,7 @@
 #define SPR_BOSS_NURE_RISE   0xC0
 #define SPR_NURE_HOLE        0xD0  /* 16x16 dark burrow/water portal hole */
 #define SPR_NURE_FIRE        0xD4  /* 16x16 blazing crimson-gold serpent fireball */
+#define SPR_PUP_LBL_BASE     0x80  /* CHR1 banks 1 & 13: 9x 48x8 (6 tiles) floating powerup pickup labels */
 #define SPR_ICE_SHARD_H     0xEB  /* Ice shard horizontal (E/W via OAM_FLIP_H) */
 #define SPR_ICE_SHARD_D    0xEC  /* Ice shard diagonal (NE/NW/SE/SW via OAM_FLIP_H/V) */
 #define SPR_ICE_SHARD_V    0xED  /* Ice shard vertical (N/S via OAM_FLIP_V) */
@@ -781,6 +782,7 @@ unsigned char step_world_b2(unsigned char double_haz);
 extern unsigned char b2_kill_mask;
 extern unsigned char b2_killer[MAX_PLAYERS];
 extern unsigned char orochi_ox, orochi_oy, orochi_tx, orochi_ty, orochi_cx, orochi_cy;
+extern unsigned char pup_msg_id, pup_msg_tmr, pup_msg_p;
 void update_particles_b2(void);
 void drop_quiver_arrows_b2(unsigned char idx);
 void spawn_bramble_b2(unsigned char bx, unsigned char by, unsigned char owner);

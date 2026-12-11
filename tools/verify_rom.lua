@@ -1937,7 +1937,7 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
     return done
 end
 
-check(run_boss_defeat(186, 9, 232, false, true), "Expected Boss 2 (Tsuchigumo) defeated -> Stage 3")
+check(run_boss_defeat(186, 10, 232, false, false), "Expected Boss 2 (Oni in Oni Citadel) defeated -> Stage 3")
 for _ = 1, 360 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 2 then break end
     step_n(1)
@@ -2353,7 +2353,7 @@ test_firebar()
 -- Boss 9 (Shingen, 12 HP) -> Stage 10 (EMBER DUNES, Nobunaga rematch) ->
 -- Boss 10 (Nobunaga, 12 HP) -> Stage 11 (WINTER PALACE, Yuki-Onna finale) ->
 -- Boss 11 (Yuki-Onna, 12 HP) -> ADVENTURE CLEAR! (11-stage campaign)
-check(run_boss_defeat(186, 8, 232, false, true), "Expected Boss 3 (Yuki-Onna) defeated -> Stage 4")
+check(run_boss_defeat(186, 9, 232, false, true), "Expected Boss 3 (Tsuchigumo in Mist Temple) defeated -> Stage 4")
 for _ = 1, 420 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 3 then break end
     step_n(1)
@@ -2362,15 +2362,15 @@ check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + O
     string.format("Expected transition to procedural Stage 4 (DEMON SPIRE) with HP=3 (st=%d stg=%d hp=%d)",
         memory.readbyte(ADDR_STATE), memory.readbyte(ADV_BASE + OFF_STAGE), memory.readbyte(ADV_BASE + OFF_HP)))
 
-check(run_boss_defeat(186, 3, 128, false, nil, true), "Expected Boss 4 (Tamamo) defeated -> Stage 5 (ASHEN MARKET)")
+check(run_boss_defeat(186, 3, 128, false, nil, true), "Expected Boss 4 (Tamamo) defeated -> Stage 5 (FROST TEMPLE)")
 for _ = 1, 360 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 4 then break end
     step_n(1)
 end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 4 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
-    "Expected transition to Stage 5 (ASHEN MARKET) with HP=3")
+    "Expected transition to Stage 5 (FROST TEMPLE) with HP=3")
 
-check(run_boss_defeat(186, 10, 240, false, false), "Expected Boss 5 (Oni) defeated -> Stage 6 (SKY SHRINE)")
+check(run_boss_defeat(186, 8, 240, false, true), "Expected Boss 5 (Yuki-Onna in Frost Temple) defeated -> Stage 6 (SKY SHRINE)")
 for _ = 1, 360 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 5 then break end
     step_n(1)
@@ -2607,8 +2607,40 @@ check(memory.readbyte(ADV_BASE + OFF_AP_TYPE) == 0,
     string.format("Expected proof shield pickup collected at y=392 (type=%d y=%d)",
         memory.readbyte(ADV_BASE + OFF_AP_TYPE), r16(ADV_BASE + OFF_AP_Y)))
 check(memory.readbyte(ADDR_P_SHIELD) == 1, "Expected shield flag set by proof pickup")
+-- Verify floating flashing powerup pickup label above hero ("MIRROR SHIELD" = 0x80..0x85)
+local ADDR_PUP_MSG_ID  = assert(SYM["_pup_msg_id"])
+local ADDR_PUP_MSG_TMR = assert(SYM["_pup_msg_tmr"])
+check(memory.readbyte(ADDR_PUP_MSG_ID) == 1 and memory.readbyte(ADDR_PUP_MSG_TMR) >= 20,
+    string.format("Expected pup_msg_id=1 & pup_msg_tmr>=20 (id=%d tmr=%d)",
+        memory.readbyte(ADDR_PUP_MSG_ID), memory.readbyte(ADDR_PUP_MSG_TMR)))
+local saw_lbl_on, saw_lbl_off = false, false
+for _ = 1, 20 do
+    memory.writebyte(ADDR_P_INVULN, 40)
+    step_n(1)
+    local lbl_cnt = 0
+    local py_scr = memory.readbyte(ADDR_P_PY)
+    for e = 0, 63 do
+        local sy = memory.readbyte(ADDR_OAM_BUF + e * 4)
+        local t  = memory.readbyte(ADDR_OAM_BUF + e * 4 + 1)
+        if sy < 240 and t >= 0x80 and t <= 0x85 and sy < py_scr then
+            lbl_cnt = lbl_cnt + 1
+        end
+    end
+    if lbl_cnt == 6 then
+        if not saw_lbl_on then
+            saw_lbl_on = true
+            save_shot("screenshots/adventure_pup_label.png")
+        end
+    elseif lbl_cnt == 0 then
+        saw_lbl_off = true
+    end
+    if saw_lbl_on and saw_lbl_off then break end
+end
+check(saw_lbl_on and saw_lbl_off, string.format(
+    "Expected flashing MIRROR SHIELD label (6 tiles above hero) to alternate ON and OFF (on=%s off=%s)",
+    tostring(saw_lbl_on), tostring(saw_lbl_off)))
 -- Stomp vector: slime #1 patrols (24..48, 328); land on it from above.
-write_u16(ADV_BASE + OFF_PX, 32)
+write_u16(ADV_BASE + OFF_PX, r16(ADV_BASE + OFF_EN_X + 2))
 write_u16(ADV_BASE + OFF_PY, 314)
 memory.writebyte(ADDR_P_GND, 0)
 memory.writebyte(ADDR_P_VX, 0)
@@ -2756,8 +2788,8 @@ local function test_boss_rush()
 
     -- Chain through ALL 11 campaign bosses (0..10) -> ADVENTURE CLEAR!
     local expected_types = {
-        [0] = 0,  [1] = 9,  [2] = 8,  [3] = 3,
-        [4] = 10, [5] = 4,  [6] = 11, [7] = 12,
+        [0] = 0,  [1] = 10, [2] = 9,  [3] = 3,
+        [4] = 8,  [5] = 4,  [6] = 11, [7] = 12,
         [8] = 13, [9] = 10, [10] = 8
     }
     for stg = 0, 9 do

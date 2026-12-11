@@ -50,6 +50,9 @@ unsigned char update_powerups_b2(void) {
             }
             pup_type[i] = PUP_NONE;
             pup_tmr[i] = 120;
+            pup_msg_id = t;
+            pup_msg_p = j;
+            pup_msg_tmr = 120;
             spawn_particle(px, py, SPR_SPARK, j);
             return SFX_POWERUP;
         }
@@ -531,17 +534,16 @@ static void draw_archer_oam_b2(void) {
             fast_spr();
         }
 
-        if (p_shield[d_idx] && (!p_wings[d_idx] || (frame_cnt & 4))) {
-            zp_sx = d_sx; zp_sx += 10;
-            zp_sy = d_sy; zp_sy += 2;
-            zp_st = SPR_PUP_SHIELD;
-            zp_sa = 1;
-            fast_spr();
-        } else if (p_wings[d_idx]) {
-            zp_sx = d_sx; zp_sx += 10;
-            zp_sy = d_sy; zp_sy += 2;
-            zp_st = SPR_PUP_WINGS;
-            zp_sa = 2;
+        if (p_shield[d_idx] || p_wings[d_idx]) {
+            zp_sx = (unsigned char)(d_sx + 10);
+            zp_sy = (unsigned char)(d_sy + 2);
+            if (p_shield[d_idx] && (!p_wings[d_idx] || (frame_cnt & 4))) {
+                zp_st = SPR_PUP_SHIELD;
+                zp_sa = 1;
+            } else {
+                zp_st = SPR_PUP_WINGS;
+                zp_sa = 2;
+            }
             fast_spr();
         }
 
@@ -556,26 +558,44 @@ static void draw_archer_oam_b2(void) {
     }
 }
 
+/* Floating flashing powerup pickup name above the hero for ~2 seconds (120 frames).
+   Reuses static bank2 vars d_px..d_d (0 bytes added to ADV_BSS). */
+static void draw_pup_msg_b2(void) {
+    if (pup_msg_tmr == 0 || game_state != STATE_PLAY) return;
+    pup_msg_tmr--;
+    /* Crisp readable flash: ON 12 frames, OFF 4 frames */
+    if ((pup_msg_tmr & 15) >= 12) return;
+    if (!p_alive[pup_msg_p]) return;
+    d_px = p_px[pup_msg_p];
+    d_py = p_py[pup_msg_p];
+    if (d_py >= 240) return;
+    d_sx = (d_px >= 20) ? ((d_px <= 224) ? (unsigned char)(d_px - 18) : 206) : 2;
+    d_sy = (d_py >= 22) ? (unsigned char)(d_py - 14) : 8;
+    d_d = (unsigned char)(pup_msg_id - 1);
+    d_d <<= 1;
+    d_base = (unsigned char)(SPR_PUP_LBL_BASE + d_d + (d_d << 1));
+    d_attr = (pup_msg_id <= 8) ? pup_pals2[pup_msg_id] : 0;
+    for (d_d = 0; d_d < 6; d_d++) {
+        if (spr_idx >= 244) break;
+        PUT_SPR2(d_sx, d_sy, d_base, d_attr);
+        d_sx += 8;
+        d_base++;
+    }
+}
+
 static void draw_world_oam_b2(void) {
     unsigned char i;
     d_d = (frame_cnt & 8) ? 1 : 0;
-    if (pup_type[0]) {
-        zp_sx = pup_x[0];
-        zp_sy = pup_y[0]; if (d_d) zp_sy--;
-        zp_st = pup_tiles2[pup_type[0]];
-        zp_sa = pup_pals2[pup_type[0]];
-        fast_spr();
-    } else if (pup_tmr[0] > 0 && pup_tmr[0] < 32) {
-        PUT_SPR2(pup_x[0], pup_y[0], SPR_CHEST, 3);
-    }
-    if (pup_type[1]) {
-        zp_sx = pup_x[1];
-        zp_sy = pup_y[1]; if (d_d) zp_sy--;
-        zp_st = pup_tiles2[pup_type[1]];
-        zp_sa = pup_pals2[pup_type[1]];
-        fast_spr();
-    } else if (pup_tmr[1] > 0 && pup_tmr[1] < 32) {
-        PUT_SPR2(pup_x[1], pup_y[1], SPR_CHEST, 3);
+    for (i = 0; i < MAX_PUPS; i++) {
+        if (pup_type[i]) {
+            zp_sx = pup_x[i];
+            zp_sy = pup_y[i]; if (d_d) zp_sy--;
+            zp_st = pup_tiles2[pup_type[i]];
+            zp_sa = pup_pals2[pup_type[i]];
+            fast_spr();
+        } else if (pup_tmr[i] > 0 && pup_tmr[i] < 32) {
+            PUT_SPR2(pup_x[i], pup_y[i], SPR_CHEST, 3);
+        }
     }
 
     if (br_active_cnt > 0) {
@@ -603,12 +623,12 @@ static void draw_world_oam_b2(void) {
     }
 
     d_base = (frame_cnt & 4) ? SPR_SHURIKEN1 : SPR_SHURIKEN2;
-    if (h_active[0]) {
-        PUT_SPR2(h_x[0], h_y[0], d_base, 0);
+    for (i = 0; i < MAX_HAZARDS; i++) {
+        if (h_active[i]) {
+            PUT_SPR2(h_x[i], h_y[i], d_base, 0);
+        }
     }
-    if (h_active[1]) {
-        PUT_SPR2(h_x[1], h_y[1], d_base, 0);
-    }
+    draw_pup_msg_b2();
 }
 
 static const unsigned char adv_arr_tile2[8] = {
@@ -1036,33 +1056,19 @@ static void adv_render_sprites_b2(void) {
 
     if (adv.boss_lock) return;
 
+    draw_pup_msg_b2();
+
     /* Mid-level Checkpoint Flagpoles (chk1 + optional chk2) */
-    if (adv.chk_x) {
-        dx = adv.chk_x - cam0;
+    for (i = 0; i < 2; i++) {
+        unsigned int ckx = i ? adv.chk2_x : adv.chk_x;
+        if (!ckx) continue;
+        dx = ckx - cam0;
         if (dx < 248) {
-            unsigned int sy = tall ? (adv.chk_y - cam1) : adv.chk_y;
+            unsigned int sy = tall ? ((i ? adv.chk2_y : adv.chk_y) - cam1) : (i ? adv.chk2_y : adv.chk_y);
             if (sy >= 12 && sy < 224) {
                 unsigned char cx = (unsigned char)dx;
                 unsigned char cys = (unsigned char)sy;
-                unsigned char fhit = (unsigned char)(adv.chk_hit & 1);
-                unsigned char f_y = fhit ? (unsigned char)(cys - 9 + adv.chk_anim) : (unsigned char)(cys + 5);
-                st = fhit ? ((frame_cnt & 8) ? SPR_FLAG_0 : SPR_FLAG_1) : SPR_FLAG_0;
-                sa = fhit ? 0 : 1;
-                PUT_SPR2(cx, (unsigned char)(cys - 10), SPR_FLAG_TOP, 3);
-                PUT_SPR2(cx, (unsigned char)(cys - 2),  SPR_FLAG_POLE, 3);
-                PUT_SPR2(cx, (unsigned char)(cys + 6),  SPR_FLAG_POLE, 3);
-                PUT_SPR2((unsigned char)(cx + 5), f_y, st, sa);
-            }
-        }
-    }
-    if (adv.chk2_x) {
-        dx = adv.chk2_x - cam0;
-        if (dx < 248) {
-            unsigned int sy = tall ? (adv.chk2_y - cam1) : adv.chk2_y;
-            if (sy >= 12 && sy < 224) {
-                unsigned char cx = (unsigned char)dx;
-                unsigned char cys = (unsigned char)sy;
-                unsigned char fhit = (unsigned char)(adv.chk_hit & 2);
+                unsigned char fhit = (unsigned char)(adv.chk_hit & (i ? 2 : 1));
                 unsigned char f_y = fhit ? (unsigned char)(cys - 9 + adv.chk_anim) : (unsigned char)(cys + 5);
                 st = fhit ? ((frame_cnt & 8) ? SPR_FLAG_0 : SPR_FLAG_1) : SPR_FLAG_0;
                 sa = fhit ? 0 : 1;
@@ -1194,21 +1200,17 @@ void render_sprites_b2(void) {
         return;
     }
 
-    /* Use a local rotation base (draw_archer_oam_b2 overwrites static d_base) and
-       alternate player vs. arrow/world OAM order each frame for 8-sprites/scanline fairness */
+    /* Alternate player vs. arrow/world OAM order each frame for 8-sprites/scanline fairness */
     rot = frame_cnt & 3;
     if (frame_cnt & 1) {
         fast_arrows_oam();
         if (game_state != STATE_TITLE) draw_world_oam_b2();
-        for (i = 0; i < MAX_PLAYERS; i++) {
-            d_idx = (rot + i) & 3;
-            if (p_active[d_idx]) draw_archer_oam_b2();
-        }
-    } else {
-        for (i = 0; i < MAX_PLAYERS; i++) {
-            d_idx = (rot + i) & 3;
-            if (p_active[d_idx]) draw_archer_oam_b2();
-        }
+    }
+    for (i = 0; i < MAX_PLAYERS; i++) {
+        d_idx = (rot + i) & 3;
+        if (p_active[d_idx]) draw_archer_oam_b2();
+    }
+    if (!(frame_cnt & 1)) {
         fast_arrows_oam();
         if (game_state != STATE_TITLE) draw_world_oam_b2();
     }

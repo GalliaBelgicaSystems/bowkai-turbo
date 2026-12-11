@@ -182,6 +182,7 @@ void load_arena_b3(unsigned char idx) {
     br_active_cnt = 0;
     for (c = 0; c < MAX_GHOSTS; c++) gh_active[c] = 0;
     for (c = 0; c < MAX_PARTICLES; c++) pt_tmr[c] = 0;
+    pup_msg_tmr = 0;
 
     /* Spawn initial TowerFall powerups on arena pedestals (inactive in Trials) */
     for (c = 0; c < MAX_PUPS; c++) {

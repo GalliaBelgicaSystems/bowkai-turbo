@@ -2437,9 +2437,318 @@ def build_chr():
         grid[6][6] = 1
         put_16x16_grid(pt1_adv_enemies, 0x70 + t_idx * 4, grid)
 
+    # --- Floating Powerup Pickup Name Banners (0x80..0xB5: 9 x 6 tiles = 54 tiles) ---
+    # Written into BOTH pt1 (Arcade) and pt1_adv_enemies (Adventure traversal) AFTER all boss
+    # banks have already cloned pt1, so zero boss tiles are affected.
+    PUP_MINI_FONT = {
+        'A': [".#.", "#.#", "###", "#.#", "#.#"],
+        'B': ["##.", "#.#", "##.", "#.#", "##."],
+        'C': [".##", "#..", "#..", "#..", ".##"],
+        'D': ["##.", "#.#", "#.#", "#.#", "##."],
+        'E': ["###", "#..", "##.", "#..", "###"],
+        'G': [".###", "#...", "#.##", "#..#", ".###"],
+        'H': ["#.#", "#.#", "###", "#.#", "#.#"],
+        'I': ["#", "#", "#", "#", "#"],
+        'K': ["#.#", "#.#", "##.", "#.#", "#.#"],
+        'L': ["#..", "#..", "#..", "#..", "###"],
+        'M': ["#...#", "##.##", "#.#.#", "#...#", "#...#"],
+        'N': ["#..#", "##.#", "#.##", "#..#", "#..#"],
+        'O': [".#.", "#.#", "#.#", "#.#", ".#."],
+        'P': ["##.", "#.#", "##.", "#..", "#.."],
+        'R': ["##.", "#.#", "##.", "#.#", "#.#"],
+        'S': [".##", "#..", ".#.", "..#", "##."],
+        'T': ["###", ".#.", ".#.", ".#.", ".#."],
+        'U': ["#.#", "#.#", "#.#", "#.#", "###"],
+        'W': ["#...#", "#...#", "#.#.#", "##.##", "#...#"],
+        '+': ["...", ".#.", "###", ".#.", "..."],
+        '1': [".#", "##", ".#", ".#", ".#"],
+    }
+    PUP_LABEL_STRINGS = [
+        "MIRROR SHIELD",  # 1: PUP_SHIELD   (0x80..0x85)
+        "TENGU WINGS",    # 2: PUP_WINGS    (0x86..0x8B)
+        "BOMB ARROWS",    # 3: PUP_BOMB     (0x8C..0x91)
+        "BOLT ARROWS",    # 4: PUP_BOLT     (0x92..0x97)
+        "PRISM ARROWS",   # 5: PUP_RICOCHET (0x98..0x9D)
+        "DRILL ARROWS",   # 6: PUP_DRILL    (0x9E..0xA3)
+        "BRAMBLE",        # 7: PUP_BRAMBLE  (0xA4..0xA9)
+        "SHADOW CLOAK",   # 8: PUP_CLOAK    (0xAA..0xAF)
+        "+1 HEART",       # 9: PUP_HEART    (0xB0..0xB5)
+    ]
+
+    def render_pup_label_tiles(text):
+        def measure(sp_w):
+            w = 0
+            for idx_c, ch in enumerate(text):
+                if ch == ' ':
+                    w += sp_w
+                else:
+                    if idx_c > 0 and text[idx_c - 1] != ' ':
+                        w += 1
+                    w += len(PUP_MINI_FONT[ch][0])
+            return w
+
+        sp_w = 3 if measure(3) <= 46 else 2
+        tw_px = measure(sp_w)
+        assert tw_px <= 46, f"Powerup label '{text}' too wide ({tw_px}px > 46px)"
+        fg = [[0] * 48 for _ in range(8)]
+        cx = (48 - tw_px) // 2
+        for idx_c, ch in enumerate(text):
+            if ch == ' ':
+                cx += sp_w
+                continue
+            if idx_c > 0 and text[idx_c - 1] != ' ':
+                cx += 1
+            glyph = PUP_MINI_FONT[ch]
+            gw = len(glyph[0])
+            for gy in range(5):
+                for gx in range(gw):
+                    if glyph[gy][gx] == '#':
+                        fg[1 + gy][cx + gx] = 1
+            cx += gw
+        # Build 48x8 2bpp grid: 3 = bright text, 1 = crisp 1px black outline, 2 = colored accent underline
+        grid = [[0] * 48 for _ in range(8)]
+        for y in range(8):
+            for x in range(48):
+                if fg[y][x]:
+                    grid[y][x] = 3
+                else:
+                    nbr = False
+                    for dy in (-1, 0, 1):
+                        for dx in (-1, 0, 1):
+                            ny, nx = y + dy, x + dx
+                            if 0 <= ny < 8 and 0 <= nx < 48 and fg[ny][nx]:
+                                nbr = True
+                                break
+                        if nbr:
+                            break
+                    if nbr:
+                        grid[y][x] = 1
+        # Accent colored bottom highlight row directly beneath letters (y=7 where y=6 is black outline)
+        for x in range(48):
+            if grid[6][x] == 1 and grid[5][x] == 3:
+                grid[7][x] = 2
+        tiles = []
+        for t in range(6):
+            tile = [grid[py][t * 8 : (t + 1) * 8] for py in range(8)]
+            tiles.append(encode_tile(tile))
+        return tiles
+
+    for lbl_i, lbl_text in enumerate(PUP_LABEL_STRINGS):
+        lbl_tiles = render_pup_label_tiles(lbl_text)
+        base_slot = 0x80 + lbl_i * 6
+        for t_off, t_bytes in enumerate(lbl_tiles):
+            pt1[base_slot + t_off] = t_bytes
+            pt1_adv_enemies[base_slot + t_off] = t_bytes
+
+    # --- Bank 14 (PT0 Generic Japanese Tileset from assets/reference/japanese-tileset.png) ---
+    # Used for Japanese village/citadel/temple/shrine/pagoda stages (Stages 1, 2, 3, 6, 9, 12)
+    # while Bank 0 stays for Ice/Snow (Yuki-Onna), Desert, Title/Menu, and Arcade arenas.
+    pt0_japan = list(pt0)
+    jp_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "japanese-tileset.png")).convert("RGBA")
+
+    def jp_quant_8x8(box, mode="warm", flip_v=False, opaque_bg=False):
+        """Downsample a source tile cell from japanese-tileset.png into an 8x8 2bpp NES tile."""
+        sub = jp_im.crop(box)
+        sw, sh = sub.size
+        spx = sub.load()
+        grid = [[0] * 8 for _ in range(8)]
+        for ty in range(8):
+            sy0 = int(ty * sh / 8)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / 8))
+            for tx in range(8):
+                sx0 = int(tx * sw / 8)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / 8))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128 or (not opaque_bg and r > 246 and g > 246 and b > 246):
+                            cnt[0] += 1
+                            continue
+                        lum = 0.299 * r + 0.587 * g + 0.114 * b
+                        if mode == "grass":
+                            # Pal 1 on Forest (0F, 07 earth, 1A green, 2A bright green)
+                            if lum < 36:
+                                cnt[0] += 1
+                            elif g > r + 15 and g > b + 15:
+                                cnt[3 if g > 148 else 2] += 1
+                            else:
+                                cnt[1] += 1  # rich earth brown
+                        elif mode == "earth":
+                            # Packed earth fill: solid rich brown (1) with subtle darker soil specks (0)
+                            if lum < 64:
+                                cnt[0] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "stone":
+                            # Cobblestone masonry (Pal 1: 0F, 00 dark grey, 10 mid grey, 30 white)
+                            if lum < 68:
+                                cnt[0] += 1
+                            elif lum < 122:
+                                cnt[1] += 1
+                            elif lum < 168:
+                                cnt[2] += 1
+                            else:
+                                cnt[3] += 1
+                        elif mode == "wood":
+                            # Pal 0 (0F outline, 07 warm cedar wood, 37 sunlit plank top highlight)
+                            if lum < 52:
+                                cnt[0] += 1
+                            elif lum >= 145:
+                                cnt[3] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "torii":
+                            # Crimson Torii gate / red bridge (Pal 0: 0F, 07 shadow, 16 red, 37 highlight)
+                            if lum < 56:
+                                cnt[0] += 1
+                            elif r > g + 35 and r > 125:
+                                cnt[2] += 1
+                            elif lum >= 155:
+                                cnt[3] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "shoji":
+                            # Shoji sliding screen (Pal 0: 0F outline, 07 wood frame, 37 cream paper)
+                            if lum < 55:
+                                cnt[0] += 1
+                            elif lum < 155:
+                                cnt[1] += 1
+                            else:
+                                cnt[3] += 1
+                        elif mode == "lantern":
+                            # Hanging chochin paper lantern (Pal 0: 0F, 07 rim, 16 warm band, 37 cream glow)
+                            if lum < 55:
+                                cnt[0] += 1
+                            elif lum >= 195:
+                                cnt[3] += 1
+                            elif lum >= 135:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "foliage":
+                            # Bamboo / Bonsai pine (Pal 1: 0F, 07 trunk, 1A green, 2A bright green)
+                            if lum < 45:
+                                cnt[0] += 1
+                            elif g > r + 8 and g > b + 8:
+                                cnt[3 if lum >= 132 else 2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "roof":
+                            # Kawara tiled roof (Pal 0: 0F, 07 shadow, 16 ridge, 37 tile highlight)
+                            if lum < 46:
+                                cnt[0] += 1
+                            elif lum < 84:
+                                cnt[1] += 1
+                            elif lum < 114:
+                                cnt[2] += 1
+                            else:
+                                cnt[3] += 1
+                        elif mode == "crate":
+                            # Destructible cracked timber/stone block (Pal 1: 0 cracks, 1 body, 2 highlight)
+                            if lum < 74:
+                                cnt[0] += 1
+                            elif lum < 146:
+                                cnt[1] += 1
+                            else:
+                                cnt[2] += 1
+                        else:  # "spike" / steel (Pal 2: 0F, 01/02 dark, 11/12 mid steel, 30 bright glint)
+                            if lum < 48:
+                                cnt[0] += 1
+                            elif lum < 105:
+                                cnt[1] += 1
+                            elif lum < 158:
+                                cnt[2] += 1
+                            else:
+                                cnt[3] += 1
+                fg = cnt[1] + cnt[2] + cnt[3]
+                tot = fg + cnt[0]
+                if not opaque_bg and fg * 3 < tot:
+                    val = 0
+                elif opaque_bg and cnt[0] * 3 > tot * 2:
+                    val = 0
+                else:
+                    best = max((1, 2, 3), key=lambda k: cnt[k])
+                    val = best if (opaque_bg or cnt[best] > 0) else 0
+                grid[7 - ty if flip_v else ty][tx] = val
+        return grid
+
+    # Solid terrain & interactive tiles
+    jp_grass = jp_quant_8x8((0, 0, 213, 213), mode="grass", opaque_bg=True)
+    # Lush grass crown flush on top of rich brown earth (no floating gap)
+    jp_grass[0] = [3, 2, 3, 2, 2, 3, 2, 3]
+    jp_grass[1] = [2, 3, 2, 3, 2, 2, 3, 2]
+    jp_grass[2] = [2, 2, 1, 2, 2, 1, 2, 2]
+    pt0_japan[0x10] = encode_tile(jp_grass)                                                            # TILE_STONE_TOP: Grass on earth
+    # Rich seamless packed earth fill (brown soil with subtle darker organic pebbles)
+    jp_earth = [[1] * 8 for _ in range(8)]
+    for py_e, px_e in ((1, 2), (1, 6), (3, 4), (4, 1), (5, 5), (6, 2), (7, 6)):
+        jp_earth[py_e][px_e] = 0
+    pt0_japan[0x11] = encode_tile(jp_earth)                                                            # TILE_STONE: Rich earth fill
+    jp_wood = jp_quant_8x8((0, 226, 213, 433), mode="wood")
+    jp_wood[0] = [0, 3, 3, 3, 3, 3, 3, 0]
+    jp_wood[1] = [1, 3, 1, 3, 3, 1, 3, 1]
+    jp_wood[2] = [1, 1, 1, 1, 1, 1, 1, 1]
+    pt0_japan[0x12] = encode_tile(jp_wood)                                                             # TILE_WOOD: Warm cedar wooden beam
+    jp_bridge = jp_quant_8x8((2276, 887, 2488, 1091), mode="torii")
+    jp_bridge[0] = [3, 2, 3, 2, 3, 2, 3, 2]
+    pt0_japan[0x13] = encode_tile(jp_bridge)                                                           # TILE_BRIDGE: Red Japanese bridge deck
+    jp_spk = jp_quant_8x8((0, 1170, 213, 1311), mode="spike")
+    # Crisp gleaming 3-prong steel floor spikes on cobblestone base
+    jp_spk[0] = [0, 3, 0, 0, 3, 0, 0, 3]
+    jp_spk[1] = [0, 3, 2, 0, 3, 2, 0, 3]
+    jp_spk[2] = [2, 3, 2, 2, 3, 2, 2, 3]
+    pt0_japan[0x14] = encode_tile(jp_spk)                                                              # TILE_SPIKE_UP: Steel spikes on stone
+    pt0_japan[0x15] = encode_tile(list(reversed(jp_spk)))                                              # TILE_SPIKE_DN: Ceiling spikes
+    pt0_japan[0x16] = encode_tile(jp_quant_8x8((726, 226, 856, 433), mode="wood"))                     # TILE_PILLAR: Timber pillar
+    jp_crate = jp_quant_8x8((11, 1331, 201, 1524), mode="crate", opaque_bg=True)
+    # Crisp diagonal crate brace + X crack lines so destructible blocks are instantly readable
+    jp_crate[0] = [0, 1, 1, 1, 1, 1, 1, 0]
+    jp_crate[7] = [0, 1, 1, 1, 1, 1, 1, 0]
+    for k in range(1, 7):
+        jp_crate[k][0] = 0; jp_crate[k][7] = 0
+        jp_crate[k][k] = 0
+    pt0_japan[0x18] = encode_tile(jp_crate)                                                            # TILE_CRACKED: Destructible wooden crate
+    pt0_japan[0x19] = encode_tile(jp_quant_8x8((685, 0, 898, 213), mode="stone", opaque_bg=True))      # TILE_CASTLE_TOP: Cobblestone masonry top
+    pt0_japan[0x1A] = encode_tile(jp_quant_8x8((1140, 0, 1352, 213), mode="stone", opaque_bg=True))    # TILE_CASTLE_FILL: Stacked cobblestone wall
+    # Japanese architectural & nature decorations
+    pt0_japan[0x80] = encode_tile(jp_quant_8x8((0, 887, 213, 1091), mode="torii"))                     # TILE_TORII_L: Red Torii left roof
+    pt0_japan[0x81] = encode_tile(jp_quant_8x8((456, 887, 670, 1091), mode="torii"))                   # TILE_TORII_M: Red Torii crossbar
+    pt0_japan[0x82] = encode_tile(jp_quant_8x8((228, 887, 441, 1091), mode="torii"))                   # TILE_TORII_R: Red Torii right roof
+    pt0_japan[0x83] = encode_tile(jp_quant_8x8((705, 887, 875, 1091), mode="torii"))                   # TILE_TORII_P: Red Torii stone-footed pillar
+    jp_lant = jp_quant_8x8((2074, 1107, 2234, 1311), mode="lantern")
+    # Symmetric glowing chochin paper lantern with hanging cord & wooden caps
+    jp_lant = [
+        [0, 0, 0, 1, 1, 0, 0, 0],
+        [0, 0, 1, 1, 1, 1, 0, 0],
+        [0, 2, 3, 3, 3, 3, 2, 0],
+        [0, 2, 2, 3, 3, 2, 2, 0],
+        [0, 2, 3, 3, 3, 3, 2, 0],
+        [0, 2, 2, 3, 3, 2, 2, 0],
+        [0, 0, 1, 2, 2, 1, 0, 0],
+        [0, 0, 0, 1, 1, 0, 0, 0],
+    ]
+    pt0_japan[0x84] = encode_tile(jp_lant)                                                             # TILE_LANTERN: Hanging chochin paper lantern
+    pt0_japan[0x85] = encode_tile(jp_quant_8x8((1368, 1107, 1579, 1311), mode="foliage"))              # TILE_BAMBOO: Japanese bamboo stalks
+    pt0_japan[0x86] = encode_tile(jp_quant_8x8((1601, 1107, 1806, 1311), mode="foliage"))              # TILE_BAMBOO_LF: Japanese bonsai/pine tree
+    jp_shoji = jp_quant_8x8((0, 667, 213, 872), mode="shoji", opaque_bg=True)
+    # Preserve crisp inner Japanese shoji lattice muntins inside warm cream paper
+    for k in range(1, 7):
+        jp_shoji[3][k] = 1
+        jp_shoji[k][3] = 1
+    pt0_japan[0x87] = encode_tile(jp_shoji)                                                            # TILE_SHOJI: Shoji sliding screen
+    jp_rfl = jp_quant_8x8((0, 448, 213, 652), mode="roof")
+    for k in range(8):
+        if 7 - k >= 0:
+            jp_rfl[k][7 - k] = 3
+            if 7 - k + 1 < 8:
+                jp_rfl[k][7 - k + 1] = 2
+    pt0_japan[0x88] = encode_tile(jp_rfl)                                                              # TILE_ROOF_L: Sloped kawara tiled roof left
+    pt0_japan[0x89] = encode_tile([list(reversed(row)) for row in jp_rfl])                             # TILE_ROOF_R: Sloped kawara tiled roof right
+
     # 64 KB CHR-ROM = 16 x 4KB MMC1 banks:
-    #   Bank 0: PT0 background
-    #   Bank 1: PT1 default sprites (Daitengu, Kenshin)
+    #   Bank 0: PT0 default background (Splash, Title, Menu, Arcade, Ice/Snow, Desert)
+    #   Bank 1: PT1 default sprites (Daitengu, Kenshin, Arcade powerup labels)
     #   Bank 2: PT1 Yuki-Onna sprites
     #   Bank 3: PT1 Tsuchigumo sprites
     #   Bank 4: PT1 Oni sprites (8 poses + 3x 16x16 shockwaves + rock debris)
@@ -2451,13 +2760,14 @@ def build_chr():
     #   Bank 10: PT0 Yamata-no-Orochi full-screen 26x21 BG (frame 1 breathing shimmer)
     #   Bank 11: PT1 Yamata-no-Orochi sprites (16x16 head aura + 4 elemental attacks + neck/bite)
     #   Bank 12: PT1 Nure-onna sprites (7 poses + hole portal + blazing fireball)
-    #   Bank 13: PT1 Adventure standard enemies (Wanyudo 0x60..0x6F + Flying Tengu 0x70..0x7F)
-    #   Banks 14..15: spare PT1 banks
+    #   Bank 13: PT1 Adventure standard enemies (Wanyudo 0x60..0x6F + Flying Tengu 0x70..0x7F + powerup labels)
+    #   Bank 14: PT0 Generic Japanese tileset (Stages 1, 2, 3, 6, 9, 12 from assets/reference/japanese-tileset.png)
+    #   Bank 15: spare bank
     chr_data = (
         b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1_tsuchi)
         + b"".join(pt1_oni) + b"".join(pt1_gasha) + b"".join(pt0_gasha_idle) + b"".join(pt0_gasha_roar)
         + b"".join(pt1_fox) + b"".join(pt0_orochi0) + b"".join(pt0_orochi1) + b"".join(pt1_orochi)
-        + b"".join(pt1_nure) + b"".join(pt1_adv_enemies) + b"".join(pt1) * 2
+        + b"".join(pt1_nure) + b"".join(pt1_adv_enemies) + b"".join(pt0_japan) + b"".join(pt1)
     )
     assert len(chr_data) == 65536, f"Expected 65536 bytes, got {len(chr_data)}"
 
@@ -2630,7 +2940,7 @@ def build_chr():
             blit_grid(p, pt1_adv_enemies, 0x70 + i * 4, 2, 2, 6 + i * 20, 6, PAL_CRIMSON)
     save_preview("preview_tengu_enemy.png", 6 + 4 * 20 + 2, 28, _draw_tengu_en)
 
-    # 11. Powerups (all 8 icons in README order + refresh screenshots/pup_*.png 60x60 README icons)
+    # 11. Powerups (all 8 icons + floating pickup text labels + refresh screenshots/pup_*.png 60x60 README icons)
     pup_preview_specs = [
         ("shield",   0x35, PAL_BLUE),
         ("wings",    0x36, PAL_CRIMSON),
@@ -2642,15 +2952,34 @@ def build_chr():
         ("cloak",    0x41, PAL_BLUE),
     ]
     def _draw_pups(p):
-        for i, (_, tidx, pal) in enumerate(pup_preview_specs):
-            blit_tile(p, pt1, tidx, 6 + (i % 4) * 14, 6 + (i // 4) * 14, pal)
-    save_preview("preview_powerups.png", 6 + 4 * 14 + 2, 6 + 2 * 14 + 2, _draw_pups)
+        all_rows = pup_preview_specs + [("heart", 0x47, PAL_CRIMSON)]
+        for i, (_, tidx, pal) in enumerate(all_rows):
+            ry = 6 + i * 12
+            blit_tile(p, pt1, tidx, 6, ry, pal)
+            blit_grid(p, pt1, 0x80 + i * 6, 6, 1, 18, ry, pal)
+    save_preview("preview_powerups.png", 18 + 48 + 6, 6 + 9 * 12 + 4, _draw_pups)
     for pname, tidx, pal in pup_preview_specs:
         icon = Image.new("RGB", (10, 10), BG_COL)
         blit_tile(icon.load(), pt1, tidx, 1, 1, pal)
         icon.resize((60, 60), Image.NEAREST).save(os.path.join(REPO_ROOT, "screenshots", f"pup_{pname}.png"))
 
-    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 11 sprite previews in assets/")
+    # 12. Japanese Generic Tileset (Bank 14 pt0_japan: 20 tiles rendered with exact NES Stage 1/2 palettes)
+    PAL_JP_WARM   = [BG_COL, (124, 52, 20), (200, 48, 36), (248, 224, 168)]   # 0F, 07, 16, 37
+    PAL_JP_FOREST = [BG_COL, (124, 52, 20), (0, 168, 68), (88, 216, 84)]      # 0F, 07, 1A, 2A
+    PAL_JP_STONE  = [BG_COL, (100, 100, 100), (168, 168, 168), (248, 248, 248)]  # 0F, 00, 10, 30
+    PAL_JP_STEEL  = [BG_COL, (32, 56, 136), (80, 128, 216), (248, 248, 248)]  # 0F, 01, 11, 30
+    jp_preview_tiles = [
+        (0x10, PAL_JP_FOREST), (0x11, PAL_JP_FOREST), (0x19, PAL_JP_STONE), (0x1A, PAL_JP_STONE), (0x18, PAL_JP_FOREST),
+        (0x12, PAL_JP_WARM),   (0x13, PAL_JP_WARM),   (0x16, PAL_JP_WARM),  (0x14, PAL_JP_STEEL), (0x15, PAL_JP_STEEL),
+        (0x80, PAL_JP_WARM),   (0x81, PAL_JP_WARM),   (0x82, PAL_JP_WARM),  (0x83, PAL_JP_WARM),  (0x84, PAL_JP_WARM),
+        (0x85, PAL_JP_FOREST), (0x86, PAL_JP_FOREST), (0x87, PAL_JP_WARM),  (0x88, PAL_JP_WARM),  (0x89, PAL_JP_WARM),
+    ]
+    def _draw_jp_tiles(p):
+        for i, (tidx, pal) in enumerate(jp_preview_tiles):
+            blit_tile(p, pt0_japan, tidx, 6 + (i % 5) * 14, 6 + (i // 5) * 14, pal)
+    save_preview("preview_japan_tileset.png", 6 + 5 * 14 + 2, 6 + 4 * 14 + 2, _draw_jp_tiles)
+
+    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 12 sprite/tile previews in assets/")
 
 
 if __name__ == "__main__":

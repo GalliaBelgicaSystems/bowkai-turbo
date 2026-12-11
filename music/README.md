@@ -38,7 +38,7 @@ triangle bass, big taiko **don/taka** drums. Hirajoshi / Insen / Iwato scales.
 | `battle_hirajoshi` | Main battle | A Hirajoshi | 150 | 24 | ~38s |
 | `title_shinobue` | Title screen | A Insen | 96 | 16 | ~40s |
 | `victory_gagaku` | Victory (ceremonial) | C Hirajoshi | 100 | 16 | ~38s |
-| `overtime_turbo` | Sudden-death overtime (drum assault + finale) | A Iwato | 180 | 44 | ~59s |
+| `overtime_turbo` | Sudden-death overtime (shamisen alarm + taiko drum assault) | A Iwato | 180 | 44 | ~61s |
 | `trials_kaze` | Trials time attack | D Hirajoshi | 144 | 24 | ~40s |
 | `menu_chaya` | Menu / lobby | A Insen (low) | 96 | 16 | ~40s |
 | `boss_shogun` | Boss / final | E Hirajoshi (low) | 120 | 20 | ~40s |

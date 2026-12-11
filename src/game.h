@@ -202,6 +202,8 @@
 #define SPR_FOX_WHIP_TIP    0xF0  /* 24x16 (3x2) extended whip lash + electric spark */
 #define SPR_FOX_FIRE0       0xF6  /* 16x8 (2x1) blazing blue Kitsunebi fireball */
 #define SPR_FOX_FIRE1       0xF7
+#define SPR_OROCHI_AURA     0x60  /* CHR1 bank 11: 16x16 active head elemental charge aura */
+#define SPR_OROCHI_FIRE     0x64  /* 16x16 elemental attacks: +0 Fire, +4 Ice, +8 Venom, +12 Boulder */
 #define SPR_ICE_SHARD_H     0xEB  /* Ice shard horizontal (E/W via OAM_FLIP_H) */
 #define SPR_ICE_SHARD_D    0xEC  /* Ice shard diagonal (NE/NW/SE/SW via OAM_FLIP_H/V) */
 #define SPR_ICE_SHARD_V    0xED  /* Ice shard vertical (N/S via OAM_FLIP_V) */
@@ -384,6 +386,7 @@ void __fastcall__ fast_arrow_save(void);
 #define BOSS_TSUCHIGUMO 9
 #define BOSS_ONI        10
 #define BOSS_GASHADOKURO 11
+#define BOSS_OROCHI_FULL 12
 /* AI handler + metasprite family: PT1 bank 1 holds 4 boss pairs; BOSS_YUKIONNA
    uses CHR1 bank 2, BOSS_TSUCHIGUMO bank 3, BOSS_ONI bank 4. */
 #define BOSS_FAMILY(t)  ((t) & 3)

@@ -34,9 +34,9 @@ static unsigned char adv_aim_8way_to_p1(unsigned int ox, unsigned int oy) {
     return (sdx >= 0) ? DIR_SE : DIR_SW;
 }
 
-static void adv_boss_aim_bolt(void) {
+static void adv_boss_aim_bolt(unsigned char kind) {
     adv_fire_arrow(4, adv.boss_x + 14, adv.boss_y + 14,
-        adv_aim_8way_to_p1(adv.boss_x + 16, adv.boss_y + 16), ARR_BOLT);
+        adv_aim_8way_to_p1(adv.boss_x + 16, adv.boss_y + 16), kind);
 }
 
 /* Shared terrain-aware platformer physics (walls, gravity, jumps, one-way drops) for on-foot bosses */
@@ -49,39 +49,43 @@ static unsigned char adv_enemy_bolts_full(void) {
 }
 
 /* Yuki-Onna 16-way shmup ice shard velocities (4.4 signed fixed point, speed ~1.75 px/f).
-   Index 0=E, 2=NE, 4=N, 6=NW, 8=W, 10=SW, 12=S, 14=SE (screen Y positive down). */
+   Index 0=E, 2=NE, 4=N, 6=NW, 8=W, 10=SW, 12=S, 14=SE. Y = yuki_vx16[(d + 4) & 15]. */
 static const signed char yuki_vx16[16] = {
      28,  26,  20,  11,   0, -11, -20, -26,
     -28, -26, -20, -11,   0,  11,  20,  26
 };
-static const signed char yuki_vy16[16] = {
-      0, -11, -20, -26, -28, -26, -20, -11,
-      0,  11,  20,  26,  28,  26,  20,  11
-};
+#define YUKI_VY16(d) (yuki_vx16[((d) + 4) & 15])
 
-/* Shared scratch locals for Yuki-Onna & Tsuchigumo helpers (keeps ADV_BSS tiny under -Cl). */
+/* Shared scratch locals for custom boss helpers (keeps ADV_BSS tiny under -Cl). */
 static unsigned char sp_k, sp_sx, sp_sy, sp_d;
 static signed int sp_nx, sp_ny;
+
+static unsigned char boss_alloc_proj(unsigned char kind, unsigned int x4, unsigned int y4,
+                                     signed char vx, signed char vy, unsigned char tmr) {
+    for (sp_k = 0; sp_k < MAX_ADV_ENEMIES; sp_k++) {
+        if (adv.en_type[sp_k] == EN_NONE) {
+            adv.en_type[sp_k] = kind;
+            adv.en_x[sp_k] = x4;
+            adv.en_y[sp_k] = y4;
+            adv.en_vx[sp_k] = vx;
+            adv.en_vy[sp_k] = vy;
+            adv.en_hp[sp_k] = 0;
+            adv.en_tmr[sp_k] = tmr;
+            return sp_k;
+        }
+    }
+    return 255;
+}
 
 /* Spawn one independent ice shard sprite in adv.en_* (reused while boss_lock == 1
    and boss_type == BOSS_YUKIONNA so player MAX_ARROWS slots stay completely free). */
 static void yuki_spawn_shard(unsigned char sx, unsigned char sy, unsigned char dir16) {
-    for (sp_k = 0; sp_k < MAX_ADV_ENEMIES; sp_k++) {
-        if (adv.en_type[sp_k] == EN_NONE) {
-            signed char vx = yuki_vx16[dir16];
-            signed char vy = yuki_vy16[dir16];
-            sp_nx = ((signed int)sx << 4) + (vx << 2);
-            sp_ny = ((signed int)sy << 4) + (vy << 2);
-            if (sp_nx < 0 || sp_nx >= (248 << 4) || sp_ny < (16 << 4) || sp_ny >= (232 << 4)) return;
-            adv.en_type[sp_k] = (unsigned char)(dir16 + 1);
-            adv.en_x[sp_k] = (unsigned int)sp_nx;
-            adv.en_y[sp_k] = (unsigned int)sp_ny;
-            adv.en_vx[sp_k] = vx;
-            adv.en_vy[sp_k] = vy;
-            adv.en_tmr[sp_k] = 160;
-            return;
-        }
-    }
+    signed char vx = yuki_vx16[dir16];
+    signed char vy = YUKI_VY16(dir16);
+    sp_nx = ((signed int)sx << 4) + (vx << 2);
+    sp_ny = ((signed int)sy << 4) + (vy << 2);
+    if (sp_nx < 0 || sp_nx >= (248 << 4) || sp_ny < (16 << 4) || sp_ny >= (232 << 4)) return;
+    boss_alloc_proj((unsigned char)(dir16 + 1), (unsigned int)sp_nx, (unsigned int)sp_ny, vx, vy, 160);
 }
 
 /* Step all active custom boss projectiles:
@@ -151,18 +155,7 @@ static void adv_step_boss_proj(unsigned char mode) {
 
 /* Spawn one Oni projectile (kind 1 = 16x16 ground shockwave, kind 2 = diagonal rock). */
 static void oni_spawn_proj(unsigned char sx, unsigned char sy, signed char vx, signed char vy, unsigned char kind) {
-    for (sp_k = 0; sp_k < MAX_ADV_ENEMIES; sp_k++) {
-        if (adv.en_type[sp_k] == EN_NONE) {
-            adv.en_type[sp_k] = kind;
-            adv.en_x[sp_k] = ((unsigned int)sx) << 4;
-            adv.en_y[sp_k] = ((unsigned int)sy) << 4;
-            adv.en_vx[sp_k] = vx;
-            adv.en_vy[sp_k] = vy;
-            adv.en_hp[sp_k] = 0;
-            adv.en_tmr[sp_k] = 140;
-            return;
-        }
-    }
+    boss_alloc_proj(kind, ((unsigned int)sx) << 4, ((unsigned int)sy) << 4, vx, vy, 140);
 }
 
 /* Fire 3 Tsuchigumo spider webs toward player: center stays straight on course;
@@ -188,25 +181,17 @@ static void tsuchi_spawn_volley(unsigned char mx, unsigned char my) {
         }
     }
     bvx = yuki_vx16[sp_d];
-    bvy = yuki_vy16[sp_d];
+    bvy = YUKI_VY16(sp_d);
     sp_d = (unsigned char)((sp_d + 4) & 15);
     sx0 = (signed char)(yuki_vx16[sp_d] >> 3);
-    sy0 = (signed char)(yuki_vy16[sp_d] >> 3);
+    sy0 = (signed char)(YUKI_VY16(sp_d) >> 3);
     for (w = 1; w <= 3; w++) {
         signed char ax = (w == 1) ? 0 : ((w == 2) ? sx0 : (signed char)(-sx0));
         signed char ay = (w == 1) ? 0 : ((w == 2) ? sy0 : (signed char)(-sy0));
-        for (sp_k = 0; sp_k < MAX_ADV_ENEMIES; sp_k++) {
-            if (adv.en_type[sp_k] == EN_NONE) {
-                adv.en_type[sp_k] = w;
-                adv.en_x[sp_k] = ((unsigned int)mx) << 4;
-                adv.en_y[sp_k] = ((unsigned int)my) << 4;
-                adv.en_vx[sp_k] = (signed char)(bvx + ax);
-                adv.en_vy[sp_k] = (signed char)(bvy + ay);
-                adv.en_minx[sp_k] = ((unsigned int)(unsigned char)ay << 8) | (unsigned char)ax;
-                adv.en_hp[sp_k] = d0;
-                adv.en_tmr[sp_k] = 160;
-                break;
-            }
+        if (boss_alloc_proj(w, ((unsigned int)mx) << 4, ((unsigned int)my) << 4,
+                            (signed char)(bvx + ax), (signed char)(bvy + ay), 160) < MAX_ADV_ENEMIES) {
+            adv.en_minx[sp_k] = ((unsigned int)(unsigned char)ay << 8) | (unsigned char)ax;
+            adv.en_hp[sp_k] = d0;
         }
     }
 }
@@ -486,7 +471,41 @@ void adv_step_enemies_boss_b5(void) {
             unsigned int band_top = (adv.boss_floor_y >= 176) ? (adv.boss_floor_y - 144) : 40;
             unsigned int band_bot = (adv.boss_floor_y >= 96) ? (adv.boss_floor_y - 58) : 120;
             unsigned char fast = (adv.boss_max_hp >= 12) ? 1 : 0;
-            if (adv.boss_type == BOSS_GASHADOKURO) {
+            if (adv.boss_type == BOSS_OROCHI_FULL) {
+                /* Yamata-no-Orochi: full-screen 8-headed dragon in BG (CHR0 9/10 shimmer).
+                   Player walks freely in front; heads telegraph and attack ONE AT A TIME (0..7)
+                   with generous breathing room between heads. */
+                static const unsigned char orochi_hx[8] = { 38, 56, 94, 90, 158, 156, 196, 216 };
+                static const unsigned char orochi_hy[8] = { 114, 76, 52, 108, 108, 52, 76, 114 };
+                sp_d = (unsigned char)(adv.boss_vx & 7);
+                sp_sx = orochi_hx[sp_d];
+                sp_sy = orochi_hy[sp_d];
+                adv.boss_x = adv.boss_cam_x + sp_sx - 16;
+                adv.boss_y = (unsigned int)(sp_sy - 16);
+                adv.boss_gnd = 1;
+                if ((frame_cnt & 31) == 0) set_chr0_b5((frame_cnt & 32) ? 10 : 9);
+                if (adv.boss_phase == 0) {
+                    /* Breathing room between head attacks */
+                    if (adv.boss_tmr > 0) adv.boss_tmr--;
+                    else {
+                        adv.boss_phase = 1;
+                        adv.boss_tmr = 34;
+                        adv_sfx(SFX_OVERTIME);
+                    }
+                } else {
+                    /* Single head telegraph & elemental blast */
+                    if (adv.boss_tmr == 10) {
+                        adv_boss_aim_bolt((unsigned char)(sp_d & 3));
+                        adv_sfx(SFX_SHOOT);
+                    }
+                    if (adv.boss_tmr > 0) adv.boss_tmr--;
+                    else {
+                        adv.boss_vx = (signed char)((sp_d + 1) & 7);
+                        adv.boss_phase = 0;
+                        adv.boss_tmr = (adv.boss_hp <= 6) ? 42 : 54;
+                    }
+                }
+            } else if (adv.boss_type == BOSS_GASHADOKURO) {
                 /* Gashadokuro: full-height Kraid-style giant skeleton on right side of screen
                    (CHR0 bank 6=IDLE, bank 7=ROAR). Roars to throw long spiky-tipped femur bones
                    that impale into the left wall so the player can jump on them to shoot its skull. */
@@ -520,8 +539,7 @@ void adv_step_enemies_boss_b5(void) {
                             adv.boss_vx = (signed char)sp_sx;
                             adv_sfx(SFX_SHOOT);
                         } else {
-                            adv_fire_arrow(4, adv.boss_cam_x + 178, 86,
-                                adv_aim_8way_to_p1(adv.boss_cam_x + 178, 86), ARR_BOLT);
+                            adv_boss_aim_bolt(ARR_BOLT);
                         }
                     } else if (adv.boss_vy == 0 && adv.boss_inv == 0) {
                         set_chr0_b5(6); /* Return to idle */
@@ -810,7 +828,7 @@ void adv_step_enemies_boss_b5(void) {
             if (adv.boss_tmr > 0) adv.boss_tmr--;
             else {
                 adv.boss_tmr = 62;
-                adv_boss_aim_bolt();
+                adv_boss_aim_bolt(ARR_BOLT);
             }
         } else {
             /* Tamamo-no-Mae / Yukimura: 9-tailed fox with nimble running/jumping,
@@ -828,7 +846,7 @@ void adv_step_enemies_boss_b5(void) {
                     if (adv.boss_gnd) { adv.boss_vy = -6; adv.boss_gnd = 0; }
                     adv.boss_vx = adv.boss_dir ? -3 : 3;
                     adv.boss_tmr = 26;
-                    adv_boss_aim_bolt();
+                    adv_boss_aim_bolt(ARR_BOLT);
                 }
             } else if (adv.boss_phase == 2) {
                 /* Dedicated Tail Whip Attack (from 9-tail-fox-whip.png): grounded raise -> arch -> extended strike */
@@ -852,7 +870,7 @@ void adv_step_enemies_boss_b5(void) {
             } else {
                 signed char prev_vy = adv.boss_vy;
                 adv_step_boss_platformer(6);
-                if (prev_vy <= 0 && adv.boss_vy > 0) adv_boss_aim_bolt();
+                if (prev_vy <= 0 && adv.boss_vy > 0) adv_boss_aim_bolt(ARR_BOLT);
                 if (adv.boss_tmr > 0) adv.boss_tmr--;
                 if (adv.boss_gnd && adv.boss_tmr == 0) {
                     adv.boss_phase = 0;
@@ -862,8 +880,9 @@ void adv_step_enemies_boss_b5(void) {
         }
         }
 
-        /* Player vs Boss collision (headstomp deals 1 damage; body hit hurts player) */
-        if (adv.boss_type == BOSS_GASHADOKURO) {
+        /* Player vs Boss collision (Orochi coils are background: player walks freely in front!) */
+        if (adv.boss_type == BOSS_OROCHI_FULL) {
+        } else if (adv.boss_type == BOSS_GASHADOKURO) {
             if (p_alive[0] && adv.px + PLR_W >= adv.boss_cam_x + 156) {
                 adv.px = adv.boss_cam_x + 142;
                 p_vx[0] = -32;

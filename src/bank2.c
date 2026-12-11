@@ -654,6 +654,21 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
     unsigned char bt, bf, atk, sa, base;
     if (!adv.boss_lock || !adv.boss_active || adv.boss_hp == 0) return;
     if (adv.boss_type == BOSS_GASHADOKURO) return; /* Full-height BG boss (CHR0 banks 6/7) */
+    if (adv.boss_type == BOSS_OROCHI_FULL) {
+        /* Full-screen BG boss (CHR0 9/10): draw 16x16 elemental charge aura on active head */
+        if (adv.boss_phase != 0 || (frame_cnt & 8)) {
+            dx = adv.boss_x - cam0;
+            sy = adv.boss_y - adv.cam_y;
+            if (dx < 232 && sy < 216 && spr_idx < 216) {
+                zp_sx = (unsigned char)(dx + 8);
+                zp_sy = (unsigned char)(sy + 8);
+                zp_st = SPR_OROCHI_AURA;
+                zp_sa = (unsigned char)((adv.boss_vx & 3) | ((frame_cnt & 4) ? OAM_FLIP_H : 0));
+                fast_archer_oam();
+            }
+        }
+        return;
+    }
     if (adv.boss_inv > 0 && (frame_cnt & 2)) return;
     dx = adv.boss_x - cam0;
     if (dx >= 224) return;
@@ -787,6 +802,17 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
             sx8 = (unsigned char)(a_px[i] - 4);
         }
         if (a_owner[i] != 0) {
+            if (adv.boss_lock && adv.boss_type == BOSS_OROCHI_FULL) {
+                /* 16x16 elemental blast (Fire Pal0, Ice Pal1, Venom Pal2, Boulder Pal3) */
+                if (spr_idx < 216) {
+                    zp_sx = (sx8 >= 4) ? (unsigned char)(sx8 - 4) : 0;
+                    zp_sy = (unsigned char)(a_py[i] - 8);
+                    zp_st = (unsigned char)(SPR_OROCHI_FIRE + ((a_kind[i] & 3) << 2));
+                    zp_sa = (unsigned char)((a_kind[i] & 3) | ((frame_cnt & 4) ? OAM_FLIP_H : 0));
+                    fast_archer_oam();
+                }
+                continue;
+            }
             if (adv.boss_lock && (adv.boss_type == BOSS_TAMAMO || adv.boss_type == BOSS_YUKIMURA)) {
                 /* 16x8 blazing blue Kitsunebi fireball (Pal 1 cobalt blue + pure white) */
                 zp_tmp = (a_vx[i] < 0) ? OAM_FLIP_H : 0;
@@ -843,7 +869,8 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
                     fast_spr();
                 }
             }
-        } else if (adv.boss_active && adv.boss_hp > 0 && adv.boss_type >= BOSS_YUKIONNA) {
+        } else if (adv.boss_active && adv.boss_hp > 0 &&
+                   adv.boss_type >= BOSS_YUKIONNA && adv.boss_type <= BOSS_ONI) {
             unsigned char srot = (unsigned char)(frame_cnt % MAX_ADV_ENEMIES);
             for (k = 0; k < MAX_ADV_ENEMIES; k++) {
                 unsigned char t, d;

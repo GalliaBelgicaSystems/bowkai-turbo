@@ -1740,50 +1740,51 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
         check(memory.readbyte(ADV_BASE + OFF_BOSS_HP) == hp_before,
             string.format("Expected Gashadokuro body shot to deal 0 dmg (hp %d->%d)",
                 hp_before, memory.readbyte(ADV_BASE + OFF_BOSS_HP)))
-    elseif expect_type == 7 then
-        -- 9-Tailed Fox (Tamamo/Yukimura): verify dedicated whip attack (OAM whip tip 0xF0..0xF5)
-        -- and blue Kitsunebi fireball attack (OAM 0xF6..0xF7).
+    elseif expect_type == 12 then
+        -- Yamata-no-Orochi: full-screen 26x21 BG dragon; player walks freely in front (0 coil damage),
+        -- heads telegraph & attack ONE AT A TIME sequentially (boss_vx 0->1->...) with breathing room.
         local bcam = read_u16(ADV_BASE + OFF_BOSS_CAM)
-        local saw_whip_tip, saw_kitsunebi = 0, 0
-        local whip_shot, fire_shot = false, false
-        for f = 1, 200 do
-            local bx = read_u16(ADV_BASE + OFF_BOSS_X)
-            -- Stand close for first 90 frames to trigger Tail Whip, then step back to trigger Kitsunebi fireball!
-            if not whip_shot then
-                write_u16(ADV_BASE + OFF_PX, math.max(bcam + 24, bx - 44))
-            else
-                write_u16(ADV_BASE + OFF_PX, (bx < bcam + 128) and (bcam + 220) or (bcam + 16))
-            end
-            write_u16(ADV_BASE + OFF_PY, stand_py)
-            memory.writebyte(ADDR_P_GND, 1)
+        local hp0 = memory.readbyte(ADV_BASE + OFF_HP)
+        -- Walk across the entire floor directly in front of Orochi coils -> verify 0 contact damage!
+        write_u16(ADV_BASE + OFF_PX, bcam + 110)
+        write_u16(ADV_BASE + OFF_PY, stand_py)
+        memory.writebyte(ADDR_P_GND, 1)
+        memory.writebyte(ADDR_P_INVULN, 0)
+        for _ = 1, 16 do step_n(1, { right = true }) end
+        check(memory.readbyte(ADV_BASE + OFF_HP) == hp0,
+            string.format("Expected player to walk freely in front of Orochi with 0 coil dmg (hp %d->%d)",
+                hp0, memory.readbyte(ADV_BASE + OFF_HP)))
+        -- Observe sequential single-head attacks (aura 0x60..0x63 + elemental blast 0x64..0x73)
+        local aura_oam, elem_oam, shot_saved = 0, 0, false
+        local heads_seen = {}
+        for _ = 1, 220 do
             memory.writebyte(ADDR_P_INVULN, 40)
             step_n(1)
-            local wt, kf = 0, 0
+            local hd = read_u16(ADV_BASE + OFF_BOSS_X) -- active head X moves across heads 0..7
+            heads_seen[hd] = true
+            local ao, eo = 0, 0
             for e = 0, 63 do
                 local oy = memory.readbyte(ADDR_OAM_BUF + e * 4)
                 if oy < 240 then
                     local t = memory.readbyte(ADDR_OAM_BUF + e * 4 + 1)
-                    if t >= 0xF0 and t <= 0xF5 then wt = wt + 1 end
-                    if t == 0xF6 or t == 0xF7 then kf = kf + 1 end
+                    if t >= 0x60 and t <= 0x63 then ao = ao + 1 end
+                    if t >= 0x64 and t <= 0x73 then eo = eo + 1 end
                 end
             end
-            if wt > saw_whip_tip then saw_whip_tip = wt end
-            if kf > saw_kitsunebi then saw_kitsunebi = kf end
-            if wt >= 4 and not whip_shot then
-                save_shot("screenshots/adventure_boss_fox_whip.png")
-                whip_shot = true
-            end
-            if whip_shot and kf >= 2 and not fire_shot then
+            if ao > aura_oam then aura_oam = ao end
+            if eo > elem_oam then elem_oam = eo end
+            if eo >= 4 and not shot_saved then
                 memory.writebyte(ADDR_P_INVULN, 0)
-                step_n(4)
-                save_shot("screenshots/adventure_boss_fox_fireball.png")
-                fire_shot = true
-                break
+                step_n(6)
+                save_shot("screenshots/adventure_boss_orochi_attack.png")
+                shot_saved = true
             end
         end
-        check(saw_whip_tip >= 4 and saw_kitsunebi >= 2, string.format(
-            "9-Tail Fox check failed (whip_tip_oam=%d kitsunebi_oam=%d)",
-            saw_whip_tip, saw_kitsunebi))
+        local hcnt = 0
+        for _ in pairs(heads_seen) do hcnt = hcnt + 1 end
+        check(aura_oam >= 4 and elem_oam >= 4 and hcnt >= 2, string.format(
+            "Yamata-no-Orochi check failed (aura_oam=%d elem_oam=%d heads_cycled=%d)",
+            aura_oam, elem_oam, hcnt))
     end
     local done = false
     for _ = 1, 360 do
@@ -2366,7 +2367,7 @@ do
     check(wc_cyc <= 40000, "Worst-case flat envelope exceeded (cycles): " .. wc_cyc)
 end
 
-check(run_boss_defeat(186, 7, 248, false), "Expected Boss 8 (Yukimura) defeated -> Stage 9 (IRON PAGODA)")
+check(run_boss_defeat(186, 12, 248, false), "Expected Boss 8 (Yamata-no-Orochi) defeated -> Stage 9 (IRON PAGODA)")
 for _ = 1, 360 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 8 then break end
     step_n(1)
@@ -2642,7 +2643,7 @@ local function test_boss_rush()
     -- Chain through ALL 11 campaign bosses (0..10) -> ADVENTURE CLEAR!
     local expected_types = {
         [0] = 0,  [1] = 9,  [2] = 8,  [3] = 3,
-        [4] = 10, [5] = 4,  [6] = 11, [7] = 7,
+        [4] = 10, [5] = 4,  [6] = 11, [7] = 12,
         [8] = 9,  [9] = 10, [10] = 8
     }
     for stg = 0, 9 do

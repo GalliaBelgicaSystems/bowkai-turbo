@@ -5,6 +5,7 @@
    Tables below are const (RODATA4); function autos live on the shared C
    stack (compiled without -Cl; see Makefile). */
 #include "game.h"
+#include "orochi_map.h"
 
 /* Per-stage biome decoration, indexed by stage (no stage-number tests). */
 static const unsigned char u_biome_top[ADV_STAGE_COUNT] = {
@@ -179,6 +180,27 @@ void adv_decode_bank4(unsigned char stage) {
                     row_off += row_step;
                     dst = arena_map + row_off;
                 }
+            }
+        }
+    }
+    /* Stage 7 (Crimson Keep): stamp full-screen 26x21 Yamata-no-Orochi into boss chamber (Pal 2) */
+    if (stage == 7) {
+        unsigned char oc, orow;
+        for (orow = 1; orow < 22; orow++) {
+            unsigned int ro = (unsigned int)orow << 8;
+            for (oc = (unsigned char)(adv.boss_col + 1); oc < (unsigned char)(adv.boss_col + 31); oc++) {
+                arena_map[ro + oc] = TILE_EMPTY;
+            }
+        }
+        for (orow = 0; orow < OROCHI_TH; orow++) {
+            unsigned int ro = (unsigned int)(orow + 1) << 8;
+            sr = (unsigned char)(orow + 4);
+            for (oc = 0; oc < OROCHI_TW; oc++) {
+                c = (unsigned char)(adv.boss_col + 3 + oc);
+                arena_map[ro + c] = orochi_tile_map[orow][oc];
+                sh = (unsigned char)(((sr & 2) << 1) | (c & 2));
+                aidx = (((unsigned int)sr >> 2) << 6) | (c >> 2);
+                adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | (2 << sh));
             }
         }
     }

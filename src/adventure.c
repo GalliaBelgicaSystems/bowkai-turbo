@@ -731,72 +731,60 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                 if (hit_en) continue;
             }
 
-            /* Player arrows hit End Boss (Gashadokuro: HEAD ONLY weak point, body armored) */
-            if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0 && adv.boss_type == BOSS_GASHADOKURO) {
-                if (ax >= adv.boss_cam_x + 170 && ax <= adv.boss_cam_x + 218 && ay >= 32 && ay <= 112) {
-                    if (adv.boss_inv == 0) {
-                        unsigned char dmg = (kind == ARR_BOMB) ? 2 : 1;
-                        if (adv.boss_hp > dmg) adv.boss_hp -= dmg;
-                        else adv.boss_hp = 0;
-                        adv.boss_inv = 20;
-                        hud_dirty |= 2;
-                        shake_tmr = 6;
-                        adv_spawn_particle(ax - 4, ay - 4, (kind == ARR_BOMB) ? SPR_BLAST : SPR_SPARK, 3);
-                        play_sfx_b1((kind == ARR_BOMB) ? SFX_BOMB : SFX_BREAK);
-                        a_state[i] = ARROW_STUCK;
-                        adv_ax[i] = adv.boss_cam_x + 116;
-                        adv_ay[i] = adv.boss_floor_y - 4;
+            /* Player arrows hit End Boss (Gashadokuro head-only, Orochi active head, or 32x32 boss) */
+            if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0) {
+                if (adv.boss_type == BOSS_GASHADOKURO) {
+                    if (ax >= adv.boss_cam_x + 170 && ax <= adv.boss_cam_x + 218 && ay >= 32 && ay <= 112) {
+                        if (adv.boss_inv == 0) hit_en = 1;
+                    } else if (ay > 112 && ay < 200 &&
+                               ax >= adv.boss_cam_x + ((ay <= 136) ? 176 : 152)) {
+                        a_vx[i] = -24; a_vy[i] = -36; a_dir[i] = DIR_NW; a_age[i] = 20;
+                        adv_ax[i] = ax - 4;
                         a_px[i] = adv_clip_sx(adv_ax[i], cam0);
-                        a_py[i] = adv_clip_sy(adv_ay[i], cam1);
-                        a_vx[i] = 0; a_vy[i] = 0; a_age[i] = 0; a_kind[i] = ARR_NORMAL;
-                        if (adv.boss_hp == 0) {
-                            adv.boss_active = 0;
-                            adv.clear = 1;
-                            for (k = 0; k < MAX_ADV_ENEMIES; k++) adv.en_type[k] = EN_NONE;
-                            adv_spawn_particle(adv.boss_cam_x + 188, 64, SPR_PUFF_L, 3);
-                            play_sfx_b1(SFX_WIN);
-                        }
+                        adv_spawn_particle(ax - 2, ay - 4, SPR_SPARK, 0);
+                        play_sfx_b1(SFX_CLANG);
                         continue;
                     }
-                } else if (ay > 112 && ay < 200 &&
-                           ax >= adv.boss_cam_x + ((ay <= 136) ? 176 : 152)) {
-                    /* Armored giant ribcage/arms/legs: bounce arrow back onto open floor */
-                    a_vx[i] = -24;
-                    a_vy[i] = -36;
-                    a_dir[i] = DIR_NW;
-                    a_age[i] = 20;
-                    adv_ax[i] = ax - 4;
-                    a_px[i] = adv_clip_sx(adv_ax[i], cam0);
-                    adv_spawn_particle(ax - 2, ay - 4, SPR_SPARK, 0);
-                    play_sfx_b1(SFX_CLANG);
+                } else if (adv.boss_inv == 0 &&
+                           (unsigned int)(ax + 3 - adv.boss_x) <= 31 &&
+                           ay >= adv.boss_y + 2 && ay <= adv.boss_y + 30) {
+                    hit_en = 1;
+                } else if (adv.boss_type == BOSS_OROCHI_FULL &&
+                           ay <= 116 && ax >= adv.boss_cam_x + 28 && ax <= adv.boss_cam_x + 228) {
+                    a_state[i] = ARROW_STUCK;
+                    adv_ay[i] = adv.boss_floor_y - 4;
+                    a_py[i] = adv_clip_sy(adv_ay[i], cam1);
+                    a_vx[i] = 0; a_vy[i] = 0; a_age[i] = 0;
                     continue;
                 }
-            } else if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0 && adv.boss_inv == 0 &&
-                (unsigned int)(ax + 3 - adv.boss_x) <= 31 &&
-                ay >= adv.boss_y + 2 && ay <= adv.boss_y + 30) {
-                unsigned char dmg = (kind == ARR_BOMB) ? 2 : 1;
-                if (adv.boss_hp > dmg) adv.boss_hp -= dmg;
-                else adv.boss_hp = 0;
-                adv.boss_inv = 20;
-                hud_dirty |= 2;
-                shake_tmr = 6;
-                adv_spawn_particle(adv.boss_x + 12, adv.boss_y + 12, (kind == ARR_BOMB) ? SPR_BLAST : SPR_SPARK, 3);
-                play_sfx_b1((kind == ARR_BOMB) ? SFX_BOMB : SFX_BREAK);
-                /* Drop arrow onto reachable boss arena floor so player never runs dry */
-                a_state[i] = ARROW_STUCK;
-                adv_ay[i] = adv.boss_floor_y - 4;
-                a_py[i] = adv_clip_sy(adv_ay[i], adv.cam_y);
-                a_vx[i] = 0; a_vy[i] = 0; a_age[i] = 0; a_kind[i] = ARR_NORMAL;
-                if (adv.boss_hp == 0) {
-                    adv.boss_active = 0;
-                    adv.clear = 1;
-                    if (adv.boss_type >= BOSS_YUKIONNA) {
-                        for (k = 0; k < MAX_ADV_ENEMIES; k++) adv.en_type[k] = EN_NONE;
+                if (hit_en) {
+                    unsigned char dmg = (kind == ARR_BOMB) ? 2 : 1;
+                    if (adv.boss_hp > dmg) adv.boss_hp -= dmg;
+                    else adv.boss_hp = 0;
+                    adv.boss_inv = 20;
+                    hud_dirty |= 2;
+                    shake_tmr = 6;
+                    adv_spawn_particle(ax - 4, ay - 4, (kind == ARR_BOMB) ? SPR_BLAST : SPR_SPARK, 3);
+                    play_sfx_b1((kind == ARR_BOMB) ? SFX_BOMB : SFX_BREAK);
+                    a_state[i] = ARROW_STUCK;
+                    if (adv.boss_type == BOSS_GASHADOKURO) {
+                        adv_ax[i] = adv.boss_cam_x + 116;
+                        a_px[i] = adv_clip_sx(adv_ax[i], cam0);
                     }
-                    adv_spawn_particle(adv.boss_x + 10, adv.boss_y + 10, SPR_PUFF_L, 3);
-                    play_sfx_b1(SFX_WIN);
+                    adv_ay[i] = adv.boss_floor_y - 4;
+                    a_py[i] = adv_clip_sy(adv_ay[i], cam1);
+                    a_vx[i] = 0; a_vy[i] = 0; a_age[i] = 0; a_kind[i] = ARR_NORMAL;
+                    if (adv.boss_hp == 0) {
+                        adv.boss_active = 0;
+                        adv.clear = 1;
+                        if (adv.boss_type >= BOSS_YUKIONNA) {
+                            for (k = 0; k < MAX_ADV_ENEMIES; k++) adv.en_type[k] = EN_NONE;
+                        }
+                        adv_spawn_particle(adv.boss_x + 10, adv.boss_y + 10, SPR_PUFF_L, 3);
+                        play_sfx_b1(SFX_WIN);
+                    }
+                    continue;
                 }
-                continue;
             }
         }
 

@@ -45,8 +45,8 @@ static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
     { BOSS_KENSHIN,    8,  168, 84,  -2, 1, 44, BOSS_F_YFLOOR },
     /* Gashadokuro: full-height Kraid-style giant skeleton throwing wall-sticking femurs */
     { BOSS_GASHADOKURO, 12, 160, 48,   0, 0, 18, 0 },
-    /* Yukimura: Tamamo art, Tamamo-duelist stats */
-    { BOSS_YUKIMURA,   12, 176, 168, -2, 0, 30, BOSS_F_GND },
+    /* Yamata-no-Orochi: full-screen 8-headed hydra in BG (player walks in front; heads attack one at a time) */
+    { BOSS_OROCHI_FULL, 12,  22, 98,   0, 0, 44, 0 },
     /* Tsuchigumo rematch: Iron Pagoda 12 HP dangling spider (tall arena floor) */
     { BOSS_TSUCHIGUMO, 12, 112, 84,   0, 1, 32, BOSS_F_YFLOOR },
     /* Oni rematch: Ember Dunes 12 HP club-smash & jump-slam Oni (tall arena floor) */
@@ -252,15 +252,16 @@ void adv_load_stage_b2(unsigned char stage) {
         fb_tick[c] = 0;
     }
 
-    /* Map dedicated PT1 banks: 2=Yuki-Onna, 3=Tsuchigumo, 4=Oni, 5=Gashadokuro, 8=9-Tail Fox, 1=default.
-       Map PT0 bank 6 (Gashadokuro IDLE) on Gashadokuro's boss zone, else bank 0. */
+    /* Map dedicated PT1 banks: 2=Yuki-Onna, 3=Tsuchigumo, 4=Oni, 5=Gashadokuro, 8=9-Tail Fox, 11=Orochi, 1=default.
+       Map PT0 bank 6 (Gashadokuro IDLE) or bank 9 (Yamata-no-Orochi) on giant BG boss zones, else bank 0. */
     {
         unsigned char bt = adv_boss_tbl[stage].type;
         mmc1_set_chr1((bt == BOSS_YUKIONNA) ? 2 :
                       ((bt == BOSS_TSUCHIGUMO) ? 3 :
                        ((bt == BOSS_ONI) ? 4 :
                         ((bt == BOSS_GASHADOKURO) ? 5 :
-                         ((bt == BOSS_TAMAMO || bt == BOSS_YUKIMURA) ? 8 : 1)))));
+                         ((bt == BOSS_TAMAMO || bt == BOSS_YUKIMURA) ? 8 :
+                          ((bt == BOSS_OROCHI_FULL) ? 11 : 1))))));
         if (bt == BOSS_GASHADOKURO && !adv.has_portal) {
             MMC1_SET_CHR0(6);
             /* Clear boss chamber interior so stuck femurs are the only Kraid platforms */
@@ -282,6 +283,8 @@ void adv_load_stage_b2(unsigned char stage) {
                     adv_attrs[aidx] |= (unsigned char)(3 << sh);
                 }
             }
+        } else if (bt == BOSS_OROCHI_FULL && !adv.has_portal) {
+            MMC1_SET_CHR0(9);
         } else {
             MMC1_SET_CHR0(0);
         }

@@ -158,6 +158,8 @@ static unsigned char shriek_wave;
 static unsigned char shriek_sub;
 static unsigned char shriek_hi1;
 static unsigned char shriek_hi2;
+unsigned char nmi_last;
+unsigned char bgm_pumping;
 static unsigned char bgm_queued;
 #pragma bss-name(pop)
 
@@ -506,6 +508,7 @@ void bgm_start_b0(unsigned char track) {
 
 void bgm_start_round_b0(void) {
     unsigned char trk;
+    bgm_pumping = 0;
     boss_was_alive = 0;
     if (!music_on) {
         bgm_start_b0(BGM_OFF);
@@ -528,6 +531,22 @@ void bgm_start_round_b0(void) {
         trk = arena_bgm_tbl[(arena_idx < ARENA_COUNT) ? arena_idx : 0];
     }
     bgm_start_b0(trk);
+}
+
+void bgm_prepare_load_b0(unsigned char stage) {
+    /* Sync NMI frame shadow so cooperative audio_pump_fixed() during RLE unpack
+     * ticks at exact 60Hz. Keep stage music running uninterrupted across Zone 0
+     * -> Zone 1 transitions; silence APU cleanly for new stages/arenas. */
+    nmi_last = nmi_cnt;
+    if (music_on && game_mode == MODE_ADVENTURE && !adv_boss_rush && adv_zone_cur != 0 && !shriek_active) {
+        unsigned char trk = (unsigned char)(BGM_STAGE1 + ((stage < 12) ? stage : 0));
+        if (bgm_track == trk && !bgm_paused) {
+            bgm_pumping = 1;
+            return;
+        }
+    }
+    bgm_pumping = 0;
+    bgm_stop_b0();
 }
 
 void bgm_pause_b0(unsigned char paused) {

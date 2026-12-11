@@ -191,24 +191,6 @@ static void bank0_sfx(unsigned char id) {
     sfx_trigger_b0(id);
 }
 
-void play_sfx_b1(unsigned char id) {
-    /* Per-frame SFX gate: arrow bursts can trigger up to 8 STICK/BREAK in
-       one pass (each costs 2 MMC1 switches, last wins anyway). Play the
-       first low-priority SFX per frame, drop the rest; high-priority
-       (WIN/DEATH/HURT/OVERTIME) always goes through. Saves ~1.6k cycles
-       on burst frames with no audible difference. */
-    if (id != SFX_WIN && id != SFX_DEATH && id != SFX_HURT && id != SFX_OVERTIME) {
-        if (sfx_gate_frame == frame_cnt) return;
-        sfx_gate_frame = frame_cnt;
-    }
-    {
-        unsigned char back = mmc1_bank;
-        mmc1_set_bank(0);
-        sfx_trigger_b0(id);
-        mmc1_set_bank(back);
-    }
-}
-
 static void bank0_bgm(unsigned char track) {
     mmc1_set_bank(0);
     bgm_start_b0(music_on ? track : BGM_OFF);
@@ -226,6 +208,17 @@ static void audio_frame(void) {
         mmc1_set_bank(0);
         bgm_apply_b0();
     }
+}
+
+void audio_pump_fixed(void) {
+    unsigned char back;
+    if (nmi_last == nmi_cnt) return;
+    back = mmc1_bank;
+    do {
+        nmi_last++;
+        audio_frame();
+    } while (nmi_last != nmi_cnt);
+    mmc1_set_bank(back);
 }
 
 static void prep_banner_b0(void) {
@@ -934,19 +927,21 @@ static void start_round(void) {
     adv_sp_idx = 0;
     ppu_off();
     set_vram_update(NULL);
+    game_state = STATE_ROUND_IN;
     /* adv_bg_pal_b0 lives in BANK0: map it explicitly instead of relying on
-       whatever bank the menu happened to leave behind. Pause & silence APU
-       hardware immediately so level unpacking never holds a frozen noise note,
-       while preserving stream position for same-stage Zone 0 -> Zone 1 wraps. */
+       whatever bank the menu happened to leave behind. Keep stage music pumping
+       across Zone 0 -> Zone 1 wraps; hard-silence APU for new stages/arenas. */
     mmc1_set_bank(0);
-    bgm_pause_b0(1);
+    bgm_prepare_load_b0(adv_stage_cur);
     pal_bg((game_mode == MODE_ADVENTURE) ? adv_bg_pal_b0(adv_stage_cur) : bg_pal);
     if (game_mode == MODE_ADVENTURE) {
         const char *sp;
         unsigned char k = 0;
         mmc1_set_bank(2);
         adv_load_stage_b2(adv_stage_cur);
+        if (bgm_pumping) audio_pump_fixed();
         adv_draw_init_vram_b2();
+        if (bgm_pumping) audio_pump_fixed();
         mmc1_set_bank(0);
         /* Stage names live in BANK0 (BANK2 rodata is full). */
         sp = adv_stage_name_b0(adv.stage);
@@ -999,7 +994,6 @@ static void start_round(void) {
     play_sec = 0;
     ot_ammo_tmr = 0;
     pal_col(14, 0x27);
-    game_state = STATE_ROUND_IN;
     state_timer = turbo_mode ? 34 : 50;
     ppu_on_all();
     refresh_hud_vram_b0();

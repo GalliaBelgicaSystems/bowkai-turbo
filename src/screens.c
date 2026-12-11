@@ -2,6 +2,8 @@
 #include "sfx.h"
 #include "splash_logo_map.h"
 
+unsigned char adv_boss_rush;
+
 static void put_str(unsigned char x, unsigned char y, const char *s) {
     vram_adr(NTADR_A(x, y));
     while (*s) {
@@ -56,15 +58,20 @@ static void fmt_adv_stage(char *dst) {
     dst[12] = '\0';
 }
 
-/* Arena labels live in BANK3; copy one out while that bank is mapped. */
-static char arena_lbl[13];
+/* Arena labels live in BANK3; copy one out while that bank is mapped.
+   Two rotating slots so two labels in one expression never alias. */
+static char arena_lbl[2][13];
+static unsigned char arena_lbl_next;
 static const char *arena_opt_label(unsigned char a) {
-    bank_arena_label(a, arena_lbl, sizeof(arena_lbl));
-    return arena_lbl;
+    char *slot = arena_lbl[arena_lbl_next];
+    arena_lbl_next ^= 1;
+    bank_arena_label(a, slot, sizeof(arena_lbl[0]));
+    return slot;
 }
 
 void draw_splash_screen_b0(void) {
     unsigned char r;
+    MMC1_SET_CHR0(0);
     vram_adr(NAMETABLE_A);
     vram_fill(TILE_EMPTY, 960);
 
@@ -103,6 +110,8 @@ void draw_title_screen_b0(void) {
     unsigned char i;
     unsigned char attr[64];
 
+    MMC1_SET_CHR0(0);
+    mmc1_set_chr1(1);
     draw_torii_header();
 
     /* Big beveled BOWKAI logo (20x2 tiles at cols 6..25, rows 5..6) */
@@ -182,6 +191,7 @@ void draw_menu_screen_b0(void) {
     unsigned char i;
     unsigned char attr[64];
 
+    MMC1_SET_CHR0(0);
     draw_torii_header();
 
     put_str(8, 4,  "B  O  W  K  A  I");
@@ -193,11 +203,15 @@ void draw_menu_screen_b0(void) {
     if (game_mode == MODE_ADVENTURE) {
         char stg[13];
         fmt_adv_stage(stg);
-        put_str(8, 11, "STAGE :");
-        put_str(16, 11, stg);
-        put_str(8, 14, "MUSIC :");
-        put_str(16, 14, music_on ? "ON " : "OFF");
-        put_str(8, 17, "START QUEST!");
+        put_str(8, 11, "STAGE    :");
+        put_str(19, 11, stg);
+        put_str(8, 13, "GODMODE  :");
+        put_str(19, 13, adv_godmode ? "YES" : "NO ");
+        put_str(8, 15, "BOSS RUSH:");
+        put_str(19, 15, adv_boss_rush ? "YES" : "NO ");
+        put_str(8, 17, "MUSIC    :");
+        put_str(19, 17, music_on ? "ON " : "OFF");
+        put_str(8, 19, "START QUEST!");
     } else {
         static const char * const mp_lbls[6] = {
             "ARENA :", "MATCH :", "BOTS  :", "SPEED :", "RULES :", "MUSIC :"
@@ -254,8 +268,10 @@ static const unsigned char menu_cur_rows[12] = {9, 11, 12, 13, 14, 15, 16, 17, 1
 static unsigned char menu_cur_row(unsigned char c) {
     if (game_mode == MODE_ADVENTURE) {
         if (c == 5)  return 11;
-        if (c == 10) return 14;
-        return 17;
+        if (c == 6)  return 13;
+        if (c == 7)  return 15;
+        if (c == 10) return 17;
+        return 19;
     }
     return menu_cur_rows[c];
 }
@@ -326,22 +342,32 @@ void build_menu_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsign
             if (game_mode == MODE_ADVENTURE) {
                 char stg[13];
                 fmt_adv_stage(stg);
-                adr = NTADR_A(16, menu_cur_row(5));
+                adr = NTADR_A(19, menu_cur_row(5));
                 buf[pos++] = (unsigned char)(adr >> 8) | NT_UPD_HORZ;
                 buf[pos++] = (unsigned char)(adr & 0xFF);
-                buf[pos++] = 12;
-                for (len = 0; len < 12; len++) buf[pos++] = (unsigned char)stg[len];
+                buf[pos++] = 8;
+                for (len = 0; len < 8; len++) buf[pos++] = (unsigned char)stg[len];
                 buf[pos] = NT_UPD_EOF;
                 return;
             }
             s = arena_opt_label(arena_opt);
             len = 12;
         } else if (new_cur == 6) {
-            s = (target_wins == 5) ? "FIRST TO 5" : "FIRST TO 3";
-            len = 10;
+            if (game_mode == MODE_ADVENTURE) {
+                s = adv_godmode ? "YES" : "NO ";
+                len = 3;
+            } else {
+                s = (target_wins == 5) ? "FIRST TO 5" : "FIRST TO 3";
+                len = 10;
+            }
         } else if (new_cur == 7) {
-            s = bot_diff_label(bot_diff);
-            len = 6;
+            if (game_mode == MODE_ADVENTURE) {
+                s = adv_boss_rush ? "YES" : "NO ";
+                len = 3;
+            } else {
+                s = bot_diff_label(bot_diff);
+                len = 6;
+            }
         } else if (new_cur == 8) {
             s = turbo_mode ? "TURBO " : "NORMAL";
             len = 6;
@@ -352,7 +378,7 @@ void build_menu_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsign
             s = music_on ? "ON " : "OFF";
             len = 3;
         }
-        adr = NTADR_A(16, menu_cur_row(new_cur));
+        adr = NTADR_A((game_mode == MODE_ADVENTURE) ? 19 : 16, menu_cur_row(new_cur));
         buf[pos++] = (unsigned char)(adr >> 8) | NT_UPD_HORZ;
         buf[pos++] = (unsigned char)(adr & 0xFF);
         buf[pos++] = len;
@@ -376,7 +402,11 @@ unsigned char handle_menu_b0(unsigned char *buf) {
 
     if (trig & PAD_UP) {
         if (game_mode == MODE_ADVENTURE) {
-            menu_cursor = (menu_cursor == 5) ? 11 : ((menu_cursor == 10) ? 5 : 10);
+            if (menu_cursor == 5) menu_cursor = 11;
+            else if (menu_cursor == 6) menu_cursor = 5;
+            else if (menu_cursor == 7) menu_cursor = 6;
+            else if (menu_cursor == 10) menu_cursor = 7;
+            else menu_cursor = 10;
         } else if (game_mode == MODE_TRIALS && menu_cursor == 5) {
             menu_cursor = 0;
         } else {
@@ -385,7 +415,11 @@ unsigned char handle_menu_b0(unsigned char *buf) {
         sfx_trigger_b0(SFX_MENU);
     } else if (trig & PAD_DOWN) {
         if (game_mode == MODE_ADVENTURE) {
-            menu_cursor = (menu_cursor == 5) ? 10 : ((menu_cursor == 10) ? 11 : 5);
+            if (menu_cursor == 5) menu_cursor = 6;
+            else if (menu_cursor == 6) menu_cursor = 7;
+            else if (menu_cursor == 7) menu_cursor = 10;
+            else if (menu_cursor == 10) menu_cursor = 11;
+            else menu_cursor = 5;
         } else if (game_mode == MODE_TRIALS && menu_cursor == 0) {
             menu_cursor = 5;
         } else {
@@ -410,9 +444,17 @@ unsigned char handle_menu_b0(unsigned char *buf) {
                 arena_opt = (unsigned char)((arena_opt + (ARENA_COUNT + 1) + d) % (ARENA_COUNT + 1));
             }
         } else if (menu_cursor == 6) {
-            target_wins = (target_wins == 3) ? 5 : 3;
+            if (game_mode == MODE_ADVENTURE) {
+                adv_godmode = !adv_godmode;
+            } else {
+                target_wins = (target_wins == 3) ? 5 : 3;
+            }
         } else if (menu_cursor == 7) {
-            bot_diff = (unsigned char)((bot_diff + 3 + d) % 3);
+            if (game_mode == MODE_ADVENTURE) {
+                adv_boss_rush = !adv_boss_rush;
+            } else {
+                bot_diff = (unsigned char)((bot_diff + 3 + d) % 3);
+            }
         } else if (menu_cursor == 8) {
             turbo_mode = !turbo_mode;
         } else if (menu_cursor == 9) {
@@ -460,6 +502,12 @@ void draw_hud_static_b0(void) {
                 vram_put((unsigned char)('0' + sn));
             }
         }
+        if (adv.boss_lock && adv.boss_max_hp > 0) {
+            put_str(20, 1, "B:");
+            for (i = 0; i < adv.boss_max_hp; i++) {
+                vram_put((i < adv.boss_hp) ? TILE_HEART_FULL : TILE_HEART_NONE);
+            }
+        }
     } else if (game_mode == MODE_TRIALS) {
         put_str(0, 1, "P1");
         vram_put(TILE_STAR_FULL);
@@ -500,11 +548,13 @@ static void draw_box_b0(unsigned char x, unsigned char y0, unsigned char y1, uns
 }
 
 /* Tall banners draw at the scrolled-view origin (columns may span the A/B
-   seam, rows wrap mod 30); flat banners keep the fixed NT_A layout. */
+   seam, rows wrap mod 30 like the streamer); flat banners keep the fixed
+   NT_A layout. The % 30 must match the nametable cycle: & 31 misplaces rows
+   30-31 into the attribute table and shifts everything above. */
 static void put_tall_b0(unsigned char x, unsigned char y, unsigned char t) {
     unsigned int cw = ((unsigned int)(adv.cam_x >> 3)) + x;
     unsigned char r0 = (adv.cam_y >= ARENA_Y_TOP) ? (unsigned char)((adv.cam_y - ARENA_Y_TOP) >> 3) : 0;
-    unsigned int rw = ((unsigned int)(r0 + ARENA_ROW_OFF + y)) & 31;
+    unsigned int rw = ((unsigned int)(r0 + ARENA_ROW_OFF + y)) % 30;
     unsigned int base = (cw & 32) ? NAMETABLE_B : NAMETABLE_A;
     vram_adr(base + (rw << 5) + (cw & 31));
     vram_put(t);
@@ -522,78 +572,78 @@ static unsigned char adv_tall_view_b0(void) {
     return (game_mode == MODE_ADVENTURE && adv.rows > 26);
 }
 
-/* Per-stage Adventure biome palettes: Forest, Oni Citadel, Alpine Ice, Desert Ruins */
+/* Per-stage Adventure biome palettes: Japanese Village/Citadel/Temple, Desert, Alpine Ice */
 static const unsigned char adv_bg_pals[ADV_STAGE_COUNT][16] = {
-    {   /* Stage 1: Bamboo Forest */
+    {   /* Stage 1: Bamboo Gauntlet (Japanese village & forest — earth/grass/torii) */
         0x0F, 0x07, 0x16, 0x37,
-        0x0F, 0x0A, 0x19, 0x20,
+        0x0F, 0x07, 0x1A, 0x2A,
         0x0F, 0x01, 0x11, 0x30,
         0x0F, 0x08, 0x27, 0x30
     },
-    {   /* Stage 2: Dark Slate Citadel */
+    {   /* Stage 2: Oni Citadel (Japanese dark cobblestone fortress) */
         0x0F, 0x06, 0x16, 0x27,
         0x0F, 0x00, 0x10, 0x30,
         0x0F, 0x02, 0x12, 0x30,
         0x0F, 0x08, 0x27, 0x30
     },
-    {   /* Stage 3: Frozen Mist Alps (Snow & Ice) */
-        0x0F, 0x0C, 0x1C, 0x30,
-        0x0F, 0x11, 0x21, 0x30,
-        0x0F, 0x02, 0x2C, 0x30,
-        0x0F, 0x08, 0x27, 0x30
-    },
-    {   /* Stage 4: Scorched Desert & Demon Ruins */
+    {   /* Stage 3: Mist Temple (Japanese mossy mountain temple & shrine) */
         0x0F, 0x07, 0x16, 0x37,
-        0x0F, 0x07, 0x17, 0x37,
-        0x0F, 0x04, 0x16, 0x30,
+        0x0F, 0x00, 0x1A, 0x30,
+        0x0F, 0x01, 0x11, 0x30,
         0x0F, 0x08, 0x27, 0x30
     },
-    {   /* Stage 5: Ashen Market (Nobunaga ember fortress) */
+    {   /* Stage 4: Demon Spire (Hellish Volcanic Jigoku — basalt/lava/blood Torii) */
         0x0F, 0x06, 0x16, 0x27,
-        0x0F, 0x07, 0x16, 0x30,
-        0x0F, 0x02, 0x12, 0x30,
-        0x0F, 0x08, 0x27, 0x30
-    },
-    {   /* Stage 6: Sky Shrine (Kenshin alpine duel) */
-        0x0F, 0x0C, 0x1C, 0x30,
-        0x0F, 0x0A, 0x19, 0x20,
-        0x0F, 0x01, 0x11, 0x30,
-        0x0F, 0x08, 0x27, 0x30
-    },
-    {   /* Stage 7: Tiger Lair (Shingen forest hunt) */
-        0x0F, 0x07, 0x16, 0x37,
-        0x0F, 0x0A, 0x1A, 0x20,
-        0x0F, 0x01, 0x11, 0x30,
-        0x0F, 0x08, 0x27, 0x30
-    },
-    {   /* Stage 8: Crimson Keep (Yukimura final) */
+        0x0F, 0x00, 0x16, 0x27,
         0x0F, 0x06, 0x16, 0x37,
-        0x0F, 0x04, 0x14, 0x30,
-        0x0F, 0x02, 0x12, 0x30,
         0x0F, 0x08, 0x27, 0x30
     },
-    {   /* Stage 9: Iron Pagoda (castle) */
-        0x0F, 0x06, 0x16, 0x27,
+    {   /* Stage 5: Frost Temple (Yuki-Onna Ice & Snow Level — crimson snow-draped Torii + glacier walls) */
         0x0F, 0x07, 0x16, 0x30,
+        0x0F, 0x11, 0x21, 0x30,
+        0x0F, 0x02, 0x2C, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 6: Sky Shrine (Celestial Sky Palace — white marble, billowing clouds, imperial gold) */
+        0x0F, 0x08, 0x27, 0x30,
+        0x0F, 0x11, 0x2C, 0x30,
+        0x0F, 0x1C, 0x27, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 7: Tiger Lair (War-Torn Bone-Strewn Battlefield -> Gashadokuro BG uses Pal 3) */
+        0x0F, 0x07, 0x16, 0x37,
+        0x0F, 0x00, 0x10, 0x37,
+        0x0F, 0x00, 0x10, 0x30,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 8: Crimson Keep (Hellish Zone 0 + Yamata-no-Orochi BG uses Pal 2: emerald/crimson/gold) */
+        0x0F, 0x06, 0x16, 0x27,
+        0x0F, 0x00, 0x16, 0x27,
+        0x0F, 0x1A, 0x16, 0x37,
+        0x0F, 0x08, 0x27, 0x30
+    },
+    {   /* Stage 9: Iron Pagoda (Besieged War-Torn Stone Pagoda — Nure-onna) */
+        0x0F, 0x06, 0x16, 0x37,
+        0x0F, 0x00, 0x10, 0x37,
         0x0F, 0x02, 0x12, 0x30,
         0x0F, 0x08, 0x27, 0x30
     },
-    {   /* Stage 10: Ember Dunes (desert) */
-        0x0F, 0x07, 0x16, 0x37,
-        0x0F, 0x07, 0x17, 0x37,
-        0x0F, 0x04, 0x16, 0x30,
+    {   /* Stage 10: Ember Dunes (Hellish Volcanic Inferno — Oni 12 HP rematch) */
+        0x0F, 0x06, 0x16, 0x27,
+        0x0F, 0x00, 0x16, 0x27,
+        0x0F, 0x06, 0x16, 0x37,
         0x0F, 0x08, 0x27, 0x30
     },
-    {   /* Stage 11: Winter Palace (snow) */
+    {   /* Stage 11: Winter Palace (Yuki-Onna finale Snow & Ice Level) */
         0x0F, 0x0C, 0x1C, 0x30,
         0x0F, 0x11, 0x21, 0x30,
         0x0F, 0x02, 0x2C, 0x30,
         0x0F, 0x08, 0x27, 0x30
     },
-    {   /* Stage 12: Sky Ascent (tall stone climb) */
-        0x0F, 0x0C, 0x1C, 0x30,
-        0x0F, 0x0A, 0x19, 0x20,
-        0x0F, 0x01, 0x11, 0x30,
+    {   /* Stage 12: Sky Ascent (Tall Celestial Sky Palace climb) */
+        0x0F, 0x08, 0x27, 0x30,
+        0x0F, 0x11, 0x2C, 0x30,
+        0x0F, 0x1C, 0x27, 0x30,
         0x0F, 0x08, 0x27, 0x30
     }
 };
@@ -605,7 +655,7 @@ static const char * const adv_stage_names[ADV_STAGE_COUNT] = {
     "ONI CITADEL",
     "MIST TEMPLE",
     "DEMON SPIRE",
-    "ASHEN MARKET",
+    "FROST TEMPLE",
     "SKY SHRINE",
     "TIGER LAIR",
     "CRIMSON KEEP",
@@ -620,8 +670,11 @@ const char *adv_stage_name_b0(unsigned char stage) {
     return adv_stage_names[stage];
 }
 
-/* biome palette for the stage; copied to RAM because pal_bg() runs with the
-   caller's bank mapped, not this one. */
+/* biome palette for the stage; copied to RAM because pal_bg() only stores
+   the pointer and the NMI handler dereferences it later, by which time the
+   caller has mapped another bank (e.g. BANK2 for the view restore). Do NOT
+   return the BANK0 table pointer directly: palettes would read from whatever
+   bank happens to be mapped at NMI time. */
 static unsigned char adv_bg_pal_buf[16];
 const unsigned char *adv_bg_pal_b0(unsigned char stage) {
     unsigned char i;
@@ -801,4 +854,8 @@ void init_title_demo_b0(void) {
         a_kind[i] = ARR_NORMAL;
     }
     for (i = 0; i < MAX_PARTICLES; i++) pt_tmr[i] = 0;
+    pup_msg_tmr = 0;
 }
+
+unsigned char orochi_ox, orochi_oy, orochi_tx, orochi_ty, orochi_cx, orochi_cy;
+unsigned char pup_msg_id, pup_msg_tmr, pup_msg_p;

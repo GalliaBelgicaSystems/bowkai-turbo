@@ -15,31 +15,22 @@
  * adv_decode.c (RLE unpack) is the same pattern for BANK4.
  */
 #include "game.h"
-/* Collision-class LUT shared with crt0's flat asm table (generated). Lives in
-   fixed RODATA so the tall lookup below needs no banked data. */
-#include "adv_col_lut.h"
+#include "sfx.h"
 
-/* Tall collision, computed inline (fast_adv_col_tall expects wy in zp_sy/zp_st). */
+/* Fixed-bank collision wrapper for callers that can't call the bank-local
+   fast path directly (e.g. BANK5 calling flat collision). */
 unsigned char bank_adv_col(unsigned int wx, unsigned int wy, unsigned char tall) {
     unsigned char c, back;
+    if (tall) {
+        zp_sy = (unsigned char)wy;
+        zp_st = (unsigned char)(wy >> 8);
+        return fast_adv_col_tall(wx);
+    }
+    /* The flat asm fast path takes wy via zp_sy/zp_st (__fastcall__ ABI),
+       so the wrapper must stage it -- same as the BANK1 macro in
+       adv_common.h does before calling fast_adv_col directly. */
     zp_sy = (unsigned char)wy;
     zp_st = (unsigned char)(wy >> 8);
-    if (tall) {
-        /* Inline: the tall lookup touches only WRAM (arena_map, adv_c_*)
-           and zero page, so no bank switch is needed at all (saves two
-           MMC1 switches per query; the player alone makes ~10/frame).
-           Same-bank BANK5 actors still call fast_adv_col_tall directly. */
-        unsigned char r, t;
-        c = (unsigned char)(wx >> 3);
-        if (c >= adv_c_cols) return COL_SOLID;
-        if (adv_c_lock && c < adv_c_bcol) return COL_SOLID;
-        if (wy < ARENA_Y_TOP) return COL_EMPTY;
-        r = (unsigned char)((wy - ARENA_Y_TOP) >> 3);
-        if (r >= adv_c_rows) return COL_EMPTY;
-        t = arena_map[((unsigned int)r << 6) + c];
-        if ((t & 0xF0) != 0x10) return COL_EMPTY;
-        return adv_col_lut_class[t & 0x0F];
-    }
     back = mmc1_bank;
     mmc1_set_bank(1);          /* flat collision is the crt0 fast path */
     c = fast_adv_col(wx);
@@ -47,13 +38,14 @@ unsigned char bank_adv_col(unsigned int wx, unsigned int wy, unsigned char tall)
     return c;
 }
 
-/* BANK5 tall VRAM streamer: one pending row or column per frame. */
-unsigned char bank_tall_stream(unsigned char *vbuf, unsigned char pos) {
-    unsigned char r, back = mmc1_bank;
+/* BANK5 gated scroll store (tall PLAY only; banners/menus use scroll()
+   directly from fixed code). Lives in BANK5 (free space); the fixed
+   caller only pays the switch pair on round-in/unpause transitions. */
+void bank_tall_scroll(void) {
+    unsigned char back = mmc1_bank;
     mmc1_set_bank(5);
-    r = tall_stream_b5(vbuf, pos);
+    tall_store_scroll_b5();
     mmc1_set_bank(back);
-    return r;
 }
 
 /* BANK5 adventure actors: enemies, hazards, pickups, boss AI. */
@@ -61,6 +53,30 @@ void bank_adv_actors(void) {
     unsigned char back = mmc1_bank;
     mmc1_set_bank(5);
     adv_step_enemies_boss_b5();
+    mmc1_set_bank(back);
+}
+
+/* BANK5 combined work: actors + optional tall streamer in one switch pair.
+   adv_step_b1 calls actors every frame and the streamer when vram_ok; doing
+   both under one BANK5 mapping saves a full switch pair (~200+ cycles) per
+   scrolling frame. Returns updated vpos (unchanged when nothing emitted).
+   Stores the gated scroll last (same mapping, no extra switch): it must be
+   stored every logic frame so a mid-logic NMI applies complete values. */
+unsigned char bank_adv_work(unsigned char *vbuf, unsigned char pos, unsigned char do_stream) {
+    unsigned char back = mmc1_bank;
+    mmc1_set_bank(5);
+    adv_step_enemies_boss_b5();
+    if (do_stream) pos = tall_stream_b5(vbuf, pos);
+    tall_store_scroll_b5();
+    mmc1_set_bank(back);
+    return pos;
+}
+
+/* BANK1 adventure sprite HUD (tall stages). */
+void bank_adv_hud(void) {
+    unsigned char back = mmc1_bank;
+    mmc1_set_bank(1);
+    adv_draw_hud_b1();
     mmc1_set_bank(back);
 }
 
@@ -82,9 +98,16 @@ unsigned char bank_fire_arrow(unsigned char owner, unsigned int wx, unsigned int
     return r;
 }
 
-/* BANK0 SFX trigger, returning to the caller's bank. */
+/* BANK0 SFX trigger, returning to the caller's bank. Same per-frame gate
+   as play_sfx_b1 (see main.c): burst STICK/BREAK from one arrow pass share
+   one switch pair instead of up to eight. */
 void bank_sfx(unsigned char id) {
-    unsigned char back = mmc1_bank;
+    unsigned char back;
+    if (id != SFX_WIN && id != SFX_DEATH && id != SFX_HURT && id != SFX_OVERTIME) {
+        if (sfx_gate_frame == frame_cnt) return;
+        sfx_gate_frame = frame_cnt;
+    }
+    back = mmc1_bank;
     mmc1_set_bank(0);
     sfx_trigger_b0(id);
     mmc1_set_bank(back);

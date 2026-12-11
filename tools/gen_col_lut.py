@@ -3,8 +3,8 @@
 
 Consumers:
   - crt0.s `adv_col_lut`          (BANK1 flat asm fast path)  <- src/adv_col_lut.inc
-  - src/bank_x.c fixed-bank tall lookup                       <- src/adv_col_lut.h
-  - src/adv_tall_b5.c BANK5 tall lookup                       <- src/adv_col_lut.h
+  - src/adv_tall_lookup.h shared tall-collision body (fixed bank_x.c
+    wrapper + BANK5 fast_adv_col_tall compile one copy each)  <- src/adv_col_lut.h
   - src/adv_load.c BANK2 arena floor scan                     <- src/adv_col_lut.h
 
 Keeping the numbers in one place means the four copies cannot drift;
@@ -37,8 +37,8 @@ def write_header() -> None:
 #define ADV_COL_LUT_H
 
 /* Tile low nibble -> collision class, for tiles 0x10..0x1F. The single source
-   for every consumer: crt0.s flat asm (src/adv_col_lut.inc), the fixed-bank
-   tall lookup (src/bank_x.c), the BANK5 tall lookup (src/adv_tall_b5.c) and
+   for every consumer: crt0.s flat asm (src/adv_col_lut.inc), the shared tall
+   lookup (src/adv_tall_lookup.h, used by bank_x.c and adv_tall_b5.c) and
    the BANK2 arena floor scan (src/adv_load.c). */
 static const unsigned char adv_col_lut_class[16] = {{
     {body}

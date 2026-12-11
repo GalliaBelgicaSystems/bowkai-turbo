@@ -117,10 +117,12 @@ unsigned char music_on = 1;
 unsigned char slot_cfg[MAX_PLAYERS] = { SLOT_HUMAN, SLOT_HUMAN, SLOT_OFF, SLOT_OFF };
 unsigned char winner_id = 255;
 unsigned char frame_cnt = 0;
+unsigned char sfx_gate_frame = 0;   /* last frame a low-prio SFX played */
 unsigned char shake_tmr = 0;
 unsigned char hud_dirty = 1;
 unsigned char arena_has_spikes = 0;
 unsigned char adv_stage_opt = 0;
+unsigned char adv_godmode = 0;
 static unsigned char adv_stage_cur = 0;
 static unsigned int  adv_total_sec = 0;
 static unsigned char adv_total_hits = 0;
@@ -142,6 +144,13 @@ static signed char u_accel, u_maxvx, u_neg_maxvx;
 /* VRAM update buffer lives in WRAM (ADV_BSS) to keep main-RAM BSS small. */
 #pragma bss-name (push, "ADV_BSS")
 unsigned char vram_buf[96];
+/* Adventure VRAM publish/ack pair (WRAM, ADV_BSS): adv_step_b1 bumps pub
+   with every new vram unit it hands to the NMI; the NMI copies pub to ack
+   after a successful flush. While ack != pub the previous unit is still
+   unapplied, so the streamer must not advance (else unapplied rows would
+   go stale on screen). */
+unsigned char adv_vram_seq;
+unsigned char adv_vram_ack;
 #pragma bss-name (pop)
 static const unsigned char bit_mask[4] = { 1, 2, 4, 8 };
 
@@ -183,10 +192,21 @@ static void bank0_sfx(unsigned char id) {
 }
 
 void play_sfx_b1(unsigned char id) {
-    unsigned char back = mmc1_bank;
-    mmc1_set_bank(0);
-    sfx_trigger_b0(id);
-    mmc1_set_bank(back);
+    /* Per-frame SFX gate: arrow bursts can trigger up to 8 STICK/BREAK in
+       one pass (each costs 2 MMC1 switches, last wins anyway). Play the
+       first low-priority SFX per frame, drop the rest; high-priority
+       (WIN/DEATH/HURT/OVERTIME) always goes through. Saves ~1.6k cycles
+       on burst frames with no audible difference. */
+    if (id != SFX_WIN && id != SFX_DEATH && id != SFX_HURT && id != SFX_OVERTIME) {
+        if (sfx_gate_frame == frame_cnt) return;
+        sfx_gate_frame = frame_cnt;
+    }
+    {
+        unsigned char back = mmc1_bank;
+        mmc1_set_bank(0);
+        sfx_trigger_b0(id);
+        mmc1_set_bank(back);
+    }
 }
 
 static void bank0_bgm(unsigned char track) {
@@ -195,9 +215,21 @@ static void bank0_bgm(unsigned char track) {
 }
 
 static void prep_banner_b0(void) {
+    adv_sp_idx = 0;
     set_vram_update(NULL);
     ppu_off();
     mmc1_set_bank(0);
+}
+
+static void adv_arm_split(void) {
+    unsigned int sx = (unsigned int)adv.cam_x;
+    unsigned char n = (unsigned char)((adv_sp_idx & 1) ^ 1);
+    if (game_state == STATE_PLAY && (shake_tmr & 2)) {
+        sx = (sx >= adv.boss_cam_x) ? (sx - 2) : (sx + 2);
+    }
+    adv_sp_x[n] = (unsigned char)sx;
+    adv_sp_c[n] = (unsigned char)((sx >> 8) & 1);
+    adv_sp_idx = (unsigned char)(0x80 | n);
 }
 
 static void prep_adv_end_banner_b0(void) {
@@ -889,6 +921,7 @@ static const unsigned char arena_bgm[ARENA_COUNT] = {
 static void start_round(void) {
     char rbuf[16];
     char sname[20];
+    adv_sp_idx = 0;
     ppu_off();
     set_vram_update(NULL);
     /* adv_bg_pal_b0 lives in BANK0: map it explicitly instead of relying on
@@ -943,6 +976,9 @@ static void start_round(void) {
     }
     tile_upd_cnt = 0;
     hud_dirty = (game_mode == MODE_ADVENTURE) ? 0 : 0x0F;
+    /* Fresh view, nothing pending: the NMI ack pair restarts unconfirmed. */
+    adv_vram_seq = 0;
+    adv_vram_ack = 0;
     trade_tmr = 0;
     shake_tmr = 0;
     ot_active = 0;
@@ -962,12 +998,16 @@ static void start_round(void) {
 static void clear_banner_reload_arena(void) {
     ppu_off();
     set_vram_update(NULL);
+    /* Full view redraw: nothing pending anymore. */
+    adv_vram_seq = 0;
+    adv_vram_ack = 0;
     /* BANK0 table: map explicitly (see start_round). */
     mmc1_set_bank(0);
     pal_bg((game_mode == MODE_ADVENTURE) ? adv_bg_pal_b0(adv_stage_cur) : bg_pal);
     if (game_mode == MODE_ADVENTURE) {
         mmc1_set_bank(2);
         adv_restore_view_vram_b2();
+        if (adv.rows <= 26) adv_arm_split();
     } else {
         bank_arena_restore(arena_idx);
     }
@@ -994,7 +1034,9 @@ static void start_match(void) {
     }
     round_num = 1;
     adv_stage_cur = adv_stage_opt;
+    adv_zone_cur = 0;
     adv_cp_active = 0;
+    adv_cp_zone = 0;
     adv_total_hits = 0;
     adv_total_sec = 0;
     arena_idx = (arena_opt < ARENA_COUNT) ? arena_opt : ARENA_DOJO;
@@ -1002,8 +1044,12 @@ static void start_match(void) {
 }
 
 static void enter_splash(void) {
+    adv_sp_idx = 0;
     ppu_off();
     set_vram_update(NULL);
+    /* Disarm any pending adventure unit (view changes anyway). */
+    adv_vram_seq = 0;
+    adv_vram_ack = 0;
     oam_clear();
     shake_tmr = 0;
     ot_active = 0;
@@ -1020,8 +1066,12 @@ static void enter_splash(void) {
 }
 
 static void begin_ui_screen(void) {
+    adv_sp_idx = 0;
     ppu_off();
     set_vram_update(NULL);
+    /* Disarm any pending adventure unit (view changes anyway). */
+    adv_vram_seq = 0;
+    adv_vram_ack = 0;
     oam_clear();
     shake_tmr = 0;
     ot_active = 0;
@@ -1044,7 +1094,7 @@ static void enter_title(unsigned char start_bgm) {
 static void enter_menu(unsigned char start_bgm) {
     begin_ui_screen();
     if (game_mode == MODE_ADVENTURE) {
-        if (menu_cursor != 5 && menu_cursor != 10 && menu_cursor != 11) menu_cursor = 5;
+        if (menu_cursor != 5 && menu_cursor != 6 && menu_cursor != 10 && menu_cursor != 11) menu_cursor = 5;
     } else if (game_mode == MODE_TRIALS && menu_cursor >= 1 && menu_cursor <= 4) {
         menu_cursor = 0;
     }
@@ -1077,6 +1127,10 @@ static void poll_all_pads(void) {
     }
 }
 
+/* Tall gated scroll lives in BANK5 now (see tall_store_scroll_b5, called
+   at the end of bank_adv_work while bank 5 is mapped): fixed main.c only
+   calls scroll() for banners/menus. */
+
 void main(void) {
     unsigned char i;
 
@@ -1091,40 +1145,46 @@ void main(void) {
 
     enter_splash();
 
+#ifdef MESEN_BOOT_TEST
+    /* Headless-test boot path (Mesen testrunner exposes no controllers):
+       jump straight into tall stage 8 with godmode, exactly as the
+       adventure menu would after picking the stage. Only compiled in
+       for the build/Bowkai-mesen.nes test ROM (make test-mesen). */
+    game_mode = MODE_ADVENTURE;
+    adv_stage_opt = 8;
+    adv_godmode = 1;
+    start_match();
+    adv_zone_cur = 1;
+    start_round();
+#endif
+
     while (1) {
         ppu_wait_nmi();
-        /* Flat stages split the HUD (scroll 0,0) from the playfield; tall
-           stages scroll the full screen, so no split and no sprite 0. */
-        if (game_mode == MODE_ADVENTURE && adv.rows <= 26 &&
-            (game_state == STATE_PLAY || game_state == STATE_PAUSED) &&
-            OAM_BUF[1] == SPR_S0_HIT && OAM_BUF[0] < 32) {
-            unsigned int sx = (unsigned int)adv.cam_x;
-            if (game_state == STATE_PLAY && (shake_tmr & 2)) {
-                sx = (sx >= adv.boss_cam_x) ? (sx - 2) : (sx + 2);
-            }
-            split(sx, 0);
-        }
-        set_vram_update(NULL);
+        /* Flat Adventure Sprite-0 HUD split now runs inside NMI (neslib.sinc)
+           using the double-buffered adv_sp_* ZP pair so overrun frames never
+           miss the split and flash the playfield to scroll (0, 0). */
+        /* Do NOT clear a still-unapplied adventure unit: the streamer
+           already advanced past it, and the NMI must still pick it up.
+           Clearing here is what used to strand rows mid-scroll (the NMI
+           then had no post-set window before the buffer was rebuilt). */
+        if (adv_vram_ack == adv_vram_seq) set_vram_update(NULL);
         frame_cnt++;
 
-        if (shake_tmr > 0) {
-            shake_tmr--;
-            if (game_mode == MODE_ADVENTURE && adv.rows > 26 &&
-                (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
-                /* Tall: shake the 2D scroll around the camera. */
-                unsigned int scx = adv.cam_x, scy = adv.cam_y;
-                scx = (shake_tmr & 2) ? scx + 2 : (scx >= 2 ? scx - 2 : 0);
-                scy = (shake_tmr & 1) ? scy + 2 : (scy >= 2 ? scy - 2 : 0);
-                scroll(scx, scy);
-            } else if (game_mode == MODE_ADVENTURE && (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
+        /* Tall PLAY owns its scroll in bank_adv_work (BANK5, end of adv_step):
+           store nothing here so a mid-logic NMI (overrun frame) re-applies
+           last frame's complete scroll instead of flashing (0,0). Banner
+           states still set scroll (0,0) below. */
+        if (shake_tmr > 0) shake_tmr--;
+        if (game_mode == MODE_ADVENTURE && adv.rows > 26 && game_state == STATE_PLAY) {
+        } else if (shake_tmr > 0) {
+            if (game_mode == MODE_ADVENTURE && (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
                 scroll(0, 0);
             } else {
                 scroll((shake_tmr & 2) ? 2 : 0, (shake_tmr & 1) ? 2 : 0);
             }
-        } else if (game_mode == MODE_ADVENTURE && adv.rows > 26 &&
-                   (game_state == STATE_PLAY || game_state == STATE_PAUSED ||
-                    game_state == STATE_ROUND_IN || game_state == STATE_ROUND_END)) {
-            scroll(adv.cam_x, adv.cam_y);
+        } else if (game_mode == MODE_ADVENTURE && adv.rows <= 26 &&
+                   (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
+            scroll(0, 0);
         } else {
             scroll(0, 0);
         }
@@ -1148,10 +1208,14 @@ void main(void) {
                 mmc1_set_bank(0);
                 bgm_pause_b0(1);
                 set_vram_update(NULL);
+                /* Disarm any pending adventure unit (banner redraws view). */
+                adv_vram_seq = 0;
+                adv_vram_ack = 0;
                 ppu_off();
                 if (game_mode == MODE_ADVENTURE) {
                     adv_draw_banner_b0("PAUSED", "START:GO   SELECT:MENU");
                     render_sprites();
+                    if (adv.rows <= 26) adv_arm_split();
                 } else {
                     draw_banner_b0("PAUSED", "START:GO   SELECT:MENU");
                 }
@@ -1165,9 +1229,24 @@ void main(void) {
                 if (adv.clear || !p_alive[0]) {
                     trade_tmr++;
                     if (trade_tmr >= 40) {
-                        if (adv.clear) {
+                        if (adv.clear == 2) {
+                            adv_zone_cur = 1;
+                            adv_cp_active = 1;
+                            adv_cp_stage = adv.stage;
+                            adv_cp_zone = 1;
+                            adv_cp_x = 0;
+                            adv_cp_y = 0;
+                            game_state = STATE_ROUND_END;
+                            state_timer = 50;
+                            prep_adv_end_banner_b0();
+                            draw_banner_b0("AREA 2", "NEXT ZONE...");
+                            ppu_on_all();
+                            bank0_sfx(SFX_WIN);
+                        } else if (adv.clear) {
                             adv_total_hits += adv.hits_taken;
                             adv_total_sec += adv.time_sec;
+                            adv_zone_cur = 0;
+                            adv_cp_zone = 0;
                             /* 11-stage campaign (stages 0..10); the index-11 proof ascent is
                                reached via stage select, not sequential progression. */
                             if (adv.stage + 1 < ADV_CAMPAIGN_COUNT) {
@@ -1208,7 +1287,13 @@ void main(void) {
                         continue;
                     }
                 }
+                if (adv.rows <= 26) adv_arm_split();
                 render_sprites();
+                /* Tall scroll is stored by bank_adv_work (BANK5) at the end
+                   of adv_step_b1, from the same camera the OAM and VRAM
+                   units were built with -- never here, and never at the top
+                   of the loop (a mid-logic NMI must re-apply last frame's
+                   complete scroll, not a half-built one or (0,0)). */
                 mmc1_set_bank(0);
                 sfx_update_b0();
                 continue;
@@ -1436,6 +1521,7 @@ void main(void) {
                 ppu_wait_nmi();
                 poll_all_pads();
                 game_state = STATE_PLAY;
+                if (game_mode == MODE_ADVENTURE && adv.rows > 26) bank_tall_scroll();
                 render_sprites();
                 mmc1_set_bank(0);
                 sfx_update_b0();
@@ -1468,6 +1554,7 @@ void main(void) {
                 bgm_pause_b0(0);
                 clear_banner_reload_arena();
                 game_state = STATE_PLAY;
+                if (game_mode == MODE_ADVENTURE && adv.rows > 26) bank_tall_scroll();
             } else if (pad_trig[0] & PAD_SELECT) {
                 enter_menu(1);
             }

@@ -15,7 +15,6 @@ if REPO_ROOT not in sys.path:
 from PIL import Image, ImageDraw
 
 from tools.adv_gen.challenges import FIREBAR_ARM_PX, PUP_HEART
-from tools.adv_gen.generator import generate_stage  # noqa: F401 (kept for parity)
 from tools.adv_gen.physics import ARENA_Y_TOP, TileGrid
 from tools.adv_gen.validator import find_jump_path, find_ledges, validate_level
 from tools.adv_gen.visualizer import TILE_COLORS
@@ -84,7 +83,7 @@ def proof_path_edges(rows):
 
 
 def render_stage(rows, edges, title, subtitle, out_path, enemies=(), hazards=(),
-                  pickups=(), spawn=None, checkpoint=None, boss_col=None, scale=3):
+                  pickups=(), spawn=None, checkpoint=None, checkpoint2=None, boss_col=None, scale=3):
     nrows, ncols = len(rows), len(rows[0])
     ppt = 4 * scale
     f = ppt / 8.0
@@ -152,8 +151,10 @@ def render_stage(rows, edges, title, subtitle, out_path, enemies=(), hazards=(),
     if spawn is not None:
         marker(spawn[0], spawn[1], (80, 255, 120), "SPAWN")
     if checkpoint is not None:
-        marker(checkpoint[0], checkpoint[1], (250, 230, 90), "CHECKPOINT")
-    if boss_col is not None:
+        marker(checkpoint[0], checkpoint[1], (250, 230, 90), "CHK1")
+    if checkpoint2 is not None and checkpoint2[0] > 0:
+        marker(checkpoint2[0], checkpoint2[1], (250, 180, 70), "CHK2")
+    if boss_col is not None and boss_col > 0:
         gx = boss_col * ppt
         d.line([(gx, header_h), (gx, header_h + nrows * ppt)], fill=(240, 70, 60), width=2)
         d.text((gx + 6, header_h + 6), "BOSS", fill=(240, 110, 100))
@@ -164,12 +165,12 @@ def render_stage(rows, edges, title, subtitle, out_path, enemies=(), hazards=(),
 def main():
     stages, gen_objs = all_stages()
     assert len(stages) == TOTAL_STAGES
-    gen_by_name = {getattr(st, "seed", None): st for st in gen_objs}
-    # Map gen_objs back to stage order via GENERATED_PRESETS order.
-    from tools.compile_adventure import GENERATED_PRESETS
+    from tools.adv_gen.fingerprint import extract_fingerprint
+    from tools.compile_adventure import all_zone0
+    z0_map = all_zone0([extract_fingerprint(st) for st in gen_objs])
     gen_iter = iter(gen_objs)
     os.makedirs(OUT_DIR, exist_ok=True)
-    for i, (name, cols, chk, rows) in enumerate(stages):
+    for i, (name, cols, chk, rows, _boss_col) in enumerate(stages):
         stg_no = i + 1
         title = f"STAGE {stg_no}: {STAGE_NAMES[i]}"
         out = os.path.join(OUT_DIR, f"stage_map_{stg_no:02d}.png")
@@ -181,22 +182,35 @@ def main():
                          pickups=PROOF_STAGE["pickups"],
                          spawn=PROOF_STAGE["spawn"], checkpoint=PROOF_STAGE["chk"],
                          boss_col=PROOF_STAGE["boss_col"])
-        elif i < 2:
-            boss_col = cols - 32
-            val = validate_level(TileGrid(rows), start_col=3, goal_col=boss_col,
-                                 allow_dash=True, allow_walljump=True)
-            assert val.passed, f"{name}: {val.reason}"
-            render_stage(rows, val.path_edges, title, "hand-authored opener",
-                         out, spawn=(24, 186), checkpoint=chk, boss_col=boss_col)
         else:
             st = next(gen_iter)
-            subtitle = (f"seed {st.seed} | {st.cols} cols | "
+            nrows = len(rows)
+            sp_y = (24 + ((nrows - 26) << 3) - 14) if nrows > 26 else 186
+            hops = sum(1 for t in st.validation.path_edges if getattr(t, "move_class", "") != "WALK")
+            subtitle = (f"seed {st.seed} | {nrows}x{st.cols} | {st.archetype} | hops={hops} | "
                         f"EN={len(st.enemies)} HAZ={len(st.hazards)} PUP={len(st.pickups)}")
             render_stage(rows, st.validation.path_edges, title, subtitle, out,
                          enemies=[(e.kind, e.x, e.y) for e in st.enemies],
                          hazards=[(h.kind, h.x, h.y) for h in st.hazards],
                          pickups=[(p.kind, p.x, p.y) for p in st.pickups],
-                         spawn=(24, 186), checkpoint=st.checkpoint, boss_col=st.boss_col)
+                         spawn=(24, sp_y), checkpoint=st.checkpoint,
+                         checkpoint2=getattr(st, "checkpoint2", (0, 0)),
+                         boss_col=st.boss_col)
+            if i in z0_map:
+                _zn, zst = z0_map[i]
+                znrows = len(zst.rows)
+                zsp_y = (24 + ((znrows - 26) << 3) - 14) if znrows > 26 else 186
+                zhops = sum(1 for t in zst.validation.path_edges if getattr(t, "move_class", "") != "WALK")
+                zsub = (f"ZONE 1 (PORTAL) | seed {zst.seed} | {znrows}x{zst.cols} | {zst.archetype} | "
+                        f"hops={zhops} | EN={len(zst.enemies)} HAZ={len(zst.hazards)} PUP={len(zst.pickups)}")
+                zout = os.path.join(OUT_DIR, f"stage_map_{stg_no:02d}_z0.png")
+                render_stage(zst.rows, zst.validation.path_edges, title, zsub, zout,
+                             enemies=[(e.kind, e.x, e.y) for e in zst.enemies],
+                             hazards=[(h.kind, h.x, h.y) for h in zst.hazards],
+                             pickups=[(p.kind, p.x, p.y) for p in zst.pickups],
+                             spawn=(24, zsp_y), checkpoint=zst.checkpoint,
+                             checkpoint2=getattr(zst, "checkpoint2", (0, 0)),
+                             boss_col=None)
 
 
 if __name__ == "__main__":

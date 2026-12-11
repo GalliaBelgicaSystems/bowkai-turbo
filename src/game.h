@@ -15,8 +15,13 @@
 #define INC_U8(arr, idx) do { zp_tmp = (arr)[idx] + 1; (arr)[idx] = zp_tmp; } while (0)
 #define DEC_U8(arr, idx) do { zp_tmp = (arr)[idx]; if (zp_tmp) (arr)[idx] = zp_tmp - 1; } while (0)
 
-/* Fast 8-bit |a - b| < lim check */
+/* Fast 8-bit |a - b| < lim check. SCREEN-SPACE ONLY: the casts truncate to
+   the low byte, so world Y past 255 mis-hits (a pickup 256px away reads as
+   adjacent). World-Y compares must use ABS_DIFF16_LT below. */
 #define ABS_DIFF_LT(a, b, lim) ((unsigned char)((unsigned char)(a) - (unsigned char)(b) + ((lim) - 1)) < (((lim) << 1) - 1))
+/* Full 16-bit |a - b| < lim check for world coordinates (tall maps reach
+   y~=440). Same < lim semantics as the 8-bit macro, no truncation. */
+#define ABS_DIFF16_LT(a, b, lim) (((unsigned int)(a) > (unsigned int)(b) ? (unsigned int)(a) - (unsigned int)(b) : (unsigned int)(b) - (unsigned int)(a)) < (unsigned int)(lim))
 
 /* Fixed-point helpers (8-bit 4.4: 16 subpixels per pixel) */
 #define FP_SHIFT       4
@@ -105,6 +110,9 @@
 #define SPR_DRAW       0x10
 #define SPR_WALL       0x14
 #define SPR_DEAD       0x18
+#define SPR_DUCK       0x1C
+#define SPR_DRAW_UP    0x24
+#define SPR_WIN        0x2C
 
 #define SPR_ARROW_R    0x20
 #define SPR_ARROW_U    0x21
@@ -143,8 +151,14 @@
 #define SPR_HEART        0x47
 #define SPR_HUD_NONE     0x4E
 #define SPR_HUD_AMMO     0x4F
+#define SPR_DIGIT_BASE   0xE0   /* Tall-mode HUD stage digits 0-9 */
+#define SPR_AMMO_EMPTY   0xEA   /* Tall-mode HUD empty quiver pip */
 #define SPR_SLIME1       0x48
 #define SPR_SLIME2       0x49
+#define SPR_WANYUDO_0    0x60   /* CHR1 bank 13: 16x16 Wanyudo rolling wheel (4 frames: 0x60..0x6C) */
+#define SPR_TENGU_EN_0   0x70   /* CHR1 bank 13: 16x16 Flying Tengu enemy (4 frames: 0x70..0x7C) */
+#define SPR_SENTRY16_IDLE 0xC0  /* CHR1 bank 13: 16x16 Hooded Shadow Archer sentry (idle) */
+#define SPR_SENTRY16_DRAW 0xC4  /* CHR1 bank 13: 16x16 Hooded Shadow Archer sentry (drawing bow) */
 #define SPR_BAT1         0x4A
 #define SPR_BAT2         0x4B
 #define SPR_SENTRY1      0x4C
@@ -157,6 +171,61 @@
 #define SPR_BOSS_OROCHI_F1 0xB0
 #define SPR_BOSS_TAMAMO_F0 0xC0
 #define SPR_BOSS_TAMAMO_F1 0xD0
+#define SPR_BOSS_YUKI_F0    0x60  /* CHR1 bank 2: Yuki-Onna moving pose */
+#define SPR_BOSS_YUKI_F1    0x70  /* CHR1 bank 2: Yuki-Onna ice shards attack pose */
+#define SPR_BOSS_TSUCHI_W0  0x60  /* CHR1 bank 3: Tsuchigumo walk frame 0 */
+#define SPR_BOSS_TSUCHI_W1  0x70  /* CHR1 bank 3: Tsuchigumo walk frame 1 */
+#define SPR_BOSS_TSUCHI_W2  0x80  /* CHR1 bank 3: Tsuchigumo walk frame 2 */
+#define SPR_BOSS_TSUCHI_ATK 0x90  /* CHR1 bank 3: Tsuchigumo web-spit attack pose */
+#define SPR_SPIDER_WEB      0xA0  /* CHR1 bank 3: Spider web projectile */
+#define SPR_WEB_STR0        0xA1  /* CHR1 bank 3: Vertical dangling silk thread A */
+#define SPR_WEB_STR1        0xA2  /* CHR1 bank 3: Vertical dangling silk thread B */
+#define SPR_BOSS_ONI_IDLE   0x60  /* CHR1 bank 4: Oni 8 poses (0x60..0xDF step 0x10) */
+#define SPR_BOSS_ONI_W1     0x70
+#define SPR_BOSS_ONI_W2     0x80
+#define SPR_BOSS_ONI_W3     0x90
+#define SPR_BOSS_ONI_JUMP   0xA0
+#define SPR_BOSS_ONI_FALL   0xB0
+#define SPR_BOSS_ONI_WIND   0xC0
+#define SPR_BOSS_ONI_SLAM   0xD0
+#define SPR_ONI_WAVE0       0xEE  /* CHR1 bank 4: 16x16 Club Smash Wave frames 0..2 */
+#define SPR_ONI_WAVE1       0xF2
+#define SPR_ONI_WAVE2       0xF6
+#define SPR_ONI_ROCK        0xFA  /* CHR1 bank 4: 8x8 diagonal rising landing debris */
+#define SPR_FEMUR_TOP       0xE0  /* CHR1 bank 5: 48x16 spiky lance-tipped femur bone (6x2) */
+#define SPR_FEMUR_BOT       0xE6
+#define SPR_BOSS_FOX_R1     0x60  /* CHR1 bank 8: 9-Tail Fox (Tamamo/Yukimura) 32x32 poses */
+#define SPR_BOSS_FOX_R2     0x70
+#define SPR_BOSS_FOX_JUP    0x80
+#define SPR_BOSS_FOX_JDN    0x90
+#define SPR_BOSS_FOX_SGND   0xA0
+#define SPR_BOSS_FOX_SAIR   0xB0
+#define SPR_BOSS_FOX_WHIP1  0xC0  /* Dedicated 9-tail-fox-whip.png 3-phase whip */
+#define SPR_BOSS_FOX_WHIP2  0xD0
+#define SPR_BOSS_FOX_WHIP3  0xE0
+#define SPR_FOX_WHIP_TIP    0xF0  /* 24x16 (3x2) extended whip lash + electric spark */
+#define SPR_FOX_FIRE0       0xF6  /* 16x8 (2x1) blazing blue Kitsunebi fireball */
+#define SPR_FOX_FIRE1       0xF7
+#define SPR_OROCHI_AURA      0x60  /* CHR1 bank 11: 16x16 active head elemental charge aura */
+#define SPR_OROCHI_FIRE      0x64  /* 16x16 elemental attacks: +0 Fire, +4 Ice, +8 Venom, +12 Boulder */
+#define SPR_OROCHI_NECK_G    0x74  /* 8x16 emerald green scaled neck back (top, bot) */
+#define SPR_OROCHI_NECK_R    0x76  /* 8x16 crimson ribbed dragon throat (top, bot) */
+#define SPR_OROCHI_HEAD_OPEN 0x80  /* 24x24 (3x3) open-jaw lunging dragon head */
+#define SPR_OROCHI_MAW       0x89  /* 8x8 crimson open gullet/throat */
+#define SPR_OROCHI_HEAD_BITE 0x90  /* 24x24 (3x3) jaws-clamped biting dragon head */
+#define SPR_BOSS_NURE_GLIDE  0x60  /* CHR1 bank 12: Nure-onna 7 poses (0x60..0xC0 step 0x10) */
+#define SPR_BOSS_NURE_ROAR   0x70
+#define SPR_BOSS_NURE_FLOOR  0x80
+#define SPR_BOSS_NURE_CEIL   0x90
+#define SPR_BOSS_NURE_WALL   0xA0
+#define SPR_BOSS_NURE_DIVE   0xB0
+#define SPR_BOSS_NURE_RISE   0xC0
+#define SPR_NURE_HOLE        0xD0  /* 16x16 dark burrow/water portal hole */
+#define SPR_NURE_FIRE        0xD4  /* 16x16 blazing crimson-gold serpent fireball */
+#define SPR_PUP_LBL_BASE     0x80  /* CHR1 banks 1 & 13: 9x 48x8 (6 tiles) floating powerup pickup labels */
+#define SPR_ICE_SHARD_H     0xEB  /* Ice shard horizontal (E/W via OAM_FLIP_H) */
+#define SPR_ICE_SHARD_D    0xEC  /* Ice shard diagonal (NE/NW/SE/SW via OAM_FLIP_H/V) */
+#define SPR_ICE_SHARD_V    0xED  /* Ice shard vertical (N/S via OAM_FLIP_V) */
 #define SPR_FIREBALL       0x58
 #define SPR_FLAG_TOP       0x59
 #define SPR_FLAG_POLE      0x5A
@@ -175,6 +244,9 @@
 extern unsigned char arena_map[];
 /* Shared VRAM update buffer (WRAM, ADV_BSS): main builds it, screens fills it. */
 extern unsigned char vram_buf[];
+/* Adventure VRAM publish/ack pair (WRAM, ADV_BSS). */
+extern unsigned char adv_vram_seq;
+extern unsigned char adv_vram_ack;
 /* Deferred cracked-tile nametable clears (main produces, screens flushes). */
 extern unsigned int tile_upd_adr[4];
 extern unsigned char tile_upd_cnt;
@@ -196,6 +268,20 @@ extern unsigned char zp_i;
 /* Shadow of the PRG bank mapped at $8000-$BFFF, kept by mmc1_set_bank.
    Read it to save the current bank; never write it directly. */
 extern unsigned char mmc1_bank;
+/* Switch 4KB CHR bank mapped at PPU $1000-$1FFF (PT1 sprites). */
+void __fastcall__ mmc1_set_chr1(unsigned char bank);
+/* Switch 4KB CHR bank mapped at PPU $0000-$0FFF (PT0 background). Zero FIXED/BSS cost. */
+#define MMC1_SET_CHR0(b) do { \
+    zp_tmp = (b); \
+    *(volatile unsigned char *)0xA000 = zp_tmp; zp_tmp >>= 1; \
+    *(volatile unsigned char *)0xA000 = zp_tmp; zp_tmp >>= 1; \
+    *(volatile unsigned char *)0xA000 = zp_tmp; zp_tmp >>= 1; \
+    *(volatile unsigned char *)0xA000 = zp_tmp; zp_tmp >>= 1; \
+    *(volatile unsigned char *)0xA000 = zp_tmp; \
+} while (0)
+extern unsigned char adv_sp_idx;
+extern unsigned char adv_sp_x[2];
+extern unsigned char adv_sp_c[2];
 #pragma zpsym("spr_idx")
 #pragma zpsym("zp_sx")
 #pragma zpsym("zp_sy")
@@ -210,6 +296,9 @@ extern unsigned char mmc1_bank;
 #pragma zpsym("zp_tmp")
 #pragma zpsym("zp_i")
 #pragma zpsym("mmc1_bank")
+#pragma zpsym("adv_sp_idx")
+#pragma zpsym("adv_sp_x")
+#pragma zpsym("adv_sp_c")
 
 unsigned char __fastcall__ col_at_px(unsigned char x, unsigned char y);
 unsigned char __fastcall__ fast_col(void);
@@ -312,8 +401,14 @@ void __fastcall__ fast_arrow_save(void);
 #define BOSS_NOBUNAGA   (BOSS_SHOGUN + 4)
 #define BOSS_SHINGEN    (BOSS_OROCHI + 4)
 #define BOSS_YUKIMURA   (BOSS_TAMAMO + 4)
-/* AI handler + metasprite family: PT1 holds exactly 4 boss pairs, so the four
-   warlord remixes reuse the base bosses' art and code. */
+#define BOSS_YUKIONNA   8
+#define BOSS_TSUCHIGUMO 9
+#define BOSS_ONI        10
+#define BOSS_GASHADOKURO 11
+#define BOSS_OROCHI_FULL 12
+#define BOSS_NUREONNA    13
+/* AI handler + metasprite family: PT1 bank 1 holds 4 boss pairs; BOSS_YUKIONNA
+   uses CHR1 bank 2, BOSS_TSUCHIGUMO bank 3, BOSS_ONI bank 4. */
 #define BOSS_FAMILY(t)  ((t) & 3)
 typedef char boss_family_ok[1 - 2 * ((BOSS_FAMILY(BOSS_KENSHIN) - BOSS_TENGU) * (BOSS_FAMILY(BOSS_KENSHIN) - BOSS_TENGU)
                               + (BOSS_FAMILY(BOSS_NOBUNAGA) - BOSS_SHOGUN) * (BOSS_FAMILY(BOSS_NOBUNAGA) - BOSS_SHOGUN)
@@ -469,6 +564,7 @@ extern unsigned char music_on;
 extern unsigned char slot_cfg[MAX_PLAYERS];
 extern unsigned char winner_id;   /* 0..3, or 255 for draw */
 extern unsigned char frame_cnt;
+extern unsigned char sfx_gate_frame;
 extern unsigned char shake_tmr;
 extern unsigned char hud_dirty;
 extern unsigned char arena_has_spikes;
@@ -545,6 +641,10 @@ typedef struct {
     unsigned int  chk_y;
     unsigned char chk_hit;
     unsigned char chk_anim;
+    unsigned int  chk2_x;
+    unsigned int  chk2_y;
+    unsigned char zone;
+    unsigned char has_portal;
 } AdvState;
 #define adv (*(AdvState *)0x7C00)
 /* Adventure arrow/particle world coords (ADV_BSS; readable from any bank).
@@ -554,34 +654,61 @@ extern unsigned int adv_ay[MAX_ARROWS];
 extern unsigned int adv_pwx[MAX_PARTICLES];
 extern unsigned int adv_pwy[MAX_PARTICLES];
 extern unsigned char adv_stage_opt;
+extern unsigned char adv_godmode;  /* 1=GODMODE (player can't die), 0=normal */
+extern unsigned char adv_boss_rush; /* 1=BOSS RUSH (fight all bosses in sequence), 0=normal */
 extern unsigned char adv_cp_active;
 extern unsigned char adv_cp_stage;
+extern unsigned char adv_cp_zone;
+extern unsigned char adv_zone_cur;
 extern unsigned int  adv_cp_x;
 extern unsigned int  adv_cp_y;
+
+typedef struct {
+    unsigned char type;
+    unsigned int  x;
+    unsigned int  y;
+    signed char   vx;
+    unsigned int  minx;
+    unsigned int  maxx;
+    unsigned char tmr;
+} AdvEnDef;
+
+typedef struct {
+    unsigned char type;
+    unsigned int  x;
+    unsigned int  y;
+} AdvPupDef;
 
 /* Tall helpers live in BANK5 (src/adv_tall_b5.c); horizontal paths stay in place. */
 /* Adventure helpers (Bank 1: src/adventure.c, Bank 2: src/adv_load.c) */
 void adv_step_b1(unsigned char *vbuf);
 unsigned char __fastcall__ fast_adv_col_stream(unsigned char *vbuf, unsigned char pos, unsigned char c);
+void __fastcall__ fast_adv_copy_run(unsigned char n);
+void __fastcall__ fast_adv_col_run(unsigned char n);
 unsigned char __fastcall__ fast_adv_col(unsigned int wx);
-/* Tall-map (64-stride) collision, BANK5: wx in A/X, wy lo/hi in zp_sy/zp_st */
+/* Tall-map (64-stride) collision, fixed CODE: wx in A/X, wy lo/hi in zp_sy/zp_st */
 unsigned char __fastcall__ fast_adv_col_tall(unsigned int wx);
 void __fastcall__ fast_adv_boss_oam(void);
 extern unsigned char adv_c_cols, adv_c_lock, adv_c_bcol, adv_c_rows;
 /* Tall-mode stream scheduler (BANK5): streams one pending row or column */
 unsigned char __fastcall__ tall_stream_b5(unsigned char *vbuf, unsigned char pos);
+/* Tall-mode gated scroll store (BANK5): clamps camera into streamed window */
+void tall_store_scroll_b5(void);
 /* Adventure actors (BANK5): enemies, hazards, pickups, boss AI */
 void adv_step_enemies_boss_b5(void);
 /* BANK1 re-entry points used by BANK5 actors (reached via src/bank_x.c) */
 void adv_hurt_player_b1(unsigned char is_pit);
+void adv_draw_hud_b1(void);
 unsigned char adv_fire_arrow_b1(unsigned char owner, unsigned int wx, unsigned int wy, unsigned char dir, unsigned char kind);
 
 /* Fixed-bank cross-bank call wrappers (src/bank_x.c): they switch, call the
    banked target, and restore the caller's bank from the mmc1_bank shadow in
    stable code. */
 unsigned char bank_adv_col(unsigned int wx, unsigned int wy, unsigned char tall);
-unsigned char bank_tall_stream(unsigned char *vbuf, unsigned char pos);
 void bank_adv_actors(void);
+unsigned char bank_adv_work(unsigned char *vbuf, unsigned char pos, unsigned char do_stream);
+void bank_tall_scroll(void);
+void bank_adv_hud(void);
 void bank_hurt_player(unsigned char is_pit);
 unsigned char bank_fire_arrow(unsigned char owner, unsigned int wx, unsigned int wy,
                               unsigned char dir, unsigned char kind);
@@ -602,10 +729,10 @@ extern const signed char fb_off[32];
 extern unsigned char fb_tick[MAX_ADV_HAZARDS];
 void adv_draw_init_vram_b2(void);
 void adv_restore_view_vram_b2(void);
-const char *adv_stage_name_b0(unsigned char stage);
-/* Banked stage RLE (fixed-decode trampoline reads BANK4 while caller is BANK2) */
-void adv_decode_rle_fixed(unsigned char stage, unsigned char ncols, unsigned char nrows);
-void adv_decode_bank4(unsigned char stage, unsigned char ncols, unsigned char nrows);
+/* Banked stage RLE + metadata (fixed-decode trampoline reads BANK4 or BANK6 while caller is BANK2) */
+void adv_decode_rle_fixed(unsigned char stage, unsigned char zone);
+void adv_decode_bank4(unsigned char stage);
+void adv_decode_zone0_b6(unsigned char stage);
 void build_match_award_b1(char *out);
 
 /* Bank 1 -> Bank 0 -> Bank 1 SFX bridge */
@@ -656,6 +783,8 @@ void bot_update_all_b6(void);
 unsigned char step_world_b2(unsigned char double_haz);
 extern unsigned char b2_kill_mask;
 extern unsigned char b2_killer[MAX_PLAYERS];
+extern unsigned char orochi_ox, orochi_oy, orochi_tx, orochi_ty, orochi_cx, orochi_cy;
+extern unsigned char pup_msg_id, pup_msg_tmr, pup_msg_p;
 void update_particles_b2(void);
 void drop_quiver_arrows_b2(unsigned char idx);
 void spawn_bramble_b2(unsigned char bx, unsigned char by, unsigned char owner);

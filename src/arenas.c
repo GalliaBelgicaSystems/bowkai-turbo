@@ -63,6 +63,8 @@ void load_arena_b3(unsigned char idx) {
     unsigned int off;
 
     if (idx >= ARENA_COUNT) idx = 0;
+    MMC1_SET_CHR0(0);
+    mmc1_set_chr1(1);
     rows = all_arenas[idx];
     arena_has_spikes = arena_has_spikes_tbl[idx];
 
@@ -180,6 +182,7 @@ void load_arena_b3(unsigned char idx) {
     br_active_cnt = 0;
     for (c = 0; c < MAX_GHOSTS; c++) gh_active[c] = 0;
     for (c = 0; c < MAX_PARTICLES; c++) pt_tmr[c] = 0;
+    pup_msg_tmr = 0;
 
     /* Spawn initial TowerFall powerups on arena pedestals (inactive in Trials) */
     for (c = 0; c < MAX_PUPS; c++) {

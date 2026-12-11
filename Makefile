@@ -9,22 +9,37 @@ OUT     = build/Bowkai.nes
 DIST    = dist/Bowkai.nes
 CHR     = assets/tiles.chr
 
-OBJ = src/main.o src/bank_x.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/adventure.o src/adv_load.o src/bank2.o src/firebar.o src/adv_rle.o src/adv_unpack.o src/adv_decode.o src/adv_tall_b5.o src/adv_actors_b5.o crt0.o
+OBJ = src/main.o src/bank_x.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/adventure.o src/adv_load.o src/bank2.o src/firebar.o src/adv_rle.o src/adv_unpack.o src/adv_decode.o src/adv_tall_b5.o src/adv_actors_b5.o src/adv_zone0_b6.o crt0.o
 
 all: $(OUT)
 
-assets: tools/generate_chr.py assets/kenney/tilemap_packed.png assets/gallia_belgica_systems.png assets/sengoku_bosses/*.png
+assets: tools/generate_chr.py assets/kenney/tilemap_packed.png assets/gallia_belgica_systems.png assets/hero_sprites.png assets/sengoku_bosses/*.png
 	python3 tools/generate_chr.py
 
 arenas: arenas/registry.json arenas/*.json tools/arena_compiler/*.py
 	python3 tools/arena_compiler/compile.py
 
-src/arenas_defs.h src/arenas_content.h: arenas/registry.json arenas/*.json tools/arena_compiler/*.py
+# Same one-recipe pattern as the LUT below: the content header rides along
+# with the defs header so parallel make never runs the recipe twice.
+src/arenas_defs.h: arenas/registry.json arenas/*.json tools/arena_compiler/*.py
 	python3 tools/arena_compiler/compile.py
 
+src/arenas_content.h: src/arenas_defs.h
+	@test -f $@ || python3 tools/arena_compiler/compile.py
+
 # One collision-class table for asm + C (crt0, bank_x, adv_tall_b5, adv_load).
-src/adv_col_lut.h src/adv_col_lut.inc &: tools/gen_col_lut.py
+# NOTE: not a grouped (&:) target on purpose -- stock macOS make is 3.81 and
+# would run the recipe twice. The script writes both files in one run, so the
+# .inc rides along with the header (rebuilt together, never half-written).
+src/adv_col_lut.h: tools/gen_col_lut.py
 	python3 tools/gen_col_lut.py
+
+src/adv_col_lut.inc: src/adv_col_lut.h
+	@test -f $@ || python3 tools/gen_col_lut.py
+
+# First build has no .d files yet, so spell the generated-header ordering
+# explicitly instead of relying on --create-dep side effects.
+$(OBJ): | src/adv_col_lut.h
 
 # --- Per-object flags -------------------------------------------------------
 # Fixed bank (PRG3) on purpose: the bank switch/restore must execute from a
@@ -44,6 +59,7 @@ src/adventure.o:        CFLAGS = $(CLOCAL) --code-name BANK1 --rodata-name RODAT
 src/adv_load.o:         CFLAGS = $(CLOCAL) --code-name BANK2 --rodata-name RODATA2 --bss-name ADV_BSS
 src/bank2.o:            CFLAGS = $(CLOCAL) --code-name BANK2 --rodata-name RODATA2 --bss-name ADV_BSS
 src/adv_rle.o:          CFLAGS = $(CLOCAL) --code-name BANK4 --rodata-name RODATA4
+src/adv_zone0_b6.o:     CFLAGS = $(BASE) --code-name BANK6 --rodata-name RODATA6
 src/adv_tall_b5.o:      CFLAGS = $(CLOCAL) --code-name BANK5 --rodata-name RODATA5 --bss-name ADV_BSS
 src/adv_actors_b5.o:    CFLAGS = $(CLOCAL) --code-name BANK5 --rodata-name RODATA5 --bss-name ADV_BSS
 
@@ -55,7 +71,9 @@ crt0.o: crt0.s $(CHR) neslib.sinc src/adv_col_lut.inc
 
 $(OUT): $(OBJ) nes.cfg
 	mkdir -p build
-	$(CC) -o $(OUT) $(BASE) -m build/Bowkai.map -Ln build/labels.txt $(OBJ)
+	# No --create-dep here: that flag belongs to compiles ($@ is the .o next to
+	# its .d). On the link it would emit a junk Bowkai.nes.d into build/.
+	$(CC) -o $(OUT) -C nes.cfg -t nes -O -I . -m build/Bowkai.map -Ln build/labels.txt $(OBJ)
 
 dist: $(OUT)
 	mkdir -p dist
@@ -63,8 +81,31 @@ dist: $(OUT)
 
 test: $(OUT)
 	python3 tools/check_adv_offsets.py
+	python3 tools/check_gen_determinism.py
 	QT_QPA_PLATFORM=xcb SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a fceux --sound 0 --loadlua tools/verify_rom.lua $(OUT) 2>&1 | tee build/test.log; \
-	grep -q "ALL 7 BOWKAI VERIFICATION CHECKS PASSED" build/test.log
+	grep -q "ALL 8 BOWKAI VERIFICATION CHECKS PASSED" build/test.log
+
+# Mesen headless tall-stage check (independent PPU + scroll-vs-gated +
+# NMI flush volume). Stock Mesen testrunner has no controllers, so this
+# links a throwaway auto-boot ROM (stage 8 + godmode, MESEN_BOOT_TEST)
+# that needs no input. Normal build artifacts are untouched: only
+# build/mesen_main.o and build/Bowkai-mesen.nes are added (both ignored).
+MESEN_ROM = build/Bowkai-mesen.nes
+MESEN_MAIN_OBJ = build/mesen_main.o
+# NOTE: cl65 -c with an -o name that differs from the input basename
+# silently skips assembling (writes only the .s), so build the test object
+# with explicit cc65+ca65 steps instead.
+$(MESEN_MAIN_OBJ): src/main.c | src/adv_col_lut.h
+	cc65 -t nes -O -I . -Cl -DMESEN_BOOT_TEST src/main.c -o build/mesen_main.s
+	ca65 -t nes build/mesen_main.s -o $@
+# NOTE 2: keep the link order identical to $(OUT) (swap main.o in place);
+# BSS/ADV_BSS layout must match build/labels.txt, which the Mesen Lua
+# suite hardcodes (WRAM addresses are layout-dependent).
+$(MESEN_ROM): $(OUT) $(MESEN_MAIN_OBJ)
+	$(CC) -o $(MESEN_ROM) -C nes.cfg -t nes -O -I . -m build/Bowkai-mesen.map $(subst src/main.o,$(MESEN_MAIN_OBJ),$(OBJ))
+test-mesen: $(MESEN_ROM)
+	QT_QPA_PLATFORM=xcb SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a Mesen --testrunner --enablestdout --timeout=280 tools/verify_mesen.lua $(MESEN_ROM) 2>&1 | tee build/mesen-test.log; \
+	grep -q "MESEN-PASS" build/mesen-test.log
 
 clean:
 	rm -f $(OBJ) $(OBJ:.o=.o.d) $(OUT) build/*.map build/labels.txt
@@ -75,4 +116,7 @@ editor:
 
 -include $(OBJ:.o=.o.d)
 
-.PHONY: all assets arenas dist test clean editor
+size: $(OUT)
+	python3 tools/bank_sizes.py
+
+.PHONY: all assets arenas dist test test-mesen size clean editor

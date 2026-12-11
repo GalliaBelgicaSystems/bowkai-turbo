@@ -5,9 +5,9 @@
 /* Bank 1: Adventure Mode Runtime — Sidescrolling Parkour, 3-HP Combat, Enemies & End Bosses */
 
 typedef char adv_state_fits[0x141 - sizeof(AdvState)];
-/* Guard exact AdvState byte size (270B) matching offsets in tools/verify_rom.lua */
-typedef char adv_state_sz_lo[1 + sizeof(AdvState) - 270];
-typedef char adv_state_sz_hi[1 + 270 - sizeof(AdvState)];
+/* Guard exact AdvState byte size (276B) matching offsets in tools/verify_rom.lua */
+typedef char adv_state_sz_lo[1 + sizeof(AdvState) - 276];
+typedef char adv_state_sz_hi[1 + 276 - sizeof(AdvState)];
 
 /* Arrow/particle world coords (ADV_BSS; moved out of AdvState for WRAM room) */
 unsigned int adv_ax[MAX_ARROWS];
@@ -46,6 +46,40 @@ static void adv_spawn_particle(unsigned int wx, unsigned int wy, unsigned char t
 void adv_hurt_player_b1(unsigned char is_pit);
 void adv_hurt_player_b1(unsigned char is_pit) {
     if (!p_alive[0]) return;
+    if (adv_godmode) {
+        /* GODMODE YES: player can't die. Pits still rescue to the safe
+           ledge (otherwise the fall would never resolve); hits just grant
+           brief invulnerability with no HP loss. */
+        if (is_pit) {
+            adv.px = adv.safe_x;
+            adv.py = adv.safe_y;
+            {
+                unsigned int nx = (adv.safe_x > 104) ? (adv.safe_x - 104) : 0;
+                unsigned int max_cx = (unsigned int)adv.cols * 8 - 256;
+                unsigned int ny = (adv.safe_y > 120) ? (adv.safe_y - 120) : 0;
+                if (nx > max_cx) nx = max_cx;
+                if (adv.rows > 26) {
+                    signed int mx = ((signed int)adv.rows * 8 - 216) & ~7;
+                    if ((signed int)ny > mx) ny = (unsigned int)mx;
+                    if ((signed int)ny < ARENA_Y_TOP) ny = ARENA_Y_TOP;
+                } else {
+                    ny = 0;
+                }
+                ny &= ~7;
+                if ((nx >= adv.cam_x ? nx - adv.cam_x : adv.cam_x - nx) <= 8) adv.cam_x = nx;
+                if ((ny >= adv.cam_y ? ny - adv.cam_y : adv.cam_y - ny) <= 8) adv.cam_y = ny;
+            }
+            p_px[0] = adv_clip_sx(adv.px, adv.cam_x);
+            p_py[0] = adv_clip_sy(adv.py, adv.cam_y);
+            p_vx[0] = 0;
+            p_vy[0] = 0;
+            p_ground[0] = 1;
+            p_invuln[0] = 30;
+        } else {
+            if (p_invuln[0] == 0) p_invuln[0] = 30;
+        }
+        return;
+    }
     if (!is_pit && p_invuln[0] > 0) return;
 
     if (!is_pit && p_shield[0]) {
@@ -151,6 +185,41 @@ unsigned char adv_fire_arrow_b1(unsigned char owner, unsigned int wx, unsigned i
     a_kind[best] = kind;
     a_bounce[best] = (kind == ARR_LASER || kind == ARR_DRILL) ? 3 : 0;
     return 1;
+}
+
+/* Tall sprite HUD (BANK1: BANK2 is nearly full). Hearts/ammo pinned
+   top-left, stage number top-right, boss bar under it while locked.
+   Called once per frame via the bank_adv_hud wrapper (fixed bank). */
+#define ADV_PUT_SPR(sx, sy, tile, attr) do { \
+    zp_sx = (sx); zp_sy = (sy); zp_st = (tile); zp_sa = (attr); \
+    fast_spr(); \
+} while (0)
+
+void adv_draw_hud_b1(void) {
+    unsigned char i, n, m, stg, tens, ones;
+    for (i = 0; i < ADV_MAX_HP; i++) {
+        ADV_PUT_SPR((unsigned char)(8 + (i << 3)), 8, (i < adv.hp) ? SPR_HEART : SPR_HUD_NONE, 0);
+    }
+    n = (p_ammo[0] > MAX_AMMO) ? MAX_AMMO : p_ammo[0];
+    for (i = 0; i < MAX_AMMO; i++) {
+        ADV_PUT_SPR((unsigned char)(44 + (i << 3)), 8, (i < n) ? SPR_HUD_AMMO : SPR_AMMO_EMPTY, 0);
+    }
+    /* Stage number, two digits, gold palette so it reads as info, not HP. */
+    stg = (unsigned char)(adv.stage + 1);
+    tens = (stg >= 10) ? 1 : 0;
+    ones = (unsigned char)(stg - (tens ? 10 : 0));
+    ADV_PUT_SPR(232, 16, (unsigned char)(SPR_DIGIT_BASE + tens), 3);
+    ADV_PUT_SPR(240, 16, (unsigned char)(SPR_DIGIT_BASE + ones), 3);
+    if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0) {
+        /* Two rows of 8: 12 max-HP (Yukimura) on one scanline would exceed
+           the 8-sprites-per-scanline limit and flicker/drop. */
+        m = (adv.boss_max_hp > 12) ? 12 : adv.boss_max_hp;
+        for (i = 0; i < m; i++) {
+            unsigned char bx = (i < 8) ? (unsigned char)(248 - (i << 3))
+                                      : (unsigned char)(248 - ((i - 8) << 3));
+            ADV_PUT_SPR(bx, (i < 8) ? 17 : 25, (i < adv.boss_hp) ? SPR_HEART : SPR_HUD_NONE, 0);
+        }
+    }
 }
 
 static unsigned char adv_append_hud(unsigned char *vbuf, unsigned char pos) {
@@ -428,6 +497,22 @@ static void adv_step_player(void) {
             vy = 0;
             gnd = 1;
         }
+        /* Gashadokuro Kraid-style stuck femur platforms on left wall (en_type == 2) */
+        if (!gnd && p_drop[0] == 0 && adv.boss_lock && adv.boss_type == BOSS_GASHADOKURO &&
+            xr >= adv.boss_cam_x + 8 && xl <= adv.boss_cam_x + 52) {
+            for (zp_i = 0; zp_i < 3; zp_i++) {
+                if (adv.en_type[zp_i] == 2) {
+                    unsigned int fy = (adv.en_y[zp_i] >> 4) + 3;
+                    if (prev_b <= fy + 4 && yb >= fy) {
+                        py = fy - PLR_H;
+                        suby = 0;
+                        vy = 0;
+                        gnd = 1;
+                        break;
+                    }
+                }
+            }
+        }
     }
 
     p_subx[0] = subx;
@@ -442,9 +527,10 @@ static void adv_step_player(void) {
     p_anim[0]++;
 
     /* Save safe ledge checkpoint & pit check only outside locked boss chamber */
+    c1 = adv_col_at(adv.px + 3, py + PLR_H - 2);
     if (!adv.boss_lock) {
         if (gnd && adv_col_at(adv.px + 6, py + PLR_H + 1) >= COL_SOLID &&
-            adv_col_at(adv.px + 3, py + PLR_H - 2) != COL_SPIKE &&
+            c1 != COL_SPIKE &&
             adv_col_at(adv.px + 9, py + PLR_H - 2) != COL_SPIKE) {
             adv.safe_x = adv.px;
             adv.safe_y = py;
@@ -458,7 +544,7 @@ static void adv_step_player(void) {
 
     /* Spike check (3 HP system, hurts 1 HP & bounces up) */
     if (p_invuln[0] == 0) {
-        if (adv_col_at(adv.px + 3, py + PLR_H - 2) == COL_SPIKE ||
+        if (c1 == COL_SPIKE ||
             adv_col_at(adv.px + PLR_W - 4, py + PLR_H - 2) == COL_SPIKE ||
             adv_col_at(adv.px + (PLR_W >> 1), py + 3) == COL_SPIKE) {
             adv_hurt_player_b1(0);
@@ -471,7 +557,7 @@ static void adv_bomb_splash(unsigned int bx, unsigned int by) {
     unsigned char k;
     for (k = 0; k < MAX_ADV_ENEMIES; k++) {
         if (adv.en_type[k] == EN_NONE) continue;
-        if ((unsigned int)(bx + 24 - adv.en_x[k]) <= 48 && ABS_DIFF_LT(by, adv.en_y[k] + 4, 24)) {
+        if ((unsigned int)(bx + 24 - adv.en_x[k]) <= 48 && ABS_DIFF16_LT(by, adv.en_y[k] + 4, 24)) {
             adv.en_type[k] = EN_NONE;
             adv_spawn_particle(adv.en_x[k], adv.en_y[k], SPR_PUFF_L, 2);
         }
@@ -495,15 +581,20 @@ static unsigned char adv_emit_tile_clear(unsigned char *vbuf, unsigned char vpos
     return vpos;
 }
 
-static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
-    unsigned char i, k, dir, kind, c1;
+static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, unsigned char can_emit) {
+    unsigned char i, k, vi, dir, kind, c1;
+    unsigned char vis_en[MAX_ADV_ENEMIES];
+    unsigned char vis_cnt = 0, vis_built = 0;
     unsigned char any_stuck_onscreen = 0;
-    unsigned int old_x, ax, cam0 = adv.cam_x, cam1 = adv.cam_y, px0 = adv.px;
+    unsigned int old_x, ax, ax3, cam0 = adv.cam_x, cam1 = adv.cam_y, px0 = adv.px;
     unsigned int world_w = (unsigned int)adv.cols << 3;
+    unsigned int world_b = ((unsigned int)adv.rows << 3) + 24;
     unsigned int old_y, ay, py0 = adv.py;
 
-    /* Flush any deferred cracked-tile nametable clears from earlier high-traffic frames */
-    while (adv.crack_q_cnt > 0 && vpos <= 12) {
+    /* Flush any deferred cracked-tile nametable clears from earlier high-traffic frames.
+       When the previous vram unit is still unapplied (!can_emit), leave the
+       queue alone: popping here would overwrite the pending unit. */
+    while (can_emit && adv.crack_q_cnt > 0 && vpos <= 12) {
         unsigned char qi = --adv.crack_q_cnt;
         unsigned char qc = adv.crack_q_c[qi];
         if ((unsigned int)((((unsigned int)qc << 3) + 7) - cam0) < 279) {
@@ -529,7 +620,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
             any_stuck_onscreen = 1;
             if (p_alive[0] && p_ammo[0] < MAX_AMMO &&
                 (unsigned int)(ax + 10 - px0) <= 30 &&
-                ABS_DIFF_LT(ay, py0 + 7, 12)) {
+                ABS_DIFF16_LT(ay, py0 + 7, 12)) {
                 p_ammo[0]++;
                 a_state[i] = ARROW_FREE;
                 hud_dirty |= 1;
@@ -552,26 +643,25 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
 
         {
             signed int sx = (signed int)a_subx[i] + a_vx[i];
-            signed int dx = sx >> 4;
-            signed int nx = (signed int)ax + dx;
             signed int sy = (signed int)a_suby[i] + a_vy[i];
-            signed int dy = sy >> 4;
-            signed int ny = (signed int)ay + dy;
+            unsigned int nx = (unsigned int)((signed int)ax + (sx >> 4));
+            unsigned int ny = (unsigned int)((signed int)ay + (sy >> 4));
+            unsigned int rdx = (unsigned int)(nx + 16 - cam0);
+            unsigned int rdy = (unsigned int)(ny + 8 - cam1);
             a_subx[i] = (unsigned char)(sx & 0x0F);
             a_suby[i] = (unsigned char)(sy & 0x0F);
 
-            if (nx < 0 || nx >= (signed int)world_w || ny < ARENA_Y_TOP || ny >= (signed int)adv.rows * 8 + 24 ||
-                (unsigned int)(nx + 16 - cam0) >= 296 ||
-                (unsigned int)(ny + 8 - (signed int)cam1) >= 248) {
+            if (nx >= world_w || ny < ARENA_Y_TOP || ny >= world_b ||
+                rdx >= 296 || rdy >= 248) {
                 a_state[i] = ARROW_FREE;
                 continue;
             }
-            ax = (unsigned int)nx;
-            ay = (unsigned int)ny;
-            adv_ax[i] = ax;
-            adv_ay[i] = ay;
-            a_px[i] = adv_clip_sx(ax, cam0);
-            a_py[i] = adv_clip_sy(ay, cam1);
+            ax = nx;
+            ay = ny;
+            adv_ax[i] = nx;
+            adv_ay[i] = ny;
+            a_px[i] = (rdx >= 16 && rdx < 272) ? (unsigned char)(rdx - 16) : 255;
+            a_py[i] = (rdy >= 8) ? (unsigned char)(rdy - 8) : 255;
         }
 
         /* Player hit or Parry/Catch (for enemy bolts or expired grace player arrows) */
@@ -602,10 +692,21 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
         if (a_owner[i] == 0) {
             unsigned char hit_en = 0;
             if (!adv.boss_lock) {
-                for (k = 0; k < MAX_ADV_ENEMIES; k++) {
+                if (!vis_built) {
+                    vis_built = 1;
+                    for (k = 0; k < MAX_ADV_ENEMIES; k++) {
+                        if (adv.en_type[k] != EN_NONE &&
+                            (unsigned int)(adv.en_x[k] + 32 - cam0) < 352) {
+                            vis_en[vis_cnt++] = k;
+                        }
+                    }
+                }
+                ax3 = ax + 3;
+                for (vi = 0; vi < vis_cnt; vi++) {
+                    k = vis_en[vi];
                     if (adv.en_type[k] == EN_NONE) continue;
-                    if ((unsigned int)(ax + 3 - adv.en_x[k]) <= 13 &&
-                        ABS_DIFF_LT(ay, adv.en_y[k] + 4, 8)) {
+                    if ((unsigned int)(ax3 - adv.en_x[k]) <= 13 &&
+                        ABS_DIFF16_LT(ay, adv.en_y[k] + 4, 8)) {
                         hit_en = 1;
                         if (adv.en_hp[k] > 1) {
                             adv.en_hp[k]--;
@@ -630,30 +731,61 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
                 if (hit_en) continue;
             }
 
-            /* Player arrows hit End Boss (32x32 Sengoku metasprite) */
-            if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0 && adv.boss_inv == 0 &&
-                (unsigned int)(ax + 3 - adv.boss_x) <= 31 &&
-                ay >= adv.boss_y + 2 && ay <= adv.boss_y + 30) {
-                unsigned char dmg = (kind == ARR_BOMB) ? 2 : 1;
-                if (adv.boss_hp > dmg) adv.boss_hp -= dmg;
-                else adv.boss_hp = 0;
-                adv.boss_inv = 20;
-                hud_dirty |= 2;
-                shake_tmr = 6;
-                adv_spawn_particle(adv.boss_x + 12, adv.boss_y + 12, (kind == ARR_BOMB) ? SPR_BLAST : SPR_SPARK, 3);
-                play_sfx_b1((kind == ARR_BOMB) ? SFX_BOMB : SFX_BREAK);
-                /* Drop arrow onto reachable boss arena floor so player never runs dry */
-                a_state[i] = ARROW_STUCK;
-                adv_ay[i] = (adv.stage == 0) ? 204 : adv.boss_floor_y - 4;
-                a_py[i] = adv_clip_sy(adv_ay[i], adv.cam_y);
-                a_vx[i] = 0; a_vy[i] = 0; a_age[i] = 0; a_kind[i] = ARR_NORMAL;
-                if (adv.boss_hp == 0) {
-                    adv.boss_active = 0;
-                    adv.clear = 1;
-                    adv_spawn_particle(adv.boss_x + 10, adv.boss_y + 10, SPR_PUFF_L, 3);
-                    play_sfx_b1(SFX_WIN);
+            /* Player arrows hit End Boss (Gashadokuro head-only, Orochi active head, or 32x32 boss) */
+            if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0) {
+                if (adv.boss_type == BOSS_GASHADOKURO) {
+                    if (ax >= adv.boss_cam_x + 170 && ax <= adv.boss_cam_x + 218 && ay >= 32 && ay <= 112) {
+                        if (adv.boss_inv == 0) hit_en = 1;
+                    } else if (ay > 112 && ay < 200 &&
+                               ax >= adv.boss_cam_x + ((ay <= 136) ? 176 : 152)) {
+                        a_vx[i] = -24; a_vy[i] = -36; a_dir[i] = DIR_NW; a_age[i] = 20;
+                        adv_ax[i] = ax - 4;
+                        a_px[i] = adv_clip_sx(adv_ax[i], cam0);
+                        adv_spawn_particle(ax - 2, ay - 4, SPR_SPARK, 0);
+                        play_sfx_b1(SFX_CLANG);
+                        continue;
+                    }
+                } else if (adv.boss_inv == 0 &&
+                           !(adv.boss_type == BOSS_NUREONNA && adv.boss_phase == 0) &&
+                           (unsigned int)(ax + 3 - adv.boss_x) <= 31 &&
+                           ay >= adv.boss_y + 2 && ay <= adv.boss_y + 30) {
+                    hit_en = 1;
+                } else if (adv.boss_type == BOSS_OROCHI_FULL &&
+                           ay <= 116 && ax >= adv.boss_cam_x + 28 && ax <= adv.boss_cam_x + 228) {
+                    a_state[i] = ARROW_STUCK;
+                    adv_ay[i] = adv.boss_floor_y - 4;
+                    a_py[i] = adv_clip_sy(adv_ay[i], cam1);
+                    a_vx[i] = 0; a_vy[i] = 0; a_age[i] = 0;
+                    continue;
                 }
-                continue;
+                if (hit_en) {
+                    unsigned char dmg = (kind == ARR_BOMB) ? 2 : 1;
+                    if (adv.boss_hp > dmg) adv.boss_hp -= dmg;
+                    else adv.boss_hp = 0;
+                    adv.boss_inv = 20;
+                    hud_dirty |= 2;
+                    shake_tmr = 6;
+                    adv_spawn_particle(ax - 4, ay - 4, (kind == ARR_BOMB) ? SPR_BLAST : SPR_SPARK, 3);
+                    play_sfx_b1((kind == ARR_BOMB) ? SFX_BOMB : SFX_BREAK);
+                    a_state[i] = ARROW_STUCK;
+                    if (adv.boss_type == BOSS_GASHADOKURO) {
+                        adv_ax[i] = adv.boss_cam_x + 116;
+                        a_px[i] = adv_clip_sx(adv_ax[i], cam0);
+                    }
+                    adv_ay[i] = adv.boss_floor_y - 4;
+                    a_py[i] = adv_clip_sy(adv_ay[i], cam1);
+                    a_vx[i] = 0; a_vy[i] = 0; a_age[i] = 0; a_kind[i] = ARR_NORMAL;
+                    if (adv.boss_hp == 0) {
+                        adv.boss_active = 0;
+                        adv.clear = 1;
+                        if (adv.boss_type >= BOSS_YUKIONNA) {
+                            for (k = 0; k < MAX_ADV_ENEMIES; k++) adv.en_type[k] = EN_NONE;
+                        }
+                        adv_spawn_particle(adv.boss_x + 10, adv.boss_y + 10, SPR_PUFF_L, 3);
+                        play_sfx_b1(SFX_WIN);
+                    }
+                    continue;
+                }
             }
         }
 
@@ -689,10 +821,10 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
                 if (c1 == COL_CRACKED) {
                     unsigned char cc = (unsigned char)(ax >> 3);
                     unsigned char cr = (unsigned char)((ay - ARENA_Y_TOP) >> 3);
-                    if (adv.rows > 26) arena_map[((unsigned int)cr << 6) + cc] = TILE_EMPTY;
+                    if (adv.rows > 26) arena_map[((unsigned int)cr << ((adv.cols > 64) ? 7 : 6)) + cc] = TILE_EMPTY;
                     else arena_map[((unsigned int)cr << 8) + cc] = TILE_EMPTY;
                     if ((unsigned int)((ax + 7) - cam0) < 279) {
-                        if (vpos <= 12) {
+                        if (can_emit && vpos <= 12) {
                             vpos = adv_emit_tile_clear(vbuf, vpos, cc, cr);
                         } else if (adv.crack_q_cnt < 8) {
                             adv.crack_q_c[adv.crack_q_cnt] = cc;
@@ -736,6 +868,13 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos) {
 void adv_step_b1(unsigned char *vbuf) {
     unsigned char i, vpos = 0;
     unsigned int target_cam;
+    /* VRAM publish gate: while the NMI has not yet applied the previous
+       unit (adv_vram_ack != adv_vram_seq: an overrun NMI landed before last
+       frame's set), produce nothing new and do not advance the streamers.
+       Just re-arm the same buffer below so the NMI still picks it up.
+       Building over the unapplied unit while last_* moves past it is what
+       used to leave permanently stale tiles on tall stages. */
+    unsigned char vram_ok = (adv_vram_ack == adv_vram_seq);
     signed int target_camy, max_camy;
     unsigned char cam_col;
     unsigned char tall = (adv.rows > 26);
@@ -753,29 +892,69 @@ void adv_step_b1(unsigned char *vbuf) {
 
     adv_step_player();
 
-    /* Mid-level Mario-style checkpoint flag trigger */
+    /* Two Mario-style checkpoint flag triggers (chk_hit bit 0 = chk1, bit 1 = chk2). */
     if (adv.chk_anim > 0) adv.chk_anim--;
-    if (!adv.chk_hit && p_alive[0] && adv.px + PLR_W >= adv.chk_x && adv.px <= adv.chk_x + 16 &&
-        adv.py + PLR_H >= adv.chk_y - 8 && adv.py <= adv.chk_y + 16) {
-        adv.chk_hit = 1;
-        adv.chk_anim = 14;
-        adv_cp_active = 1;
-        adv_cp_stage = adv.stage;
-        adv_cp_x = adv.chk_x;
-        adv_cp_y = adv.chk_y;
-        adv.safe_x = adv.chk_x;
-        adv.safe_y = adv.chk_y;
-        adv_spawn_particle(adv.chk_x + 4, adv.chk_y - 6, SPR_SPARK, 3);
-        adv_spawn_particle(adv.chk_x + 4, adv.chk_y + 2, SPR_SPARK, 0);
-        play_sfx_b1(SFX_POWERUP);
+    if (p_alive[0] && adv.chk_hit != 3) {
+        if (!(adv.chk_hit & 1) && adv.chk_x) {
+            unsigned int fx = adv.chk_x, fy = adv.chk_y;
+            if (tall ? (adv.px + PLR_W >= fx && adv.px <= fx + 16 &&
+                        adv.py + PLR_H >= fy - 8 && adv.py <= fy + 16)
+                     : (adv.px + PLR_W >= fx)) {
+                adv.chk_hit |= 1;
+                adv.chk_anim = 14;
+                adv_cp_active = 1;
+                adv_cp_stage = adv.stage;
+                adv_cp_zone = adv.zone;
+                adv_cp_x = fx;
+                adv_cp_y = fy;
+                adv.safe_x = fx;
+                adv.safe_y = fy;
+                adv_spawn_particle(fx + 4, fy - 6, SPR_SPARK, 3);
+                adv_spawn_particle(fx + 4, fy + 2, SPR_SPARK, 0);
+                play_sfx_b1(SFX_POWERUP);
+            }
+        }
+        if (!(adv.chk_hit & 2) && adv.chk2_x) {
+            unsigned int fx = adv.chk2_x, fy = adv.chk2_y;
+            if (tall ? (adv.px + PLR_W >= fx && adv.px <= fx + 16 &&
+                        adv.py + PLR_H >= fy - 8 && adv.py <= fy + 16)
+                     : (adv.px + PLR_W >= fx)) {
+                adv.chk_hit |= 2;
+                adv.chk_anim = 14;
+                adv_cp_active = 1;
+                adv_cp_stage = adv.stage;
+                adv_cp_zone = adv.zone;
+                adv_cp_x = fx;
+                adv_cp_y = fy;
+                adv.safe_x = fx;
+                adv.safe_y = fy;
+                adv_spawn_particle(fx + 4, fy - 6, SPR_SPARK, 3);
+                adv_spawn_particle(fx + 4, fy + 2, SPR_SPARK, 0);
+                play_sfx_b1(SFX_POWERUP);
+            }
+        }
+    }
+
+    /* Zone 0 exit portal -> Area 2 transition (clear = 2) */
+    if (adv.has_portal && !adv.clear && p_alive[0]) {
+        unsigned int pxm = adv.px + (PLR_W >> 1);
+        unsigned int pym = adv.py + (PLR_H >> 1);
+        if (adv_col_at(pxm, pym) == COL_PORTAL ||
+            adv_col_at(adv.px + 2, pym) == COL_PORTAL ||
+            adv_col_at(adv.px + PLR_W - 3, pym) == COL_PORTAL) {
+            adv.clear = 2;
+            play_sfx_b1(SFX_POWERUP);
+        }
     }
 
     /* 2D camera follow (locks when the player enters the boss arena rect;
        flat keeps the old x-only rule, tall adds the vertical band so shafts
        below the arena cannot lock it). Falls chase down fast so the landing
        stays framed; climbs ease up so jumps stay readable.
-       Tall stages keep cam_y tile-aligned (multiple of 8, >= ARENA_Y_TOP) so
-       the 30-row nametable cycle is exact and no seam row can wrap into view. */
+       Tall cam_y is fine (eased, never quantized): the streamer works on
+       tile crossings and the scroll gate clamps to the resident window,
+       so sub-tile offsets stay correct. The target stays tile-aligned so
+       the camera settles exactly on the grid (no permanent offset). */
     max_camy = ((signed int)adv.rows * 8 - 216) & ~7;
     /* Flat stages are shorter than the 216px view: no vertical scroll range.
        Without this the negative max drags target_camy below 0 (cam_y=-8). */
@@ -786,17 +965,17 @@ void adv_step_b1(unsigned char *vbuf) {
         target_camy = (adv.py > 120) ? (signed int)(adv.py - 120) : 0;
         if (target_camy > max_camy) target_camy = max_camy;
         /* Flat view never scrolls vertically (sprite-0 split); tall view never
-           shows above world row 0. Both then quantise to the tile cycle. */
+           shows above world row 0. */
         if (target_camy < (tall ? (signed int)ARENA_Y_TOP : 0))
             target_camy = tall ? (signed int)ARENA_Y_TOP : 0;
-        target_camy &= ~7;
+        if (!tall) target_camy &= ~7;
         if (target_camy > max_camy) target_camy = max_camy;
         /* Tall boss_cam_x is 0, so the x test always passes there: also
            require the player to have reached the arena (past the lock band)
            so shaft platforms below the arena cannot trigger the lock (which
            would embed the player, as every column < boss_col then reads
            solid). */
-        if (target_cam >= adv.boss_cam_x &&
+        if (!adv.has_portal && target_cam >= adv.boss_cam_x &&
             (!tall || (adv.px >= (unsigned int)adv.boss_col * 8 &&
                         (signed int)adv.py + PLR_H >= (signed int)adv.boss_floor_y - 200 &&
                         (signed int)adv.py <= (signed int)adv.boss_floor_y + 8))) {
@@ -804,17 +983,35 @@ void adv_step_b1(unsigned char *vbuf) {
             adv.boss_lock = 1;
             adv_c_lock = 1;
             adv.boss_active = 1;
+            {
+                static const unsigned char b1_boss_chr1[14] = {
+                    1, 1, 1, 8, 1, 1, 1, 8, 2, 3, 4, 5, 11, 12
+                };
+                mmc1_set_chr1((adv.boss_type < 14) ? b1_boss_chr1[adv.boss_type] : 1);
+            }
+            if (adv.boss_type >= BOSS_YUKIONNA) {
+                for (i = 0; i < MAX_ADV_ENEMIES; i++) adv.en_type[i] = EN_NONE;
+                adv.boss_drop = 0;
+            }
             hud_dirty |= 2;
         }
         if (target_cam > adv.cam_x + 4) adv.cam_x += 4;
         else if (target_cam + 4 < adv.cam_x) adv.cam_x -= 4;
         else adv.cam_x = target_cam;
-        /* Down is a chase (8px/frame: faster than MAX_FALL_VY, so a long fall
-           stays framed and the landing is visible; one tile row per frame
-           is also all tall_stream_b5 emits, so a bigger step would skip
-           rows and leave them stale). Up eases one tile so climbs stay
-           readable. Both land on the 8px grid. */
-        if (target_camy > (signed int)adv.cam_y) {
+        /* Tall Y eases at most 4px/frame (never quantized: the streamer and
+           the scroll gate below work on tile crossings, so fine offsets
+           stay correct). 4px beats MAX_FALL_VY (3.4px) so long falls stay
+           framed; the target itself stays tile-aligned so the camera
+           settles exactly on the grid (no permanent sub-tile offset). */
+        if (tall) {
+            if (target_camy > (signed int)adv.cam_y) {
+                unsigned int d = (unsigned int)(target_camy - (signed int)adv.cam_y);
+                adv.cam_y += (d > 4) ? 4 : d;
+            } else if ((signed int)adv.cam_y > target_camy) {
+                unsigned int d = (unsigned int)((signed int)adv.cam_y - target_camy);
+                adv.cam_y -= (d > 4) ? 4 : d;
+            }
+        } else if (target_camy > (signed int)adv.cam_y) {
             adv.cam_y += 8;
             if ((signed int)adv.cam_y > target_camy) adv.cam_y = (unsigned int)target_camy;
         } else if ((signed int)adv.cam_y > target_camy + 8) {
@@ -826,69 +1023,93 @@ void adv_step_b1(unsigned char *vbuf) {
             adv.cam_x += 4;
             if (adv.cam_x > adv.boss_cam_x) adv.cam_x = adv.boss_cam_x;
         }
+        /* Boss-chamber slide eases like play (4px); exact arrival keeps the
+           cam_x == boss_cam_x fast path and banner bands aligned. */
         if (adv.cam_y < adv.boss_cam_y) {
-            adv.cam_y += 8;
+            adv.cam_y += 4;
             if (adv.cam_y > adv.boss_cam_y) adv.cam_y = adv.boss_cam_y;
-        } else if (adv.cam_y > adv.boss_cam_y + 8) {
-            adv.cam_y -= 8;
+        } else if (adv.cam_y > adv.boss_cam_y + 4) {
+            adv.cam_y -= 4;
             if (adv.cam_y < adv.boss_cam_y) adv.cam_y = adv.boss_cam_y;
         } else adv.cam_y = adv.boss_cam_y;
     }
-    /* Invariant for the tall streamer: cam_y on the tile grid. */
-    adv.cam_y &= ~7;
 
     /* Update screen-relative caches for player, arrows, particles */
     p_px[0] = adv_clip_sx(adv.px, adv.cam_x);
     p_py[0] = adv_clip_sy(adv.py, adv.cam_y);
 
-    vpos = adv_step_arrows(vbuf, vpos);
-    /* Enemies/hazards/pickups/boss live in BANK5 with the tall helpers. */
-    bank_adv_actors();
+    vpos = adv_step_arrows(vbuf, vpos, vram_ok);
+    /* Enemies/hazards/pickups/boss + tall streamer live in BANK5: one switch
+       pair covers both (streamer moved before the px/py cache; it touches
+       only vbuf/last_*, so the cache still sees actor-spawned arrows). */
+    if (tall) {
+        vpos = bank_adv_work(vbuf, vpos, vram_ok);
+    } else {
+        bank_adv_actors();
+    }
 
     if (adv.boss_lock && adv.cam_x == adv.boss_cam_x) {
         fast_step_particles();
     } else {
+        unsigned int cam0 = adv.cam_x, cam1 = adv.cam_y, d;
         for (i = 0; i < MAX_ARROWS; i++) {
             if (a_state[i] != ARROW_FREE) {
-                a_px[i] = adv_clip_sx(adv_ax[i], adv.cam_x);
-                a_py[i] = adv_clip_sy(adv_ay[i], adv.cam_y);
+                d = adv_ax[i] - cam0;
+                a_px[i] = (d > 255U) ? 255 : (unsigned char)d;
+                if (!tall) {
+                    a_py[i] = (unsigned char)adv_ay[i];
+                } else {
+                    d = adv_ay[i] - cam1;
+                    a_py[i] = (d >= 240U) ? 255 : (unsigned char)d;
+                }
             }
         }
         for (i = 0; i < MAX_PARTICLES; i++) {
             if (pt_tmr[i] > 0) {
                 pt_tmr[i]--;
-                pt_x[i] = adv_clip_sx(adv_pwx[i], adv.cam_x);
-                pt_y[i] = adv_clip_sy(adv_pwy[i], adv.cam_y);
+                d = adv_pwx[i] - cam0;
+                pt_x[i] = (d > 255U) ? 255 : (unsigned char)d;
+                if (!tall) {
+                    pt_y[i] = (unsigned char)adv_pwy[i];
+                } else {
+                    d = adv_pwy[i] - cam1;
+                    pt_y[i] = (d >= 240U) ? 255 : (unsigned char)d;
+                }
             }
         }
     }
 
-    /* Tall stages stream one pending row or column per frame (BANK5). */
-    if (tall) vpos = bank_tall_stream(vbuf, vpos);
-
-    /* Stream 1 nametable column when camera crosses an 8px tile boundary */
-    if (!tall) {
-        cam_col = (unsigned char)(adv.cam_x >> 3);
-        if (cam_col > adv.last_cam_col) {
-            adv.last_cam_col = cam_col;
-            if (cam_col + 33 < adv.cols) {
-                vpos = fast_adv_col_stream(vbuf, vpos, (unsigned char)(cam_col + 33));
+    /* Tall stages stream pending rows/columns (BANK5); flat stages stream
+       one nametable column when the camera crosses an 8px tile boundary.
+       Skipped entirely while the previous unit is unapplied (see above). */
+    if (vram_ok) {
+        if (!tall) {
+            cam_col = (unsigned char)(adv.cam_x >> 3);
+            if (cam_col > adv.last_cam_col) {
+                adv.last_cam_col++;
+                if (adv.last_cam_col + 33 < adv.cols) {
+                    vpos = fast_adv_col_stream(vbuf, vpos, (unsigned char)(adv.last_cam_col + 33));
+                }
+            } else if (cam_col < adv.last_cam_col) {
+                adv.last_cam_col--;
+                vpos = fast_adv_col_stream(vbuf, vpos, adv.last_cam_col);
             }
-        } else if (cam_col < adv.last_cam_col) {
-            adv.last_cam_col = cam_col;
-            vpos = fast_adv_col_stream(vbuf, vpos, cam_col);
         }
-    }
 
-    if (hud_dirty) {
-        hud_dirty = 0;
-        vpos = adv_append_hud(vbuf, vpos);
+        if (hud_dirty) {
+            hud_dirty = 0;
+            vpos = adv_append_hud(vbuf, vpos);
+        }
     }
 
     if (vpos > 0) {
         vbuf[vpos] = NT_UPD_EOF;
         set_vram_update(vbuf);
+        if (vram_ok) adv_vram_seq++;
     }
+    /* While unconfirmed, vbuf is left untouched and stays armed (the loop
+       top deliberately does not clear it), so the NMI still picks up the
+       pending unit on a later frame. */
 }
 
 void build_match_award_b1(char *out) {

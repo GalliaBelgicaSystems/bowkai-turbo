@@ -431,7 +431,7 @@ def _find_jump_path_mode(
     bat_mode: str,
     dir_right: bool = True,
 ) -> Trajectory:
-    dx_gap = dst.x_left - src.x_right
+    dx_gap = (dst.x_left - src.x_right) if dir_right else (src.x_left - dst.x_right)
     dy_up = src.row - dst.row  # positive = climbing up
     if dir_right:
         takeoff_x_edge = max(src.x_left, src.x_right - PLR_W)
@@ -492,8 +492,9 @@ def _find_jump_path_mode(
             t.src = src
             return t
     if dst.row > src.row and dx_gap <= 32:
+        drop_frames = 155 if (dst.row - src.row) > 24 else (120 if (dst.row - src.row) > 12 else 65)
         for sx in (takeoff_x_edge, walk_sx):
-            t = try_script(sx, "DROP_AIM", 0, max_frames=65)
+            t = try_script(sx, "DROP_AIM", 0, max_frames=drop_frames)
             if t:
                 t.src = src
                 return t
@@ -583,11 +584,13 @@ def find_jump_path(
     direction: int = 1,
 ) -> Trajectory:
     """Test whether dst_ledge is physically reachable from src_ledge under exact game physics."""
-    dx_gap = dst.x_left - src.x_right
+    dx_gap = (dst.x_left - src.x_right) if direction >= 0 else (src.x_left - dst.x_right)
     dy_up = src.row - dst.row  # positive = climbing up
     if dx_gap > 112:
         return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
-    if dst.x_right < src.x_left - 24 and not allow_walljump:
+    if direction >= 0 and dst.x_right < src.x_left - 24 and not allow_walljump:
+        return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
+    if direction < 0 and src.x_right < dst.x_left - 24 and not allow_walljump:
         return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
     if dy_up > 5 and not allow_walljump:
         return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
@@ -628,12 +631,13 @@ def validate_level(
     if not ledges:
         return ValidationResult(False, [], [], [], set(), False, "No standable ledges found", bat_checked=bat_cnt)
 
-    # Find spawn ledge near col 3 (prefer lowest solid ledge near player start y=186 -> row 22/23)
+    # Find spawn ledge near col 3 (flat: row 22/23; tall: intro floor nrows-26)
+    spawn_target_row = (grid.nrows - 26) if grid.nrows > 26 else 23
     spawn_idx = None
     best_score = 9999
     for idx, ld in enumerate(ledges):
         if ld.c_start <= start_col <= ld.c_end:
-            dist = abs(ld.row - 23)
+            dist = abs(ld.row - spawn_target_row)
             if dist < best_score:
                 best_score = dist
                 spawn_idx = idx
@@ -645,8 +649,9 @@ def validate_level(
     parent_traj: dict[int, Trajectory] = {}
     rejected: list[Trajectory] = []
     goal_idx: int | None = None
+    is_tall = grid.nrows > 26
 
-    # Pre-index forward candidate ledges
+    # Pre-index candidate ledges (overlapping overhead ledges + tall switchbacks)
     while queue:
         u = queue.popleft()
         lu = ledges[u]
@@ -654,28 +659,41 @@ def validate_level(
             goal_idx = u
             break
 
-        # Consider candidate ledges ahead (or above via walljump/oneway) within plausible window
+        # Consider candidate ledges ahead, overlapping above/below, or leftward on tall maps
         candidates = []
         for v, lv in enumerate(ledges):
             if v in visited or v == u:
                 continue
-            dx = lv.c_start - lu.c_end
+            dx_r = lv.c_start - lu.c_end
+            dx_l = lu.c_start - lv.c_end
             dy = lu.row - lv.row
-            if -4 <= dx <= 12 and -12 <= dy <= 16:
-                candidates.append((v, dx, abs(dy)))
+            overlap = (lv.c_start <= lu.c_end and lv.c_end >= lu.c_start)
+            min_dy = -70 if is_tall else -14
+            if not (min_dy <= dy <= 16):
+                continue
+            if overlap or (-4 <= dx_r <= 12) or (is_tall and -4 <= dx_l <= 12):
+                candidates.append((v, dx_r, dx_l, abs(dy)))
 
-        candidates.sort(key=lambda item: (max(0, item[1]), item[2]))
-        for v, _, _ in candidates:
+        candidates.sort(key=lambda item: (min(max(0, item[1]), max(0, item[2])) if is_tall else max(0, item[1]), item[3]))
+        for v, dx_r, dx_l, _ in candidates:
             lv = ledges[v]
-            traj = find_jump_path(
-                grid,
-                lu,
-                lv,
-                allow_walljump=allow_walljump,
-                allow_dash=allow_dash,
-                enemies=enemies,
-                hazards=hazards,
-            )
+            # Try rightward first; on tall maps (or overlapping left shifts) also try leftward
+            dirs = (1, -1) if (is_tall or lv.c_end < lu.c_end) else (1,)
+            traj = Trajectory(src=lu, dst=lv, reachable=False, move_class="FAILED")
+            for d in dirs:
+                t = find_jump_path(
+                    grid,
+                    lu,
+                    lv,
+                    allow_walljump=allow_walljump,
+                    allow_dash=allow_dash,
+                    enemies=enemies,
+                    hazards=hazards,
+                    direction=d,
+                )
+                if t.reachable:
+                    traj = t
+                    break
             if traj.reachable:
                 visited.add(v)
                 parent_traj[v] = traj

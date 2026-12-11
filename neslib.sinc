@@ -14,6 +14,8 @@
 	.export _pad_poll,_pad_poll4
 	.export _vram_adr,_vram_put,_vram_fill
 	.export _set_vram_update
+.import _adv_vram_seq
+.import _adv_vram_ack
 .ifdef USE_NESLIB_EXTRAS
 	.export _pal_all
 	.export _ppu_on_bg,_ppu_on_spr,_ppu_mask,_ppu_system
@@ -106,6 +108,11 @@ nmi:
 	beq @skipUpd
 
 	jsr _flush_vram_update_nmi
+; Adventure streaming ack: the flushed unit is now on screen, so the
+; game may advance past it. Runs only after a real flush (skipped above
+; when updates are disabled).
+	lda _adv_vram_seq
+	sta _adv_vram_ack
 
 @skipUpd:
 
@@ -125,6 +132,44 @@ nmi:
 
 	lda <PPU_MASK_VAR
 	sta PPU_MASK
+
+; Flat Adventure HUD Sprite-0 split inside NMI: keeps the playfield scroll
+; rock-solid even if a busy logic frame overruns VBlank.
+	lda <_adv_sp_idx
+	bpl @noAdvSplit
+	lda <PPU_MASK_VAR
+	and #$18
+	cmp #$18
+	bne @noAdvSplit
+	lda OAM_BUF
+	cmp #32
+	bcs @noAdvSplit
+	lda OAM_BUF+1
+	cmp #$46
+	bne @noAdvSplit
+	lda <_adv_sp_idx
+	and #$01
+	tax
+	lda <_adv_sp_x,x
+	sta <SCROLL_X1
+	lda <PPU_CTRL_VAR
+	and #$fc
+	ora <_adv_sp_c,x
+	sta <PPU_CTRL_VAR1
+@spClr:
+	bit PPU_STATUS
+	bvs @spClr
+@spHit:
+	bit PPU_STATUS
+	bmi @noAdvSplit
+	bvc @spHit
+	lda <SCROLL_X1
+	sta PPU_SCROLL
+	lda #0
+	sta PPU_SCROLL
+	lda <PPU_CTRL_VAR1
+	sta PPU_CTRL
+@noAdvSplit:
 
 	inc <FRAME_CNT1
 	inc <FRAME_CNT2

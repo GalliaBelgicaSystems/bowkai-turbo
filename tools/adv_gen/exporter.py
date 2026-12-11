@@ -2,7 +2,8 @@
 
 import json
 from .challenges import EnemySpec, HazardSpec, HZ_FIREBAR, PickupSpec
-from .generator import GeneratedStage, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS
+from .fingerprint import extract_fingerprint
+from .common import GeneratedStage, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS
 
 EN_NAMES = {1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER"}
 PUP_NAMES = {
@@ -83,6 +84,8 @@ def export_json(stage: GeneratedStage, out_path: str) -> None:
         "seed": stage.seed,
         "used_seed": stage.used_seed,
         "stage_idx": stage.stage_idx,
+        "archetype": getattr(stage, "archetype", ""),
+        "fingerprint": extract_fingerprint(stage).to_dict(),
         "rle_bytes": len(enc),
         "validation": {
             "passed": stage.validation.passed,

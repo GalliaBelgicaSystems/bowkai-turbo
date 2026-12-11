@@ -3090,6 +3090,204 @@ def build_chr():
     pt0_hell[0x89] = encode_tile([list(reversed(row)) for row in h_rfl])                               # TILE_ROOF_R: Ember-veined obsidian roof right
     pt0_hell[0x8B] = encode_tile(hell_quant_8x8((228, 1107, 441, 1311), mode="hell_flame"))            # TILE_CACTUS: Flaming skull torch stakes
 
+    # --- Bank 17 (PT0 War-Torn Sengoku Battlefield Tileset from assets/reference/wartorn-tileset.png) ---
+    # Used for Stage 6 (Sky Shrine - Kenshin), Stage 7 (Tiger Lair Zone 0 -> Gashadokuro), and Stage 9 (Iron Pagoda - Nure-onna).
+    pt0_wartorn = list(pt0)
+    wt_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "wartorn-tileset.png")).convert("RGBA")
+
+    def wt_quant_8x8(box, mode="wt_stone", flip_v=False, opaque_bg=False):
+        """Downsample a source tile cell from wartorn-tileset.png into an 8x8 2bpp NES tile."""
+        sub = wt_im.crop(box)
+        sw, sh = sub.size
+        spx = sub.load()
+        grid = [[0] * 8 for _ in range(8)]
+        for ty in range(8):
+            sy0 = int(ty * sh / 8)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / 8))
+            for tx in range(8):
+                sx0 = int(tx * sw / 8)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / 8))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 128 or (not opaque_bg and r > 246 and g > 246 and b > 246):
+                            cnt[0] += 1
+                            continue
+                        lum = 0.299 * r + 0.587 * g + 0.114 * b
+                        if mode == "wt_grass":
+                            # Pal 1 on Stage 6 (0F crater, 07 muddy earth, 19 scorched grass, 37 bone/debris)
+                            if lum < 44:
+                                cnt[0] += 1
+                            elif lum >= 175:
+                                cnt[3] += 1
+                            elif g > r + 10 and g > b + 10:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "wt_stone":
+                            # Pal 1 on Stage 7/9 (0F crack/blast, 00 dark ash stone, 10 mid cobble, 37 embedded bones!)
+                            if lum < 52:
+                                cnt[0] += 1
+                            elif (r > 195 and g > 175 and b > 120) or lum >= 188:
+                                cnt[3] += 1  # scattered battlefield bones
+                            elif lum >= 112:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "wt_wood":
+                            # Pal 0 (0F scorch/gap, 07 dark timber, 16 ember/red, 37 arrow fletching/light wood)
+                            if lum < 50:
+                                cnt[0] += 1
+                            elif lum >= 175:
+                                cnt[3] += 1
+                            elif r > g + 35 and r > 125:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "wt_torii":
+                            # Shattered arrow-stuck red Torii / splintered bridge (Pal 0: 3 arrow/parchment, 2 red, 1 dark)
+                            if lum < 50:
+                                cnt[0] += 1
+                            elif lum >= 175:
+                                cnt[3] += 1
+                            elif r > g + 35 and r > 120:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        elif mode == "wt_banner":
+                            # Tattered samurai war banners / battlefield pine (Pal 1: 3 tattered cloth, 2 sage/mid, 1 pole/trunk)
+                            if lum < 48:
+                                cnt[0] += 1
+                            elif lum >= 170:
+                                cnt[3] += 1
+                            elif g > r + 8 or lum >= 115:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                        else:  # "wt_spike" / arrow-pierced pillar (Pal 2: 0F, 00/02 dark iron, 10/12 steel, 30 glint/arrows)
+                            if lum < 50:
+                                cnt[0] += 1
+                            elif lum >= 175:
+                                cnt[3] += 1
+                            elif lum >= 108:
+                                cnt[2] += 1
+                            else:
+                                cnt[1] += 1
+                fg = cnt[1] + cnt[2] + cnt[3]
+                tot = fg + cnt[0]
+                if not opaque_bg and fg * 3 < tot:
+                    val = 0
+                elif opaque_bg and cnt[0] * 3 > tot * 2:
+                    val = 0
+                else:
+                    best = max((1, 2, 3), key=lambda k: cnt[k])
+                    val = best if (opaque_bg or cnt[best] > 0) else 0
+                grid[7 - ty if flip_v else ty][tx] = val
+        return grid
+
+    # Solid war-torn battlefield terrain & interactive tiles
+    wt_gr = wt_quant_8x8((0, 0, 213, 213), mode="wt_grass", opaque_bg=True)
+    # Cratered scorched grass on muddy trench earth
+    wt_gr[0] = [2, 2, 0, 0, 2, 3, 2, 0]
+    wt_gr[1] = [2, 0, 0, 0, 0, 2, 2, 2]
+    wt_gr[2] = [1, 2, 1, 0, 1, 2, 1, 2]
+    pt0_wartorn[0x10] = encode_tile(wt_gr)                                                             # TILE_STONE_TOP: Cratered battlefield grass
+    wt_mud = [[1] * 8 for _ in range(8)]
+    for my_w, mx_w in ((1, 2), (1, 3), (2, 2), (4, 5), (5, 5), (6, 1), (6, 6)):
+        wt_mud[my_w][mx_w] = 0
+    wt_mud[3][5] = 3; wt_mud[5][2] = 3                                                                 # Mud craters + bone splinters
+    pt0_wartorn[0x11] = encode_tile(wt_mud)                                                            # TILE_STONE: Shell-cratered trench mud
+    wt_ct = wt_quant_8x8((685, 0, 898, 213), mode="wt_stone", opaque_bg=True)
+    wt_ct[0] = [2, 2, 0, 2, 2, 3, 2, 0]
+    wt_ct[1] = [1, 0, 0, 1, 2, 2, 0, 1]
+    pt0_wartorn[0x19] = encode_tile(wt_ct)                                                             # TILE_CASTLE_TOP: Cracked battle-scarred stone
+    wt_cf = [
+        [2, 2, 1, 0, 2, 2, 1, 0],
+        [1, 1, 0, 3, 3, 1, 0, 2],
+        [0, 0, 1, 0, 1, 0, 2, 2],
+        [2, 1, 1, 2, 2, 0, 1, 0],
+        [1, 0, 2, 2, 1, 0, 0, 1],
+        [0, 3, 0, 1, 0, 2, 3, 0],
+        [2, 2, 1, 0, 1, 1, 0, 2],
+        [1, 1, 0, 2, 2, 1, 1, 0],
+    ]
+    pt0_wartorn[0x1A] = encode_tile(wt_cf)                                                             # TILE_CASTLE_FILL: Shattered cobble + bones
+    wt_wd = wt_quant_8x8((0, 226, 213, 432), mode="wt_wood")
+    wt_wd[0] = [0, 3, 1, 0, 1, 1, 3, 0]  # splintered top + stuck arrow tip
+    wt_wd[1] = [1, 1, 2, 0, 2, 3, 1, 1]  # scorched ember burn mark
+    wt_wd[2] = [1, 0, 1, 1, 1, 1, 0, 1]
+    pt0_wartorn[0x12] = encode_tile(wt_wd)                                                             # TILE_WOOD: Scorched arrow-pierced beam
+    wt_br = wt_quant_8x8((2277, 887, 2488, 1091), mode="wt_torii")
+    wt_br[0] = [2, 0, 2, 3, 2, 2, 0, 2]
+    pt0_wartorn[0x13] = encode_tile(wt_br)                                                             # TILE_BRIDGE: Splintered crimson bridge
+    wt_spk = wt_quant_8x8((0, 1130, 212, 1311), mode="wt_spike")
+    wt_spk[0] = [3, 3, 0, 0, 3, 0, 3, 3]  # iron spikes + stuck arrow fletchings
+    wt_spk[1] = [0, 3, 2, 0, 3, 2, 0, 3]
+    wt_spk[2] = [1, 2, 2, 1, 2, 2, 1, 2]
+    pt0_wartorn[0x14] = encode_tile(wt_spk)                                                            # TILE_SPIKE_UP: Arrow-riddled iron spikes
+    pt0_wartorn[0x15] = encode_tile(list(reversed(wt_spk)))                                            # TILE_SPIKE_DN: Ceiling war spikes
+    wt_pil = [
+        [0, 3, 0, 1, 2, 0, 0, 0],  # arrow stuck diagonally in top left
+        [0, 0, 3, 1, 2, 0, 0, 0],
+        [0, 0, 0, 1, 0, 0, 0, 0],
+        [0, 0, 0, 2, 1, 0, 3, 0],  # arrow stuck diagonally in middle right
+        [0, 0, 0, 1, 2, 3, 0, 0],
+        [0, 0, 0, 1, 2, 0, 0, 0],
+        [0, 0, 0, 2, 1, 0, 0, 0],
+        [0, 0, 1, 1, 2, 1, 0, 0],
+    ]
+    pt0_wartorn[0x16] = encode_tile(wt_pil)                                                            # TILE_PILLAR: Arrow-pierced timber pillar
+    wt_crk = [[1] * 8 for _ in range(8)]
+    for k in range(8):
+        wt_crk[0][k] = 0; wt_crk[7][k] = 0; wt_crk[k][0] = 0; wt_crk[k][7] = 0
+    for k in range(1, 7):
+        wt_crk[k][k] = 0
+    wt_crk[1][6] = 3; wt_crk[2][5] = 3; wt_crk[4][2] = 2; wt_crk[5][2] = 2                             # Arrow-pierced cracked supply crate
+    pt0_wartorn[0x18] = encode_tile(wt_crk)                                                            # TILE_CRACKED: Battle-scarred supply crate
+    # War-torn Japanese architecture & battlefield relics
+    pt0_wartorn[0x80] = encode_tile(wt_quant_8x8((0, 887, 212, 1091), mode="wt_torii"))                # TILE_TORII_L: Shattered Torii left
+    pt0_wartorn[0x81] = encode_tile(wt_quant_8x8((456, 887, 669, 1091), mode="wt_torii"))              # TILE_TORII_M: Cracked Torii crossbar
+    pt0_wartorn[0x82] = encode_tile(wt_quant_8x8((228, 887, 441, 1091), mode="wt_torii"))              # TILE_TORII_R: Shattered Torii right
+    pt0_wartorn[0x83] = encode_tile(wt_quant_8x8((705, 887, 875, 1091), mode="wt_torii"))              # TILE_TORII_P: Cracked Torii pillar
+    wt_lant = [
+        [0, 0, 0, 1, 0, 0, 0, 0],
+        [0, 0, 1, 1, 1, 0, 0, 0],
+        [0, 2, 3, 0, 3, 2, 0, 0],  # torn/cracked flickering war lantern
+        [0, 2, 3, 3, 2, 0, 0, 0],
+        [0, 0, 2, 3, 3, 2, 0, 0],
+        [0, 2, 0, 2, 2, 0, 0, 0],
+        [0, 0, 1, 2, 1, 0, 0, 0],
+        [0, 0, 0, 1, 0, 0, 0, 0],
+    ]
+    pt0_wartorn[0x84] = encode_tile(wt_lant)                                                           # TILE_LANTERN: Cracked flickering war lantern
+    wt_flag = [
+        [0, 1, 3, 3, 0, 0, 1, 0],  # twin tattered samurai sashimono battle banners
+        [0, 1, 3, 2, 3, 0, 1, 3],
+        [0, 1, 3, 3, 0, 0, 1, 2],
+        [0, 1, 3, 0, 0, 0, 1, 3],
+        [0, 1, 0, 0, 0, 0, 1, 0],
+        [0, 1, 0, 0, 0, 0, 1, 0],
+        [0, 1, 0, 0, 0, 1, 0, 0],
+        [1, 1, 0, 0, 1, 1, 0, 0],
+    ]
+    pt0_wartorn[0x85] = encode_tile(wt_flag)                                                           # TILE_BAMBOO: Tattered samurai war banners
+    pt0_wartorn[0x86] = encode_tile(wt_quant_8x8((1601, 1107, 1801, 1311), mode="wt_banner"))          # TILE_BAMBOO_LF: Wind-swept battlefield pine
+    wt_shoji = [[3] * 8 for _ in range(8)]
+    for k in range(8):
+        wt_shoji[0][k] = 1; wt_shoji[7][k] = 1; wt_shoji[k][0] = 1; wt_shoji[k][7] = 1
+        wt_shoji[3][k] = 1; wt_shoji[k][3] = 1
+    wt_shoji[1][2] = 0; wt_shoji[2][1] = 0; wt_shoji[4][5] = 0; wt_shoji[5][4] = 0; wt_shoji[5][6] = 2 # Slashed & arrow-torn shoji screen
+    pt0_wartorn[0x87] = encode_tile(wt_shoji)                                                          # TILE_SHOJI: Torn battle-scarred shoji screen
+    wt_rfl = wt_quant_8x8((0, 448, 213, 652), mode="wt_wood")
+    for k in range(8):
+        if 7 - k >= 0:
+            wt_rfl[k][7 - k] = 0 if (k == 3) else 3
+            if 7 - k + 1 < 8:
+                wt_rfl[k][7 - k + 1] = 2 if (k in (2, 5)) else 1
+    pt0_wartorn[0x88] = encode_tile(wt_rfl)                                                            # TILE_ROOF_L: Battle-chipped kawara roof left
+    pt0_wartorn[0x89] = encode_tile([list(reversed(row)) for row in wt_rfl])                           # TILE_ROOF_R: Battle-chipped kawara roof right
+
     # 128 KB CHR-ROM = 32 x 4KB MMC1 banks (NES_CHR_BANKS = 16 in nes.cfg):
     #   Bank 0: PT0 default background (Splash, Title, Menu, Arcade)
     #   Bank 1: PT1 default sprites (Daitengu, Kenshin, Arcade powerup labels)
@@ -3105,16 +3303,17 @@ def build_chr():
     #   Bank 11: PT1 Yamata-no-Orochi sprites (16x16 head aura + 4 elemental attacks + neck/bite)
     #   Bank 12: PT1 Nure-onna sprites (7 poses + hole portal + blazing fireball)
     #   Bank 13: PT1 Adventure standard enemies (Wanyudo 0x60..0x6F + Flying Tengu 0x70..0x7F + powerup labels)
-    #   Bank 14: PT0 Generic Japanese tileset (Stages 1, 2, 3, 6, 9, 12 from assets/reference/japanese-tileset.png)
+    #   Bank 14: PT0 Generic Japanese tileset (Stages 1, 2, 3, 12 from assets/reference/japanese-tileset.png)
     #   Bank 15: PT0 Icy Japanese tileset (Stages 5 & 11 Yuki-Onna Ice levels from assets/reference/ice-tileset.png)
     #   Bank 16: PT0 Hellish Volcanic Jigoku tileset (Stages 4, 8 Z0, 10 from assets/reference/hell-tileset.png)
-    #   Banks 17..31: 15 spare 4KB CHR banks for future themes/bosses
+    #   Bank 17: PT0 War-Torn Sengoku Battlefield tileset (Stages 6, 7 Z0, 9 from assets/reference/wartorn-tileset.png)
+    #   Banks 18..31: 14 spare 4KB CHR banks for future themes/bosses
     chr_data = (
         b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1_tsuchi)
         + b"".join(pt1_oni) + b"".join(pt1_gasha) + b"".join(pt0_gasha_idle) + b"".join(pt0_gasha_roar)
         + b"".join(pt1_fox) + b"".join(pt0_orochi0) + b"".join(pt0_orochi1) + b"".join(pt1_orochi)
         + b"".join(pt1_nure) + b"".join(pt1_adv_enemies) + b"".join(pt0_japan) + b"".join(pt0_ice)
-        + b"".join(pt0_hell) + b"".join(pt0) * 15
+        + b"".join(pt0_hell) + b"".join(pt0_wartorn) + b"".join(pt0) * 14
     )
     assert len(chr_data) == 131072, f"Expected 131072 bytes, got {len(chr_data)}"
 
@@ -3356,7 +3555,23 @@ def build_chr():
             blit_tile(p, pt0_hell, tidx, 6 + (i % 5) * 14, 6 + (i // 5) * 14, pal)
     save_preview("preview_hell_tileset.png", 6 + 5 * 14 + 2, 6 + 4 * 14 + 2, _draw_hell_tiles)
 
-    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 14 sprite/tile previews in assets/")
+    # 15. War-Torn Sengoku Battlefield Tileset (Bank 17 pt0_wartorn: 20 tiles with Stage 6/7/9 palettes)
+    PAL_WT_WARM  = [BG_COL, (124, 52, 20),  (200, 48, 36),  (248, 224, 168)]  # 0F, 07, 16, 37
+    PAL_WT_GRASS = [BG_COL, (124, 52, 20),  (88, 168, 32),  (248, 224, 168)]  # 0F, 07, 19, 37
+    PAL_WT_STONE = [BG_COL, (92, 92, 92),   (168, 168, 168),(248, 224, 168)]  # 0F, 00, 10, 37
+    PAL_WT_IRON  = [BG_COL, (92, 92, 92),   (168, 168, 168),(248, 248, 248)]  # 0F, 00, 10, 30
+    wt_preview_tiles = [
+        (0x10, PAL_WT_GRASS), (0x11, PAL_WT_GRASS), (0x19, PAL_WT_STONE), (0x1A, PAL_WT_STONE), (0x18, PAL_WT_STONE),
+        (0x12, PAL_WT_WARM),  (0x13, PAL_WT_WARM),  (0x16, PAL_WT_IRON),  (0x14, PAL_WT_IRON),  (0x15, PAL_WT_IRON),
+        (0x80, PAL_WT_WARM),  (0x81, PAL_WT_WARM),  (0x82, PAL_WT_WARM),  (0x83, PAL_WT_WARM),  (0x84, PAL_WT_WARM),
+        (0x85, PAL_WT_STONE), (0x86, PAL_WT_GRASS), (0x87, PAL_WT_WARM),  (0x88, PAL_WT_WARM),  (0x89, PAL_WT_WARM),
+    ]
+    def _draw_wt_tiles(p):
+        for i, (tidx, pal) in enumerate(wt_preview_tiles):
+            blit_tile(p, pt0_wartorn, tidx, 6 + (i % 5) * 14, 6 + (i // 5) * 14, pal)
+    save_preview("preview_wartorn_tileset.png", 6 + 5 * 14 + 2, 6 + 4 * 14 + 2, _draw_wt_tiles)
+
+    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 15 sprite/tile previews in assets/")
 
 
 if __name__ == "__main__":

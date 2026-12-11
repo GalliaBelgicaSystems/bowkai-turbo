@@ -264,7 +264,7 @@ void adv_load_stage_b2(unsigned char stage) {
             1, 1, 1, 8, 1, 1, 1, 8, 2, 3, 4, 5, 11, 12
         };
         static const unsigned char stage_chr0_tbl[ADV_STAGE_COUNT] = {
-            14, 14, 14, 16, 15, 14, 0, 16, 14, 16, 15, 14
+            14, 14, 14, 16, 15, 17, 17, 16, 17, 16, 15, 14
         };
         unsigned char bt = adv_boss_tbl[stage].type;
         mmc1_set_chr1((adv_boss_rush && !adv.has_portal) ? ((bt < 14) ? boss_chr1_tbl[bt] : 1) : 13);

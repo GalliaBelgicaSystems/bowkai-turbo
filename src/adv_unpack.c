@@ -11,18 +11,18 @@
 /* Per-stage biome decoration, indexed by stage (no stage-number tests). */
 static const unsigned char u_biome_top[ADV_STAGE_COUNT] = {
     TILE_STONE_TOP, TILE_CASTLE_TOP, TILE_CASTLE_TOP, TILE_SAND_TOP,
-    TILE_SNOW_TOP, TILE_STONE_TOP, TILE_SNOW_TOP, TILE_SAND_TOP,
+    TILE_SNOW_TOP, TILE_STONE_TOP, TILE_CASTLE_TOP, TILE_SAND_TOP,
     TILE_CASTLE_TOP, TILE_SAND_TOP, TILE_SNOW_TOP,
     TILE_STONE_TOP
 };
 static const unsigned char u_biome_fill[ADV_STAGE_COUNT] = {
     TILE_STONE, TILE_CASTLE_FILL, TILE_CASTLE_FILL, TILE_SAND_FILL,
-    TILE_SNOW_FILL, TILE_STONE, TILE_SNOW_FILL, TILE_SAND_FILL,
+    TILE_SNOW_FILL, TILE_STONE, TILE_CASTLE_FILL, TILE_SAND_FILL,
     TILE_CASTLE_FILL, TILE_SAND_FILL, TILE_SNOW_FILL,
     TILE_STONE
 };
 /* Ceiling icicles (snow) and cactus picks (desert) per stage. */
-static const unsigned char u_icicle[ADV_STAGE_COUNT] = { 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0 };
+static const unsigned char u_icicle[ADV_STAGE_COUNT] = { 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0 };
 static const unsigned char u_cactus[ADV_STAGE_COUNT] = { 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0 };
 
 /* Stage RLE lives in BANK4 with this unpacker; only this file may read it.

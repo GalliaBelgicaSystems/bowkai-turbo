@@ -190,6 +190,18 @@
 #define SPR_ONI_ROCK        0xFA  /* CHR1 bank 4: 8x8 diagonal rising landing debris */
 #define SPR_FEMUR_TOP       0xE0  /* CHR1 bank 5: 48x16 spiky lance-tipped femur bone (6x2) */
 #define SPR_FEMUR_BOT       0xE6
+#define SPR_BOSS_FOX_R1     0x60  /* CHR1 bank 8: 9-Tail Fox (Tamamo/Yukimura) 32x32 poses */
+#define SPR_BOSS_FOX_R2     0x70
+#define SPR_BOSS_FOX_JUP    0x80
+#define SPR_BOSS_FOX_JDN    0x90
+#define SPR_BOSS_FOX_SGND   0xA0
+#define SPR_BOSS_FOX_SAIR   0xB0
+#define SPR_BOSS_FOX_WHIP1  0xC0  /* Dedicated 9-tail-fox-whip.png 3-phase whip */
+#define SPR_BOSS_FOX_WHIP2  0xD0
+#define SPR_BOSS_FOX_WHIP3  0xE0
+#define SPR_FOX_WHIP_TIP    0xF0  /* 24x16 (3x2) extended whip lash + electric spark */
+#define SPR_FOX_FIRE0       0xF6  /* 16x8 (2x1) blazing blue Kitsunebi fireball */
+#define SPR_FOX_FIRE1       0xF7
 #define SPR_ICE_SHARD_H     0xEB  /* Ice shard horizontal (E/W via OAM_FLIP_H) */
 #define SPR_ICE_SHARD_D    0xEC  /* Ice shard diagonal (NE/NW/SE/SW via OAM_FLIP_H/V) */
 #define SPR_ICE_SHARD_V    0xED  /* Ice shard vertical (N/S via OAM_FLIP_V) */

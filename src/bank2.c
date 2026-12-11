@@ -693,6 +693,24 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
         atk = (adv.boss_phase != 0) ? 0x10 : 0;
         sa = 1; /* Cobalt Blue + Pure White + Black */
         if (!adv.boss_dir) sa |= OAM_FLIP_H;
+    } else if (adv.boss_type == BOSS_TAMAMO || adv.boss_type == BOSS_YUKIMURA) {
+        /* 9-Tailed Fox (CHR1 bank 8): running, jumping, Kitsunebi fireballs, dedicated tail whip */
+        if (adv.boss_phase == 2) {
+            if (adv.boss_tmr > 20)      base = SPR_BOSS_FOX_WHIP1;
+            else if (adv.boss_tmr > 12) base = SPR_BOSS_FOX_WHIP2;
+            else                        base = SPR_BOSS_FOX_WHIP3;
+        } else if (adv.boss_phase == 1) {
+            if (adv.boss_tmr >= 20)      base = SPR_BOSS_FOX_SGND;
+            else if (adv.boss_tmr <= 14 && !adv.boss_gnd) base = SPR_BOSS_FOX_SAIR;
+            else if (!adv.boss_gnd)      base = (adv.boss_vy <= 0) ? SPR_BOSS_FOX_JUP : SPR_BOSS_FOX_JDN;
+            else                         base = SPR_BOSS_FOX_SGND;
+        } else {
+            if (!adv.boss_gnd) base = (adv.boss_vy <= 0) ? SPR_BOSS_FOX_JUP : SPR_BOSS_FOX_JDN;
+            else               base = (frame_cnt & 4) ? SPR_BOSS_FOX_R1 : SPR_BOSS_FOX_R2;
+        }
+        atk = 0;
+        sa = 1; /* Midnight Cobalt Blue + Pure White tail tips & Kitsunebi + Black */
+        if (adv.boss_dir) sa |= OAM_FLIP_H;
     } else {
         bt = (unsigned char)(adv.boss_type & 7);   /* palette row */
         bf = (unsigned char)BOSS_FAMILY(adv.boss_type);  /* metasprite pair */
@@ -707,6 +725,24 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
     zp_st = (unsigned char)(base + atk);
     zp_sa = sa;
     fast_adv_boss_oam();
+
+    if ((adv.boss_type == BOSS_TAMAMO || adv.boss_type == BOSS_YUKIMURA) &&
+        adv.boss_phase == 2 && adv.boss_tmr <= 12 && spr_idx < 216) {
+        /* Draw 24x16 extended tail whip tip + electric spark (3x2 sprites) in front of fox */
+        zp_sa = sa;
+        for (zp_i = 0; zp_i < 3; zp_i++) {
+            unsigned int wx = adv.boss_dir ? (dx - 8 - ((unsigned int)zp_i << 3))
+                                           : (dx + 32 + ((unsigned int)zp_i << 3));
+            if (wx >= 248U) continue;
+            zp_sx = (unsigned char)wx;
+            zp_sy = (unsigned char)(sy + 12);
+            zp_st = (unsigned char)(SPR_FOX_WHIP_TIP + zp_i);
+            fast_spr();
+            zp_sy = (unsigned char)(sy + 20);
+            zp_st = (unsigned char)(SPR_FOX_WHIP_TIP + 3 + zp_i);
+            fast_spr();
+        }
+    }
 
     if (adv.boss_type == BOSS_TSUCHIGUMO && (unsigned char)sy > ((adv.rows > 26) ? 0 : 24)) {
         /* Draw vertical spider silk thread from spider top upward to ceiling,
@@ -751,6 +787,21 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
             sx8 = (unsigned char)(a_px[i] - 4);
         }
         if (a_owner[i] != 0) {
+            if (adv.boss_lock && (adv.boss_type == BOSS_TAMAMO || adv.boss_type == BOSS_YUKIMURA)) {
+                /* 16x8 blazing blue Kitsunebi fireball (Pal 1 cobalt blue + pure white) */
+                zp_tmp = (a_vx[i] < 0) ? OAM_FLIP_H : 0;
+                zp_sa = (unsigned char)(1 | zp_tmp);
+                zp_sy = (unsigned char)(a_py[i] - 4);
+                zp_sx = sx8;
+                zp_st = zp_tmp ? SPR_FOX_FIRE1 : SPR_FOX_FIRE0;
+                fast_spr();
+                if (sx8 < 244 && spr_idx < 236) {
+                    zp_sx = (unsigned char)(sx8 + 8);
+                    zp_st = zp_tmp ? SPR_FOX_FIRE0 : SPR_FOX_FIRE1;
+                    fast_spr();
+                }
+                continue;
+            }
             zp_st = SPR_FIREBALL;
             zp_sa = (frame_cnt & 2) ? 0 : 3;
         } else if (a_state[i] == ARROW_STUCK && (((i ^ frame_cnt) & 31) == 0)) {

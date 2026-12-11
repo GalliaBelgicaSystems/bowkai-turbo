@@ -1740,6 +1740,50 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
         check(memory.readbyte(ADV_BASE + OFF_BOSS_HP) == hp_before,
             string.format("Expected Gashadokuro body shot to deal 0 dmg (hp %d->%d)",
                 hp_before, memory.readbyte(ADV_BASE + OFF_BOSS_HP)))
+    elseif expect_type == 7 then
+        -- 9-Tailed Fox (Tamamo/Yukimura): verify dedicated whip attack (OAM whip tip 0xF0..0xF5)
+        -- and blue Kitsunebi fireball attack (OAM 0xF6..0xF7).
+        local bcam = read_u16(ADV_BASE + OFF_BOSS_CAM)
+        local saw_whip_tip, saw_kitsunebi = 0, 0
+        local whip_shot, fire_shot = false, false
+        for f = 1, 200 do
+            local bx = read_u16(ADV_BASE + OFF_BOSS_X)
+            -- Stand close for first 90 frames to trigger Tail Whip, then step back to trigger Kitsunebi fireball!
+            if not whip_shot then
+                write_u16(ADV_BASE + OFF_PX, math.max(bcam + 24, bx - 44))
+            else
+                write_u16(ADV_BASE + OFF_PX, (bx < bcam + 128) and (bcam + 220) or (bcam + 16))
+            end
+            write_u16(ADV_BASE + OFF_PY, stand_py)
+            memory.writebyte(ADDR_P_GND, 1)
+            memory.writebyte(ADDR_P_INVULN, 40)
+            step_n(1)
+            local wt, kf = 0, 0
+            for e = 0, 63 do
+                local oy = memory.readbyte(ADDR_OAM_BUF + e * 4)
+                if oy < 240 then
+                    local t = memory.readbyte(ADDR_OAM_BUF + e * 4 + 1)
+                    if t >= 0xF0 and t <= 0xF5 then wt = wt + 1 end
+                    if t == 0xF6 or t == 0xF7 then kf = kf + 1 end
+                end
+            end
+            if wt > saw_whip_tip then saw_whip_tip = wt end
+            if kf > saw_kitsunebi then saw_kitsunebi = kf end
+            if wt >= 4 and not whip_shot then
+                save_shot("screenshots/adventure_boss_fox_whip.png")
+                whip_shot = true
+            end
+            if whip_shot and kf >= 2 and not fire_shot then
+                memory.writebyte(ADDR_P_INVULN, 0)
+                step_n(4)
+                save_shot("screenshots/adventure_boss_fox_fireball.png")
+                fire_shot = true
+                break
+            end
+        end
+        check(saw_whip_tip >= 4 and saw_kitsunebi >= 2, string.format(
+            "9-Tail Fox check failed (whip_tip_oam=%d kitsunebi_oam=%d)",
+            saw_whip_tip, saw_kitsunebi))
     end
     local done = false
     for _ = 1, 360 do

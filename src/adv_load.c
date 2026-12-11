@@ -252,14 +252,15 @@ void adv_load_stage_b2(unsigned char stage) {
         fb_tick[c] = 0;
     }
 
-    /* Map dedicated PT1 banks: 2=Yuki-Onna, 3=Tsuchigumo, 4=Oni, 5=Gashadokuro, 1=default.
+    /* Map dedicated PT1 banks: 2=Yuki-Onna, 3=Tsuchigumo, 4=Oni, 5=Gashadokuro, 8=9-Tail Fox, 1=default.
        Map PT0 bank 6 (Gashadokuro IDLE) on Gashadokuro's boss zone, else bank 0. */
     {
         unsigned char bt = adv_boss_tbl[stage].type;
         mmc1_set_chr1((bt == BOSS_YUKIONNA) ? 2 :
                       ((bt == BOSS_TSUCHIGUMO) ? 3 :
                        ((bt == BOSS_ONI) ? 4 :
-                        ((bt == BOSS_GASHADOKURO) ? 5 : 1))));
+                        ((bt == BOSS_GASHADOKURO) ? 5 :
+                         ((bt == BOSS_TAMAMO || bt == BOSS_YUKIMURA) ? 8 : 1)))));
         if (bt == BOSS_GASHADOKURO && !adv.has_portal) {
             MMC1_SET_CHR0(6);
             /* Clear boss chamber interior so stuck femurs are the only Kraid platforms */

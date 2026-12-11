@@ -1773,20 +1773,114 @@ def build_chr():
         hf.write("};\n")
     print(f"Generated {gasha_hdr_path} ({slot_cur}/{len(gasha_free_slots)} unique Gashadokuro BG tiles)")
 
-    # 32 KB CHR-ROM = 8 x 4KB MMC1 banks:
+    # --- Bank 8 (PT1 Nine-Tailed Fox / Tamamo-no-Mae) ---
+    # Running, jumping & blue Kitsunebi fireball poses from 9-tail-fox-animations.png;
+    # dedicated 3-phase tail whip animation ONLY from 9-tail-fox-whip.png.
+    pt1_fox = list(pt1)
+    fox_anim_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "9-tail-fox-animations.png")).convert("RGBA")
+    fox_whip_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "9-tail-fox-whip.png")).convert("RGBA")
+
+    def fox_tight_crop(im, box):
+        sub = im.crop(box)
+        sw, sh = sub.size
+        spx = sub.load()
+        x0, x1, y0, y1 = sw, 0, sh, 0
+        for y in range(sh):
+            for x in range(sw):
+                r, g, b, a = spx[x, y]
+                if a > 128 and not (r > 245 and g > 245 and b > 245):
+                    if x < x0: x0 = x
+                    if x > x1: x1 = x
+                    if y < y0: y0 = y
+                    if y > y1: y1 = y
+        return sub.crop((x0, y0, x1 + 1, y1 + 1))
+
+    def fox_quantize(crop, tw, th, align_x="center"):
+        cw, ch = crop.size
+        scale = min((tw * 8) / cw, (th * 8) / ch)
+        nw = max(1, int(round(cw * scale)))
+        nh = max(1, int(round(ch * scale)))
+        ox = (tw * 8 - nw) // 2 if align_x == "center" else 0
+        oy = th * 8 - nh  # bottom-aligned
+        cpx = crop.load()
+        grid = [[0] * (tw * 8) for _ in range(th * 8)]
+        for ty in range(nh):
+            sy0 = int(ty * ch / nh)
+            sy1 = max(sy0 + 1, int((ty + 1) * ch / nh))
+            for tx in range(nw):
+                sx0 = int(tx * cw / nw)
+                sx1 = max(sx0 + 1, int((tx + 1) * cw / nw))
+                cnt = {0: 0, 1: 0, 2: 0, 3: 0}
+                for sy in range(sy0, min(ch, sy1)):
+                    for sx in range(sx0, min(cw, sx1)):
+                        r, g, b, a = cpx[sx, sy]
+                        if a < 128 or (r > 245 and g > 245 and b > 245):
+                            cnt[0] += 1
+                        else:
+                            lum = 0.299 * r + 0.587 * g + 0.114 * b
+                            if lum >= 175:
+                                cnt[3] += 1
+                            elif lum < 38:
+                                cnt[1] += 1
+                            else:
+                                cnt[2] += 1
+                fg = cnt[1] + cnt[2] + cnt[3]
+                tot = fg + cnt[0]
+                if fg * 2 < tot:
+                    continue
+                if cnt[3] * 3 >= fg:
+                    grid[oy + ty][ox + tx] = 3
+                elif cnt[2] >= cnt[1]:
+                    grid[oy + ty][ox + tx] = 2
+                else:
+                    grid[oy + ty][ox + tx] = 1
+        return grid
+
+    def fox_put_32x32(base_idx, grid):
+        for r in range(4):
+            for col in range(4):
+                tile = [grid[r * 8 + py][col * 8 : (col + 1) * 8] for py in range(8)]
+                pt1_fox[base_idx + r * 4 + col] = encode_tile(tile)
+
+    fox_put_32x32(0x60, fox_quantize(fox_tight_crop(fox_anim_im, (419, 85, 765, 402)), 4, 4))    # Run 1
+    fox_put_32x32(0x70, fox_quantize(fox_tight_crop(fox_anim_im, (822, 85, 1179, 402)), 4, 4))   # Run 2
+    fox_put_32x32(0x80, fox_quantize(fox_tight_crop(fox_anim_im, (1615, 85, 1938, 402)), 4, 4))  # Jump Up
+    fox_put_32x32(0x90, fox_quantize(fox_tight_crop(fox_anim_im, (2346, 85, 2658, 372)), 4, 4))  # Jump Fall (ground line stripped)
+    fox_put_32x32(0xA0, fox_quantize(fox_tight_crop(fox_anim_im, (40, 861, 425, 1134)), 4, 4))   # Shoot Kitsunebi Ground
+    fox_put_32x32(0xB0, fox_quantize(fox_tight_crop(fox_anim_im, (1111, 861, 1455, 1120)), 4, 4))# Shoot Kitsunebi Air
+    fox_put_32x32(0xC0, fox_quantize(fox_tight_crop(fox_whip_im, (556, 431, 1016, 887)), 4, 4))  # Whip 1: Raise Tail
+    fox_put_32x32(0xD0, fox_quantize(fox_tight_crop(fox_whip_im, (1088, 431, 1602, 887)), 4, 4)) # Whip 2: Arch Overhead
+
+    # Whip 3 (Full Extended Strike): 56x32 split into 32x32 body (0xE0..0xEF) + 24x16 tip (0xF0..0xF5, rows 12..27)
+    w3_grid = fox_quantize(fox_tight_crop(fox_whip_im, (1650, 431, 2487, 887)), 7, 4, "left")
+    fox_put_32x32(0xE0, [row[:32] for row in w3_grid])
+    for r in range(2):
+        for col in range(3):
+            tile = [w3_grid[12 + r * 8 + py][32 + col * 8 : 32 + (col + 1) * 8] for py in range(8)]
+            pt1_fox[0xF0 + r * 3 + col] = encode_tile(tile)
+
+    # Blue Kitsunebi Fireball projectile (16x8 = 2 tiles at 0xF6..0xF7)
+    k_grid = fox_quantize(fox_tight_crop(fox_anim_im, (1711, 861, 1859, 1134)), 2, 1)
+    pt1_fox[0xF6] = encode_tile([row[:8] for row in k_grid])
+    pt1_fox[0xF7] = encode_tile([row[8:16] for row in k_grid])
+
+    # 64 KB CHR-ROM = 16 x 4KB MMC1 banks:
     #   Bank 0: PT0 background
-    #   Bank 1: PT1 default sprites (Daitengu, Shuten-Doji, Orochi, Tamamo)
+    #   Bank 1: PT1 default sprites (Daitengu, Kenshin)
     #   Bank 2: PT1 Yuki-Onna sprites
     #   Bank 3: PT1 Tsuchigumo sprites
     #   Bank 4: PT1 Oni sprites (8 poses + 3x 16x16 shockwaves + rock debris)
     #   Bank 5: PT1 Gashadokuro sprites (48x16 spiky femur bone at 0xE0..0xEB)
     #   Bank 6: PT0 Gashadokuro IDLE (full-height 13x21 BG skeleton)
     #   Bank 7: PT0 Gashadokuro ROAR (full-height 13x21 roaring BG skeleton)
+    #   Bank 8: PT1 Nine-Tailed Fox / Tamamo sprites (run, jump, Kitsunebi fireballs, dedicated whip)
+    #   Banks 9..15: spare PT1 banks
     chr_data = (
         b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1_tsuchi)
         + b"".join(pt1_oni) + b"".join(pt1_gasha) + b"".join(pt0_gasha_idle) + b"".join(pt0_gasha_roar)
+        + b"".join(pt1_fox) + b"".join(pt1) * 7
     )
-    assert len(chr_data) == 32768, f"Expected 32768 bytes, got {len(chr_data)}"
+    assert len(chr_data) == 65536, f"Expected 65536 bytes, got {len(chr_data)}"
 
     os.makedirs(os.path.dirname(OUT_CHR), exist_ok=True)
     with open(OUT_CHR, "wb") as f:
@@ -1823,7 +1917,97 @@ def build_chr():
                     c = ((b0 >> bit) & 1) | (((b1 >> bit) & 1) << 1)
                     px[tx + x, ty + y] = palette[c]
     im.save(OUT_PREVIEW)
-    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes) and {OUT_PREVIEW}")
+
+    # --- Export crisp 3x-scaled NES-palette sprite preview PNGs into assets/ ---
+    def decode_chr_tile(tile_bytes):
+        out_t = [[0] * 8 for _ in range(8)]
+        for y in range(8):
+            b0 = tile_bytes[y]
+            b1 = tile_bytes[y + 8]
+            for x in range(8):
+                bit = 7 - x
+                out_t[y][x] = ((b0 >> bit) & 1) | (((b1 >> bit) & 1) << 1)
+        return out_t
+
+    def blit_tile(img_px, bank, idx, dx, dy, pal):
+        t = decode_chr_tile(bank[idx])
+        for y in range(8):
+            for x in range(8):
+                c = t[y][x]
+                if c != 0:
+                    img_px[dx + x, dy + y] = pal[c]
+
+    def blit_grid(img_px, bank, base, tw, th, dx, dy, pal):
+        for r in range(th):
+            for col in range(tw):
+                blit_tile(img_px, bank, base + r * tw + col, dx + col * 8, dy + r * 8, pal)
+
+    BG_COL = (18, 18, 28)
+    PAL_CRIMSON = [BG_COL, (0, 0, 0), (200, 48, 36), (248, 224, 168)]
+    PAL_BLUE    = [BG_COL, (0, 0, 0), (36, 80, 216), (248, 248, 248)]
+    PAL_GOLD    = [BG_COL, (0, 0, 0), (224, 176, 88), (248, 248, 248)]
+    PAL_BONE    = [BG_COL, (90, 50, 15), (224, 176, 88), (248, 248, 248)]
+
+    def save_preview(filename, w, h, draw_fn):
+        p_im = Image.new("RGB", (w, h), BG_COL)
+        draw_fn(p_im.load())
+        p_im.resize((w * 3, h * 3), Image.NEAREST).save(os.path.join(REPO_ROOT, "assets", filename))
+
+    # 1. Hero Archer (10 poses 16x16 at 0x00..0x27)
+    def _draw_hero(p):
+        for i in range(10):
+            blit_grid(p, pt1, i * 4, 2, 2, 6 + i * 20, 6, PAL_CRIMSON)
+    save_preview("preview_hero.png", 6 + 10 * 20 + 2, 28, _draw_hero)
+
+    # 2. Yuki-Onna (2 poses 32x32 + 3 ice shards)
+    def _draw_yuki(p):
+        blit_grid(p, pt1_yuki, 0x60, 4, 4, 6, 6, PAL_BLUE)
+        blit_grid(p, pt1_yuki, 0x70, 4, 4, 44, 6, PAL_BLUE)
+        for i in range(3):
+            blit_tile(p, pt1_yuki, 0xEB + i, 84 + i * 12, 18, PAL_BLUE)
+    save_preview("preview_yuki_onna.png", 124, 44, _draw_yuki)
+
+    # 3. Tsuchigumo (3 walk poses + attack pose + web + silk string)
+    def _draw_tsuchi(p):
+        for i in range(4):
+            blit_grid(p, pt1_tsuchi, 0x60 + i * 0x10, 4, 4, 6 + i * 38, 6, PAL_GOLD)
+        blit_tile(p, pt1_tsuchi, 0xA0, 160, 18, PAL_BLUE)
+        blit_tile(p, pt1_tsuchi, 0xA1, 176, 14, PAL_BLUE)
+        blit_tile(p, pt1_tsuchi, 0xA2, 176, 22, PAL_BLUE)
+    save_preview("preview_tsuchigumo.png", 192, 44, _draw_tsuchi)
+
+    # 4. Oni (8 poses 32x32 + 3x 16x16 ground waves + rock)
+    def _draw_oni(p):
+        for i in range(8):
+            blit_grid(p, pt1_oni, 0x60 + i * 0x10, 4, 4, 6 + i * 36, 6, PAL_CRIMSON)
+        for i in range(3):
+            blit_grid(p, pt1_oni, 0xEE + i * 4, 2, 2, 6 + i * 22, 44, PAL_GOLD)
+        blit_tile(p, pt1_oni, 0xFA, 76, 48, PAL_GOLD)
+    save_preview("preview_oni.png", 6 + 8 * 36 + 2, 66, _draw_oni)
+
+    # 5. Gashadokuro (Idle + Roar full-height 13x21 BG + 48x16 spiky femur)
+    def _draw_gasha(p):
+        for ty in range(GASHA_TH):
+            for tx in range(GASHA_TW):
+                tidx = gasha_map[ty][tx]
+                if tidx:
+                    blit_tile(p, pt0_gasha_idle, tidx, 6 + tx * 8, 6 + ty * 8, PAL_BONE)
+                    blit_tile(p, pt0_gasha_roar, tidx, 120 + tx * 8, 6 + ty * 8, PAL_BONE)
+        blit_grid(p, pt1_gasha, 0xE0, 6, 2, 6, 180, PAL_GOLD)
+    save_preview("preview_gashadokuro.png", 232, 202, _draw_gasha)
+
+    # 6. 9-Tailed Fox (Run 1/2, Jump Up/Fall, Ground/Air Kitsunebi, Whip 1/2/3+tip, Blue Fireball)
+    def _draw_fox(p):
+        for i in range(8):
+            blit_grid(p, pt1_fox, 0x60 + i * 0x10, 4, 4, 6 + i * 36, 6, PAL_BLUE)
+        # Full 56x32 Whip 3 strike (32x32 body + 24x16 extended tip)
+        blit_grid(p, pt1_fox, 0xE0, 4, 4, 6, 44, PAL_BLUE)
+        blit_grid(p, pt1_fox, 0xF0, 3, 2, 6 + 32, 44 + 12, PAL_BLUE)
+        # 16x8 Blue Kitsunebi fireball
+        blit_grid(p, pt1_fox, 0xF6, 2, 1, 74, 56, PAL_BLUE)
+    save_preview("preview_9tail_fox.png", 6 + 8 * 36 + 2, 82, _draw_fox)
+
+    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 6 sprite previews in assets/")
 
 
 if __name__ == "__main__":

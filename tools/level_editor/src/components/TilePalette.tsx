@@ -94,7 +94,6 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
 }) => {
   const [palFilter, setPalFilter] = useState<string>('all');
   const q = assetRev > 0 ? `?v=${assetRev}` : '';
-  const isAdv = editorMode === 'adventure';
   const themeOverrides = THEME_TILE_NAMES[theme] ?? {};
 
   if (activeLayer === 'background') {
@@ -105,17 +104,44 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
     return (
       <div className="panel tileset-panel">
         <div className="panel-header">
-          <h3>Scenic Stamps ({previewTheme})</h3>
+          <h3>Scenic Stamps</h3>
+          <button
+            className="btn-mini"
+            onClick={() => onOpenTileEditor(previewTheme)}
+            title="Open this tileset's CHR bank in the NES Tile Editor"
+          >
+            🎨 Edit Bank
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+          <select
+            className="select-input"
+            style={{ flex: 1, minWidth: 0 }}
+            value={theme}
+            onChange={(e) => {
+              const nextTheme = e.target.value as BgThemeId;
+              const def = THEME_BY_ID.get(nextTheme);
+              onChangeTheme(nextTheme, def?.defaultSky ?? '0x0F');
+            }}
+            title="Switch Tileset (all 8 NES CHR0 biome tilesets)"
+          >
+            {BG_THEMES.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
           <select
             className="select-input"
             value={String(selectedStampPal)}
             onChange={(e) => onSelectStampPal(Number(e.target.value) as 0 | 1 | 2 | 3)}
             title="NES BG Palette for placed stamp"
           >
-            <option value="0">Pal 0</option>
-            <option value="1">Pal 1</option>
-            <option value="2">Pal 2</option>
-            <option value="3">Pal 3</option>
+            <option value="0">P0</option>
+            <option value="1">P1</option>
+            <option value="2">P2</option>
+            <option value="3">P3</option>
           </select>
         </div>
 
@@ -224,17 +250,12 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
           className="select-input"
           style={{ flex: 1, minWidth: 0 }}
           value={theme}
-          disabled={isAdv}
           onChange={(e) => {
             const nextTheme = e.target.value as BgThemeId;
             const def = THEME_BY_ID.get(nextTheme);
             onChangeTheme(nextTheme, def?.defaultSky ?? '0x0F');
           }}
-          title={
-            isAdv
-              ? 'Adventure stages use their stage CHR0 bank automatically (click Edit Bank to modify tiles)'
-              : 'Switch Arena Tileset (all 8 NES CHR0 biome tilesets)'
-          }
+          title="Switch Tileset (all 8 NES CHR0 biome tilesets)"
         >
           {BG_THEMES.map((t) => (
             <option key={t.id} value={t.id}>

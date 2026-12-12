@@ -49,15 +49,13 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({
       <div className="panel-header">
         <h3>Edit Layer</h3>
         <div className="btn-row">
-          {!isAdv && (
-            <button
-              className={`btn-mini ${showBg ? 'active' : ''}`}
-              onClick={onToggleShowBg}
-              title="Toggle Background Scenery Overlay"
-            >
-              {showBg ? '🏞️ BG' : '🙈 BG'}
-            </button>
-          )}
+          <button
+            className={`btn-mini ${showBg ? 'active' : ''}`}
+            onClick={onToggleShowBg}
+            title="Toggle Background Scenery Overlay"
+          >
+            {showBg ? '🏞️ BG' : '🙈 BG'}
+          </button>
           <button
             className={`btn-mini ${showEntities ? 'active' : ''}`}
             onClick={onToggleShowEntities}
@@ -79,29 +77,30 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({
           </span>
         </button>
 
+        <button
+          className={`layer-btn ${activeLayer === 'background' ? 'active' : ''}`}
+          onClick={() => onSelectLayer('background')}
+        >
+          <span>🏞️ Background Scenery</span>
+          <span className="badge">
+            {bgStampCount}/{MAX_BG_STAMPS}
+          </span>
+        </button>
+
+        {activeLayer === 'background' && (
+          <div className="subslot-row">
+            <button
+              className={`slot-pill ${animateParallax ? 'active' : ''}`}
+              onClick={onToggleAnimateParallax}
+              title="Animate 3-step CHR parallax clouds, mist & wisps"
+            >
+              {animateParallax ? '✦ Parallax: ON' : '✦ Parallax: OFF'}
+            </button>
+          </div>
+        )}
+
         {!isAdv && (
           <>
-            <button
-              className={`layer-btn ${activeLayer === 'background' ? 'active' : ''}`}
-              onClick={() => onSelectLayer('background')}
-            >
-              <span>🏞️ Background Scenery</span>
-              <span className="badge">
-                {bgStampCount}/{MAX_BG_STAMPS}
-              </span>
-            </button>
-
-            {activeLayer === 'background' && (
-              <div className="subslot-row">
-                <button
-                  className={`slot-pill ${animateParallax ? 'active' : ''}`}
-                  onClick={onToggleAnimateParallax}
-                  title="Animate 3-step CHR parallax clouds, mist & wisps"
-                >
-                  {animateParallax ? '✦ Parallax: ON' : '✦ Parallax: OFF'}
-                </button>
-              </div>
-            )}
 
             <button
               className={`layer-btn ${activeLayer === 'spawns' ? 'active' : ''}`}

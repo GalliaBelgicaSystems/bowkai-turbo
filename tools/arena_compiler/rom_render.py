@@ -764,6 +764,29 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
                     bg_put_fast(rr, c, 0x8E, 2)
                     bg_put_fast(rr + 1, c + 1, 0x8F, 2)
 
+    # Composite any editor-placed bg_stamps on top of empty cells in Adventure mode too
+    fuji_theme_idx = {"japan": 0, "lv2_bamboo": 0, "lv3_shrine": 0, "ice": 1, "hell": 2, "wartorn": 2, "sky": 3}.get(
+        stage_data.get("theme") or "", STAGE_FUJI_THEME[stage]
+    )
+    for st in stage_data.get("bg_stamps") or []:
+        sid = st.get("stamp")
+        sdef = STAMP_BY_ID.get(sid)
+        if not sdef:
+            continue
+        x0 = int(st.get("x", 0))
+        y0 = int(st.get("y", 0))
+        pal = int(st.get("pal", sdef["defaultPal"])) & 3
+        if sid == "fuji":
+            fmap = tbls["fuji_maps"][fuji_theme_idx]
+            cells = [(dc, dr, fmap[dr][dc]) for dr in range(10) for dc in range(22) if fmap[dr][dc]]
+        else:
+            cells = sdef["cells"]
+        for dx, dy, tidx in cells:
+            rr, cc = y0 + dy, x0 + dx
+            if 0 <= rr < nrows and 0 <= cc < ncols and amap[rr][cc] == TILE_EMPTY:
+                amap[rr][cc] = tidx
+                set_pal(rr, cc, pal)
+
     # Bottom row 25 border rule from adv_load.c:130-139
     if not tall and nrows >= 26:
         for c in range(ncols):
@@ -771,13 +794,23 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
                 set_pal(25, c, 1)
 
     bank = STAGE_CHR0_TBL[stage]
-    if not has_portal:
+    palettes_4 = tbls["adv_pals"][stage]
+
+    # Respect explicit theme/sky selection in editor (so switching tilesets in Adventure previews live!)
+    req_theme_id = stage_data.get("theme")
+    default_theme_id = adventure_io.STAGE_META[stage]["theme"] if stage < len(adventure_io.STAGE_META) else None
+    if req_theme_id and req_theme_id in THEME_BY_ID and req_theme_id != default_theme_id:
+        tdef = THEME_BY_ID[req_theme_id]
+        bank = tdef["chr0"]
+        sky_id = stage_data.get("sky") or tdef["defaultSky"]
+        sky_hex = SKY_BY_ID.get(sky_id, {"hex": tdef["palettes"][0][0]})["hex"]
+        palettes_4 = [[sky_hex, p[1], p[2], p[3]] for p in tdef["palettes"]]
+    elif not has_portal:
         if stage == 6:
             bank = 6
         elif stage == 7:
             bank = 9
 
-    palettes_4 = tbls["adv_pals"][stage]
     return _render_grid_to_image(amap, get_pal, ncols, nrows, chr_bytes, bank, palettes_4)
 
 

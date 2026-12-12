@@ -164,7 +164,7 @@ def main():
             t_stamps_dir = os.path.join(OUT_THEMES, tid, "stamps")
             os.makedirs(t_stamps_dir, exist_ok=True)
             for stamp in BG_STAMPS:
-                cells_ov = fuji_maps[tid] if stamp["id"] == "fuji" else None
+                cells_ov = fuji_maps.get(tid, fuji_maps["japan"]) if stamp["id"] == "fuji" else None
                 for p in range(4):
                     pal_hexes = theme["palettes"][p]
                     im0 = render_stamp_png(chr_data, bank0, stamp, pal_hexes, cells_override=cells_ov)

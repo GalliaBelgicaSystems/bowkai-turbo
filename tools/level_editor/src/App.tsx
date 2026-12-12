@@ -17,11 +17,13 @@ import {
   getEffectiveSkyRgb,
   getEffectiveTheme,
   mirrorChar,
+  syncBgThemes,
   validateArenaLocal,
 } from './model/Arena';
 import {
   AdventureLevelListItem,
   ArenaListItem,
+  RepoAssetItem,
   compileRomRemote,
   deleteArenaOnServer,
   describeArenaRemote,
@@ -30,6 +32,8 @@ import {
   fetchAdventureList,
   fetchArenaData,
   fetchArenaList,
+  fetchRepoAssets,
+  fetchTilesets,
   promptUploadArenaJson,
   reorderArenasOnServer,
   resetAdventureLevel,
@@ -45,6 +49,7 @@ import { TilePalette } from './components/TilePalette';
 import { ArenaCanvas } from './components/ArenaCanvas';
 import { Inspector } from './components/Inspector';
 import { TileEditor } from './components/TileEditor';
+import { TilesetCreatorWizard } from './components/TilesetCreatorWizard';
 import dojoData from '../../../arenas/dojo.json';
 
 function cloneArena(a: ArenaData): ArenaData {
@@ -90,6 +95,9 @@ export const App: React.FC = () => {
 
   // Modals
   const [showNewModal, setShowNewModal] = useState(false);
+  const [showTilesetWizard, setShowTilesetWizard] = useState(false);
+  const [repoAssets, setRepoAssets] = useState<RepoAssetItem[]>([]);
+  const [freeChrBanks, setFreeChrBanks] = useState<number[]>(Array.from({ length: 16 }, (_, i) => 48 + i));
   const [newIdInput, setNewIdInput] = useState('dojo_2');
   const [newNameInput, setNewNameInput] = useState('NEW ARENA');
 
@@ -110,6 +118,19 @@ export const App: React.FC = () => {
       if (advLevels.length > 0) setAdvList(advLevels);
     } catch {
       // Adventure API unavailable in static bundle
+    }
+    try {
+      const tsRes = await fetchTilesets();
+      if (tsRes.themes.length > 0) syncBgThemes(tsRes.themes);
+      setFreeChrBanks(tsRes.freeBanks);
+    } catch {
+      // Static fallback
+    }
+    try {
+      const assets = await fetchRepoAssets();
+      setRepoAssets(assets);
+    } catch {
+      // Static fallback
     }
   }, []);
 
@@ -674,10 +695,12 @@ export const App: React.FC = () => {
       {activeTab === 'tiles' ? (
         <TileEditor
           initialTheme={getEffectiveTheme(arena)}
+          assetRev={assetRev}
           onAssetsUpdated={(msg) => {
             setAssetRev((r) => r + 1);
             setStatusMsg(msg);
           }}
+          onNewTileset={() => setShowTilesetWizard(true)}
         />
       ) : (
         <>
@@ -775,6 +798,7 @@ export const App: React.FC = () => {
             onOpenTileEditor={() => {
               setActiveTab('tiles');
             }}
+            onNewTileset={() => setShowTilesetWizard(true)}
             selectedStampId={selectedStampId}
             selectedStampPal={selectedStampPal}
             onSelectStamp={(id, defaultPal) => {
@@ -959,6 +983,23 @@ export const App: React.FC = () => {
         </span>
       </footer>
         </>
+      )}
+
+      {/* New Tileset from Reference Image Wizard */}
+      {showTilesetWizard && (
+        <TilesetCreatorWizard
+          repoAssets={repoAssets}
+          freeBanks={freeChrBanks}
+          onClose={() => setShowTilesetWizard(false)}
+          onCreated={(newThemeId, newSky, updatedThemes, msg) => {
+            syncBgThemes(updatedThemes);
+            setShowTilesetWizard(false);
+            setAssetRev((r) => r + 1);
+            pushHistoryImmediate((prev) => ({ ...prev, theme: newThemeId, sky: newSky }));
+            refreshList();
+            setStatusMsg(msg);
+          }}
+        />
       )}
 
       {/* New Arena Modal */}

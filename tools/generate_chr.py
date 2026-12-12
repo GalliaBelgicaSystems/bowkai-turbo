@@ -4782,6 +4782,27 @@ def build_chr():
     )
     assert len(chr_data) == 262144, f"Expected 262144 bytes, got {len(chr_data)}"
 
+    # Apply any persistent user custom tilesets (4KB CHR banks 48..63) saved via the Tileset Creator Wizard
+    _ct_path = os.path.join(REPO_ROOT, "assets", "custom_tilesets.json")
+    if os.path.exists(_ct_path):
+        import json as _json
+        with open(_ct_path, "r", encoding="utf-8") as _ctf:
+            _ct_doc = _json.load(_ctf)
+        _chr_mut = bytearray(chr_data)
+        _ct_cnt = 0
+        for _ts in _ct_doc.get("tilesets", []):
+            _b = int(_ts.get("chr0", 0))
+            _cfile = os.path.join(REPO_ROOT, "assets", "custom_tilesets", f"{_ts['id']}.chr")
+            if 48 <= _b <= 63 and os.path.exists(_cfile):
+                with open(_cfile, "rb") as _bf:
+                    _raw_bank = _bf.read()
+                if len(_raw_bank) == 4096:
+                    _chr_mut[_b * 4096 : (_b + 1) * 4096] = _raw_bank
+                    _ct_cnt += 1
+        if _ct_cnt:
+            chr_data = bytes(_chr_mut)
+            print(f"Applied {_ct_cnt} custom tileset bank(s) from assets/custom_tilesets/")
+
     # Apply any persistent user tile overrides saved via the web NES Tile Editor
     _ov_path = os.path.join(REPO_ROOT, "assets", "chr_overrides.json")
     if os.path.exists(_ov_path):

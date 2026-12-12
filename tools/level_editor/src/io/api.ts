@@ -1,4 +1,4 @@
-import { ArenaData } from '../model/Arena';
+import { ArenaData, BgThemeDef } from '../model/Arena';
 
 export interface ArenaListItem {
   id: string;
@@ -167,7 +167,9 @@ export interface ChrCustomTile {
   name: string;
   theme: string;
   bank: number;
-  size: 8 | 16;
+  size: number;
+  tilesW?: number;
+  tilesH?: number;
   slots: number[];
   pal: number;
   png: string;
@@ -201,6 +203,48 @@ export interface RepoAssetItem {
   group: string;
 }
 
+export interface TilesetAssignmentPayload {
+  target: string;
+  tilesW: number;
+  tilesH: number;
+  pal: number;
+  pixels: number[][];
+}
+
+export async function fetchTilesets(): Promise<{ themes: BgThemeDef[]; freeBanks: number[] }> {
+  const res = await fetch('/api/tilesets');
+  const body = await res.json();
+  if (!res.ok || !body.success) throw new Error(body.error || 'Failed to fetch tilesets');
+  return { themes: body.themes || [], freeBanks: body.freeBanks || [] };
+}
+
+export async function createTilesetRemote(payload: {
+  id: string;
+  name: string;
+  baseTheme: string;
+  sky: string;
+  palettes: string[][];
+  assignments: TilesetAssignmentPayload[];
+}): Promise<{ success: boolean; tileset?: any; bank?: number; themes?: BgThemeDef[]; error?: string }> {
+  const res = await fetch('/api/tilesets/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return await res.json();
+}
+
+export async function deleteTilesetRemote(
+  id: string
+): Promise<{ success: boolean; deleted?: string; themes?: BgThemeDef[]; error?: string }> {
+  const res = await fetch('/api/tilesets/delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id }),
+  });
+  return await res.json();
+}
+
 export async function fetchChrBanks(): Promise<ChrBankCatalogItem[]> {
   const res = await fetch('/api/chr/banks');
   const body = await res.json();
@@ -225,13 +269,24 @@ export async function fetchChrBank(theme: string): Promise<ChrBankData> {
 export async function saveChrTile(payload: {
   theme: string;
   mode: 'overwrite' | 'create';
-  size: 8 | 16;
+  size?: 8 | 16;
+  tilesW?: number;
+  tilesH?: number;
   slot?: number;
   slots?: number[] | 'auto';
   pixels: number[][];
   pal: number;
   name?: string;
-}): Promise<{ success: boolean; theme?: string; bank?: number; slots?: number[]; png?: string; error?: string }> {
+}): Promise<{
+  success: boolean;
+  theme?: string;
+  bank?: number;
+  tilesW?: number;
+  tilesH?: number;
+  slots?: number[];
+  png?: string;
+  error?: string;
+}> {
   const res = await fetch('/api/chr/save', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

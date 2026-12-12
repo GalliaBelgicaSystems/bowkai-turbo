@@ -472,6 +472,72 @@ function bowkaiEditorApiPlugin(): Plugin {
         const isSafeTheme = (t: unknown): t is string =>
           typeof t === 'string' && /^[a-z0-9_]{1,24}$/.test(t);
 
+        if (req.method === 'GET' && req.url === '/api/tilesets') {
+          runInToolchain('python3 tools/arena_compiler/tileset_io.py --list', (err, stdout, stderr) => {
+            if (err) {
+              sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+              return;
+            }
+            try {
+              sendJson(JSON.parse(stdout));
+            } catch (e: any) {
+              sendJson({ success: false, error: e.message }, 500);
+            }
+          });
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/tilesets/create') {
+          readBody((payload) => {
+            let tmpDir: string | null = null;
+            try {
+              tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bowkai-ts-'));
+              const tmpFile = path.join(tmpDir, 'tileset.json');
+              fs.writeFileSync(tmpFile, JSON.stringify(payload, null, 2));
+              runInToolchain(
+                `python3 tools/arena_compiler/tileset_io.py --create ${JSON.stringify(tmpFile)}`,
+                (err, stdout, stderr) => {
+                  if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+                  if (err) {
+                    sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+                    return;
+                  }
+                  try {
+                    sendJson(JSON.parse(stdout));
+                  } catch (e: any) {
+                    sendJson({ success: false, error: e.message }, 500);
+                  }
+                }
+              );
+            } catch (err: any) {
+              if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+              sendJson({ success: false, error: err.message }, 500);
+            }
+          });
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/tilesets/delete') {
+          readBody(({ id }) => {
+            if (!isSafeTheme(id)) {
+              sendJson({ success: false, error: `Invalid tileset id '${id}'` }, 400);
+              return;
+            }
+            runInToolchain(`python3 tools/arena_compiler/tileset_io.py --delete ${id}`, (err, stdout, stderr) => {
+              if (err) {
+                sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+                return;
+              }
+              try {
+                sendJson(JSON.parse(stdout));
+              } catch (e: any) {
+                sendJson({ success: false, error: e.message }, 500);
+              }
+            });
+          });
+          return;
+        }
+
         if (req.method === 'GET' && req.url === '/api/chr/banks') {
           runInToolchain('python3 tools/arena_compiler/chr_io.py --list-banks', (err, stdout, stderr) => {
             if (err) {

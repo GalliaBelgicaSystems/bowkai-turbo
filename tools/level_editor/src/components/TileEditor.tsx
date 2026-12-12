@@ -10,6 +10,7 @@ import {
   revertChrSlots,
   saveChrTile,
 } from '../io/api';
+import { PngImportWizard } from './PngImportWizard';
 
 type TileTool = 'pencil' | 'eraser' | 'fill' | 'eyedropper';
 type FitMode = 'contain' | 'cover' | 'stretch';
@@ -17,7 +18,9 @@ type QuantMode = 'rgb' | 'luma';
 
 interface TileEditorProps {
   initialTheme: string;
+  assetRev?: number;
   onAssetsUpdated: (msg: string) => void;
+  onNewTileset: () => void;
 }
 
 const FALLBACK_BANKS: ChrBankCatalogItem[] = [
@@ -180,7 +183,12 @@ function quantizeImageToGrid(
   return out;
 }
 
-export const TileEditor: React.FC<TileEditorProps> = ({ initialTheme, onAssetsUpdated }) => {
+export const TileEditor: React.FC<TileEditorProps> = ({
+  initialTheme,
+  assetRev = 0,
+  onAssetsUpdated,
+  onNewTileset,
+}) => {
   const [bankCatalog, setBankCatalog] = useState<ChrBankCatalogItem[]>(FALLBACK_BANKS);
   const [repoAssets, setRepoAssets] = useState<RepoAssetItem[]>([]);
   const [selectedRepoAsset, setSelectedRepoAsset] = useState<string>('');
@@ -202,6 +210,7 @@ export const TileEditor: React.FC<TileEditorProps> = ({ initialTheme, onAssetsUp
   const [isPainting, setIsPainting] = useState(false);
 
   // PNG Import state
+  const [showWizard, setShowWizard] = useState(false);
   const [importedImg, setImportedImg] = useState<HTMLImageElement | null>(null);
   const [importedName, setImportedName] = useState<string>('');
   const [fitMode, setFitMode] = useState<FitMode>('contain');
@@ -257,7 +266,7 @@ export const TileEditor: React.FC<TileEditorProps> = ({ initialTheme, onAssetsUp
     fetchRepoAssets()
       .then((assets) => setRepoAssets(assets))
       .catch(() => {});
-  }, []);
+  }, [assetRev]);
 
   useEffect(() => {
     if (initialTheme) setTheme(initialTheme);
@@ -750,7 +759,16 @@ export const TileEditor: React.FC<TileEditorProps> = ({ initialTheme, onAssetsUp
         <div className="panel">
           <div className="panel-header">
             <h3>CHR Bank</h3>
-            {bankData && <span className="badge">Bank #{bankData.bank}</span>}
+            <div className="btn-row">
+              {bankData && <span className="badge">Bank #{bankData.bank}</span>}
+              <button
+                className="btn-mini"
+                onClick={onNewTileset}
+                title="Create a brand-new NES tileset from a reference image"
+              >
+                ➕ New
+              </button>
+            </div>
           </div>
           <select
             className="select-input"
@@ -836,20 +854,24 @@ export const TileEditor: React.FC<TileEditorProps> = ({ initialTheme, onAssetsUp
             <div style={{ marginTop: 10 }}>
               <div className="palette-sec-title">Custom Created Tiles</div>
               <div className="tile-ed-named-list">
-                {bankData.customTiles.map((ct) => (
-                  <button
-                    key={ct.id}
-                    className={`tile-ed-chip ${selectedSlot === ct.slots[0] ? 'selected' : ''}`}
-                    onClick={() => selectSlot(ct.slots[0], ct.size, ct.pal)}
-                  >
-                    <span className="tile-ed-hex">
-                      ${ct.slots[0].toString(16).toUpperCase().padStart(2, '0')}
-                    </span>
-                    <span className="tile-ed-chip-name">
-                      {ct.name} ({ct.size}×{ct.size})
-                    </span>
-                  </button>
-                ))}
+                {bankData.customTiles.map((ct) => {
+                  const sz: 8 | 16 = ct.size === 16 ? 16 : 8;
+                  const dimLbl = ct.tilesW && ct.tilesH ? `${ct.tilesW}×${ct.tilesH}t` : `${ct.size}×${ct.size}`;
+                  return (
+                    <button
+                      key={ct.id}
+                      className={`tile-ed-chip ${selectedSlot === ct.slots[0] ? 'selected' : ''}`}
+                      onClick={() => selectSlot(ct.slots[0], sz, ct.pal)}
+                    >
+                      <span className="tile-ed-hex">
+                        ${ct.slots[0].toString(16).toUpperCase().padStart(2, '0')}
+                      </span>
+                      <span className="tile-ed-chip-name">
+                        {ct.name} ({dimLbl})
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -932,6 +954,17 @@ export const TileEditor: React.FC<TileEditorProps> = ({ initialTheme, onAssetsUp
             </button>
             <button className="btn btn-sm" disabled={redoStack.length === 0} onClick={handleRedo}>
               ↪
+            </button>
+          </div>
+          <div className="tool-divider" />
+          <div className="tool-group">
+            <button
+              className="btn btn-sm btn-accent"
+              disabled={!bankData}
+              onClick={() => setShowWizard(true)}
+              title="Open interactive PNG Crop, Tile Size & NES Quantization Wizard"
+            >
+              ✨ PNG Import Wizard
             </button>
           </div>
         </div>
@@ -1020,7 +1053,15 @@ export const TileEditor: React.FC<TileEditorProps> = ({ initialTheme, onAssetsUp
 
             {/* PNG Import & Resize with NES Quantizer */}
             <section className="insp-section">
-              <h4>📥 Import PNG &amp; Resize</h4>
+              <h4>📥 Import PNG &amp; Crop</h4>
+              <button
+                className="btn btn-accent"
+                style={{ width: '100%', fontWeight: 700, marginBottom: 8 }}
+                disabled={!bankData}
+                onClick={() => setShowWizard(true)}
+              >
+                ✨ Open PNG Crop &amp; Quantize Wizard...
+              </button>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -1029,11 +1070,11 @@ export const TileEditor: React.FC<TileEditorProps> = ({ initialTheme, onAssetsUp
                 onChange={handleFileChange}
               />
               <button
-                className="btn btn-primary"
+                className="btn btn-sm"
                 style={{ width: '100%' }}
                 onClick={() => fileInputRef.current?.click()}
               >
-                📂 Choose PNG from Disk...
+                📂 Quick Import PNG ({tileSize}×{tileSize})...
               </button>
               {assetGroups.length > 0 && (
                 <label className="field" style={{ marginTop: 8 }}>
@@ -1200,6 +1241,36 @@ export const TileEditor: React.FC<TileEditorProps> = ({ initialTheme, onAssetsUp
           </div>
         </div>
       </aside>
+
+      {showWizard && bankData && (
+        <PngImportWizard
+          bankData={bankData}
+          repoAssets={repoAssets}
+          initialPal={activePal}
+          selectedSlot={selectedSlot}
+          initialTilesW={tileSize / 8}
+          initialTilesH={tileSize / 8}
+          onClose={() => setShowWizard(false)}
+          onApplyToEditor={(grid, sz, pal, suggestedName) => {
+            pushUndo(pixels);
+            setTileSize(sz);
+            setPixels(grid);
+            setActivePal(pal);
+            setNewTileName(suggestedName);
+            setDirty(true);
+            setShowWizard(false);
+            setStatusMsg(`Loaded ${sz}×${sz} quantized PNG into Pixel Editor (unsaved — click Save to persist)`);
+          }}
+          onSavedToChr={async (slots, tw, th, pal, msg) => {
+            setShowWizard(false);
+            setActivePal(pal);
+            setStatusMsg(msg);
+            const nextSz: 8 | 16 = tw === 2 && th === 2 ? 16 : 8;
+            await loadBank(theme, slots[0], nextSz);
+            onAssetsUpdated(msg);
+          }}
+        />
+      )}
     </div>
   );
 };

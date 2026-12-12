@@ -71,6 +71,7 @@ interface TilePaletteProps {
   onSelectTile: (ch: string) => void;
   onChangeTheme: (theme: BgThemeId, defaultSky: string) => void;
   onOpenTileEditor: (theme: BgThemeId) => void;
+  onNewTileset: () => void;
   selectedStampId: string;
   selectedStampPal: 0 | 1 | 2 | 3;
   onSelectStamp: (stampId: string, defaultPal: 0 | 1 | 2 | 3) => void;
@@ -87,6 +88,7 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
   onSelectTile,
   onChangeTheme,
   onOpenTileEditor,
+  onNewTileset,
   selectedStampId,
   selectedStampPal,
   onSelectStamp,
@@ -105,13 +107,22 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
       <div className="panel tileset-panel">
         <div className="panel-header">
           <h3>Scenic Stamps</h3>
-          <button
-            className="btn-mini"
-            onClick={() => onOpenTileEditor(previewTheme)}
-            title="Open this tileset's CHR bank in the NES Tile Editor"
-          >
-            🎨 Edit Bank
-          </button>
+          <div className="btn-row">
+            <button
+              className="btn-mini"
+              onClick={onNewTileset}
+              title="Create a brand-new NES tileset from a reference image"
+            >
+              ➕ New
+            </button>
+            <button
+              className="btn-mini"
+              onClick={() => onOpenTileEditor(previewTheme)}
+              title="Open this tileset's CHR bank in the NES Tile Editor"
+            >
+              🎨 Edit
+            </button>
+          </div>
         </div>
 
         <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
@@ -236,13 +247,22 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
     <div className="panel tileset-panel">
       <div className="panel-header">
         <h3>NES Tileset</h3>
-        <button
-          className="btn-mini"
-          onClick={() => onOpenTileEditor(theme)}
-          title="Open this tileset's CHR bank in the NES Tile Editor"
-        >
-          🎨 Edit Bank
-        </button>
+        <div className="btn-row">
+          <button
+            className="btn-mini"
+            onClick={onNewTileset}
+            title="Create a brand-new NES tileset from a reference image"
+          >
+            ➕ New
+          </button>
+          <button
+            className="btn-mini"
+            onClick={() => onOpenTileEditor(theme)}
+            title="Open this tileset's CHR bank in the NES Tile Editor"
+          >
+            🎨 Edit
+          </button>
+        </div>
       </div>
 
       <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>

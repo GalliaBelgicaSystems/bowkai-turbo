@@ -21,7 +21,48 @@ export const EDITOR_MODES: EditorModeDef[] = [
   { id: 'range',       label: '🏹 Shooting Range', badge: 'RANGE' },
 ];
 
-export type BgThemeId = 'classic' | 'japan' | 'lv2_bamboo' | 'lv3_shrine' | 'ice' | 'hell' | 'wartorn' | 'sky';
+export type BgThemeId = string;
+
+export interface NesColorEntry {
+  hex: string;
+  rgb: string;
+}
+
+// Complete 54-color NES 2C02 PPU master palette (grouped into 4 luminance rows)
+export const NES_MASTER_PALETTE: NesColorEntry[] = [
+  // Row 0: Dark ($00..$0C, $0F)
+  { hex: '0x00', rgb: '#666666' }, { hex: '0x01', rgb: '#142484' }, { hex: '0x02', rgb: '#241894' },
+  { hex: '0x03', rgb: '#44009c' }, { hex: '0x04', rgb: '#700078' }, { hex: '0x05', rgb: '#8c0038' },
+  { hex: '0x06', rgb: '#801008' }, { hex: '0x07', rgb: '#742408' }, { hex: '0x08', rgb: '#4c3800' },
+  { hex: '0x09', rgb: '#1c541c' }, { hex: '0x0A', rgb: '#085418' }, { hex: '0x0B', rgb: '#005030' },
+  { hex: '0x0C', rgb: '#004058' }, { hex: '0x0F', rgb: '#0a0a0e' },
+  // Row 1: Medium ($10..$1C)
+  { hex: '0x10', rgb: '#adadad' }, { hex: '0x11', rgb: '#205cd4' }, { hex: '0x12', rgb: '#3844e4' },
+  { hex: '0x13', rgb: '#7428e0' }, { hex: '0x14', rgb: '#a818b4' }, { hex: '0x15', rgb: '#c81860' },
+  { hex: '0x16', rgb: '#cc3024' }, { hex: '0x17', rgb: '#984c08' }, { hex: '0x18', rgb: '#887000' },
+  { hex: '0x19', rgb: '#44981c' }, { hex: '0x1A', rgb: '#1ca844' }, { hex: '0x1B', rgb: '#009c58' },
+  { hex: '0x1C', rgb: '#008088' }, { hex: '0x2D', rgb: '#4c4c4c' },
+  // Row 2: Bright ($20..$2C)
+  { hex: '0x20', rgb: '#eceeec' }, { hex: '0x21', rgb: '#40b0f8' }, { hex: '0x22', rgb: '#5c96fc' },
+  { hex: '0x23', rgb: '#a474fc' }, { hex: '0x24', rgb: '#e864f4' }, { hex: '0x25', rgb: '#f860a8' },
+  { hex: '0x26', rgb: '#f87460' }, { hex: '0x27', rgb: '#e09c18' }, { hex: '0x28', rgb: '#ccb818' },
+  { hex: '0x29', rgb: '#88d430' }, { hex: '0x2A', rgb: '#50d868' }, { hex: '0x2B', rgb: '#40d8a0' },
+  { hex: '0x2C', rgb: '#48d0d8' }, { hex: '0x3D', rgb: '#bcbcbc' },
+  // Row 3: Pastel ($30..$3C)
+  { hex: '0x30', rgb: '#fcfcfc' }, { hex: '0x31', rgb: '#a8dcfc' }, { hex: '0x32', rgb: '#bcccfc' },
+  { hex: '0x33', rgb: '#d8bcfc' }, { hex: '0x34', rgb: '#f8b4fc' }, { hex: '0x35', rgb: '#fca8d4' },
+  { hex: '0x36', rgb: '#fcbcb0' }, { hex: '0x37', rgb: '#f8e0b0' }, { hex: '0x38', rgb: '#f4eca0' },
+  { hex: '0x39', rgb: '#d0f4a8' }, { hex: '0x3A', rgb: '#b0f4c4' }, { hex: '0x3B', rgb: '#acf4e0' },
+  { hex: '0x3C', rgb: '#a8ecf8' },
+];
+
+export const NES_COLOR_BY_HEX = new Map<string, string>(
+  NES_MASTER_PALETTE.map((c) => [c.hex.toUpperCase(), c.rgb])
+);
+
+export function nesHexToRgb(hex: string): string {
+  return NES_COLOR_BY_HEX.get(hex.toUpperCase()) ?? '#0a0a0e';
+}
 
 export interface SkyPreset {
   id: string;
@@ -46,6 +87,8 @@ export interface BgThemeDef {
   chr0: number;
   defaultSky: string;
   hasScenery: boolean;
+  custom?: boolean;
+  palettes?: string[][];
 }
 
 export const BG_THEMES: BgThemeDef[] = [
@@ -59,6 +102,15 @@ export const BG_THEMES: BgThemeDef[] = [
   { id: 'sky',        name: 'Sky (Celestial Shrine)',        chr0: 18, defaultSky: '0x21', hasScenery: true },
 ];
 export const THEME_BY_ID = new Map<BgThemeId, BgThemeDef>(BG_THEMES.map((t) => [t.id, t]));
+
+export function syncBgThemes(nextThemes: BgThemeDef[]): void {
+  BG_THEMES.length = 0;
+  THEME_BY_ID.clear();
+  for (const t of nextThemes) {
+    BG_THEMES.push(t);
+    THEME_BY_ID.set(t.id, t);
+  }
+}
 
 export interface BgStampDef {
   id: string;
@@ -248,7 +300,7 @@ export function getEffectiveTheme(arena: ArenaData): BgThemeId {
 export function getEffectiveSkyRgb(arena: ArenaData): string {
   const theme = THEME_BY_ID.get(getEffectiveTheme(arena)) ?? BG_THEMES[0];
   const skyId = arena.sky ?? theme.defaultSky;
-  return SKY_BY_ID.get(skyId)?.rgb ?? '#0a0a0e';
+  return SKY_BY_ID.get(skyId)?.rgb ?? nesHexToRgb(skyId);
 }
 
 export interface AttrClash {

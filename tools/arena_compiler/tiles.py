@@ -1,5 +1,8 @@
 """Canonical tile, collision, palette, biome theme, scenic stamp, and mirror definitions for BOWKAI TURBO."""
 
+import json as _json
+import os as _os
+
 ARENA_COLS = 32
 ARENA_ROWS = 26
 ARENA_ROW_OFF = 3
@@ -8,35 +11,63 @@ MAX_PUPS = 2
 MAX_HAZARDS = 2
 MAX_BG_STAMPS = 24
 
-# NES 2C02 PPU RGB entries used by BOWKAI TURBO palettes (classic + all 5 biome themes)
+# Complete 54-color NES 2C02 PPU master palette (preserving BOWKAI TURBO tuned entries verbatim)
 NES_RGB = {
     0x00: (102, 102, 102),
     0x01: (20, 36, 132),
     0x02: (36, 24, 148),
+    0x03: (68, 0, 156),
+    0x04: (112, 0, 120),
+    0x05: (140, 0, 56),
     0x06: (128, 16, 8),
     0x07: (116, 36, 8),
     0x08: (76, 56, 0),
     0x09: (28, 84, 28),
     0x0A: (8, 84, 24),
+    0x0B: (0, 80, 48),
     0x0C: (0, 64, 88),
     0x0F: (10, 10, 14),
     0x10: (173, 173, 173),
     0x11: (32, 92, 212),
     0x12: (56, 68, 228),
+    0x13: (116, 40, 224),
+    0x14: (168, 24, 180),
+    0x15: (200, 24, 96),
     0x16: (204, 48, 36),
     0x17: (152, 76, 8),
+    0x18: (136, 112, 0),
     0x19: (68, 152, 28),
     0x1A: (28, 168, 68),
+    0x1B: (0, 156, 88),
     0x1C: (0, 128, 136),
     0x20: (236, 238, 236),
     0x21: (64, 176, 248),
     0x22: (92, 150, 252),
+    0x23: (164, 116, 252),
+    0x24: (232, 100, 244),
+    0x25: (248, 96, 168),
+    0x26: (248, 116, 96),
     0x27: (224, 156, 24),
+    0x28: (204, 184, 24),
+    0x29: (136, 212, 48),
     0x2A: (80, 216, 104),
+    0x2B: (64, 216, 160),
     0x2C: (72, 208, 216),
+    0x2D: (76, 76, 76),
     0x30: (252, 252, 252),
+    0x31: (168, 220, 252),
+    0x32: (188, 204, 252),
+    0x33: (216, 188, 252),
+    0x34: (248, 180, 252),
     0x35: (252, 168, 212),
+    0x36: (252, 188, 176),
     0x37: (248, 224, 176),
+    0x38: (244, 236, 160),
+    0x39: (208, 244, 168),
+    0x3A: (176, 244, 196),
+    0x3B: (172, 244, 224),
+    0x3C: (168, 236, 248),
+    0x3D: (188, 188, 188),
 }
 
 BG_PALETTES = [
@@ -173,6 +204,43 @@ BG_THEMES = [
         ],
     },
 ]
+
+
+def _load_custom_tilesets():
+    repo_root = _os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
+    ct_path = _os.path.join(repo_root, "assets", "custom_tilesets.json")
+    if not _os.path.exists(ct_path):
+        return
+    try:
+        with open(ct_path, "r", encoding="utf-8") as f:
+            doc = _json.load(f)
+        for t in doc.get("tilesets", []):
+            pals = []
+            for p in t.get("palettes", []):
+                pals.append([int(x, 0) if isinstance(x, str) else int(x) for x in p])
+            sky_id = t.get("defaultSky", "0x0F")
+            sky_hex = int(sky_id, 0) if isinstance(sky_id, str) else int(sky_id)
+            sky_id_norm = f"0x{sky_hex:02X}"
+            if sky_id_norm not in SKY_BY_ID:
+                r, g, b = NES_RGB.get(sky_hex, (10, 10, 14))
+                entry = {"id": sky_id_norm, "hex": sky_hex, "name": f"NES {sky_id_norm}", "rgb": f"#{r:02x}{g:02x}{b:02x}"}
+                SKY_PRESETS.append(entry)
+                SKY_BY_ID[sky_id_norm] = entry
+                SKY_BY_HEX[sky_hex] = entry
+            BG_THEMES.append({
+                "id": t["id"],
+                "name": t["name"],
+                "chr0": int(t["chr0"]),
+                "defaultSky": sky_id_norm,
+                "hasScenery": bool(t.get("hasScenery", True)),
+                "palettes": pals,
+                "custom": True,
+            })
+    except Exception:
+        pass
+
+
+_load_custom_tilesets()
 THEME_BY_ID = {t["id"]: t for t in BG_THEMES}
 
 # Modular multi-tile scenic background stamps matching PT0 Banks 14..18 (and parallax 19..28).

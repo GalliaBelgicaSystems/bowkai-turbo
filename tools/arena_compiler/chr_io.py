@@ -226,7 +226,7 @@ def _rgb_hex(nes_byte: int) -> str:
 
 
 def _find_free_slots(chr_bytes: bytes, bank: int, count: int) -> list:
-    """Find `count` consecutive empty CHR slots (avoiding ASCII text $20..$5A & slot 0)."""
+    """Find `count` empty CHR slots (preferring contiguous runs in $60..$FF, avoiding ASCII $20..$5A & $00..$07)."""
     reserved = set(range(0x00, 0x08)) | set(range(0x20, 0x5B))
     empty = set()
     for s in range(256):
@@ -235,12 +235,16 @@ def _find_free_slots(chr_bytes: bytes, bank: int, count: int) -> list:
         off = bank * 4096 + s * 16
         if all(b == 0 for b in chr_bytes[off : off + 16]):
             empty.add(s)
-    # Prefer upper slots (0x60..0xFF) first, then lower slots
-    search_order = list(range(0x60, 256 - count + 1)) + list(range(0x08, 0x60 - count + 1))
+    # 1. Prefer contiguous run in upper slots ($60..$FF) then lower slots
+    search_order = list(range(0x60, 256 - count + 1)) + list(range(0x08, max(0x08, 0x60 - count + 1)))
     for start in search_order:
         if all((start + k) in empty for k in range(count)):
             return [start + k for k in range(count)]
-    raise ValueError(f"No {count} contiguous empty CHR slots available in bank {bank}")
+    # 2. Fallback: gather any non-contiguous empty slots
+    ordered_empty = [s for s in list(range(0x60, 256)) + list(range(0x08, 0x60)) if s in empty]
+    if len(ordered_empty) >= count:
+        return ordered_empty[:count]
+    raise ValueError(f"Only {len(ordered_empty)} free CHR slot(s) available in bank {bank} (need {count})")
 
 
 def _slug(name: str) -> str:
@@ -248,13 +252,13 @@ def _slug(name: str) -> str:
     return s[:32] or "tile"
 
 
-def _save_tile_png(pixels, size: int, pal_hexes: list, out_path: str) -> None:
+def _save_tile_png(pixels, w_px: int, h_px: int, pal_hexes: list, out_path: str) -> None:
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    im = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    im = Image.new("RGBA", (w_px, h_px), (0, 0, 0, 0))
     px = im.load()
     rgbs = [NES_RGB.get(c, (10, 10, 14)) for c in pal_hexes]
-    for y in range(size):
-        for x in range(size):
+    for y in range(h_px):
+        for x in range(w_px):
             c = int(pixels[y][x]) & 3
             if c == 0:
                 px[x, y] = (0, 0, 0, 0)
@@ -324,19 +328,38 @@ def cmd_save(payload_path: str) -> dict:
     spec = get_theme_spec(theme_id)
     bank = spec["chr0"]
     mode = req.get("mode", "overwrite")
-    size = int(req.get("size", 8))
-    if size not in (8, 16):
-        raise ValueError(f"Unsupported tile size {size}; must be 8 or 16")
+    if "tilesW" in req or "tilesH" in req:
+        tiles_w = int(req.get("tilesW", 1))
+        tiles_h = int(req.get("tilesH", 1))
+    else:
+        sz = int(req.get("size", 8))
+        if sz not in (8, 16):
+            raise ValueError(f"Unsupported tile size {sz}; must be 8 or 16")
+        tiles_w = sz // 8
+        tiles_h = sz // 8
+    if not (1 <= tiles_w <= 8 and 1 <= tiles_h <= 8):
+        raise ValueError(f"tilesW/tilesH must be 1..8, got {tiles_w}x{tiles_h}")
+    w_px = tiles_w * 8
+    h_px = tiles_h * 8
+    size = w_px if w_px == h_px else max(w_px, h_px)
     pal = int(req.get("pal", 0)) & 3
     pixels = req.get("pixels")
-    if not isinstance(pixels, list) or len(pixels) != size or any(len(r) != size for r in pixels):
-        raise ValueError(f"pixels must be a {size}x{size} grid of values in 0..3")
+    if not isinstance(pixels, list) or len(pixels) != h_px or any(len(r) != w_px for r in pixels):
+        raise ValueError(f"pixels must be a {h_px}x{w_px} grid of values in 0..3")
     name = (req.get("name") or "").strip()
 
     with open(CHR_PATH, "rb") as f:
         chr_buf = bytearray(f.read())
 
-    n_slots = 1 if size == 8 else 4
+    # Slice (tiles_h*8) x (tiles_w*8) into row-major 8x8 sub-tiles
+    sub_grids = []
+    for ty in range(tiles_h):
+        for tx in range(tiles_w):
+            sub_grids.append(
+                [[int(pixels[ty * 8 + y][tx * 8 + x]) & 3 for x in range(8)] for y in range(8)]
+            )
+
+    n_slots = len(sub_grids)
     req_slots = req.get("slots")
     if mode == "create" and (not req_slots or req_slots == "auto"):
         slots = _find_free_slots(chr_buf, bank, n_slots)
@@ -345,20 +368,11 @@ def cmd_save(payload_path: str) -> dict:
             slots = [int(s) for s in req_slots]
         else:
             base_slot = int(req.get("slot", 0x10))
-            slots = [base_slot] if size == 8 else [base_slot, base_slot + 1, base_slot + 2, base_slot + 3]
+            slots = [(base_slot + k) & 255 for k in range(n_slots)]
 
     for s in slots:
         if not (0 <= s <= 255):
             raise ValueError(f"Invalid CHR slot {s}")
-
-    # Slice 8x8 or 16x16 into 1 or 4 8x8 sub-tiles (TL, TR, BL, BR)
-    sub_grids = []
-    if size == 8:
-        sub_grids.append([[int(pixels[y][x]) & 3 for x in range(8)] for y in range(8)])
-    else:
-        for qy in (0, 8):
-            for qx in (0, 8):
-                sub_grids.append([[int(pixels[qy + y][qx + x]) & 3 for x in range(8)] for y in range(8)])
 
     ov = load_overrides()
     ov_tiles = ov["tiles"]
@@ -384,7 +398,7 @@ def cmd_save(payload_path: str) -> dict:
     slug = _slug(name or f"tile_{slots[0]:02x}")
     png_name = f"{theme_id}_{slots[0]:02x}_{slug}.png"
     png_abs = os.path.join(CUSTOM_PNG_DIR, png_name)
-    _save_tile_png(pixels, size, spec["palettes"][pal], png_abs)
+    _save_tile_png(pixels, w_px, h_px, spec["palettes"][pal], png_abs)
 
     if mode == "create":
         ov["custom"] = [c for c in ov["custom"] if not (c.get("bank") == bank and c.get("slots") == slots)]
@@ -394,6 +408,8 @@ def cmd_save(payload_path: str) -> dict:
             "theme": theme_id,
             "bank": bank,
             "size": size,
+            "tilesW": tiles_w,
+            "tilesH": tiles_h,
             "slots": slots,
             "pal": pal,
             "png": os.path.relpath(png_abs, REPO_ROOT),
@@ -416,6 +432,8 @@ def cmd_save(payload_path: str) -> dict:
         "bank": bank,
         "mode": mode,
         "size": size,
+        "tilesW": tiles_w,
+        "tilesH": tiles_h,
         "slots": slots,
         "png": os.path.relpath(png_abs, REPO_ROOT),
     }

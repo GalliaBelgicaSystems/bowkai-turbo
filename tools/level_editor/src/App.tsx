@@ -72,6 +72,7 @@ export const App: React.FC = () => {
   const [selectedSlot, setSelectedSlot] = useState<number>(0);
   const [symmetryX, setSymmetryX] = useState<boolean>(true);
   const [zoom, setZoom] = useState<number>(3);
+  const [romView, setRomView] = useState<boolean>(true);
   const [showGrid, setShowGrid] = useState<boolean>(true);
   const [showAttrGrid, setShowAttrGrid] = useState<boolean>(true);
   const [showCollision, setShowCollision] = useState<boolean>(false);
@@ -696,6 +697,8 @@ export const App: React.FC = () => {
         onRedo={handleRedo}
         zoom={zoom}
         onZoomChange={setZoom}
+        romView={romView}
+        onToggleRomView={() => setRomView((v) => !v)}
         showGrid={showGrid}
         onToggleGrid={() => setShowGrid((v) => !v)}
         showAttrGrid={showAttrGrid}
@@ -755,6 +758,7 @@ export const App: React.FC = () => {
             onSelectSlot={setSelectedSlot}
           />
           <TilePalette
+            editorMode={editorMode}
             activeLayer={activeLayer}
             theme={getEffectiveTheme(arena)}
             skyRgb={getEffectiveSkyRgb(arena)}
@@ -764,6 +768,12 @@ export const App: React.FC = () => {
               setSelectedTileChar(ch);
               setActiveLayer('terrain');
               if (activeTool === 'eraser' || activeTool === 'eyedropper') setActiveTool('brush');
+            }}
+            onChangeTheme={(nextTheme, defaultSky) => {
+              pushHistoryImmediate((prev) => ({ ...prev, theme: nextTheme, sky: defaultSky }));
+            }}
+            onOpenTileEditor={() => {
+              setActiveTab('tiles');
             }}
             selectedStampId={selectedStampId}
             selectedStampPal={selectedStampPal}
@@ -790,6 +800,7 @@ export const App: React.FC = () => {
             selectedSlot={selectedSlot}
             symmetryX={symmetryX}
             zoom={zoom}
+            romView={romView}
             showGrid={showGrid}
             showAttrGrid={showAttrGrid}
             showCollision={showCollision}

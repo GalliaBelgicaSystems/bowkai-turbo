@@ -30,6 +30,7 @@ interface ArenaCanvasProps {
   selectedSlot: number;
   symmetryX: boolean;
   zoom: number;
+  romView?: boolean;
   showGrid: boolean;
   showAttrGrid: boolean;
   showCollision: boolean;
@@ -77,6 +78,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   selectedSlot,
   symmetryX,
   zoom,
+  romView = true,
   showGrid,
   showAttrGrid,
   showCollision,
@@ -98,6 +100,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [images, setImages] = useState<Map<string, HTMLImageElement>>(new Map());
+  const [romPreviewImg, setRomPreviewImg] = useState<HTMLImageElement | null>(null);
+  const renderedRowsRef = useRef<string[] | null>(null);
+  const romObjUrlRef = useRef<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [rectStart, setRectStart] = useState<{ x: number; y: number } | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
@@ -184,6 +189,69 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     };
   }, [effectiveTheme, stampTheme, assetRev]);
 
+  // Fast initial load of pre-prepared ROM-exact level preview PNG (prepared by export_editor_assets.py)
+  useEffect(() => {
+    if (!romView) return;
+    let cancelled = false;
+    const prefix = editorMode === 'adventure' ? 'adv' : editorMode === 'range' ? 'range' : 'mp';
+    const q = assetRev > 0 ? `?v=${assetRev}` : '';
+    const img = new Image();
+    img.onload = () => {
+      if (!cancelled) {
+        setRomPreviewImg(img);
+        renderedRowsRef.current = arena.rows;
+      }
+    };
+    img.src = `/rom_previews/${prefix}_${arena.id}.png${q}`;
+    return () => {
+      cancelled = true;
+    };
+    // Only run on level switch / mode switch / CHR asset update; live edits use the debounced POST below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arena.id, editorMode, assetRev, romView]);
+
+  // Live debounced ROM-exact render whenever terrain, theme, sky, or stamps are edited
+  useEffect(() => {
+    if (!romView) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch('/api/rom-preview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ editorMode, arena }),
+          signal: controller.signal,
+        });
+        if (!res.ok || cancelled) return;
+        const blob = await res.blob();
+        if (cancelled) return;
+        const objUrl = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          if (cancelled) {
+            URL.revokeObjectURL(objUrl);
+            return;
+          }
+          if (romObjUrlRef.current) URL.revokeObjectURL(romObjUrlRef.current);
+          romObjUrlRef.current = objUrl;
+          renderedRowsRef.current = arena.rows;
+          setRomPreviewImg(img);
+        };
+        img.onerror = () => URL.revokeObjectURL(objUrl);
+        img.src = objUrl;
+      } catch {
+        // Ignore aborted requests or offline fallback
+      }
+    }, 120);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [romView, editorMode, arena.id, arena.rows, arena.theme, arena.sky, arena.bg_stamps, assetRev]);
+
   // Main render pass
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -237,34 +305,45 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     ctx.fillRect(0, 0, widthPx, ARENA_ROW_OFF * cellPx);
     ctx.restore();
 
-    // 1b. Scenic Background Stamps Layer (composited only into empty cells, behind foreground)
+    // 1b & 2. ROM-Exact PPU Render (autotiled metatiles + runtime backdrop + exact 2x2 hardware attrs)
+    const useRomImg =
+      romView &&
+      romPreviewImg &&
+      romPreviewImg.naturalWidth === gridCols * 8 &&
+      romPreviewImg.naturalHeight === gridRows * 8;
+
     const bgStamps = arena.bg_stamps ?? [];
-    if (showBg && bgStamps.length > 0) {
-      for (const st of bgStamps) {
-        const sdef = STAMP_BY_ID.get(st.stamp);
-        if (!sdef) continue;
-        const fIdx = sdef.parallax ? parallaxFrame : 0;
-        const img = images.get(`stamp:${sdef.id}:${st.pal}:${fIdx}`);
-        if (!img) continue;
-        for (const [dx, dy] of sdef.cells) {
-          const cx = st.x + dx;
-          const cy = st.y + dy;
-          if (cx < 0 || cx >= gridCols || cy < 0 || cy >= gridRows) continue;
-          if ((arena.rows[cy]?.[cx] ?? '.') !== '.') continue;
-          ctx.drawImage(
-            img,
-            dx * 8,
-            dy * 8,
-            8,
-            8,
-            cx * cellPx,
-            (cy + ARENA_ROW_OFF) * cellPx,
-            cellPx,
-            cellPx
-          );
+    if (useRomImg && romPreviewImg) {
+      ctx.drawImage(romPreviewImg, 0, ARENA_ROW_OFF * cellPx, gridCols * cellPx, gridRows * cellPx);
+
+      // Instant 0ms local diff overlay for cells just painted while debounced live ROM render runs
+      const baseRows = renderedRowsRef.current;
+      if (baseRows && baseRows !== arena.rows) {
+        for (let r = 0; r < gridRows; r++) {
+          const curRow = arena.rows[r] || '';
+          const oldRow = baseRows[r] || '';
+          if (curRow === oldRow) continue;
+          const py = (r + ARENA_ROW_OFF) * cellPx;
+          for (let c = 0; c < gridCols; c++) {
+            const ch = curRow[c] || '.';
+            if (ch === (oldRow[c] || '.')) continue;
+            const px = c * cellPx;
+            ctx.fillStyle = skyRgb;
+            ctx.fillRect(px, py, cellPx, cellPx);
+            if (ch !== '.') {
+              const img = images.get(`tile:${ch}`);
+              if (img) ctx.drawImage(img, px, py, cellPx, cellPx);
+            }
+          }
         }
-        if (activeLayer === 'background') {
-          ctx.strokeStyle = 'rgba(120, 210, 255, 0.45)';
+      }
+
+      // Show blue outlines when editing Background stamp layer
+      if (showBg && activeLayer === 'background' && bgStamps.length > 0) {
+        for (const st of bgStamps) {
+          const sdef = STAMP_BY_ID.get(st.stamp);
+          if (!sdef) continue;
+          ctx.strokeStyle = 'rgba(120, 210, 255, 0.55)';
           ctx.lineWidth = 1;
           ctx.strokeRect(
             st.x * cellPx + 0.5,
@@ -274,48 +353,115 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           );
         }
       }
-    }
 
-    // 2. Arena / Stage Foreground Grid
-    for (let r = 0; r < gridRows; r++) {
-      const row = arena.rows[r] || '.'.repeat(gridCols);
-      const py = (r + ARENA_ROW_OFF) * cellPx;
-      for (let c = 0; c < gridCols; c++) {
-        const ch = row[c] || '.';
-        const px = c * cellPx;
-        if (ch !== '.') {
-          const img = images.get(`tile:${ch}`);
-          if (img) {
-            ctx.drawImage(img, px, py, cellPx, cellPx);
-          }
-        }
-        if (showCollision) {
-          const colType = TILE_BY_CHAR.get(ch)?.col;
-          if (colType === 'COL_SOLID') {
-            ctx.fillStyle = 'rgba(56, 139, 253, 0.35)';
-            ctx.fillRect(px, py, cellPx, cellPx);
-          } else if (colType === 'COL_CRACKED') {
-            ctx.fillStyle = 'rgba(121, 192, 255, 0.42)';
-            ctx.fillRect(px, py, cellPx, cellPx);
-          } else if (colType === 'COL_PORTAL') {
-            ctx.fillStyle = 'rgba(188, 140, 255, 0.45)';
-            ctx.fillRect(px, py, cellPx, cellPx);
-          } else if (colType === 'COL_ONEWAY') {
-            ctx.fillStyle = 'rgba(210, 153, 34, 0.42)';
-            ctx.fillRect(px, py, cellPx, cellPx * 0.35);
-          } else if (colType === 'COL_SPIKE') {
-            ctx.fillStyle = 'rgba(248, 81, 73, 0.45)';
-            ctx.fillRect(px, py, cellPx, cellPx);
+      // Collision highlight overlay
+      if (showCollision) {
+        for (let r = 0; r < gridRows; r++) {
+          const row = arena.rows[r] || '';
+          const py = (r + ARENA_ROW_OFF) * cellPx;
+          for (let c = 0; c < gridCols; c++) {
+            const ch = row[c] || '.';
+            const colType = TILE_BY_CHAR.get(ch)?.col;
+            if (!colType || colType === 'COL_EMPTY') continue;
+            const px = c * cellPx;
+            if (colType === 'COL_SOLID') {
+              ctx.fillStyle = 'rgba(56, 139, 253, 0.35)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            } else if (colType === 'COL_CRACKED') {
+              ctx.fillStyle = 'rgba(121, 192, 255, 0.42)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            } else if (colType === 'COL_PORTAL') {
+              ctx.fillStyle = 'rgba(188, 140, 255, 0.45)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            } else if (colType === 'COL_ONEWAY') {
+              ctx.fillStyle = 'rgba(210, 153, 34, 0.42)';
+              ctx.fillRect(px, py, cellPx, cellPx * 0.35);
+            } else if (colType === 'COL_SPIKE') {
+              ctx.fillStyle = 'rgba(248, 81, 73, 0.45)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            }
           }
         }
       }
-    }
+    } else {
+      // Raw Grid fallback (when ROM View is toggled OFF)
+      if (showBg && bgStamps.length > 0) {
+        for (const st of bgStamps) {
+          const sdef = STAMP_BY_ID.get(st.stamp);
+          if (!sdef) continue;
+          const fIdx = sdef.parallax ? parallaxFrame : 0;
+          const img = images.get(`stamp:${sdef.id}:${st.pal}:${fIdx}`);
+          if (!img) continue;
+          for (const [dx, dy] of sdef.cells) {
+            const cx = st.x + dx;
+            const cy = st.y + dy;
+            if (cx < 0 || cx >= gridCols || cy < 0 || cy >= gridRows) continue;
+            if ((arena.rows[cy]?.[cx] ?? '.') !== '.') continue;
+            ctx.drawImage(
+              img,
+              dx * 8,
+              dy * 8,
+              8,
+              8,
+              cx * cellPx,
+              (cy + ARENA_ROW_OFF) * cellPx,
+              cellPx,
+              cellPx
+            );
+          }
+          if (activeLayer === 'background') {
+            ctx.strokeStyle = 'rgba(120, 210, 255, 0.45)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(
+              st.x * cellPx + 0.5,
+              (st.y + ARENA_ROW_OFF) * cellPx + 0.5,
+              sdef.w * cellPx - 1,
+              sdef.h * cellPx - 1
+            );
+          }
+        }
+      }
 
-    // Shooting Range: draw the 4 runtime-stamped destructible cracked blocks
-    if (editorMode === 'range') {
-      const crImg = images.get('tile:*');
-      for (const [cc, cr] of RANGE_CRACKED) {
-        if (crImg) ctx.drawImage(crImg, cc * cellPx, (cr + ARENA_ROW_OFF) * cellPx, cellPx, cellPx);
+      for (let r = 0; r < gridRows; r++) {
+        const row = arena.rows[r] || '.'.repeat(gridCols);
+        const py = (r + ARENA_ROW_OFF) * cellPx;
+        for (let c = 0; c < gridCols; c++) {
+          const ch = row[c] || '.';
+          const px = c * cellPx;
+          if (ch !== '.') {
+            const img = images.get(`tile:${ch}`);
+            if (img) {
+              ctx.drawImage(img, px, py, cellPx, cellPx);
+            }
+          }
+          if (showCollision) {
+            const colType = TILE_BY_CHAR.get(ch)?.col;
+            if (colType === 'COL_SOLID') {
+              ctx.fillStyle = 'rgba(56, 139, 253, 0.35)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            } else if (colType === 'COL_CRACKED') {
+              ctx.fillStyle = 'rgba(121, 192, 255, 0.42)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            } else if (colType === 'COL_PORTAL') {
+              ctx.fillStyle = 'rgba(188, 140, 255, 0.45)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            } else if (colType === 'COL_ONEWAY') {
+              ctx.fillStyle = 'rgba(210, 153, 34, 0.42)';
+              ctx.fillRect(px, py, cellPx, cellPx * 0.35);
+            } else if (colType === 'COL_SPIKE') {
+              ctx.fillStyle = 'rgba(248, 81, 73, 0.45)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            }
+          }
+        }
+      }
+
+      // Shooting Range: draw the 4 runtime-stamped destructible cracked blocks
+      if (editorMode === 'range') {
+        const crImg = images.get('tile:*');
+        for (const [cc, cr] of RANGE_CRACKED) {
+          if (crImg) ctx.drawImage(crImg, cc * cellPx, (cr + ARENA_ROW_OFF) * cellPx, cellPx, cellPx);
+        }
       }
     }
 
@@ -753,6 +899,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     gridRows,
     isAdv,
     images,
+    romView,
+    romPreviewImg,
     skyRgb,
     zoom,
     showGrid,

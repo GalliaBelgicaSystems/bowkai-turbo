@@ -1,6 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BG_THEMES } from '../model/Arena';
-import { ChrBankData, fetchChrBank, revertChrSlots, saveChrTile } from '../io/api';
+import {
+  ChrBankCatalogItem,
+  ChrBankData,
+  RepoAssetItem,
+  fetchChrBank,
+  fetchChrBanks,
+  fetchRepoAssets,
+  revertChrSlots,
+  saveChrTile,
+} from '../io/api';
 
 type TileTool = 'pencil' | 'eraser' | 'fill' | 'eyedropper';
 type FitMode = 'contain' | 'cover' | 'stretch';
@@ -11,9 +20,21 @@ interface TileEditorProps {
   onAssetsUpdated: (msg: string) => void;
 }
 
-const THEME_OPTIONS = [
-  ...BG_THEMES.map((t) => ({ id: t.id, name: t.name })),
-  { id: 'sprites', name: 'Sprites Bank 1 (Archers, FX, Bosses)' },
+const FALLBACK_BANKS: ChrBankCatalogItem[] = [
+  ...BG_THEMES.map((t) => ({
+    id: t.id,
+    name: `${t.name} (Bank ${t.chr0})`,
+    bank: t.chr0,
+    group: 'World & Level Tilesets (PT0)',
+    isSprites: false,
+  })),
+  {
+    id: 'sprites',
+    name: 'Bowkai + Daitengu Boss (Bank 1)',
+    bank: 1,
+    group: 'Heroes, Enemies & VFX (PT1)',
+    isSprites: true,
+  },
 ];
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -160,6 +181,9 @@ function quantizeImageToGrid(
 }
 
 export const TileEditor: React.FC<TileEditorProps> = ({ initialTheme, onAssetsUpdated }) => {
+  const [bankCatalog, setBankCatalog] = useState<ChrBankCatalogItem[]>(FALLBACK_BANKS);
+  const [repoAssets, setRepoAssets] = useState<RepoAssetItem[]>([]);
+  const [selectedRepoAsset, setSelectedRepoAsset] = useState<string>('');
   const [theme, setTheme] = useState<string>(initialTheme || 'japan');
   const [bankData, setBankData] = useState<ChrBankData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -225,8 +249,41 @@ export const TileEditor: React.FC<TileEditorProps> = ({ initialTheme, onAssetsUp
   );
 
   useEffect(() => {
+    fetchChrBanks()
+      .then((banks) => {
+        if (banks.length > 0) setBankCatalog(banks);
+      })
+      .catch(() => {});
+    fetchRepoAssets()
+      .then((assets) => setRepoAssets(assets))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (initialTheme) setTheme(initialTheme);
+  }, [initialTheme]);
+
+  useEffect(() => {
     loadBank(theme);
   }, [theme]);
+
+  const bankGroups = useMemo(() => {
+    const map = new Map<string, ChrBankCatalogItem[]>();
+    for (const b of bankCatalog) {
+      if (!map.has(b.group)) map.set(b.group, []);
+      map.get(b.group)!.push(b);
+    }
+    return Array.from(map.entries());
+  }, [bankCatalog]);
+
+  const assetGroups = useMemo(() => {
+    const map = new Map<string, RepoAssetItem[]>();
+    for (const a of repoAssets) {
+      if (!map.has(a.group)) map.set(a.group, []);
+      map.get(a.group)!.push(a);
+    }
+    return Array.from(map.entries());
+  }, [repoAssets]);
 
   const activeSlots = useMemo(() => {
     if (tileSize === 8) return [selectedSlot];
@@ -596,6 +653,20 @@ export const TileEditor: React.FC<TileEditorProps> = ({ initialTheme, onAssetsUp
     e.target.value = '';
   };
 
+  const handlePickRepoAsset = (relPath: string) => {
+    setSelectedRepoAsset(relPath);
+    if (!relPath) return;
+    const img = new Image();
+    img.onload = () => {
+      const baseName = relPath.split('/').pop() || relPath;
+      setImportedImg(img);
+      setImportedName(baseName);
+      setNewTileName(baseName.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_]/g, '_'));
+      applyImportedPng(img);
+    };
+    img.src = `/api/assets/file?path=${encodeURIComponent(relPath)}`;
+  };
+
   // Save (Overwrite or Create New)
   const handleSaveTile = async () => {
     if (!bankData) return;
@@ -686,11 +757,16 @@ export const TileEditor: React.FC<TileEditorProps> = ({ initialTheme, onAssetsUp
             style={{ width: '100%' }}
             value={theme}
             onChange={(e) => setTheme(e.target.value)}
+            title="Select any of the 30 CHR banks packed in assets/tiles.chr"
           >
-            {THEME_OPTIONS.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
+            {bankGroups.map(([group, items]) => (
+              <optgroup key={group} label={group}>
+                {items.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
           {bankData && (
@@ -957,8 +1033,29 @@ export const TileEditor: React.FC<TileEditorProps> = ({ initialTheme, onAssetsUp
                 style={{ width: '100%' }}
                 onClick={() => fileInputRef.current?.click()}
               >
-                📂 Choose PNG to Import...
+                📂 Choose PNG from Disk...
               </button>
+              {assetGroups.length > 0 && (
+                <label className="field" style={{ marginTop: 8 }}>
+                  <span>📚 Or Pick Imported Repo Asset ({repoAssets.length} PNGs)</span>
+                  <select
+                    className="select-input"
+                    value={selectedRepoAsset}
+                    onChange={(e) => handlePickRepoAsset(e.target.value)}
+                  >
+                    <option value="">-- Select a sprite / tileset PNG --</option>
+                    {assetGroups.map(([group, items]) => (
+                      <optgroup key={group} label={group}>
+                        {items.map((a) => (
+                          <option key={a.path} value={a.path}>
+                            {a.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+              )}
               {importedName && (
                 <div className="muted" style={{ marginTop: 6 }}>
                   Loaded: <strong>{importedName}</strong>

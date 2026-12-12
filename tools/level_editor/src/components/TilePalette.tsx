@@ -1,20 +1,76 @@
 import React, { useState } from 'react';
 import {
   BG_STAMPS,
+  BG_THEMES,
   BgThemeId,
+  EditorMode,
   PALETTE_LABELS,
+  THEME_BY_ID,
   TILES,
   TileDef,
 } from '../model/Arena';
 import { EditLayer } from './LayerPanel';
 
+const THEME_TILE_NAMES: Partial<Record<BgThemeId, Record<string, string>>> = {
+  japan: {
+    '#': 'Grass Top (16×8)',
+    '%': 'Dirt Fill (16×16)',
+    '=': 'Wood Plank',
+    '-': 'Wood Bridge',
+    '^': 'Wood Spike',
+    'v': 'Ceiling Spike',
+    'L': 'Paper Lantern',
+  },
+  lv2_bamboo: {
+    '#': 'Stone Block Top',
+    '%': 'Stone Block Fill',
+    '=': 'Timber Beam',
+    '-': 'Wood Plank Ledge',
+    '^': 'Iron Spike',
+    'v': 'Ceiling Spike',
+    'W': 'Wooden Ladder',
+    'L': 'Signpost / Lantern',
+  },
+  lv3_shrine: {
+    '#': 'Shrine Stone Top',
+    '%': 'Shrine Stone Fill',
+    '=': 'Temple Timber',
+    '^': 'Spike Trap',
+    'W': 'Shoji Wall',
+    'L': 'Stone Lantern',
+  },
+  ice: {
+    '#': 'Snow Stone Top',
+    '%': 'Snow Fill',
+    'v': 'Ceiling Icicle',
+  },
+  hell: {
+    '#': 'Volcanic Top',
+    '%': 'Magma Rock Fill',
+    'B': 'Hell Cactus',
+    'F': 'Hell Cactus',
+  },
+  wartorn: {
+    '#': 'Ruined Wall Top',
+    '%': 'Castle Brick Fill',
+  },
+  sky: {
+    '#': 'Cloud Marble Top',
+    '%': 'Cloud Marble Fill',
+    '=': 'Golden Beam',
+  },
+};
+
 interface TilePaletteProps {
+  editorMode: EditorMode;
   activeLayer: EditLayer;
   theme: BgThemeId;
   skyRgb: string;
   assetRev?: number;
   selectedTileChar: string;
   onSelectTile: (ch: string) => void;
+  onChangeTheme: (theme: BgThemeId, defaultSky: string) => void;
+  onOpenTileEditor: (theme: BgThemeId) => void;
   selectedStampId: string;
   selectedStampPal: 0 | 1 | 2 | 3;
   onSelectStamp: (stampId: string, defaultPal: 0 | 1 | 2 | 3) => void;
@@ -22,12 +78,15 @@ interface TilePaletteProps {
 }
 
 export const TilePalette: React.FC<TilePaletteProps> = ({
+  editorMode,
   activeLayer,
   theme,
   skyRgb,
   assetRev = 0,
   selectedTileChar,
   onSelectTile,
+  onChangeTheme,
+  onOpenTileEditor,
   selectedStampId,
   selectedStampPal,
   onSelectStamp,
@@ -35,6 +94,8 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
 }) => {
   const [palFilter, setPalFilter] = useState<string>('all');
   const q = assetRev > 0 ? `?v=${assetRev}` : '';
+  const isAdv = editorMode === 'adventure';
+  const themeOverrides = THEME_TILE_NAMES[theme] ?? {};
 
   if (activeLayer === 'background') {
     const previewTheme: BgThemeId = theme === 'classic' ? 'japan' : theme;
@@ -148,17 +209,49 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
   return (
     <div className="panel tileset-panel">
       <div className="panel-header">
-        <h3>NES Tileset ({theme})</h3>
+        <h3>NES Tileset</h3>
+        <button
+          className="btn-mini"
+          onClick={() => onOpenTileEditor(theme)}
+          title="Open this tileset's CHR bank in the NES Tile Editor"
+        >
+          🎨 Edit Bank
+        </button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+        <select
+          className="select-input"
+          style={{ flex: 1, minWidth: 0 }}
+          value={theme}
+          disabled={isAdv}
+          onChange={(e) => {
+            const nextTheme = e.target.value as BgThemeId;
+            const def = THEME_BY_ID.get(nextTheme);
+            onChangeTheme(nextTheme, def?.defaultSky ?? '0x0F');
+          }}
+          title={
+            isAdv
+              ? 'Adventure stages use their stage CHR0 bank automatically (click Edit Bank to modify tiles)'
+              : 'Switch Arena Tileset (all 8 NES CHR0 biome tilesets)'
+          }
+        >
+          {BG_THEMES.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
         <select
           className="select-input"
           value={palFilter}
           onChange={(e) => setPalFilter(e.target.value)}
           title="Filter by NES Background Palette"
         >
-          <option value="all">All Palettes</option>
-          <option value="0">P0 Wood/Torii</option>
-          <option value="1">P1 Jade/Stone</option>
-          <option value="2">P2 Steel/Spike</option>
+          <option value="all">All</option>
+          <option value="0">P0</option>
+          <option value="1">P1</option>
+          <option value="2">P2</option>
         </select>
       </div>
 
@@ -169,19 +262,20 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
             <div className="tile-grid">
               {sec.tiles.map((t) => {
                 const palInfo = PALETTE_LABELS[t.pal];
+                const displayName = themeOverrides[t.char] ?? t.name;
                 return (
                   <button
                     key={t.char}
                     className={`tile-card ${selectedTileChar === t.char ? 'selected' : ''}`}
                     onClick={() => onSelectTile(t.char)}
-                    title={`${t.name} ('${t.char}') — ${t.col} — ${palInfo.label}${t.hotkey ? ` [Key ${t.hotkey}]` : ''}`}
+                    title={`${displayName} ('${t.char}') — ${t.col} — ${palInfo.label}${t.hotkey ? ` [Key ${t.hotkey}]` : ''}`}
                   >
                     <div className="tile-thumb-wrap" style={{ background: skyRgb }}>
-                      <img src={`/themes/${theme}/tiles/${t.id}.png${q}`} alt={t.name} className="tile-thumb-img" />
+                      <img src={`/themes/${theme}/tiles/${t.id}.png${q}`} alt={displayName} className="tile-thumb-img" />
                       <span className="tile-pal-dot" style={{ background: palInfo.color }} />
                     </div>
                     <div className="tile-meta">
-                      <span className="tile-name">{t.name}</span>
+                      <span className="tile-name">{displayName}</span>
                       <span className="tile-sub">
                         <code>{t.char}</code> · P{t.pal}
                       </span>

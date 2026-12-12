@@ -187,6 +187,34 @@ export interface ChrBankData {
   emptySlots: number[];
 }
 
+export interface ChrBankCatalogItem {
+  id: string;
+  name: string;
+  bank: number;
+  group: string;
+  isSprites: boolean;
+}
+
+export interface RepoAssetItem {
+  path: string;
+  name: string;
+  group: string;
+}
+
+export async function fetchChrBanks(): Promise<ChrBankCatalogItem[]> {
+  const res = await fetch('/api/chr/banks');
+  const body = await res.json();
+  if (!res.ok || !body.success) throw new Error(body.error || 'Failed to fetch CHR banks');
+  return body.banks || [];
+}
+
+export async function fetchRepoAssets(): Promise<RepoAssetItem[]> {
+  const res = await fetch('/api/assets/list');
+  const body = await res.json();
+  if (!res.ok || !body.success) throw new Error(body.error || 'Failed to fetch repo assets');
+  return body.assets || [];
+}
+
 export async function fetchChrBank(theme: string): Promise<ChrBankData> {
   const res = await fetch(`/api/chr/bank?theme=${encodeURIComponent(theme)}`);
   const body = await res.json();

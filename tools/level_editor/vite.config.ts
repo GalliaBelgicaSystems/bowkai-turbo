@@ -78,6 +78,25 @@ function bowkaiEditorApiPlugin(): Plugin {
         exec(execCmd, { cwd: repoRoot, maxBuffer: 10 * 1024 * 1024 }, callback);
       }
 
+      // Auto-prepare NES tiles & ROM-exact previews on server startup if missing or stale
+      try {
+        const samplePreview = path.join(repoRoot, 'tools', 'level_editor', 'public', 'rom_previews', 'adv_stage_1_z1.png');
+        const chrFile = path.join(repoRoot, 'assets', 'tiles.chr');
+        const rleFile = path.join(repoRoot, 'src', 'adv_rle.c');
+        const needPrep =
+          !fs.existsSync(samplePreview) ||
+          (fs.existsSync(chrFile) && fs.statSync(chrFile).mtimeMs > fs.statSync(samplePreview).mtimeMs) ||
+          (fs.existsSync(rleFile) && fs.statSync(rleFile).mtimeMs > fs.statSync(samplePreview).mtimeMs);
+        if (needPrep) {
+          runInToolchain('python3 tools/arena_compiler/export_editor_assets.py', (err, stdout, stderr) => {
+            if (err) console.error('[bowkai-editor] Asset prepare failed:', stderr || err.message);
+            else if (stdout) console.log('[bowkai-editor]', stdout.trim());
+          });
+        }
+      } catch {
+        // Non-fatal; make editor also runs export_editor_assets.py
+      }
+
       server.middlewares.use((req, res, next) => {
         const sendJson = (obj: unknown, status = 200) => {
           res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -451,7 +470,75 @@ function bowkaiEditorApiPlugin(): Plugin {
         }
 
         const isSafeTheme = (t: unknown): t is string =>
-          typeof t === 'string' && /^(?:classic|japan|lv2_bamboo|lv3_shrine|ice|hell|wartorn|sky|sprites)$/.test(t);
+          typeof t === 'string' && /^[a-z0-9_]{1,24}$/.test(t);
+
+        if (req.method === 'GET' && req.url === '/api/chr/banks') {
+          runInToolchain('python3 tools/arena_compiler/chr_io.py --list-banks', (err, stdout, stderr) => {
+            if (err) {
+              sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+              return;
+            }
+            try {
+              sendJson(JSON.parse(stdout));
+            } catch (e: any) {
+              sendJson({ success: false, error: e.message }, 500);
+            }
+          });
+          return;
+        }
+
+        const ALLOWED_ASSET_DIRS: Array<{ dir: string; group: string }> = [
+          { dir: 'assets/normal_japan_v2', group: 'Normal Japan v2 Sprites' },
+          { dir: 'assets/reference',       group: 'Reference Tilesets & Sheets' },
+          { dir: 'assets/sengoku_bosses',  group: 'Sengoku Bosses' },
+          { dir: 'assets/kenney',          group: 'Kenney Tileset' },
+          { dir: 'assets/custom_tiles',    group: 'Custom Saved Tiles' },
+        ];
+
+        if (req.method === 'GET' && req.url === '/api/assets/list') {
+          try {
+            const assets: Array<{ path: string; name: string; group: string }> = [];
+            for (const entry of ALLOWED_ASSET_DIRS) {
+              const absDir = path.join(repoRoot, entry.dir);
+              if (!fs.existsSync(absDir)) continue;
+              const files = fs
+                .readdirSync(absDir)
+                .filter((f) => f.toLowerCase().endsWith('.png') && !f.startsWith('preview_'))
+                .sort();
+              for (const f of files) {
+                assets.push({ path: `${entry.dir}/${f}`, name: f, group: entry.group });
+              }
+            }
+            sendJson({ success: true, assets });
+          } catch (err: any) {
+            sendJson({ success: false, error: err.message }, 500);
+          }
+          return;
+        }
+
+        if (req.method === 'GET' && (req.url || '').startsWith('/api/assets/file?')) {
+          try {
+            const u = new URL(req.url || '', 'http://localhost');
+            const rel = u.searchParams.get('path') || '';
+            const norm = rel.replace(/\\/g, '/');
+            const okPrefix = ALLOWED_ASSET_DIRS.some((e) => norm.startsWith(`${e.dir}/`));
+            if (!okPrefix || norm.includes('..') || !norm.toLowerCase().endsWith('.png')) {
+              sendJson({ success: false, error: 'Invalid asset path' }, 400);
+              return;
+            }
+            const abs = path.resolve(repoRoot, norm);
+            if (!abs.startsWith(path.join(repoRoot, 'assets') + path.sep) || !fs.existsSync(abs)) {
+              sendJson({ success: false, error: 'Asset not found' }, 404);
+              return;
+            }
+            const buf = fs.readFileSync(abs);
+            res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': buf.length });
+            res.end(buf);
+          } catch (err: any) {
+            sendJson({ success: false, error: err.message }, 500);
+          }
+          return;
+        }
 
         if (req.method === 'GET' && (req.url || '').startsWith('/api/chr/bank?')) {
           const u = new URL(req.url || '', 'http://localhost');
@@ -530,6 +617,42 @@ function bowkaiEditorApiPlugin(): Plugin {
                 }
               }
             );
+          });
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/rom-preview') {
+          readBody((payload) => {
+            let tmpDir: string | null = null;
+            try {
+              tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bowkai-romprev-'));
+              const inJson = path.join(tmpDir, 'level.json');
+              const outPng = path.join(tmpDir, 'preview.png');
+              fs.writeFileSync(inJson, JSON.stringify(payload));
+              runInToolchain(
+                `python3 tools/arena_compiler/rom_render.py --render-json ${JSON.stringify(inJson)} --out ${JSON.stringify(outPng)}`,
+                (err, _stdout, stderr) => {
+                  try {
+                    if (err || !fs.existsSync(outPng)) {
+                      sendJson({ success: false, error: (stderr || (err && err.message) || 'Render failed').trim() }, 500);
+                    } else {
+                      const buf = fs.readFileSync(outPng);
+                      res.writeHead(200, {
+                        'Content-Type': 'image/png',
+                        'Content-Length': buf.length,
+                        'Cache-Control': 'no-store',
+                      });
+                      res.end(buf);
+                    }
+                  } finally {
+                    if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+                  }
+                }
+              );
+            } catch (err: any) {
+              if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+              sendJson({ success: false, error: err.message }, 500);
+            }
           });
           return;
         }

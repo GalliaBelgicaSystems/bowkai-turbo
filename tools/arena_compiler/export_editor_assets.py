@@ -10,6 +10,7 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tiles import BG_PALETTES, BG_STAMPS, BG_THEMES, NES_RGB, SKY_PRESETS, SPR_PALETTES, TILES
 from validate import REPO_ROOT
+import rom_render
 
 CHR_PATH = os.path.join(REPO_ROOT, "assets", "tiles.chr")
 OUT_PUBLIC = os.path.join(REPO_ROOT, "tools", "level_editor", "public")
@@ -211,9 +212,12 @@ def main():
         json.dump(manifest, f, indent=2)
         f.write("\n")
 
+    rom_cnt = rom_render.prepare_all()
+
     print(
         f"Exported {len(TILES)} tile PNGs, {len(BG_THEMES)} theme tilesets, "
-        f"{stamp_png_cnt} scenic stamp PNGs, and 9 sprite PNGs to {os.path.relpath(OUT_PUBLIC, REPO_ROOT)}"
+        f"{stamp_png_cnt} scenic stamp PNGs, 9 sprite PNGs, and {rom_cnt} ROM-exact previews "
+        f"to {os.path.relpath(OUT_PUBLIC, REPO_ROOT)}"
     )
 
 

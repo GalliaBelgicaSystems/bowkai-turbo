@@ -26,22 +26,118 @@ CUSTOM_PNG_DIR = os.path.join(REPO_ROOT, "assets", "custom_tiles")
 
 THEME_MAP = {t["id"]: t for t in BG_THEMES}
 
+# Complete catalog of ALL 4KB CHR banks packed in assets/tiles.chr
+EXTRA_CHR_BANKS = [
+    # Giant BG Boss Tilesets (PT0)
+    {
+        "id": "gasha_idle",
+        "group": "Giant BG Bosses (PT0)",
+        "name": "Gashadokuro BG — Idle (Bank 6)",
+        "chr0": 6,
+        "defaultSky": "0x0F",
+        "isSprites": False,
+        "palettes": [
+            [0x0F, 0x07, 0x16, 0x37],
+            [0x0F, 0x00, 0x10, 0x37],
+            [0x0F, 0x00, 0x10, 0x30],
+            [0x0F, 0x08, 0x27, 0x30],
+        ],
+    },
+    {
+        "id": "gasha_roar",
+        "group": "Giant BG Bosses (PT0)",
+        "name": "Gashadokuro BG — Roar (Bank 7)",
+        "chr0": 7,
+        "defaultSky": "0x0F",
+        "isSprites": False,
+        "palettes": [
+            [0x0F, 0x07, 0x16, 0x37],
+            [0x0F, 0x00, 0x10, 0x37],
+            [0x0F, 0x00, 0x10, 0x30],
+            [0x0F, 0x08, 0x27, 0x30],
+        ],
+    },
+    {
+        "id": "orochi_0",
+        "group": "Giant BG Bosses (PT0)",
+        "name": "Yamata-no-Orochi BG — Frame 0 (Bank 9)",
+        "chr0": 9,
+        "defaultSky": "0x0F",
+        "isSprites": False,
+        "palettes": [
+            [0x0F, 0x06, 0x16, 0x27],
+            [0x0F, 0x00, 0x16, 0x27],
+            [0x0F, 0x1A, 0x16, 0x37],
+            [0x0F, 0x08, 0x27, 0x30],
+        ],
+    },
+    {
+        "id": "orochi_1",
+        "group": "Giant BG Bosses (PT0)",
+        "name": "Yamata-no-Orochi BG — Frame 1 (Bank 10)",
+        "chr0": 10,
+        "defaultSky": "0x0F",
+        "isSprites": False,
+        "palettes": [
+            [0x0F, 0x06, 0x16, 0x27],
+            [0x0F, 0x00, 0x16, 0x27],
+            [0x0F, 0x1A, 0x16, 0x37],
+            [0x0F, 0x08, 0x27, 0x30],
+        ],
+    },
+    # Heroes, Enemies & VFX Sprite Banks (PT1)
+    {"id": "sprites",       "group": "Heroes, Enemies & VFX (PT1)", "name": "Bowkai + Daitengu Boss (Bank 1)",               "chr0": 1,  "defaultSky": "0x0F", "isSprites": True, "palettes": SPR_PALETTES},
+    {"id": "adv_enemies",   "group": "Heroes, Enemies & VFX (PT1)", "name": "Bowkai + Adv Enemies + 5-Arrows (Bank 13)",     "chr0": 13, "defaultSky": "0x0F", "isSprites": True, "palettes": SPR_PALETTES},
+    {"id": "arcade_spr",    "group": "Heroes, Enemies & VFX (PT1)", "name": "Multiplayer / Trials + 5-Arrows (Bank 19)",     "chr0": 19, "defaultSky": "0x0F", "isSprites": True, "palettes": SPR_PALETTES},
+    {"id": "teleport",      "group": "Heroes, Enemies & VFX (PT1)", "name": "Zone Teleportation Beam VFX (Bank 20)",         "chr0": 20, "defaultSky": "0x0F", "isSprites": True, "palettes": SPR_PALETTES},
+    {"id": "hero_samurai",  "group": "Heroes, Enemies & VFX (PT1)", "name": "Playable Hero: Samurai (Bank 21)",              "chr0": 21, "defaultSky": "0x0F", "isSprites": True, "palettes": SPR_PALETTES},
+    {"id": "hero_ninja",    "group": "Heroes, Enemies & VFX (PT1)", "name": "Playable Hero: Ninja (Bank 22)",                "chr0": 22, "defaultSky": "0x0F", "isSprites": True, "palettes": SPR_PALETTES},
+    {"id": "hero_ashigaru", "group": "Heroes, Enemies & VFX (PT1)", "name": "Playable Hero: Ashigaru (Bank 23)",             "chr0": 23, "defaultSky": "0x0F", "isSprites": True, "palettes": SPR_PALETTES},
+    # Boss Sprite Banks (PT1)
+    {"id": "boss_yuki",       "group": "Boss Sprite Banks (PT1)", "name": "Boss: Yuki-Onna (Bank 2)",            "chr0": 2,  "defaultSky": "0x0F", "isSprites": True, "palettes": SPR_PALETTES},
+    {"id": "boss_tsuchi",     "group": "Boss Sprite Banks (PT1)", "name": "Boss: Tsuchigumo (Bank 3)",           "chr0": 3,  "defaultSky": "0x0F", "isSprites": True, "palettes": SPR_PALETTES},
+    {"id": "boss_oni",        "group": "Boss Sprite Banks (PT1)", "name": "Boss: Oni (Bank 4)",                  "chr0": 4,  "defaultSky": "0x0F", "isSprites": True, "palettes": SPR_PALETTES},
+    {"id": "boss_gasha_spr",  "group": "Boss Sprite Banks (PT1)", "name": "Boss: Gashadokuro Femur (Bank 5)",    "chr0": 5,  "defaultSky": "0x0F", "isSprites": True, "palettes": SPR_PALETTES},
+    {"id": "boss_tamamo",     "group": "Boss Sprite Banks (PT1)", "name": "Boss: Tamamo-no-Mae 9-Tail (Bank 8)", "chr0": 8,  "defaultSky": "0x0F", "isSprites": True, "palettes": SPR_PALETTES},
+    {"id": "boss_orochi_spr", "group": "Boss Sprite Banks (PT1)", "name": "Boss: Orochi Attacks (Bank 11)",      "chr0": 11, "defaultSky": "0x0F", "isSprites": True, "palettes": SPR_PALETTES},
+    {"id": "boss_nure",       "group": "Boss Sprite Banks (PT1)", "name": "Boss: Nure-Onna (Bank 12)",           "chr0": 12, "defaultSky": "0x0F", "isSprites": True, "palettes": SPR_PALETTES},
+    {"id": "boss_raijin",     "group": "Boss Sprite Banks (PT1)", "name": "Boss: Raijin (Bank 24)",              "chr0": 24, "defaultSky": "0x0F", "isSprites": True, "palettes": SPR_PALETTES},
+    {"id": "boss_ushioni",    "group": "Boss Sprite Banks (PT1)", "name": "Boss: Ushi-Oni (Bank 25)",            "chr0": 25, "defaultSky": "0x0F", "isSprites": True, "palettes": SPR_PALETTES},
+    {"id": "boss_kamaitachi", "group": "Boss Sprite Banks (PT1)", "name": "Boss: Kamaitachi (Bank 26)",          "chr0": 26, "defaultSky": "0x0F", "isSprites": True, "palettes": SPR_PALETTES},
+    {"id": "boss_otakemaru",  "group": "Boss Sprite Banks (PT1)", "name": "Boss: Otakemaru Final (Bank 27)",     "chr0": 27, "defaultSky": "0x0F", "isSprites": True, "palettes": SPR_PALETTES},
+]
+EXTRA_BANK_MAP = {b["id"]: b for b in EXTRA_CHR_BANKS}
+
+
+def list_all_banks() -> list:
+    out = []
+    for t in BG_THEMES:
+        out.append({
+            "id": t["id"],
+            "name": f"{t['name']} (Bank {t['chr0']})",
+            "bank": t["chr0"],
+            "group": "World & Level Tilesets (PT0)",
+            "isSprites": False,
+        })
+    for b in EXTRA_CHR_BANKS:
+        out.append({
+            "id": b["id"],
+            "name": b["name"],
+            "bank": b["chr0"],
+            "group": b["group"],
+            "isSprites": b["isSprites"],
+        })
+    return out
+
 
 def get_theme_spec(theme_id: str) -> dict:
-    if theme_id == "sprites":
-        return {
-            "id": "sprites",
-            "name": "Sprites Bank 1 (Archers, FX, Daitengu)",
-            "chr0": 1,
-            "defaultSky": "0x0F",
-            "palettes": SPR_PALETTES,
-            "isSprites": True,
-        }
-    if theme_id not in THEME_MAP:
-        raise ValueError(f"Unknown theme '{theme_id}'")
-    spec = dict(THEME_MAP[theme_id])
-    spec["isSprites"] = False
-    return spec
+    if theme_id in THEME_MAP:
+        spec = dict(THEME_MAP[theme_id])
+        spec["isSprites"] = False
+        return spec
+    if theme_id in EXTRA_BANK_MAP:
+        return dict(EXTRA_BANK_MAP[theme_id])
+    raise ValueError(f"Unknown theme/bank '{theme_id}'")
 
 
 def encode_tile_8x8(grid) -> bytes:
@@ -366,19 +462,22 @@ def cmd_revert(theme_id: str, slots_csv: str) -> dict:
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--list-banks", action="store_true")
     ap.add_argument("--bank", metavar="THEME")
     ap.add_argument("--save", metavar="JSON_PATH")
     ap.add_argument("--revert", nargs=2, metavar=("THEME", "SLOTS_CSV"))
     args = ap.parse_args()
 
-    if args.bank:
+    if args.list_banks:
+        print(json.dumps({"success": True, "banks": list_all_banks()}))
+    elif args.bank:
         print(json.dumps(cmd_bank(args.bank)))
     elif args.save:
         print(json.dumps(cmd_save(args.save)))
     elif args.revert:
         print(json.dumps(cmd_revert(args.revert[0], args.revert[1])))
     else:
-        ap.error("Specify --bank, --save, or --revert")
+        ap.error("Specify --list-banks, --bank, --save, or --revert")
 
 
 if __name__ == "__main__":

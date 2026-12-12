@@ -81,7 +81,22 @@ export const SKY_PRESETS: SkyPreset[] = [
 ];
 export const SKY_BY_ID = new Map<string, SkyPreset>(SKY_PRESETS.map((s) => [s.id, s]));
 
-export type ElementRole = 'decor' | 'solid' | 'oneway' | 'hazard' | 'slope_l' | 'slope_r' | 'ladder';
+export type TileRole = 'decor' | 'solid' | 'oneway' | 'hazard' | 'slope_l' | 'slope_r' | 'ladder';
+export type ElementRole = TileRole | 'bridge';
+
+export const DEFAULT_ROLE_BOUNDS = [0x90, 0xa0, 0xb0, 0xb8, 0xc0, 0xc8];
+
+export function slotToRole(slot: number, roleBounds?: number[]): TileRole {
+  const b = roleBounds && roleBounds.length === 6 ? roleBounds : DEFAULT_ROLE_BOUNDS;
+  if (slot < 0x60) return 'decor';
+  if (slot < b[0]) return 'solid';
+  if (slot < b[1]) return 'oneway';
+  if (slot < b[2]) return 'hazard';
+  if (slot < b[3]) return 'slope_l';
+  if (slot < b[4]) return 'slope_r';
+  if (slot < b[5]) return 'ladder';
+  return 'decor';
+}
 
 export interface CustomElementDef {
   id: string;
@@ -104,6 +119,7 @@ export interface BgThemeDef {
   hasScenery: boolean;
   custom?: boolean;
   palettes?: string[][];
+  roleBounds?: number[];
   elements?: CustomElementDef[];
 }
 
@@ -187,6 +203,9 @@ export interface ResolvedStampInfo {
   isCustomElement: boolean;
   role: ElementRole;
   cells: Array<[number, number]>;
+  /** For custom elements: [dx, dy, chrTileSlot] so per-tile collision/layering is exact */
+  cellSlots?: Array<[number, number, number]>;
+  roleBounds?: number[];
 }
 
 /** Look up either a built-in scenic stamp ('cloud_lg', 'tree', ...) or a custom tileset grouped element ('el:<id>'). */
@@ -208,17 +227,20 @@ export function getStampOrElement(stampKey: string, themeId?: BgThemeId): Resolv
     };
   }
   const elId = stampKey.startsWith('el:') ? stampKey.slice(3) : stampKey;
-  const findInTheme = (t: BgThemeDef | undefined): CustomElementDef | undefined =>
-    t?.elements?.find((e) => e.id === elId);
+  const findInTheme = (t: BgThemeDef | undefined): { el: CustomElementDef; rb?: number[] } | undefined => {
+    const el = t?.elements?.find((e) => e.id === elId);
+    return el ? { el, rb: t?.roleBounds } : undefined;
+  };
 
-  let found = themeId ? findInTheme(THEME_BY_ID.get(themeId)) : undefined;
-  if (!found) {
+  let hit = themeId ? findInTheme(THEME_BY_ID.get(themeId)) : undefined;
+  if (!hit) {
     for (const t of BG_THEMES) {
-      found = findInTheme(t);
-      if (found) break;
+      hit = findInTheme(t);
+      if (hit) break;
     }
   }
-  if (!found) return null;
+  if (!hit) return null;
+  const { el: found, rb } = hit;
   return {
     id: found.id,
     stampKey: `el:${found.id}`,
@@ -230,6 +252,8 @@ export function getStampOrElement(stampKey: string, themeId?: BgThemeId): Resolv
     isCustomElement: true,
     role: found.role || 'decor',
     cells: found.cells.map(([dx, dy]) => [dx, dy]),
+    cellSlots: found.cells,
+    roleBounds: rb,
   };
 }
 

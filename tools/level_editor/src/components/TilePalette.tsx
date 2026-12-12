@@ -186,6 +186,8 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
                       ? 'Slope \\'
                       : el.role === 'ladder'
                       ? 'Ladder'
+                      : el.role === 'bridge'
+                      ? 'Bridge'
                       : 'Decor';
                   return (
                     <button
@@ -369,6 +371,8 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
                     ? 'Slope \\'
                     : el.role === 'ladder'
                     ? 'Ladder'
+                    : el.role === 'bridge'
+                    ? 'Bridge'
                     : 'Decor';
                 return (
                   <button

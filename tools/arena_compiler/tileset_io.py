@@ -31,33 +31,40 @@ CUSTOM_TS_DIR = os.path.join(REPO_ROOT, "assets", "custom_tilesets")
 BUILTIN_IDS = {"classic", "japan", "lv2_bamboo", "lv3_shrine", "ice", "hell", "wartorn", "sky"}
 FREE_BANK_RANGE = list(range(48, 64))  # 16 free 4KB CHR0 banks in 256KB tiles.chr
 
-# Role-tagged 8x8 tile slot pools inside a custom 4KB CHR0 bank (banks 48..63).
-# Matches NES ROM collision + slope/ladder physics in crt0.s, adv_bosses_b11.c & arenas.c:
-#   solid   : 0x60..0x8F (48 unique tiles -> COL_SOLID)
-#   oneway  : 0x90..0x9F (16 unique tiles -> COL_ONEWAY)
-#   hazard  : 0xA0..0xAF (16 unique tiles -> COL_SPIKE)
-#   slope_l : 0xB0..0xB7 ( 8 unique tiles -> 45-deg rising slope /)
-#   slope_r : 0xB8..0xBF ( 8 unique tiles -> 45-deg falling slope \)
-#   ladder  : 0xC0..0xC7 ( 8 unique tiles -> climbable ladder)
-#   decor   : 0xC8..0xFF + 0x07..0x0F (65 unique tiles -> COL_EMPTY)
-ROLE_TILE_POOLS = {
-    "solid":   list(range(0x60, 0x90)),
-    "oneway":  list(range(0x90, 0xA0)),
-    "hazard":  list(range(0xA0, 0xB0)),
-    "slope_l": list(range(0xB0, 0xB8)),
-    "slope_r": list(range(0xB8, 0xC0)),
-    "ladder":  list(range(0xC0, 0xC8)),
-    "decor":   list(range(0xC8, 0x100)) + list(range(0x07, 0x10)),
-}
-ELEMENT_TILE_SLOTS = (
-    ROLE_TILE_POOLS["solid"]
-    + ROLE_TILE_POOLS["oneway"]
-    + ROLE_TILE_POOLS["hazard"]
-    + ROLE_TILE_POOLS["slope_l"]
-    + ROLE_TILE_POOLS["slope_r"]
-    + ROLE_TILE_POOLS["ladder"]
-    + ROLE_TILE_POOLS["decor"]
-)
+# Dynamic role-ordered 8x8 tile packing inside a custom 4KB CHR0 bank (banks 48..63).
+# Preserves HUD/font (0x00..0x06, 0x10..0x1F, 0x20..0x5A) and packs ALL 174 remaining slots
+# dynamically across roles with zero wasted per-role headroom:
+#   solid   : 0x60 .. b_solid - 1
+#   oneway  : b_solid .. b_oneway - 1
+#   hazard  : b_oneway .. b_hazard - 1
+#   slope_l : b_hazard .. b_slopel - 1
+#   slope_r : b_slopel .. b_sloper - 1
+#   ladder  : b_sloper .. b_ladder - 1
+#   decor   : b_ladder .. 0xFF, then 0x07..0x0F, then 0x5B..0x5F
+FG_ROLES = ("solid", "oneway", "hazard", "slope_l", "slope_r", "ladder")
+ALL_TILE_ROLES = FG_ROLES + ("decor",)
+DECOR_EXTRA_SLOTS = list(range(0x07, 0x10)) + list(range(0x5B, 0x60))
+ELEMENT_TILE_SLOTS = list(range(0x60, 0x100)) + DECOR_EXTRA_SLOTS
+DEFAULT_ROLE_BOUNDS = [0x90, 0xA0, 0xB0, 0xB8, 0xC0, 0xC8]
+
+
+def _slot_to_role(slot: int, role_bounds=None) -> str:
+    b = role_bounds if (isinstance(role_bounds, list) and len(role_bounds) == 6) else DEFAULT_ROLE_BOUNDS
+    if slot < 0x60:
+        return "decor"
+    if slot < b[0]:
+        return "solid"
+    if slot < b[1]:
+        return "oneway"
+    if slot < b[2]:
+        return "hazard"
+    if slot < b[3]:
+        return "slope_l"
+    if slot < b[4]:
+        return "slope_r"
+    if slot < b[5]:
+        return "ladder"
+    return "decor"
 
 
 def _encode_tile_8x8(grid) -> bytes:
@@ -129,6 +136,7 @@ def _fmt_theme_list():
             "defaultSky": t["defaultSky"],
             "hasScenery": bool(t.get("hasScenery", True)),
             "custom": bool(t.get("custom", False)),
+            "roleBounds": t.get("roleBounds"),
             "elements": t.get("elements", []),
             "palettes": [[f"0x{c:02X}" for c in pal] for pal in t["palettes"]],
             "palettesRgb": [
@@ -269,18 +277,21 @@ def cmd_create(payload_path: str) -> dict:
                     k += 1
             assigned_count += 1
 
-    # 2. Grouped Custom Elements (arbitrary W x H up to 8x8 tiles each) with role-aware 8x8 deduplication!
+    # 2. Grouped Custom Elements (arbitrary W x H up to 8x8 tiles each) with 2-pass DYNAMIC role packing!
+    #    Every single one of the 174 free 8x8 CHR slots is shared dynamically across all roles.
     saved_elements = []
-    unique_tile_map = {}  # (role, 16-byte raw tile) -> slot index
-    role_cursors = {r: 0 for r in ROLE_TILE_POOLS}
     zero_tile = bytes(16)
     used_el_ids = set()
 
     raw_elements = req.get("elements") or []
     if raw_elements:
-        # Clear reusable element tile slots so unused base stamps don't leave junk behind
         for s in ELEMENT_TILE_SLOTS:
             bank_buf[s * 16 : (s + 1) * 16] = zero_tile
+
+    # Pass 1: extract & deduplicate unique 8x8 tiles per role
+    role_unique_tiles = {r: [] for r in ALL_TILE_ROLES}
+    role_tile_to_idx = {r: {} for r in ALL_TILE_ROLES}
+    staged_elements = []
 
     for idx, el in enumerate(raw_elements):
         pixels = el.get("pixels")
@@ -302,40 +313,44 @@ def cmd_create(payload_path: str) -> dict:
         el_name = (el.get("name") or el_id.replace("_", " ").title()).strip()[:36]
         el_pal = int(el.get("pal", 0)) & 3
         el_role = el.get("role") or "decor"
-        if el_role not in ROLE_TILE_POOLS:
+        if el_role != "bridge" and el_role not in ALL_TILE_ROLES:
             el_role = "decor"
+        cell_roles = el.get("cellRoles")
         core_target = el.get("coreTarget") or ""
 
-        cells = []
+        staged_cells = []
         for ty in range(th):
             for tx in range(tw):
                 raw = _extract_subtile_bytes(pixels, tx * 8, ty * 8)
                 if raw == zero_tile:
                     continue  # Transparent 8x8 subtile costs 0 CHR slots!
-                # For multi-tile 45-degree slopes, assign diagonal cells to slope_l/slope_r and fill cells to decor
-                # so players glide smoothly up/down 2x2 or 3x3 ramps without snagging on inner vertical walls!
-                cell_role = el_role
-                if el_role == "slope_l":
-                    diag_y = (th - 1) - (round(tx * (th - 1) / (tw - 1)) if tw > 1 else 0)
-                    cell_role = "slope_l" if ty == diag_y else "decor"
-                elif el_role == "slope_r":
-                    diag_y = round(tx * (th - 1) / (tw - 1)) if tw > 1 else 0
-                    cell_role = "slope_r" if ty == diag_y else "decor"
-                pool = ROLE_TILE_POOLS[cell_role]
-                key = (cell_role, raw)
-                slot = unique_tile_map.get(key)
-                if slot is None:
-                    cur = role_cursors[cell_role]
-                    if cur >= len(pool):
-                        raise ValueError(
-                            f"4KB CHR '{cell_role}' tile pool full ({len(pool)} unique 8x8 tiles max for role '{cell_role}'). "
-                            f"Skip or shrink some '{cell_role}' elements before saving (overflowed on '{el_name}')."
-                        )
-                    slot = pool[cur]
-                    role_cursors[cell_role] = cur + 1
-                    unique_tile_map[key] = slot
-                    bank_buf[slot * 16 : (slot + 1) * 16] = raw
-                cells.append([tx, ty, slot])
+                cell_role = None
+                if (
+                    isinstance(cell_roles, list)
+                    and ty < len(cell_roles)
+                    and isinstance(cell_roles[ty], list)
+                    and tx < len(cell_roles[ty])
+                    and cell_roles[ty][tx] in ALL_TILE_ROLES
+                ):
+                    cell_role = cell_roles[ty][tx]
+                if cell_role is None:
+                    if el_role == "bridge":
+                        cell_role = "oneway" if ty == th - 1 else "decor"
+                    elif el_role == "slope_l":
+                        diag_y = (th - 1) - (round(tx * (th - 1) / (tw - 1)) if tw > 1 else 0)
+                        cell_role = "slope_l" if ty == diag_y else "decor"
+                    elif el_role == "slope_r":
+                        diag_y = round(tx * (th - 1) / (tw - 1)) if tw > 1 else 0
+                        cell_role = "slope_r" if ty == diag_y else "decor"
+                    else:
+                        cell_role = el_role
+                rmap = role_tile_to_idx[cell_role]
+                ridx = rmap.get(raw)
+                if ridx is None:
+                    ridx = len(role_unique_tiles[cell_role])
+                    rmap[raw] = ridx
+                    role_unique_tiles[cell_role].append(raw)
+                staged_cells.append((tx, ty, cell_role, ridx))
 
         # Also optionally populate a core gameplay tile slot (e.g. stone_top, stone, wood, bridge, spike_up)
         if core_target and core_target in tile_by_id:
@@ -348,21 +363,59 @@ def cmd_create(payload_path: str) -> dict:
                 _put_subtile(bank_buf, 0x1B, pixels, 0, 8)
                 _put_subtile(bank_buf, 0x1C, pixels, 8, 8)
 
-        if cells:
-            saved_elements.append({
-                "id": el_id,
-                "name": el_name,
-                "w": tw,
-                "h": th,
-                "defaultPal": el_pal,
-                "role": el_role,
-                "parallax": False,
-                "coreTarget": core_target or None,
-                "cells": cells,
-            })
-            assigned_count += 1
+        if staged_cells:
+            staged_elements.append((el_id, el_name, tw, th, el_pal, el_role, core_target, staged_cells))
 
-    total_unique_used = sum(role_cursors.values())
+    # Pass 2: validate total capacity (max 160 FG tiles in 0x60..0xFF, max 174 total across all roles)
+    fg_total = sum(len(role_unique_tiles[r]) for r in FG_ROLES)
+    total_unique_used = fg_total + len(role_unique_tiles["decor"])
+    if fg_total > 160:
+        raise ValueError(
+            f"Interactive/colliding tiles exceed 0x60..0xFF limit ({fg_total} / 160 unique 8x8 tiles). "
+            f"Skip or shrink some solid/oneway/hazard/slope/ladder elements."
+        )
+    if total_unique_used > len(ELEMENT_TILE_SLOTS):
+        breakdown = ", ".join(f"{r}:{len(role_unique_tiles[r])}" for r in ALL_TILE_ROLES if role_unique_tiles[r])
+        raise ValueError(
+            f"4KB NES CHR bank full: {total_unique_used} / {len(ELEMENT_TILE_SLOTS)} unique 8x8 tiles "
+            f"({breakdown}). Skip or shrink a few elements in Step 3 to fit within {len(ELEMENT_TILE_SLOTS)} unique tiles."
+        )
+
+    # Assign contiguous dynamic slots in role order starting at 0x60
+    role_slot_tables = {r: [] for r in ALL_TILE_ROLES}
+    cursor = 0x60
+    role_bounds = []
+    for r in FG_ROLES:
+        for raw in role_unique_tiles[r]:
+            slot = cursor
+            cursor += 1
+            role_slot_tables[r].append(slot)
+            bank_buf[slot * 16 : (slot + 1) * 16] = raw
+        role_bounds.append(cursor)
+
+    # Decor fills remaining 0x60..0xFF slots first, then overflows seamlessly into 0x07..0x0F and 0x5B..0x5F!
+    decor_pool = list(range(cursor, 0x100)) + DECOR_EXTRA_SLOTS
+    for i, raw in enumerate(role_unique_tiles["decor"]):
+        slot = decor_pool[i]
+        role_slot_tables["decor"].append(slot)
+        bank_buf[slot * 16 : (slot + 1) * 16] = raw
+
+    role_cursors = {r: len(role_unique_tiles[r]) for r in ALL_TILE_ROLES}
+
+    for (el_id, el_name, tw, th, el_pal, el_role, core_target, staged_cells) in staged_elements:
+        cells = [[tx, ty, role_slot_tables[crole][ridx]] for (tx, ty, crole, ridx) in staged_cells]
+        saved_elements.append({
+            "id": el_id,
+            "name": el_name,
+            "w": tw,
+            "h": th,
+            "defaultPal": el_pal,
+            "role": el_role,
+            "parallax": False,
+            "coreTarget": core_target or None,
+            "cells": cells,
+        })
+        assigned_count += 1
 
     # Persist 4KB bank file + patch assets/tiles.chr + update assets/custom_tilesets.json
     os.makedirs(CUSTOM_TS_DIR, exist_ok=True)
@@ -387,6 +440,7 @@ def cmd_create(payload_path: str) -> dict:
         "assignedCount": assigned_count,
         "uniqueTilesUsed": total_unique_used,
         "maxTileSlots": len(ELEMENT_TILE_SLOTS),
+        "roleBounds": role_bounds,
         "roleUsage": role_cursors,
         "elements": saved_elements,
     }
@@ -472,8 +526,11 @@ def cmd_get_draft(did: str) -> dict:
         tw = int(el.get("w", 1))
         th = int(el.get("h", 1))
         pixels = [[0] * (tw * 8) for _ in range(th * 8)]
+        cell_roles = [["decor"] * tw for _ in range(th)]
         for dx, dy, slot in el.get("cells") or []:
             sub = _decode_tile_8x8(bank_buf, int(slot))
+            if 0 <= dy < th and 0 <= dx < tw:
+                cell_roles[dy][dx] = _slot_to_role(int(slot), ts.get("roleBounds"))
             for y in range(8):
                 for x in range(8):
                     py, px = dy * 8 + y, dx * 8 + x
@@ -487,6 +544,7 @@ def cmd_get_draft(did: str) -> dict:
             "tilesW": tw,
             "tilesH": th,
             "role": el.get("role") or "decor",
+            "cellRoles": cell_roles,
             "coreTarget": el.get("coreTarget") or "",
             "status": "kept",
             "localPal": list(pals[ep]),

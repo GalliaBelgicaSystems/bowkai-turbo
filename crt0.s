@@ -14,7 +14,7 @@
 	.import _a_state,_a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age,_a_kind,_a_owner,_a_dir,_a_bounce,_frame_cnt
 	.import _pt_tmr,_pt_x,_pt_y,_pt_tile,_pt_pal
 	.export _adv_tile_col_fast
-	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol,_adv_c_rows,_adv_custom_chr
+	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol,_adv_c_rows,_adv_custom_chr,_adv_rbounds
 	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy,_smoke_step_oam_b3,_tall_store_scroll_b5,_adv_step_enemies_boss_b5,_bot_update_all_b6,_adv_b11_dispatch,_puff_tmr,_puff_x,_puff_y,_puff_pal,_game_mode,_game_state,_br_active_cnt,_br_tmr,_br_x,_br_y
 
 	; Linker generated symbols
@@ -1215,20 +1215,18 @@ adv_c_empty:
 	lda #0
 	beq adv_c_ret_a
 adv_c_custom:
-	ldy _adv_custom_chr
-	beq adv_c_empty
-	cmp #$60
+	cpx #$60
 	bcc adv_c_empty
-	cmp #$90
+	cpx _adv_rbounds+0
 	bcc adv_c_solid
-	cmp #$B0
+	cpx _adv_rbounds+1
+	bcc adv_c_oneway
+	cpx _adv_rbounds+2
 	bcs adv_c_empty
-	lsr a
-	lsr a
-	lsr a
-	lsr a
-	sec
-	sbc #7
+	lda #3
+	bne adv_c_ret_a
+adv_c_oneway:
+	lda #2
 	bne adv_c_ret_a
 
 .segment "RODATA"

@@ -235,6 +235,7 @@ def _load_custom_tilesets():
                 "hasScenery": bool(t.get("hasScenery", True)),
                 "palettes": pals,
                 "custom": True,
+                "roleBounds": t.get("roleBounds"),
                 "elements": t.get("elements", []),
             })
     except Exception:
@@ -412,6 +413,17 @@ def get_stamp_def(stamp_id: str, theme_id: str = None):
             if el.get("id") == el_key:
                 return el
     return None
+
+
+DEFAULT_ROLE_BOUNDS = [0x90, 0xA0, 0xB0, 0xB8, 0xC0, 0xC8]
+
+
+def get_theme_role_bounds(theme_id: str):
+    """Return [b_solid, b_oneway, b_hazard, b_slopel, b_sloper, b_ladder] for a custom theme."""
+    t = THEME_BY_ID.get(theme_id) if theme_id else None
+    if t and isinstance(t.get("roleBounds"), list) and len(t["roleBounds"]) == 6:
+        return [int(x) & 0xFF for x in t["roleBounds"]]
+    return list(DEFAULT_ROLE_BOUNDS)
 
 # Collision enum values (matching src/game.h)
 COL_EMPTY = 0

@@ -117,8 +117,12 @@ void adv_load_stage_b2(unsigned char stage) {
     adv.zone = adv_boss_rush ? 1 : adv_zone_cur;
     adv.hp = ADV_MAX_HP;
 
-    /* Detect custom CHR0 tileset bank (>= 48) before decode so backdrop & collision LUT adapt */
-    adv_custom_chr = (adv_chr0_ov[(unsigned char)((stage << 1) | (adv.zone ? 1 : 0))] >= 48) ? 1 : 0;
+    /* Detect custom CHR0 tileset bank (>= 48) & load dynamic role bounds before decode (reuses c, sh) */
+    c = (unsigned char)((stage << 1) | (adv.zone ? 1 : 0));
+    adv_custom_chr = (adv_chr0_ov[c] >= 48) ? 1 : 0;
+    for (sh = 0; sh < 6; sh++) {
+        adv_rbounds[sh] = adv_custom_chr ? adv_rb_ov[c][sh] : 0x60;
+    }
 
     /* Banked decode: maps BANK4 (Zone 1) or BANK6 (Zone 0), fills adv.* metadata/entities & unpacks RLE. */
     adv_decode_rle_fixed(stage, adv.zone);

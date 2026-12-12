@@ -14,7 +14,7 @@ export interface RgbTuple {
   b: number;
 }
 
-export const MAX_ELEMENT_CHR_SLOTS = 169;
+export const MAX_ELEMENT_CHR_SLOTS = 174;
 
 export function hexToRgb(hex: string): RgbTuple {
   const h = hex.replace('#', '');
@@ -444,16 +444,20 @@ export function consolidateGlobalPalettes(
 }
 
 /**
- * Count deduplicated non-empty 8x8 CHR tiles across all kept elements.
+ * Count deduplicated non-empty 8x8 CHR tiles across all kept elements (role-aware, matching tileset_io.py 100%).
  */
 export function countUniqueChrTiles(
-  pixelGrids: Array<{ w: number; h: number; pixels: number[][] }>
-): { uniqueCount: number; totalNonEmpty: number; maxSlots: number } {
+  pixelGrids: Array<{ uid?: string; w: number; h: number; role?: string; cellRoles?: string[][]; pixels: number[][] }>
+): { uniqueCount: number; totalNonEmpty: number; maxSlots: number; perItemUnique: Record<string, number> } {
   const seen = new Set<string>();
+  const perItemUnique: Record<string, number> = {};
   let totalNonEmpty = 0;
-  for (const g of pixelGrids) {
+  for (let idx = 0; idx < pixelGrids.length; idx++) {
+    const g = pixelGrids[idx];
     const hPx = g.pixels.length;
     const wPx = hPx ? g.pixels[0].length : 0;
+    const itemSeen = new Set<string>();
+    const elRole = g.role || 'decor';
     for (let ty = 0; ty < g.h; ty++) {
       for (let tx = 0; tx < g.w; tx++) {
         let nonZero = false;
@@ -470,14 +474,31 @@ export function countUniqueChrTiles(
         }
         if (nonZero) {
           totalNonEmpty++;
-          seen.add(key);
+          let cellRole = g.cellRoles?.[ty]?.[tx];
+          if (!cellRole) {
+            if (elRole === 'bridge') cellRole = ty === g.h - 1 ? 'oneway' : 'decor';
+            else if (elRole === 'slope_l') {
+              const diagY = g.h - 1 - (g.w > 1 ? Math.round((tx * (g.h - 1)) / (g.w - 1)) : 0);
+              cellRole = ty === diagY ? 'slope_l' : 'decor';
+            } else if (elRole === 'slope_r') {
+              const diagY = g.w > 1 ? Math.round((tx * (g.h - 1)) / (g.w - 1)) : 0;
+              cellRole = ty === diagY ? 'slope_r' : 'decor';
+            } else {
+              cellRole = elRole;
+            }
+          }
+          const fullKey = `${cellRole}:${key}`;
+          seen.add(fullKey);
+          itemSeen.add(fullKey);
         }
       }
     }
+    if (g.uid) perItemUnique[g.uid] = itemSeen.size;
   }
   return {
     uniqueCount: seen.size,
     totalNonEmpty,
     maxSlots: MAX_ELEMENT_CHR_SLOTS,
+    perItemUnique,
   };
 }

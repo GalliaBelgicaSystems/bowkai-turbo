@@ -30,6 +30,7 @@ from tiles import (
     SKY_BY_ID,
     TILE_BY_CHAR,
     get_stamp_def,
+    get_theme_role_bounds,
 )
 from validate import REPO_ROOT
 import adventure_io
@@ -770,6 +771,7 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
 
     # Composite any editor-placed bg_stamps (built-in scenic stamps + custom grouped elements!)
     req_theme_for_stamps = stage_data.get("theme") or ""
+    b_ladder_adv = get_theme_role_bounds(req_theme_for_stamps)[5]
     fuji_theme_idx = {"japan": 0, "lv2_bamboo": 0, "lv3_shrine": 0, "ice": 1, "hell": 2, "wartorn": 2, "sky": 3}.get(
         req_theme_for_stamps, STAGE_FUJI_THEME[stage]
     )
@@ -781,7 +783,7 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
         x0 = int(st.get("x", 0))
         y0 = int(st.get("y", 0))
         pal = int(st.get("pal", sdef.get("defaultPal", 0))) & 3
-        is_fg_el = sdef.get("role") in ("solid", "oneway", "hazard", "slope_l", "slope_r", "ladder")
+        is_custom_el = sid.startswith("el:") or (sid not in STAMP_BY_ID)
         if sid == "fuji":
             fmap = tbls["fuji_maps"][fuji_theme_idx]
             cells = [(dc, dr, fmap[dr][dc]) for dr in range(10) for dc in range(22) if fmap[dr][dc]]
@@ -789,7 +791,8 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
             cells = sdef["cells"]
         for dx, dy, tidx in cells:
             rr, cc = y0 + dy, x0 + dx
-            if 0 <= rr < nrows and 0 <= cc < ncols and (is_fg_el or amap[rr][cc] == TILE_EMPTY):
+            cell_fg = is_custom_el and (0x60 <= int(tidx) < b_ladder_adv)
+            if 0 <= rr < nrows and 0 <= cc < ncols and (cell_fg or amap[rr][cc] == TILE_EMPTY):
                 amap[rr][cc] = tidx
                 set_pal(rr, cc, pal)
 
@@ -869,6 +872,7 @@ def render_multiplayer_arena(arena_data: dict, chr_bytes: bytes, mode: str = "mu
                 set_pal(rr, cc, 1)
 
     # Composite editor-placed bg_stamps (built-in scenic stamps + custom grouped elements!)
+    b_ladder_mp = get_theme_role_bounds(theme_id)[5]
     fuji_theme_idx = {"japan": 0, "lv2_bamboo": 0, "lv3_shrine": 0, "ice": 1, "hell": 2, "wartorn": 2, "sky": 3}.get(theme_id, 0)
     for st in arena_data.get("bg_stamps") or []:
         sid = st.get("stamp")
@@ -878,7 +882,7 @@ def render_multiplayer_arena(arena_data: dict, chr_bytes: bytes, mode: str = "mu
         x0 = int(st.get("x", 0))
         y0 = int(st.get("y", 0))
         pal = int(st.get("pal", sdef.get("defaultPal", 0))) & 3
-        is_fg_el = sdef.get("role") in ("solid", "oneway", "hazard", "slope_l", "slope_r", "ladder")
+        is_custom_el = sid.startswith("el:") or (sid not in STAMP_BY_ID)
         if sid == "fuji":
             fmap = tbls["fuji_maps"][fuji_theme_idx]
             cells = [(dc, dr, fmap[dr][dc]) for dr in range(10) for dc in range(22) if fmap[dr][dc]]
@@ -886,7 +890,8 @@ def render_multiplayer_arena(arena_data: dict, chr_bytes: bytes, mode: str = "mu
             cells = sdef["cells"]
         for dx, dy, tidx in cells:
             rr, cc = y0 + dy, x0 + dx
-            if 0 <= rr < nrows and 0 <= cc < ncols and (is_fg_el or amap[rr][cc] == TILE_EMPTY):
+            cell_fg = is_custom_el and (0x60 <= int(tidx) < b_ladder_mp)
+            if 0 <= rr < nrows and 0 <= cc < ncols and (cell_fg or amap[rr][cc] == TILE_EMPTY):
                 amap[rr][cc] = tidx
                 set_pal(rr, cc, pal)
 

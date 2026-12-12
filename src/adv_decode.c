@@ -5,6 +5,7 @@
 #include "game.h"
 
 unsigned char adv_custom_chr;
+unsigned char adv_rbounds[6];
 
 void adv_decode_rle_fixed(unsigned char stage, unsigned char zone) {
     unsigned char back = mmc1_bank;

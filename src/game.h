@@ -784,6 +784,7 @@ unsigned char __fastcall__ fast_adv_arrow_step(unsigned char idx);
 unsigned char __fastcall__ fast_adv_arrow_en_hit(unsigned char idx);
 void __fastcall__ fast_adv_sync_screen(unsigned char tall);
 extern unsigned char adv_c_cols, adv_c_lock, adv_c_bcol, adv_c_rows, adv_custom_chr;
+extern unsigned char adv_rbounds[6];
 unsigned char __fastcall__ adv_tile_col_fast(unsigned char t);
 /* Tall-mode stream scheduler (BANK5): streams one pending row or column */
 unsigned char __fastcall__ tall_stream_b5(unsigned char *vbuf, unsigned char pos);

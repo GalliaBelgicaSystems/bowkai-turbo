@@ -1,4 +1,4 @@
-import { ArenaData, BgThemeDef, ElementRole } from '../model/Arena';
+import { ArenaData, BgThemeDef, ElementRole, TileRole } from '../model/Arena';
 
 export interface ArenaListItem {
   id: string;
@@ -218,6 +218,7 @@ export interface TilesetElementPayload {
   h: number;
   pal: number;
   role: ElementRole;
+  cellRoles?: TileRole[][];
   coreTarget?: string;
   pixels: number[][];
 }
@@ -311,6 +312,18 @@ export async function fetchRepoAssets(): Promise<RepoAssetItem[]> {
   const body = await res.json();
   if (!res.ok || !body.success) throw new Error(body.error || 'Failed to fetch repo assets');
   return body.assets || [];
+}
+
+export async function uploadReferenceAsset(
+  filename: string,
+  dataUrl: string
+): Promise<{ success: boolean; path?: string; name?: string; error?: string }> {
+  const res = await fetch('/api/assets/upload', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename, dataUrl }),
+  });
+  return await res.json();
 }
 
 export async function fetchChrBank(theme: string): Promise<ChrBankData> {

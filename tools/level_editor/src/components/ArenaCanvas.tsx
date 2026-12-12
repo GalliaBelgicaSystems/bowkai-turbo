@@ -396,14 +396,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       if (showBg && bgStamps.length > 0) {
         for (const st of bgStamps) {
           const sdef = getStampOrElement(st.stamp, effectiveTheme);
-          if (!sdef || sdef.role !== 'decor') continue;
+          if (!sdef) continue;
           const fIdx = sdef.parallax ? parallaxFrame : 0;
           const imgKey = sdef.isCustomElement
             ? `el:${sdef.id}:${st.pal}:0`
             : `stamp:${sdef.id}:${st.pal}:${fIdx}`;
           const img = images.get(imgKey);
           if (!img) continue;
-          for (const [dx, dy] of sdef.cells) {
+          const cellList: Array<[number, number, number]> =
+            sdef.isCustomElement && sdef.cellSlots
+              ? sdef.cellSlots
+              : sdef.cells.map(([dx, dy]) => [dx, dy, 0]);
+          const bLadder = sdef.roleBounds?.[5] ?? 0xc8;
+          for (const [dx, dy, slot] of cellList) {
+            if (sdef.isCustomElement && slot >= 0x60 && slot < bLadder) continue;
             const cx = st.x + dx;
             const cy = st.y + dy;
             if (cx < 0 || cx >= gridCols || cy < 0 || cy >= gridRows) continue;
@@ -420,7 +426,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               cellPx
             );
           }
-          if (activeLayer === 'background') {
+          if (activeLayer === 'background' && sdef.role === 'decor') {
             ctx.strokeStyle = sdef.isCustomElement ? 'rgba(134, 239, 172, 0.65)' : 'rgba(120, 210, 255, 0.45)';
             ctx.lineWidth = 1;
             ctx.strokeRect(
@@ -448,14 +454,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
       }
 
-      // Foreground colliding custom elements (solid / oneway / hazard) render their exact WxH artwork over terrain cells
+      // Foreground custom element cells (solid / oneway / hazard / slope / ladder) render exact WxH artwork over terrain
       if (bgStamps.length > 0) {
         for (const st of bgStamps) {
           const sdef = getStampOrElement(st.stamp, effectiveTheme);
-          if (!sdef || !sdef.isCustomElement || sdef.role === 'decor') continue;
+          if (!sdef || !sdef.isCustomElement) continue;
           const img = images.get(`el:${sdef.id}:${st.pal}:0`);
           if (!img) continue;
-          for (const [dx, dy] of sdef.cells) {
+          const cellList: Array<[number, number, number]> =
+            sdef.cellSlots ?? sdef.cells.map(([dx, dy]) => [dx, dy, 0x60]);
+          const bLadder = sdef.roleBounds?.[5] ?? 0xc8;
+          let drewFg = false;
+          for (const [dx, dy, slot] of cellList) {
+            if (!(slot >= 0x60 && slot < bLadder)) continue;
+            drewFg = true;
             const cx = st.x + dx;
             const cy = st.y + dy;
             if (cx < 0 || cx >= gridCols || cy < 0 || cy >= gridRows) continue;
@@ -473,7 +485,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               cellPx
             );
           }
-          if (activeLayer === 'background') {
+          if (activeLayer === 'background' && (drewFg || sdef.role !== 'decor')) {
             ctx.strokeStyle = 'rgba(134, 239, 172, 0.75)';
             ctx.lineWidth = 1;
             ctx.strokeRect(

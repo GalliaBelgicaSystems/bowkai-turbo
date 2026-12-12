@@ -620,19 +620,19 @@ static void adv_custom_slope_ladder_b11(void) {
     if (b11_px >= adv.cols) return;
     b11_u2 = adv.py + PLR_H;
 
-    /* 1. Diagonal 45-degree slope snap (0xB0..0xB7 = /, 0xB8..0xBF = \) */
-    if (p_vy[0] >= 0 && b11_u2 >= ARENA_Y_TOP) {
+    /* 1. Diagonal 45-degree slope snap ([b2..b3-1] = /, [b3..b4-1] = \) */
+    if (p_vy[0] >= 0 && b11_u2 >= ARENA_Y_TOP && adv_rbounds[2] < adv_rbounds[4]) {
         b11_py = (unsigned char)((b11_u2 - ARENA_Y_TOP) >> 3);
         if (b11_py < adv.rows) {
             b11_a = arena_map[((unsigned int)b11_py << b11_c) | b11_px];
-            if ((b11_a < 0xB0 || b11_a >= 0xC0) && b11_py > 0) {
+            if ((b11_a < adv_rbounds[2] || b11_a >= adv_rbounds[4]) && b11_py > 0) {
                 b11_b = arena_map[((unsigned int)(b11_py - 1) << b11_c) | b11_px];
-                if (b11_b >= 0xB0 && b11_b < 0xC0) { b11_py--; b11_a = b11_b; }
+                if (b11_b >= adv_rbounds[2] && b11_b < adv_rbounds[4]) { b11_py--; b11_a = b11_b; }
             }
-            if (b11_a >= 0xB0 && b11_a < 0xC0) {
+            if (b11_a >= adv_rbounds[2] && b11_a < adv_rbounds[4]) {
                 b11_i = (unsigned char)(b11_u1 & 7);
                 b11_maxx = (unsigned int)ARENA_Y_TOP + ((unsigned int)b11_py << 3) +
-                           ((b11_a < 0xB8) ? (unsigned char)(7 - b11_i) : b11_i);
+                           ((b11_a < adv_rbounds[3]) ? (unsigned char)(7 - b11_i) : b11_i);
                 if (b11_u2 + 3 >= b11_maxx) {
                     adv.py = b11_maxx - PLR_H;
                     p_suby[0] = 0; p_vy[0] = 0; p_ground[0] = 1;
@@ -641,13 +641,13 @@ static void adv_custom_slope_ladder_b11(void) {
         }
     }
 
-    /* 2. Climbable ladder (0xC0..0xC7) */
-    if (!(pad_trig[0] & PAD_A) && adv.py + 7 >= ARENA_Y_TOP) {
+    /* 2. Climbable ladder ([b4..b5-1]) */
+    if (!(pad_trig[0] & PAD_A) && adv.py + 7 >= ARENA_Y_TOP && adv_rbounds[4] < adv_rbounds[5]) {
         b11_py = (unsigned char)((adv.py + 7 - ARENA_Y_TOP) >> 3);
         b11_i  = (unsigned char)((b11_u2 - ARENA_Y_TOP) >> 3);
         b11_a  = (b11_py < adv.rows) ? arena_map[((unsigned int)b11_py << b11_c) | b11_px] : 0;
         b11_b  = (b11_i  < adv.rows) ? arena_map[((unsigned int)b11_i  << b11_c) | b11_px] : 0;
-        if ((b11_a >= 0xC0 && b11_a < 0xC8) || (b11_b >= 0xC0 && b11_b < 0xC8)) {
+        if ((b11_a >= adv_rbounds[4] && b11_a < adv_rbounds[5]) || (b11_b >= adv_rbounds[4] && b11_b < adv_rbounds[5])) {
             if (pad_cur[0] & PAD_UP) {
                 if (adv.py > ARENA_Y_TOP + 2) {
                     b11_py = (unsigned char)((adv.py - 2 - ARENA_Y_TOP) >> 3);

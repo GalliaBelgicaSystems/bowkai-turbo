@@ -19,6 +19,7 @@ import {
   getStampOrElement,
   mirrorChar,
   roleToCollisionChar,
+  slotToRole,
   syncBgThemes,
   validateArenaLocal,
 } from './model/Arena';
@@ -495,14 +496,23 @@ export const App: React.FC = () => {
       const effTheme = getEffectiveTheme(arena);
       const sdef = getStampOrElement(stampId, effTheme);
       if (!sdef) return;
-      const colChar = sdef.isCustomElement ? roleToCollisionChar(sdef.role) : null;
+      const cellCols: Array<[number, number, string]> = [];
+      if (sdef.isCustomElement && sdef.cellSlots) {
+        for (const [dx, dy, slot] of sdef.cellSlots) {
+          const ch = roleToCollisionChar(slotToRole(slot, sdef.roleBounds));
+          if (ch) cellCols.push([dx, dy, ch]);
+        }
+      } else if (sdef.isCustomElement) {
+        const ch = roleToCollisionChar(sdef.role);
+        if (ch) for (const [dx, dy] of sdef.cells) cellCols.push([dx, dy, ch]);
+      }
       pushHistoryImmediate((prev) => {
         const gridCols = prev.rows[0]?.length || ARENA_COLS;
         const gridRows = prev.rows.length;
         const nextTheme = prev.theme && prev.theme !== 'classic' ? prev.theme : 'japan';
         const nextSky = prev.sky ?? (nextTheme === 'japan' ? '0x21' : undefined);
         const cur = [...(prev.bg_stamps ?? [])];
-        const nextRows = colChar ? prev.rows.map((r) => r.split('')) : null;
+        const nextRows = cellCols.length > 0 ? prev.rows.map((r) => r.split('')) : null;
         const addOne = (px: number, py: number) => {
           if (cur.length >= MAX_BG_STAMPS) return;
           const dup = cur.findIndex((s) => s.stamp === stampId && s.x === px && s.y === py);
@@ -511,12 +521,12 @@ export const App: React.FC = () => {
           } else {
             cur.push({ stamp: stampId, x: px, y: py, pal });
           }
-          if (nextRows && colChar) {
-            for (const [dx, dy] of sdef.cells) {
+          if (nextRows) {
+            for (const [dx, dy, ch] of cellCols) {
               const cx = px + dx;
               const cy = py + dy;
               if (cx >= 0 && cx < gridCols && cy >= 0 && cy < gridRows) {
-                nextRows[cy][cx] = colChar;
+                nextRows[cy][cx] = ch;
               }
             }
           }
@@ -558,19 +568,28 @@ export const App: React.FC = () => {
       if (hitIdx < 0) return;
       const hit = cur[hitIdx];
       const hitDef = getStampOrElement(hit.stamp, effTheme);
-      const colChar = hitDef?.isCustomElement ? roleToCollisionChar(hitDef.role) : null;
+      const cellCols: Array<[number, number, string]> = [];
+      if (hitDef?.isCustomElement && hitDef.cellSlots) {
+        for (const [dx, dy, slot] of hitDef.cellSlots) {
+          const ch = roleToCollisionChar(slotToRole(slot, hitDef.roleBounds));
+          if (ch) cellCols.push([dx, dy, ch]);
+        }
+      } else if (hitDef?.isCustomElement) {
+        const ch = roleToCollisionChar(hitDef.role);
+        if (ch) for (const [dx, dy] of hitDef.cells) cellCols.push([dx, dy, ch]);
+      }
       pushHistoryImmediate((prev) => {
         const nextStamps = (prev.bg_stamps ?? []).filter((_, idx) => idx !== hitIdx);
-        if (!colChar || !hitDef) {
+        if (cellCols.length === 0) {
           return { ...prev, bg_stamps: nextStamps };
         }
         const gridCols = prev.rows[0]?.length || ARENA_COLS;
         const gridRows = prev.rows.length;
         const nextRows = prev.rows.map((r) => r.split(''));
-        for (const [dx, dy] of hitDef.cells) {
+        for (const [dx, dy, ch] of cellCols) {
           const cx = hit.x + dx;
           const cy = hit.y + dy;
-          if (cx >= 0 && cx < gridCols && cy >= 0 && cy < gridRows && nextRows[cy][cx] === colChar) {
+          if (cx >= 0 && cx < gridCols && cy >= 0 && cy < gridRows && nextRows[cy][cx] === ch) {
             nextRows[cy][cx] = '.';
           }
         }

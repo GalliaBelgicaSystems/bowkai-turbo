@@ -79,6 +79,7 @@ void load_arena_b3(unsigned char idx) {
 
     if (idx >= ARENA_COUNT) idx = 0;
     arena_chr0_cur = arena_chr0_tbl[idx];
+    for (c = 0; c < 6; c++) adv_rbounds[c] = arena_rbounds_tbl[idx][c];
     MMC1_SET_CHR0(arena_chr0_cur);
     {
         static const unsigned char r_hero_b3[4] = { 13, 21, 22, 23 };
@@ -573,17 +574,17 @@ static void mp_custom_slope_ladder_b3(void) {
         cx = (unsigned char)(p_px[i] + (PLR_W >> 1));
         col = cx >> 3;
         fy = (unsigned char)(p_py[i] + PLR_H);
-        if (p_vy[i] >= 0 && fy >= ARENA_Y_TOP && fy < 232) {
+        if (p_vy[i] >= 0 && fy >= ARENA_Y_TOP && fy < 232 && adv_rbounds[2] < adv_rbounds[4]) {
             row = (unsigned char)((fy - ARENA_Y_TOP) >> 3);
             if (row < ARENA_ROWS) {
                 t = arena_nt_buf[((unsigned int)row << 5) | col];
-                if ((t < 0xB0 || t >= 0xC0) && row > 0) {
+                if ((t < adv_rbounds[2] || t >= adv_rbounds[4]) && row > 0) {
                     t2 = arena_nt_buf[((unsigned int)(row - 1) << 5) | col];
-                    if (t2 >= 0xB0 && t2 < 0xC0) { row--; t = t2; }
+                    if (t2 >= adv_rbounds[2] && t2 < adv_rbounds[4]) { row--; t = t2; }
                 }
-                if (t >= 0xB0 && t < 0xC0) {
+                if (t >= adv_rbounds[2] && t < adv_rbounds[4]) {
                     wy = (unsigned char)(ARENA_Y_TOP + (row << 3) +
-                         ((t < 0xB8) ? (unsigned char)(7 - (cx & 7)) : (cx & 7)));
+                         ((t < adv_rbounds[3]) ? (unsigned char)(7 - (cx & 7)) : (cx & 7)));
                     if ((unsigned char)(fy + 3) >= wy) {
                         p_py[i] = (unsigned char)(wy - PLR_H);
                         p_suby[i] = 0; p_vy[i] = 0; p_ground[i] = 1;
@@ -591,12 +592,12 @@ static void mp_custom_slope_ladder_b3(void) {
                 }
             }
         }
-        if (!(pad_trig[i] & PAD_A) && (unsigned char)(p_py[i] + 7) >= ARENA_Y_TOP && fy < 232) {
+        if (!(pad_trig[i] & PAD_A) && (unsigned char)(p_py[i] + 7) >= ARENA_Y_TOP && fy < 232 && adv_rbounds[4] < adv_rbounds[5]) {
             row = (unsigned char)((p_py[i] + 7 - ARENA_Y_TOP) >> 3);
             t = (row < ARENA_ROWS) ? arena_nt_buf[((unsigned int)row << 5) | col] : 0;
             row = (unsigned char)((fy - ARENA_Y_TOP) >> 3);
             t2 = (row < ARENA_ROWS) ? arena_nt_buf[((unsigned int)row << 5) | col] : 0;
-            if ((t >= 0xC0 && t < 0xC8) || (t2 >= 0xC0 && t2 < 0xC8)) {
+            if ((t >= adv_rbounds[4] && t < adv_rbounds[5]) || (t2 >= adv_rbounds[4] && t2 < adv_rbounds[5])) {
                 if (pad_cur[i] & PAD_UP) {
                     if (p_py[i] > ARENA_Y_TOP + 2) {
                         row = (unsigned char)((p_py[i] - 2 - ARENA_Y_TOP) >> 3);

@@ -694,6 +694,34 @@ function bowkaiEditorApiPlugin(): Plugin {
           return;
         }
 
+        if (req.method === 'POST' && req.url === '/api/assets/upload') {
+          readBody(({ filename, dataUrl }) => {
+            try {
+              if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.includes(',')) {
+                sendJson({ success: false, error: 'Missing image dataUrl' }, 400);
+                return;
+              }
+              const rawBase = path.basename(String(filename || 'uploaded.png')).replace(/[^a-zA-Z0-9._-]+/g, '_');
+              const safeName = rawBase.toLowerCase().endsWith('.png') ? rawBase : `${rawBase}.png`;
+              const refDir = path.join(repoRoot, 'assets', 'reference');
+              fs.mkdirSync(refDir, { recursive: true });
+              const abs = path.join(refDir, safeName);
+              const b64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+              const buf = Buffer.from(b64, 'base64');
+              fs.writeFileSync(abs, buf);
+              sendJson({
+                success: true,
+                path: `assets/reference/${safeName}`,
+                name: safeName,
+                bytes: buf.length,
+              });
+            } catch (err: any) {
+              sendJson({ success: false, error: err.message }, 500);
+            }
+          });
+          return;
+        }
+
         if (req.method === 'GET' && (req.url || '').startsWith('/api/chr/bank?')) {
           const u = new URL(req.url || '', 'http://localhost');
           const theme = u.searchParams.get('theme');

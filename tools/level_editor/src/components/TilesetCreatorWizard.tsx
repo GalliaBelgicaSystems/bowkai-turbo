@@ -4,6 +4,7 @@ import {
   BgThemeDef,
   ElementRole,
   NES_MASTER_PALETTE,
+  TileRole,
   nesHexToRgb,
 } from '../model/Arena';
 import {
@@ -18,6 +19,7 @@ import {
   fetchTilesetDrafts,
   fetchTilesets,
   saveTilesetDraft,
+  uploadReferenceAsset,
 } from '../io/api';
 import {
   DetectedRect,
@@ -43,7 +45,7 @@ interface TilesetCreatorWizardProps {
 }
 
 type ItemStatus = 'pending' | 'kept' | 'skipped';
-type PaintTool = 'pencil' | 'eraser' | 'fill' | 'eyedropper';
+type PaintTool = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'role';
 
 interface SourceSheet {
   id: string;
@@ -63,6 +65,8 @@ interface WalkthroughItem {
   tilesW: number;
   tilesH: number;
   role: ElementRole;
+  /** Optional per-8x8-tile role overrides (tilesH rows x tilesW cols) */
+  cellRoles?: TileRole[][];
   coreTarget: string;
   status: ItemStatus;
   /** Per-element closest 4 NES hex colors [sky, c1, c2, c3] */
@@ -99,14 +103,44 @@ const CORE_TILE_OPTIONS: Array<{ value: string; label: string }> = [
 ];
 
 const ROLE_OPTIONS: Array<{ value: ElementRole; label: string; color: string; tip: string }> = [
-  { value: 'decor',   label: 'Decor (BG)',    color: '#7dd3fc', tip: 'Non-colliding background/scenery element' },
-  { value: 'solid',   label: 'Solid Terrain', color: '#86efac', tip: 'Full solid block collision' },
-  { value: 'oneway',  label: '1-Way Ledge',   color: '#fde047', tip: 'Jump through from below, stand on top' },
-  { value: 'hazard',  label: 'Hazard / Spike',color: '#fca5a5', tip: 'Lethal spike / hazard collision' },
-  { value: 'slope_l', label: 'Slope / (Up)',  color: '#c4b5fd', tip: '45° diagonal ramp rising left-to-right (/)' },
-  { value: 'slope_r', label: 'Slope \\ (Dn)', color: '#f0abfc', tip: '45° diagonal ramp falling left-to-right (\\)' },
-  { value: 'ladder',  label: 'Ladder',        color: '#fdba74', tip: 'Climbable up/down with D-Pad' },
+  { value: 'decor',   label: 'Decor (BG)',     color: '#7dd3fc', tip: 'Non-colliding background/scenery element' },
+  { value: 'solid',   label: 'Solid Terrain',  color: '#86efac', tip: 'Full solid block collision' },
+  { value: 'oneway',  label: '1-Way Ledge',    color: '#fde047', tip: 'Jump through from below, stand on top' },
+  { value: 'bridge',  label: 'Bridge (NES)',   color: '#f59e0b', tip: 'Classic NES bridge: bottom row = 1-Way deck, top rows = BG railings' },
+  { value: 'hazard',  label: 'Hazard / Spike', color: '#fca5a5', tip: 'Lethal spike / hazard collision' },
+  { value: 'slope_l', label: 'Slope / (Up)',   color: '#c4b5fd', tip: '45° diagonal ramp rising left-to-right (/)' },
+  { value: 'slope_r', label: 'Slope \\ (Dn)',  color: '#f0abfc', tip: '45° diagonal ramp falling left-to-right (\\)' },
+  { value: 'ladder',  label: 'Ladder',         color: '#fdba74', tip: 'Climbable up/down with D-Pad' },
 ];
+
+const TILE_ROLE_BRUSHES: Array<{ value: TileRole; short: string; label: string; color: string; fill: string }> = [
+  { value: 'decor',   short: 'BG',  label: 'Decor',   color: '#7dd3fc', fill: 'rgba(125,211,252,0.18)' },
+  { value: 'solid',   short: 'SOL', label: 'Solid',   color: '#86efac', fill: 'rgba(134,239,172,0.28)' },
+  { value: 'oneway',  short: '1W',  label: '1-Way',   color: '#fde047', fill: 'rgba(253,224,71,0.28)' },
+  { value: 'hazard',  short: 'HZ',  label: 'Hazard',  color: '#fca5a5', fill: 'rgba(252,165,165,0.28)' },
+  { value: 'slope_l', short: '/',   label: 'Slope /', color: '#c4b5fd', fill: 'rgba(196,181,253,0.28)' },
+  { value: 'slope_r', short: '\\',  label: 'Slope \\',color: '#f0abfc', fill: 'rgba(240,171,252,0.28)' },
+  { value: 'ladder',  short: 'LD',  label: 'Ladder',  color: '#fdba74', fill: 'rgba(253,186,116,0.28)' },
+];
+
+const TILE_ROLE_BY_ID = new Map(TILE_ROLE_BRUSHES.map((b) => [b.value, b]));
+
+function buildDefaultCellRoles(role: ElementRole, w: number, h: number): TileRole[][] {
+  return Array.from({ length: h }, (_, ty) =>
+    Array.from({ length: w }, (_, tx): TileRole => {
+      if (role === 'bridge') return ty === h - 1 ? 'oneway' : 'decor';
+      if (role === 'slope_l') {
+        const diagY = h - 1 - (w > 1 ? Math.round((tx * (h - 1)) / (w - 1)) : 0);
+        return ty === diagY ? 'slope_l' : 'decor';
+      }
+      if (role === 'slope_r') {
+        const diagY = w > 1 ? Math.round((tx * (h - 1)) / (w - 1)) : 0;
+        return ty === diagY ? 'slope_r' : 'decor';
+      }
+      return role;
+    })
+  );
+}
 
 function slugify(s: string, fallback = 'custom_tileset'): string {
   const clean = s
@@ -234,6 +268,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
   const srcCropCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const pixelCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [paintTool, setPaintTool] = useState<PaintTool>('pencil');
+  const [activeTileRoleBrush, setActiveTileRoleBrush] = useState<TileRole>('oneway');
   const [activeColorIdx, setActiveColorIdx] = useState<0 | 1 | 2 | 3>(1);
   const [pixelZoom, setPixelZoom] = useState<number>(10);
   const [showPixelGrid, setShowPixelGrid] = useState<boolean>(true);
@@ -409,8 +444,26 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       const dataUrl = String(reader.result || '');
+      try {
+        const up = await uploadReferenceAsset(file.name, dataUrl);
+        if (up.success && up.path) {
+          fetchRepoAssets().then(setRepoAssets).catch(() => {});
+          setSelectedAsset(up.path);
+          await addSheetImage({
+            url: `/api/assets/file?path=${encodeURIComponent(up.path)}`,
+            label: up.path,
+            assetPath: up.path,
+            dataUrl: '',
+            replace: false,
+          });
+          setDraftStatus(`Saved uploaded PNG to ${up.path} and auto-detected boxes!`);
+          return;
+        }
+      } catch {
+        // Fallback to in-memory dataUrl if server upload fails
+      }
       addSheetImage({
         url: dataUrl,
         label: file.name,
@@ -724,7 +777,37 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
       ctx.stroke();
       ctx.restore();
     }
-  }, [step, curItem, pixelZoom, showPixelGrid]);
+
+    // Per-8x8-tile role overlay (shown when painting tile roles, on Bridges, or when custom per-tile roles exist)
+    if (paintTool === 'role' || curItem.role === 'bridge' || curItem.cellRoles) {
+      const roleGrid = curItem.cellRoles ?? buildDefaultCellRoles(curItem.role, curItem.tilesW, curItem.tilesH);
+      ctx.save();
+      for (let ty = 0; ty < curItem.tilesH; ty++) {
+        for (let tx = 0; tx < curItem.tilesW; tx++) {
+          const rVal = roleGrid[ty]?.[tx] ?? 'decor';
+          const meta = TILE_ROLE_BY_ID.get(rVal);
+          if (!meta) continue;
+          const bx = tx * 8 * z;
+          const by = ty * 8 * z;
+          const bw = 8 * z;
+          const bh = 8 * z;
+          if (paintTool === 'role' || rVal !== 'decor') {
+            ctx.fillStyle = meta.fill;
+            ctx.fillRect(bx, by, bw, bh);
+          }
+          // Compact role pill in top-left corner of each 8x8 tile
+          const pillW = Math.min(bw - 2, 24);
+          const pillH = Math.min(bh - 2, 13);
+          ctx.fillStyle = 'rgba(2, 6, 23, 0.82)';
+          ctx.fillRect(bx + 1, by + 1, pillW, pillH);
+          ctx.fillStyle = meta.color;
+          ctx.font = 'bold 9px monospace';
+          ctx.fillText(meta.short, bx + 3, by + 11);
+        }
+      }
+      ctx.restore();
+    }
+  }, [step, curItem, pixelZoom, showPixelGrid, paintTool]);
 
   const applyPixelAt = useCallback(
     (px: number, py: number, button: number, isClickStart: boolean) => {
@@ -732,6 +815,22 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
       const ph = curItem.pixels.length;
       const pw = curItem.pixels[0]?.length || 0;
       if (px < 0 || py < 0 || px >= pw || py >= ph) return;
+
+      if (paintTool === 'role') {
+        const tx = Math.floor(px / 8);
+        const ty = Math.floor(py / 8);
+        if (tx < 0 || ty < 0 || tx >= curItem.tilesW || ty >= curItem.tilesH) return;
+        const nextRole: TileRole = button === 2 ? 'decor' : activeTileRoleBrush;
+        updateCurrentItem((it) => {
+          const base = it.cellRoles
+            ? it.cellRoles.map((r) => [...r])
+            : buildDefaultCellRoles(it.role, it.tilesW, it.tilesH);
+          if (base[ty]?.[tx] === nextRole) return it;
+          base[ty][tx] = nextRole;
+          return { ...it, cellRoles: base };
+        });
+        return;
+      }
 
       if (paintTool === 'eyedropper' && button === 0) {
         const picked = (curItem.pixels[py][px] & 3) as 0 | 1 | 2 | 3;
@@ -769,7 +868,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
         return { ...it, pixels: next, edited: true };
       });
     },
-    [curItem, paintTool, activeColorIdx, updateCurrentItem]
+    [curItem, paintTool, activeTileRoleBrush, activeColorIdx, updateCurrentItem]
   );
 
   const getPixelCoords = (e: React.MouseEvent<HTMLCanvasElement>): { px: number; py: number } | null => {
@@ -893,8 +992,11 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
   const chrBudget = useMemo(() => {
     return countUniqueChrTiles(
       keptElementsWithFinalPixels.map(({ item, finalPixels }) => ({
+        uid: item.uid,
         w: item.tilesW,
         h: item.tilesH,
+        role: item.role,
+        cellRoles: item.cellRoles,
         pixels: finalPixels,
       }))
     );
@@ -1000,6 +1102,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
             tilesW: it.tilesW || 2,
             tilesH: it.tilesH || 2,
             role: (it.role || 'decor') as ElementRole,
+            cellRoles: Array.isArray(it.cellRoles) ? it.cellRoles : undefined,
             coreTarget: it.coreTarget || '',
             status: (mode === 'merge' ? 'kept' : it.status || 'pending') as ItemStatus,
             localPal: it.localPal || [dSky, '0x0F', '0x10', '0x30'],
@@ -1089,6 +1192,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
         h: item.tilesH,
         pal: item.globalPalIdx,
         role: item.role,
+        cellRoles: item.cellRoles,
         coreTarget: item.coreTarget || undefined,
         pixels: finalPixels,
       }));
@@ -1718,11 +1822,15 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                           onChange={(e) => {
                             const nw = Number(e.target.value);
                             if (curImg) {
-                              updateCurrentItem((it) => sampleItemFromImage(it, curImg, { overrideW: nw }));
+                              updateCurrentItem((it) => ({
+                                ...sampleItemFromImage(it, curImg, { overrideW: nw }),
+                                cellRoles: undefined,
+                              }));
                             } else {
                               updateCurrentItem((it) => ({
                                 ...it,
                                 tilesW: nw,
+                                cellRoles: undefined,
                                 pixels: Array.from({ length: it.tilesH * 8 }, (_, y) =>
                                   Array.from({ length: nw * 8 }, (_, x) => it.pixels[y]?.[x] ?? 0)
                                 ),
@@ -1747,11 +1855,15 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                           onChange={(e) => {
                             const nh = Number(e.target.value);
                             if (curImg) {
-                              updateCurrentItem((it) => sampleItemFromImage(it, curImg, { overrideH: nh }));
+                              updateCurrentItem((it) => ({
+                                ...sampleItemFromImage(it, curImg, { overrideH: nh }),
+                                cellRoles: undefined,
+                              }));
                             } else {
                               updateCurrentItem((it) => ({
                                 ...it,
                                 tilesH: nh,
+                                cellRoles: undefined,
                                 pixels: Array.from({ length: nh * 8 }, (_, y) =>
                                   Array.from({ length: it.tilesW * 8 }, (_, x) => it.pixels[y]?.[x] ?? 0)
                                 ),
@@ -1783,7 +1895,13 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                               borderColor: curItem.role === ro.value ? ro.color : '#334155',
                               color: curItem.role === ro.value ? ro.color : '#cbd5e1',
                             }}
-                            onClick={() => updateCurrentItem((it) => ({ ...it, role: ro.value }))}
+                            onClick={() =>
+                              updateCurrentItem((it) => ({
+                                ...it,
+                                role: ro.value,
+                                cellRoles: undefined,
+                              }))
+                            }
                           >
                             {ro.label}
                           </button>
@@ -1951,10 +2069,21 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                       ['eraser', '🧹 Eraser'],
                       ['fill', '🪣 Fill'],
                       ['eyedropper', '💉 Pick'],
+                      ['role', '🎯 Tile Roles'],
                     ] as Array<[PaintTool, string]>).map(([t, lbl]) => (
                       <button
                         key={t}
                         className={`btn-mini ${paintTool === t ? 'active' : ''}`}
+                        style={
+                          t === 'role'
+                            ? { borderColor: paintTool === 'role' ? '#f59e0b' : '#475569', color: '#fde68a' }
+                            : undefined
+                        }
+                        title={
+                          t === 'role'
+                            ? 'Paint collision/physics role per 8×8 tile (e.g. Bridge: top row BG railings + bottom row 1-Way deck)'
+                            : undefined
+                        }
                         onClick={() => setPaintTool(t)}
                       >
                         {lbl}
@@ -1990,6 +2119,47 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                       />
                     </label>
                   </div>
+
+                  {paintTool === 'role' && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        flexWrap: 'wrap',
+                        background: '#1e293b',
+                        border: '1px solid #f59e0b',
+                        borderRadius: 5,
+                        padding: '6px 8px',
+                      }}
+                    >
+                      <span style={{ fontSize: 11, fontWeight: 700, color: '#fde68a' }}>
+                        8×8 Tile Role Brush:
+                      </span>
+                      {TILE_ROLE_BRUSHES.map((b) => (
+                        <button
+                          key={b.value}
+                          className={`btn-mini ${activeTileRoleBrush === b.value ? 'active' : ''}`}
+                          style={{
+                            borderColor: activeTileRoleBrush === b.value ? b.color : '#334155',
+                            color: b.color,
+                          }}
+                          onClick={() => setActiveTileRoleBrush(b.value)}
+                        >
+                          {b.short}: {b.label}
+                        </button>
+                      ))}
+                      {curItem.cellRoles && (
+                        <button
+                          className="btn-mini"
+                          style={{ marginLeft: 'auto' }}
+                          onClick={() => updateCurrentItem((it) => ({ ...it, cellRoles: undefined }))}
+                        >
+                          Reset to Preset
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   <div
                     style={{
@@ -2238,7 +2408,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                             {item.name}
                           </strong>
                           <span style={{ color: roleInfo?.color ?? '#94a3b8', flexShrink: 0, fontSize: 10 }}>
-                            {item.tilesW}×{item.tilesH}
+                            {item.tilesW}×{item.tilesH} · {chrBudget.perItemUnique[item.uid] ?? 0}t
                           </span>
                         </div>
 

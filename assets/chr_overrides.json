@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "tiles": {
+    "14:173": {
+      "theme": "japan",
+      "bank": 14,
+      "slot": 173,
+      "pal": 1,
+      "name": "normal_japan_v3",
+      "hex": "00000000000000000000000000000000",
+      "orig_hex": "00000000000000000000000000000000",
+      "created": true
+    },
+    "14:174": {
+      "theme": "japan",
+      "bank": 14,
+      "slot": 174,
+      "pal": 1,
+      "name": "normal_japan_v3",
+      "hex": "00000000000000000000000000000000",
+      "orig_hex": "00000000000000000000000000000000",
+      "created": true
+    },
+    "14:176": {
+      "theme": "japan",
+      "bank": 14,
+      "slot": 176,
+      "pal": 1,
+      "name": "normal_japan_v3",
+      "hex": "ffffffffff600044ffffffff609fffbb",
+      "orig_hex": "00000000000000000000000000000000",
+      "created": true
+    },
+    "14:177": {
+      "theme": "japan",
+      "bank": 14,
+      "slot": 177,
+      "pal": 1,
+      "name": "normal_japan_v3",
+      "hex": "fffffffffff20010ffffffff000dffef",
+      "orig_hex": "00000000000000000000000000000000",
+      "created": true
+    }
+  },
+  "custom": [
+    {
+      "id": "japan_ad_normal_japan_v3",
+      "name": "normal_japan_v3",
+      "theme": "japan",
+      "bank": 14,
+      "size": 16,
+      "tilesW": 2,
+      "tilesH": 2,
+      "slots": [
+        173,
+        174,
+        176,
+        177
+      ],
+      "pal": 1,
+      "png": "assets/custom_tiles/japan_ad_normal_japan_v3.png"
+    }
+  ]
+}

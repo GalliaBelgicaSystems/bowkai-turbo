@@ -1074,6 +1074,34 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     else if (currentIdx > 0) setCurrentIdx(currentIdx - 1);
   };
 
+  const handleDuplicateCurrentItem = () => {
+    if (!curItem) return;
+    const usedNames = new Set(items.map((it) => it.name.toLowerCase()));
+    const baseName = curItem.name.replace(/_copy\d*$/i, '');
+    let copyName = `${baseName}_copy`;
+    let n = 2;
+    while (usedNames.has(copyName.toLowerCase())) {
+      copyName = `${baseName}_copy${n++}`;
+    }
+    const copy: WalkthroughItem = {
+      ...curItem,
+      uid: `dup_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      name: copyName,
+      crop: { ...curItem.crop },
+      localPal: [...curItem.localPal] as [string, string, string, string],
+      pixels: curItem.pixels.map((r) => [...r]),
+      cellRoles: curItem.cellRoles ? curItem.cellRoles.map((r) => [...r]) : undefined,
+      coreTarget: '',
+      status: curItem.status === 'skipped' ? 'pending' : curItem.status,
+      edited: true,
+    };
+    const insertIdx = currentIdx + 1;
+    setItems((prev) => [...prev.slice(0, insertIdx), copy, ...prev.slice(insertIdx)]);
+    setCurrentIdx(insertIdx);
+    setUndoStack([]);
+    setDraftStatus(`Copied '${curItem.name}' → '${copyName}' (#${insertIdx + 1})`);
+  };
+
   const goToGlobalPaletteStep = useCallback(
     (latestItems?: WalkthroughItem[], forceRecluster = false) => {
       const list = latestItems ?? items;
@@ -1805,6 +1833,14 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <button
+                    className="btn-mini"
+                    style={{ borderColor: '#38bdf8', color: '#7dd3fc' }}
+                    onClick={handleDuplicateCurrentItem}
+                    title="Duplicate this element right after it so you can create a variant (e.g. different palette or edit)"
+                  >
+                    📋 Copy Tile
+                  </button>
                   <button className="btn-mini" onClick={handleSkipAndNext}>
                     ⏭ Skip
                   </button>

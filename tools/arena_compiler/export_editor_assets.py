@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import sys
 from PIL import Image
 
@@ -49,13 +50,36 @@ def render_bg_tile(chr_data, bank, tile_idx, pal_hexes, transparent_bg=False):
     return im
 
 
-def render_stamp_png(chr_data, bank, stamp_def, pal_hexes):
+def load_fuji_maps():
+    """Parse per-theme 22x10 giant Mt. Fuji tile maps from src/fuji_map.h."""
+    hdr = os.path.join(REPO_ROOT, "src", "fuji_map.h")
+    with open(hdr, "r", encoding="utf-8") as f:
+        txt = f.read()
+    vals = [int(x, 16) for x in re.findall(r"0x[0-9A-Fa-f]{2}", txt)]
+    # 4 themes x 10 rows x 22 cols = 880 entries
+    assert len(vals) == 4 * 10 * 22, f"Expected 880 entries in fuji_map.h, got {len(vals)}"
+    maps = {}
+    for ti, key in enumerate(("japan", "ice", "hell", "sky")):
+        base = ti * 220
+        cells = []
+        for r in range(10):
+            for c in range(22):
+                v = vals[base + r * 22 + c]
+                if v:
+                    cells.append([c, r, v])
+        maps[key] = cells
+    maps["wartorn"] = maps["hell"]
+    return maps
+
+
+def render_stamp_png(chr_data, bank, stamp_def, pal_hexes, cells_override=None):
     """Render a multi-tile scenic stamp with transparent sky (index 0 -> alpha 0)."""
     pal = [NES_RGB[c] for c in pal_hexes]
     w, h = stamp_def["w"] * 8, stamp_def["h"] * 8
     im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     px = im.load()
-    for dx, dy, tile_idx in stamp_def["cells"]:
+    cells = cells_override if cells_override is not None else stamp_def["cells"]
+    for dx, dy, tile_idx in cells:
         grid = decode_tile_8x8(chr_data, bank, tile_idx)
         ox, oy = dx * 8, dy * 8
         for y in range(8):
@@ -122,6 +146,7 @@ def main():
     render_bg_tile(chr_data, 0, 0x04, BG_PALETTES[3]).save(os.path.join(OUT_TILES, "ammo_full.png"))
 
     # Per-theme transparent-sky tiles + scenic background stamps (with 3-step parallax frames!)
+    fuji_maps = load_fuji_maps()
     stamp_png_cnt = 0
     for theme in BG_THEMES:
         tid = theme["id"]
@@ -136,17 +161,18 @@ def main():
             t_stamps_dir = os.path.join(OUT_THEMES, tid, "stamps")
             os.makedirs(t_stamps_dir, exist_ok=True)
             for stamp in BG_STAMPS:
+                cells_ov = fuji_maps[tid] if stamp["id"] == "fuji" else None
                 for p in range(4):
                     pal_hexes = theme["palettes"][p]
-                    im0 = render_stamp_png(chr_data, bank0, stamp, pal_hexes)
+                    im0 = render_stamp_png(chr_data, bank0, stamp, pal_hexes, cells_override=cells_ov)
                     im0.save(os.path.join(t_stamps_dir, f"{stamp['id']}_p{p}.png"))
                     stamp_png_cnt += 1
                     if stamp["parallax"]:
                         im0.save(os.path.join(t_stamps_dir, f"{stamp['id']}_p{p}_f0.png"))
-                        render_stamp_png(chr_data, bank0 + 5, stamp, pal_hexes).save(
+                        render_stamp_png(chr_data, bank0 + 5, stamp, pal_hexes, cells_override=cells_ov).save(
                             os.path.join(t_stamps_dir, f"{stamp['id']}_p{p}_f1.png")
                         )
-                        render_stamp_png(chr_data, bank0 + 10, stamp, pal_hexes).save(
+                        render_stamp_png(chr_data, bank0 + 10, stamp, pal_hexes, cells_override=cells_ov).save(
                             os.path.join(t_stamps_dir, f"{stamp['id']}_p{p}_f2.png")
                         )
                         stamp_png_cnt += 3

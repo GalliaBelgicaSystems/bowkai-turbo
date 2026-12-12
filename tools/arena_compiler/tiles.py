@@ -146,21 +146,24 @@ THEME_BY_ID = {t["id"]: t for t in BG_THEMES}
 
 # Modular multi-tile scenic background stamps matching PT0 Banks 14..18 (and parallax 19..28).
 # Order defines the numeric C enum stamp_id (0..12) used in src/arenas.c!
+def _fuji_default_cells():
+    # 22x10 giant Mt. Fuji silhouette (exact per-theme tile IDs loaded from src/fuji_map.h by exporter)
+    spans = [
+        (8, 14), (7, 15), (5, 17), (4, 18), (2, 20),
+        (0, 22), (0, 22), (0, 22), (0, 22), (0, 22),
+    ]
+    return [[c, r, 0x91] for r, (c0, c1) in enumerate(spans) for c in range(c0, c1)]
+
 BG_STAMPS = [
     {
         "id": "fuji",
         "c_id": 0,
-        "name": "Mt. Fuji / Volcano",
-        "w": 10,
-        "h": 4,
+        "name": "Giant Mt. Fuji / Volcano",
+        "w": 22,
+        "h": 10,
         "defaultPal": 2,
         "parallax": False,
-        "cells": (
-            [[c, 0, 0x91 + i] for i, c in enumerate(range(3, 7))]
-            + [[c, 1, 0x95 + i] for i, c in enumerate(range(2, 8))]
-            + [[c, 2, 0x9B + i] for i, c in enumerate(range(10))]
-            + [[c, 3, 0xA5 + i] for i, c in enumerate(range(10))]
-        ),
+        "cells": _fuji_default_cells(),
     },
     {
         "id": "pagoda",

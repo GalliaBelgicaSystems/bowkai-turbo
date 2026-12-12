@@ -3671,16 +3671,17 @@ def build_chr():
     pt0_sky[0x88] = encode_tile(sky_rfl)                                                               # TILE_ROOF_L: Gold-trimmed celestial roof left
     pt0_sky[0x89] = encode_tile([list(reversed(row)) for row in sky_rfl])                              # TILE_ROOF_R: Gold-trimmed celestial roof right
 
-    # --- Scenic Background Atlas (0x7B..0x7E + 0x8C..0xFE) & 3-Step CHR Parallax (Banks 14..28) ---
-    # Replaces unused Splash/Title logo copies in stage PT0 banks (14..18) with modular multi-tile
-    # scenery extracted from assets/reference/background-{normal,icy,hellish,sky}.png:
-    #   0x8C..0x90 (5):  Seamless 8px-period parallax sky clouds, wisps/embers & horizon mist (shifted 0/3/5px)
-    #   0x91..0xAE (30): 10x4 (80x32) Mt. Fuji / Erupting Lava Volcano
+    # --- Scenic Background Atlas & Giant 22x10 Boss-Arena Mt. Fuji (Banks 14..28) ---
+    # Replaces unused Splash/Title logo copies & unused lowercase ASCII (0x60..0x7A) in stage PT0 banks:
+    #   64 FUJI_SLOTS (0x0B..0x0F, 0x60..0x7A, 0x7F, 0x91..0xAE, 0xFF):
+    #                    22x10 (176x80) Giant Mt. Fuji / Erupting Volcano (per-theme Ward-compressed -> src/fuji_map.h)
+    #   0x8C..0x8D (2):  2x1  (16x8)  Authentic Small Reference Cloud (parallax 0/3/5px)
+    #   0x8E..0x90 (3):  8x8          Parallax sky wisps/snow/embers & horizon mist (0/3/5px)
     #   0xAF..0xC0 (18): 4x5  (32x40) 5-Story Pagoda
     #   0xC1..0xD2 (18): 6x3  (48x24) Grand Shrine / Temple Hall
     #   0xD3..0xE0 (14): 4x4  (32x32) Large Sakura / Frost / Flaming / Celestial Tree
     #   0xE1..0xEC (12): 6x2  (48x16) Distant Mountain Range Strip
-    #   0xED..0xF4 (8):  4x2  (32x16) Fluffy Cloud (Floating Cloud-Island Shrines in Sky theme)
+    #   0xED..0xF4 (8):  4x2  (32x16) Authentic Large Reference Cloud / Floating Sky Shrine (parallax 0/3/5px)
     #   0xF5..0xFA (6):  3x2  (24x16) Distant Village Rooftops
     #   0xFB..0xFE (4):  2x2  (16x16) Pine Bonsai Tree
     #   0x7B..0x7C (2):  1x2  (8x16)  Tall Stone Lantern
@@ -3742,12 +3743,10 @@ def build_chr():
                                     c[2] += 1
                             elif theme == "sky":
                                 if mode in ("fuji", "mtn"):
-                                    if lum > 225:
+                                    if lum > 212:
                                         c[3] += 1
-                                    elif r > b + 20 and lum > 155:
+                                    elif r > b + 20 and lum > 150:
                                         c[2] += 2  # golden sunlit highlight
-                                    elif lum > 165:
-                                        c[3] += 1
                                     else:
                                         c[1] += 1  # jade/teal mountain body
                                 elif mode == "cloud":
@@ -3845,12 +3844,103 @@ def build_chr():
         for off_i, (tr, tc) in enumerate(rc_list):
             bank[base_idx + off_i] = encode_tile([[g[tr * 8 + y][tc * 8 + x] for x in range(8)] for y in range(8)])
 
-    FUJI_RC = (
-        [(0, c) for c in range(3, 7)]
-        + [(1, c) for c in range(2, 8)]
-        + [(2, c) for c in range(10)]
-        + [(3, c) for c in range(10)]
+    FUJI_TW, FUJI_TH = 22, 10
+    FUJI_SLOTS = (
+        list(range(0x0B, 0x10))    # 5 slots: 0x0B..0x0F
+        + list(range(0x60, 0x7B))  # 27 slots: 0x60..0x7A (unused lowercase ASCII in gameplay banks)
+        + [0x7F]                   # 1 slot
+        + list(range(0x91, 0xAF))  # 30 slots: 0x91..0xAE
+        + [0xFF]                   # 1 slot -> 64 unique CHR tiles!
     )
+    assert len(FUJI_SLOTS) == 64
+
+    def build_giant_fuji_for_theme(sheet_im, q_theme):
+        """Quantize 22x10 (176x80px) Mt. Fuji / Volcano and Ward-cluster into 64 CHR tiles."""
+        g = quant_bg_stamp(sheet_im, (56, 136, 1312, 712), FUJI_TW, FUJI_TH, q_theme, "fuji")
+        cells = []
+        for r in range(FUJI_TH):
+            for c in range(FUJI_TW):
+                pat = tuple(g[r * 8 + y][c * 8 + x] for y in range(8) for x in range(8))
+                if any(pat):
+                    cells.append((r, c, pat))
+        by_pat = {}
+        for i, (_, _, p) in enumerate(cells):
+            by_pat.setdefault(p, []).append(i)
+        clusters = list(by_pat.values())
+        reps = [cells[cl[0]][2] for cl in clusters]
+
+        def tdist(a, b):
+            d = 0
+            for x, y in zip(a, b):
+                if x != y:
+                    d += 8 if (x == 0 or y == 0) else 1
+            return d
+
+        while len(clusters) > len(FUJI_SLOTS):
+            best_d = 10**9
+            bi = bj = 0
+            n = len(clusters)
+            for i in range(n):
+                ri = reps[i]
+                wi = len(clusters[i])
+                for j in range(i + 1, n):
+                    wj = len(clusters[j])
+                    d = tdist(ri, reps[j]) * (wi * wj) / (wi + wj)
+                    if d < best_d:
+                        best_d = d
+                        bi, bj = i, j
+            clusters[bi].extend(clusters[bj])
+            clusters.pop(bj)
+            reps.pop(bj)
+            mems = [cells[idx][2] for idx in clusters[bi]]
+            new_p = []
+            for p_i in range(64):
+                cnt = [0, 0, 0, 0]
+                for m in mems:
+                    cnt[m[p_i]] += 1
+                new_p.append(max(range(4), key=lambda v: cnt[v]))
+            reps[bi] = tuple(new_p)
+
+        tmap = [[0] * FUJI_TW for _ in range(FUJI_TH)]
+        tile_bytes = []
+        for ti, cl in enumerate(clusters):
+            slot = FUJI_SLOTS[ti]
+            pat = reps[ti]
+            tile_bytes.append((slot, encode_tile([[pat[y * 8 + x] for x in range(8)] for y in range(8)])))
+            for ci in cl:
+                r, c, _ = cells[ci]
+                tmap[r][c] = slot
+        return tile_bytes, tmap
+
+    fuji_cache = {}
+    for fk in ("normal", "icy", "hellish", "sky"):
+        fuji_cache[fk] = build_giant_fuji_for_theme(bg_sheets[fk], fk)
+
+    # Emit src/fuji_map.h for BANK10 (Adventure boss arenas) and BANK3 (Arena Editor)
+    fuji_hdr = [
+        "/* Auto-generated by tools/generate_chr.py — DO NOT EDIT */",
+        "#ifndef FUJI_MAP_H",
+        "#define FUJI_MAP_H",
+        "",
+        f"#define FUJI_TW {FUJI_TW}",
+        f"#define FUJI_TH {FUJI_TH}",
+        "",
+        "/* Theme index: 0=normal/japan, 1=icy, 2=hellish/wartorn, 3=sky */",
+        f"static const unsigned char fuji_maps[4][{FUJI_TH}][{FUJI_TW}] = {{",
+    ]
+    for fi, fk in enumerate(("normal", "icy", "hellish", "sky")):
+        _, tmap = fuji_cache[fk]
+        fuji_hdr.append(f"    {{ /* {fi}: {fk} */")
+        for r in range(FUJI_TH):
+            row_s = ", ".join(f"0x{v:02X}" for v in tmap[r])
+            comma = "," if r < FUJI_TH - 1 else ""
+            fuji_hdr.append(f"        {{ {row_s} }}{comma}")
+        fuji_hdr.append("    }" + ("," if fi < 3 else ""))
+    fuji_hdr.extend(["};", "", "#endif /* FUJI_MAP_H */", ""])
+    with open(os.path.join(REPO_ROOT, "src", "fuji_map.h"), "w", encoding="utf-8") as f:
+        f.write("\n".join(fuji_hdr))
+    print(f"Generated {os.path.join(REPO_ROOT, 'src', 'fuji_map.h')} ({FUJI_TW}x{FUJI_TH} giant Mt. Fuji, 64 tiles/theme)")
+
     PAGODA_RC = [(0, 1), (0, 2)] + [(r, c) for r in range(1, 5) for c in range(4)]
     SHRINE_RC = [(r, c) for r in range(3) for c in range(6)]
     TREE_RC   = [(r, c) for r in range(3) for c in range(4)] + [(3, 1), (3, 2)]
@@ -3975,7 +4065,11 @@ def build_chr():
             quant_bg_stamp_padded(src_main, (2085, 119, 2318, 182), 2, 1, q_theme, "cloud", pad_r=5, pad_l=0, pad_t=1, pad_b=1),
             [(0, 0), (0, 1)],
         )
-        _put_grid_masked(bank, 0x91, quant_bg_stamp(src_main, (56, 136, 1312, 712), 10, 4, q_theme, "fuji"), FUJI_RC)
+        # Giant 22x10 Mt. Fuji / Erupting Volcano into the 64 FUJI_SLOTS
+        for slot in FUJI_SLOTS:
+            bank[slot] = empty_tile()
+        for slot, tb in fuji_cache[q_theme][0]:
+            bank[slot] = tb
         _put_grid_masked(bank, 0xAF, quant_bg_stamp(src_main, (1344, 400, 1648, 960), 4, 5, q_theme, "bldg"), PAGODA_RC)
         _put_grid_masked(bank, 0xC1, quant_bg_stamp(src_main, (1672, 664, 2160, 960), 6, 3, q_theme, "bldg"), SHRINE_RC)
         _put_grid_masked(bank, 0xD3, quant_bg_stamp(src_main, (56, 776, 648, 1256), 4, 4, q_theme, "tree"), TREE_RC)

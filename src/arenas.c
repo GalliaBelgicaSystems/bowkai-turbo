@@ -65,108 +65,9 @@ static unsigned char tile_pal(unsigned char t) {
     return 0;     /* Wood / Torii / Lantern / Bridge */
 }
 
-static const unsigned char ar_q_mask[4] = { 0x03, 0x0C, 0x30, 0xC0 };
-static const unsigned char ar_q_val[16] = {
-    0x00, 0x00, 0x00, 0x00,
-    0x01, 0x04, 0x10, 0x40,
-    0x02, 0x08, 0x20, 0x80,
-    0x03, 0x0C, 0x30, 0xC0
-};
 static unsigned char *ar_attr_ptr;
 static unsigned char ar_st_pal;
-
-/* Attribute-safe scenic stamp writer into arena_nt_buf ($6400) and ar_attr_ptr[64].
-   Never overwrites foreground tiles and never clobbers a conflicting 2x2 attr block. */
-static void arena_bg_put_b3(unsigned char r, unsigned char c, unsigned char tile) {
-    unsigned int off;
-    unsigned char sr, aidx, q, want, r0, c0, dr, dc;
-    unsigned char *ap;
-    if (r >= ARENA_ROWS || c >= ARENA_COLS) return;
-    off = ((unsigned int)r << 5) + c;
-    if (arena_nt_buf[off] != TILE_EMPTY) return;
-
-    sr = (unsigned char)(r + ARENA_ROW_OFF);
-    aidx = (unsigned char)(((sr >> 2) << 3) | (c >> 2));
-    q = (unsigned char)((sr & 2) | ((c & 2) >> 1));
-    ap = ar_attr_ptr + aidx;
-    want = ar_q_val[(ar_st_pal << 2) | q];
-    if ((*ap & ar_q_mask[q]) != want) {
-        r0 = (sr & 1) ? (unsigned char)(r - 1) : r;
-        c0 = (unsigned char)(c & 0xFE);
-        for (dr = 0; dr < 2; dr++) {
-            unsigned char rr = (unsigned char)(r0 + dr);
-            if (rr >= ARENA_ROWS) continue;
-            for (dc = 0; dc < 2; dc++) {
-                unsigned char cc = (unsigned char)(c0 + dc);
-                if (cc >= ARENA_COLS) continue;
-                if (arena_nt_buf[((unsigned int)rr << 5) + cc] != TILE_EMPTY) return;
-            }
-        }
-        *ap = (unsigned char)((*ap & ~(unsigned int)ar_q_mask[q]) | want);
-    }
-    arena_nt_buf[off] = tile;
-}
-
-static void arena_bg_rect_b3(unsigned char r0, unsigned char c0,
-                             unsigned char tw, unsigned char th, unsigned char base_t) {
-    unsigned char dr, dc, t = base_t;
-    for (dr = 0; dr < th; dr++) {
-        for (dc = 0; dc < tw; dc++) {
-            arena_bg_put_b3((unsigned char)(r0 + dr), (unsigned char)(c0 + dc), t++);
-        }
-    }
-}
-
-static void arena_apply_stamp_b3(unsigned char sid, unsigned char c0, unsigned char r0, unsigned char pal) {
-    unsigned char dr, dc, t;
-    ar_st_pal = pal;
-    if (sid == 0) { /* fuji: 10x4 masked */
-        t = 0x91;
-        for (dc = 3; dc < 7; dc++)  arena_bg_put_b3(r0, (unsigned char)(c0 + dc), t++);
-        for (dc = 2; dc < 8; dc++)  arena_bg_put_b3((unsigned char)(r0 + 1), (unsigned char)(c0 + dc), t++);
-        for (dc = 0; dc < 10; dc++) arena_bg_put_b3((unsigned char)(r0 + 2), (unsigned char)(c0 + dc), t++);
-        for (dc = 0; dc < 10; dc++) arena_bg_put_b3((unsigned char)(r0 + 3), (unsigned char)(c0 + dc), t++);
-    } else if (sid == 1) { /* pagoda: 4x5 masked */
-        t = 0xAF;
-        arena_bg_put_b3(r0, (unsigned char)(c0 + 1), t++);
-        arena_bg_put_b3(r0, (unsigned char)(c0 + 2), t++);
-        for (dr = 1; dr < 5; dr++)
-            for (dc = 0; dc < 4; dc++)
-                arena_bg_put_b3((unsigned char)(r0 + dr), (unsigned char)(c0 + dc), t++);
-    } else if (sid == 2) { /* shrine: 6x3 */
-        arena_bg_rect_b3(r0, c0, 6, 3, 0xC1);
-    } else if (sid == 3) { /* tree: 4x4 masked */
-        t = 0xD3;
-        for (dr = 0; dr < 3; dr++)
-            for (dc = 0; dc < 4; dc++)
-                arena_bg_put_b3((unsigned char)(r0 + dr), (unsigned char)(c0 + dc), t++);
-        arena_bg_put_b3((unsigned char)(r0 + 3), (unsigned char)(c0 + 1), t++);
-        arena_bg_put_b3((unsigned char)(r0 + 3), (unsigned char)(c0 + 2), t++);
-    } else if (sid == 4) { /* mountains: 6x2 */
-        arena_bg_rect_b3(r0, c0, 6, 2, 0xE1);
-    } else if (sid == 5) { /* cloud_lg: 4x2 (parallax) */
-        arena_bg_rect_b3(r0, c0, 4, 2, 0xED);
-    } else if (sid == 6) { /* cloud_sm: 2x1 (parallax) */
-        arena_bg_put_b3(r0, c0, 0x8C);
-        arena_bg_put_b3(r0, (unsigned char)(c0 + 1), 0x8D);
-    } else if (sid == 7) { /* village: 3x2 */
-        arena_bg_rect_b3(r0, c0, 3, 2, 0xF5);
-    } else if (sid == 8) { /* bonsai: 2x2 */
-        arena_bg_rect_b3(r0, c0, 2, 2, 0xFB);
-    } else if (sid == 9) { /* lantern_tall: 1x2 */
-        arena_bg_put_b3(r0, c0, 0x7B);
-        arena_bg_put_b3((unsigned char)(r0 + 1), c0, 0x7C);
-    } else if (sid == 10) { /* fence: 2x1 */
-        arena_bg_put_b3(r0, c0, 0x7D);
-        arena_bg_put_b3(r0, (unsigned char)(c0 + 1), 0x7E);
-    } else if (sid == 11) { /* mist: 2x1 (parallax) */
-        arena_bg_put_b3(r0, c0, 0x90);
-        arena_bg_put_b3(r0, (unsigned char)(c0 + 1), 0x90);
-    } else if (sid == 12) { /* wisps: 2x2 (parallax) */
-        arena_bg_put_b3(r0, c0, 0x8E);
-        arena_bg_put_b3((unsigned char)(r0 + 1), (unsigned char)(c0 + 1), 0x8F);
-    }
-}
+static void arena_apply_stamp_b3(unsigned char sid, unsigned char c0, unsigned char r0, unsigned char pal);
 
 void load_arena_b3(unsigned char idx) {
     const char * const *rows;
@@ -402,6 +303,112 @@ void restore_banner_area_b3(unsigned char idx) {
         }
         vram_adr(NTADR_A(4, sr));
         vram_write(nt_row, 24);
+    }
+}
+
+static const unsigned char ar_q_mask[4] = { 0x03, 0x0C, 0x30, 0xC0 };
+static const unsigned char ar_q_val[16] = {
+    0x00, 0x00, 0x00, 0x00,
+    0x01, 0x04, 0x10, 0x40,
+    0x02, 0x08, 0x20, 0x80,
+    0x03, 0x0C, 0x30, 0xC0
+};
+
+/* Attribute-safe scenic stamp writer into arena_nt_buf ($6400) and ar_attr_ptr[64].
+   Never overwrites foreground tiles and never clobbers a conflicting 2x2 attr block. */
+static void arena_bg_put_b3(unsigned char r, unsigned char c, unsigned char tile) {
+    unsigned int off;
+    unsigned char sr, aidx, q, want, r0, c0, dr, dc;
+    unsigned char *ap;
+    if (r >= ARENA_ROWS || c >= ARENA_COLS) return;
+    off = ((unsigned int)r << 5) + c;
+    if (arena_nt_buf[off] != TILE_EMPTY) return;
+
+    sr = (unsigned char)(r + ARENA_ROW_OFF);
+    aidx = (unsigned char)(((sr >> 2) << 3) | (c >> 2));
+    q = (unsigned char)((sr & 2) | ((c & 2) >> 1));
+    ap = ar_attr_ptr + aidx;
+    want = ar_q_val[(ar_st_pal << 2) | q];
+    if ((*ap & ar_q_mask[q]) != want) {
+        r0 = (sr & 1) ? (unsigned char)(r - 1) : r;
+        c0 = (unsigned char)(c & 0xFE);
+        for (dr = 0; dr < 2; dr++) {
+            unsigned char rr = (unsigned char)(r0 + dr);
+            if (rr >= ARENA_ROWS) continue;
+            for (dc = 0; dc < 2; dc++) {
+                unsigned char cc = (unsigned char)(c0 + dc);
+                if (cc >= ARENA_COLS) continue;
+                if (arena_nt_buf[((unsigned int)rr << 5) + cc] != TILE_EMPTY) return;
+            }
+        }
+        *ap = (unsigned char)((*ap & ~(unsigned int)ar_q_mask[q]) | want);
+    }
+    arena_nt_buf[off] = tile;
+}
+
+static void arena_bg_rect_b3(unsigned char r0, unsigned char c0,
+                             unsigned char tw, unsigned char th, unsigned char base_t) {
+    unsigned char dr, dc, t = base_t;
+    for (dr = 0; dr < th; dr++) {
+        for (dc = 0; dc < tw; dc++) {
+            arena_bg_put_b3((unsigned char)(r0 + dr), (unsigned char)(c0 + dc), t++);
+        }
+    }
+}
+
+#include "fuji_map.h"
+
+static void arena_apply_stamp_b3(unsigned char sid, unsigned char c0, unsigned char r0, unsigned char pal) {
+    unsigned char dr, dc, t;
+    ar_st_pal = pal;
+    if (sid == 0) { /* Giant 22x10 Mt. Fuji / Erupting Volcano */
+        for (dr = 0; dr < FUJI_TH; dr++) {
+            for (dc = 0; dc < FUJI_TW; dc++) {
+                t = fuji_maps[(arena_chr0_cur == 15) ? 1 :
+                              ((arena_chr0_cur == 16 || arena_chr0_cur == 17) ? 2 :
+                               ((arena_chr0_cur == 18) ? 3 : 0))][dr][dc];
+                if (t) arena_bg_put_b3((unsigned char)(r0 + dr), (unsigned char)(c0 + dc), t);
+            }
+        }
+    } else if (sid == 1) { /* pagoda: 4x5 masked */
+        t = 0xAF;
+        arena_bg_put_b3(r0, (unsigned char)(c0 + 1), t++);
+        arena_bg_put_b3(r0, (unsigned char)(c0 + 2), t++);
+        for (dr = 1; dr < 5; dr++)
+            for (dc = 0; dc < 4; dc++)
+                arena_bg_put_b3((unsigned char)(r0 + dr), (unsigned char)(c0 + dc), t++);
+    } else if (sid == 2) { /* shrine: 6x3 */
+        arena_bg_rect_b3(r0, c0, 6, 3, 0xC1);
+    } else if (sid == 3) { /* tree: 4x4 masked */
+        t = 0xD3;
+        for (dr = 0; dr < 3; dr++)
+            for (dc = 0; dc < 4; dc++)
+                arena_bg_put_b3((unsigned char)(r0 + dr), (unsigned char)(c0 + dc), t++);
+        arena_bg_put_b3((unsigned char)(r0 + 3), (unsigned char)(c0 + 1), t++);
+        arena_bg_put_b3((unsigned char)(r0 + 3), (unsigned char)(c0 + 2), t++);
+    } else if (sid == 4) { /* mountains: 6x2 */
+        arena_bg_rect_b3(r0, c0, 6, 2, 0xE1);
+    } else if (sid == 5) { /* cloud_lg: 4x2 (parallax) */
+        arena_bg_rect_b3(r0, c0, 4, 2, 0xED);
+    } else if (sid == 6) { /* cloud_sm: 2x1 (parallax) */
+        arena_bg_put_b3(r0, c0, 0x8C);
+        arena_bg_put_b3(r0, (unsigned char)(c0 + 1), 0x8D);
+    } else if (sid == 7) { /* village: 3x2 */
+        arena_bg_rect_b3(r0, c0, 3, 2, 0xF5);
+    } else if (sid == 8) { /* bonsai: 2x2 */
+        arena_bg_rect_b3(r0, c0, 2, 2, 0xFB);
+    } else if (sid == 9) { /* lantern_tall: 1x2 */
+        arena_bg_put_b3(r0, c0, 0x7B);
+        arena_bg_put_b3((unsigned char)(r0 + 1), c0, 0x7C);
+    } else if (sid == 10) { /* fence: 2x1 */
+        arena_bg_put_b3(r0, c0, 0x7D);
+        arena_bg_put_b3(r0, (unsigned char)(c0 + 1), 0x7E);
+    } else if (sid == 11) { /* mist: 2x1 (parallax) */
+        arena_bg_put_b3(r0, c0, 0x90);
+        arena_bg_put_b3(r0, (unsigned char)(c0 + 1), 0x90);
+    } else if (sid == 12) { /* wisps: 2x2 (parallax) */
+        arena_bg_put_b3(r0, c0, 0x8E);
+        arena_bg_put_b3((unsigned char)(r0 + 1), (unsigned char)(c0 + 1), 0x8F);
     }
 }
 

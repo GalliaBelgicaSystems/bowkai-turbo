@@ -61,13 +61,13 @@ const rectCells = (w: number, h: number): Array<[number, number]> => {
 
 export const BG_STAMPS: BgStampDef[] = [
   {
-    id: 'fuji', name: 'Mt. Fuji / Volcano', w: 10, h: 4, defaultPal: 2, parallax: false,
+    id: 'fuji', name: 'Giant Mt. Fuji / Volcano', w: 22, h: 10, defaultPal: 2, parallax: false,
     cells: [
-      [3,0],[4,0],[5,0],[6,0],
-      [2,1],[3,1],[4,1],[5,1],[6,1],[7,1],
-      ...Array.from({ length: 10 }, (_, c): [number, number] => [c, 2]),
-      ...Array.from({ length: 10 }, (_, c): [number, number] => [c, 3]),
-    ],
+      [8, 14], [7, 15], [5, 17], [4, 18], [2, 20],
+      [0, 22], [0, 22], [0, 22], [0, 22], [0, 22],
+    ].flatMap(([c0, c1], r) =>
+      Array.from({ length: c1 - c0 }, (_, i): [number, number] => [c0 + i, r])
+    ),
   },
   {
     id: 'pagoda', name: '5-Story Pagoda', w: 4, h: 5, defaultPal: 0, parallax: false,

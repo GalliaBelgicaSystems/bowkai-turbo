@@ -27,6 +27,12 @@
  *   0x7D..0x7E: 2x1  Wooden Lattice Fence (2 tiles)
  */
 #include "game.h"
+#include "fuji_map.h"
+
+/* Per-stage Giant 22x10 Mt. Fuji / Volcano theme index (0=normal, 1=icy, 2=hellish, 3=sky) */
+static const unsigned char stage_fuji_theme[ADV_STAGE_COUNT] = {
+    0, 0, 0, 2, 1, 3, 2, 2, 2, 2, 1, 3
+};
 
 /* Prop IDs for per-stage grounded variety recipes */
 #define PROP_NONE    0
@@ -281,19 +287,28 @@ static void bg_stamp_rect(unsigned char r0, unsigned char c0, unsigned char tw, 
     }
 }
 
-/* Stamp 10x4 Mt. Fuji / Erupting Volcano (30 tiles: 0x91..0xAE) */
-static void bg_stamp_fuji(unsigned char r0, unsigned char c0) {
-    if (r0 < 2 || (unsigned int)r0 + 4 >= bg_nrows || c0 < 2 || (unsigned int)c0 + 10 >= bg_ncols) return;
-    bg_t = 0x91;
-    bg_pp4 = 8; /* Pal 2 */
-    bg_pr = r0;
-    for (bg_dc = 3; bg_dc < 7; bg_dc++)  { bg_pc = (unsigned char)(c0 + bg_dc); bg_pt = bg_t++; bg_put_fast(); }
-    bg_pr = (unsigned char)(r0 + 1);
-    for (bg_dc = 2; bg_dc < 8; bg_dc++)  { bg_pc = (unsigned char)(c0 + bg_dc); bg_pt = bg_t++; bg_put_fast(); }
-    bg_pr = (unsigned char)(r0 + 2);
-    for (bg_dc = 0; bg_dc < 10; bg_dc++) { bg_pc = (unsigned char)(c0 + bg_dc); bg_pt = bg_t++; bg_put_fast(); }
-    bg_pr = (unsigned char)(r0 + 3);
-    for (bg_dc = 0; bg_dc < 10; bg_dc++) { bg_pc = (unsigned char)(c0 + bg_dc); bg_pt = bg_t++; bg_put_fast(); }
+/* Stamp ONE colossal 22x10 (176x80px) Mt. Fuji / Erupting Volcano behind the boss arena.
+   Uses per-theme 64-tile Ward-compressed tilemap from src/fuji_map.h.
+   If share_floor is set (boss floor sits on an odd screen row), uses Pal 1 on the
+   very bottom row so the mountain base sits 100% flush on the boss floor with zero gap. */
+static void bg_stamp_giant_fuji(unsigned char r0, unsigned char c0,
+                                unsigned char ftheme, unsigned char share_floor) {
+    unsigned char dr, dc, t;
+    if (r0 < 2 || (unsigned int)r0 + FUJI_TH >= bg_nrows) return;
+    if (c0 < 1 || (unsigned int)c0 + FUJI_TW >= bg_ncols) return;
+    for (dr = 0; dr < FUJI_TH; dr++) {
+        if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
+        bg_pr = (unsigned char)(r0 + dr);
+        bg_pp4 = (dr == (unsigned char)(FUJI_TH - 1) && share_floor) ? 4 : 8;
+        for (dc = 0; dc < FUJI_TW; dc++) {
+            t = fuji_maps[ftheme][dr][dc];
+            if (t) {
+                bg_pc = (unsigned char)(c0 + dc);
+                bg_pt = t;
+                bg_put_fast();
+            }
+        }
+    }
 }
 
 /* Stamp 4x5 5-Story Pagoda (18 tiles: 0xAF..0xC0) */
@@ -538,32 +553,69 @@ void adv_paint_backdrop_b10(unsigned char stage) {
         }
     }
 
-    /* === PASS 2: Ground-Anchored Horizon Landmarks (NEVER floating, NEVER sliced in half) === */
-    if (!bg_tall) {
-        if (rec->flags & BG_F_FUJI) {
-            /* Scan for completely unobstructed 10x4 pockets resting flush on even-aligned solid ground */
-            c = 10;
-            while (c < (unsigned char)(bg_ncols - 12)) {
-                if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
-                f_r = bg_find_flat_floor((unsigned char)(c + 5));
-                if (f_r >= 12 && ((f_r + ARENA_ROW_OFF) & 1) == 0 &&
-                    bg_solid_count(f_r, c, 10) >= 8 &&
-                    bg_rect_clear((unsigned char)(f_r - 4), c, 10, 4)) {
-                    bg_stamp_fuji((unsigned char)(f_r - 4), c);
-                    if (c >= (unsigned char)(bg_ncols - 62)) break;
-                    c = (unsigned char)(c + 50);
-                    continue;
+    /* === PASS 2: ONE Colossal 22x10 Mt. Fuji / Volcano Behind the Boss Arena ===
+       Plus ground-anchored distant mountain ranges along the pre-boss travel path. */
+    if (!adv.has_portal) {
+        unsigned char view_c = (unsigned char)(((unsigned int)adv.boss_col + 32 > bg_ncols)
+                                               ? (bg_ncols - 32) : adv.boss_col);
+        unsigned char fc = (unsigned char)((view_c + 5) & 0xFE);
+        unsigned char b_floor = 0;
+        /* Clear legacy floating TILE_MOUNT placeholders inside the boss arena so
+           our colossal Mt. Fuji stands alone as the boss backdrop. */
+        {
+            unsigned char mr, mc;
+            unsigned char c_end = (unsigned char)(((unsigned int)view_c + 32 > bg_ncols)
+                                                  ? bg_ncols : (view_c + 32));
+            for (mr = 2; mr < bg_nrows; mr++) {
+                rp = bg_row_ptr(mr);
+                for (mc = view_c; mc < c_end; mc++) {
+                    if (rp[mc] == TILE_MOUNT) rp[mc] = TILE_EMPTY;
                 }
-                c = (unsigned char)(c + 2);
             }
         }
+        if (!bg_tall) {
+            /* Flat boss arena: scan up from bottom at center of boss screen for arena floor */
+            signed char sr_i;
+            unsigned char mid_c = (unsigned char)(fc + (FUJI_TW >> 1));
+            for (sr_i = (signed char)(bg_nrows - 1); sr_i >= 8; sr_i--) {
+                unsigned char rr = (unsigned char)sr_i;
+                SET_FLAT_ROW(bg_p0, rr);
+                if (BG_IS_SOLID(bg_p0[mid_c])) {
+                    SET_FLAT_ROW(bg_p1, (unsigned char)(rr - 1));
+                    if (!BG_IS_SOLID(bg_p1[mid_c])) {
+                        b_floor = rr;
+                        break;
+                    }
+                }
+            }
+            if (!b_floor) b_floor = 22;
+        } else {
+            /* Tall boss arena: scan down from row 3 at boss_col+4 (matching adv_load.c) */
+            unsigned char bc = ((unsigned int)adv.boss_col + 4 < bg_ncols)
+                               ? (unsigned char)(adv.boss_col + 4) : (unsigned char)(bg_ncols - 1);
+            for (r = 3; r < bg_nrows; r++) {
+                rp = bg_row_ptr(r);
+                if (BG_IS_SOLID(rp[bc])) {
+                    b_floor = r;
+                    break;
+                }
+            }
+            if (!b_floor) b_floor = 20;
+        }
+        {
+            unsigned char r0 = (b_floor > (unsigned char)(FUJI_TH + 2))
+                               ? (unsigned char)(b_floor - FUJI_TH) : 2;
+            unsigned char share_f = (unsigned char)((b_floor + ARENA_ROW_OFF) & 1);
+            bg_stamp_giant_fuji(r0, fc, stage_fuji_theme[stage], share_f);
+        }
+    }
 
+    if (!bg_tall) {
         if (rec->flags & BG_F_MTNS) {
-            /* Ground-anchored 6x2 distant mountain strips: only where solid ground spans
-               all 6 cols underneath and the full 6x2 silhouette is unobstructed. */
+            /* Ground-anchored 6x2 distant mountain strips along the pre-boss path only */
             bg_pp4 = 8;
             bg_t = 1;
-            for (c = 2; c < (unsigned char)(bg_ncols - 8); c = (unsigned char)(c + 6)) {
+            for (c = 2; c + 6 < x_lim; c = (unsigned char)(c + 6)) {
                 if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
                 f_r = bg_find_flat_floor((unsigned char)(c + 3));
                 if (f_r >= 12 && ((f_r + ARENA_ROW_OFF) & 1) == 0 &&
@@ -586,24 +638,6 @@ void adv_paint_backdrop_b10(unsigned char stage) {
             for (c = 2; c < (unsigned char)(bg_ncols - 2); c++) {
                 bg_pc = c;
                 bg_put_fast();
-            }
-        }
-    } else {
-        if (rec->flags & BG_F_FUJI) {
-            c = 8;
-            while (c < (unsigned char)(bg_ncols - 12)) {
-                if (bg_rect_clear(5, c, 10, 4)) {
-                    bg_stamp_fuji(5, c);
-                }
-                if (c >= (unsigned char)(bg_ncols - 48)) break;
-                c = (unsigned char)(c + 36);
-            }
-        }
-        if (rec->flags & BG_F_MTNS) {
-            for (c = 2; c < (unsigned char)(bg_ncols - 6); c = (unsigned char)(c + 6)) {
-                if (bg_rect_clear(9, c, 6, 2)) {
-                    bg_stamp_rect(9, c, 6, 2, 0xE1, 2);
-                }
             }
         }
     }

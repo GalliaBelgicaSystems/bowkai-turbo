@@ -97,8 +97,8 @@ static const unsigned char arena_bgm_tbl[ARENA_COUNT] = {
     BGM_ARENA_KEEP
 };
 
-/* Boss type (0..13 from src/game.h) -> dedicated Yokai boss theme */
-static const unsigned char boss_bgm_tbl[14] = {
+/* Boss type (0..17 from src/game.h) -> dedicated Yokai boss theme */
+static const unsigned char boss_bgm_tbl[18] = {
     BGM_BOSS_SHOGUN,      /*  0: BOSS_TENGU */
     BGM_BOSS_SHOGUN,      /*  1: BOSS_SHOGUN */
     BGM_BOSS_OROCHI,      /*  2: BOSS_OROCHI */
@@ -112,7 +112,11 @@ static const unsigned char boss_bgm_tbl[14] = {
     BGM_BOSS_ONI,         /* 10: BOSS_ONI */
     BGM_BOSS_GASHADOKURO, /* 11: BOSS_GASHADOKURO */
     BGM_BOSS_OROCHI,      /* 12: BOSS_OROCHI_FULL */
-    BGM_BOSS_NUREONNA     /* 13: BOSS_NUREONNA */
+    BGM_BOSS_NUREONNA,    /* 13: BOSS_NUREONNA */
+    BGM_BOSS_SHOGUN,      /* 14: BOSS_RAIJIN */
+    BGM_BOSS_ONI,         /* 15: BOSS_USHIONI */
+    BGM_BOSS_YUKIONNA,    /* 16: BOSS_KAMAITACHI */
+    BGM_BOSS_OROCHI       /* 17: BOSS_OTAKEMARU (Final Boss!) */
 };
 
 /* ZEROPAGE music decoder state (zero cost in $0300-$07FF BSS / C stack!) */
@@ -516,7 +520,7 @@ void bgm_start_round_b0(void) {
     }
     if (game_mode == MODE_ADVENTURE) {
         if (adv_boss_rush || (adv.boss_lock && adv.boss_active)) {
-            trk = (adv.boss_type < 14) ? boss_bgm_tbl[adv.boss_type] : BGM_BOSS_SHOGUN;
+            trk = (adv.boss_type < 18) ? boss_bgm_tbl[adv.boss_type] : BGM_BOSS_SHOGUN;
         } else {
             trk = (unsigned char)(BGM_STAGE1 + ((adv.stage < 12) ? adv.stage : 0));
             /* Changing Zone 0 -> Zone 1 within the same stage: continue seamlessly! */
@@ -684,7 +688,7 @@ unsigned char sfx_pre_b0(void) {
             if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0) {
                 boss_was_alive = 1;
                 if (music_on && bgm_track != BGM_VICTORY) {
-                    unsigned char want = (adv.boss_type < 14) ? boss_bgm_tbl[adv.boss_type] : BGM_BOSS_SHOGUN;
+                    unsigned char want = (adv.boss_type < 18) ? boss_bgm_tbl[adv.boss_type] : BGM_BOSS_SHOGUN;
                     if (bgm_track != want) bgm_start_b0(want);
                 }
             } else if (boss_was_alive && adv.boss_hp == 0 && adv.clear == 1) {

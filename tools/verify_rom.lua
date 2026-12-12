@@ -1902,13 +1902,15 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
             if by < min_by then min_by = by end
             if by > max_by then max_by = by end
             local ho, po, fo, fbo = 0, 0, 0, 0
+            local bph = memory.readbyte(ADV_BASE + OFF_BOSS_INV + 1)
             for e = 0, 63 do
                 local oy = memory.readbyte(ADDR_OAM_BUF + e * 4)
                 if oy < 240 then
                     local t = memory.readbyte(ADDR_OAM_BUF + e * 4 + 1)
                     if t >= 0xD0 and t <= 0xD3 then ho = ho + 1 end
-                    if t >= 0x80 and t <= 0xAF then po = po + 1 end
-                    if (t >= 0x60 and t <= 0x7F) or (t >= 0xB0 and t <= 0xCF) then fo = fo + 1 end
+                    if t >= 0x80 and t <= 0xA3 then
+                        if bph == 2 then fo = fo + 1 else po = po + 1 end
+                    end
                     if t >= 0xD4 and t <= 0xD7 then fbo = fbo + 1 end
                 end
             end
@@ -2410,7 +2412,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 5 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 6 (SKY SHRINE) with HP=3")
 
-check(run_boss_defeat(186, 4, 128, false, nil, true), "Expected Boss 6 (Kenshin) defeated -> Stage 7 (TIGER LAIR)")
+check(run_boss_defeat(186, 14, 128, false, nil, true), "Expected Boss 6 (Raijin) defeated -> Stage 7 (TIGER LAIR)")
 for _ = 1, 360 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 6 then break end
     step_n(1)
@@ -2529,7 +2531,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 9 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 10 (EMBER DUNES) with HP=3")
 
-check(run_boss_defeat(186, 10, 64, false, nil, true), "Expected Boss 10 (Oni rematch) defeated -> Stage 11 (WINTER PALACE)")
+check(run_boss_defeat(186, 15, 64, false, nil, true), "Expected Boss 10 (Ushi-oni) defeated -> Stage 11 (WINTER PALACE)")
 for _ = 1, 360 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 10 then break end
     step_n(1)
@@ -2537,7 +2539,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 10 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 11 (WINTER PALACE) with HP=3")
 
-local adv_victory = run_boss_defeat(186, 8, 64, true, nil, true)
+local adv_victory = run_boss_defeat(186, 16, 64, true, nil, true)
 if not adv_victory then
     for _ = 1, 60 do
         if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then adv_victory = true; break end
@@ -2821,8 +2823,8 @@ local function test_boss_rush()
     -- Chain through ALL 11 campaign bosses (0..10) -> ADVENTURE CLEAR!
     local expected_types = {
         [0] = 0,  [1] = 10, [2] = 9,  [3] = 3,
-        [4] = 8,  [5] = 4,  [6] = 11, [7] = 12,
-        [8] = 13, [9] = 10, [10] = 8
+        [4] = 8,  [5] = 14, [6] = 11, [7] = 12,
+        [8] = 13, [9] = 15, [10] = 16
     }
     for stg = 0, 9 do
         memory.writebyte(ADV_BASE + OFF_BOSS_HP, 0)

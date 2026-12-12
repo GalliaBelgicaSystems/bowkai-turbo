@@ -209,7 +209,7 @@ static void tsuchi_spawn_volley(unsigned char mx, unsigned char my) {
 
 static void adv_step_boss_platformer(unsigned char jump_vy) {
     unsigned int min_bx = adv.boss_cam_x + 8;
-    unsigned int max_bx = adv.boss_cam_x + 216;
+    unsigned int max_bx = adv.boss_cam_x + 196;
     signed int nx, ny;
     unsigned int xl, xr, old_bot, bot;
     unsigned char c1, c2, hit;
@@ -229,17 +229,17 @@ static void adv_step_boss_platformer(unsigned char jump_vy) {
             adv.boss_x = (unsigned int)nx;
         }
         if (adv.boss_vx > 0) {
-            xr = adv.boss_x + 29;
-            if (adv_col_at(xr, adv.boss_y + 4) >= COL_SOLID ||
-                adv_col_at(xr, adv.boss_y + 26) >= COL_SOLID) {
-                adv.boss_x = (xr & 0xFFF8U) - 30;
+            xr = adv.boss_x + 44;
+            if (adv_col_at(xr, adv.boss_y + 6) >= COL_SOLID ||
+                adv_col_at(xr, adv.boss_y + 40) >= COL_SOLID) {
+                adv.boss_x = (xr & 0xFFF8U) - 45;
                 if (adv.boss_gnd) { adv.boss_vy = -(signed char)jump_vy; adv.boss_gnd = 0; }
                 else adv.boss_vx = -adv.boss_vx;
             }
         } else {
             xl = adv.boss_x + 2;
-            if (adv_col_at(xl, adv.boss_y + 4) >= COL_SOLID ||
-                adv_col_at(xl, adv.boss_y + 26) >= COL_SOLID) {
+            if (adv_col_at(xl, adv.boss_y + 6) >= COL_SOLID ||
+                adv_col_at(xl, adv.boss_y + 40) >= COL_SOLID) {
                 adv.boss_x = (xl & 0xFFF8U) + 6;
                 if (adv.boss_gnd) { adv.boss_vy = -(signed char)jump_vy; adv.boss_gnd = 0; }
                 else adv.boss_vx = -adv.boss_vx;
@@ -247,17 +247,17 @@ static void adv_step_boss_platformer(unsigned char jump_vy) {
         }
     }
 
-    /* Gravity & vertical step */
+    /* Gravity & vertical step (48x48 imposing boss height) */
     if ((frame_cnt & 1) == 0 && adv.boss_vy < 4) adv.boss_vy++;
-    old_bot = adv.boss_y + 32;
+    old_bot = adv.boss_y + 48;
     ny = (signed int)adv.boss_y + adv.boss_vy;
     if (ny < ARENA_Y_TOP + 8) { ny = ARENA_Y_TOP + 8; adv.boss_vy = 0; }
     if (ny > (signed int)adv.rows * 8 - 16) ny = (signed int)adv.rows * 8 - 16;
     adv.boss_y = (unsigned int)ny;
     adv.boss_gnd = 0;
 
-    xl = adv.boss_x + 4;
-    xr = adv.boss_x + 26;
+    xl = adv.boss_x + 6;
+    xr = adv.boss_x + 42;
     if (adv.boss_vy < 0) {
         if (adv_col_at(xl, adv.boss_y + 2) >= COL_SOLID ||
             adv_col_at(xr, adv.boss_y + 2) >= COL_SOLID) {
@@ -265,7 +265,7 @@ static void adv_step_boss_platformer(unsigned char jump_vy) {
             adv.boss_vy = 0;
         }
     } else {
-        bot = adv.boss_y + 32;
+        bot = adv.boss_y + 48;
         c1 = adv_col_at(xl, bot);
         c2 = adv_col_at(xr, bot);
         hit = (c1 >= COL_SOLID || c2 >= COL_SOLID);
@@ -274,7 +274,7 @@ static void adv_step_boss_platformer(unsigned char jump_vy) {
             if (old_bot <= ptop) hit = 1;
         }
         if (hit) {
-            adv.boss_y = ((((bot - ARENA_Y_TOP) & 0xFFF8U) + ARENA_Y_TOP) - 32);
+            adv.boss_y = ((((bot - ARENA_Y_TOP) & 0xFFF8U) + ARENA_Y_TOP) - 48);
             adv.boss_vy = 0;
             adv.boss_gnd = 1;
         }
@@ -282,10 +282,10 @@ static void adv_step_boss_platformer(unsigned char jump_vy) {
 
     /* Grounded boss seeks player vertically across arena platforms */
     if (adv.boss_gnd && p_alive[0]) {
-        if (adv.py > adv.boss_y + 28 && (frame_cnt & 15) == 0 && adv_col_at(adv.boss_x + 16, adv.boss_y + 33) == COL_ONEWAY) {
+        if (adv.py > adv.boss_y + 44 && (frame_cnt & 15) == 0 && adv_col_at(adv.boss_x + 24, adv.boss_y + 49) == COL_ONEWAY) {
             adv.boss_drop = 12;
             adv.boss_gnd = 0;
-        } else if (adv.py + 18 < adv.boss_y + 16 && (adv.boss_tmr == 18 || adv.boss_tmr == 34)) {
+        } else if (adv.py + 18 < adv.boss_y + 24 && (adv.boss_tmr == 18 || adv.boss_tmr == 34)) {
             adv.boss_vy = -(signed char)jump_vy;
             adv.boss_gnd = 0;
         }
@@ -470,19 +470,21 @@ void adv_step_enemies_boss_b5(void) {
     /* End Boss AI */
     if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0) {
         unsigned int min_bx = adv.boss_cam_x + 12;
-        unsigned int max_bx = adv.boss_cam_x + 212;
+        unsigned int max_bx = adv.boss_cam_x + 196;
         if (adv.boss_inv > 0) adv.boss_inv--;
-        adv.boss_dir = (adv.px + 6 < adv.boss_x + 16) ? 1 : 0;
+        adv.boss_dir = (adv.px + 6 < adv.boss_x + 24) ? 1 : 0;
 
         { unsigned char bt = (unsigned char)BOSS_FAMILY(adv.boss_type);
-        if (adv.boss_type >= BOSS_YUKIONNA) {
-            unsigned int band_top = (adv.boss_floor_y >= 176) ? (adv.boss_floor_y - 144) : 40;
-            unsigned int band_bot = (adv.boss_floor_y >= 96) ? (adv.boss_floor_y - 58) : 120;
+        if (adv.boss_type >= BOSS_RAIJIN) {
+            bank_call_b11(1);
+        } else if (adv.boss_type >= BOSS_YUKIONNA) {
+            unsigned int band_top = (adv.boss_floor_y >= 176) ? (adv.boss_floor_y - 152) : 32;
+            unsigned int band_bot = (adv.boss_floor_y >= 96) ? (adv.boss_floor_y - 64) : 112;
             unsigned char fast = (adv.boss_max_hp >= 12) ? 1 : 0;
             if (adv.boss_type == BOSS_NUREONNA) {
                 /* Nure-onna: ghostly sea-serpent emerging from 6 floor/wall/ceiling holes,
                    flying hole-to-hole across the chamber, and sometimes peeking out to throw a fireball! */
-                static const unsigned char nure_hx[6] = { 44, 180, 0, 216, 180, 44 };
+                static const unsigned char nure_hx[6] = { 44, 172, 0, 196, 172, 44 };
                 static const unsigned char nure_hym[6] = { 0, 1, 2, 2, 0, 1 };
                 static const unsigned char nure_hspr[6] = {
                     SPR_BOSS_NURE_FLOOR, SPR_BOSS_NURE_CEIL, SPR_BOSS_NURE_WALL,
@@ -490,7 +492,7 @@ void adv_step_enemies_boss_b5(void) {
                 };
                 /* Reuse existing locals band_top/band_bot/ex/ey/ay (0 bytes added to ADV_BSS) */
                 band_top = adv.cam_y + 24;
-                band_bot = (adv.boss_floor_y >= 32) ? (adv.boss_floor_y - 32) : 160;
+                band_bot = (adv.boss_floor_y >= 48) ? (adv.boss_floor_y - 48) : 144;
                 ay = (band_top + band_bot) >> 1;
                 sp_d = (unsigned char)adv.boss_vx;
                 if (sp_d >= 6) sp_d = 0;
@@ -709,10 +711,10 @@ void adv_step_enemies_boss_b5(void) {
                     }
                 }
             } else if (adv.boss_type == BOSS_ONI) {
-                /* Oni: grounded club-smashing bruiser. Alternates Club Smash (sends 3-frame
+                /* Oni: grounded club-smashing bruiser (48x48). Alternates Club Smash (sends 3-frame
                    jumpable ground shockwave toward player) and Jump-Slam (landing ejects 2
                    projectiles diagonally up-left and up-right). */
-                band_bot = adv.boss_floor_y - 32; /* floor_top */
+                band_bot = adv.boss_floor_y - 48; /* floor_top */
                 adv_step_boss_proj(2);
                 if (adv.boss_phase == 0) {
                     /* Settle onto arena floor if spawned higher (tall stage), then stalk player */
@@ -723,7 +725,7 @@ void adv_step_enemies_boss_b5(void) {
                         adv.boss_y = band_bot;
                     }
                     adv.boss_gnd = 1;
-                    if (ABS_DIFF16_LT(adv.px + 6, adv.boss_x + 16, 40)) {
+                    if (ABS_DIFF16_LT(adv.px + 6, adv.boss_x + 24, 48)) {
                         adv.boss_vx = 0;
                     } else {
                         adv.boss_vx = adv.boss_dir ? -1 : 1;
@@ -930,8 +932,8 @@ void adv_step_enemies_boss_b5(void) {
                 if (adv.boss_x <= min_bx) adv.boss_vx = 1;
             }
             {
-                unsigned int band_top = (adv.boss_floor_y >= 184) ? adv.boss_floor_y - 144 : 40;
-                unsigned int band_bot = adv.boss_floor_y - 48;
+                unsigned int band_top = (adv.boss_floor_y >= 184) ? adv.boss_floor_y - 152 : 32;
+                unsigned int band_bot = adv.boss_floor_y - 64;
                 if ((frame_cnt & 1) == 0) {
                     if (adv.boss_vy > 0) {
                         adv.boss_y++;
@@ -997,8 +999,9 @@ void adv_step_enemies_boss_b5(void) {
         }
         }
 
-        /* Player vs Boss collision (Orochi BG coils do 0 damage; Nure-onna hidden in hole does 0 damage) */
-        if (adv.boss_type == BOSS_NUREONNA && adv.boss_phase == 0) {
+        /* Player vs Boss collision (Orochi BG coils, Nure-onna hidden, Otakemaru vortex teleport do 0 damage) */
+        if ((adv.boss_type == BOSS_NUREONNA && adv.boss_phase == 0) ||
+            (adv.boss_type == BOSS_OTAKEMARU && adv.boss_phase == 2)) {
         } else if (adv.boss_type == BOSS_OROCHI_FULL) {
             if (p_alive[0] && (adv.boss_phase == 3 || (adv.boss_phase == 2 && orochi_cy + 24 >= orochi_ty))) {
                 sp_sx = (unsigned char)((unsigned char)(adv.px - adv.boss_cam_x) + 18 - orochi_cx);
@@ -1012,24 +1015,25 @@ void adv_step_enemies_boss_b5(void) {
                 adv_hurt_player(0);
             }
         } else if (p_alive[0] &&
-            adv.px + PLR_W >= adv.boss_x + 2 && adv.px <= adv.boss_x + 28 &&
-            adv.py + PLR_H >= adv.boss_y + 2 && adv.py <= adv.boss_y + 30) {
-            if (p_vy[0] > 8 && adv.py + PLR_H <= adv.boss_y + 10 && adv.boss_inv == 0) {
+            adv.px + PLR_W >= adv.boss_x + 6 && adv.px <= adv.boss_x + 42 &&
+            adv.py + PLR_H >= adv.boss_y + 6 && adv.py <= adv.boss_y + 44) {
+            if (p_vy[0] > 8 && adv.py + PLR_H <= adv.boss_y + 14 && adv.boss_inv == 0 &&
+                !(adv.boss_type == BOSS_KAMAITACHI && adv.boss_phase == 2 && adv.boss_tmr <= 32)) {
                 p_vy[0] = -48;
                 if (adv.boss_hp > 1) adv.boss_hp--;
                 else adv.boss_hp = 0;
                 adv.boss_inv = 24;
                 hud_dirty |= 2;
                 shake_tmr = 6;
-                adv_spawn_particle(adv.boss_x + 12, adv.boss_y + 4, SPR_SPARK, 3);
+                adv_spawn_particle(adv.boss_x + 20, adv.boss_y + 6, SPR_SPARK, 3);
                 if (adv.boss_hp == 0) {
                     adv.boss_active = 0;
                     adv.clear = 1;
                     if (adv.boss_type >= BOSS_YUKIONNA) {
                         for (i = 0; i < MAX_ADV_ENEMIES; i++) adv.en_type[i] = EN_NONE;
                     }
-                    puff_x[1] = (unsigned char)(adv.boss_x - adv.cam_x + 16);
-                    puff_y[1] = (unsigned char)(adv.boss_y - adv.cam_y + 16);
+                    puff_x[1] = (unsigned char)(adv.boss_x - adv.cam_x + 24);
+                    puff_y[1] = (unsigned char)(adv.boss_y - adv.cam_y + 24);
                     puff_pal[1] = 0;
                     puff_tmr[1] = PUFF_BOSS_FRAMES;
                     adv_sfx(SFX_WIN);

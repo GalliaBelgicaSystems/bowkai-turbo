@@ -4,7 +4,7 @@
 	USE_NESLIB_EXTRAS = 1
 
 	.export _exit,__STARTUP__:absolute=1
-	.export _mmc1_set_bank,_mmc1_set_chr1,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update,_bank_adv_clouds,_adv_clouds_oam_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2
+	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_fast_adv_boss48_oam_b11,_adv_clouds_oam_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2
 	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run,_fast_boss_proj_oam,_fast_boss_proj_step,_adv_draw_hud_b1,_fast_adv_arrow_step,_fast_adv_arrow_en_hit,_fast_adv_sync_screen
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.exportzp _mmc1_bank,_adv_sp_idx,_adv_sp_x,_adv_sp_c,_nmi_cnt
@@ -14,7 +14,7 @@
 	.import _a_state,_a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age,_a_kind,_a_owner,_a_dir,_a_bounce,_frame_cnt
 	.import _pt_tmr,_pt_x,_pt_y,_pt_tile,_pt_pal
 	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol,_adv_c_rows
-	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy,_smoke_step_oam_b3,_tall_store_scroll_b5,_adv_step_enemies_boss_b5,_bot_update_all_b6,_puff_tmr,_puff_x,_puff_y,_puff_pal,_game_mode,_game_state,_br_active_cnt,_br_tmr,_br_x,_br_y
+	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy,_smoke_step_oam_b3,_tall_store_scroll_b5,_adv_step_enemies_boss_b5,_bot_update_all_b6,_adv_b11_dispatch,_puff_tmr,_puff_x,_puff_y,_puff_pal,_game_mode,_game_state,_br_active_cnt,_br_tmr,_br_x,_br_y
 
 	; Linker generated symbols
 	.import __RAM_START__   ,__RAM_SIZE__
@@ -129,30 +129,22 @@ _exit:
     sei
     ldx #$ff
     txs
-    ; Initialize MMC1 (Mapper 1): Vertical mirroring (10), fix Bank 3 at $C000 (11), 4KB CHR (1)
+    ; Initialize MMC3 (Mapper 4): Vertical mirroring, disable IRQ, enable 8KB WRAM
+    ldx #0
+    stx $a000           ; Vertical mirroring
+    stx $e000           ; Disable MMC3 scanline IRQ
+    stx $8000           ; CHR0 R0 = 0
+    stx $8001
+    inx
+    stx $8000           ; CHR0 R1 = 2
+    inx
+    stx $8001
     lda #$80
-    sta $8000
-    lda #%00011110
-    sta $8000
-    lsr a
-    sta $8000
-    lsr a
-    sta $8000
-    lsr a
-    sta $8000
-    lsr a
-    sta $8000
-    ; CHR0 bank 0 -> $A000 (PT0 background)
-    lda #0
-    sta $a000
-    sta $a000
-    sta $a000
-    sta $a000
-    sta $a000
-    ; CHR1 bank 1 -> $C000 (PT1 default sprites)
+    sta $a001           ; Enable 8KB WRAM at $6000-$7FFF (writable)
+    ; CHR1 bank 1 -> R2=4..R5=7 (PT1 default sprites $1000-$1FFF)
     lda #1
     jsr _mmc1_set_chr1
-    ; PRG bank 0 -> $E000 (bit 4=0 enables 8KB battery WRAM at $6000-$7FFF)
+    ; PRG bank 0 -> R6=0, R7=1 ($8000-$BFFF)
     lda #0
     jsr _mmc1_set_bank
     ldx #0
@@ -274,31 +266,43 @@ detectNTSC:
 	.include "neslib.sinc"
 
 .segment "CODE"
-; Switch 16KB MMC1 PRG bank at $8000-$BFFF (A = bank 0..2, bit 4=0 keeps WRAM enabled)
+; Switch 16KB PRG bank at $8000-$BFFF via MMC3 R6/R7 (A = 16KB bank 0..14)
 ; Keeps a shadow in zero page so wrappers can save/restore without a `back` arg.
 _mmc1_set_bank:
 	sta <_mmc1_bank
-	sta $e000
-	lsr a
-	sta $e000
-	lsr a
-	sta $e000
-	lsr a
-	sta $e000
-	lsr a
-	sta $e000
+	asl a
+	ldx #6
+	stx $8000
+	sta $8001
+	inx
+	stx $8000
+	ora #1
+	sta $8001
 	rts
 
+; Switch 4KB CHR1 bank at $1000-$1FFF via MMC3 R2..R5 (A = 4KB bank 0..63)
 _mmc1_set_chr1:
-	sta $c000
-	lsr a
-	sta $c000
-	lsr a
-	sta $c000
-	lsr a
-	sta $c000
-	lsr a
-	sta $c000
+	asl a
+	asl a
+	ldx #2
+@c1_lp:
+	stx $8000
+	sta $8001
+	clc
+	adc #1
+	inx
+	cpx #6
+	bne @c1_lp
+	rts
+
+; Switch 1KB CHR1 slot R2 ($1000-$13FF = hero) or R4 ($1800-$1BFF = boss pose)
+_mmc3_set_r2:
+	ldx #2
+	.byte $2c		; BIT abs skips next 2 bytes (ldx #4)
+_mmc3_set_r4:
+	ldx #4
+	stx $8000
+	sta $8001
 	rts
 
 _bank_smoke_oam:
@@ -339,6 +343,16 @@ _bank_bot_update:
 	lda #6
 	jsr _mmc1_set_bank
 	jsr _bot_update_all_b6
+	jmp _bank_tramp_ret
+
+_bank_call_b11:
+	tay
+	lda <_mmc1_bank
+	pha
+	lda #11
+	jsr _mmc1_set_bank
+	tya
+	jsr _adv_b11_dispatch
 	jmp _bank_tramp_ret
 
 _bank_adv_clouds:
@@ -3776,6 +3790,77 @@ _adv_clouds_oam_b10:
 	tax
 
 @cl_done:
+	stx <_spr_idx
+	rts
+
+; ============================================================================
+; BANK11: Blazing-fast sparse 48x48 multi-palette boss OAM emitter
+;   Inputs: zp_sx, zp_sy = screen top-left; zp_sa = 0 or $40 (OAM_FLIP_H);
+;           (zp_px/zp_py) = pointer to 36-byte per-tile attr table ($FF = skip)
+;   MMC3 R4 ($1800-$1BFF, tiles $80..$A3) already mapped to current pose bank.
+; ============================================================================
+.segment "BANK11"
+
+b48_row_y:
+	.byte  0,  0,  0,  0,  0,  0
+	.byte  8,  8,  8,  8,  8,  8
+	.byte 16, 16, 16, 16, 16, 16
+	.byte 24, 24, 24, 24, 24, 24
+	.byte 32, 32, 32, 32, 32, 32
+	.byte 40, 40, 40, 40, 40, 40
+b48_col_x:
+	.byte  0,  8, 16, 24, 32, 40
+	.byte  0,  8, 16, 24, 32, 40
+	.byte  0,  8, 16, 24, 32, 40
+	.byte  0,  8, 16, 24, 32, 40
+	.byte  0,  8, 16, 24, 32, 40
+	.byte  0,  8, 16, 24, 32, 40
+b48_col_fx:
+	.byte 40, 32, 24, 16,  8,  0
+	.byte 40, 32, 24, 16,  8,  0
+	.byte 40, 32, 24, 16,  8,  0
+	.byte 40, 32, 24, 16,  8,  0
+	.byte 40, 32, 24, 16,  8,  0
+	.byte 40, 32, 24, 16,  8,  0
+
+_fast_adv_boss48_oam_b11:
+	ldx <_spr_idx
+	ldy #0
+@b48_lp:
+	lda (<_zp_px),y
+	bmi @b48_next		; $FF = empty transparent tile -> skip!
+	cpx #248
+	bcs @b48_done
+	ora <_zp_sa		; combine per-tile palette (0..3) with flip bit ($00/$40)
+	sta OAM_BUF+2,x
+	lda b48_row_y,y
+	clc
+	adc <_zp_sy
+	cmp #232
+	bcs @b48_next		; off bottom of screen -> skip
+	sta OAM_BUF+0,x
+	tya
+	ora #$80		; tiles $80..$A3 in MMC3 R4
+	sta OAM_BUF+1,x
+	lda <_zp_sa
+	bne @b48_flp
+	lda b48_col_x,y
+	jmp @b48_xok
+@b48_flp:
+	lda b48_col_fx,y
+@b48_xok:
+	clc
+	adc <_zp_sx
+	sta OAM_BUF+3,x
+	inx
+	inx
+	inx
+	inx
+@b48_next:
+	iny
+	cpy #36
+	bne @b48_lp
+@b48_done:
 	stx <_spr_idx
 	rts
 

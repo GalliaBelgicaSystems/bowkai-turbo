@@ -4734,6 +4734,18 @@ def build_chr():
     #   Banks 24..26: PT1 Boss Bank 1 — Daitengu/Kenshin (Samurai, Ninja, Ashigaru)
     #   Banks 27..29: PT1 Boss Bank 4 — Oni (Samurai, Ninja, Ashigaru)
     #   Banks 30..31: 2 spare 4KB CHR banks
+    # Build all 10 imposing 48x48 multi-palette boss pose banks (1KB banks 112..178)
+    # + 4KB projectile base banks 24..27 (Raijin, Ushi-oni, Kamaitachi, Otakemaru)
+    from gen_bosses48 import build_all_bosses48
+    new_boss_pt1, pose_banks_1k = build_all_bosses48(pt1)
+
+    # 256 KB CHR-ROM = 256 x 1KB MMC3 banks (NES_CHR_BANKS = 32 in nes.cfg):
+    #   4KB Banks 0..23  (1KB 0..95):   Base PT0/PT1, existing boss projectile banks, traversal, heroes R2=(52,84,88,92)
+    #   4KB Banks 24..27 (1KB 96..111): Raijin, Ushi-oni, Kamaitachi, Otakemaru projectile base banks
+    #   1KB Banks 112..178 (67 KB):     All 67 imposing 48x48 multi-palette boss poses (mapped to MMC3 R4!)
+    #   1KB Banks 179..255 (77 KB):     77 spare 1KB CHR banks for future expansion
+    spare_1k = 256 - (28 * 4 + len(pose_banks_1k))
+    assert spare_1k >= 0, f"CHR overflow: {spare_1k}"
     chr_data = (
         b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1_tsuchi)
         + b"".join(pt1_oni) + b"".join(pt1_gasha) + b"".join(pt0_gasha_idle) + b"".join(pt0_gasha_roar)
@@ -4742,11 +4754,12 @@ def build_chr():
         + b"".join(pt0_japan) + b"".join(pt0_ice) + b"".join(pt0_hell) + b"".join(pt0_wartorn) + b"".join(pt0_sky)
         + b"".join(pt1_arcade) + b"".join(pt1_tele)
         + b"".join(pt1_adv_samurai) + b"".join(pt1_adv_ninja) + b"".join(pt1_adv_ashigaru)
-        + b"".join(pt1_b1_samurai) + b"".join(pt1_b1_ninja) + b"".join(pt1_b1_ashigaru)
-        + b"".join(pt1_b4_samurai) + b"".join(pt1_b4_ninja) + b"".join(pt1_b4_ashigaru)
-        + b"".join(pt0) * 2
+        + b"".join(new_boss_pt1["raijin"]) + b"".join(new_boss_pt1["ushioni"])
+        + b"".join(new_boss_pt1["kamaitachi"]) + b"".join(new_boss_pt1["otakemaru"])
+        + b"".join(pose_banks_1k)
+        + bytes(spare_1k * 1024)
     )
-    assert len(chr_data) == 131072, f"Expected 131072 bytes, got {len(chr_data)}"
+    assert len(chr_data) == 262144, f"Expected 262144 bytes, got {len(chr_data)}"
 
     os.makedirs(os.path.dirname(OUT_CHR), exist_ok=True)
     with open(OUT_CHR, "wb") as f:

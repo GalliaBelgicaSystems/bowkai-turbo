@@ -281,6 +281,21 @@
 #define SPR_BOSS_NURE_RISE   0xC0
 #define SPR_NURE_HOLE        0xD0  /* 16x16 dark burrow/water portal hole */
 #define SPR_NURE_FIRE        0xD4  /* 16x16 blazing crimson-gold serpent fireball */
+/* CHR1 Banks 24..27: New Yokai Boss Projectiles (Raijin, Ushi-oni, Kamaitachi, Otakemaru) */
+#define SPR_RAIJIN_ORB       0x60  /* Bank 24: 16x16 bouncing golden thunder orb */
+#define SPR_RAIJIN_BOLT      0x64  /* Bank 24: 16x16 vertical lightning column segment */
+#define SPR_RAIJIN_SPLASH    0x68  /* Bank 24: 16x16 floor lightning splash */
+#define SPR_RAIJIN_SPARK     0x6C  /* Bank 24: 16x16 telegraph electric burst */
+#define SPR_USHI_FIRE        0x60  /* Bank 25: 16x16 magma fireball */
+#define SPR_USHI_FLAME       0x64  /* Bank 25: 16x16 ground fire burst */
+#define SPR_USHI_CLANG       0x68  /* Bank 25: 16x16 frontal horn arrow-deflect spark */
+#define SPR_KAMA_BLADE       0x60  /* Bank 26: 16x16 crescent ice-wind slash blade */
+#define SPR_KAMA_WAVE        0x64  /* Bank 26: 16x16 wide wind wave */
+#define SPR_KAMA_WHIRL       0x68  /* Bank 26: 16x16 mini whirlwind */
+#define SPR_OTA_SWORD_G      0x60  /* Bank 27: 16x16 Sacred Gold Sword */
+#define SPR_OTA_SWORD_B      0x64  /* Bank 27: 16x16 Sacred Blue Sword */
+#define SPR_OTA_SWORD_R      0x68  /* Bank 27: 16x16 Sacred Red Sword */
+#define SPR_OTA_BOLT         0x6C  /* Bank 27: 16x16 Dark Storm Lightning Column */
 #define SPR_PUP_LBL_BASE     0x80  /* CHR1 banks 1 & 13: 9x 48x8 (6 tiles) floating powerup pickup labels */
 #define SPR_ICE_SHARD_H     0xEB  /* Ice shard horizontal (E/W via OAM_FLIP_H) */
 #define SPR_ICE_SHARD_D    0xEC  /* Ice shard diagonal (NE/NW/SE/SW via OAM_FLIP_H/V) */
@@ -327,16 +342,18 @@ extern unsigned char zp_i;
 /* Shadow of the PRG bank mapped at $8000-$BFFF, kept by mmc1_set_bank.
    Read it to save the current bank; never write it directly. */
 extern unsigned char mmc1_bank;
-/* Switch 4KB CHR bank mapped at PPU $1000-$1FFF (PT1 sprites). */
+/* Switch 4KB CHR bank mapped at PPU $1000-$1FFF (PT1 sprites, MMC3 R2..R5). */
 void __fastcall__ mmc1_set_chr1(unsigned char bank);
-/* Switch 4KB CHR bank mapped at PPU $0000-$0FFF (PT0 background). Zero FIXED/BSS cost. */
+/* Switch 1KB CHR1 slot R2 ($1000-$13FF = hero) or R4 ($1800-$1BFF = boss pose). */
+void __fastcall__ mmc3_set_r2(unsigned char k1);
+void __fastcall__ mmc3_set_r4(unsigned char k1);
+/* Switch 4KB CHR bank mapped at PPU $0000-$0FFF (PT0 background, MMC3 R0/R1). */
 #define MMC1_SET_CHR0(b) do { \
-    zp_tmp = (b); \
-    *(volatile unsigned char *)0xA000 = zp_tmp; zp_tmp >>= 1; \
-    *(volatile unsigned char *)0xA000 = zp_tmp; zp_tmp >>= 1; \
-    *(volatile unsigned char *)0xA000 = zp_tmp; zp_tmp >>= 1; \
-    *(volatile unsigned char *)0xA000 = zp_tmp; zp_tmp >>= 1; \
-    *(volatile unsigned char *)0xA000 = zp_tmp; \
+    zp_tmp = (unsigned char)((b) << 2); \
+    *(volatile unsigned char *)0x8000 = 0; \
+    *(volatile unsigned char *)0x8001 = zp_tmp; \
+    *(volatile unsigned char *)0x8000 = 1; \
+    *(volatile unsigned char *)0x8001 = (unsigned char)(zp_tmp + 2); \
 } while (0)
 extern unsigned char adv_sp_idx;
 extern unsigned char adv_sp_x[2];
@@ -467,6 +484,10 @@ void __fastcall__ fast_arrow_save(void);
 #define BOSS_GASHADOKURO 11
 #define BOSS_OROCHI_FULL 12
 #define BOSS_NUREONNA    13
+#define BOSS_RAIJIN      14
+#define BOSS_USHIONI     15
+#define BOSS_KAMAITACHI  16
+#define BOSS_OTAKEMARU   17
 /* AI handler + metasprite family: PT1 bank 1 holds 4 boss pairs; BOSS_YUKIONNA
    uses CHR1 bank 2, BOSS_TSUCHIGUMO bank 3, BOSS_ONI bank 4. */
 #define BOSS_FAMILY(t)  ((t) & 3)
@@ -779,6 +800,9 @@ unsigned char adv_fire_arrow_b1(unsigned char owner, unsigned int wx, unsigned i
    stable code. */
 unsigned char bank_adv_col(unsigned int wx, unsigned int wy, unsigned char tall);
 void bank_adv_actors(void);
+void __fastcall__ bank_call_b11(unsigned char fn);
+void __fastcall__ fast_adv_boss48_oam_b11(void);
+void __fastcall__ adv_b11_dispatch(unsigned char fn);
 unsigned char bank_adv_work(unsigned char *vbuf, unsigned char pos, unsigned char do_stream);
 void bank_tall_scroll(void);
 void bank_adv_hud(void);

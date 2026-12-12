@@ -31,30 +31,30 @@ typedef struct {
 #define BOSS_F_YFLOOR 0x02
 
 static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
-    /* Stage 1 (Bamboo Gauntlet, Japanese village): Daitengu airborne opener */
-    { BOSS_TENGU,      6,  168, 84,  -1, 1, 50, 0 },
-    /* Stage 2 (Oni Citadel, Japanese stone castle): Oni club-smash & jump-slam */
-    { BOSS_ONI,        8,  176, 168, -1, 0, 38, BOSS_F_GND },
-    /* Stage 3 (Mist Temple, Japanese shrine): Tsuchigumo dangling center spider */
-    { BOSS_TSUCHIGUMO, 8,  112, 84,   0, 1, 44, 0 },
-    /* Stage 4 (Demon Spire, desert ruins): Tamamo-no-Mae 9-tailed fox */
-    { BOSS_TAMAMO,     10, 176, 168, -2, 0, 35, BOSS_F_GND | BOSS_F_YFLOOR },
-    /* Stage 5 (Frost Temple, snow & ice): Yuki-Onna floating bullet-hell ice spirit */
-    { BOSS_YUKIONNA,   10, 168, 84,  -1, 1, 44, 0 },
-    /* Stage 6 (Sky Shrine, Japanese shrine): Kenshin alpine duel (tall arena floor) */
-    { BOSS_KENSHIN,    8,  168, 84,  -2, 1, 44, BOSS_F_YFLOOR },
+    /* Stage 1 (Bamboo Gauntlet, Japanese village): Daitengu airborne opener (48x48) */
+    { BOSS_TENGU,      6,  160, 72,  -1, 1, 50, 0 },
+    /* Stage 2 (Oni Citadel, Japanese stone castle): Oni club-smash & jump-slam (48x48) */
+    { BOSS_ONI,        8,  168, 152, -1, 0, 38, BOSS_F_GND },
+    /* Stage 3 (Mist Temple, Japanese shrine): Tsuchigumo dangling center spider (48x48) */
+    { BOSS_TSUCHIGUMO, 8,  104, 72,   0, 1, 44, 0 },
+    /* Stage 4 (Demon Spire, desert ruins): Tamamo-no-Mae 9-tailed fox (48x48) */
+    { BOSS_TAMAMO,     10, 168, 152, -2, 0, 35, BOSS_F_GND | BOSS_F_YFLOOR },
+    /* Stage 5 (Frost Temple, snow & ice): Yuki-Onna floating bullet-hell ice spirit (48x48) */
+    { BOSS_YUKIONNA,   10, 160, 72,  -1, 1, 44, 0 },
+    /* Stage 6 (Sky Shrine, celestial clouds): Raijin Thunder God (48x48) */
+    { BOSS_RAIJIN,     10, 160, 52,  -2, 0, 38, BOSS_F_YFLOOR },
     /* Stage 7 (Tiger Lair): Gashadokuro full-height Kraid-style giant skeleton */
     { BOSS_GASHADOKURO, 12, 160, 48,   0, 0, 18, 0 },
     /* Stage 8 (Crimson Keep): Yamata-no-Orochi full-screen 8-headed hydra in BG */
     { BOSS_OROCHI_FULL, 12,  22, 98,   0, 0, 44, 0 },
-    /* Stage 9 (Iron Pagoda, Japanese pagoda): Nure-onna flying hole-to-hole serpent */
-    { BOSS_NUREONNA,   12, 172, 84,   0, 0, 28, BOSS_F_YFLOOR },
-    /* Stage 10 (Ember Dunes, desert): Oni 12 HP rematch (tall arena floor) */
-    { BOSS_ONI,        12, 176, 168, -2, 0, 30, BOSS_F_GND | BOSS_F_YFLOOR },
-    /* Stage 11 (Winter Palace, snow & ice): Yuki-Onna 12 HP finale (tall arena floor) */
-    { BOSS_YUKIONNA,   12, 168, 84,  -2, 1, 34, BOSS_F_YFLOOR },
-    /* Stage 12 (Sky Ascent, tall Japanese climb): Kenshin over scanned summit floor */
-    { BOSS_KENSHIN,    8,  120, 0,   -2, 1, 44, BOSS_F_YFLOOR }
+    /* Stage 9 (Iron Pagoda, Japanese pagoda): Nure-onna flying hole-to-hole serpent (48x48) */
+    { BOSS_NUREONNA,   12, 164, 72,   0, 0, 28, BOSS_F_YFLOOR },
+    /* Stage 10 (Ember Dunes, volcanic cavern): Ushi-oni Armored Ox-Spider (48x48) */
+    { BOSS_USHIONI,    12, 168, 152, -1, 0, 36, BOSS_F_GND | BOSS_F_YFLOOR },
+    /* Stage 11 (Winter Palace, snow & ice): Kamaitachi Twin Sickle-Weasels (48x48) */
+    { BOSS_KAMAITACHI, 12, 160, 152, -2, 0, 30, BOSS_F_GND | BOSS_F_YFLOOR },
+    /* Stage 12 (Sky Ascent, summit finale): Otakemaru Demon Emperor (48x48 Final Boss!) */
+    { BOSS_OTAKEMARU,  14, 152, 48,  -2, 0, 30, BOSS_F_YFLOOR }
 };
 
 /* Tile mapping lives in the BANK4 unpacker (src/adv_unpack.c: u_char_to_tile /
@@ -95,10 +95,7 @@ static unsigned char adv_tile_at_sr(unsigned char sr, unsigned char c) {
 }
 
 static void set_chr0_b2(unsigned char b) {
-    for (zp_i = 0; zp_i < 5; zp_i++) {
-        *(volatile unsigned char *)0xA000 = b;
-        b >>= 1;
-    }
+    MMC1_SET_CHR0(b);
 }
 
 void adv_load_stage_b2(unsigned char stage) {
@@ -261,21 +258,19 @@ void adv_load_stage_b2(unsigned char stage) {
        bank immediately in Boss Rush. Map PT0 bank 14 (generic Japanese tileset) on Japanese
        stages (1, 2, 3, 6, 9, 12), bank 6/9 on giant BG boss zones, or bank 0 on Ice/Desert. */
     {
-        static const unsigned char boss_chr1_tbl[14] = {
-            1, 1, 1, 8, 1, 1, 1, 8, 2, 3, 4, 5, 11, 12
+        static const unsigned char boss_chr1_tbl[18] = {
+            1, 1, 1, 8, 1, 1, 1, 8, 2, 3, 4, 5, 11, 12, 24, 25, 26, 27
         };
         static const unsigned char hero_trav_b2[4] = { 13, 21, 22, 23 };
-        static const unsigned char hero_b1_b2[4]   = {  1, 24, 25, 26 };
-        static const unsigned char hero_b4_b2[4]   = {  4, 27, 28, 29 };
+        static const unsigned char hero_r2_b2[4]   = { 52, 84, 88, 92 };
         static const unsigned char stage_chr0_tbl[ADV_STAGE_COUNT] = {
             14, 14, 14, 16, 15, 18, 17, 16, 17, 16, 15, 18
         };
         unsigned char bt = adv_boss_tbl[stage].type;
         unsigned char h = adv_hero & 3;
-        unsigned char c1 = (adv_boss_rush && !adv.has_portal) ? ((bt < 14) ? boss_chr1_tbl[bt] : 1) : hero_trav_b2[h];
-        if (c1 == 1) c1 = hero_b1_b2[h];
-        else if (c1 == 4) c1 = hero_b4_b2[h];
+        unsigned char c1 = (adv_boss_rush && !adv.has_portal) ? ((bt < 18) ? boss_chr1_tbl[bt] : 1) : hero_trav_b2[h];
         mmc1_set_chr1(c1);
+        if (adv_boss_rush && !adv.has_portal) mmc3_set_r2(hero_r2_b2[h]);
         c = stage_chr0_tbl[stage];
         if (!adv.has_portal) {
             if (bt == BOSS_GASHADOKURO) c = 6;
@@ -301,8 +296,8 @@ void adv_load_stage_b2(unsigned char stage) {
             adv_c_lock = 1;
             adv.boss_active = 1;
             adv.boss_drop = 0;
-            if (nrows > 26 && adv.boss_x >= adv.px && adv.boss_x < adv.px + 48) {
-                adv.boss_x = adv.boss_cam_x + 212;
+            if (nrows > 26 && adv.boss_x >= adv.px && adv.boss_x < adv.px + 56) {
+                adv.boss_x = adv.boss_cam_x + 196;
             }
         }
     }

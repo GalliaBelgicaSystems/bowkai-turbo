@@ -686,7 +686,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                 }
             }
 
-            /* Player arrows hit End Boss (Gashadokuro head-only, Orochi active head, or 32x32 boss) */
+            /* Player arrows hit End Boss (Gashadokuro head-only, Orochi active head, or 48x48 boss) */
             if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0) {
                 if (adv.boss_type == BOSS_GASHADOKURO) {
                     if (ax >= adv.boss_cam_x + 170 && ax <= adv.boss_cam_x + 218 && ay >= 32 && ay <= 112) {
@@ -700,18 +700,40 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                         play_sfx_b1(SFX_CLANG);
                         continue;
                     }
-                } else if (adv.boss_inv == 0 &&
-                           !(adv.boss_type == BOSS_NUREONNA && adv.boss_phase == 0) &&
-                           (unsigned int)(ax + 3 - adv.boss_x) <= 31 &&
-                           ay >= adv.boss_y + 2 && ay <= adv.boss_y + 30) {
-                    hit_en = 1;
-                } else if (adv.boss_type == BOSS_OROCHI_FULL &&
-                           ay <= 116 && ax >= adv.boss_cam_x + 28 && ax <= adv.boss_cam_x + 228) {
-                    a_state[i] = ARROW_STUCK;
-                    adv_ay[i] = adv.boss_floor_y - 4;
-                    a_py[i] = adv_clip_sy(adv_ay[i], cam1);
-                    a_vx[i] = 0; a_vy[i] = 0; a_age[i] = 0;
-                    continue;
+                } else if (adv.boss_type == BOSS_OROCHI_FULL) {
+                    if (adv.boss_inv == 0 &&
+                        (unsigned int)(ax + 3 - adv.boss_x) <= 31 &&
+                        ay >= adv.boss_y + 2 && ay <= adv.boss_y + 30) {
+                        hit_en = 1;
+                    } else if (ay <= 116 && ax >= adv.boss_cam_x + 28 && ax <= adv.boss_cam_x + 228) {
+                        a_state[i] = ARROW_STUCK;
+                        adv_ay[i] = adv.boss_floor_y - 4;
+                        a_py[i] = adv_clip_sy(adv_ay[i], cam1);
+                        a_vx[i] = 0; a_vy[i] = 0; a_age[i] = 0;
+                        continue;
+                    }
+                } else if ((unsigned int)(ax + 3 - adv.boss_x) <= 49 &&
+                           ay >= adv.boss_y + 2 && ay <= adv.boss_y + 46) {
+                    /* Invulnerable states: Nure-onna hidden, Kamaitachi tornado core, Otakemaru dark vortex */
+                    if ((adv.boss_type == BOSS_NUREONNA && adv.boss_phase == 0) ||
+                        (adv.boss_type == BOSS_KAMAITACHI && adv.boss_phase == 2 && adv.boss_tmr <= 32) ||
+                        (adv.boss_type == BOSS_OTAKEMARU && adv.boss_phase == 2)) {
+                        /* pass through or ignore while invulnerable */
+                    } else if (adv.boss_type == BOSS_USHIONI && adv.boss_phase < 2 &&
+                               ((adv.boss_dir && a_vx[i] > 0) || (!adv.boss_dir && a_vx[i] < 0))) {
+                        /* Ushi-oni Armored Frontal Horns deflect frontal arrows! Hit from behind or during rear-up! */
+                        a_vx[i] = (signed char)(-(a_vx[i] >> 1));
+                        a_vy[i] = -36;
+                        a_age[i] = 20;
+                        orochi_tx = (unsigned char)((ax > cam0 + 8) ? (ax - cam0 - 8) : 0);
+                        orochi_ty = (unsigned char)((ay > cam1 + 8) ? (ay - cam1 - 8) : 0);
+                        orochi_ox = 12;
+                        adv_spawn_particle(ax - 2, ay - 4, SPR_SPARK, 3);
+                        play_sfx_b1(SFX_CLANG);
+                        continue;
+                    } else if (adv.boss_inv == 0) {
+                        hit_en = 1;
+                    }
                 }
                 if (hit_en) {
                     unsigned char dmg = (kind == ARR_BOMB) ? 2 : 1;
@@ -744,8 +766,8 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                             puff_x[1] = orochi_cx; puff_y[1] = orochi_cy; puff_tmr[1] = PUFF_BOSS_FRAMES;
                             puff_x[2] = 128;       puff_y[2] = 76;        puff_tmr[2] = PUFF_BOSS_FRAMES;
                         } else {
-                            puff_x[1] = (unsigned char)(adv.boss_x - cam0 + 16);
-                            puff_y[1] = (unsigned char)(adv.boss_y - cam1 + 16);
+                            puff_x[1] = (unsigned char)(adv.boss_x - cam0 + 24);
+                            puff_y[1] = (unsigned char)(adv.boss_y - cam1 + 24);
                             puff_tmr[1] = PUFF_BOSS_FRAMES;
                         }
                         play_sfx_b1(SFX_WIN);
@@ -983,16 +1005,13 @@ void adv_step_b1(unsigned char *vbuf) {
             adv.boss_active = 1;
             pup_msg_tmr = 0;
             {
-                static const unsigned char b1_boss_chr1[14] = {
-                    1, 1, 1, 8, 1, 1, 1, 8, 2, 3, 4, 5, 11, 12
+                static const unsigned char b1_boss_chr1[18] = {
+                    1, 1, 1, 8, 1, 1, 1, 8, 2, 3, 4, 5, 11, 12, 24, 25, 26, 27
                 };
-                static const unsigned char b1_hero_b1[4] = { 1, 24, 25, 26 };
-                static const unsigned char b1_hero_b4[4] = { 4, 27, 28, 29 };
-                unsigned char c1 = (adv.boss_type < 14) ? b1_boss_chr1[adv.boss_type] : 1;
-                unsigned char h = adv_hero & 3;
-                if (c1 == 1) c1 = b1_hero_b1[h];
-                else if (c1 == 4) c1 = b1_hero_b4[h];
+                static const unsigned char b1_hero_r2[4] = { 52, 84, 88, 92 };
+                unsigned char c1 = (adv.boss_type < 18) ? b1_boss_chr1[adv.boss_type] : 1;
                 mmc1_set_chr1(c1);
+                mmc3_set_r2(b1_hero_r2[adv_hero & 3]);
             }
             if (adv.boss_type >= BOSS_YUKIONNA) {
                 for (i = 0; i < MAX_ADV_ENEMIES; i++) adv.en_type[i] = EN_NONE;

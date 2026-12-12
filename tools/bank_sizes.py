@@ -25,6 +25,10 @@ BANK_SEGS = {
     8: {"BANK8", "RODATA8", "STUB8"},
     9: {"BANK9", "RODATA9", "STUB9"},
     10: {"BANK10", "RODATA10", "STUB10"},
+    11: {"BANK11", "RODATA11", "STUB11"},
+    12: {"BANK12", "RODATA12", "STUB12"},
+    13: {"BANK13", "RODATA13", "STUB13"},
+    14: {"BANK14", "RODATA14", "STUB14"},
 }
 SWAP_CAP = 0x3FF0  # 16K minus the 16-byte stub window
 FIXED_CAP = 0x3FFA  # 16K minus the 6-byte vector table

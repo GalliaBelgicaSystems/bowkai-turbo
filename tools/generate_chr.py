@@ -1623,18 +1623,84 @@ def build_chr():
                 tile = [grid[r * 8 + py][col * 8 : (col + 1) * 8] for py in range(8)]
                 target_pt[base_idx + r * 4 + col] = encode_tile(tile)
 
-    # Stage 1: Daitengu (Pal 0: Black/Red/Cream)
-    sengoku_boss_32x32(0x60, "daitengu_idle.png", dark_thresh=26, bright_thresh=150)
-    sengoku_boss_32x32(0x70, "daitengu_atk.png", dark_thresh=26, bright_thresh=150)
-    # Stage 2: Shuten-Doji Oni Warlord (Pal 0: Black/Red/Cream)
-    sengoku_boss_32x32(0x80, "shutendoji_idle.png", dark_thresh=34, bright_thresh=145)
-    sengoku_boss_32x32(0x90, "shutendoji_atk.png", dark_thresh=34, bright_thresh=145)
-    # Stage 3: Yamata-no-Orochi (Pal 2: Black/Jade Green/Cream)
-    sengoku_boss_32x32(0xA0, "orochi_idle.png", dark_thresh=26, bright_thresh=155)
-    sengoku_boss_32x32(0xB0, "orochi_move.png", dark_thresh=26, bright_thresh=155)
-    # Stage 4: Tamamo-no-Mae (Pal 3: Black/Imperial Gold/White)
-    sengoku_boss_32x32(0xC0, "tamamo_idle.png", dark_thresh=45, bright_thresh=165)
-    sengoku_boss_32x32(0xD0, "tamamo_move.png", dark_thresh=45, bright_thresh=165)
+    # Stage 1 & Rematches (Stages 6 & 12 Kenshin): Daitengu Boss (CHR1 Bank 1 + Hero copies Banks 24..26)
+    # Extracted 1:1 pixel-exact from the native 192x108 Famicom grid in assets/reference/daitengu-boss.png:
+    #   0x60..0xDF (8x 32x32 poses, all facing RIGHT by default; Pal 0 Crimson Daitengu / Pal 1 Cobalt Kenshin):
+    #     0x60: Hover Wings UP      (Row 0 Col 0, flipped right)
+    #     0x70: Hover Wings MID     (Row 0 Col 1, flipped right)
+    #     0x80: Hover Wings DOWN    (Row 0 Col 2, flipped right)
+    #     0x90: Fan Attack Windup   (Row 1 Col 0)
+    #     0xA0: Fan Attack Swing    (Row 1 Col 1)
+    #     0xB0: Fan Attack Thrust   (Row 1 Col 2)
+    #     0xC0: Swoop Dive          (Row 2 Col 0)
+    #     0xD0: Hurt / Hit Stagger  (Row 2 Col 2)
+    #   0xEE..0xF6 (Wind / Tornado projectiles, Pal 1 Cobalt Blue + Pure White):
+    #     0xEE..0xF1: 16x16 Swirling Vertical Tornado (Row 3 Col 1)
+    #     0xF2..0xF5: 16x16 Horizontal Wind Gust Cone (Row 3 Col 2)
+    #     0xF6:       8x8 Small Wind Swirl Puff (Row 3 Col 0)
+    dt_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "daitengu-boss.png")).convert("RGBA")
+    dt_w, dt_h = dt_im.size
+    dt_px = dt_im.load()
+    dt_cw, dt_ch = dt_w / 192.0, dt_h / 108.0
+
+    def daitengu_sample_grid(x0, y0, x1, y1, wind=False, flip_h=False):
+        sw, sh = x1 - x0, y1 - y0
+        g = [[0] * sw for _ in range(sh)]
+        for ly in range(sh):
+            sy = int((y0 + ly + 0.5) * dt_ch)
+            for lx in range(sw):
+                sx = int((x0 + lx + 0.5) * dt_cw)
+                r, gr, b, a = dt_px[sx, sy]
+                if a < 128:
+                    c = 0
+                elif wind:
+                    c = 3 if (r > 195 and gr > 195 and b > 195) else 2
+                else:
+                    if r < 45 and gr < 45 and b < 45:
+                        c = 1  # black outline
+                    elif r > 140 and gr < 85:
+                        c = 2  # crimson red body/face/fan
+                    else:
+                        c = 3  # white wings/robe/beard + gold eye/fan-hilt highlight
+                g[ly][sw - 1 - lx if flip_h else lx] = c
+        return g
+
+    def daitengu_pose_32x32(base_idx, x0, y0, x1, y1, ox, oy, flip_h=False):
+        sub = daitengu_sample_grid(x0, y0, x1, y1, wind=False, flip_h=flip_h)
+        canvas = [[0] * 32 for _ in range(32)]
+        for ly, row in enumerate(sub):
+            for lx, val in enumerate(row):
+                if 0 <= oy + ly < 32 and 0 <= ox + lx < 32:
+                    canvas[oy + ly][ox + lx] = val
+        for r in range(4):
+            for col in range(4):
+                tile = [canvas[r * 8 + py][col * 8 : (col + 1) * 8] for py in range(8)]
+                pt1[base_idx + r * 4 + col] = encode_tile(tile)
+
+    daitengu_pose_32x32(0x60,  47,  2,  71, 26, ox=4, oy=6,  flip_h=True)   # Hover Wings UP
+    daitengu_pose_32x32(0x70,  73,  5,  99, 25, ox=3, oy=9,  flip_h=True)   # Hover Wings MID
+    daitengu_pose_32x32(0x80, 101,  5, 125, 25, ox=4, oy=9,  flip_h=True)   # Hover Wings DOWN
+    daitengu_pose_32x32(0x90,  50, 28,  69, 54, ox=6, oy=4,  flip_h=False)  # Fan Attack Raise
+    daitengu_pose_32x32(0xA0,  73, 35,  97, 54, ox=4, oy=11, flip_h=False)  # Fan Attack Swing
+    daitengu_pose_32x32(0xB0, 100, 35, 129, 54, ox=2, oy=11, flip_h=False)  # Fan Attack Thrust
+    daitengu_pose_32x32(0xC0,  48, 59,  71, 78, ox=5, oy=7,  flip_h=False)  # Swoop Dive
+    daitengu_pose_32x32(0xD0,  96, 61, 120, 81, ox=4, oy=8,  flip_h=False)  # Hurt / Hit Stagger
+
+    def daitengu_wind_16x16(base_idx, x0, y0, x1, y1, ox, oy):
+        sub = daitengu_sample_grid(x0, y0, x1, y1, wind=True, flip_h=False)
+        canvas = [[0] * 16 for _ in range(16)]
+        for ly, row in enumerate(sub):
+            for lx, val in enumerate(row):
+                if 0 <= oy + ly < 16 and 0 <= ox + lx < 16:
+                    canvas[oy + ly][ox + lx] = val
+        for r in range(2):
+            for col in range(2):
+                tile = [canvas[r * 8 + py][col * 8 : (col + 1) * 8] for py in range(8)]
+                pt1[base_idx + r * 2 + col] = encode_tile(tile)
+
+    daitengu_wind_16x16(0xEE,  77, 89,  91, 102, ox=1, oy=2)  # Swirling Vertical Tornado (14x13)
+    daitengu_wind_16x16(0xF2, 100, 87, 116, 102, ox=0, oy=1)  # Horizontal Wind Gust Cone (16x15)
+    pt1[0xF6] = encode_tile(daitengu_sample_grid(56, 91, 64, 99, wind=True, flip_h=False))  # 8x8 Wind Puff
 
     # CHR1 Bank 2 (4KB PT1 alt): Yuki-Onna (Pal 1: Black/Cobalt Blue/Pure White)
     # All non-boss tiles (0x00..0x5F, 0xE0..0xFF) stay identical to Bank 1.
@@ -2770,11 +2836,10 @@ def build_chr():
             tiles.append(encode_tile(tile))
         return tiles
 
-    for lbl_i, lbl_text in enumerate(PUP_LABEL_STRINGS):
-        lbl_tiles = render_pup_label_tiles(lbl_text)
+    pup_lbl_tiles_all = [render_pup_label_tiles(lbl_text) for lbl_text in PUP_LABEL_STRINGS]
+    for lbl_i, lbl_tiles in enumerate(pup_lbl_tiles_all):
         base_slot = 0x80 + lbl_i * 6
         for t_off, t_bytes in enumerate(lbl_tiles):
-            pt1[base_slot + t_off] = t_bytes
             pt1_adv_enemies[base_slot + t_off] = t_bytes
 
     # --- 6-Frame Zone-to-Zone Teleportation Beam (CHR1 Bank 20 pt1_tele) ---
@@ -2910,6 +2975,10 @@ def build_chr():
     #     0xB9..0xBC: Bramble active 16x16 thorny bush trap (2x2, Pal 2)
     #     0xBD..0xBE: Bramble despawn leaf scatter (16x16 H-mirrored, Pal 2)
     pt1_arcade = list(pt1)
+    for lbl_i, lbl_tiles in enumerate(pup_lbl_tiles_all):
+        base_slot = 0x80 + lbl_i * 6
+        for t_off, t_bytes in enumerate(lbl_tiles):
+            pt1_arcade[base_slot + t_off] = t_bytes
     sa_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "special-arrows.png")).convert("RGBA")
     sa_px = sa_im.load()
 
@@ -4869,8 +4938,8 @@ def build_chr():
         all_rows = pup_preview_specs + [("heart", 0x47, PAL_CRIMSON)]
         for i, (_, tidx, pal) in enumerate(all_rows):
             ry = 6 + i * 12
-            blit_tile(p, pt1, tidx, 6, ry, pal)
-            blit_grid(p, pt1, 0x80 + i * 6, 6, 1, 18, ry, pal)
+            blit_tile(p, pt1_arcade, tidx, 6, ry, pal)
+            blit_grid(p, pt1_arcade, 0x80 + i * 6, 6, 1, 18, ry, pal)
     save_preview("preview_powerups.png", 18 + 48 + 6, 6 + 9 * 12 + 4, _draw_pups)
     for pname, tidx, pal in pup_preview_specs:
         icon = Image.new("RGB", (10, 10), BG_COL)
@@ -5125,7 +5194,17 @@ def build_chr():
                 blit_grid(p, bank, tidx, 2, 2, 6 + c * 20, 6 + r * 22, pal)
     save_preview("preview_heroes.png", 6 + 10 * 20 + 2, 6 + 4 * 22 + 2, _draw_all_heroes)
 
-    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 17 sprite/tile previews in assets/")
+    # 18. Daitengu Boss (Bank 1 pt1: 8x 32x32 poses Crimson Daitengu + Cobalt Kenshin + Wind/Tornado VFX)
+    def _draw_daitengu(p):
+        for i in range(8):
+            blit_grid(p, pt1, 0x60 + i * 16, 4, 4, 6 + i * 36, 6, PAL_CRIMSON)
+            blit_grid(p, pt1, 0x60 + i * 16, 4, 4, 6 + i * 36, 42, PAL_BLUE)
+        blit_grid(p, pt1, 0xEE, 2, 2, 6, 80, PAL_BLUE)
+        blit_grid(p, pt1, 0xF2, 2, 2, 28, 80, PAL_BLUE)
+        blit_tile(p, pt1, 0xF6, 50, 84, PAL_BLUE)
+    save_preview("preview_daitengu.png", 6 + 8 * 36 + 2, 102, _draw_daitengu)
+
+    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 18 sprite/tile previews in assets/")
 
 
 if __name__ == "__main__":

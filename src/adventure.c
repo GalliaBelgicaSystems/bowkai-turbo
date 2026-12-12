@@ -981,6 +981,7 @@ void adv_step_b1(unsigned char *vbuf) {
             adv.boss_lock = 1;
             adv_c_lock = 1;
             adv.boss_active = 1;
+            pup_msg_tmr = 0;
             {
                 static const unsigned char b1_boss_chr1[14] = {
                     1, 1, 1, 8, 1, 1, 1, 8, 2, 3, 4, 5, 11, 12

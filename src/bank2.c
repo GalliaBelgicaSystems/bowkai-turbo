@@ -518,12 +518,7 @@ static const unsigned char adv_arr_tile2[8] = {
     SPR_ARROW_R, SPR_ARROW_UR, SPR_ARROW_U, SPR_ARROW_UR
 };
 
-/* 8 bosses share 4 sengoku metasprite pairs (PT1 0x60-0xDF is full), so the
-   base tile is indexed by BOSS_FAMILY; only the palette row is per boss. */
-static const unsigned char adv_boss_base2[4] = {
-    SPR_BOSS_TENGU_F0, SPR_BOSS_SHOGUN_F0, SPR_BOSS_OROCHI_F0, SPR_BOSS_TAMAMO_F0
-};
-static const unsigned char adv_boss_pal2[8] = { 0, 0, 2, 3, 1, 3, 1, 2 };
+static const unsigned char wf4_b2[4] = { 0x00, 0x10, 0x20, 0x10 };
 
 static void adv_draw_boss_spr_b2(unsigned int cam0) {
     unsigned int dx, sy;
@@ -605,6 +600,7 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
     if (dx >= 224) return;
     sy = adv.boss_y - adv.cam_y;
     if (sy >= 224) return;
+    atk = 0;
     if (adv.boss_type == BOSS_NUREONNA) {
         if ((adv.boss_phase == 0 || (adv.boss_phase == 2 && orochi_tx < 232 && orochi_ty < 216)) && spr_idx < 200) {
             zp_sx = (unsigned char)((adv.boss_phase == 0 ? (unsigned char)dx : orochi_tx) + 8);
@@ -615,7 +611,6 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
         }
         if (adv.boss_phase == 0) return;
         base = orochi_ox;
-        atk = 0;
         sa = orochi_oy;
     } else if (adv.boss_type == BOSS_ONI) {
         /* Oni: 8 poses in CHR1 bank 4 (0x60 idle, 0x70..0x90 walk, 0xA0 jump, 0xB0 fall, 0xC0 windup, 0xD0 slam) */
@@ -623,35 +618,28 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
         else if (adv.boss_phase == 2) base = SPR_BOSS_ONI_SLAM;
         else if (adv.boss_phase == 3) base = (adv.boss_vy <= 0) ? SPR_BOSS_ONI_JUMP : SPR_BOSS_ONI_FALL;
         else if (adv.boss_vx != 0) {
-            unsigned char wf = (unsigned char)((frame_cnt >> 3) & 3);
-            if (wf == 3) wf = 1;
-            base = (unsigned char)(SPR_BOSS_ONI_W1 + (wf << 4));
+            base = (unsigned char)(SPR_BOSS_ONI_W1 + wf4_b2[(frame_cnt >> 3) & 3]);
         } else {
             base = SPR_BOSS_ONI_IDLE;
         }
-        atk = 0;
         sa = 0; /* Crimson red Oni + cream/gold horns, loincloth & spiked club */
         if (adv.boss_dir) sa |= OAM_FLIP_H;
     } else if (adv.boss_type == BOSS_TSUCHIGUMO) {
         /* Tsuchigumo: 3-frame leg walk animation while dangling (phase 0), web-spit pose (phase 1) */
         if (adv.boss_phase != 0) {
             base = SPR_BOSS_TSUCHI_ATK;
-            atk = 0;
         } else {
-            /* 3-frame walk cycle (0, 1, 2) without pulling modulo into FIXED */
-            unsigned char wf = (unsigned char)((frame_cnt >> 3) & 3);
-            if (wf == 3) wf = 1; /* smooth 0 -> 1 -> 2 -> 1 scuttle */
             base = SPR_BOSS_TSUCHI_W0;
-            atk = (unsigned char)(wf << 4);
+            atk = wf4_b2[(frame_cnt >> 3) & 3];
         }
         sa = 3; /* Golden-amber spider body + white fangs & eye glints */
     } else if (adv.boss_type == BOSS_YUKIONNA) {
         /* Yuki-Onna: moving pose while floating (phase 0), ice-shards pose while casting (phase 1) */
         base = SPR_BOSS_YUKI_F0;
-        atk = (adv.boss_phase != 0) ? 0x10 : 0;
+        if (adv.boss_phase) atk = 0x10;
         sa = 1; /* Cobalt Blue + Pure White + Black */
         if (!adv.boss_dir) sa |= OAM_FLIP_H;
-    } else if (adv.boss_type == BOSS_TAMAMO || adv.boss_type == BOSS_YUKIMURA) {
+    } else if (adv.boss_type == BOSS_TAMAMO) {
         /* 9-Tailed Fox (CHR1 bank 8): running, jumping, Kitsunebi fireballs, dedicated tail whip */
         if (adv.boss_phase == 2) {
             if (adv.boss_tmr > 20)      base = SPR_BOSS_FOX_WHIP1;
@@ -666,17 +654,26 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
             if (!adv.boss_gnd) base = (adv.boss_vy <= 0) ? SPR_BOSS_FOX_JUP : SPR_BOSS_FOX_JDN;
             else               base = (frame_cnt & 4) ? SPR_BOSS_FOX_R1 : SPR_BOSS_FOX_R2;
         }
-        atk = 0;
         sa = 1; /* Midnight Cobalt Blue + Pure White tail tips & Kitsunebi + Black */
         if (adv.boss_dir) sa |= OAM_FLIP_H;
     } else {
-        bt = (unsigned char)(adv.boss_type & 7);   /* palette row */
-        bf = (unsigned char)BOSS_FAMILY(adv.boss_type);  /* metasprite pair */
-        base = adv_boss_base2[bf];
-        atk = (adv.boss_phase == 1 || adv.boss_tmr < 14 || (frame_cnt & 16)) ? 0x10 : 0;
-        sa = adv_boss_pal2[bt];
-        if (bf == BOSS_SHOGUN && adv.boss_phase == 1 && (frame_cnt & 4)) sa = 3;
-        if (!adv.boss_dir) sa |= OAM_FLIP_H;
+        /* Daitengu (Stage 1, Crimson Pal 0) & Kenshin rematches (Stages 6 & 12, Cobalt Pal 1):
+           8 poses in CHR1 Bank 1 / 24..26 (all authored facing right) */
+        sa = (adv.boss_type != 0);
+        bt = adv.boss_tmr;
+        if (adv.boss_inv > 10)          base = SPR_BOSS_TENGU_HURT;
+        else if (bt >= 52)              base = SPR_BOSS_TENGU_THRUST;
+        else if (bt <= 6)               base = SPR_BOSS_TENGU_SWING;
+        else if (bt <= 14)              base = SPR_BOSS_TENGU_RAISE;
+        else if (adv.boss_vy == 1 && bt < 42) {
+            base = SPR_BOSS_TENGU_DIVE;
+            if ((unsigned char)adv.boss_vx & 0x80) sa |= OAM_FLIP_H;
+            goto tengu_flip_done;
+        } else {
+            base = (unsigned char)(SPR_BOSS_TENGU_WUP + wf4_b2[(frame_cnt >> 3) & 3]);
+        }
+        if (adv.boss_dir) sa |= OAM_FLIP_H;
+tengu_flip_done: ;
     }
     zp_sx = (unsigned char)dx;
     zp_sy = (unsigned char)sy;
@@ -684,7 +681,7 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
     zp_sa = sa;
     fast_adv_boss_oam();
 
-    if ((adv.boss_type == BOSS_TAMAMO || adv.boss_type == BOSS_YUKIMURA) &&
+    if (adv.boss_type == BOSS_TAMAMO &&
         adv.boss_phase == 2 && adv.boss_tmr <= 12 && spr_idx < 216) {
         /* Draw 24x16 extended tail whip tip + electric spark (3x2 sprites) in front of fox */
         zp_sa = sa;
@@ -746,23 +743,29 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
         }
         if (a_owner[i] != 0) {
             if (adv.boss_lock) {
-                if (adv.boss_type == BOSS_OROCHI_FULL || adv.boss_type == BOSS_NUREONNA) {
-                    /* 16x16 boss blast (Orochi: 4 elements; Nure-onna: crimson-gold fireball) */
+                if ((adv.boss_type & 3) == 0 || adv.boss_type == BOSS_NUREONNA) {
+                    /* 16x16 boss blast (Orochi: 4 elements; Nure-onna: fireball; Daitengu/Kenshin: gust->tornado) */
                     if (spr_idx < 216) {
                         zp_sx = (sx8 >= 4) ? (unsigned char)(sx8 - 4) : 0;
                         zp_sy = (unsigned char)(a_py[i] - 8);
+                        zp_sa = (frame_cnt & 4) ? OAM_FLIP_H : 0;
                         if (adv.boss_type == BOSS_NUREONNA) {
                             zp_st = SPR_NURE_FIRE;
-                            zp_sa = (unsigned char)((frame_cnt & 4) ? OAM_FLIP_H : 0);
-                        } else {
+                        } else if (adv.boss_type == BOSS_OROCHI_FULL) {
                             zp_st = (unsigned char)(SPR_OROCHI_FIRE + ((a_kind[i] & 3) << 2));
-                            zp_sa = (unsigned char)((a_kind[i] & 3) | ((frame_cnt & 4) ? OAM_FLIP_H : 0));
+                            zp_sa |= (unsigned char)(a_kind[i] & 3);
+                        } else if (a_age[i] < 8) {
+                            zp_st = SPR_TENGU_GUST;
+                            zp_sa = (unsigned char)(1 | (((unsigned char)a_vx[i] & 0x80) ? OAM_FLIP_H : 0));
+                        } else {
+                            zp_st = SPR_TENGU_TORNADO;
+                            zp_sa |= 1;
                         }
                         fast_archer_oam();
                     }
                     continue;
                 }
-                if (adv.boss_type == BOSS_TAMAMO || adv.boss_type == BOSS_YUKIMURA) {
+                if (adv.boss_type == BOSS_TAMAMO) {
                     /* 16x8 blazing blue Kitsunebi fireball (Pal 1 cobalt blue + pure white) */
                     zp_tmp = (a_vx[i] < 0) ? OAM_FLIP_H : 0;
                     zp_sa = (unsigned char)(1 | zp_tmp);

@@ -219,14 +219,17 @@
 #define SPR_TELE_STAR_S  0xDF   /* CHR1 bank 13: Zone teleport beam F5 small twinkle */
 #define SPR_TELE_F4_A    0xEE   /* CHR1 bank 13: Zone teleport beam F4 tiles 0..14 (0xEE..0xFC) */
 #define SPR_TELE_F4_B    0xB6   /* CHR1 bank 13: Zone teleport beam F4 tiles 15..17 (0xB6..0xB8) */
-#define SPR_BOSS_TENGU_F0  0x60
-#define SPR_BOSS_TENGU_F1  0x70
-#define SPR_BOSS_SHOGUN_F0 0x80
-#define SPR_BOSS_SHOGUN_F1 0x90
-#define SPR_BOSS_OROCHI_F0 0xA0
-#define SPR_BOSS_OROCHI_F1 0xB0
-#define SPR_BOSS_TAMAMO_F0 0xC0
-#define SPR_BOSS_TAMAMO_F1 0xD0
+#define SPR_BOSS_TENGU_WUP    0x60  /* CHR1 bank 1/24-26: Daitengu/Kenshin 8 poses (0x60..0xDF) */
+#define SPR_BOSS_TENGU_WMID   0x70
+#define SPR_BOSS_TENGU_WDN    0x80
+#define SPR_BOSS_TENGU_RAISE  0x90
+#define SPR_BOSS_TENGU_SWING  0xA0
+#define SPR_BOSS_TENGU_THRUST 0xB0
+#define SPR_BOSS_TENGU_DIVE   0xC0
+#define SPR_BOSS_TENGU_HURT   0xD0
+#define SPR_TENGU_TORNADO     0xEE  /* 16x16 swirling vertical tornado projectile (2x2) */
+#define SPR_TENGU_GUST        0xF2  /* 16x16 horizontal wind cone gust (2x2) */
+#define SPR_TENGU_PUFF        0xF6  /* 8x8 wind swirl spark */
 #define SPR_BOSS_YUKI_F0    0x60  /* CHR1 bank 2: Yuki-Onna moving pose */
 #define SPR_BOSS_YUKI_F1    0x70  /* CHR1 bank 2: Yuki-Onna ice shards attack pose */
 #define SPR_BOSS_TSUCHI_W0  0x60  /* CHR1 bank 3: Tsuchigumo walk frame 0 */

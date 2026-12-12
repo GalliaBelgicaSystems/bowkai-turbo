@@ -3815,11 +3815,18 @@ _adv_clouds_oam_b10:
 	stx <_spr_idx
 	rts
 
+nj_dirt_16x16:
+	.byte $11,$1A,$1B,$1C
+nj_stone_16x16:
+	.byte $10,$19,$11,$1A, $1B,$1C,$1D,$1E
+
 ; void __fastcall__ adv_nj_fill_b10(unsigned char stage); (A=stage, zp_tmp=cmax)
-; Ultra-fast ZP row scan (~1.5 frames total) for Level 1-3:
+; Ultra-fast ZP row scan (~1.5 frames total) for Level 1-3 v2 16x16 metatiles:
 ;  - Row 0 (Stages 1-2): replace 0x16 ceiling pillars with 0x12 timber beam
-;  - Rows 1..25: strip legacy floating 0x8A TILE_MOUNT triangles from sky
-;  - Rows 2..25: seamless grass_01/02, dirt_fill_01/02, dirt_corner_l/r, stone_block_01/02
+;  - Rows 2..9: strip legacy floating 0x8A TILE_MOUNT triangles from sky
+;  - Rows 10..25: 16x8 grass_01 (0x10/0x19) + 16x16 dirt_fill_01 (0x11/0x1A/0x1B/0x1C)
+;                 + dirt corners (0x1D/0x1E) on Stage 0; dual 16x16 stone_block_01/02
+;                 (0x10/0x19/0x11/0x1A + 0x1B/0x1C/0x1D/0x1E) on Stages 1 & 2.
 _adv_nj_fill_b10:
 	sta <TEMP+2        ; stage (0, 1, or 2)
 	lda #0
@@ -3860,7 +3867,7 @@ _adv_nj_fill_b10:
 	lda <TEMP+1
 	cmp #$6A
 	bcc @nj_srow
-	; Rows 10..25 ($6A00..$79FF): seamless terrain variation
+	; Rows 10..25 ($6A00..$79FF): seamless 16x16 metatile terrain variation
 @nj_row:
 	ldy #1
 @nj_col:
@@ -3874,13 +3881,13 @@ _adv_nj_fill_b10:
 @nj_ter:
 	ldx <TEMP+2
 	bne @nj_s12
-	; Stage 0: grass_01/02 (0x10->0x19) & dirt_fill_01/02/corners (0x11->0x1D/0x1E/0x1A)
+	; Stage 0: 16x8 grass_01 (0x10/0x19) & 16x16 dirt_fill_01 (0x11/0x1A/0x1B/0x1C) + corners
 	cmp #$10
 	bne @nj_s0d
 	tya
 	and #1
 	beq @nj_next
-	lda #$19           ; grass_02
+	lda #$19           ; grass_01 right half
 	sta (TEMP+0),y
 	bne @nj_next
 @nj_s0d:
@@ -3902,40 +3909,58 @@ _adv_nj_fill_b10:
 	sta (TEMP+0),y
 	bne @nj_next
 @nj_s0f:
-	tya
-	eor <TEMP+1
+	; 2x2 dirt metatile index = ((row & 1) << 1) | (col & 1)
+	lda <TEMP+1
 	and #1
-	beq @nj_next
-	lda #$1A           ; dirt_fill_02
+	asl a
+	sta <TEMP+3
+	tya
+	and #1
+	ora <TEMP+3
+	tax
+	lda nj_dirt_16x16,x
 	sta (TEMP+0),y
 	bne @nj_next
 @nj_s12:
-	; Stages 1 & 2: stone_block_01/02 variation (0x19<->0x10, 0x1A<->0x11)
+	; Stages 1 & 2: dual 16x16 stone_block_01/02 metatiles for 0x10/0x11/0x19/0x1A
+	cmp #$10
+	beq @nj_st
+	cmp #$11
+	beq @nj_st
 	cmp #$19
-	bne @nj_s12f
-	tya
-	and #1
-	beq @nj_next
-	lda #$10
-	sta (TEMP+0),y
-	bne @nj_next
-@nj_s12f:
+	beq @nj_st
 	cmp #$1A
 	bne @nj_next
+@nj_st:
+	; idx = (col & 1) | ((row & 1) << 1) | ((((row>>1) ^ (col>>1)) & 1) << 2)
+	lda <TEMP+1
+	and #1
+	asl a
+	sta <TEMP+3
+	tya
+	and #1
+	ora <TEMP+3
+	sta <TEMP+3
 	tya
 	eor <TEMP+1
-	and #1
-	beq @nj_next
-	lda #$11
+	and #2             ; bit 1 == ((row>>1) ^ (col>>1)) & 1
+	asl a              ; shift into bit 2 (0 or 4)
+	ora <TEMP+3
+	tax
+	lda nj_stone_16x16,x
 	sta (TEMP+0),y
 @nj_next:
 	iny
 	cpy <_zp_tmp
-	bcc @nj_col
+	bcs @nj_rn
+	jmp @nj_col
+@nj_rn:
 	inc <TEMP+1
 	lda <TEMP+1
 	cmp #$7A           ; end at row 26 ($7A00)
-	bcc @nj_row
+	bcs @nj_dn
+	jmp @nj_row
+@nj_dn:
 	rts
 
 ; unsigned char __fastcall__ adv_slope_ladder_probe_b10(void);

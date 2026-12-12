@@ -1,0 +1,827 @@
+{
+  "grass_01": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      50,
+      56,
+      168,
+      177
+    ],
+    "file": "grass_01.png"
+  },
+  "grass_02": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      222,
+      56,
+      341,
+      177
+    ],
+    "file": "grass_02.png"
+  },
+  "slope_l": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      394,
+      56,
+      513,
+      177
+    ],
+    "file": "slope_l.png"
+  },
+  "slope_r": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      567,
+      56,
+      686,
+      177
+    ],
+    "file": "slope_r.png"
+  },
+  "grass_ledge": {
+    "tw": 4,
+    "th": 2,
+    "nes_px": [
+      32,
+      16
+    ],
+    "src_bbox": [
+      741,
+      56,
+      982,
+      177
+    ],
+    "file": "grass_ledge.png"
+  },
+  "dirt_corner_l": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      1038,
+      56,
+      1158,
+      177
+    ],
+    "file": "dirt_corner_l.png"
+  },
+  "dirt_corner_r": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      1212,
+      56,
+      1332,
+      177
+    ],
+    "file": "dirt_corner_r.png"
+  },
+  "dirt_fill_01": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      1386,
+      56,
+      1506,
+      177
+    ],
+    "file": "dirt_fill_01.png"
+  },
+  "dirt_fill_02": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      1561,
+      56,
+      1681,
+      177
+    ],
+    "file": "dirt_fill_02.png"
+  },
+  "water_01": {
+    "tw": 4,
+    "th": 2,
+    "nes_px": [
+      32,
+      16
+    ],
+    "src_bbox": [
+      1735,
+      56,
+      1977,
+      177
+    ],
+    "file": "water_01.png"
+  },
+  "spike_wood": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      2031,
+      56,
+      2150,
+      177
+    ],
+    "file": "spike_wood.png"
+  },
+  "spike_iron": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      2204,
+      56,
+      2323,
+      178
+    ],
+    "file": "spike_iron.png"
+  },
+  "spike_ceiling": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      2377,
+      56,
+      2496,
+      177
+    ],
+    "file": "spike_ceiling.png"
+  },
+  "spike_trap": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      2550,
+      56,
+      2669,
+      177
+    ],
+    "file": "spike_trap.png"
+  },
+  "stone_block_01": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      49,
+      260,
+      168,
+      382
+    ],
+    "file": "stone_block_01.png"
+  },
+  "stone_block_02": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      222,
+      260,
+      341,
+      382
+    ],
+    "file": "stone_block_02.png"
+  },
+  "stone_stairs": {
+    "tw": 4,
+    "th": 2,
+    "nes_px": [
+      32,
+      16
+    ],
+    "src_bbox": [
+      400,
+      260,
+      649,
+      382
+    ],
+    "file": "stone_stairs.png"
+  },
+  "wood_plank_01": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      707,
+      260,
+      828,
+      382
+    ],
+    "file": "wood_plank_01.png"
+  },
+  "wood_plank_02": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      885,
+      260,
+      1006,
+      382
+    ],
+    "file": "wood_plank_02.png"
+  },
+  "wood_bridge": {
+    "tw": 6,
+    "th": 2,
+    "nes_px": [
+      48,
+      16
+    ],
+    "src_bbox": [
+      1063,
+      260,
+      1439,
+      382
+    ],
+    "file": "wood_bridge.png"
+  },
+  "ladder": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      1496,
+      260,
+      1618,
+      382
+    ],
+    "file": "ladder.png"
+  },
+  "wood_fence": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      1675,
+      260,
+      1797,
+      382
+    ],
+    "file": "wood_fence.png"
+  },
+  "bamboo_fence": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      1855,
+      260,
+      1977,
+      382
+    ],
+    "file": "bamboo_fence.png"
+  },
+  "sakura_tree_lg": {
+    "tw": 4,
+    "th": 4,
+    "nes_px": [
+      32,
+      32
+    ],
+    "src_bbox": [
+      50,
+      464,
+      289,
+      706
+    ],
+    "file": "sakura_tree_lg.png"
+  },
+  "sakura_tree_md": {
+    "tw": 2,
+    "th": 4,
+    "nes_px": [
+      16,
+      32
+    ],
+    "src_bbox": [
+      389,
+      464,
+      521,
+      706
+    ],
+    "file": "sakura_tree_md.png"
+  },
+  "sakura_bush": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      604,
+      584,
+      727,
+      706
+    ],
+    "file": "sakura_bush.png"
+  },
+  "pine_tree": {
+    "tw": 4,
+    "th": 4,
+    "nes_px": [
+      32,
+      32
+    ],
+    "src_bbox": [
+      810,
+      464,
+      1052,
+      706
+    ],
+    "file": "pine_tree.png"
+  },
+  "bamboo_stalks": {
+    "tw": 2,
+    "th": 4,
+    "nes_px": [
+      16,
+      32
+    ],
+    "src_bbox": [
+      1125,
+      464,
+      1260,
+      706
+    ],
+    "file": "bamboo_stalks.png"
+  },
+  "flower_yellow": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      1330,
+      584,
+      1453,
+      706
+    ],
+    "file": "flower_yellow.png"
+  },
+  "flower_pink": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      1522,
+      584,
+      1644,
+      706
+    ],
+    "file": "flower_pink.png"
+  },
+  "temple_roof": {
+    "tw": 5,
+    "th": 2,
+    "nes_px": [
+      40,
+      16
+    ],
+    "src_bbox": [
+      50,
+      801,
+      342,
+      938
+    ],
+    "file": "temple_roof.png"
+  },
+  "shoji_wall_01": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      420,
+      801,
+      552,
+      938
+    ],
+    "file": "shoji_wall_01.png"
+  },
+  "shoji_wall_02": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      631,
+      801,
+      757,
+      938
+    ],
+    "file": "shoji_wall_02.png"
+  },
+  "torii_gate": {
+    "tw": 3,
+    "th": 3,
+    "nes_px": [
+      24,
+      24
+    ],
+    "src_bbox": [
+      835,
+      763,
+      1046,
+      938
+    ],
+    "file": "torii_gate.png"
+  },
+  "stone_lantern": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      1125,
+      801,
+      1250,
+      938
+    ],
+    "file": "stone_lantern.png"
+  },
+  "paper_lantern": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      1328,
+      801,
+      1453,
+      938
+    ],
+    "file": "paper_lantern.png"
+  },
+  "wood_fence_low": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      1531,
+      801,
+      1657,
+      938
+    ],
+    "file": "wood_fence_low.png"
+  },
+  "bamboo_fence_low": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      1735,
+      801,
+      1861,
+      938
+    ],
+    "file": "bamboo_fence_low.png"
+  },
+  "mt_fuji_imposing": {
+    "tw": 6,
+    "th": 6,
+    "nes_px": [
+      48,
+      48
+    ],
+    "src_bbox": [
+      50,
+      1020,
+      504,
+      1475
+    ],
+    "file": "mt_fuji_imposing.png"
+  },
+  "clouds_puffy": {
+    "tw": 4,
+    "th": 2,
+    "nes_px": [
+      32,
+      16
+    ],
+    "src_bbox": [
+      559,
+      1061,
+      799,
+      1191
+    ],
+    "file": "clouds_puffy.png"
+  },
+  "bg_pagoda": {
+    "tw": 2,
+    "th": 3,
+    "nes_px": [
+      16,
+      24
+    ],
+    "src_bbox": [
+      855,
+      1020,
+      1022,
+      1255
+    ],
+    "file": "bg_pagoda.png"
+  },
+  "signpost": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      1079,
+      1061,
+      1205,
+      1191
+    ],
+    "file": "signpost.png"
+  },
+  "stone_marker": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      1262,
+      1061,
+      1388,
+      1191
+    ],
+    "file": "stone_marker.png"
+  },
+  "bridge_post": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      1444,
+      1061,
+      1570,
+      1191
+    ],
+    "file": "bridge_post.png"
+  },
+  "bg_rice_paddy": {
+    "tw": 3,
+    "th": 2,
+    "nes_px": [
+      24,
+      16
+    ],
+    "src_bbox": [
+      1625,
+      1061,
+      1804,
+      1191
+    ],
+    "file": "bg_rice_paddy.png"
+  },
+  "bg_rice_terrace_l": {
+    "tw": 4,
+    "th": 2,
+    "nes_px": [
+      32,
+      16
+    ],
+    "src_bbox": [
+      1859,
+      1061,
+      2103,
+      1191
+    ],
+    "file": "bg_rice_terrace_l.png"
+  },
+  "bg_rice_terrace_r": {
+    "tw": 4,
+    "th": 2,
+    "nes_px": [
+      32,
+      16
+    ],
+    "src_bbox": [
+      2158,
+      1061,
+      2401,
+      1191
+    ],
+    "file": "bg_rice_terrace_r.png"
+  },
+  "bg_crop_field": {
+    "tw": 3,
+    "th": 2,
+    "nes_px": [
+      24,
+      16
+    ],
+    "src_bbox": [
+      559,
+      1339,
+      736,
+      1475
+    ],
+    "file": "bg_crop_field.png"
+  },
+  "bg_field_hill": {
+    "tw": 3,
+    "th": 2,
+    "nes_px": [
+      24,
+      16
+    ],
+    "src_bbox": [
+      791,
+      1339,
+      969,
+      1475
+    ],
+    "file": "bg_field_hill.png"
+  },
+  "bg_farmhouse_minka": {
+    "tw": 4,
+    "th": 3,
+    "nes_px": [
+      32,
+      24
+    ],
+    "src_bbox": [
+      1024,
+      1272,
+      1262,
+      1475
+    ],
+    "file": "bg_farmhouse_minka.png"
+  },
+  "bg_village_hut": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      1317,
+      1339,
+      1469,
+      1475
+    ],
+    "file": "bg_village_hut.png"
+  },
+  "bg_rice_haza": {
+    "tw": 4,
+    "th": 2,
+    "nes_px": [
+      32,
+      16
+    ],
+    "src_bbox": [
+      1524,
+      1339,
+      1756,
+      1475
+    ],
+    "file": "bg_rice_haza.png"
+  },
+  "bg_hill_bamboo": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      1811,
+      1339,
+      1949,
+      1475
+    ],
+    "file": "bg_hill_bamboo.png"
+  },
+  "bg_hill_trees": {
+    "tw": 2,
+    "th": 2,
+    "nes_px": [
+      16,
+      16
+    ],
+    "src_bbox": [
+      2004,
+      1339,
+      2146,
+      1475
+    ],
+    "file": "bg_hill_trees.png"
+  },
+  "bg_distant_shrine": {
+    "tw": 3,
+    "th": 2,
+    "nes_px": [
+      24,
+      16
+    ],
+    "src_bbox": [
+      2201,
+      1339,
+      2421,
+      1475
+    ],
+    "file": "bg_distant_shrine.png"
+  }
+}

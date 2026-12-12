@@ -1,5 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChrBankData, RepoAssetItem, saveChrTile } from '../io/api';
+import {
+  InternalGridResult,
+  SheetDetectResult,
+  buildGridStrippedCanvas,
+  detectInternalGridLines,
+  detectSheetRegions,
+} from '../utils/gridDetect';
 
 type FitMode = 'contain' | 'cover' | 'stretch';
 type QuantMode = 'rgb' | 'luma';
@@ -38,7 +45,7 @@ function hexToRgb(hex: string): [number, number, number] {
 }
 
 function quantizeCroppedRegion(
-  img: HTMLImageElement,
+  src: HTMLImageElement | HTMLCanvasElement,
   crop: CropRect,
   tilesW: number,
   tilesH: number,
@@ -63,27 +70,29 @@ function quantizeCroppedRegion(
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, outW, outH);
 
-  const sx = Math.max(0, Math.min(img.naturalWidth - 1, Math.round(crop.x)));
-  const sy = Math.max(0, Math.min(img.naturalHeight - 1, Math.round(crop.y)));
-  const sw = Math.max(1, Math.min(img.naturalWidth - sx, Math.round(crop.w)));
-  const sh = Math.max(1, Math.min(img.naturalHeight - sy, Math.round(crop.h)));
+  const srcW = src instanceof HTMLImageElement ? src.naturalWidth : src.width;
+  const srcH = src instanceof HTMLImageElement ? src.naturalHeight : src.height;
+  const sx = Math.max(0, Math.min(srcW - 1, Math.round(crop.x)));
+  const sy = Math.max(0, Math.min(srcH - 1, Math.round(crop.y)));
+  const sw = Math.max(1, Math.min(srcW - sx, Math.round(crop.w)));
+  const sh = Math.max(1, Math.min(srcH - sy, Math.round(crop.h)));
 
   if (fit === 'stretch') {
-    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+    ctx.drawImage(src, sx, sy, sw, sh, 0, 0, outW, outH);
   } else if (fit === 'contain') {
     const scale = Math.min(outW / sw, outH / sh);
     const dw = Math.max(1, Math.round(sw * scale));
     const dh = Math.max(1, Math.round(sh * scale));
     const dx = Math.floor((outW - dw) / 2);
     const dy = Math.floor((outH - dh) / 2);
-    ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+    ctx.drawImage(src, sx, sy, sw, sh, dx, dy, dw, dh);
   } else {
     const scale = Math.max(outW / sw, outH / sh);
     const cw = outW / scale;
     const ch = outH / scale;
     const cx = sx + (sw - cw) / 2;
     const cy = sy + (sh - ch) / 2;
-    ctx.drawImage(img, cx, cy, cw, ch, 0, 0, outW, outH);
+    ctx.drawImage(src, cx, cy, cw, ch, 0, 0, outW, outH);
   }
 
   // Sample exact top-left pixel of the cropped source region for corner BG keying
@@ -97,7 +106,7 @@ function quantizeCroppedRegion(
     pxCanv.height = 1;
     const pctx = pxCanv.getContext('2d');
     if (pctx) {
-      pctx.drawImage(img, sx, sy, 1, 1, 0, 0, 1, 1);
+      pctx.drawImage(src, sx, sy, 1, 1, 0, 0, 1, 1);
       const d = pctx.getImageData(0, 0, 1, 1).data;
       bgR = d[0];
       bgG = d[1];
@@ -223,11 +232,14 @@ export const PngImportWizard: React.FC<PngImportWizardProps> = ({
   const [sourceName, setSourceName] = useState<string>('');
   const [selectedAsset, setSelectedAsset] = useState<string>('');
 
-  // Step 1: Crop state
+  // Step 1: Crop & Auto-Grid state
   const [crop, setCrop] = useState<CropRect>({ x: 0, y: 0, w: 16, h: 16 });
   const [cropZoom, setCropZoom] = useState<'fit' | 1 | 2 | 4>('fit');
   const [dragMode, setDragMode] = useState<'none' | 'draw' | 'move'>('none');
-  const dragStartRef = useRef<{ x: number; y: number; origCrop: CropRect } | null>(null);
+  const dragStartRef = useRef<{ x: number; y: number; origCrop: CropRect; moved?: boolean } | null>(null);
+  const [sheetDetect, setSheetDetect] = useState<SheetDetectResult | null>(null);
+  const [showAutoBoxes, setShowAutoBoxes] = useState<boolean>(true);
+  const [stripGridLines, setStripGridLines] = useState<boolean>(true);
 
   // Step 2: Tile dimensions & NES quantization
   const [tilesW, setTilesW] = useState<number>(initialTilesW);
@@ -274,8 +286,19 @@ export const PngImportWizard: React.FC<PngImportWizardProps> = ({
     setSourceName(filename);
     const clean = filename.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_]/g, '_');
     setTileName(clean || 'imported_tile');
-    setCrop({ x: 0, y: 0, w: loaded.naturalWidth, h: loaded.naturalHeight });
+    const det = detectSheetRegions(loaded);
+    setSheetDetect(det);
+    const initCrop =
+      det.regions.length === 1
+        ? det.regions[0]
+        : { x: 0, y: 0, w: loaded.naturalWidth, h: loaded.naturalHeight };
+    setCrop(initCrop);
     setCropZoom('fit');
+    if (det.regions.length <= 1) {
+      const ig = detectInternalGridLines(loaded, initCrop);
+      if (ig.inferredW) setTilesW(ig.inferredW);
+      if (ig.inferredH) setTilesH(ig.inferredH);
+    }
   };
 
   const handleDiskFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -317,9 +340,38 @@ export const PngImportWizard: React.FC<PngImportWizardProps> = ({
     return { scale, dw: Math.max(1, Math.round(iw * scale)), dh: Math.max(1, Math.round(ih * scale)) };
   }, [img, cropZoom]);
 
-  // Compute quantized grid live whenever inputs change
+  // Auto-detect internal grid lines inside the current crop box
+  const internalGrid: InternalGridResult | null = useMemo(() => {
+    if (!img || crop.w < 14 || crop.h < 14) return null;
+    return detectInternalGridLines(img, crop);
+  }, [img, crop]);
+
+  const hasDetectedGrid = Boolean(
+    internalGrid && (internalGrid.vLines.length > 0 || internalGrid.hLines.length > 0) &&
+    (internalGrid.cellsX.length > 0 || internalGrid.cellsY.length > 0)
+  );
+
+  // Compute quantized grid live whenever inputs change (auto-stripping detected grid lines when enabled!)
   const quantized = useMemo(() => {
     if (!img) return null;
+    if (stripGridLines && hasDetectedGrid && internalGrid) {
+      const cleanCanvas = buildGridStrippedCanvas(img, crop, internalGrid);
+      return quantizeCroppedRegion(
+        cleanCanvas,
+        { x: 0, y: 0, w: cleanCanvas.width, h: cleanCanvas.height },
+        tilesW,
+        tilesH,
+        activePaletteHex,
+        fitMode,
+        quantMode,
+        darkCut,
+        brightCut,
+        dither,
+        keyCornerBg,
+        keyWhiteBg,
+        bgTol
+      );
+    }
     return quantizeCroppedRegion(
       img,
       crop,
@@ -335,7 +387,7 @@ export const PngImportWizard: React.FC<PngImportWizardProps> = ({
       keyWhiteBg,
       bgTol
     );
-  }, [img, crop, tilesW, tilesH, activePaletteHex, fitMode, quantMode, darkCut, brightCut, dither, keyCornerBg, keyWhiteBg, bgTol]);
+  }, [img, crop, stripGridLines, hasDetectedGrid, internalGrid, tilesW, tilesH, activePaletteHex, fitMode, quantMode, darkCut, brightCut, dither, keyCornerBg, keyWhiteBg, bgTol]);
 
   const tileStats = useMemo(() => {
     if (!quantized) return { total: 0, nonEmpty: 0, unique: 0 };
@@ -390,29 +442,62 @@ export const PngImportWizard: React.FC<PngImportWizardProps> = ({
     ctx.fillRect(0, cy, cx, ch);
     ctx.fillRect(cx + cw, cy, dw - (cx + cw), ch);
 
-    // Tile grid preview inside crop box
-    ctx.strokeStyle = 'rgba(255, 215, 0, 0.45)';
-    ctx.lineWidth = 1;
-    for (let i = 1; i < tilesW; i++) {
-      const gx = cx + (cw * i) / tilesW;
-      ctx.beginPath();
-      ctx.moveTo(gx, cy);
-      ctx.lineTo(gx, cy + ch);
-      ctx.stroke();
+    // Draw auto-detected clickable sprite/tile boxes across the sheet
+    if (showAutoBoxes && sheetDetect && sheetDetect.regions.length > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(63, 185, 80, 0.72)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      for (const r of sheetDetect.regions) {
+        ctx.strokeRect(r.x * scale + 0.5, r.y * scale + 0.5, Math.max(2, r.w * scale - 1), Math.max(2, r.h * scale - 1));
+      }
+      ctx.restore();
     }
-    for (let j = 1; j < tilesH; j++) {
-      const gy = cy + (ch * j) / tilesH;
-      ctx.beginPath();
-      ctx.moveTo(cx, gy);
-      ctx.lineTo(cx + cw, gy);
-      ctx.stroke();
+
+    // Draw auto-detected internal grid lines inside crop box (neon lime) or fallback uniform tile divisions (gold)
+    if (hasDetectedGrid && internalGrid) {
+      ctx.save();
+      ctx.strokeStyle = '#3fb950';
+      ctx.lineWidth = 1.5;
+      for (const vl of internalGrid.vLines) {
+        const gx = (crop.x + vl.center) * scale;
+        ctx.beginPath();
+        ctx.moveTo(gx, cy);
+        ctx.lineTo(gx, cy + ch);
+        ctx.stroke();
+      }
+      for (const hl of internalGrid.hLines) {
+        const gy = (crop.y + hl.center) * scale;
+        ctx.beginPath();
+        ctx.moveTo(cx, gy);
+        ctx.lineTo(cx + cw, gy);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else {
+      ctx.strokeStyle = 'rgba(255, 215, 0, 0.45)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < tilesW; i++) {
+        const gx = cx + (cw * i) / tilesW;
+        ctx.beginPath();
+        ctx.moveTo(gx, cy);
+        ctx.lineTo(gx, cy + ch);
+        ctx.stroke();
+      }
+      for (let j = 1; j < tilesH; j++) {
+        const gy = cy + (ch * j) / tilesH;
+        ctx.beginPath();
+        ctx.moveTo(cx, gy);
+        ctx.lineTo(cx + cw, gy);
+        ctx.stroke();
+      }
     }
 
     // Bright crop outline
     ctx.strokeStyle = '#58a6ff';
     ctx.lineWidth = 2;
     ctx.strokeRect(cx + 1, cy + 1, Math.max(2, cw - 2), Math.max(2, ch - 2));
-  }, [step, img, crop, cropDisplay, tilesW, tilesH]);
+  }, [step, img, crop, cropDisplay, tilesW, tilesH, showAutoBoxes, sheetDetect, hasDetectedGrid, internalGrid]);
 
   // Draw Step 2 & Step 3 previews
   useEffect(() => {
@@ -504,11 +589,10 @@ export const PngImportWizard: React.FC<PngImportWizardProps> = ({
       (crop.w < img.naturalWidth || crop.h < img.naturalHeight);
     if (inside && !e.shiftKey) {
       setDragMode('move');
-      dragStartRef.current = { x: pt.x, y: pt.y, origCrop: { ...crop } };
+      dragStartRef.current = { x: pt.x, y: pt.y, origCrop: { ...crop }, moved: false };
     } else {
       setDragMode('draw');
-      dragStartRef.current = { x: pt.x, y: pt.y, origCrop: { x: pt.x, y: pt.y, w: 1, h: 1 } };
-      setCrop({ x: pt.x, y: pt.y, w: 1, h: 1 });
+      dragStartRef.current = { x: pt.x, y: pt.y, origCrop: { ...crop }, moved: false };
     }
   };
 
@@ -516,6 +600,8 @@ export const PngImportWizard: React.FC<PngImportWizardProps> = ({
     if (!img || dragMode === 'none' || !dragStartRef.current) return;
     const pt = eventToImagePx(e);
     const st = dragStartRef.current;
+    if (Math.abs(pt.x - st.x) >= 3 || Math.abs(pt.y - st.y) >= 3) st.moved = true;
+    if (!st.moved) return;
     if (dragMode === 'move') {
       const dx = pt.x - st.x;
       const dy = pt.y - st.y;
@@ -529,6 +615,30 @@ export const PngImportWizard: React.FC<PngImportWizardProps> = ({
       const h = Math.max(1, Math.abs(pt.y - st.y));
       setCrop({ x: x0, y: y0, w, h });
     }
+  };
+
+  const handleCropMouseUp = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (img && dragMode !== 'none' && dragStartRef.current && !dragStartRef.current.moved) {
+      // Single click: snap to auto-detected sprite/grid box under cursor!
+      if (showAutoBoxes && sheetDetect && sheetDetect.regions.length > 0) {
+        const pt = eventToImagePx(e);
+        const hit = sheetDetect.regions.find(
+          (r) => pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h
+        );
+        if (hit) {
+          setCrop({ ...hit });
+          const ig = detectInternalGridLines(img, hit);
+          if (ig.inferredW) setTilesW(ig.inferredW);
+          if (ig.inferredH) setTilesH(ig.inferredH);
+        }
+      }
+    } else if (img && dragMode === 'draw' && dragStartRef.current?.moved) {
+      // Finished dragging a new crop box: auto-infer tile count if crisp grid lines are detected inside it
+      const ig = detectInternalGridLines(img, crop);
+      if (ig.inferredW && ig.vLines.length >= 2) setTilesW(ig.inferredW);
+      if (ig.inferredH && ig.hLines.length >= 2) setTilesH(ig.inferredH);
+    }
+    setDragMode('none');
   };
 
   const snapCrop = (stepPx: number) => {
@@ -698,6 +808,24 @@ export const PngImportWizard: React.FC<PngImportWizardProps> = ({
                     <button className="btn-mini" onClick={() => snapCrop(16)}>
                       Snap 16px
                     </button>
+                    {sheetDetect && sheetDetect.regions.length > 0 && (
+                      <button
+                        className={`btn-mini ${showAutoBoxes ? 'active' : ''}`}
+                        onClick={() => setShowAutoBoxes((v) => !v)}
+                        title={sheetDetect.summary}
+                      >
+                        🔍 Boxes ({sheetDetect.regions.length})
+                      </button>
+                    )}
+                    {hasDetectedGrid && (
+                      <button
+                        className={`btn-mini ${stripGridLines ? 'active' : ''}`}
+                        onClick={() => setStripGridLines((v) => !v)}
+                        title="Automatically remove detected grid line pixels before quantizing to NES tiles"
+                      >
+                        ✂️ Strip Grid ({internalGrid?.cellsX.length || 1}×{internalGrid?.cellsY.length || 1})
+                      </button>
+                    )}
                   </div>
                   <div className="btn-row">
                     <span className="muted">Zoom:</span>
@@ -719,10 +847,30 @@ export const PngImportWizard: React.FC<PngImportWizardProps> = ({
                     className="wizard-crop-canvas"
                     onMouseDown={handleCropMouseDown}
                     onMouseMove={handleCropMouseMove}
-                    onMouseUp={() => setDragMode('none')}
+                    onMouseUp={handleCropMouseUp}
                     onMouseLeave={() => setDragMode('none')}
                   />
                 </div>
+                {(sheetDetect || hasDetectedGrid) && (
+                  <div className="row-between" style={{ fontSize: 11 }}>
+                    <span className="check-ok">
+                      {hasDetectedGrid && internalGrid
+                        ? `✓ Auto-detected ${internalGrid.vLines.length}V × ${internalGrid.hLines.length}H grid lines → ${internalGrid.cellsX.length || 1}×${internalGrid.cellsY.length || 1} tiles${stripGridLines ? ' (stripping lines cleanly)' : ''}`
+                        : sheetDetect?.summary}
+                    </span>
+                    {hasDetectedGrid && internalGrid?.inferredW && internalGrid?.inferredH && (
+                      <button
+                        className="btn-mini"
+                        onClick={() => {
+                          setTilesW(internalGrid.inferredW!);
+                          setTilesH(internalGrid.inferredH!);
+                        }}
+                      >
+                        Use {internalGrid.inferredW}×{internalGrid.inferredH} tiles
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 <div className="wizard-crop-inputs">
                   <label>

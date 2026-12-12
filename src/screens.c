@@ -599,22 +599,22 @@ static unsigned char adv_tall_view_b0(void) {
 /* Per-stage Adventure biome palettes (Option 3A: balanced medium-bright skies per biome):
    Pal 0 = Wood/Pagoda/Shrine/Sakura, Pal 1 = Ground/Forest/Snow, Pal 2 = Mt.Fuji/Clouds/Mountains, Pal 3 = HUD/Gold/Lanterns */
 static const unsigned char adv_bg_pals[ADV_STAGE_COUNT][16] = {
-    {   /* Stage 1: Bamboo Gauntlet (Outdoor Spring Day — brown dirt + grey cobbles on top, azure sky 0x21) */
-        0x21, 0x07, 0x16, 0x37,
-        0x21, 0x08, 0x17, 0x10,
+    {   /* Stage 1: Sakura Countryside (azure sky 0x21; Pal0 sakura/wood, Pal1 grass/dirt, Pal2 Fuji/water, Pal3 HUD/flowers) */
+        0x21, 0x07, 0x16, 0x35,
+        0x21, 0x07, 0x17, 0x2A,
         0x21, 0x01, 0x11, 0x30,
         0x21, 0x0F, 0x27, 0x30
     },
-    {   /* Stage 2: Oni Citadel (Japanese Dusk Cobblestone Fortress — deep twilight indigo 0x01) */
-        0x01, 0x06, 0x16, 0x27,
-        0x01, 0x0F, 0x00, 0x10,
-        0x01, 0x02, 0x12, 0x30,
-        0x01, 0x0F, 0x27, 0x30
+    {   /* Stage 2: Bamboo Hills & Village Outskirts (highland sky 0x22; Pal0 wood/ladder/hut, Pal1 stone/iron, Pal2 bamboo/hills, Pal3 HUD) */
+        0x22, 0x07, 0x17, 0x27,
+        0x22, 0x00, 0x10, 0x20,
+        0x22, 0x09, 0x1A, 0x2A,
+        0x22, 0x0F, 0x27, 0x30
     },
-    {   /* Stage 3: Mist Temple (Misty Mountain Shrine — warm stone & grey cobbles, soft blue sky 0x11) */
+    {   /* Stage 3: Mountain Shrine & Temple Grounds (misty mountain sky 0x11; Pal0 torii/shoji, Pal1 stone, Pal2 Fuji/roof/trap, Pal3 HUD) */
         0x11, 0x07, 0x16, 0x37,
-        0x11, 0x08, 0x00, 0x10,
-        0x11, 0x01, 0x21, 0x30,
+        0x11, 0x00, 0x10, 0x20,
+        0x11, 0x01, 0x1C, 0x30,
         0x11, 0x0F, 0x27, 0x30
     },
     {   /* Stage 4: Demon Spire (Hellish Volcanic Jigoku — blood-red sky 0x06) */

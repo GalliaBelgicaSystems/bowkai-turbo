@@ -67,15 +67,15 @@ typedef struct {
 } BgRecipe;
 
 static const BgRecipe bg_recipes[ADV_STAGE_COUNT] = {
-    /* Stage 1: Bamboo Gauntlet (Outdoor Spring Day: Mt. Fuji, mountains, parallax clouds, sakura, shrine, lanterns, fences) */
-    { BG_F_FUJI | BG_F_CLOUDS | BG_F_PCLOUDS | BG_F_MTNS,
-      PROP_TREE, PROP_LANTERN, PROP_SHRINE, PROP_FENCE, 0, 2, 22 },
-    /* Stage 2: Oni Citadel (Twilight: mountains, parallax clouds, wisps, pagoda, shrine, village, lanterns) */
-    { BG_F_MTNS | BG_F_CLOUDS | BG_F_PCLOUDS | BG_F_PWISPS,
-      PROP_PAGODA, PROP_SHRINE, PROP_VILLAGE, PROP_LANTERN, 0, 2, 21 },
-    /* Stage 3: Mist Temple (Misty Spring: Mt. Fuji, mountains, parallax clouds, shrine, sakura, lanterns) */
-    { BG_F_FUJI | BG_F_MTNS | BG_F_CLOUDS | BG_F_PCLOUDS,
-      PROP_SHRINE, PROP_TREE, PROP_LANTERN, PROP_VILLAGE, 0, 2, 22 },
+    /* Stage 1: Sakura Countryside (Normal Japan Lv1: Mt. Fuji, rice paddies/crops, sakura trees, farmhouse, rice haza, fences) */
+    { BG_F_FUJI | BG_F_CLOUDS | BG_F_MTNS,
+      PROP_TREE, PROP_SHRINE, PROP_VILLAGE, PROP_FENCE, 0, 3, 22 },
+    /* Stage 2: Bamboo Hills & Village Outskirts (Normal Japan Lv2: rice terraces/bamboo hills, pine trees, village huts, bamboo fences, signposts) */
+    { BG_F_MTNS | BG_F_CLOUDS,
+      PROP_TREE, PROP_VILLAGE, PROP_FENCE, PROP_LANTERN, 2, 0, 21 },
+    /* Stage 3: Mountain Shrine & Temple Grounds (Normal Japan Lv3: Mt. Fuji, distant shrines, grand temple halls, pagoda, stone lanterns) */
+    { BG_F_FUJI | BG_F_MTNS | BG_F_CLOUDS,
+      PROP_SHRINE, PROP_PAGODA, PROP_VILLAGE, PROP_LANTERN, 0, 0, 22 },
     /* Stage 4: Demon Spire (Volcanic Hell: erupting volcano, ash clouds, embers, skull pagoda, flaming trees) */
     { BG_F_FUJI | BG_F_CLOUDS | BG_F_PWISPS | BG_F_PCLOUDS,
       PROP_PAGODA, PROP_TREE, PROP_LANTERN, PROP_FENCE, 0, 1, 21 },
@@ -315,13 +315,13 @@ static void bg_stamp_giant_fuji(unsigned char r0, unsigned char c0,
 }
 
 /* Stamp 4x5 5-Story Pagoda (18 tiles: 0xAF..0xC0) */
-static void bg_stamp_pagoda(unsigned char r0, unsigned char c0, unsigned char bot_pal) {
+static void bg_stamp_pagoda(unsigned char r0, unsigned char c0, unsigned char top_pal, unsigned char bot_pal) {
     bg_t = 0xAF;
-    BG_PUT(r0, (unsigned char)(c0 + 1), bg_t++, 0);
-    BG_PUT(r0, (unsigned char)(c0 + 2), bg_t++, 0);
+    BG_PUT(r0, (unsigned char)(c0 + 1), bg_t++, top_pal);
+    BG_PUT(r0, (unsigned char)(c0 + 2), bg_t++, top_pal);
     for (bg_dr = 1; bg_dr < 5; bg_dr++) {
         bg_pr = (unsigned char)(r0 + bg_dr);
-        bg_pp4 = (bg_dr == 4) ? (unsigned char)(bot_pal << 2) : 0;
+        bg_pp4 = (bg_dr == 4) ? (unsigned char)(bot_pal << 2) : (unsigned char)(top_pal << 2);
         for (bg_dc = 0; bg_dc < 4; bg_dc++) {
             bg_pc = (unsigned char)(c0 + bg_dc);
             bg_pt = bg_t++;
@@ -358,30 +358,18 @@ static unsigned char bg_solid_count(unsigned char r, unsigned char c0, unsigned 
     return cnt;
 }
 
-/* Scan down column c on a flat stage to find the primary top walkable floor row (0 if none) */
-static unsigned char bg_find_flat_floor(unsigned char c) {
-    unsigned char r, prev_t, cur_t;
-    ((unsigned char *)&bg_p2)[0] = c;
-    ((unsigned char *)&bg_p2)[1] = 0x67;
-    prev_t = *bg_p2;
-    ((unsigned char *)&bg_p2)[1] = 0x68;
-    for (r = 8; r < bg_rmax; r++) {
-        cur_t = *bg_p2;
-        if (prev_t == TILE_EMPTY && BG_IS_SOLID(cur_t)) return r;
-        prev_t = cur_t;
-        ((unsigned char *)&bg_p2)[1]++;
-    }
-    return 0;
-}
+extern unsigned char __fastcall__ bg_find_floor_b10(unsigned char col);
+#define bg_find_flat_floor(c) bg_find_floor_b10(c)
 
-static unsigned char bg_try_prop(unsigned char prop, unsigned char floor_r, unsigned char c,
+static unsigned char bg_try_prop(unsigned char stage, unsigned char prop, unsigned char floor_r, unsigned char c,
                                  const BgRecipe *rec) {
     unsigned char share_floor = (unsigned char)((floor_r + ARENA_ROW_OFF) & 1);
     if (c & 1) c++;
     if (prop == PROP_PAGODA) {
         if (floor_r >= 8 && bg_solid_count(floor_r, c, 4) == 4 &&
             bg_rect_clear((unsigned char)(floor_r - 6), c, 4, 6)) {
-            bg_stamp_pagoda((unsigned char)(floor_r - 5), c, share_floor ? 1 : 0);
+            unsigned char tp = (stage <= 2) ? 2 : 0;
+            bg_stamp_pagoda((unsigned char)(floor_r - 5), c, tp, share_floor ? 1 : tp);
             return 6;
         }
     } else if (prop == PROP_SHRINE) {
@@ -390,7 +378,9 @@ static unsigned char bg_try_prop(unsigned char prop, unsigned char floor_r, unsi
             bg_t = 0xC1;
             for (bg_dr = 0; bg_dr < 3; bg_dr++) {
                 bg_pr = (unsigned char)(floor_r - 3 + bg_dr);
-                bg_pp4 = (bg_dr == 2 && share_floor) ? 4 : 0;
+                /* Stage 3 Temple Hall: Pal 2 blue-teal temple_roof (rows 0..1) over Pal 0 shoji_wall (row 2)! */
+                if (stage == 2 && bg_dr < 2) bg_pp4 = 8;
+                else bg_pp4 = (bg_dr == 2 && share_floor) ? 4 : 0;
                 for (bg_dc = 0; bg_dc < 6; bg_dc++) {
                     bg_pc = (unsigned char)(c + bg_dc);
                     bg_pt = bg_t++;
@@ -423,22 +413,28 @@ static unsigned char bg_try_prop(unsigned char prop, unsigned char floor_r, unsi
     } else if (prop == PROP_BONSAI) {
         if (floor_r >= 5 && bg_solid_count(floor_r, c, 2) == 2 &&
             bg_rect_clear((unsigned char)(floor_r - 3), c, 2, 3)) {
-            bg_stamp_rect((unsigned char)(floor_r - 2), c, 2, 2, 0xFB, 1);
+            unsigned char tp = (stage == 0 || stage == 2) ? 0 : ((stage == 1) ? 2 : 1);
+            unsigned char bp = share_floor ? 1 : tp;
+            BG_PUT((unsigned char)(floor_r - 2), c, 0xFB, tp);
+            BG_PUT((unsigned char)(floor_r - 2), (unsigned char)(c + 1), 0xFC, tp);
+            BG_PUT((unsigned char)(floor_r - 1), c, 0xFD, bp);
+            BG_PUT((unsigned char)(floor_r - 1), (unsigned char)(c + 1), 0xFE, bp);
             return 4;
         }
     } else if (prop == PROP_LANTERN) {
         if (floor_r >= 5 && bg_solid_count(floor_r, c, 1) == 1 &&
             bg_rect_clear((unsigned char)(floor_r - 3), c, 1, 3)) {
-            /* Stone lantern looks crisp in Pal 1 (grey cobble/stone) or Pal 3 */
-            bg_pp4 = share_floor ? 4 : 12;
+            unsigned char lp = (stage == 1) ? 0 : ((stage == 2) ? 1 : 3);
+            bg_pp4 = (unsigned char)(lp << 2);
             bg_pr = (unsigned char)(floor_r - 2); bg_pc = c; bg_pt = 0x7B; bg_put_fast();
+            bg_pp4 = share_floor ? 4 : (unsigned char)(lp << 2);
             bg_pr = (unsigned char)(floor_r - 1); bg_pc = c; bg_pt = 0x7C; bg_put_fast();
             return 3;
         }
     } else if (prop == PROP_FENCE) {
         if (floor_r >= 4 && bg_solid_count(floor_r, c, 4) == 4 &&
             bg_rect_clear((unsigned char)(floor_r - 2), c, 4, 2)) {
-            bg_pp4 = share_floor ? 4 : 12;
+            bg_pp4 = share_floor ? 4 : ((stage <= 2) ? 0 : 12);
             bg_pr = (unsigned char)(floor_r - 1);
             bg_pc = c; bg_pt = 0x7D; bg_put_fast();
             bg_pc = (unsigned char)(c + 1); bg_pt = 0x7E; bg_put_fast();
@@ -450,9 +446,123 @@ static unsigned char bg_try_prop(unsigned char prop, unsigned char floor_r, unsi
     return 0;
 }
 
+extern void __fastcall__ adv_nj_fill_b10(unsigned char stage);
+extern unsigned char __fastcall__ adv_slope_ladder_probe_b10(void);
+
+/* Normal Japan World (Levels 1-3) blazing-fast terrain auto-tiler (~2.5 frames total):
+   1) ASM adv_nj_fill_b10 varies grass_01/02, dirt_fill_01/02, dirt_corner_l/r, stone_block_01/02,
+      cleans row-0 ceiling beam on Levels 2-3, and strips legacy floating 0x8A sky triangles
+   2) Single horizontal walk places 45-deg slopes (0x8C/0x8D) & Stage 2 steel spike palettes
+   3) Stage 1 attribute-clean pit water_01/02 (0x1F) & Stage 2 climbable ladders (0x87) */
+static void adv_nj_autotile_b10(unsigned char stage, unsigned char x_lim) {
+    unsigned char prev_r = 0, cur_r;
+    zp_tmp = bg_cmax;
+    adv_nj_fill_b10(stage);
+    if (stage == 1 || stage == 2) {
+        /* Set row-0 ceiling beam & HUD divider attribute quadrants (bits 4..7) to Pal 0 warm timber */
+        for (bg_dc = 0; bg_dc < 64; bg_dc++) adv_attrs[bg_dc] &= 0x0F;
+    }
+    if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
+
+    /* Single horizontal surface walk for slopes and Stage 2 iron spike Pal 1 */
+    for (bg_dc = 6; bg_dc < (unsigned char)(x_lim - 4); bg_dc++) {
+        if ((bg_dc & 31) == 0 && bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
+        /* Fast path: stay at same floor row without rescanning column */
+        if (prev_r && BG_IS_SOLID(bg_p0[bg_dc]) && bg_p1[bg_dc] == TILE_EMPTY) {
+            cur_r = prev_r;
+        } else {
+            cur_r = bg_find_flat_floor(bg_dc);
+            if (cur_r >= 10 && cur_r <= 23) {
+                SET_FLAT_ROW(bg_p0, cur_r);
+                SET_FLAT_ROW(bg_p1, (unsigned char)(cur_r - 1));
+            }
+        }
+        if (cur_r >= 10 && cur_r <= 23) {
+            if (prev_r && cur_r == (unsigned char)(prev_r - 1)) {
+                /* 1-tile step UP left->right: slope_l (0x8C) at (prev_r-1, bg_dc-1) */
+                BG_PUT((unsigned char)(prev_r - 1), (unsigned char)(bg_dc - 1), 0x8C, 1);
+                if (stage == 0 && bg_row_ptr((unsigned char)(prev_r - 1))[(unsigned char)(bg_dc - 1)] == 0x8C) {
+                    bg_row_ptr(prev_r)[(unsigned char)(bg_dc - 1)] = TILE_STONE;
+                }
+                cur_r = 0;
+            } else if (prev_r && cur_r == (unsigned char)(prev_r + 1)) {
+                /* 1-tile step DOWN left->right: slope_r (0x8D) at (cur_r-1, bg_dc) */
+                BG_PUT((unsigned char)(cur_r - 1), bg_dc, 0x8D, 1);
+                if (stage == 0 && bg_row_ptr((unsigned char)(cur_r - 1))[bg_dc] == 0x8D) {
+                    bg_row_ptr(cur_r)[bg_dc] = TILE_STONE;
+                }
+                cur_r = 0;
+            } else if (stage == 1) {
+                bg_cur = bg_p1[bg_dc];
+                if (bg_cur == TILE_SPIKE_UP || bg_cur == TILE_SPIKE_DN) {
+                    bg_q = (unsigned char)(flat_qhi[(unsigned char)(cur_r - 1)] | ((bg_dc & 2) >> 1));
+                    SET_FLAT_AP((unsigned char)(cur_r - 1), bg_dc);
+                    *bg_ap = (unsigned char)((*bg_ap & q_inv[bg_q]) | q_val[4 | bg_q]);
+                }
+            }
+        }
+        prev_r = cur_r;
+    }
+
+    /* 2. Stage 1: Animated water_01/02 (0x1F, Pal 2) in attribute-clean 2-col pit troughs
+       (checks even pairs so Pal 2 never bleeds onto adjacent dirt walls, and sets BOTH row 24 & 25!) */
+    if (stage == 0) {
+        SET_FLAT_ROW(bg_p0, 23);
+        SET_FLAT_ROW(bg_p1, 24);
+        SET_FLAT_ROW(bg_p2, 25);
+        for (bg_dc = 4; (unsigned char)(bg_dc + 1) < x_lim; bg_dc = (unsigned char)(bg_dc + 2)) {
+            bg_c0 = (unsigned char)(bg_dc + 1);
+            if (bg_p1[bg_dc] == TILE_EMPTY && bg_p2[bg_dc] == TILE_EMPTY &&
+                bg_p1[bg_c0] == TILE_EMPTY && bg_p2[bg_c0] == TILE_EMPTY &&
+                !BG_IS_SOLID(bg_p0[bg_dc]) && !BG_IS_SOLID(bg_p0[bg_c0])) {
+                bg_q = (unsigned char)(flat_qhi[24] | ((bg_dc & 2) >> 1));
+                SET_FLAT_AP(24, bg_dc);
+                *bg_ap = (unsigned char)((*bg_ap & q_inv[bg_q]) | q_val[8 | bg_q]);
+                bg_q = (unsigned char)(flat_qhi[25] | ((bg_dc & 2) >> 1));
+                SET_FLAT_AP(25, bg_dc);
+                *bg_ap = (unsigned char)((*bg_ap & q_inv[bg_q]) | q_val[8 | bg_q]);
+                bg_p1[bg_dc] = TILE_ICICLE_DN;
+                bg_p2[bg_dc] = TILE_ICICLE_DN;
+                bg_p1[bg_c0] = TILE_ICICLE_DN;
+                bg_p2[bg_c0] = TILE_ICICLE_DN;
+            }
+        }
+    }
+
+    /* 3. Stage 2: Climbable wooden ladders (0x87, Pal 0) linking solid ground to wood_plank ledges */
+    if (stage == 1) {
+        bg_want = 0; bg_sr = 0;
+        for (bg_dc = 12; bg_dc < (unsigned char)(x_lim - 6) && bg_want < 6; bg_dc++) {
+            if (bg_dc < (unsigned char)(bg_sr + 18)) continue;
+            for (bg_dr = 9; bg_dr < 20; bg_dr++) {
+                SET_FLAT_ROW(bg_p0, bg_dr);
+                if (bg_p0[bg_dc] == TILE_BRIDGE && bg_p0[(unsigned char)(bg_dc - 1)] == TILE_BRIDGE) {
+                    bg_r0 = (unsigned char)(bg_dr + 1);
+                    while (bg_r0 < 24) {
+                        SET_FLAT_ROW(bg_p2, bg_r0);
+                        if (bg_p2[bg_dc] != TILE_EMPTY) break;
+                        bg_r0++;
+                    }
+                    if (bg_r0 >= (unsigned char)(bg_dr + 3) && bg_r0 <= (unsigned char)(bg_dr + 6) &&
+                        BG_IS_SOLID(bg_p2[bg_dc])) {
+                        bg_pp4 = 0; bg_pt = TILE_SHOJI; bg_pc = bg_dc;
+                        for (bg_c0 = (unsigned char)(bg_dr + 1); bg_c0 < bg_r0; bg_c0++) {
+                            bg_pr = bg_c0;
+                            bg_put_fast();
+                        }
+                        bg_sr = bg_dc;
+                        bg_want++;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
 void adv_paint_backdrop_b10(unsigned char stage) {
     const BgRecipe *rec;
-    unsigned char r, c, x_lim, p_idx, step, run_len, want_p, f_r, prev_t, cur_t;
+    unsigned char r, c, x_lim, p_idx, step, run_len, want_p, f_r, cur_t;
     unsigned char *rp;
     unsigned char props[4];
 
@@ -481,27 +591,21 @@ void adv_paint_backdrop_b10(unsigned char stage) {
         x_lim = (bg_ncols > 8) ? (unsigned char)(bg_ncols - 6) : bg_ncols;
     }
 
+    /* === PASS 0: Normal Japan World (Levels 1-3) Auto-Tiling, Slopes, Water & Ladders === */
+    if (stage <= 2 && !bg_tall) {
+        adv_nj_autotile_b10(stage, x_lim);
+    }
+
     /* === PASS 1: Grounded Midground Props (planted on real flat floor segments) === */
     p_idx = (unsigned char)((stage + adv.zone) & 3);
     if (!bg_tall) {
         c = 6;
         while (c < (unsigned char)(x_lim - 6)) {
             if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
-            f_r = 0;
-            ((unsigned char *)&bg_p2)[0] = c;
-            ((unsigned char *)&bg_p2)[1] = 0x67; /* row 7 */
-            prev_t = *bg_p2;
-            ((unsigned char *)&bg_p2)[1] = 0x68; /* row 8 */
-            for (r = 8; r < bg_rmax; r++) {
-                cur_t = *bg_p2;
-                if (prev_t == TILE_EMPTY && BG_IS_SOLID(cur_t)) {
-                    f_r = r;
-                    break;
-                }
-                prev_t = cur_t;
-                ((unsigned char *)&bg_p2)[1]++;
-            }
+            f_r = bg_find_floor_b10(c);
             if (f_r >= 8) {
+                ((unsigned char *)&bg_p2)[0] = c;
+                ((unsigned char *)&bg_p2)[1] = (unsigned char)(0x60 + f_r);
                 run_len = 0;
                 while (run_len < 8 && (unsigned char)(c + run_len) < x_lim &&
                        BG_IS_SOLID(bg_p2[run_len])) {
@@ -509,22 +613,40 @@ void adv_paint_backdrop_b10(unsigned char stage) {
                 }
                 if (run_len >= 4) {
                     want_p = props[p_idx & 3];
-                    step = bg_try_prop(want_p, f_r, c, rec);
+                    step = bg_try_prop(stage, want_p, f_r, c, rec);
                     if (!step && want_p != PROP_LANTERN) {
-                        step = bg_try_prop(PROP_BONSAI, f_r, c, rec);
+                        step = bg_try_prop(stage, PROP_BONSAI, f_r, c, rec);
                     }
                     if (!step) {
-                        step = bg_try_prop(PROP_LANTERN, f_r, c, rec);
+                        step = bg_try_prop(stage, PROP_LANTERN, f_r, c, rec);
                     }
                     if (step) {
+                        unsigned char gap = (stage == 1 || stage == 2) ? 5 : 9;
                         p_idx++;
-                        if (c >= (unsigned char)(x_lim - step - 15)) break;
-                        c = (unsigned char)(c + step + 9);
+                        if (c >= (unsigned char)(x_lim - step - gap - 4)) break;
+                        c = (unsigned char)(c + step + gap);
                         continue;
                     }
                 }
             }
-            c = (unsigned char)(c + 2);
+            c = (unsigned char)(c + 4);
+        }
+        /* Post-prop surface accents: flowers/sakura bush (Lv1) & shrine markers/lanterns (Lv3) */
+        if (stage == 0 || stage == 2) {
+            for (bg_dc = 9; bg_dc < (unsigned char)(x_lim - 4); bg_dc = (unsigned char)(bg_dc + 12)) {
+                f_r = bg_find_floor_b10(bg_dc);
+                if (f_r >= 10 && f_r <= 23) {
+                    bg_pr = (unsigned char)(f_r - 1); bg_pc = bg_dc;
+                    if (stage == 0) {
+                        bg_pt = (bg_dc & 4) ? ((bg_dc & 8) ? 0x8F : 0x90) : 0x8E;
+                        bg_pp4 = (bg_dc & 4) ? 0 : 12;
+                    } else {
+                        bg_pt = (bg_dc & 4) ? TILE_LANTERN : TILE_BAMBOO_LF;
+                        bg_pp4 = (bg_dc & 4) ? 0 : 4;
+                    }
+                    bg_put_fast();
+                }
+            }
         }
     } else {
         /* Tall / 2D hybrid stages: scan open outdoor ledges at multiple altitudes */
@@ -541,8 +663,8 @@ void adv_paint_backdrop_b10(unsigned char stage) {
                         run_len++;
                     }
                     if (run_len >= 4) {
-                        step = bg_try_prop(props[p_idx & 3], r, c, rec);
-                        if (!step) step = bg_try_prop(PROP_LANTERN, r, c, rec);
+                        step = bg_try_prop(stage, props[p_idx & 3], r, c, rec);
+                        if (!step) step = bg_try_prop(stage, PROP_LANTERN, r, c, rec);
                         if (step) {
                             p_idx++;
                             if (c >= (unsigned char)(bg_ncols - step - 12)) break;
@@ -615,19 +737,35 @@ void adv_paint_backdrop_b10(unsigned char stage) {
 
     if (!bg_tall) {
         if (rec->flags & BG_F_MTNS) {
-            /* Ground-anchored 6x2 distant mountain strips along the pre-boss path only */
-            bg_pp4 = 8;
+            /* Ground-anchored 6x2 distant scenery strips (rice paddies/crops on Lv1,
+               rice terraces & bamboo hills on Lv2, distant shrines on Lv3). */
+            bg_sr = (stage == 0) ? 4 : 8;
+            bg_r0 = (stage == 0) ? 14 : 8;
             bg_t = 1;
-            for (c = 2; c + 6 < x_lim; c = (unsigned char)(c + 6)) {
+            for (c = 2; c + 6 < x_lim; c = (unsigned char)(c + bg_r0)) {
                 if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
                 f_r = bg_find_flat_floor((unsigned char)(c + 3));
-                if (f_r >= 12 && ((f_r + ARENA_ROW_OFF) & 1) == 0 &&
-                    bg_solid_count(f_r, c, 6) == 6 &&
-                    bg_rect_clear((unsigned char)(f_r - 2), c, 6, 2)) {
-                    r = (unsigned char)(f_r - 2);
+                if (f_r < 12) continue;
+                bg_want = (unsigned char)((f_r + ARENA_ROW_OFF) & 1);
+                if (bg_want && stage > 2) continue;
+                r = (unsigned char)(f_r - 2);
+                if (bg_solid_count(f_r, c, 6) != 6 || !bg_rect_clear(r, c, 6, 2)) continue;
+                bg_pp4 = bg_sr;
+                if (!bg_want) {
                     bg_put2x2_flat(r, c, 0xE1, 0xE7);
                     bg_put2x2_flat(r, (unsigned char)(c + 2), 0xE3, 0xE9);
                     bg_put2x2_flat(r, (unsigned char)(c + 4), 0xE5, 0xEB);
+                } else {
+                    bg_pr = r;
+                    for (bg_dc = 0; bg_dc < 6; bg_dc++) {
+                        bg_pc = (unsigned char)(c + bg_dc);
+                        bg_pt = (unsigned char)(0xE1 + bg_dc);
+                        bg_put_fast();
+                    }
+                    SET_FLAT_ROW(bg_p1, (unsigned char)(r + 1));
+                    for (bg_dc = 0; bg_dc < 6; bg_dc++) {
+                        bg_p1[(unsigned char)(c + bg_dc)] = (unsigned char)(0xE7 + bg_dc);
+                    }
                 }
             }
         }
@@ -944,7 +1082,64 @@ static void adv_put_bramble_b10(unsigned int wx, unsigned int wy) {
     br_tmr[best] = 180;
 }
 
-void adv_step_brambles_b10(void) {
+/* Angled 45-degree slope collision (0x8C slope_l /, 0x8D slope_r \) & Stage 2 climbable ladders (0x87).
+   Reuses existing bg_* static scratch vars (0 new ADV_BSS bytes). */
+static void adv_slope_ladder_b10(void) {
+    if (adv.stage > 2 || adv.rows > 26 || !p_alive[0] || adv.clear) return;
+
+    bg_aidx = adv.px + (PLR_W >> 1);
+    bg_pc = (unsigned char)(bg_aidx >> 3);
+    if (bg_pc >= adv.cols) return;
+
+    /* 1. Angled slope collision on 0x8C (slope_l /) and 0x8D (slope_r \) */
+    bg_sr = (unsigned char)(adv.py + PLR_H);
+    if (p_vy[0] >= 0 && bg_sr >= ARENA_Y_TOP && bg_sr < 232) {
+        bg_pr = (unsigned char)((bg_sr - ARENA_Y_TOP) >> 3);
+        if (bg_pr < 26) {
+            bg_t = bg_row_ptr(bg_pr)[bg_pc];
+            if (bg_t != 0x8C && bg_t != 0x8D && bg_pr > 0) {
+                bg_cur = bg_row_ptr((unsigned char)(bg_pr - 1))[bg_pc];
+                if (bg_cur == 0x8C || bg_cur == 0x8D) { bg_pr--; bg_t = bg_cur; }
+            }
+            if (bg_t == 0x8C || bg_t == 0x8D) {
+                bg_c0 = (unsigned char)(bg_aidx & 7);
+                bg_want = (unsigned char)(ARENA_Y_TOP + (bg_pr << 3) +
+                          ((bg_t == 0x8C) ? (unsigned char)(7 - bg_c0) : bg_c0));
+                if ((unsigned char)(bg_sr + 2) >= bg_want) {
+                    adv.py = (unsigned int)(unsigned char)(bg_want - PLR_H);
+                    p_suby[0] = 0; p_vy[0] = 0; p_ground[0] = 1;
+                    p_py[0] = (unsigned char)adv.py;
+                }
+            }
+        }
+    }
+
+    /* 2. Stage 2 climbable ladder (TILE_SHOJI 0x87 in Bank 46) */
+    if (adv.stage == 1 && !(pad_trig[0] & PAD_A)) {
+        bg_pr = (unsigned char)((adv.py + 7 - ARENA_Y_TOP) >> 3);
+        bg_r0 = (unsigned char)((bg_sr - ARENA_Y_TOP) >> 3);
+        bg_cur = ((bg_pr < 26 && bg_row_ptr(bg_pr)[bg_pc] == TILE_SHOJI) ||
+                  (bg_r0 < 26 && bg_row_ptr(bg_r0)[bg_pc] == TILE_SHOJI)) ? 1 : 0;
+        if (bg_cur) {
+            if (pad_cur[0] & PAD_UP) {
+                if (adv.py > ARENA_Y_TOP + 2 && !BG_IS_SOLID(bg_row_ptr((unsigned char)((adv.py - 2 - ARENA_Y_TOP) >> 3))[bg_pc])) {
+                    adv.py -= 2;
+                }
+                p_vy[0] = 0; p_ground[0] = 1; p_py[0] = (unsigned char)adv.py;
+            } else if (pad_cur[0] & PAD_DOWN) {
+                bg_pr = (unsigned char)((bg_sr + 2 - ARENA_Y_TOP) >> 3);
+                if (bg_pr < 25 && !BG_IS_SOLID(bg_row_ptr(bg_pr)[bg_pc])) {
+                    adv.py += 2; p_drop[0] = 4;
+                }
+                p_vy[0] = 0; p_ground[0] = 1; p_py[0] = (unsigned char)adv.py;
+            } else if (p_vy[0] > 0 && !p_ground[0]) {
+                p_vy[0] = 0; p_ground[0] = 1;
+            }
+        }
+    }
+}
+
+static void adv_step_brambles_body_b10(void) {
     unsigned char i, k, bcnt = 0;
     unsigned int cam0 = adv.cam_x, cam1 = adv.cam_y;
 
@@ -997,4 +1192,10 @@ void adv_step_brambles_b10(void) {
         }
     }
     br_active_cnt = bcnt;
+}
+
+void adv_step_brambles_b10(void) {
+    if (adv_slope_ladder_probe_b10()) adv_slope_ladder_b10();
+    if (!br_active_cnt && !adv_br_pend) return;
+    adv_step_brambles_body_b10();
 }

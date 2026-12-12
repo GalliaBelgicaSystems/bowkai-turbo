@@ -130,7 +130,7 @@ void adv_load_stage_b2(unsigned char stage) {
     if (nrows <= 26) {
         off = 25U << 8;
         for (c = 0; c < ncols; c++) {
-            if (arena_map[off + c] != TILE_EMPTY) {
+            if (arena_map[off + c] != TILE_EMPTY && arena_map[off + c] != TILE_ICICLE_DN) {
                 sh = (unsigned char)(c & 2);
                 aidx = (7U << 6) | (c >> 2);
                 adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | (1 << sh));
@@ -266,7 +266,7 @@ void adv_load_stage_b2(unsigned char stage) {
         static const unsigned char hero_trav_b2[4] = { 13, 21, 22, 23 };
         static const unsigned char hero_r2_b2[4]   = { 52, 84, 88, 92 };
         static const unsigned char stage_chr0_tbl[ADV_STAGE_COUNT] = {
-            14, 14, 14, 16, 15, 18, 17, 16, 17, 16, 15, 18
+            14, 46, 47, 16, 15, 18, 17, 16, 17, 16, 15, 18
         };
         unsigned char bt = adv_boss_tbl[stage].type;
         unsigned char h = adv_hero & 3;

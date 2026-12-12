@@ -4458,9 +4458,15 @@ def build_chr():
                 tmap[r][c] = slot
         return tile_bytes, tmap
 
+    from normal_japan_chr import build_normal_japan_banks
+    pt0_nj_lv1, nj_lv1_w2_lo2k, pt0_nj_lv2, pt0_nj_lv3, fuji_nj_tiles, fuji_nj_map = build_normal_japan_banks(
+        pt0, FUJI_SLOTS, FUJI_TW, FUJI_TH, encode_tile, empty_tile
+    )
+
     fuji_cache = {}
-    for fk in ("normal", "icy", "hellish", "sky"):
+    for fk in ("icy", "hellish", "sky"):
         fuji_cache[fk] = build_giant_fuji_for_theme(bg_sheets[fk], fk)
+    fuji_cache["normal"] = (fuji_nj_tiles, fuji_nj_map)
 
     # Emit src/fuji_map.h for BANK10 (Adventure boss arenas) and BANK3 (Arena Editor)
     fuji_hdr = [
@@ -4664,8 +4670,9 @@ def build_chr():
         _shift_multi_tile_strip(base_bank, nb, 0xED, 4, 2, shift_px)
         return nb
 
-    for bank_ref, t_key in ((pt0_japan, "normal"), (pt0_ice, "icy"), (pt0_hell, "hellish"), (pt0_wartorn, "wartorn"), (pt0_sky, "sky")):
+    for bank_ref, t_key in ((pt0_ice, "icy"), (pt0_hell, "hellish"), (pt0_wartorn, "wartorn"), (pt0_sky, "sky")):
         populate_stage_scenery(bank_ref, t_key)
+    pt0_japan[:] = pt0_nj_lv1
 
     pt0_phase1 = [make_parallax_shift_bank(b, 3) for b in (pt0_japan, pt0_ice, pt0_hell, pt0_wartorn, pt0_sky)]
     pt0_phase2 = [make_parallax_shift_bank(b, 5) for b in (pt0_japan, pt0_ice, pt0_hell, pt0_wartorn, pt0_sky)]
@@ -4743,8 +4750,21 @@ def build_chr():
     #   4KB Banks 0..23  (1KB 0..95):   Base PT0/PT1, existing boss projectile banks, traversal, heroes R2=(52,84,88,92)
     #   4KB Banks 24..27 (1KB 96..111): Raijin, Ushi-oni, Kamaitachi, Otakemaru projectile base banks
     #   1KB Banks 112..178 (67 KB):     All 67 imposing 48x48 multi-palette boss poses (mapped to MMC3 R4!)
-    #   1KB Banks 179..255 (77 KB):     77 spare 1KB CHR banks for future expansion
-    spare_1k = 256 - (28 * 4 + len(pose_banks_1k))
+    #   1KB Bank 179 (1 KB):            Alignment pad
+    #   1KB Banks 180..181 (2 KB):      Level 1 Normal Japan animated water frame 2 (swapped via MMC3 R0!)
+    #   1KB Banks 182..183 (2 KB):      Alignment pad
+    #   4KB Bank 46 (1KB 184..187):     Level 2 Normal Japan (Bamboo Hills & Village Outskirts)
+    #   4KB Bank 47 (1KB 188..191):     Level 3 Normal Japan (Mountain Shrine & Temple Grounds)
+    #   1KB Banks 192..255 (64 KB):     64 spare 1KB CHR banks for future expansion
+    assert len(pose_banks_1k) == 67, f"Expected 67 pose_banks_1k, got {len(pose_banks_1k)}"
+    nj_extra_1k = (
+        bytes(1024)                      # 1KB 179 pad
+        + b"".join(nj_lv1_w2_lo2k)       # 1KB 180..181 (2KB Level 1 water_02)
+        + bytes(2048)                    # 1KB 182..183 pad
+        + b"".join(pt0_nj_lv2)           # 1KB 184..187 (4KB Bank 46: Level 2)
+        + b"".join(pt0_nj_lv3)           # 1KB 188..191 (4KB Bank 47: Level 3)
+    )
+    spare_1k = 256 - (28 * 4 + len(pose_banks_1k) + len(nj_extra_1k) // 1024)
     assert spare_1k >= 0, f"CHR overflow: {spare_1k}"
     chr_data = (
         b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1_tsuchi)
@@ -4757,6 +4777,7 @@ def build_chr():
         + b"".join(new_boss_pt1["raijin"]) + b"".join(new_boss_pt1["ushioni"])
         + b"".join(new_boss_pt1["kamaitachi"]) + b"".join(new_boss_pt1["otakemaru"])
         + b"".join(pose_banks_1k)
+        + nj_extra_1k
         + bytes(spare_1k * 1024)
     )
     assert len(chr_data) == 262144, f"Expected 262144 bytes, got {len(chr_data)}"

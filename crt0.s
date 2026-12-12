@@ -4,7 +4,7 @@
 	USE_NESLIB_EXTRAS = 1
 
 	.export _exit,__STARTUP__:absolute=1
-	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_fast_adv_boss48_oam_b11,_adv_clouds_oam_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2
+	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_fast_adv_boss48_oam_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2
 	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run,_fast_boss_proj_oam,_fast_boss_proj_step,_adv_draw_hud_b1,_fast_adv_arrow_step,_fast_adv_arrow_en_hit,_fast_adv_sync_screen
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.exportzp _mmc1_bank,_adv_sp_idx,_adv_sp_x,_adv_sp_c,_nmi_cnt
@@ -3568,6 +3568,18 @@ cl_attr_b10:
 ; wraps seamlessly mod 256 with zero 16-bit math or edge clipping branches.
 _adv_clouds_oam_b10:
 	ldy ADV_STAGE
+	bne @cl_not0
+	; Stage 1 (Sakura Countryside): 2-frame animated water_01/water_02 via MMC3 R0 (56 <-> 180)
+	lda #0
+	sta $8000
+	lda _frame_cnt
+	and #16
+	beq :+
+	lda #180
+	bne :++
+:	lda #56
+:	sta $8001
+@cl_not0:
 	cpy #12
 	bcs @cl_ret
 	cpy #6
@@ -3801,6 +3813,248 @@ _adv_clouds_oam_b10:
 
 @cl_done:
 	stx <_spr_idx
+	rts
+
+; void __fastcall__ adv_nj_fill_b10(unsigned char stage); (A=stage, zp_tmp=cmax)
+; Ultra-fast ZP row scan (~1.5 frames total) for Level 1-3:
+;  - Row 0 (Stages 1-2): replace 0x16 ceiling pillars with 0x12 timber beam
+;  - Rows 1..25: strip legacy floating 0x8A TILE_MOUNT triangles from sky
+;  - Rows 2..25: seamless grass_01/02, dirt_fill_01/02, dirt_corner_l/r, stone_block_01/02
+_adv_nj_fill_b10:
+	sta <TEMP+2        ; stage (0, 1, or 2)
+	lda #0
+	sta <TEMP+0        ; row ptr low = $00
+	; Row 0: on Stages 1-2 replace 0x16 (TILE_PILLAR) ceiling with 0x12 (TILE_WOOD)
+	ldx <TEMP+2
+	beq @nj_strip
+	lda #$60
+	sta <TEMP+1
+	ldy #1
+@nj_r0:
+	lda (TEMP+0),y
+	cmp #$16
+	bne @nj_r0n
+	lda #$12
+	sta (TEMP+0),y
+@nj_r0n:
+	iny
+	cpy <_zp_tmp
+	bcc @nj_r0
+@nj_strip:
+	; Rows 2..9: strip legacy floating TILE_MOUNT (0x8A) sky pyramids
+	lda #$62
+	sta <TEMP+1
+@nj_srow:
+	ldy #1
+@nj_scol:
+	lda (TEMP+0),y
+	cmp #$8A
+	bne @nj_snx
+	lda #0
+	sta (TEMP+0),y
+@nj_snx:
+	iny
+	cpy <_zp_tmp
+	bcc @nj_scol
+	inc <TEMP+1
+	lda <TEMP+1
+	cmp #$6A
+	bcc @nj_srow
+	; Rows 10..25 ($6A00..$79FF): seamless terrain variation
+@nj_row:
+	ldy #1
+@nj_col:
+	lda (TEMP+0),y
+	beq @nj_next
+	cmp #$8A
+	bne @nj_ter
+	lda #0
+	sta (TEMP+0),y
+	beq @nj_next
+@nj_ter:
+	ldx <TEMP+2
+	bne @nj_s12
+	; Stage 0: grass_01/02 (0x10->0x19) & dirt_fill_01/02/corners (0x11->0x1D/0x1E/0x1A)
+	cmp #$10
+	bne @nj_s0d
+	tya
+	and #1
+	beq @nj_next
+	lda #$19           ; grass_02
+	sta (TEMP+0),y
+	bne @nj_next
+@nj_s0d:
+	cmp #$11
+	bne @nj_next
+	dey
+	lda (TEMP+0),y
+	iny
+	bne @nj_s0r
+	lda #$1D           ; dirt_corner_l
+	sta (TEMP+0),y
+	bne @nj_next
+@nj_s0r:
+	iny
+	lda (TEMP+0),y
+	dey
+	bne @nj_s0f
+	lda #$1E           ; dirt_corner_r
+	sta (TEMP+0),y
+	bne @nj_next
+@nj_s0f:
+	tya
+	eor <TEMP+1
+	and #1
+	beq @nj_next
+	lda #$1A           ; dirt_fill_02
+	sta (TEMP+0),y
+	bne @nj_next
+@nj_s12:
+	; Stages 1 & 2: stone_block_01/02 variation (0x19<->0x10, 0x1A<->0x11)
+	cmp #$19
+	bne @nj_s12f
+	tya
+	and #1
+	beq @nj_next
+	lda #$10
+	sta (TEMP+0),y
+	bne @nj_next
+@nj_s12f:
+	cmp #$1A
+	bne @nj_next
+	tya
+	eor <TEMP+1
+	and #1
+	beq @nj_next
+	lda #$11
+	sta (TEMP+0),y
+@nj_next:
+	iny
+	cpy <_zp_tmp
+	bcc @nj_col
+	inc <TEMP+1
+	lda <TEMP+1
+	cmp #$7A           ; end at row 26 ($7A00)
+	bcc @nj_row
+	rts
+
+; unsigned char __fastcall__ adv_slope_ladder_probe_b10(void);
+; Fast ~140-cycle ASM probe: returns 1 only when P1 is touching a slope (0x8C/0x8D)
+; or Stage 2 climbable ladder (0x87), avoiding C overhead on normal frames.
+_adv_slope_ladder_probe_b10:
+	lda ADV_STAGE
+	cmp #3
+	bcs @slp_no
+	lda $7CFE          ; adv.rows
+	cmp #27
+	bcs @slp_no
+	lda _p_alive
+	beq @slp_no
+	lda $7C0F          ; adv.clear
+	bne @slp_no
+	lda $7C00          ; adv.px lo + 6
+	clc
+	adc #6
+	sta <TEMP+0
+	lda $7C01          ; adv.px hi
+	adc #0
+	lsr a
+	ror <TEMP+0
+	lsr a
+	ror <TEMP+0
+	lsr a
+	ror <TEMP+0
+	tax                ; test high byte A (ror clobbered Z!)
+	bne @slp_no
+	ldy <TEMP+0
+	cpy ADV_COLS
+	bcs @slp_no
+	lda $7C03          ; adv.py hi (flat stage -> 0)
+	bne @slp_no
+	lda $7C02          ; (adv.py + 14 - 24) >> 3
+	sec
+	sbc #10
+	cmp #208
+	bcs @slp_no
+	lsr a
+	lsr a
+	lsr a
+	clc
+	adc #$60
+	sta <TEMP+1
+	lda #0
+	sta <TEMP+0
+	lda (TEMP+0),y
+	cmp #$8C
+	beq @slp_yes
+	cmp #$8D
+	beq @slp_yes
+	cmp #$87
+	beq @slp_lad
+	lda <TEMP+1
+	cmp #$61
+	bcc @slp_no
+	dec <TEMP+1
+	lda (TEMP+0),y
+	cmp #$8C
+	beq @slp_yes
+	cmp #$8D
+	beq @slp_yes
+	cmp #$87
+	beq @slp_lad
+@slp_no:
+	lda #0
+	ldx #0
+	rts
+@slp_lad:
+	lda ADV_STAGE
+	cmp #1
+	bne @slp_no
+@slp_yes:
+	lda #1
+	ldx #0
+	rts
+
+solid_1x_b10:
+	.byte 1,1,1,0, 0,0,1,1, 0,1,1,1, 1,1,1,1
+
+; unsigned char __fastcall__ bg_find_floor_b10(unsigned char col);
+; Fast ZP scan of flat arena_map column A for first empty->solid floor row (8..24).
+_bg_find_floor_b10:
+	tay
+	lda #0
+	sta <TEMP+0
+	lda #$67           ; row 7 ($6700)
+	sta <TEMP+1
+	lda (TEMP+0),y
+	sta <TEMP+2        ; prev_t
+	inc <TEMP+1        ; row 8 ($6800)
+@ff_lp:
+	lda (TEMP+0),y
+	sta <TEMP+3        ; cur_t
+	lda <TEMP+2
+	bne @ff_nx
+	lda <TEMP+3
+	and #$F0
+	cmp #$10
+	bne @ff_nx
+	lda <TEMP+3
+	and #$0F
+	tax
+	lda solid_1x_b10,x
+	beq @ff_nx
+	lda <TEMP+1
+	sec
+	sbc #$60
+	rts
+@ff_nx:
+	lda <TEMP+3
+	sta <TEMP+2
+	inc <TEMP+1
+	lda <TEMP+1
+	cmp #$79           ; rows 8..24
+	bcc @ff_lp
+	lda #0
 	rts
 
 ; ============================================================================

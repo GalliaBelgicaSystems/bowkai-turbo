@@ -423,11 +423,13 @@ void step_title_demo_b2(void) {
 
 /* Sprite rendering (moved cleanly to BANK2; all fast_* helpers reside in fixed PRG3) */
 #define PUT_SPR2(sx, sy, tile, attr) do { \
-    zp_sx = (sx); \
-    zp_sy = (sy); \
-    zp_st = (tile); \
-    zp_sa = (attr); \
-    fast_spr(); \
+    if (spr_idx < 252) { \
+        zp_sx = (sx); \
+        zp_sy = (sy); \
+        zp_st = (tile); \
+        zp_sa = (attr); \
+        fast_spr(); \
+    } \
 } while (0)
 
 /* Fixed PRG3: bank 2's own rodata is full (level RLE), and fixed-bank
@@ -743,9 +745,9 @@ static void adv_render_sprites_b2(void) {
         adv_draw_boss_spr_b2(cam0);
         adv_draw_arrows_part_b2(cam0);
     } else if (ph == 1) {
+        if (p_active[0]) draw_archer_oam_b2();
         adv_draw_arrows_part_b2(cam0);
         adv_draw_boss_spr_b2(cam0);
-        if (p_active[0]) draw_archer_oam_b2();
     } else if (ph == 2) {
         adv_draw_boss_spr_b2(cam0);
         if (p_active[0]) draw_archer_oam_b2();

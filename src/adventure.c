@@ -460,7 +460,8 @@ static void adv_step_player(void) {
         c1 = adv_col_at(xl, yb);
         c2 = adv_col_at(xr, yb);
         t = (c1 >= COL_SOLID || c2 >= COL_SOLID);
-        if (!t && p_drop[0] == 0 && (c1 == COL_ONEWAY || c2 == COL_ONEWAY)) {
+        if (!t && (c1 == COL_ONEWAY || c2 == COL_ONEWAY) &&
+            (p_drop[0] == 0 || (adv.boss_lock && yb >= adv.boss_floor_y))) {
             unsigned int ptop = (((yb - ARENA_Y_TOP) & 0xFFF8U) + ARENA_Y_TOP + 2);
             if (prev_b <= ptop) t = 1;
         }
@@ -983,7 +984,6 @@ void adv_step_b1(unsigned char *vbuf) {
         target_cam = (adv.px > 104) ? (adv.px - 104) : 0;
         if (target_cam > (unsigned int)adv.cols * 8 - 256) target_cam = (unsigned int)adv.cols * 8 - 256;
         target_camy = (adv.py > 120) ? (signed int)(adv.py - 120) : 0;
-        if (target_camy > max_camy) target_camy = max_camy;
         /* Flat view never scrolls vertically (sprite-0 split); tall view never
            shows above world row 0. */
         if (target_camy < (tall ? (signed int)ARENA_Y_TOP : 0))
@@ -996,9 +996,9 @@ void adv_step_b1(unsigned char *vbuf) {
            would embed the player, as every column < boss_col then reads
            solid). */
         if (!adv.has_portal && target_cam >= adv.boss_cam_x &&
-            (!tall || (adv.px >= (unsigned int)adv.boss_col * 8 &&
-                        (signed int)adv.py + PLR_H >= (signed int)adv.boss_floor_y - 200 &&
-                        (signed int)adv.py <= (signed int)adv.boss_floor_y + 8))) {
+            (!tall || (adv.px >= (unsigned int)adv.boss_col * 8 + 8 &&
+                        adv.py >= adv.boss_floor_y - 214 &&
+                        adv.py <= adv.boss_floor_y - 12))) {
             target_cam = adv.boss_cam_x;
             adv.boss_lock = 1;
             adv_c_lock = 1;

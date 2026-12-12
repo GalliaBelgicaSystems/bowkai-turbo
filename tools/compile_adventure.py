@@ -86,9 +86,11 @@ def rle_encode(rows, cols, nrows):
 # the same open shaft is the way back down: fall off the arena edge and the
 # 2D camera chases you past each platform until you land, or miss them all and
 # drop to the floor.
+# Stage 12 (PROOF_STAGE): tall zigzag climb leading to full-screen summit arena at row 25
+# (screen y=200px at boss_cam_y=24: full 240px wide x 200px tall Otakemaru arena!).
 PROOF_COLS = 32
 PROOF_ROWS = 52
-PROOF_ARENA_ROW = 13
+PROOF_ARENA_ROW = 25
 PROOF_FLOOR_ROW = 48
 PROOF_STEP = 3
 PROOF_SPAN_LEFT = (2, 7)
@@ -101,21 +103,32 @@ def _build_proof_rows():
     for r in range(nrows):
         g[r][0] = "#"
         g[r][cols - 1] = "#"
-    # Arena: solid plateau on the right half, entering from the shaft at col 8.
+    # Ceiling border across summit top
+    for c in range(1, cols - 1):
+        g[0][c] = "="
+    # Full-width summit floor at row 25 (screen y=200px) with 1-way shaft entry at cols 3..6
+    for c in range(1, cols - 1):
+        g[PROOF_ARENA_ROW][c] = "-" if 3 <= c <= 6 else "#"
     for c in range(8, cols - 1):
-        g[PROOF_ARENA_ROW][c] = "#"
-        g[PROOF_ARENA_ROW + 1][c] = "%"
-    # Shrine dressing above the arena (decor tiles are non-solid).
-    for c, t in enumerate("TMMMMR", start=19):
-        g[9][c] = t
-    g[10][19] = "P"
-    g[10][24] = "P"
-    g[11][19] = "W"
-    g[11][21] = "L"
-    g[11][22] = "L"
-    g[11][24] = "W"
-    g[7][11] = "L"
-    # Zigzag ladder in the shaft: rows 15..45, one platform every 3 rows.
+        for r in range(PROOF_ARENA_ROW + 1, PROOF_ARENA_ROW + 4):
+            g[r][c] = "%"
+    # Summit shrine archway & floating sky fighting platforms across the full screen
+    for c, t in enumerate("TMMMMMMR", start=12):
+        g[7][c] = t
+    for r in (8, 9):
+        g[r][12] = "P"
+        g[r][19] = "P"
+    for c in range(4, 10):
+        g[18][c] = "-"
+    for c in range(22, 28):
+        g[18][c] = "-"
+    for c in range(12, 20):
+        g[14][c] = "-"
+    g[PROOF_ARENA_ROW - 1][2] = "L"
+    g[PROOF_ARENA_ROW - 1][29] = "L"
+    g[17][6] = "L"
+    g[17][25] = "L"
+    # Zigzag ladder in the shaft: rows 27..45, one platform every 3 rows
     r = PROOF_FLOOR_ROW - PROOF_STEP
     left = True
     while r > PROOF_ARENA_ROW + 1:
@@ -137,14 +150,14 @@ PROOF_STAGE = {
     "cols": PROOF_COLS,
     "spawn": (24, 394),
     "chk": (24, 250),
-    "boss_col": 8,
+    "boss_col": 1,
     "rows": _build_proof_rows(),
     # (type, x, y, vx, minx, maxx, tmr): 1=slime 2=bat 3=archer
     "enemies": [
         (1, 56, 400, 1, 40, 120, 0),
         (1, 32, 328, 1, 24, 48, 0),
         (2, 128, 280, 1, 96, 208, 0),
-        (3, 40, 184, 0, 0, 0, 45),
+        (3, 40, 272, 0, 0, 0, 45),
     ],
     # (type, x, y, vx, minx, maxx, tmr): 1=saw
     "hazards": [
@@ -154,7 +167,7 @@ PROOF_STAGE = {
     "pickups": [
         (1, 40, 392),
         (9, 40, 248),
-        (5, 40, 152),
+        (5, 48, 160),
     ],
 }
 
@@ -172,10 +185,10 @@ def validate_proof(rows):
     assert spawn_idx is not None, "proof: no spawn ledge covering col 2"
     goal_idx = None
     for idx, ld in enumerate(ledges):
-        if ld.row <= 13 and ld.c_end >= 8:
+        if ld.row == PROOF_ARENA_ROW and ld.c_end >= 8:
             goal_idx = idx
             break
-    assert goal_idx is not None, "proof: no arena ledge at row<=13 covering col>=8"
+    assert goal_idx is not None, f"proof: no arena ledge at row=={PROOF_ARENA_ROW} covering col>=8"
     visited = {spawn_idx}
     queue = deque([spawn_idx])
     while queue:
@@ -223,6 +236,7 @@ def all_stages():
                 seed=seed, stage_idx=sidx, cols=total_cols, rows=total_rows,
                 plan=recipe, total_stages=TOTAL_STAGES - 1,
                 need_firebar=(sidx in (8, 10)), history=history,
+                boss_chamber_idx=bc_idx,
             )
             assert len(st.rows) == total_rows and st.cols == total_cols and (st.cols <= 64 or (st.cols <= 128 and len(st.rows) <= 52)), \
                 f"{name} tall/hybrid layout must be {total_rows}x{total_cols} (got {len(st.rows)}x{st.cols})"

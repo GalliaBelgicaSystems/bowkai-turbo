@@ -142,27 +142,30 @@ void adv_load_stage_b2(unsigned char stage) {
        bottom (the arena sits on the ground line); tall stages scan down from
        the top, because the arena is the summit the player climbed to. */
     {
-        unsigned char bc = (adv.boss_col + 4 < ncols) ? (unsigned char)(adv.boss_col + 4) : (unsigned char)(ncols - 1);
+        unsigned char bc = (adv.boss_col + ((ncols <= 32) ? 8 : 4) < ncols) ?
+            (unsigned char)(adv.boss_col + ((ncols <= 32) ? 8 : 4)) : (unsigned char)(ncols - 1);
         signed char r;
         adv.boss_floor_y = (unsigned int)nrows * 8 + 16;
-        if (nrows > 26) {
-            /* Tall: skip the HUD/backdrop rows 0-2 (row 0 carries the "|"
-               pillar trim, which is solid and would stop the scan at the
-               top). The arena is the summit/depths floor far below. */
+        sh = (nrows <= 26) ? 8 : ((ncols > 64) ? 7 : 6);
+        if (ncols <= 32) {
+            /* Stage 12 proof summit sits above the shaft (cols 1..29); skip HUD
+               rows 0-2 and scan down at col 9 to find the solid summit floor. */
             for (r = 3; r < (signed char)nrows; r++) {
                 unsigned char rr = (unsigned char)r;
-                unsigned char t = arena_map[((unsigned int)rr << ((ncols > 64) ? 7 : 6)) + bc];
+                unsigned char t = arena_map[((unsigned int)rr << sh) + bc];
                 if (adv_tile_solid_b2(t)) {
                     adv.boss_floor_y = (unsigned int)ARENA_Y_TOP + ((unsigned int)rr << 3);
                     break;
                 }
             }
         } else {
+            /* All wide stages (flat and tall bottom-arena chambers) place the
+               boss floor at the bottom: scan up for the first solid top. */
             for (r = (signed char)(nrows - 1); r >= 0; r--) {
                 unsigned char rr = (unsigned char)r;
-                unsigned char t = arena_map[((unsigned int)rr << 8) + bc];
+                unsigned char t = arena_map[((unsigned int)rr << sh) + bc];
                 if (adv_tile_solid_b2(t)) {
-                    unsigned char above = (r == 0) ? TILE_EMPTY : arena_map[((unsigned int)(unsigned char)(r - 1) << 8) + bc];
+                    unsigned char above = (r == 0) ? TILE_EMPTY : arena_map[((unsigned int)(unsigned char)(r - 1) << sh) + bc];
                     if (!adv_tile_solid_b2(above)) {
                         adv.boss_floor_y = (unsigned int)ARENA_Y_TOP + ((unsigned int)rr << 3);
                         break;
@@ -171,14 +174,13 @@ void adv_load_stage_b2(unsigned char stage) {
             }
         }
     }
-    adv.boss_cam_y = (adv.boss_floor_y > 240) ? adv.boss_floor_y - 240 : 0;
+    adv.boss_cam_y = (adv.boss_floor_y > 200) ? adv.boss_floor_y - 200 : 0;
     if (nrows > 26) {
-        /* Tall: keep the locked camera inside [ARENA_Y_TOP, max_camy] (and
-           tile-aligned) so the 30-row nametable cycle stays exact; the flat
-           formula above can yield 0, which would show shaft rows at the top
-           of the boss screen. */
+        /* Tall: place the boss floor at screen y=200 (200px full open arena above),
+           clamped into [ARENA_Y_TOP, max_camy] and tile-aligned so the 30-row
+           nametable cycle stays exact. */
         signed int m = ((signed int)nrows * 8 - 216) & ~7;
-        signed int want = (signed int)adv.boss_floor_y - 240;
+        signed int want = (signed int)adv.boss_floor_y - 200;
         if (want < (signed int)ARENA_Y_TOP) want = ARENA_Y_TOP;
         if (want > m) want = m;
         adv.boss_cam_y = (unsigned int)(want & ~7);

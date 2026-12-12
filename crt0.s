@@ -2111,6 +2111,11 @@ _fast_archer_full_b2:
 	beq :+
 	ora #$40
 :	sta <_zp_sa
+	lda <_spr_idx
+	cmp #237
+	bcc :+
+	rts
+:
 	jsr _fast_archer_oam
 
 	lda <_zp_vy        ; p_alive[y]
@@ -2136,7 +2141,7 @@ _fast_archer_full_b2:
 	adc #3
 	sta <_zp_sy
 	sty <_zp_sa
-	jsr _fast_spr
+	jsr @af_spr
 
 @af_nocatch:
 	lda _p_ammo,y
@@ -2164,7 +2169,7 @@ _fast_archer_full_b2:
 	sta <_zp_st
 	sty <_zp_sa
 @af_aimgo:
-	jsr _fast_spr
+	jsr @af_spr
 
 @af_noammo:
 	lda _p_shield,y
@@ -2196,7 +2201,7 @@ _fast_archer_full_b2:
 	lda #2
 @af_swgo:
 	sta <_zp_sa
-	jsr _fast_spr
+	jsr @af_spr
 
 @af_nosw:
 	lda <TEMP+2
@@ -2220,6 +2225,11 @@ _fast_archer_full_b2:
 	sta <_zp_st
 	lda #3
 	sta <_zp_sa
+	jmp @af_spr
+@af_spr:
+	lda <_spr_idx
+	cmp #252
+	bcs @af_ret
 	jmp _fast_spr
 @af_ret:
 	rts

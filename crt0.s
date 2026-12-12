@@ -11,7 +11,7 @@
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
 	.import _p_alive,_p_invuln,_p_px,_p_py,_p_ammo,_p_dash,_p_catch,_p_drop,_p_dash_cd,_p_tap_tmr,_p_duck,_p_cloak,_p_portal_cd
 	.import _p_draw,_p_facing,_p_aim,_p_ground,_p_wall,_p_vx,_p_anim,_p_shield,_p_wings,_winner_id
-	.import _a_state,_a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age,_a_kind,_a_owner,_a_dir,_frame_cnt
+	.import _a_state,_a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age,_a_kind,_a_owner,_a_dir,_a_bounce,_frame_cnt
 	.import _pt_tmr,_pt_x,_pt_y,_pt_tile,_pt_pal
 	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol,_adv_c_rows
 	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy,_smoke_step_oam_b3,_tall_store_scroll_b5,_adv_step_enemies_boss_b5,_bot_update_all_b6,_puff_tmr,_puff_x,_puff_y,_puff_pal,_game_mode,_game_state,_br_active_cnt,_br_tmr,_br_x,_br_y
@@ -795,6 +795,23 @@ _fast_arrow_load:
 	adc #1
 	sta _a_age,x
 @age_max:
+	; Burrowing Drill Arrow (kind==4 && bounce==2): skip gravity & halve speed while in wall!
+	ldy _a_kind,x
+	cpy #4             ; ARR_DRILL
+	bne @not_burrow
+	ldy _a_bounce,x
+	cpy #2
+	bne @not_burrow
+	lda <_zp_vx
+	cmp #$80           ; sign bit -> C (arithmetic >> 1)
+	ror a
+	sta <_zp_vx
+	lda <_zp_vy
+	cmp #$80
+	ror a
+	sta <_zp_vy
+	jmp _fast_move_4_4
+@not_burrow:
 	cmp #13            ; > ARROW_GRAV_DELAY (12)
 	bcc @do_move
 	lda _a_kind,x
@@ -1483,6 +1500,7 @@ ADV_ROWS        = $7C00 + 254
 ; BANK1: advances flying arrow idx (grace, age, gravity, 16-bit 4.4 X/Y move,
 ; world/camera bounds, a_px/a_py). Returns 1 if alive, 0 if freed (OOB).
 _fast_adv_arrow_step:
+	sta <_zp_i
 	tax                 ; X = idx (0..7)
 	asl a
 	tay                 ; Y = idx * 2
@@ -1500,7 +1518,20 @@ _fast_adv_arrow_step:
 	adc #1
 	sta _a_age,x
 @age_max:
+	; Check if burrowing Drill Arrow (kind==4 && bounce==2): skip gravity & halve speed in wall!
+	lda #0
+	sta <TEMP+1
+	lda _a_kind,x
+	cmp #4             ; ARR_DRILL
+	bne @adv_chk_grav
+	lda _a_bounce,x
+	cmp #2
+	bne @adv_chk_grav
+	inc <TEMP+1        ; burrowing flag = 1
+	bne @no_grav
+@adv_chk_grav:
 	; Gravity: kind != ARR_BOLT(2) && kind != ARR_LASER(3) && age > 12 -> if (vy < 60) vy += 2
+	lda _a_age,x
 	cmp #13
 	bcc @no_grav
 	lda _a_kind,x
@@ -1517,8 +1548,14 @@ _fast_adv_arrow_step:
 	adc #2
 	sta _a_vy,x
 @no_grav:
-	; 16-bit 4.4 X step
+	; 16-bit 4.4 X step (halved while burrowing)
 	lda _a_vx,x
+	ldx <TEMP+1
+	beq :+
+	cmp #$80
+	ror a
+:	ldx <_zp_i
+	ora #0              ; restore N flag from A after ldx
 	bmi @vx_neg
 	clc
 	adc _a_subx,x
@@ -1562,8 +1599,14 @@ _fast_adv_arrow_step:
 	sta _a_subx,x
 
 @do_y:
-	; 16-bit 4.4 Y step
+	; 16-bit 4.4 Y step (halved while burrowing)
 	lda _a_vy,x
+	ldx <TEMP+1
+	beq :+
+	cmp #$80
+	ror a
+:	ldx <_zp_i
+	ora #0              ; restore N flag from A after ldx
 	bmi @vy_neg
 	clc
 	adc _a_suby,x
@@ -2861,6 +2904,38 @@ _fast_spec_arrows_b3:
 	lda #3             ; gold-white flash right before detonation
 	sta <_zp_sa
 @sa_not_tick:
+	; Burrowing Drill Arrow (kind==4 && bounce==2): play continuous 16x16 drill-sparks / stone-rubble burst!
+	cpx #4             ; ARR_DRILL
+	bne @sa_not_burrow
+	lda _a_bounce,y
+	cmp #2
+	bne @sa_not_burrow
+	lda <_zp_px
+	sta <_zp_sx
+	lda <_zp_py
+	sta <_zp_sy
+	lda _frame_cnt
+	and #4
+	bne @sa_br_rub
+	lda #$FC           ; SPR_IMP_DRILL0 (golden drill sparks)
+	sta <_zp_st
+	lda #3
+	bne @sa_br_go
+@sa_br_rub:
+	lda #$B6           ; SPR_IMP_DRILL1 (flying stone rubble)
+	sta <_zp_st
+	lda #1
+@sa_br_go:
+	sta <_zp_sa
+	jsr _fast_burst_16_b3
+	ldx <_spr_idx
+	cpx #244
+	bcc :+
+	jmp @sa_drawn
+:	ldx #4             ; restore X = ARR_DRILL and Pal 3 for spinning auger tip
+	lda #3
+	sta <_zp_sa
+@sa_not_burrow:
 	lda _a_dir,y
 	sta <_zp_vy        ; save dir (0..7)
 	and #3

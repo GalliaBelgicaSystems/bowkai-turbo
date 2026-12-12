@@ -858,6 +858,7 @@ void update_arrows(void) {
                 if (a_bounce[u_i] == 3) {
                     a_bounce[u_i] = 2;
                     arrow_vfx(VFX_DRILL_BORE);
+                    bank0_sfx(SFX_BREAK);
                 }
                 fast_arrow_save();
                 continue;
@@ -926,6 +927,8 @@ void update_arrows(void) {
         } else {
             if (u_kind == ARR_DRILL && a_bounce[u_i] == 2) {
                 a_bounce[u_i] = 0;
+                arrow_vfx(VFX_DRILL_BORE);
+                bank0_sfx(SFX_BREAK);
             }
             if (u_c1 == COL_PORTAL && portal_cnt == 2) {
                 u_t = (ABS_DIFF_LT(zp_px, portal_x[0], 10) && ABS_DIFF_LT(zp_py, portal_y[0], 10)) ? 1 : 0;

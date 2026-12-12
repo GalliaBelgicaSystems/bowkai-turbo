@@ -768,6 +768,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                     if (!adv.boss_lock && a_px[i] < 248 && a_py[i] < 232) {
                         SPAWN_VFX(a_px[i], a_py[i], VFX_DRILL_BORE, 12);
                     }
+                    play_sfx_b1(SFX_BREAK);
                 }
                 continue;
             }
@@ -832,6 +833,10 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
             }
         } else if (kind == ARR_DRILL && a_bounce[i] == 2) {
             a_bounce[i] = 0;
+            if (!adv.boss_lock && a_px[i] < 248 && a_py[i] < 232) {
+                SPAWN_VFX(a_px[i], a_py[i], VFX_DRILL_BORE, 12);
+            }
+            play_sfx_b1(SFX_BREAK);
         }
     }
 

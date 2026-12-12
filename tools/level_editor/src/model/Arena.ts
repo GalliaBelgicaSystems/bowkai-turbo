@@ -414,43 +414,56 @@ export interface AttrClash {
   cells: Array<{ x: number; y: number; char: string; pal: number }>;
 }
 
-export function findAttrClashes(rows: string[], bgStamps?: BgStampPlacement[]): AttrClash[] {
-  const blocks = new Map<string, Array<{ x: number; y: number; char: string; pal: number }>>();
-  const fgOcc = new Set<string>();
-  for (let r = 0; r < rows.length; r++) {
-    const sr = r + ARENA_ROW_OFF;
+export function findAttrClashes(
+  rows: string[],
+  bgStamps?: BgStampPlacement[],
+  themeId?: BgThemeId
+): AttrClash[] {
+  const nrows = rows.length;
+  const ncols = rows[0]?.length ?? ARENA_COLS;
+  // Track effective cell palette per (c, r) so foreground custom elements override placeholder '#'/'-'/'^' palette accurately
+  const cellMap = new Map<string, { x: number; y: number; char: string; pal: number }>();
+
+  for (let r = 0; r < nrows; r++) {
     const row = rows[r];
     for (let c = 0; c < row.length; c++) {
       const ch = row[c];
       if (ch === '.') continue;
       const def = TILE_BY_CHAR.get(ch);
       if (!def) continue;
-      fgOcc.add(`${c},${r}`);
-      const bx = c >> 1;
-      const by = sr >> 1;
-      const key = `${bx},${by}`;
-      if (!blocks.has(key)) blocks.set(key, []);
-      blocks.get(key)!.push({ x: c, y: r, char: ch, pal: def.pal });
+      cellMap.set(`${c},${r}`, { x: c, y: r, char: ch, pal: def.pal });
     }
   }
 
   if (bgStamps) {
     for (const st of bgStamps) {
-      const sdef = STAMP_BY_ID.get(st.stamp);
+      const sdef = getStampOrElement(st.stamp, themeId);
       if (!sdef) continue;
-      for (const [dx, dy] of sdef.cells) {
+      const bLadder = sdef.roleBounds?.[5] ?? 0xc8;
+      const entries: Array<[number, number, number]> =
+        sdef.isCustomElement && sdef.cellSlots
+          ? sdef.cellSlots
+          : sdef.cells.map(([dx, dy]) => [dx, dy, 0]);
+      for (const [dx, dy, slot] of entries) {
         const c = st.x + dx;
         const r = st.y + dy;
-        if (c < 0 || c >= ARENA_COLS || r < 0 || r >= ARENA_ROWS) continue;
-        if (fgOcc.has(`${c},${r}`)) continue;
-        const sr = r + ARENA_ROW_OFF;
-        const bx = c >> 1;
-        const by = sr >> 1;
-        const key = `${bx},${by}`;
-        if (!blocks.has(key)) blocks.set(key, []);
-        blocks.get(key)!.push({ x: c, y: r, char: `bg:${sdef.id}`, pal: st.pal });
+        if (c < 0 || c >= ncols || r < 0 || r >= nrows) continue;
+        const isFgCell = sdef.isCustomElement && slot >= 0x60 && slot < bLadder;
+        const key = `${c},${r}`;
+        if (!isFgCell && cellMap.has(key)) continue;
+        cellMap.set(key, { x: c, y: r, char: sdef.isCustomElement ? `el:${sdef.id}` : `bg:${sdef.id}`, pal: st.pal });
       }
     }
+  }
+
+  const blocks = new Map<string, Array<{ x: number; y: number; char: string; pal: number }>>();
+  for (const cell of cellMap.values()) {
+    const sr = cell.y + ARENA_ROW_OFF;
+    const bx = cell.x >> 1;
+    const by = sr >> 1;
+    const key = `${bx},${by}`;
+    if (!blocks.has(key)) blocks.set(key, []);
+    blocks.get(key)!.push(cell);
   }
 
   const clashes: AttrClash[] = [];
@@ -489,7 +502,7 @@ export function validateArenaLocal(arena: ArenaData): LocalValidation {
       errors.push(`Adventure grid rows must all match width ${cols}`);
       return { ok: false, errors, warnings, clashes: [], wrapMismatches: 0 };
     }
-    const clashes = findAttrClashes(arena.rows);
+    const clashes = findAttrClashes(arena.rows, arena.bg_stamps, arena.theme);
     if (clashes.length > 0) {
       warnings.push(`${clashes.length} NES 2x2 attribute block(s) mix palettes`);
     }
@@ -518,7 +531,7 @@ export function validateArenaLocal(arena: ArenaData): LocalValidation {
     warnings.push("Background stamps require a scenic theme (Japan/Ice/Hell/War-Torn/Sky); compiler will auto-use 'japan'");
   }
 
-  const clashes = findAttrClashes(arena.rows, stamps);
+  const clashes = findAttrClashes(arena.rows, stamps, arena.theme);
   for (const cl of clashes) {
     warnings.push(
       `Attr block (${cl.attrBlockX},${cl.attrBlockY}) mixes ${cl.palettes.map((p) => `P${p}`).join(' + ')}`

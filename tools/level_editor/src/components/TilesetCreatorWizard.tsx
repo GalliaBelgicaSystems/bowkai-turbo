@@ -273,7 +273,9 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
   const [pixelZoom, setPixelZoom] = useState<number>(10);
   const [showPixelGrid, setShowPixelGrid] = useState<boolean>(true);
   const [editingLocalSlot, setEditingLocalSlot] = useState<number | null>(null);
-  const [undoStack, setUndoStack] = useState<number[][][]>([]);
+  const [undoStack, setUndoStack] = useState<
+    Array<{ pixels: number[][]; tilesW: number; tilesH: number; cellRoles?: TileRole[][] }>
+  >([]);
   const isPaintingRef = useRef<boolean>(false);
   const paintButtonRef = useRef<number>(0);
 
@@ -845,7 +847,15 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
         if (!isClickStart) return;
         const origVal = curItem.pixels[py][px] & 3;
         if (origVal === targetVal) return;
-        setUndoStack((prev) => [...prev.slice(-19), curItem.pixels.map((r) => [...r])]);
+        setUndoStack((prev) => [
+          ...prev.slice(-19),
+          {
+            pixels: curItem.pixels.map((r) => [...r]),
+            tilesW: curItem.tilesW,
+            tilesH: curItem.tilesH,
+            cellRoles: curItem.cellRoles?.map((r) => [...r]),
+          },
+        ]);
         const next = curItem.pixels.map((r) => [...r]);
         const stack: Array<[number, number]> = [[px, py]];
         while (stack.length > 0) {
@@ -861,7 +871,15 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
 
       if ((curItem.pixels[py][px] & 3) === targetVal) return;
       if (isClickStart) {
-        setUndoStack((prev) => [...prev.slice(-19), curItem.pixels.map((r) => [...r])]);
+        setUndoStack((prev) => [
+          ...prev.slice(-19),
+          {
+            pixels: curItem.pixels.map((r) => [...r]),
+            tilesW: curItem.tilesW,
+            tilesH: curItem.tilesH,
+            cellRoles: curItem.cellRoles?.map((r) => [...r]),
+          },
+        ]);
       }
       updateCurrentItem((it) => {
         const next = it.pixels.map((r, ry) => (ry === py ? r.map((v, rx) => (rx === px ? targetVal : v)) : r));
@@ -904,17 +922,121 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     if (undoStack.length === 0) return;
     const prev = undoStack[undoStack.length - 1];
     setUndoStack((s) => s.slice(0, -1));
-    updateCurrentItem((it) => ({ ...it, pixels: prev, edited: true }));
+    updateCurrentItem((it) => ({
+      ...it,
+      pixels: prev.pixels,
+      tilesW: prev.tilesW,
+      tilesH: prev.tilesH,
+      cellRoles: prev.cellRoles,
+      edited: true,
+    }));
   };
 
   const handleFlip = (axis: 'h' | 'v') => {
     if (!curItem || curItem.pixels.length === 0) return;
-    setUndoStack((prev) => [...prev.slice(-19), curItem.pixels.map((r) => [...r])]);
+    setUndoStack((prev) => [
+      ...prev.slice(-19),
+      {
+        pixels: curItem.pixels.map((r) => [...r]),
+        tilesW: curItem.tilesW,
+        tilesH: curItem.tilesH,
+        cellRoles: curItem.cellRoles?.map((r) => [...r]),
+      },
+    ]);
     updateCurrentItem((it) => ({
       ...it,
       pixels: axis === 'h' ? it.pixels.map((r) => [...r].reverse()) : [...it.pixels].reverse(),
       edited: true,
     }));
+  };
+
+  /** Remove empty outer 8x8 tile rows/columns ('auto') or manually slice an outer tile row/column ('top'|'bottom'|'left'|'right') */
+  const handleTrimTiles = (mode: 'auto' | 'top' | 'bottom' | 'left' | 'right') => {
+    if (!curItem || curItem.pixels.length === 0) return;
+    const tw = curItem.tilesW;
+    const th = curItem.tilesH;
+    let tx0 = 0;
+    let tx1 = tw - 1;
+    let ty0 = 0;
+    let ty1 = th - 1;
+
+    if (mode === 'top') {
+      if (th <= 1) return;
+      ty0 = 1;
+    } else if (mode === 'bottom') {
+      if (th <= 1) return;
+      ty1 = th - 2;
+    } else if (mode === 'left') {
+      if (tw <= 1) return;
+      tx0 = 1;
+    } else if (mode === 'right') {
+      if (tw <= 1) return;
+      tx1 = tw - 2;
+    } else {
+      // Auto-trim all completely empty (all index-0) outer 8x8 tile rows & columns
+      let minTx = tw;
+      let maxTx = -1;
+      let minTy = th;
+      let maxTy = -1;
+      for (let ty = 0; ty < th; ty++) {
+        for (let tx = 0; tx < tw; tx++) {
+          let nonZero = false;
+          for (let y = 0; y < 8 && !nonZero; y++) {
+            const row = curItem.pixels[ty * 8 + y];
+            if (!row) continue;
+            for (let x = 0; x < 8; x++) {
+              if ((row[tx * 8 + x] & 3) !== 0) {
+                nonZero = true;
+                break;
+              }
+            }
+          }
+          if (nonZero) {
+            if (tx < minTx) minTx = tx;
+            if (tx > maxTx) maxTx = tx;
+            if (ty < minTy) minTy = ty;
+            if (ty > maxTy) maxTy = ty;
+          }
+        }
+      }
+      if (maxTx < minTx || maxTy < minTy) return; // Completely blank element
+      if (minTx === 0 && maxTx === tw - 1 && minTy === 0 && maxTy === th - 1) {
+        setDraftStatus('No completely empty outer 8×8 tile rows or columns to trim.');
+        return;
+      }
+      tx0 = minTx;
+      tx1 = maxTx;
+      ty0 = minTy;
+      ty1 = maxTy;
+    }
+
+    const newW = tx1 - tx0 + 1;
+    const newH = ty1 - ty0 + 1;
+    const newPixels = curItem.pixels
+      .slice(ty0 * 8, (ty1 + 1) * 8)
+      .map((row) => row.slice(tx0 * 8, (tx1 + 1) * 8));
+    const newCellRoles = curItem.cellRoles
+      ? curItem.cellRoles.slice(ty0, ty1 + 1).map((row) => row.slice(tx0, tx1 + 1))
+      : undefined;
+
+    setUndoStack((prev) => [
+      ...prev.slice(-19),
+      {
+        pixels: curItem.pixels.map((r) => [...r]),
+        tilesW: tw,
+        tilesH: th,
+        cellRoles: curItem.cellRoles?.map((r) => [...r]),
+      },
+    ]);
+    updateCurrentItem((it) => ({
+      ...it,
+      tilesW: newW,
+      tilesH: newH,
+      pixels: newPixels,
+      cellRoles: newCellRoles,
+      edited: true,
+    }));
+    setDraftStatus(`Trimmed '${curItem.name}' from ${tw}×${th} → ${newW}×${newH} tiles (↩ Undo available)`);
   };
 
   const findNextActiveIndex = (fromIdx: number, dir: 1 | -1, list: WalkthroughItem[]): number => {
@@ -2118,6 +2240,62 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                         style={{ width: 68 }}
                       />
                     </label>
+                  </div>
+
+                  {/* Outer 8x8 Tile Row/Col Trim Bar (e.g. import 2x2 grass, then strip blank top row -> crisp 2x1!) */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      flexWrap: 'wrap',
+                      background: '#020617',
+                      border: '1px solid #1e293b',
+                      borderRadius: 5,
+                      padding: '4px 8px',
+                    }}
+                  >
+                    <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 700 }}>Trim 8×8 Tiles:</span>
+                    <button
+                      className="btn-mini"
+                      style={{ borderColor: '#38bdf8', color: '#7dd3fc' }}
+                      onClick={() => handleTrimTiles('auto')}
+                      title="Automatically remove all completely empty outer 8×8 tile rows & columns (keeps remaining pixels 1:1 without squishing!)"
+                    >
+                      ✂️ Auto-Trim Empty
+                    </button>
+                    <button
+                      className="btn-mini"
+                      disabled={curItem.tilesH <= 1}
+                      onClick={() => handleTrimTiles('top')}
+                      title="Remove top 8px tile row (shrinks height by 1 tile without rescaling)"
+                    >
+                      − Top Row
+                    </button>
+                    <button
+                      className="btn-mini"
+                      disabled={curItem.tilesH <= 1}
+                      onClick={() => handleTrimTiles('bottom')}
+                      title="Remove bottom 8px tile row (shrinks height by 1 tile without rescaling)"
+                    >
+                      − Bot Row
+                    </button>
+                    <button
+                      className="btn-mini"
+                      disabled={curItem.tilesW <= 1}
+                      onClick={() => handleTrimTiles('left')}
+                      title="Remove leftmost 8px tile column (shrinks width by 1 tile without rescaling)"
+                    >
+                      − Left Col
+                    </button>
+                    <button
+                      className="btn-mini"
+                      disabled={curItem.tilesW <= 1}
+                      onClick={() => handleTrimTiles('right')}
+                      title="Remove rightmost 8px tile column (shrinks width by 1 tile without rescaling)"
+                    >
+                      − Right Col
+                    </button>
                   </div>
 
                   {paintTool === 'role' && (

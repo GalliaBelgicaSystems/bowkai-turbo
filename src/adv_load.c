@@ -174,7 +174,9 @@ void adv_load_stage_b2(unsigned char stage) {
             }
         }
     }
-    adv.boss_cam_y = (adv.boss_floor_y > 200) ? adv.boss_floor_y - 200 : 0;
+    /* Flat stages (nrows <= 26) never scroll vertically (PPU scroll_y is fixed at 0),
+       so boss_cam_y must stay 0 to keep sprite Y coordinates locked flush with the floor. */
+    adv.boss_cam_y = 0;
     if (nrows > 26) {
         /* Tall: place the boss floor at screen y=200 (200px full open arena above),
            clamped into [ARENA_Y_TOP, max_camy] and tile-aligned so the 30-row

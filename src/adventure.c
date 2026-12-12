@@ -940,6 +940,7 @@ void adv_step_b1(unsigned char *vbuf) {
             puff_x[0] = (unsigned char)(p_px[0] + 6);
             puff_y[0] = (unsigned char)(p_py[0] + PLR_H);
             puff_tmr[0] = PUFF_FRAMES;
+            mmc1_set_chr1(20);
             play_sfx_b1(SFX_POWERUP);
         }
     }

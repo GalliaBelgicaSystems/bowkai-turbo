@@ -1952,6 +1952,7 @@ aim_oy_b2:   .byte  3, 249, 246, 249, 3, 13, 16, 13
 aim_tile_b2: .byte $29, $2B, $2A, $2B, $29, $2B, $2A, $2B
 aim_flip_b2: .byte $00, $00, $00, $40, $40, $C0, $80, $80
 hero_pal_b2: .byte 0, 0, 1, 3
+tele_win_b2: .byte $2C, $00, $04, $08
 
 ; void __fastcall__ fast_archer_full_b2(void);
 ; Full 16x16 archer + catch + aim + shield/wings + crown OAM emitter for player _zp_i.
@@ -2009,7 +2010,11 @@ _fast_archer_full_b2:
 	bne @af_win
 	lda _puff_tmr
 	cmp #25
-	bcs @af_win
+	bcc @af_tele_hide
+	ldx _adv_hero
+	lda tele_win_b2,x  ; Bank 20 SPR_WIN per hero ($2C=Bowkai, $00=Samurai, $04=Ninja, $08=Ashigaru)
+	jmp @af_pose
+@af_tele_hide:
 	rts
 @af_adv_inv:
 	lda _p_invuln,y

@@ -2781,7 +2781,7 @@ def build_chr():
     # Moved to its own dedicated PT1 bank (Bank 20, switched in during adv.clear == 2)
     # so Bank 13 (pt1_adv_enemies) and Bank 19 (pt1_arcade) share the exact same 51-tile
     # Special Arrows Flight + Impact atlas at 0xC8..0xDF, 0xEB..0xFC, 0xB6..0xBE!
-    pt1_tele = list(pt1)
+    pt1_tele = list(pt1_adv_enemies)
     tele_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "teleportation.png")).convert("RGBA")
     tele_px = tele_im.load()
     tele_w, tele_h = tele_im.size
@@ -4633,6 +4633,15 @@ def build_chr():
     pt1_b4_samurai   = make_hero_bank(pt1_oni, "samurai")
     pt1_b4_ninja     = make_hero_bank(pt1_oni, "ninja")
     pt1_b4_ashigaru  = make_hero_bank(pt1_oni, "ashigaru")
+
+    # Embed Samurai/Ninja/Ashigaru SPR_WIN poses into pt1_tele (Bank 20) at 0x00/0x04/0x08
+    # (Bowkai SPR_WIN stays at 0x2C) so the selected hero never flickers to Bowkai during teleport!
+    for slot_base, h_name in ((0x00, "samurai"), (0x04, "ninja"), (0x08, "ashigaru")):
+        tl, tr, bl, br = alt_heroes[h_name][9]
+        pt1_tele[slot_base + 0] = encode_tile(tl)
+        pt1_tele[slot_base + 1] = encode_tile(tr)
+        pt1_tele[slot_base + 2] = encode_tile(bl)
+        pt1_tele[slot_base + 3] = encode_tile(br)
 
     # 128 KB CHR-ROM = 32 x 4KB MMC1 banks (NES_CHR_BANKS = 16 in nes.cfg):
     #   Bank 0: PT0 default background (Splash, Title, Menu, Arcade)

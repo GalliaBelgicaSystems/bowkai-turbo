@@ -172,7 +172,50 @@
 #define SPR_TELE_F2_BASE 0xCE   /* CHR1 bank 13: Zone teleport beam F2 base (32x16 H-mirrored) */
 #define SPR_TELE_F2_SHFT 0xD2   /* CHR1 bank 13: Zone teleport beam F2 shaft (16x16 tiled) */
 #define SPR_TELE_F3      0xD4   /* CHR1 bank 13: Zone teleport beam F3 swirling rings (32x64) */
-#define SPR_TELE_STAR_L  0xDE   /* CHR1 bank 13: Zone teleport beam F5 large star */
+#define SPR_TELE_STAR_L  0xDE   /* CHR1 bank 20: Zone teleport beam F5 large star */
+/* Special arrow flight & impact tiles (shared in Bank 19 Arcade + Bank 13 Adventure) */
+#define SPR_ARR_TAIL_H   0xC8
+#define SPR_ARR_TAIL_V   0xC9
+#define SPR_BOMB_H0      0xCA
+#define SPR_BOMB_H1      0xCB
+#define SPR_BOMB_V0      0xCC
+#define SPR_BOMB_V1      0xCD
+#define SPR_BOMB_DIAG    0xCE
+#define SPR_BOLT_H0      0xCF
+#define SPR_BOLT_H1      0xD1
+#define SPR_BOLT_V       0xD3
+#define SPR_BOLT_DIAG    0xD4
+#define SPR_PRISM_H0     0xD5
+#define SPR_PRISM_H1     0xD6
+#define SPR_PRISM_V      0xD7
+#define SPR_PRISM_DIAG   0xD8
+#define SPR_DRILL_H0     0xD9
+#define SPR_DRILL_H1     0xDA
+#define SPR_DRILL_V      0xDB
+#define SPR_DRILL_DIAG   0xDC
+#define SPR_BRAMB_H0     0xDD
+#define SPR_BRAMB_DIAG   0xDF
+#define SPR_IMP_BOMB0    0xEB
+#define SPR_IMP_BOMB1    0xEC
+#define SPR_IMP_BOMB2    0xF0
+#define SPR_IMP_BOLT0    0xF4
+#define SPR_IMP_BOLT1    0xF5
+#define SPR_IMP_BOLT2    0xF9
+#define SPR_IMP_PRISM0   0xFA
+#define SPR_IMP_PRISM1   0xFB
+#define SPR_IMP_DRILL0   0xFC
+#define SPR_IMP_DRILL1   0xB6
+#define SPR_BRAMB_SPR0   0xB7
+#define SPR_BRAMB_BUSH   0xB9
+#define SPR_BRAMB_LEAF0  0xBD
+/* Impact VFX kinds encoded in high nibble of puff_pal[] (0x00 = death smoke puff) */
+#define VFX_BOMB         0x10
+#define VFX_BOLT         0x20
+#define VFX_PRISM_BOUNCE 0x30
+#define VFX_PRISM_SHAT   0x31
+#define VFX_DRILL_BORE   0x40
+#define VFX_BRAMB_SPROUT 0x50
+#define VFX_BRAMB_DESP   0x51
 #define SPR_TELE_STAR_S  0xDF   /* CHR1 bank 13: Zone teleport beam F5 small twinkle */
 #define SPR_TELE_F4_A    0xEE   /* CHR1 bank 13: Zone teleport beam F4 tiles 0..14 (0xEE..0xFC) */
 #define SPR_TELE_F4_B    0xB6   /* CHR1 bank 13: Zone teleport beam F4 tiles 15..17 (0xB6..0xB8) */
@@ -381,7 +424,8 @@ void __fastcall__ fast_arrow_save(void);
 #define MODE_TEAMS     1
 #define MODE_TRIALS    2
 #define MODE_ADVENTURE 3
-#define MODE_COUNT     4
+#define MODE_RANGE     4
+#define MODE_COUNT     5
 #define MP_MODE_COUNT  3
 
 /* Adventure Mode parameters (up to 256-col scrolling stages + Checkpoint + Boss Chambers) */
@@ -566,6 +610,7 @@ extern unsigned char pt_pal[MAX_PARTICLES];
 extern unsigned char puff_tmr[MAX_PUFFS];
 extern unsigned char puff_x[MAX_PUFFS];
 extern unsigned char puff_y[MAX_PUFFS];
+extern unsigned char puff_pal[MAX_PUFFS];
 extern unsigned char arena_chr0_cur;
 
 extern unsigned char game_state;
@@ -764,7 +809,14 @@ void adv_decode_rle_fixed(unsigned char stage, unsigned char zone);
 void adv_decode_bank4(unsigned char stage);
 void adv_decode_zone0_b6(unsigned char stage);
 void adv_paint_backdrop_b10(unsigned char stage);
-void build_match_award_b1(char *out);
+void spawn_bramble_b10(unsigned char bx, unsigned char by, unsigned char owner);
+unsigned char bolt_zap_b10(unsigned char bx, unsigned char by, unsigned char owner, unsigned char age, unsigned char is_teams);
+unsigned char bomb_detonate_b10(unsigned char bx, unsigned char by);
+void step_range_b10(void);
+void adv_step_brambles_b10(void);
+extern unsigned char adv_br_pend;
+void build_match_award_b0(char *out);
+void build_adv_award_b0(char *out, unsigned char hits, unsigned char sec);
 
 /* Bank 1 -> Bank 0 -> Bank 1 SFX bridge (shared with bank_sfx in fixed bank) */
 #define play_sfx_b1 bank_sfx
@@ -793,6 +845,9 @@ unsigned char handle_menu_b0(unsigned char *buf);
 void draw_hud_static_b0(void);
 void refresh_hud_vram_b0(void);
 void draw_banner_b0(const char *line1, const char *line2);
+void draw_range_banner_b0(void);
+void draw_pause_banner_b0(void);
+void draw_trials_fail_b0(void);
 void adv_draw_banner_b0(const char *line1, const char *line2);
 const unsigned char *adv_bg_pal_b0(unsigned char stage);
 void draw_award_banner_b0(const char *line1, const char *line2, const char *line3);
@@ -824,16 +879,29 @@ void bot_update_all_b6(void);
 unsigned char step_world_b2(unsigned char double_haz);
 extern unsigned char b2_kill_mask;
 extern unsigned char b2_killer[MAX_PLAYERS];
+extern unsigned char br_owner[MAX_BRAMBLES];
 extern unsigned char orochi_ox, orochi_oy, orochi_tx, orochi_ty, orochi_cx, orochi_cy;
 extern unsigned char pup_msg_id, pup_msg_tmr, pup_msg_p;
 void update_particles_b2(void);
 void drop_quiver_arrows_b2(unsigned char idx);
-void spawn_bramble_b2(unsigned char bx, unsigned char by, unsigned char owner);
 void step_title_demo_b2(void);
 void render_sprites_b2(void);
 
 /* Main-bank helpers */
 void spawn_particle(unsigned char x, unsigned char y, unsigned char tile, unsigned char pal);
+void fast_vfx(void);
+void __fastcall__ arrow_vfx(unsigned char kind);
+void fast_burst_16_b3(void);
+void fast_burst_32_b3(void);
+void fast_spec_arrows_b3(void);
+void fast_puffs_oam_b3(void);
+void __fastcall__ fast_oam_hide_b2(unsigned char prev_spr);
+void fast_pup_banner_b2(void);
+void fast_archer_full_b2(void);
+#define SPAWN_VFX(vx, vy, vk, vd) do { \
+    zp_sx = (vx); zp_sy = (vy); zp_st = (vk); zp_sa = (vd); \
+    fast_vfx(); \
+} while (0)
 void fast_particle(void);
 #define SPAWN_PARTICLE(px, py, tile, pal) do { \
     zp_sx = (px); zp_sy = (py); zp_st = (tile); zp_sa = (pal); \

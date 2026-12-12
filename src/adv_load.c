@@ -244,6 +244,7 @@ void adv_load_stage_b2(unsigned char stage) {
         if (c < MAX_HAZARDS) { gh_active[c] = 0; h_active[c] = 0; }
     }
     br_active_cnt = 0;
+    adv_br_pend = 0;
     pup_msg_tmr = 0;
 
     for (c = 0; c < MAX_ADV_ENEMIES; c++) {

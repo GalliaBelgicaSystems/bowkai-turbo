@@ -2634,15 +2634,11 @@ def build_chr():
             pt1[base_slot + t_off] = t_bytes
             pt1_adv_enemies[base_slot + t_off] = t_bytes
 
-    # --- 6-Frame Zone-to-Zone Teleportation Beam (CHR1 Bank 13 pt1_adv_enemies only) ---
-    # Extracted from assets/reference/teleportation.png (Pal 1: Cobalt Blue 0x12 + Pure White 0x30):
-    #   0xC8:       F0 (1 tile: 8x8 left half, H-mirrored -> 16x8 ground spark)
-    #   0xC9..0xCD: F1 (5 tiles: 8x40 left half top-to-bottom, H-mirrored -> 16x40 rising flame)
-    #   0xCE..0xD1: F2 base (4 tiles: 16x16 left half [TL,TR,BL,BR], H-mirrored -> 32x16 base splash)
-    #   0xD2..0xD3: F2 shaft (2 tiles: 8x16 left half, H-mirrored & tiled up to top of screen)
-    #   0xD4..0xDD: F3 (10 tiles: rows 0..5 inner [6] + rows 6..7 outer+inner [4], H-mirrored -> 32x64 rings)
-    #   0xDE..0xDF: F5 (2 tiles: large 5x5 star sparkle + small 3x3 twinkle)
-    #   0xEE..0xFC (15) + 0xB6..0xB8 (3): F4 (18 non-empty tiles of 24x56 dissolving energy streaks)
+    # --- 6-Frame Zone-to-Zone Teleportation Beam (CHR1 Bank 20 pt1_tele) ---
+    # Moved to its own dedicated PT1 bank (Bank 20, switched in during adv.clear == 2)
+    # so Bank 13 (pt1_adv_enemies) and Bank 19 (pt1_arcade) share the exact same 51-tile
+    # Special Arrows Flight + Impact atlas at 0xC8..0xDF, 0xEB..0xFC, 0xB6..0xBE!
+    pt1_tele = list(pt1)
     tele_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "teleportation.png")).convert("RGBA")
     tele_px = tele_im.load()
     tele_w, tele_h = tele_im.size
@@ -2688,30 +2684,30 @@ def build_chr():
 
     # F0: 16x16 bottom-left 8x8 -> 0xC8
     tf0 = quant_tele_box(253.5, tele_bot_y, 16, 16, mirror_h=True)
-    pt1_adv_enemies[0xC8] = encode_tile(slice_tile(tf0, 1, 0))
+    pt1_tele[0xC8] = encode_tile(slice_tile(tf0, 1, 0))
 
     # F1: 16x40 left column (5 rows top-to-bottom) -> 0xC9..0xCD
     tf1 = quant_tele_box(765.0, tele_bot_y, 16, 40, mirror_h=True)
     for tr in range(5):
-        pt1_adv_enemies[0xC9 + tr] = encode_tile(slice_tile(tf1, tr, 0))
+        pt1_tele[0xC9 + tr] = encode_tile(slice_tile(tf1, tr, 0))
 
     # F2: 32x16 base left 16x16 (4 tiles) -> 0xCE..0xD1; 16x16 repeating shaft left 8x16 (2 tiles) -> 0xD2..0xD3
     tf2_base = quant_tele_box(1276.0, tele_bot_y, 32, 16, mirror_h=True)
     for tr in range(2):
         for tc in range(2):
-            pt1_adv_enemies[0xCE + tr * 2 + tc] = encode_tile(slice_tile(tf2_base, tr, tc))
+            pt1_tele[0xCE + tr * 2 + tc] = encode_tile(slice_tile(tf2_base, tr, tc))
     tf2_shaft = quant_tele_box(1276.0, tele_bot_y - 16 * tele_scale, 16, 16, mirror_h=True)
-    pt1_adv_enemies[0xD2] = encode_tile(slice_tile(tf2_shaft, 0, 0))
-    pt1_adv_enemies[0xD3] = encode_tile(slice_tile(tf2_shaft, 1, 0))
+    pt1_tele[0xD2] = encode_tile(slice_tile(tf2_shaft, 0, 0))
+    pt1_tele[0xD3] = encode_tile(slice_tile(tf2_shaft, 1, 0))
 
     # F3: 32x64 swirling-ring pillar left half -> 10 tiles (0xD4..0xDD)
     tf3 = quant_tele_box(1784.0, tele_bot_y, 32, 64, mirror_h=True)
     tele_f3_rc = [(0, 1), (1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 0), (6, 1), (7, 0), (7, 1)]
     for ti, (tr, tc) in enumerate(tele_f3_rc):
-        pt1_adv_enemies[0xD4 + ti] = encode_tile(slice_tile(tf3, tr, tc))
+        pt1_tele[0xD4 + ti] = encode_tile(slice_tile(tf3, tr, tc))
 
     # F5: crisp star sparkles -> 0xDE (5x5 star), 0xDF (3x3 twinkle)
-    pt1_adv_enemies[0xDE] = encode_tile(parse_8x8([
+    pt1_tele[0xDE] = encode_tile(parse_8x8([
         "........",
         "...2....",
         "..232...",
@@ -2721,7 +2717,7 @@ def build_chr():
         "........",
         "........",
     ]))
-    pt1_adv_enemies[0xDF] = encode_tile(parse_8x8([
+    pt1_tele[0xDF] = encode_tile(parse_8x8([
         "........",
         "........",
         "...2....",
@@ -2745,7 +2741,309 @@ def build_chr():
     ]
     tele_f4_slots = list(range(0xEE, 0xFD)) + [0xB6, 0xB7, 0xB8]
     for (tr, tc), slot in zip(tele_f4_rc, tele_f4_slots):
-        pt1_adv_enemies[slot] = encode_tile(slice_tile(tf4, tr, tc))
+        pt1_tele[slot] = encode_tile(slice_tile(tf4, tr, tc))
+
+    # --- Bank 19 (pt1_arcade) + Bank 13 (pt1_adv_enemies): Shared 5-Arrow Flight & Impact Atlas ---
+    # Extracted from assets/reference/special-arrows.png (Bomb, Bolt, Ricochet Prism, Drill, Bramble):
+    #   Flight (0xC8..0xDF, 24 tiles):
+    #     0xC8..0xC9: Shared checkered fletching+shaft tail (H right / V up)
+    #     0xCA..0xCE: Bomb head H0/H1, V0/V1, Diagonal NE (Pal 0)
+    #     0xCF..0xD4: Bolt 16x8 H F0 (CF,D0), H F1 (D1,D2), V (D3), Diagonal NE (D4) (Pal 3)
+    #     0xD5..0xD8: Ricochet Prism head H0/H1, V, Diagonal NE (Pal 1)
+    #     0xD9..0xDC: Drill head H0/H1, V, Diagonal NE (Pal 3)
+    #     0xDD..0xDF: Bramble 16x8 H (DD,DE), Diagonal/V (DF) (Pal 2)
+    #   Impact & Bramble Trap (0xEB..0xFC + 0xB6..0xBE, 27 tiles):
+    #     0xEB:       Bomb impact F0 flash (16x16 4-way mirrored, Pal 3)
+    #     0xEC..0xEF: Bomb impact F1/F2 starburst (32x32 4-way mirrored, Pal 0 -> Pal 3)
+    #     0xF0..0xF3: Bomb impact F3 smoke ring (32x32 4-way mirrored, Pal 1)
+    #     0xF4:       Bolt impact F0 electric flash (16x16 4-way mirrored, Pal 3)
+    #     0xF5..0xF8: Bolt impact F1 jagged lightning starburst (32x32 4-way mirrored, Pal 3)
+    #     0xF9:       Bolt impact F2 dissipating sparks (16x16 4-way mirrored, Pal 3/1)
+    #     0xFA:       Prism bounce sparkle burst (16x16 4-way mirrored, Pal 1)
+    #     0xFB:       Prism final diamond shatter (16x16 4-way mirrored, Pal 1)
+    #     0xFC:       Drill wall-bore golden spark burst (16x16 4-way mirrored, Pal 3)
+    #     0xB6:       Drill stone rubble scatter (16x16 4-way mirrored, Pal 1)
+    #     0xB7..0xB8: Bramble sprout vines (16x16 H-mirrored, Pal 2)
+    #     0xB9..0xBC: Bramble active 16x16 thorny bush trap (2x2, Pal 2)
+    #     0xBD..0xBE: Bramble despawn leaf scatter (16x16 H-mirrored, Pal 2)
+    pt1_arcade = list(pt1)
+    sa_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "special-arrows.png")).convert("RGBA")
+    sa_px = sa_im.load()
+
+    def sa_tight_crop(box):
+        x0, y0, x1, y1 = box
+        xs, ys = [], []
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                r, g, b, a = sa_px[x, y]
+                if a > 128 and not (r > 246 and g > 246 and b > 246):
+                    xs.append(x); ys.append(y)
+        return sa_im.crop((min(xs), min(ys), max(xs) + 1, max(ys) + 1)) if xs else sa_im.crop(box)
+
+    def sa_quant(box, gw, gh, mode="bomb", align="center"):
+        sub = sa_tight_crop(box)
+        sw, sh = sub.size
+        spx = sub.load()
+        sc = min(gw / sw, gh / sh)
+        nw = max(1, min(gw, round(sw * sc)))
+        nh = max(1, min(gh, round(sh * sc)))
+        ox = (gw - nw) // 2 if align == "center" else (0 if align == "left" else gw - nw)
+        oy = (gh - nh) // 2 if align != "bottom" else (gh - nh)
+        grid = [[0] * gw for _ in range(gh)]
+
+        def cls(r, g, b, a):
+            if a < 128 or (r > 246 and g > 246 and b > 246):
+                return 0
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            if mode == "bomb":
+                if lum < 55: return 1
+                if (r > 215 and g > 165) or lum > 195: return 3
+                return 2
+            elif mode == "bomb_blast":
+                if lum < 48: return 1
+                if (r > 225 and g > 155) or lum > 205: return 3
+                return 2
+            elif mode == "smoke":
+                if lum < 92: return 1
+                if (r > 200 and g < 160) or lum > 172: return 3
+                return 2
+            elif mode == "bolt":
+                if lum < 50: return 1
+                if lum > 218 or (r > 235 and g > 208 and b > 95): return 3
+                return 2
+            elif mode == "prism":
+                if lum < 60: return 1
+                if lum > 192 or (r > 175 and g > 212): return 3
+                return 2
+            elif mode == "drill":
+                if lum < 55: return 1
+                if lum > 192 or (r > 220 and g > 192 and b > 115): return 3
+                return 2
+            elif mode == "bramble":
+                if lum < 45: return 1
+                if lum > 180 or (g > 180 and r > 125): return 3
+                return 2
+            return 1
+
+        for ty in range(nh):
+            y0 = int(ty * sh / nh); y1 = max(y0 + 1, int((ty + 1) * sh / nh))
+            for tx in range(nw):
+                x0 = int(tx * sw / nw); x1 = max(x0 + 1, int((tx + 1) * sw / nw))
+                cnt = [0, 0, 0, 0]
+                for sy in range(y0, min(sh, y1)):
+                    for sx in range(x0, min(sw, x1)):
+                        cnt[cls(*spx[sx, sy])] += 1
+                tot = (y1 - y0) * (x1 - x0)
+                fg = cnt[1] + cnt[2] + cnt[3]
+                if fg * 3 < tot:
+                    continue
+                if mode in ("bolt", "bomb_blast", "prism", "smoke"):
+                    if cnt[3] * 2 >= fg: grid[oy + ty][ox + tx] = 3
+                    elif cnt[2] >= cnt[1]: grid[oy + ty][ox + tx] = 2
+                    else: grid[oy + ty][ox + tx] = 1
+                elif mode == "bramble":
+                    if cnt[3] * 2 >= fg: grid[oy + ty][ox + tx] = 3
+                    elif cnt[2] * 3 >= fg: grid[oy + ty][ox + tx] = 2
+                    else: grid[oy + ty][ox + tx] = 1
+                else:
+                    if cnt[3] * 3 >= fg * 2: grid[oy + ty][ox + tx] = 3
+                    elif cnt[2] >= cnt[1] and cnt[2] >= cnt[3]: grid[oy + ty][ox + tx] = 2
+                    elif cnt[3] >= cnt[1]: grid[oy + ty][ox + tx] = 3
+                    else: grid[oy + ty][ox + tx] = 1
+        return grid
+
+    def sa_rot90_ccw(g):
+        h, w = len(g), len(g[0])
+        return [[g[x][w - 1 - y] for x in range(h)] for y in range(w)]
+
+    def sa_put(slot, grid8):
+        tb = encode_tile(grid8)
+        pt1_arcade[slot] = tb
+        pt1_adv_enemies[slot] = tb
+
+    # Shared Arrow Fletching + Shaft Tail (0xC8 H-right, 0xC9 V-up): bright white checkered fletching
+    tail_h = parse_8x8([
+        "........",
+        ".313....",
+        "..313...",
+        "13333333",
+        "11111111",
+        "..313...",
+        ".313....",
+        "........",
+    ])
+    sa_put(0xC8, tail_h)
+    sa_put(0xC9, sa_rot90_ccw(tail_h))
+
+    # 1. Bomb Arrow Flight (0xCA..0xCE, Pal 0)
+    sa_bomb0 = sa_quant((111, 63, 419, 315), 16, 8, "bomb")
+    sa_bomb1 = sa_quant((541, 63, 886, 315), 16, 8, "bomb")
+    bomb_head0 = [r[8:16] for r in sa_bomb0]
+    bomb_head1 = [r[8:16] for r in sa_bomb1]
+    sa_put(0xCA, bomb_head0)
+    sa_put(0xCB, bomb_head1)
+    sa_put(0xCC, sa_rot90_ccw(bomb_head0))
+    sa_put(0xCD, sa_rot90_ccw(bomb_head1))
+    sa_put(0xCE, parse_8x8([
+        "......3.",
+        "....2232",
+        "...2322.",
+        "...2221.",
+        "..3121..",
+        ".31.....",
+        "313.....",
+        ".1......",
+    ]))
+
+    # 2. Bolt Arrow Flight (0xCF..0xD4, Pal 3)
+    sa_bolt0 = sa_quant((111, 352, 430, 615), 16, 8, "bolt")
+    sa_bolt1 = sa_quant((545, 352, 865, 615), 16, 8, "bolt")
+    sa_put(0xCF, [r[0:8] for r in sa_bolt0])
+    sa_put(0xD0, [r[8:16] for r in sa_bolt0])
+    sa_put(0xD1, [r[0:8] for r in sa_bolt1])
+    sa_put(0xD2, [r[8:16] for r in sa_bolt1])
+    sa_put(0xD3, parse_8x8([
+        "....3...",
+        "...32...",
+        "..322...",
+        "..2333..",
+        "...232..",
+        "...22...",
+        "..32....",
+        "..2.....",
+    ]))
+    sa_put(0xD4, parse_8x8([
+        "......3.",
+        "....332.",
+        "...322..",
+        "..233...",
+        "...232..",
+        "..322...",
+        ".32.....",
+        "2.......",
+    ]))
+
+    # 3. Ricochet Prism Arrow Flight (0xD5..0xD8, Pal 1)
+    sa_prism0 = sa_quant((110, 654, 427, 915), 16, 8, "prism")
+    sa_prism1 = sa_quant((555, 654, 909, 915), 16, 8, "prism")
+    prism_head0 = [r[8:16] for r in sa_prism0]
+    prism_head1 = [r[8:16] for r in sa_prism1]
+    sa_put(0xD5, prism_head0)
+    sa_put(0xD6, prism_head1)
+    sa_put(0xD7, sa_rot90_ccw(prism_head0))
+    sa_prism_ne = sa_quant((1031, 654, 1275, 915), 8, 8, "prism")
+    sa_put(0xD8, sa_prism_ne)
+
+    # 4. Drill Arrow Flight (0xD9..0xDC, Pal 3)
+    sa_drill0 = sa_quant((110, 981, 429, 1174), 16, 8, "drill")
+    sa_drill1 = sa_quant((519, 981, 837, 1174), 16, 8, "drill")
+    drill_head0 = [r[8:16] for r in sa_drill0]
+    drill_head1 = [r[8:16] for r in sa_drill1]
+    sa_put(0xD9, drill_head0)
+    sa_put(0xDA, drill_head1)
+    sa_put(0xDB, sa_rot90_ccw(drill_head0))
+    sa_put(0xDC, parse_8x8([
+        ".....23.",
+        "....322.",
+        "...232..",
+        "..223...",
+        "..31....",
+        ".31.....",
+        "313.....",
+        ".1......",
+    ]))
+
+    # 5. Bramble Arrow Flight (0xDD..0xDF, Pal 2)
+    sa_bramb0 = sa_quant((110, 1244, 426, 1470), 16, 8, "bramble")
+    sa_put(0xDD, [r[0:8] for r in sa_bramb0])
+    sa_put(0xDE, [r[8:16] for r in sa_bramb0])
+    sa_put(0xDF, parse_8x8([
+        ".....33.",
+        "....323.",
+        "...232..",
+        "..232...",
+        ".3212...",
+        ".132....",
+        "313.....",
+        "........",
+    ]))
+
+    # Impact Effects (4-way mirrored 16x16 / 32x32 + H-mirrored 16x16 Bramble)
+    # Bomb Impact: F0 flash (0xEB), F1/F2 32x32 starburst (0xEC..0xEF), F3 32x32 smoke ring (0xF0..0xF3)
+    sa_b_imp0 = sa_quant((1540, 63, 1747, 315), 16, 16, "bomb_blast")
+    sa_b_imp1 = sa_quant((1883, 63, 2176, 315), 32, 32, "bomb_blast")
+    sa_b_imp2 = sa_quant((2302, 63, 2594, 315), 32, 32, "smoke")
+    sa_put(0xEB, slice_tile(sa_b_imp0, 0, 0))
+    for qr in range(2):
+        for qc in range(2):
+            sa_put(0xEC + qr * 2 + qc, slice_tile(sa_b_imp1, qr, qc))
+            sa_put(0xF0 + qr * 2 + qc, slice_tile(sa_b_imp2, qr, qc))
+
+    # Bolt Impact: F0 flash (0xF4), F1 32x32 jagged lightning starburst (0xF5..0xF8), F2 fading sparks (0xF9)
+    sa_l_imp0 = sa_quant((1140, 352, 1351, 615), 16, 16, "bolt")
+    sa_l_imp1 = sa_quant((1429, 352, 1755, 615), 32, 32, "bolt")
+    sa_put(0xF4, slice_tile(sa_l_imp0, 0, 0))
+    for qr in range(2):
+        for qc in range(2):
+            sa_put(0xF5 + qr * 2 + qc, slice_tile(sa_l_imp1, qr, qc))
+    sa_put(0xF9, parse_8x8([
+        ".2......",
+        "..3..2..",
+        ".....3..",
+        ".2......",
+        "..3.2...",
+        "....3...",
+        "..2.....",
+        "........",
+    ]))
+
+    # Ricochet Prism Impact: F0 cyan bounce burst (0xFA), F1 4-diamond shatter (0xFB)
+    sa_p_imp0 = sa_quant((730, 654, 909, 915), 16, 16, "prism")
+    sa_put(0xFA, slice_tile(sa_p_imp0, 0, 0))
+    sa_put(0xFB, parse_8x8([
+        "........",
+        "..2.....",
+        ".232....",
+        "..2..3..",
+        "........",
+        "...2....",
+        "........",
+        "........",
+    ]))
+
+    # Drill Impact: F0 golden drill sparks (0xFC), F1 flying stone rubble (0xB6)
+    sa_put(0xFC, parse_8x8([
+        ".3......",
+        "..23....",
+        "....23..",
+        ".2...33.",
+        "...23333",
+        "..333323",
+        "....3233",
+        ".....332",
+    ]))
+    sa_put(0xB6, parse_8x8([
+        ".12.....",
+        "1231....",
+        ".12..2..",
+        "....231.",
+        ".2...1..",
+        "231.....",
+        ".1......",
+        "........",
+    ]))
+
+    # Bramble Sprout (0xB7..0xB8 H-mirrored 16x16), Active 16x16 Bush (0xB9..0xBC), Leaf Scatter (0xBD..0xBE H-mirrored 16x16)
+    sa_br_spr  = sa_quant((1060, 1244, 1313, 1470), 16, 16, "bramble", align="bottom")
+    sa_br_bush = sa_quant((1393, 1244, 1771, 1470), 16, 16, "bramble", align="bottom")
+    sa_br_leaf = sa_quant((1857, 1244, 2209, 1470), 16, 16, "bramble")
+    sa_put(0xB7, slice_tile(sa_br_spr, 0, 0))
+    sa_put(0xB8, slice_tile(sa_br_spr, 1, 0))
+    for qr in range(2):
+        for qc in range(2):
+            sa_put(0xB9 + qr * 2 + qc, slice_tile(sa_br_bush, qr, qc))
+    sa_put(0xBD, slice_tile(sa_br_leaf, 0, 0))
+    sa_put(0xBE, slice_tile(sa_br_leaf, 1, 0))
 
     # --- Bank 14 (PT0 Generic Japanese Tileset from assets/reference/japanese-tileset.png) ---
     # Used for Japanese village/citadel/temple/shrine/pagoda stages (Stages 1, 2, 3, 6, 9, 12)
@@ -4162,7 +4460,7 @@ def build_chr():
 
     # 128 KB CHR-ROM = 32 x 4KB MMC1 banks (NES_CHR_BANKS = 16 in nes.cfg):
     #   Bank 0: PT0 default background (Splash, Title, Menu, Arcade)
-    #   Bank 1: PT1 default sprites (Daitengu, Kenshin, Arcade powerup labels)
+    #   Bank 1: PT1 Boss sprites (Daitengu, Kenshin, Shogun)
     #   Bank 2: PT1 Yuki-Onna sprites
     #   Bank 3: PT1 Tsuchigumo sprites
     #   Bank 4: PT1 Oni sprites (8 poses + 3x 16x16 shockwaves + rock debris)
@@ -4174,20 +4472,19 @@ def build_chr():
     #   Bank 10: PT0 Yamata-no-Orochi full-screen 26x21 BG (frame 1 breathing shimmer)
     #   Bank 11: PT1 Yamata-no-Orochi sprites (16x16 head aura + 4 elemental attacks + neck/bite)
     #   Bank 12: PT1 Nure-onna sprites (7 poses + hole portal + blazing fireball)
-    #   Bank 13: PT1 Adventure standard enemies + 6-frame Zone Teleportation Beam
-    #   Banks 14..18: PT0 Stage tilesets + Scenic Atlas (Phase 0, shift 0px): Japan, Ice, Hell, Wartorn, Sky
-    #   Banks 19..23: PT0 Stage tilesets + Scenic Atlas (Phase 1, shift 3px): Japan, Ice, Hell, Wartorn, Sky
-    #   Banks 24..28: PT0 Stage tilesets + Scenic Atlas (Phase 2, shift 5px): Japan, Ice, Hell, Wartorn, Sky
-    #   Banks 29..31: 3 spare 4KB CHR banks for future themes/bosses
+    #   Bank 13: PT1 Adventure standard enemies + 5-Arrow Flight & Impact Atlas
+    #   Banks 14..18: PT0 Stage tilesets + Scenic Atlas: Japan, Ice, Hell, Wartorn, Sky
+    #   Bank 19: PT1 Arcade/Multiplayer/Trials sprites + 5-Arrow Flight & Impact Atlas
+    #   Bank 20: PT1 6-Frame Zone Teleportation Beam (mapped during adv.clear == 2)
+    #   Banks 21..31: 11 spare 4KB CHR banks for future themes/bosses
     chr_data = (
         b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1_tsuchi)
         + b"".join(pt1_oni) + b"".join(pt1_gasha) + b"".join(pt0_gasha_idle) + b"".join(pt0_gasha_roar)
         + b"".join(pt1_fox) + b"".join(pt0_orochi0) + b"".join(pt0_orochi1) + b"".join(pt1_orochi)
         + b"".join(pt1_nure) + b"".join(pt1_adv_enemies)
         + b"".join(pt0_japan) + b"".join(pt0_ice) + b"".join(pt0_hell) + b"".join(pt0_wartorn) + b"".join(pt0_sky)
-        + b"".join(b"".join(b) for b in pt0_phase1)
-        + b"".join(b"".join(b) for b in pt0_phase2)
-        + b"".join(pt0) * 3
+        + b"".join(pt1_arcade) + b"".join(pt1_tele)
+        + b"".join(pt0) * 11
     )
     assert len(chr_data) == 131072, f"Expected 131072 bytes, got {len(chr_data)}"
 
@@ -4425,32 +4722,32 @@ def build_chr():
                     blit_tile_flip(p, pt1, base + qk, cx + nx, cy + ny, PAL_BLUE, True,  True)
     save_preview("preview_puff_smoke.png", 6 + 6 * 36 + 2, 44, _draw_puff_smoke)
 
-    # 11c. 6-Frame Zone Teleportation Beam (CHR1 Bank 13 pt1_adv_enemies from teleportation.png)
+    # 11c. 6-Frame Zone Teleportation Beam (CHR1 Bank 20 pt1_tele from teleportation.png)
     def _draw_teleport(p):
         ybot = 94
         # F0
         cx = 22
-        blit_tile_flip(p, pt1_adv_enemies, 0xC8, cx - 8, ybot - 8, PAL_BLUE, False, False)
-        blit_tile_flip(p, pt1_adv_enemies, 0xC8, cx,     ybot - 8, PAL_BLUE, True,  False)
+        blit_tile_flip(p, pt1_tele, 0xC8, cx - 8, ybot - 8, PAL_BLUE, False, False)
+        blit_tile_flip(p, pt1_tele, 0xC8, cx,     ybot - 8, PAL_BLUE, True,  False)
         # F1
         cx = 22 + 38
         for tr in range(5):
             ty = ybot - 40 + tr * 8
-            blit_tile_flip(p, pt1_adv_enemies, 0xC9 + tr, cx - 8, ty, PAL_BLUE, False, False)
-            blit_tile_flip(p, pt1_adv_enemies, 0xC9 + tr, cx,     ty, PAL_BLUE, True,  False)
+            blit_tile_flip(p, pt1_tele, 0xC9 + tr, cx - 8, ty, PAL_BLUE, False, False)
+            blit_tile_flip(p, pt1_tele, 0xC9 + tr, cx,     ty, PAL_BLUE, True,  False)
         # F2 (base + tiled shaft to top)
         cx = 22 + 2 * 38
         for tr in range(2):
             ty = ybot - 16 + tr * 8
-            blit_tile_flip(p, pt1_adv_enemies, 0xCE + tr * 2 + 0, cx - 16, ty, PAL_BLUE, False, False)
-            blit_tile_flip(p, pt1_adv_enemies, 0xCE + tr * 2 + 1, cx - 8,  ty, PAL_BLUE, False, False)
-            blit_tile_flip(p, pt1_adv_enemies, 0xCE + tr * 2 + 1, cx,      ty, PAL_BLUE, True,  False)
-            blit_tile_flip(p, pt1_adv_enemies, 0xCE + tr * 2 + 0, cx + 8,  ty, PAL_BLUE, True,  False)
+            blit_tile_flip(p, pt1_tele, 0xCE + tr * 2 + 0, cx - 16, ty, PAL_BLUE, False, False)
+            blit_tile_flip(p, pt1_tele, 0xCE + tr * 2 + 1, cx - 8,  ty, PAL_BLUE, False, False)
+            blit_tile_flip(p, pt1_tele, 0xCE + tr * 2 + 1, cx,      ty, PAL_BLUE, True,  False)
+            blit_tile_flip(p, pt1_tele, 0xCE + tr * 2 + 0, cx + 8,  ty, PAL_BLUE, True,  False)
         sy = ybot - 24
         st = 1
         while sy >= 4:
-            blit_tile_flip(p, pt1_adv_enemies, 0xD2 + st, cx - 8, sy, PAL_BLUE, False, False)
-            blit_tile_flip(p, pt1_adv_enemies, 0xD2 + st, cx,     sy, PAL_BLUE, True,  False)
+            blit_tile_flip(p, pt1_tele, 0xD2 + st, cx - 8, sy, PAL_BLUE, False, False)
+            blit_tile_flip(p, pt1_tele, 0xD2 + st, cx,     sy, PAL_BLUE, True,  False)
             sy -= 8
             st ^= 1
         # F3
@@ -4459,18 +4756,92 @@ def build_chr():
             ty = ybot - 64 + tr * 8
             lx = (cx - 16) if tc == 0 else (cx - 8)
             rx = (cx + 8)  if tc == 0 else cx
-            blit_tile_flip(p, pt1_adv_enemies, 0xD4 + ti, lx, ty, PAL_BLUE, False, False)
-            blit_tile_flip(p, pt1_adv_enemies, 0xD4 + ti, rx, ty, PAL_BLUE, True,  False)
+            blit_tile_flip(p, pt1_tele, 0xD4 + ti, lx, ty, PAL_BLUE, False, False)
+            blit_tile_flip(p, pt1_tele, 0xD4 + ti, rx, ty, PAL_BLUE, True,  False)
         # F4
         cx = 22 + 4 * 38
         for (tr, tc), slot in zip(tele_f4_rc, tele_f4_slots):
-            blit_tile_flip(p, pt1_adv_enemies, slot, cx - 12 + tc * 8, ybot - 56 + tr * 8, PAL_BLUE, False, False)
+            blit_tile_flip(p, pt1_tele, slot, cx - 12 + tc * 8, ybot - 56 + tr * 8, PAL_BLUE, False, False)
         # F5
         cx = 22 + 5 * 38
         for dx, dy, st in ((-8, -38, 0xDE), (-1, -33, 0xDE), (5, -22, 0xDE),
                            (-1, -47, 0xDF), (5, -45, 0xDF), (-10, -12, 0xDF), (3, -10, 0xDF)):
-            blit_tile_flip(p, pt1_adv_enemies, st, cx + dx, ybot + dy, PAL_BLUE, False, False)
+            blit_tile_flip(p, pt1_tele, st, cx + dx, ybot + dy, PAL_BLUE, False, False)
     save_preview("preview_teleportation.png", 6 + 6 * 38 + 4, 100, _draw_teleport)
+
+    # 11d. 5 Special Arrow Power-Up Flight & Impact Animations (Bank 19 pt1_arcade + Bank 13 pt1_adv_enemies)
+    def _draw_special_arrows(p):
+        def blit_m4_16(idx, cx, cy, pal):
+            blit_tile_flip(p, pt1_arcade, idx, cx - 8, cy - 8, pal, False, False)
+            blit_tile_flip(p, pt1_arcade, idx, cx,     cy - 8, pal, True,  False)
+            blit_tile_flip(p, pt1_arcade, idx, cx - 8, cy,     pal, False, True)
+            blit_tile_flip(p, pt1_arcade, idx, cx,     cy,     pal, True,  True)
+
+        def blit_m4_32(base, cx, cy, pal):
+            for qk in range(4):
+                ox = -8 if (qk & 1) else -16
+                oy = -8 if (qk & 2) else -16
+                nx = 0  if (qk & 1) else 8
+                ny = 0  if (qk & 2) else 8
+                blit_tile_flip(p, pt1_arcade, base + qk, cx + ox, cy + oy, pal, False, False)
+                blit_tile_flip(p, pt1_arcade, base + qk, cx + nx, cy + oy, pal, True,  False)
+                blit_tile_flip(p, pt1_arcade, base + qk, cx + ox, cy + ny, pal, False, True)
+                blit_tile_flip(p, pt1_arcade, base + qk, cx + nx, cy + ny, pal, True,  True)
+
+        # Row 0: Bomb
+        y = 22
+        blit_tile_flip(p, pt1_arcade, 0xC8, 8,  y - 4, PAL_CRIMSON)
+        blit_tile_flip(p, pt1_arcade, 0xCA, 16, y - 4, PAL_CRIMSON)
+        blit_tile_flip(p, pt1_arcade, 0xC8, 34, y - 4, PAL_CRIMSON)
+        blit_tile_flip(p, pt1_arcade, 0xCB, 42, y - 4, PAL_CRIMSON)
+        blit_tile_flip(p, pt1_arcade, 0xCE, 60, y - 4, PAL_CRIMSON)
+        blit_m4_16(0xEB, 86,  y, PAL_GOLD)
+        blit_m4_32(0xEC, 122, y, PAL_CRIMSON)
+        blit_m4_32(0xEC, 160, y, PAL_GOLD)
+        blit_m4_32(0xF0, 198, y, PAL_BLUE)
+        # Row 1: Bolt
+        y = 60
+        blit_tile_flip(p, pt1_arcade, 0xCF, 8,  y - 4, PAL_GOLD)
+        blit_tile_flip(p, pt1_arcade, 0xD0, 16, y - 4, PAL_GOLD)
+        blit_tile_flip(p, pt1_arcade, 0xD1, 34, y - 4, PAL_GOLD)
+        blit_tile_flip(p, pt1_arcade, 0xD2, 42, y - 4, PAL_GOLD)
+        blit_tile_flip(p, pt1_arcade, 0xD4, 60, y - 4, PAL_GOLD)
+        blit_m4_16(0xF4, 86,  y, PAL_GOLD)
+        blit_m4_32(0xF5, 122, y, PAL_GOLD)
+        blit_m4_16(0xF9, 158, y, PAL_GOLD)
+        # Row 2: Ricochet Prism
+        y = 94
+        blit_tile_flip(p, pt1_arcade, 0xC8, 8,  y - 4, PAL_BLUE)
+        blit_tile_flip(p, pt1_arcade, 0xD5, 16, y - 4, PAL_BLUE)
+        blit_tile_flip(p, pt1_arcade, 0xC8, 34, y - 4, PAL_BLUE)
+        blit_tile_flip(p, pt1_arcade, 0xD6, 42, y - 4, PAL_BLUE)
+        blit_tile_flip(p, pt1_arcade, 0xD8, 60, y - 4, PAL_BLUE)
+        blit_m4_16(0xFA, 86,  y, PAL_BLUE)
+        blit_m4_16(0xFB, 114, y, PAL_BLUE)
+        # Row 3: Drill
+        y = 122
+        blit_tile_flip(p, pt1_arcade, 0xC8, 8,  y - 4, PAL_GOLD)
+        blit_tile_flip(p, pt1_arcade, 0xD9, 16, y - 4, PAL_GOLD)
+        blit_tile_flip(p, pt1_arcade, 0xC8, 34, y - 4, PAL_GOLD)
+        blit_tile_flip(p, pt1_arcade, 0xDA, 42, y - 4, PAL_GOLD)
+        blit_tile_flip(p, pt1_arcade, 0xDC, 60, y - 4, PAL_GOLD)
+        blit_m4_16(0xFC, 86,  y, PAL_GOLD)
+        blit_m4_16(0xB6, 114, y, PAL_BLUE)
+        # Row 4: Bramble
+        y = 152
+        blit_tile_flip(p, pt1_arcade, 0xDD, 8,  y - 4, PAL_JADE)
+        blit_tile_flip(p, pt1_arcade, 0xDE, 16, y - 4, PAL_JADE)
+        blit_tile_flip(p, pt1_arcade, 0xDF, 36, y - 4, PAL_JADE)
+        blit_tile_flip(p, pt1_arcade, 0xB7, 56, y - 8, PAL_JADE, False, False)
+        blit_tile_flip(p, pt1_arcade, 0xB7, 64, y - 8, PAL_JADE, True,  False)
+        blit_tile_flip(p, pt1_arcade, 0xB8, 56, y,     PAL_JADE, False, False)
+        blit_tile_flip(p, pt1_arcade, 0xB8, 64, y,     PAL_JADE, True,  False)
+        blit_grid(p, pt1_arcade, 0xB9, 2, 2, 80, y - 8, PAL_JADE)
+        blit_tile_flip(p, pt1_arcade, 0xBD, 106, y - 8, PAL_JADE, False, False)
+        blit_tile_flip(p, pt1_arcade, 0xBD, 114, y - 8, PAL_JADE, True,  False)
+        blit_tile_flip(p, pt1_arcade, 0xBE, 106, y,     PAL_JADE, False, False)
+        blit_tile_flip(p, pt1_arcade, 0xBE, 114, y,     PAL_JADE, True,  False)
+    save_preview("preview_special_arrows.png", 224, 174, _draw_special_arrows)
 
     # 12. Japanese Generic Tileset (Bank 14 pt0_japan: 20 tiles rendered with exact NES Stage 1/2 palettes)
     PAL_JP_WARM   = [BG_COL, (124, 52, 20), (200, 48, 36), (248, 224, 168)]   # 0F, 07, 16, 37

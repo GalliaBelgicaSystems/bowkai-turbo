@@ -67,19 +67,20 @@ static unsigned char tile_pal(unsigned char t) {
 
 static unsigned char *ar_attr_ptr;
 static unsigned char ar_st_pal;
+static unsigned char ar_nt_row[32];
 static void arena_apply_stamp_b3(unsigned char sid, unsigned char c0, unsigned char r0, unsigned char pal);
 
 void load_arena_b3(unsigned char idx) {
     const char * const *rows;
     unsigned char r, c, t, col, bcnt;
-    unsigned char nt_row[32];
-    unsigned char attr[64];
+    unsigned char *nt_row = ar_nt_row;
+    unsigned char *attr = adv_attrs;
     unsigned int off;
 
     if (idx >= ARENA_COUNT) idx = 0;
     arena_chr0_cur = arena_chr0_tbl[idx];
     MMC1_SET_CHR0(arena_chr0_cur);
-    mmc1_set_chr1(1);
+    mmc1_set_chr1(19);
     if (arena_chr0_cur) pal_bg(arena_pal_tbl[idx]);
     rows = all_arenas[idx];
     arena_has_spikes = arena_has_spikes_tbl[idx];
@@ -161,9 +162,13 @@ void load_arena_b3(unsigned char idx) {
     for (c = 0; c < MAX_PLAYERS; c++) {
         unsigned char sx = spawn_coords[idx][c][0] << 3;
         unsigned char sy = (spawn_coords[idx][c][1] << 3) + ARENA_Y_TOP;
-        if (game_mode == MODE_TRIALS) {
+        if (game_mode == MODE_TRIALS || game_mode == MODE_RANGE) {
             p_active[c] = (c == 0) ? SLOT_HUMAN : SLOT_OFF;
             p_alive[c]  = (c == 0) ? 1 : 0;
+            if (game_mode == MODE_RANGE && c == 0) {
+                sx = 16;
+                sy = 208;
+            }
         } else {
             p_active[c] = slot_cfg[c];
             p_alive[c]  = (slot_cfg[c] != SLOT_OFF) ? 1 : 0;
@@ -217,18 +222,18 @@ void load_arena_b3(unsigned char idx) {
     br_active_cnt = 0;
     for (c = 0; c < MAX_GHOSTS; c++) gh_active[c] = 0;
     for (c = 0; c < MAX_PARTICLES; c++) pt_tmr[c] = 0;
-    for (c = 0; c < MAX_PUFFS; c++) puff_tmr[c] = 0;
+    for (c = 0; c < MAX_PUFFS; c++) { puff_tmr[c] = 0; puff_pal[c] = 0; }
     pup_msg_tmr = 0;
 
-    /* Spawn initial TowerFall powerups on arena pedestals (inactive in Trials) */
+    /* Spawn initial TowerFall powerups on arena pedestals (inactive in Trials/Range) */
     for (c = 0; c < MAX_PUPS; c++) {
         pup_x[c] = pup_coords[idx][c][0] << 3;
         pup_y[c] = (pup_coords[idx][c][1] << 3) + ARENA_Y_TOP;
-        pup_type[c] = (game_mode == MODE_TRIALS) ? PUP_NONE : (unsigned char)(((idx + round_num + c) & 7) + 1);
+        pup_type[c] = (game_mode == MODE_TRIALS || game_mode == MODE_RANGE) ? PUP_NONE : (unsigned char)(((idx + round_num + c) & 7) + 1);
         pup_tmr[c] = 0;
     }
 
-    /* Initialize Trials targets if in MODE_TRIALS */
+    /* Initialize Trials or Shooting Range targets */
     trials_rem = 0;
     trials_sec = 0;
     trials_sub = 0;
@@ -246,13 +251,30 @@ void load_arena_b3(unsigned char idx) {
             }
         }
         trials_rem = MAX_TARGETS;
+    } else if (game_mode == MODE_RANGE) {
+        static const unsigned char r_tx[MAX_TARGETS] = { 128, 216, 180, 176,  72, 224 };
+        static const unsigned char r_ty[MAX_TARGETS] = {  42,  84, 140, 166, 140, 214 };
+        static const unsigned char r_cc[4] = { 10, 10, 21, 21 };
+        static const unsigned char r_cr[4] = { 14, 15, 14, 15 };
+        for (c = 0; c < MAX_TARGETS; c++) {
+            tr_alive[c] = 1;
+            tr_x[c] = r_tx[c];
+            tr_y[c] = r_ty[c];
+        }
+        /* Stamp 4 destructible cracked blocks for Bomb / Prism arrow testing */
+        for (c = 0; c < 4; c++) {
+            arena_map[((unsigned int)r_cr[c] << 5) + r_cc[c]] = COL_CRACKED;
+            vram_adr(NTADR_A(r_cc[c], (unsigned char)(r_cr[c] + ARENA_ROW_OFF)));
+            vram_put(TILE_CRACKED);
+        }
+        trials_rem = MAX_TARGETS;
     } else {
         for (c = 0; c < MAX_TARGETS; c++) tr_alive[c] = 0;
     }
 
-    /* Setup data-driven moving hazards */
+    /* Setup data-driven moving hazards (disabled in Shooting Range) */
     for (c = 0; c < MAX_HAZARDS; c++) {
-        if (c < hazard_cnt[idx]) {
+        if (game_mode != MODE_RANGE && c < hazard_cnt[idx]) {
             h_active[c] = 1;
             h_x[c]    = hazard_init_x[idx][c];
             h_y[c]    = hazard_init_y[idx][c];
@@ -271,7 +293,7 @@ void load_arena_b3(unsigned char idx) {
 void restore_banner_area_b3(unsigned char idx) {
     const char * const *rows;
     unsigned char sr, c, t;
-    unsigned char nt_row[24];
+    unsigned char *nt_row = ar_nt_row;
 
     if (idx >= ARENA_COUNT) idx = 0;
     arena_chr0_cur = arena_chr0_tbl[idx];
@@ -412,9 +434,7 @@ static void arena_apply_stamp_b3(unsigned char sid, unsigned char c0, unsigned c
     }
 }
 
-static const unsigned char puff_quad_base[4] = {
-    SPR_PUFF_F2, SPR_PUFF_F3, SPR_PUFF_F4, SPR_PUFF_F5
-};
+/* 6-frame death smoke puff (puff_quad_b3 in BANK3 asm) */
 
 static const unsigned char tele_f3_up[10]  = { 64, 56, 48, 40, 32, 24, 16, 16,  8,  8 };
 static const unsigned char tele_f3_out[10] = {  0,  0,  0,  0,  0,  0,  1,  0,  1,  0 };
@@ -529,93 +549,67 @@ void smoke_step_oam_b3(void) {
     unsigned char i, raw, rem, f, cx, cy, base, cnt, k, pal;
     unsigned char lx, rx, ty, by, t;
 
-    if (game_state == STATE_PAUSED) return;
-    if (game_state == STATE_ROUND_IN || game_state == STATE_TITLE ||
-        game_state == STATE_MENU || game_state == STATE_SPLASH) {
-        for (i = 0; i < MAX_PUFFS; i++) puff_tmr[i] = 0;
-        return;
-    }
-    if (game_mode == MODE_ADVENTURE && game_state != STATE_PLAY) {
-        for (i = 0; i < MAX_PUFFS; i++) puff_tmr[i] = 0;
-        return;
-    }
-
-    if (game_mode == MODE_ADVENTURE && adv.clear == 2) {
-        raw = puff_tmr[0];
-        if (raw == 0) return;
-        if (raw > 30)      f = 0;
-        else if (raw > 24) f = 1;
-        else if (raw > 18) f = 2;
-        else if (raw > 12) f = 3;
-        else if (raw > 6)  f = 4;
-        else               f = 5;
-        puff_tmr[0] = (unsigned char)(raw - 1);
-        teleport_oam_b3(f);
-        return;
-    }
-
-    for (i = 0; i < MAX_PUFFS; i++) {
-        raw = puff_tmr[i];
-        if (raw == 0) continue;
-        if (raw & 0x80) {
-            rem = (unsigned char)(raw & 0x7F);
-            f = (unsigned char)(5 - ((rem - 1) >> 3));
-            if (f > 5) f = 5;
-            rem--;
-            puff_tmr[i] = rem ? (unsigned char)(0x80 | rem) : 0;
-        } else {
+    if (game_state == STATE_PLAY) {
+        if (game_mode != MODE_ADVENTURE) {
+            if (game_mode == MODE_RANGE) {
+                /* Render all 5 permanent arrow upgrade pedestals staggered across floor + low bridges (<=3/scanline) */
+                static const unsigned char r_px[5] = { 44, 76, 124, 172, 188 };
+                static const unsigned char r_py[5] = { 212, 188, 212, 188, 212 };
+                static const unsigned char r_pt[5] = {
+                    SPR_PUP_BOMB, SPR_PUP_BOLT, SPR_PUP_RICOCHET, SPR_PUP_DRILL, SPR_PUP_BRAMBLE
+                };
+                static const unsigned char r_pp[5] = { 0, 3, 1, 3, 2 };
+                i = (frame_cnt & 8) ? 1 : 0;
+                for (k = 0; k < 5; k++) {
+                    if (spr_idx < 252) {
+                        zp_sx = r_px[k];
+                        zp_sy = (unsigned char)(r_py[k] - i);
+                        zp_st = r_pt[k];
+                        zp_sa = r_pp[k];
+                        fast_spr();
+                    }
+                    /* Highlight currently equipped arrow upgrade with a pulsing aim marker above it */
+                    if (p_arrtype[0] == (unsigned char)(k + 1) && (frame_cnt & 4) && spr_idx < 252) {
+                        zp_sx = r_px[k];
+                        zp_sy = (unsigned char)(r_py[k] - 10);
+                        zp_st = SPR_AIM_DOT;
+                        zp_sa = r_pp[k];
+                        fast_spr();
+                    }
+                }
+            }
+            if (zp_tmp) fast_spec_arrows_b3();
+            fast_puffs_oam_b3();
+            return;
+        }
+        if (adv.clear == 2) {
+            raw = puff_tmr[0];
+            if (raw == 0) return;
             if (raw > 30)      f = 0;
             else if (raw > 24) f = 1;
             else if (raw > 18) f = 2;
             else if (raw > 12) f = 3;
             else if (raw > 6)  f = 4;
             else               f = 5;
-            puff_tmr[i] = (unsigned char)(raw - 1);
+            puff_tmr[0] = (unsigned char)(raw - 1);
+            mmc1_set_chr1(20);
+            teleport_oam_b3(f);
+            return;
         }
-
-        cx = puff_x[i];
-        cy = puff_y[i];
-        if (cx < 16) cx = 16;
-        else if (cx > 240) cx = 240;
-        if (cy < 24) cy = 24;
-        else if (cy > 212) cy = 212;
-
-        pal = (game_mode != MODE_ADVENTURE) ? i : 1;
-
-        if (f == 0) {
-            if (spr_idx < 252) {
-                zp_sx = (unsigned char)(cx - 4);
-                zp_sy = (unsigned char)(cy - 4);
-                zp_st = SPR_PUFF_F0;
-                zp_sa = (game_mode != MODE_ADVENTURE) ? pal : 3;
-                fast_spr();
-            }
-        } else if (f == 1) {
-            if (spr_idx < 240) {
-                lx = (unsigned char)(cx - 8);
-                ty = (unsigned char)(cy - 8);
-                zp_st = SPR_PUFF_F1;
-                zp_sx = lx; zp_sy = ty; zp_sa = pal;                                            fast_spr();
-                zp_sx = cx; zp_sy = ty; zp_sa = (unsigned char)(pal | OAM_FLIP_H);              fast_spr();
-                zp_sx = lx; zp_sy = cy; zp_sa = (unsigned char)(pal | OAM_FLIP_V);              fast_spr();
-                zp_sx = cx; zp_sy = cy; zp_sa = (unsigned char)(pal | OAM_FLIP_H | OAM_FLIP_V); fast_spr();
-            }
-        } else {
-            base = puff_quad_base[f - 2];
-            cnt = (f == 5) ? 3 : 4;
-            for (k = 0; k < cnt; k++) {
-                if (spr_idx >= 240) break;
-                lx = (k & 1) ? (unsigned char)(cx - 8) : (unsigned char)(cx - 16);
-                rx = (k & 1) ? cx                      : (unsigned char)(cx + 8);
-                ty = (k & 2) ? (unsigned char)(cy - 8) : (unsigned char)(cy - 16);
-                by = (k & 2) ? cy                      : (unsigned char)(cy + 8);
-                t = (unsigned char)(base + k);
-                zp_st = t;
-                zp_sx = lx; zp_sy = ty; zp_sa = pal;                                            fast_spr();
-                zp_sx = rx; zp_sy = ty; zp_sa = (unsigned char)(pal | OAM_FLIP_H);              fast_spr();
-                zp_sx = lx; zp_sy = by; zp_sa = (unsigned char)(pal | OAM_FLIP_V);              fast_spr();
-                zp_sx = rx; zp_sy = by; zp_sa = (unsigned char)(pal | OAM_FLIP_H | OAM_FLIP_V); fast_spr();
-            }
-        }
+        if (zp_tmp && !adv.boss_lock) fast_spec_arrows_b3();
+        fast_puffs_oam_b3();
+        return;
     }
+
+    if (game_state == STATE_PAUSED) return;
+    if (game_state == STATE_ROUND_IN || game_state == STATE_TITLE ||
+        game_state == STATE_MENU || game_state == STATE_SPLASH ||
+        game_mode == MODE_ADVENTURE) {
+        puff_tmr[0] = 0; puff_tmr[1] = 0; puff_tmr[2] = 0; puff_tmr[3] = 0;
+        return;
+    }
+    if (zp_tmp) fast_spec_arrows_b3();
+    fast_puffs_oam_b3();
+    (void)i; (void)rem; (void)cx; (void)cy; (void)base; (void)cnt; (void)k; (void)pal;
+    (void)lx; (void)rx; (void)ty; (void)by; (void)t;
 }

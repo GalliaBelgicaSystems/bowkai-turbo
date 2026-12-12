@@ -4,16 +4,17 @@
 	USE_NESLIB_EXTRAS = 1
 
 	.export _exit,__STARTUP__:absolute=1
-	.export _mmc1_set_bank,_mmc1_set_chr1,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update,_bank_adv_clouds
+	.export _mmc1_set_bank,_mmc1_set_chr1,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update,_bank_adv_clouds,_adv_clouds_oam_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2
 	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run,_fast_boss_proj_oam,_fast_boss_proj_step,_adv_draw_hud_b1,_fast_adv_arrow_step,_fast_adv_arrow_en_hit,_fast_adv_sync_screen
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.exportzp _mmc1_bank,_adv_sp_idx,_adv_sp_x,_adv_sp_c,_nmi_cnt
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
 	.import _p_alive,_p_invuln,_p_px,_p_py,_p_ammo,_p_dash,_p_catch,_p_drop,_p_dash_cd,_p_tap_tmr,_p_duck,_p_cloak,_p_portal_cd
+	.import _p_draw,_p_facing,_p_aim,_p_ground,_p_wall,_p_vx,_p_anim,_p_shield,_p_wings,_winner_id
 	.import _a_state,_a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age,_a_kind,_a_owner,_a_dir,_frame_cnt
 	.import _pt_tmr,_pt_x,_pt_y,_pt_tile,_pt_pal
 	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol,_adv_c_rows
-	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy,_smoke_step_oam_b3,_tall_store_scroll_b5,_adv_step_enemies_boss_b5,_bot_update_all_b6,_adv_clouds_oam_b10
+	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy,_smoke_step_oam_b3,_tall_store_scroll_b5,_adv_step_enemies_boss_b5,_bot_update_all_b6,_puff_tmr,_puff_x,_puff_y,_puff_pal,_game_mode,_game_state,_br_active_cnt,_br_tmr,_br_x,_br_y
 
 	; Linker generated symbols
 	.import __RAM_START__   ,__RAM_SIZE__
@@ -305,7 +306,7 @@ _bank_smoke_oam:
 	pha
 	lda #3
 	jsr _mmc1_set_bank
-	jsr _smoke_step_oam_b3
+	jsr _smoke_entry_b3
 	jmp _bank_tramp_ret
 
 _bank_tall_scroll:
@@ -349,6 +350,54 @@ _bank_adv_clouds:
 _bank_tramp_ret:
 	pla
 	jmp _mmc1_set_bank
+
+; void __fastcall__ arrow_vfx(unsigned char kind); (A=kind, uses zp_px/zp_py)
+_arrow_vfx:
+	sta <_zp_st
+	lda <_zp_px
+	sta <_zp_sx
+	lda <_zp_py
+	sta <_zp_sy
+	lda #12
+	ldx <_zp_st
+	cpx #$20           ; VFX_BOLT = 15 frames
+	bne :+
+	lda #15
+:	sta <_zp_sa
+; void __fastcall__ fast_vfx(void);  (inputs: _zp_sx=x, _zp_sy=y, _zp_st=kind, _zp_sa=dur)
+_fast_vfx:
+	ldx #3
+@fv_lp:
+	lda _puff_tmr,x
+	beq @fv_set
+	dex
+	bne @fv_lp
+	lda _puff_pal
+	and #$F0
+	bne @fv_set
+	ldx #3
+@fv_set:
+	lda <_zp_sx
+	cmp #16
+	bcs :+
+	lda #16
+:	cmp #240
+	bcc :+
+	lda #240
+:	sta _puff_x,x
+	lda <_zp_sy
+	cmp #24
+	bcs :+
+	lda #24
+:	cmp #212
+	bcc :+
+	lda #212
+:	sta _puff_y,x
+	lda <_zp_st
+	sta _puff_pal,x
+	lda <_zp_sa
+	sta _puff_tmr,x
+	rts
 
 ; unsigned char __fastcall__ col_at_px(unsigned char x, unsigned char y);
 ; unsigned char __fastcall__ fast_col(void);  (inputs: _zp_sx=x, _zp_sy=y)
@@ -881,26 +930,26 @@ fast_arr_flip_tbl:
 	.byte $00, $00, $00, $40, $40, $C0, $80, $80
 
 _fast_arrows_oam:
+	lda #0
+	sta <_zp_tmp       ; non-zero if any flying special arrow needs PRG3 renderer
 	ldx <_spr_idx
 	ldy #7
 @ao_loop:
 	lda _a_state,y
-	bne :+
-	jmp @ao_next
-:	cmp #1             ; ARROW_FLYING
+	beq @ao_next
+	cmp #1             ; ARROW_FLYING
 	bne @ao_stuck
 	lda _a_kind,y
-	cmp #1             ; ARR_BOMB
-	bne @ao_norm
-	lda _frame_cnt
-	and #2
 	beq @ao_norm
-	lda #$3C           ; SPR_BOMB_FLIGHT
-	sta <_zp_st
-	lda _a_owner,y
-	jmp @ao_emit
+	inc <_zp_tmp
+	bne @ao_next
 @ao_stuck:
-	tya
+	lda _a_kind,y
+	cmp #1             ; ARR_BOMB ticking on wall -> PRG3 sizzling bomb!
+	bne :+
+	inc <_zp_tmp
+	bne @ao_next
+:	tya
 	eor _frame_cnt
 	and #31
 	bne @ao_norm
@@ -909,33 +958,7 @@ _fast_arrows_oam:
 	lda _a_owner,y
 	jmp @ao_emit
 @ao_norm:
-	lda _a_kind,y
-	bne @ao_spec
 	lda _a_owner,y
-	jmp @ao_got_pal
-@ao_spec:
-	cmp #2             ; ARR_BOLT
-	beq @ao_pal3
-	cmp #4             ; ARR_DRILL
-	beq @ao_pal3
-	cmp #3             ; ARR_LASER
-	bne @ao_chk_br
-	lda _frame_cnt
-	and #2
-	beq @ao_pal2
-	lda #1
-	bne @ao_got_pal
-@ao_chk_br:
-	cmp #5             ; ARR_BRAMBLE
-	beq @ao_pal2
-	lda _a_owner,y
-	jmp @ao_got_pal
-@ao_pal3:
-	lda #3
-	bne @ao_got_pal
-@ao_pal2:
-	lda #2
-@ao_got_pal:
 	sta <_zp_sa
 	stx <TEMP
 	lda _a_dir,y
@@ -1832,6 +1855,304 @@ _fast_adv_sync_screen:
 	rts
 
 .segment "BANK2"
+
+; void __fastcall__ fast_oam_hide_b2(unsigned char prev_spr);
+_fast_oam_hide_b2:
+	sta <TEMP
+	ldx <_spr_idx
+	cpx <TEMP
+	bcs @oh_done
+	lda #$FF
+@oh_lp:
+	sta OAM_BUF,x
+	inx
+	inx
+	inx
+	inx
+	cpx <TEMP
+	bcc @oh_lp
+@oh_done:
+	rts
+
+; void __fastcall__ fast_pup_banner_b2(void); (zp_sx=x, zp_sy=y, zp_st=base, zp_sa=attr)
+; Emits 6 consecutive 8x8 tiles horizontally into OAM_BUF (~130 cyc vs ~450 in C).
+_fast_pup_banner_b2:
+	ldx <_spr_idx
+	cpx #228
+	bcs @pb_done
+	ldy #6
+@pb_lp:
+	lda <_zp_sy
+	sta OAM_BUF+0,x
+	lda <_zp_st
+	sta OAM_BUF+1,x
+	inc <_zp_st
+	lda <_zp_sa
+	sta OAM_BUF+2,x
+	lda <_zp_sx
+	sta OAM_BUF+3,x
+	clc
+	adc #8
+	sta <_zp_sx
+	inx
+	inx
+	inx
+	inx
+	dey
+	bne @pb_lp
+	stx <_spr_idx
+@pb_done:
+	rts
+
+aim_ox_b2:   .byte 15, 12, 2, 248, 245, 248, 2, 12
+aim_oy_b2:   .byte  3, 249, 246, 249, 3, 13, 16, 13
+aim_tile_b2: .byte $29, $2B, $2A, $2B, $29, $2B, $2A, $2B
+aim_flip_b2: .byte $00, $00, $00, $40, $40, $C0, $80, $80
+
+; void __fastcall__ fast_archer_full_b2(void);
+; Full 16x16 archer + catch + aim + shield/wings + crown OAM emitter for player _zp_i.
+; Replaces C draw_archer_oam_b2 (~120 cyc/player vs ~420 in C -> ~1200 cyc saved/frame in 4P).
+_fast_archer_full_b2:
+	ldy <_zp_i
+	lda _p_px,y
+	sta <_zp_px
+	sec
+	sbc #2             ; PLR_OX
+	sta <_zp_sx
+	sta <TEMP+0
+	lda _p_py,y
+	sta <_zp_py
+	sec
+	sbc #3             ; PLR_OY + 1
+	sta <_zp_sy
+	sta <TEMP+1
+	lda _p_draw,y
+	sta <_zp_vx
+	lda _p_alive,y
+	sta <_zp_vy
+	bne @af_alive
+	lda _game_state
+	cmp #1             ; STATE_TITLE
+	beq :+
+	rts
+:	lda #$18           ; SPR_DEAD
+	jmp @af_pose
+
+@af_alive:
+	lda _p_invuln,y
+	beq @af_noinv
+	lda _frame_cnt
+	and #2
+	beq @af_noinv
+	rts
+@af_noinv:
+	lda _p_cloak,y
+	beq @af_noclk
+	lda <_zp_vx
+	bne @af_noclk
+	lda _frame_cnt
+	eor <_zp_i
+	and #7
+	beq @af_noclk
+	rts
+@af_noclk:
+	lda _game_mode
+	cmp #3             ; MODE_ADVENTURE
+	bne @af_not_adv
+	lda $7C00+15       ; adv.clear
+	beq @af_adv_inv
+	cmp #2
+	bne @af_win
+	lda _puff_tmr
+	cmp #25
+	bcs @af_win
+	rts
+@af_adv_inv:
+	lda _p_invuln,y
+	cmp #56
+	bcc @af_std
+	lda #$14           ; SPR_WALL (hurt pose)
+	bne @af_pose
+
+@af_not_adv:
+	lda _game_state
+	cmp #6             ; STATE_MATCH_END
+	bne @af_std
+	lda _game_mode
+	cmp #1             ; MODE_TEAMS
+	tya
+	bne :+
+	and #1
+:	cmp _winner_id
+	bne @af_std
+@af_win:
+	lda #$2C           ; SPR_WIN
+	bne @af_pose
+
+@af_std:
+	lda <_zp_vx        ; p_draw[y]
+	beq @af_nodraw
+	lda _p_aim,y
+	cmp #1
+	beq @af_dup
+	cmp #2
+	beq @af_dup
+	cmp #3
+	beq @af_dup
+	lda #$10           ; SPR_DRAW
+	bne @af_pose
+@af_dup:
+	lda #$24           ; SPR_DRAW_UP
+	bne @af_pose
+@af_nodraw:
+	lda _p_duck,y
+	beq @af_noduck
+	lda #$1C           ; SPR_DUCK
+	bne @af_pose
+@af_noduck:
+	lda _p_ground,y
+	bne @af_gnd
+	lda _p_wall,y
+	beq @af_jmp
+	lda #$14           ; SPR_WALL
+	bne @af_pose
+@af_jmp:
+	lda #$0C           ; SPR_JUMP
+	bne @af_pose
+@af_gnd:
+	lda _p_vx,y
+	beq @af_idle
+	lda _p_anim,y
+	and #8
+	beq @af_r2
+	lda #$04           ; SPR_RUN1
+	bne @af_pose
+@af_r2:
+	lda #$08           ; SPR_RUN2
+	bne @af_pose
+@af_idle:
+	lda #$00           ; SPR_IDLE
+
+@af_pose:
+	sta <_zp_st
+	sta <TEMP+2
+	tya
+	ldx _p_facing,y
+	beq :+
+	ora #$40
+:	sta <_zp_sa
+	jsr _fast_archer_oam
+
+	lda <_zp_vy        ; p_alive[y]
+	bne @af_extras
+	rts
+
+@af_extras:
+	lda _p_catch,y
+	beq @af_nocatch
+	and #4
+	beq :+
+	lda #$30           ; SPR_CATCH1
+	bne @af_cgo
+:	lda #$31           ; SPR_CATCH2
+@af_cgo:
+	sta <_zp_st
+	lda <TEMP+0
+	clc
+	adc #4
+	sta <_zp_sx
+	lda <TEMP+1
+	clc
+	adc #3
+	sta <_zp_sy
+	sty <_zp_sa
+	jsr _fast_spr
+
+@af_nocatch:
+	lda _p_ammo,y
+	beq @af_noammo
+	ldx _p_aim,y
+	lda <_zp_px
+	clc
+	adc aim_ox_b2,x
+	sta <_zp_sx
+	lda <_zp_py
+	clc
+	adc aim_oy_b2,x
+	sta <_zp_sy
+	lda <_zp_vx        ; p_draw[y]
+	beq @af_aimdot
+	lda aim_tile_b2,x
+	sta <_zp_st
+	tya
+	ora aim_flip_b2,x
+	sta <_zp_sa
+	bne @af_aimgo
+	beq @af_aimgo
+@af_aimdot:
+	lda #$28           ; SPR_AIM_DOT
+	sta <_zp_st
+	sty <_zp_sa
+@af_aimgo:
+	jsr _fast_spr
+
+@af_noammo:
+	lda _p_shield,y
+	ora _p_wings,y
+	beq @af_nosw
+	lda <TEMP+0
+	clc
+	adc #10
+	sta <_zp_sx
+	lda <TEMP+1
+	clc
+	adc #2
+	sta <_zp_sy
+	lda _p_shield,y
+	beq @af_wings
+	lda _p_wings,y
+	beq @af_shld
+	lda _frame_cnt
+	and #4
+	beq @af_wings
+@af_shld:
+	lda #$35           ; SPR_PUP_SHIELD
+	sta <_zp_st
+	lda #1
+	bne @af_swgo
+@af_wings:
+	lda #$36           ; SPR_PUP_WINGS
+	sta <_zp_st
+	lda #2
+@af_swgo:
+	sta <_zp_sa
+	jsr _fast_spr
+
+@af_nosw:
+	lda <TEMP+2
+	cmp #$2C           ; SPR_WIN
+	bne @af_ret
+	lda _game_state
+	cmp #6             ; STATE_MATCH_END
+	bne @af_ret
+	lda _game_mode
+	cmp #3             ; MODE_ADVENTURE
+	beq @af_ret
+	lda <TEMP+0
+	clc
+	adc #4
+	sta <_zp_sx
+	lda <TEMP+1
+	sec
+	sbc #9
+	sta <_zp_sy
+	lda #$3A           ; SPR_CROWN
+	sta <_zp_st
+	lda #3
+	sta <_zp_sa
+	jmp _fast_spr
+@af_ret:
+	rts
 ; void __fastcall__ fast_adv_boss_oam(void);
 ; Emits 32x32 (16-sprite) boss at (_zp_sx, _zp_sy), base tile _zp_st, attr _zp_sa.
 _fast_adv_boss_oam:
@@ -2321,6 +2642,1053 @@ _fast_boss_proj_step:
 @step_done:
 	lda <_zp_st
 	ldx #0
+	rts
+
+; ============================================================================
+; BANK3 fast OAM helpers for special arrows + 4-way mirrored 16x16/32x32 bursts
+; ============================================================================
+.segment "BANK3"
+
+; Fast ASM entry for bank_smoke_oam: handles hot Arcade STATE_PLAY with zero C overhead
+_smoke_entry_b3:
+	lda _game_state
+	cmp #4             ; STATE_PLAY
+	bne @se_c
+	lda _game_mode
+	cmp #3             ; MODE_ADVENTURE (3) or MODE_RANGE (4)
+	bcs @se_c
+	lda <_zp_tmp
+	beq :+
+	jsr _fast_spec_arrows_b3
+:	jmp _fast_puffs_oam_b3
+@se_c:
+	jmp _smoke_step_oam_b3
+
+; void __fastcall__ fast_burst_16_b3(void); (zp_sx=cx, zp_sy=cy, zp_st=tile, zp_sa=pal)
+_fast_burst_16_b3:
+	ldx <_spr_idx
+	cpx #240
+	bcs @fb16_done
+	lda <_zp_sy
+	sec
+	sbc #8
+	sta OAM_BUF+0,x
+	sta OAM_BUF+4,x
+	lda <_zp_sy
+	sta OAM_BUF+8,x
+	sta OAM_BUF+12,x
+	lda <_zp_st
+	sta OAM_BUF+1,x
+	sta OAM_BUF+5,x
+	sta OAM_BUF+9,x
+	sta OAM_BUF+13,x
+	lda <_zp_sx
+	sec
+	sbc #8
+	sta OAM_BUF+3,x
+	sta OAM_BUF+11,x
+	lda <_zp_sx
+	sta OAM_BUF+7,x
+	sta OAM_BUF+15,x
+	lda <_zp_sa
+	sta OAM_BUF+2,x
+	ora #$40
+	sta OAM_BUF+6,x
+	lda <_zp_sa
+	ora #$80
+	sta OAM_BUF+10,x
+	ora #$40
+	sta OAM_BUF+14,x
+	txa
+	clc
+	adc #16
+	sta <_spr_idx
+@fb16_done:
+	rts
+
+; void __fastcall__ fast_burst_32_b3(void); (zp_sx=cx, zp_sy=cy, zp_st=base, zp_sa=pal, zp_i=cnt)
+_fast_burst_32_b3:
+	ldx <_spr_idx
+	cpx #192
+	bcc :+
+	rts
+:	ldy #0
+@fb32_lp:
+	tya
+	and #1
+	bne @fb32_x8
+	lda <_zp_sx
+	sec
+	sbc #16
+	sta <_zp_px
+	lda <_zp_sx
+	clc
+	adc #8
+	sta <_zp_subx
+	jmp @fb32_y
+@fb32_x8:
+	lda <_zp_sx
+	sec
+	sbc #8
+	sta <_zp_px
+	lda <_zp_sx
+	sta <_zp_subx
+@fb32_y:
+	tya
+	and #2
+	bne @fb32_y8
+	lda <_zp_sy
+	sec
+	sbc #16
+	sta <_zp_py
+	lda <_zp_sy
+	clc
+	adc #8
+	sta <_zp_suby
+	jmp @fb32_emit
+@fb32_y8:
+	lda <_zp_sy
+	sec
+	sbc #8
+	sta <_zp_py
+	lda <_zp_sy
+	sta <_zp_suby
+@fb32_emit:
+	lda <_zp_py
+	sta OAM_BUF+0,x
+	sta OAM_BUF+4,x
+	lda <_zp_suby
+	sta OAM_BUF+8,x
+	sta OAM_BUF+12,x
+	tya
+	clc
+	adc <_zp_st
+	sta OAM_BUF+1,x
+	sta OAM_BUF+5,x
+	sta OAM_BUF+9,x
+	sta OAM_BUF+13,x
+	lda <_zp_px
+	sta OAM_BUF+3,x
+	sta OAM_BUF+11,x
+	lda <_zp_subx
+	sta OAM_BUF+7,x
+	sta OAM_BUF+15,x
+	lda <_zp_sa
+	sta OAM_BUF+2,x
+	ora #$40
+	sta OAM_BUF+6,x
+	lda <_zp_sa
+	ora #$80
+	sta OAM_BUF+10,x
+	ora #$40
+	sta OAM_BUF+14,x
+	txa
+	clc
+	adc #16
+	tax
+	iny
+	cpy <_zp_i
+	bcs :+
+	jmp @fb32_lp
+:	stx <_spr_idx
+@fb32_done:
+	rts
+
+sa_pal_b3:    .byte 0, 0, 3, 1, 3, 2
+sa_hhead0_b3: .byte 0, $CA, $D0, $D5, $D9, $DE
+sa_hhead1_b3: .byte 0, $CB, $D2, $D6, $DA, $DE
+sa_vhead_b3:  .byte 0, $CC, $D3, $D7, $DB, $DF
+sa_diag_b3:   .byte 0, $CE, $D4, $D8, $DC, $DF
+sa_dflip_b3:  .byte $00, $00, $00, $40, $40, $C0, $80, $80
+
+; void __fastcall__ fast_spec_arrows_b3(void);
+_fast_spec_arrows_b3:
+	lda _frame_cnt
+	lsr a
+	lsr a
+	and #1
+	sta <_zp_i         ; 2-frame flight anim toggle (0/1)
+	ldy #7
+@sa_lp:
+	lda _a_state,y
+	cmp #1             ; ARROW_FLYING
+	beq @sa_fly
+	cmp #2             ; ARROW_STUCK: only ticking ARR_BOMB uses PRG3 sizzling render
+	beq :+
+	jmp @sa_next
+:	lda _a_kind,y
+	cmp #1             ; ARR_BOMB
+	beq @sa_ok_kind
+	jmp @sa_next
+@sa_fly:
+	lda _a_kind,y
+	bne @sa_ok_kind
+	jmp @sa_next       ; skip normal arrows
+@sa_ok_kind:
+	ldx _game_mode
+	cpx #3             ; MODE_ADVENTURE
+	bne @sa_ok_own
+	lda _a_owner,y
+	beq @sa_ok_own
+	jmp @sa_next       ; Adventure enemy projectiles stay in bank2
+@sa_ok_own:
+	lda _a_px,y
+	cmp #248
+	bcc :+
+	jmp @sa_next
+:	sta <_zp_px        ; cx
+	lda _a_py,y
+	cmp #232
+	bcc :+
+	jmp @sa_next
+:	sta <_zp_py        ; cy
+	ldx <_spr_idx
+	cpx #244
+	bcc :+
+	rts
+:	ldx _a_kind,y      ; X = kind (1..5)
+	stx <_zp_vx        ; save kind
+	lda sa_pal_b3,x
+	sta <_zp_sa
+	lda _a_state,y
+	cmp #2             ; stuck ticking bomb: force bright sizzling fuse + rapid Pal0/Pal3 pulse!
+	bne @sa_not_tick
+	lda #1
+	sta <_zp_i
+	lda _frame_cnt
+	and #2
+	beq @sa_not_tick
+	lda #3             ; gold-white flash right before detonation
+	sta <_zp_sa
+@sa_not_tick:
+	lda _a_dir,y
+	sta <_zp_vy        ; save dir (0..7)
+	and #3
+	bne :+
+	jmp @sa_horiz
+:	cmp #2
+	bne :+
+	jmp @sa_vert
+:	; --- Diagonal (NE=1, NW=3, SW=5, SE=7) ---
+	lda sa_diag_b3,x
+	sta <_zp_st
+	lda <_zp_i
+	beq @sa_diag_pal
+	cpx #1             ; ARR_BOMB spark flicker
+	bne :+
+	lda #3
+	sta <_zp_sa
+	bne @sa_diag_pal
+:	cpx #2             ; ARR_BOLT crackle flash
+	bne @sa_diag_pal
+	lda #1
+	sta <_zp_sa
+@sa_diag_pal:
+	ldx <_zp_vy        ; dir
+	lda sa_dflip_b3,x
+	ora <_zp_sa
+	ldx <_spr_idx
+	sta OAM_BUF+2,x
+	lda <_zp_py
+	sec
+	sbc #4
+	sta OAM_BUF+0,x
+	lda <_zp_st
+	sta OAM_BUF+1,x
+	lda <_zp_px
+	sec
+	sbc #4
+	sta OAM_BUF+3,x
+	txa
+	clc
+	adc #4
+	sta <_spr_idx
+@sa_drawn:
+	dec <_zp_tmp
+	beq @sa_done
+@sa_next:
+	dey
+	bmi @sa_done
+	jmp @sa_lp
+@sa_done:
+	rts
+
+@sa_horiz:
+	; X = kind (1..5)
+	lda <_zp_i
+	bne :+
+	lda sa_hhead0_b3,x
+	jmp @sa_hgot
+:	lda sa_hhead1_b3,x
+@sa_hgot:
+	sta <_zp_st        ; head tile
+	cpx #2             ; ARR_BOLT: tail = head - 1
+	bne :+
+	sec
+	sbc #1
+	jmp @sa_htail
+:	cpx #5             ; ARR_BRAMBLE: tail = $DD
+	bne :+
+	lda #$DD
+	jmp @sa_htail
+:	lda #$C8           ; SPR_ARR_TAIL_H
+@sa_htail:
+	sta <_zp_subx      ; tail tile
+	lda <_zp_px
+	cmp #8
+	bcs :+
+	lda #0
+	beq @sa_hlx
+:	sec
+	sbc #8
+@sa_hlx:
+	sta <_zp_sx        ; lx
+	lda <_zp_py
+	sec
+	sbc #4
+	sta <_zp_sy        ; ty
+	ldx <_spr_idx
+	sta OAM_BUF+0,x
+	sta OAM_BUF+4,x
+	lda <_zp_sx
+	sta OAM_BUF+3,x
+	lda <_zp_px
+	sta OAM_BUF+7,x
+	lda <_zp_vy        ; dir (0=E, 4=W)
+	bne @sa_west
+	lda <_zp_sa
+	sta OAM_BUF+2,x
+	sta OAM_BUF+6,x
+	lda <_zp_subx      ; tail on left
+	sta OAM_BUF+1,x
+	lda <_zp_st        ; head on right
+	sta OAM_BUF+5,x
+	jmp @sa_adv8
+@sa_west:
+	lda <_zp_sa
+	ora #$40
+	sta OAM_BUF+2,x
+	sta OAM_BUF+6,x
+	lda <_zp_st        ; head on left
+	sta OAM_BUF+1,x
+	lda <_zp_subx      ; tail on right
+	sta OAM_BUF+5,x
+@sa_adv8:
+	txa
+	clc
+	adc #8
+	sta <_spr_idx
+	jmp @sa_drawn
+
+@sa_vert:
+	; X = kind (1..5)
+	lda sa_vhead_b3,x
+	cpx #1             ; ARR_BOMB anim
+	bne :+
+	ldx <_zp_i
+	beq :+
+	lda #$CD           ; SPR_BOMB_V1
+:	sta <_zp_st        ; head_v tile
+	ldx <_zp_vx        ; kind
+	cpx #2             ; ARR_BOLT -> 1 tile
+	beq @sa_v1
+	cpx #5             ; ARR_BRAMBLE -> 1 tile
+	beq @sa_v1
+	; 2-tile vertical (Bomb/Prism/Drill)
+	lda <_zp_sa
+	cpx #4             ; ARR_DRILL spin
+	bne :+
+	ldx <_zp_i
+	beq :+
+	ora #$40
+:	ldx <_zp_vy        ; dir (2=N, 6=S)
+	ora sa_dflip_b3,x
+	sta <_zp_sa
+	lda <_zp_px
+	sec
+	sbc #4
+	sta <_zp_sx
+	lda <_zp_py
+	cmp #8
+	bcs :+
+	lda #0
+	beq @sa_vty
+:	sec
+	sbc #8
+@sa_vty:
+	ldx <_spr_idx
+	sta OAM_BUF+0,x
+	lda <_zp_py
+	sta OAM_BUF+4,x
+	lda <_zp_sx
+	sta OAM_BUF+3,x
+	sta OAM_BUF+7,x
+	lda <_zp_sa
+	sta OAM_BUF+2,x
+	sta OAM_BUF+6,x
+	lda <_zp_vy
+	cmp #2             ; DIR_N
+	bne @sa_south
+	lda <_zp_st
+	sta OAM_BUF+1,x
+	lda #$C9           ; SPR_ARR_TAIL_V
+	sta OAM_BUF+5,x
+	jmp @sa_adv8
+@sa_south:
+	lda #$C9
+	sta OAM_BUF+1,x
+	lda <_zp_st
+	sta OAM_BUF+5,x
+	jmp @sa_adv8
+
+@sa_v1:
+	ldx <_zp_vy
+	lda sa_dflip_b3,x
+	ora <_zp_sa
+	ldx <_zp_i
+	beq :+
+	ora #$40
+:	ldx <_spr_idx
+	sta OAM_BUF+2,x
+	lda <_zp_py
+	sec
+	sbc #4
+	sta OAM_BUF+0,x
+	lda <_zp_st
+	sta OAM_BUF+1,x
+	lda <_zp_px
+	sec
+	sbc #4
+	sta OAM_BUF+3,x
+	txa
+	clc
+	adc #4
+	sta <_spr_idx
+	jmp @sa_drawn
+
+puff_quad_b3: .byte $50, $54, $48, $FD
+
+; void __fastcall__ fast_puffs_oam_b3(void);
+; Ultra-fast 6502 ASM renderer for 16x16 Bramble bushes, all 5 Special-Arrow impact VFX,
+; and 6-frame Death Smoke puffs (BANK3). Zero C loop overhead on hot 4P frames.
+_fast_puffs_oam_b3:
+	lda _br_active_cnt
+	beq @fp_chk_puffs
+	lda _game_mode
+	cmp #3             ; MODE_ADVENTURE
+	bne @br_go_lp
+	lda _adv_c_lock
+	bne @fp_chk_puffs  ; skip bramble tiles during boss banks
+@br_go_lp:
+	ldy #3
+@br_lp:
+	lda _br_tmr,y
+	beq @br_nx
+	lda _br_x,y
+	cmp #248
+	bcs @br_nx
+	lda _br_y,y
+	cmp #232
+	bcs @br_nx
+	ldx <_spr_idx
+	cpx #240
+	bcs @fp_chk_puffs
+	lda _br_x,y
+	sec
+	sbc #4
+	sta <_zp_sx
+	lda _br_y,y
+	sec
+	sbc #8
+	sta <_zp_sy
+	lda #$B9           ; SPR_BRAMB_BUSH
+	sta <_zp_st
+	lda _br_tmr,y
+	and #16
+	beq :+
+	lda #$42           ; Pal 2 | OAM_FLIP_H
+	bne @br_go
+:	lda #2
+@br_go:
+	sta <_zp_sa
+	sty <TEMP
+	jsr _fast_archer_oam
+	ldy <TEMP
+@br_nx:
+	dey
+	bpl @br_lp
+
+@fp_chk_puffs:
+	lda _puff_tmr+0
+	ora _puff_tmr+1
+	ora _puff_tmr+2
+	ora _puff_tmr+3
+	bne :+
+	rts
+:	lda #0
+	sta <_zp_vx        ; burst32_used flag (0 or 1)
+	ldy #0
+@pf_lp:
+	sty <_zp_vy        ; save slot index i
+	lda _puff_tmr,y
+	bne :+
+	jmp @pf_nx
+:	sta <_zp_tmp       ; raw timer
+	lda _puff_pal,y
+	tax                ; X = k
+	and #$F0
+	bne :+
+	jmp @pf_smoke
+:	; --- Special-arrow impact VFX (A = rem = k & 0xF0, X = k) ---
+	sta <TEMP          ; save rem
+	lda <_zp_tmp
+	sec
+	sbc #1
+	sta _puff_tmr,y
+	bne :+
+	sta _puff_pal,y    ; clear kind when timer hits 0
+:	lda _game_mode
+	cmp #3             ; MODE_ADVENTURE
+	bne @vfx_ok
+	lda _adv_c_lock
+	beq @vfx_ok
+	jmp @pf_nx
+@vfx_ok:
+	lda _puff_x,y
+	sta <_zp_sx
+	lda _puff_y,y
+	sta <_zp_sy
+	lda <TEMP          ; rem
+	cmp #$50           ; VFX_BRAMB_SPROUT / DESP
+	bne @vfx_not_br
+	; 16x16 H-mirrored sprout ($B7..$B8) or leaf scatter ($BD..$BE), Pal 2
+	txa
+	and #1
+	beq :+
+	lda #$BD
+	bne @vfx_br_go
+:	lda #$B7
+@vfx_br_go:
+	sta <_zp_st
+	ldx <_spr_idx
+	cpx #240
+	bcc :+
+	jmp @pf_nx
+:	lda <_zp_sy
+	sec
+	sbc #8
+	sta OAM_BUF+0,x
+	sta OAM_BUF+4,x
+	lda <_zp_sy
+	sta OAM_BUF+8,x
+	sta OAM_BUF+12,x
+	lda <_zp_sx
+	sec
+	sbc #8
+	sta OAM_BUF+3,x
+	sta OAM_BUF+11,x
+	lda <_zp_sx
+	sta OAM_BUF+7,x
+	sta OAM_BUF+15,x
+	lda <_zp_st
+	sta OAM_BUF+1,x
+	sta OAM_BUF+5,x
+	clc
+	adc #1
+	sta OAM_BUF+9,x
+	sta OAM_BUF+13,x
+	lda #2
+	sta OAM_BUF+2,x
+	sta OAM_BUF+10,x
+	lda #$42
+	sta OAM_BUF+6,x
+	sta OAM_BUF+14,x
+	txa
+	clc
+	adc #16
+	sta <_spr_idx
+	jmp @pf_nx
+
+@vfx_not_br:
+	cmp #$10           ; VFX_BOMB
+	beq @vfx_bomb
+	cmp #$20           ; VFX_BOLT
+	beq @vfx_bolt
+	cmp #$30           ; VFX_PRISM
+	beq @vfx_prism
+	; VFX_DRILL ($40)
+	lda <_zp_tmp       ; raw
+	cmp #7
+	bcc :+
+	lda #$FC           ; SPR_IMP_DRILL0
+	ldx #3
+	bne @vfx_emit16
+:	lda #$B6           ; SPR_IMP_DRILL1
+	ldx #1
+	bne @vfx_emit16
+
+@vfx_prism:
+	lda #$FA           ; SPR_IMP_PRISM0
+	txa
+	and #1
+	beq @vfx_p0
+	lda <_zp_tmp
+	cmp #7
+	bcs @vfx_p0
+	lda #$FB           ; SPR_IMP_PRISM1
+	ldx #1
+	bne @vfx_emit16
+@vfx_p0:
+	lda #$FA
+	ldx #1
+	bne @vfx_emit16
+
+@vfx_bomb:
+	lda <_zp_tmp
+	cmp #16
+	bcc :+
+	lda #$EB           ; SPR_IMP_BOMB0 (16x16 flash)
+	ldx #3
+	bne @vfx_emit16
+:	cmp #11
+	bcc :+
+	lda #$EC           ; SPR_IMP_BOMB1 (32x32 red fireball)
+	ldx #0
+	beq @vfx_emit32
+:	cmp #7
+	bcc :+
+	lda #$EC           ; SPR_IMP_BOMB1 (32x32 gold flash)
+	ldx #3
+	bne @vfx_emit32
+:	lda #$F0           ; SPR_IMP_BOMB2 (32x32 smoke ring)
+	ldx #1
+	bne @vfx_emit32
+
+@vfx_bolt:
+	lda <_zp_tmp
+	cmp #12
+	bcc :+
+	lda #$F4           ; SPR_IMP_BOLT0 (16x16 flash)
+	ldx #3
+	bne @vfx_emit16
+:	cmp #6
+	bcc :+
+	lda #$F5           ; SPR_IMP_BOLT1 (32x32 jagged starburst)
+	ldx #3
+	bne @vfx_emit32
+:	lda <_zp_tmp
+	and #2
+	beq :+
+	ldx #3
+	bne @vfx_b2
+:	ldx #1
+@vfx_b2:
+	lda #$F9           ; SPR_IMP_BOLT2 (16x16 fading sparks)
+
+@vfx_emit16:
+	sta <_zp_st
+	stx <_zp_sa
+	jsr _fast_burst_16_b3
+	jmp @pf_nx
+
+@vfx_emit32:
+	sta <_zp_st
+	stx <_zp_sa
+	lda <_zp_vx
+	beq :+
+	lda <_zp_st
+	clc
+	adc #3             ; fallback to 16x16 core if another 32x32 burst already ran
+	sta <_zp_st
+	jsr _fast_burst_16_b3
+	jmp @pf_nx
+:	inc <_zp_vx
+	lda #4
+	sta <_zp_i
+	jsr _fast_burst_32_b3
+	jmp @pf_nx
+
+@pf_smoke:
+	; --- 6-frame Death Smoke Puff (zp_tmp = raw, Y = i) ---
+	lda <_zp_tmp
+	bpl @sm_hero
+	and #$7F           ; rem (1..48)
+	tax
+	sec
+	sbc #1
+	lsr a
+	lsr a
+	lsr a              ; (rem-1) >> 3
+	eor #$FF
+	clc
+	adc #6             ; f = 5 - ((rem-1)>>3)
+	cmp #6
+	bcc :+
+	lda #5
+:	sta <TEMP          ; f
+	dex
+	txa
+	beq :+
+	ora #$80
+:	sta _puff_tmr,y
+	jmp @sm_pos
+@sm_hero:
+	tax
+	dex
+	txa
+	sta _puff_tmr,y
+	lda <_zp_tmp
+	ldx #5
+	cmp #7
+	bcc @sm_hf
+	dex                ; 4
+	cmp #13
+	bcc @sm_hf
+	dex                ; 3
+	cmp #19
+	bcc @sm_hf
+	dex                ; 2
+	cmp #25
+	bcc @sm_hf
+	dex                ; 1
+	cmp #31
+	bcc @sm_hf
+	dex                ; 0
+@sm_hf:
+	stx <TEMP          ; f (0..5)
+@sm_pos:
+	lda _puff_x,y
+	cmp #16
+	bcs :+
+	lda #16
+:	cmp #240
+	bcc :+
+	lda #240
+:	sta <_zp_sx
+	lda _puff_y,y
+	cmp #24
+	bcs :+
+	lda #24
+:	cmp #212
+	bcc :+
+	lda #212
+:	sta <_zp_sy
+	lda _game_mode
+	cmp #3             ; MODE_ADVENTURE
+	beq :+
+	tya                ; Multiplayer: player-colored smoke (pal = i)
+	jmp @sm_pal
+:	lda #1
+@sm_pal:
+	sta <_zp_sa
+	ldx <TEMP          ; f
+	bne @sm_f1
+	; f == 0: 8x8 center spark ($5D)
+	lda _game_mode
+	cmp #3
+	bne :+
+	lda #3
+	sta <_zp_sa
+:	ldx <_spr_idx
+	cpx #252
+	bcs @pf_nx
+	lda <_zp_sy
+	sec
+	sbc #4
+	sta OAM_BUF+0,x
+	lda #$5D
+	sta OAM_BUF+1,x
+	lda <_zp_sa
+	sta OAM_BUF+2,x
+	lda <_zp_sx
+	sec
+	sbc #4
+	sta OAM_BUF+3,x
+	txa
+	clc
+	adc #4
+	sta <_spr_idx
+	jmp @pf_nx
+@sm_f1:
+	cpx #1
+	bne @sm_f2
+	lda #$5E           ; SPR_PUFF_F1
+	sta <_zp_st
+	jsr _fast_burst_16_b3
+	jmp @pf_nx
+@sm_f2:
+	lda puff_quad_b3-2,x
+	sta <_zp_st
+	lda <_zp_vx
+	beq :+
+	lda <_zp_st
+	clc
+	adc #3
+	sta <_zp_st
+	jsr _fast_burst_16_b3
+	jmp @pf_nx
+:	inc <_zp_vx
+	lda #4
+	cpx #5
+	bne :+
+	lda #3
+:	sta <_zp_i
+	jsr _fast_burst_32_b3
+@pf_nx:
+	ldy <_zp_vy
+	iny
+	cpy #4
+	bcs :+
+	jmp @pf_lp
+:	rts
+
+; ============================================================================
+; BANK10 fast OAM_BEHIND multi-layer parallax sky clouds (~340 cycles vs 3290 C)
+; ============================================================================
+.segment "BANK10"
+
+cl_attr_b10:
+	.byte $21, $21, $21, $20, $21, $23, $21, $20, $21, $20, $21, $23
+
+; void __fastcall__ adv_clouds_oam_b10(void);
+; Emits 4 disjoint-Y twin-wrapped parallax clouds (0.25x far, 0.50x mid) behind BG.
+; Because the twin wrap period is 256px (exact NES screen width), each tile's X
+; wraps seamlessly mod 256 with zero 16-bit math or edge clipping branches.
+_adv_clouds_oam_b10:
+	ldy ADV_STAGE
+	cpy #12
+	bcs @cl_ret
+	cpy #6
+	beq @cl_chk_p
+	cpy #7
+	bne @cl_ok
+@cl_chk_p:
+	lda $7C00+275      ; adv.has_portal
+	bne @cl_ok
+@cl_ret:
+	rts
+
+@cl_ok:
+	lda cl_attr_b10,y
+	sta <_zp_sa        ; cl_a
+	ora #$40
+	sta <TEMP+0        ; cl_ah = cl_a | OAM_FLIP_H
+	tya
+	and #7
+	asl a
+	asl a
+	asl a
+	asl a
+	sta <TEMP+1        ; so = (stg & 7) << 4
+
+	; mid = (cam_x >> 1) & 255, far = (cam_x >> 2) & 255
+	lda ADV_CAM_X+1
+	lsr a
+	tay
+	lda ADV_CAM_X
+	ror a
+	sta <TEMP+2        ; mid
+	tya
+	lsr a
+	lda <TEMP+2
+	ror a
+	sta <TEMP+3        ; far
+
+	; yoff = (rows > 26 && (cam_y>>3) < 48) ? (48 - (cam_y>>3)) : 0
+	lda #0
+	ldy ADV_ROWS
+	cpy #27
+	bcc @cl_yok
+	lda ADV_CAM_Y+1
+	lsr a
+	tay
+	lda ADV_CAM_Y
+	ror a
+	sta <_zp_tmp
+	tya
+	lsr a
+	tay
+	lda <_zp_tmp
+	ror a
+	sta <_zp_tmp
+	tya
+	lsr a
+	lda <_zp_tmp
+	ror a
+	cmp #48
+	bcs @cl_yz
+	eor #$FF
+	sec
+	adc #48
+	bne @cl_yok
+@cl_yz:
+	lda #0
+@cl_yok:
+	sta <TEMP+4        ; yoff
+
+	ldx <_spr_idx
+
+	; --- Cloud 0: 4x2 cumulus (6 sprites), base=56-24=32, y=32+yoff, far ---
+	cpx #232
+	bcs @cl_c1
+	lda #32
+	clc
+	adc <TEMP+1
+	sec
+	sbc <TEMP+3        ; sx = (32 + so - far) & 255
+	sta <_zp_sx
+	lda #32
+	clc
+	adc <TEMP+4        ; y
+	sta OAM_BUF+0,x
+	sta OAM_BUF+4,x
+	clc
+	adc #8
+	sta OAM_BUF+8,x
+	sta OAM_BUF+12,x
+	sta OAM_BUF+16,x
+	sta OAM_BUF+20,x
+	lda #$4C           ; SPR_CLOUD_TOP
+	sta OAM_BUF+1,x
+	sta OAM_BUF+5,x
+	lda #$5F           ; SPR_CLOUD_EDGE
+	sta OAM_BUF+9,x
+	sta OAM_BUF+21,x
+	lda #$4D           ; SPR_CLOUD_MID
+	sta OAM_BUF+13,x
+	sta OAM_BUF+17,x
+	lda <_zp_sa
+	sta OAM_BUF+2,x
+	sta OAM_BUF+10,x
+	sta OAM_BUF+14,x
+	lda <TEMP+0
+	sta OAM_BUF+6,x
+	sta OAM_BUF+18,x
+	sta OAM_BUF+22,x
+	lda <_zp_sx
+	sta OAM_BUF+11,x
+	clc
+	adc #8
+	sta OAM_BUF+3,x
+	sta OAM_BUF+15,x
+	clc
+	adc #8
+	sta OAM_BUF+7,x
+	sta OAM_BUF+19,x
+	clc
+	adc #8
+	sta OAM_BUF+23,x
+	txa
+	clc
+	adc #24
+	tax
+
+	; --- Cloud 1: 2x1 wisp (2 sprites), base=188-24=164, y=52+yoff, mid ---
+@cl_c1:
+	cpx #248
+	bcc :+
+	jmp @cl_done
+:	lda #164
+	clc
+	adc <TEMP+1
+	sec
+	sbc <TEMP+2
+	sta OAM_BUF+3,x
+	clc
+	adc #8
+	sta OAM_BUF+7,x
+	lda #52
+	clc
+	adc <TEMP+4
+	sta OAM_BUF+0,x
+	sta OAM_BUF+4,x
+	lda #$5F           ; SPR_CLOUD_EDGE
+	sta OAM_BUF+1,x
+	sta OAM_BUF+5,x
+	lda <_zp_sa
+	sta OAM_BUF+2,x
+	lda <TEMP+0
+	sta OAM_BUF+6,x
+	txa
+	clc
+	adc #8
+	tax
+
+	; --- Cloud 2: 3x2 cumulus (4 sprites), base=216-24=192, y=64+yoff, far ---
+	cpx #240
+	bcs @cl_c3
+	lda #192
+	clc
+	adc <TEMP+1
+	sec
+	sbc <TEMP+3
+	sta OAM_BUF+7,x
+	clc
+	adc #8
+	sta OAM_BUF+3,x
+	sta OAM_BUF+11,x
+	clc
+	adc #8
+	sta OAM_BUF+15,x
+	lda #64
+	clc
+	adc <TEMP+4
+	sta OAM_BUF+0,x
+	clc
+	adc #8
+	sta OAM_BUF+4,x
+	sta OAM_BUF+8,x
+	sta OAM_BUF+12,x
+	lda #$4C           ; SPR_CLOUD_TOP
+	sta OAM_BUF+1,x
+	lda #$5F           ; SPR_CLOUD_EDGE
+	sta OAM_BUF+5,x
+	sta OAM_BUF+13,x
+	lda #$4D           ; SPR_CLOUD_MID
+	sta OAM_BUF+9,x
+	lda <_zp_sa
+	sta OAM_BUF+2,x
+	sta OAM_BUF+6,x
+	sta OAM_BUF+10,x
+	lda <TEMP+0
+	sta OAM_BUF+14,x
+	txa
+	clc
+	adc #16
+	tax
+
+	; --- Cloud 3: 2x1 wisp (2 sprites), base=92-24=68, y=84+yoff, mid ---
+@cl_c3:
+	cpx #248
+	bcs @cl_done
+	lda #68
+	clc
+	adc <TEMP+1
+	sec
+	sbc <TEMP+2
+	sta OAM_BUF+3,x
+	clc
+	adc #8
+	sta OAM_BUF+7,x
+	lda #84
+	clc
+	adc <TEMP+4
+	sta OAM_BUF+0,x
+	sta OAM_BUF+4,x
+	lda #$5F           ; SPR_CLOUD_EDGE
+	sta OAM_BUF+1,x
+	sta OAM_BUF+5,x
+	lda <_zp_sa
+	sta OAM_BUF+2,x
+	lda <TEMP+0
+	sta OAM_BUF+6,x
+	txa
+	clc
+	adc #8
+	tax
+
+@cl_done:
+	stx <_spr_idx
 	rts
 
 .segment "CHARS"

@@ -147,6 +147,7 @@ void adv_hurt_player_b1(unsigned char is_pit) {
             unsigned char sy = adv_clip_sy(adv.py, adv.cam_y);
             puff_x[0] = (sx > 234) ? 240 : (unsigned char)(sx + 6);
             puff_y[0] = (sy > 204) ? 204 : (unsigned char)(sy + 5);
+            puff_pal[0] = 0;
             puff_tmr[0] = PUFF_FRAMES;
         }
         play_sfx_b1(SFX_DEATH);
@@ -525,17 +526,22 @@ static void adv_step_player(void) {
     }
 }
 
-static void adv_bomb_splash(unsigned int bx, unsigned int by) {
+static void adv_area_hit(unsigned int bx, unsigned int by, unsigned char is_bomb) {
     unsigned char k;
     for (k = 0; k < MAX_ADV_ENEMIES; k++) {
         if (adv.en_type[k] == EN_NONE) continue;
         if ((unsigned int)(bx + 24 - adv.en_x[k]) <= 48 && ABS_DIFF16_LT(by, adv.en_y[k] + 4, 24)) {
             adv.en_type[k] = EN_NONE;
-            adv_spawn_particle(adv.en_x[k], adv.en_y[k], SPR_PUFF_L, 2);
+            adv_spawn_particle(adv.en_x[k], adv.en_y[k], is_bomb ? SPR_PUFF_L : SPR_SPARK, is_bomb ? 2 : 3);
         }
     }
-    adv_spawn_particle(bx, by, SPR_BLAST, 0);
-    play_sfx_b1(SFX_BOMB);
+    if (!adv.boss_lock && (unsigned int)(bx - adv.cam_x) < 252 && (unsigned int)(by - adv.cam_y) < 228) {
+        SPAWN_VFX((unsigned char)(bx - adv.cam_x), (unsigned char)(by - adv.cam_y),
+                  is_bomb ? VFX_BOMB : VFX_BOLT, is_bomb ? 20 : 15);
+    } else if (is_bomb) {
+        adv_spawn_particle(bx, by, SPR_BLAST, 0);
+    }
+    if (is_bomb) play_sfx_b1(SFX_BOMB);
 }
 
 static unsigned char adv_emit_tile_clear(unsigned char *vbuf, unsigned char vpos, unsigned char cc, unsigned char cr) {
@@ -577,6 +583,17 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
             ax = adv_ax[i];
             ay = adv_ay[i];
             if (a_age[i] != 255) a_age[i]++;
+            /* TowerFall Bomb Arrow: stick to wall & tick down 16 frames then explode! */
+            if (a_kind[i] == ARR_BOMB) {
+                a_px[i] = adv_clip_sx(ax, cam0);
+                a_py[i] = adv_clip_sy(ay, cam1);
+                if (a_age[i] >= 16) {
+                    a_state[i] = ARROW_FREE;
+                    a_kind[i] = ARR_NORMAL;
+                    adv_area_hit(ax, ay, 1);
+                }
+                continue;
+            }
             if ((unsigned int)(ax + 8 - cam0) >= 272 || ay < cam1 || ay >= cam1 + 240 || a_age[i] >= 240) {
                 a_state[i] = ARROW_FREE;
                 if (p_ammo[0] < MAX_AMMO) {
@@ -647,9 +664,19 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                     play_sfx_b1(SFX_BREAK);
                     if (kind == ARR_BOMB) {
                         a_state[i] = ARROW_FREE;
-                        adv_bomb_splash(ax, ay);
+                        adv_area_hit(ax, ay, 1);
                     } else {
-                        a_state[i] = ARROW_FREE;
+                        if (kind == ARR_BOLT) adv_area_hit(ax, ay, 0);
+                        else if (kind == ARR_LASER && !adv.boss_lock && a_px[i] < 248 && a_py[i] < 232) {
+                            SPAWN_VFX(a_px[i], a_py[i], VFX_PRISM_SHAT, 12);
+                        }
+                        if (kind == ARR_BRAMBLE) {
+                            a_state[i] = ARROW_STUCK;
+                            a_age[i] = 254;
+                            adv_br_pend = 1;
+                        } else {
+                            a_state[i] = ARROW_FREE;
+                        }
                         if (p_ammo[0] < MAX_AMMO) {
                             p_ammo[0]++;
                             hud_dirty |= 1;
@@ -709,6 +736,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                         if (adv.boss_type >= BOSS_YUKIONNA) {
                             for (k = 0; k < MAX_ADV_ENEMIES; k++) adv.en_type[k] = EN_NONE;
                         }
+                        puff_pal[1] = 0; puff_pal[2] = 0;
                         if (adv.boss_type == BOSS_GASHADOKURO) {
                             puff_x[1] = 194; puff_y[1] = 72;  puff_tmr[1] = PUFF_BOSS_FRAMES;
                             puff_x[2] = 194; puff_y[2] = 136; puff_tmr[2] = PUFF_BOSS_FRAMES;
@@ -735,7 +763,12 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                 continue;
             }
             if (kind == ARR_DRILL && a_bounce[i] > 0 && c1 >= COL_SOLID) {
-                if (a_bounce[i] == 3) a_bounce[i] = 2;
+                if (a_bounce[i] == 3) {
+                    a_bounce[i] = 2;
+                    if (!adv.boss_lock && a_px[i] < 248 && a_py[i] < 232) {
+                        SPAWN_VFX(a_px[i], a_py[i], VFX_DRILL_BORE, 12);
+                    }
+                }
                 continue;
             }
             if (c1 >= COL_SOLID || c1 == COL_SPIKE ||
@@ -753,6 +786,9 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                           ((a_vy[i] > 24) ? ((a_vx[i] > 24) ? DIR_SE : ((a_vx[i] < -24) ? DIR_SW : DIR_S)) :
                                             ((a_vx[i] >= 0) ? DIR_E : DIR_W));
                     a_dir[i] = dir;
+                    if (!adv.boss_lock && a_px[i] < 248 && a_py[i] < 232) {
+                        SPAWN_VFX(a_px[i], a_py[i], VFX_PRISM_BOUNCE, 10);
+                    }
                     play_sfx_b1(SFX_CLANG);
                     continue;
                 }
@@ -773,9 +809,20 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                     play_sfx_b1(SFX_BREAK);
                 }
                 if (kind == ARR_BOMB) {
-                    a_state[i] = ARROW_FREE;
-                    adv_bomb_splash(ax, ay);
+                    /* Stick to wall & tick down 16 frames with sizzling fuse before detonating */
+                    a_state[i] = ARROW_STUCK;
+                    a_age[i] = 0;
+                    a_vx[i] = 0;
+                    a_vy[i] = 0;
+                    play_sfx_b1(SFX_STICK);
                     continue;
+                }
+                if (kind == ARR_BOLT) {
+                    adv_area_hit(ax, ay, 0);
+                } else if (kind == ARR_BRAMBLE) {
+                    adv_br_pend = 1;
+                } else if (kind == ARR_LASER && !adv.boss_lock && a_px[i] < 248 && a_py[i] < 232) {
+                    SPAWN_VFX(a_px[i], a_py[i], VFX_PRISM_SHAT, 12);
                 }
                 a_state[i] = ARROW_STUCK;
                 a_age[i] = 0;
@@ -1031,26 +1078,4 @@ void adv_step_b1(unsigned char *vbuf) {
     /* While unconfirmed, vbuf is left untouched and stays armed (the loop
        top deliberately does not clear it), so the NMI still picks up the
        pending unit on a later frame. */
-}
-
-void build_match_award_b1(char *out) {
-    unsigned char i, pid = 0, best_s = 0, best_c = 0, best_k = 0, best_sh = 0;
-    unsigned char si = 0, ci = 0, ki = 0, shi = 0;
-    const char *tag = "SURVIVOR";
-    char *p;
-    for (i = 0; i < MAX_PLAYERS; i++) {
-        if (!p_active[i]) continue;
-        if (stat_catches[i] > best_c) { best_c = stat_catches[i]; ci = i; }
-        if (stat_stomps[i] > best_s)  { best_s = stat_stomps[i];  si = i; }
-        if (stat_kills[i] > best_k)   { best_k = stat_kills[i];   ki = i; }
-        if (stat_shots[i] > best_sh)  { best_sh = stat_shots[i]; shi = i; }
-    }
-    if (best_s)       { pid = si; tag = "STOMPER"; }
-    else if (best_c)  { pid = ci; tag = "CATCH KING"; }
-    else if (best_k)  { pid = ki; tag = "SHARPSHOOTER"; }
-    else if (best_sh) { pid = shi; tag = "TRIGGER HAPPY"; }
-    out[0] = 'P'; out[1] = '1' + pid; out[2] = ':'; out[3] = ' ';
-    p = out + 4;
-    while (*tag) *p++ = *tag++;
-    *p = '\0';
 }

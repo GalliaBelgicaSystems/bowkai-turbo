@@ -446,9 +446,11 @@ void adv_step_enemies_boss_b5(void) {
                 p_wings[0] = 1;
                 p_airjump[0] = 1;
             } else {
-                if (pt == PUP_BOMB) p_arrtype[0] = ARR_BOMB;
-                else if (pt == PUP_DRILL) p_arrtype[0] = ARR_DRILL;
-                else p_arrtype[0] = ARR_BOLT;
+                if (pt == PUP_BOMB)          p_arrtype[0] = ARR_BOMB;
+                else if (pt == PUP_RICOCHET) p_arrtype[0] = ARR_LASER;
+                else if (pt == PUP_DRILL)    p_arrtype[0] = ARR_DRILL;
+                else if (pt == PUP_BRAMBLE)  p_arrtype[0] = ARR_BRAMBLE;
+                else                         p_arrtype[0] = ARR_BOLT;
                 p_spec_cnt[0] = 3;
                 if (p_ammo[0] < MAX_AMMO) {
                     p_ammo[0] = MAX_AMMO;
@@ -1028,6 +1030,7 @@ void adv_step_enemies_boss_b5(void) {
                     }
                     puff_x[1] = (unsigned char)(adv.boss_x - adv.cam_x + 16);
                     puff_y[1] = (unsigned char)(adv.boss_y - adv.cam_y + 16);
+                    puff_pal[1] = 0;
                     puff_tmr[1] = PUFF_BOSS_FRAMES;
                     adv_sfx(SFX_WIN);
                 } else {

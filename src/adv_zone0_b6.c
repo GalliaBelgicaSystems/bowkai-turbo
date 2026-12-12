@@ -672,7 +672,7 @@ static const AdvPupDef adv_z0_pup_data[10][6] = {
         { PUP_SHIELD, 376, 112 },
         { PUP_SHIELD, 688, 56 },
         { PUP_BOLT, 1288, 104 },
-        { PUP_BOLT, 1568, 56 },
+        { PUP_BRAMBLE, 1568, 56 },
         { PUP_HEART, 864, 96 },
     },
     {
@@ -695,7 +695,7 @@ static const AdvPupDef adv_z0_pup_data[10][6] = {
         { PUP_BOMB, 136, 128 },
         { PUP_WINGS, 664, 136 },
         { PUP_DRILL, 832, 80 },
-        { PUP_BOMB, 976, 80 },
+        { PUP_RICOCHET, 976, 80 },
         { PUP_WINGS, 1384, 96 },
         { PUP_HEART, 896, 136 },
     },
@@ -710,7 +710,7 @@ static const AdvPupDef adv_z0_pup_data[10][6] = {
     {
         { PUP_WINGS, 280, 112 },
         { PUP_BOLT, 1064, 88 },
-        { PUP_BOLT, 1624, 64 },
+        { PUP_BRAMBLE, 1624, 64 },
         { PUP_HEART, 896, 168 },
         { PUP_NONE, 0, 240 },
         { PUP_NONE, 0, 240 },
@@ -733,7 +733,7 @@ static const AdvPupDef adv_z0_pup_data[10][6] = {
     },
     {
         { PUP_BOLT, 480, 192 },
-        { PUP_BOLT, 720, 296 },
+        { PUP_RICOCHET, 720, 296 },
         { PUP_WINGS, 136, 296 },
         { PUP_SHIELD, 408, 56 },
         { PUP_WINGS, 672, 40 },

@@ -26,7 +26,10 @@
  *   0x7B..0x7C: 1x2  Tall Stone Lantern (2 tiles)
  *   0x7D..0x7E: 2x1  Wooden Lattice Fence (2 tiles)
  */
+#define ADV_COL_IN_BANK5
 #include "game.h"
+#include "sfx.h"
+#include "adv_common.h"
 #include "fuji_map.h"
 
 /* Per-stage Giant 22x10 Mt. Fuji / Volcano theme index (0=normal, 1=icy, 2=hellish, 3=sky) */
@@ -697,152 +700,301 @@ void adv_paint_backdrop_b10(unsigned char stage) {
     }
 }
 
-/* === Smooth Multi-Layer OAM_BEHIND Parallax Sky Clouds (PRG10) ===
-   100% static when the player/camera is stationary; glides smoothly at 0.25x (far)
-   and 0.50x (mid) horizontal parallax + 0.125x vertical parallax on tall stages.
-   Drawn LAST in OAM (lowest sprite priority) with OAM_BEHIND (0x20), so clouds pass
-   naturally behind all walls, platforms, trees, pagodas, and Mt. Fuji, and never
-   steal priority from gameplay sprites. Four strictly disjoint Y bands ensure <= 4
-   cloud sprites on any scanline. */
-static const unsigned char stage_cloud_attr[ADV_STAGE_COUNT] = {
-    0x21, /* Stage 1: Bamboo Gauntlet (cobalt/white) */
-    0x21, /* Stage 2: Oni Citadel (night blue/white) */
-    0x21, /* Stage 3: Mist Temple (cobalt/white) */
-    0x20, /* Stage 4: Demon Spire (crimson/ash) */
-    0x21, /* Stage 5: Frost Temple (arctic blue/white) */
-    0x23, /* Stage 6: Sky Shrine (gold/white) */
-    0x21, /* Stage 7: Tiger Lair Z0 (storm clouds) */
-    0x20, /* Stage 8: Crimson Keep Z0 (volcanic ash) */
-    0x21, /* Stage 9: Iron Pagoda (twilight clouds) */
-    0x20, /* Stage 10: Ember Dunes (volcanic ash) */
-    0x21, /* Stage 11: Winter Palace (arctic clouds) */
-    0x23  /* Stage 12: Sky Ascent (gold/white) */
-};
+/* Impact VFX kind per puff slot (ADV_BSS / WRAM — zero impact on main BSS layout) */
+unsigned char puff_pal[MAX_PUFFS];
+/* Adventure creeping bramble world coords & pending spawn flag (ADV_BSS) */
+static unsigned int adv_br_wx[MAX_BRAMBLES];
+static unsigned int adv_br_wy[MAX_BRAMBLES];
+unsigned char adv_br_pend;
 
-static unsigned int cl_bx;
-static unsigned int cl_tx;
-static unsigned char cl_cy;
-static unsigned char cl_a;
-static unsigned char cl_ah;
-static unsigned char cl_yoff;
-static unsigned int cl_far;
-static unsigned int cl_mid;
-static unsigned int cl_so;
+/* === TowerFall Special Arrow Mechanics Helpers (PRG10) === */
 
-#define CLOUD_PUT_EDGE(ox, tile, fl) do { \
-    cl_tx = cl_bx + (ox); \
-    if (cl_tx >= 24 && cl_tx < 280) { \
-        zp_sx = (unsigned char)((unsigned char)cl_tx - 24); \
-        zp_sy = cl_cy; \
-        zp_st = (tile); \
-        zp_sa = (fl); \
-        fast_spr(); \
-    } \
-} while (0)
+static void put_bramble_slot_b10(unsigned char bx, unsigned char by, unsigned char owner) {
+    unsigned char i, best = 0, min_t = 255;
+    for (i = 0; i < MAX_BRAMBLES; i++) {
+        if (br_tmr[i] == 0) { best = i; break; }
+        if (br_tmr[i] < min_t) { min_t = br_tmr[i]; best = i; }
+    }
+    if (br_tmr[best] == 0) br_active_cnt++;
+    br_x[best] = bx;
+    br_y[best] = by;
+    br_tmr[best] = 180;
+    br_owner[best] = owner;
+}
 
-static void draw_cloud_4x2_b10(unsigned char y) {
-    if (cl_bx >= 280 || spr_idx >= 232) return;
-    if (cl_bx >= 24 && cl_bx < 224) {
-        unsigned char sx = (unsigned char)((unsigned char)cl_bx - 24);
-        zp_sy = y;
-        zp_st = SPR_CLOUD_TOP;
-        zp_sa = cl_a;  zp_sx = (unsigned char)(sx + 8);  fast_spr();
-        zp_sa = cl_ah; zp_sx = (unsigned char)(sx + 16); fast_spr();
-        zp_sy = (unsigned char)(y + 8);
-        zp_sa = cl_a;
-        zp_st = SPR_CLOUD_EDGE; zp_sx = sx;                       fast_spr();
-        zp_st = SPR_CLOUD_MID;  zp_sx = (unsigned char)(sx + 8);  fast_spr();
-        zp_sa = cl_ah;
-        zp_sx = (unsigned char)(sx + 16);                         fast_spr();
-        zp_st = SPR_CLOUD_EDGE; zp_sx = (unsigned char)(sx + 24); fast_spr();
-    } else {
-        cl_cy = y;
-        CLOUD_PUT_EDGE(8,  SPR_CLOUD_TOP,  cl_a);
-        CLOUD_PUT_EDGE(16, SPR_CLOUD_TOP,  cl_ah);
-        cl_cy = (unsigned char)(y + 8);
-        CLOUD_PUT_EDGE(0,  SPR_CLOUD_EDGE, cl_a);
-        CLOUD_PUT_EDGE(8,  SPR_CLOUD_MID,  cl_a);
-        CLOUD_PUT_EDGE(16, SPR_CLOUD_MID,  cl_ah);
-        CLOUD_PUT_EDGE(24, SPR_CLOUD_EDGE, cl_ah);
+void spawn_bramble_b10(unsigned char bx, unsigned char by, unsigned char owner) {
+    put_bramble_slot_b10(bx, by, owner);
+    /* TowerFall creeping vines: spread left & right along supported surfaces */
+    if (bx >= 22 && col_at_px((unsigned char)(bx - 12), by) < COL_SOLID &&
+        col_at_px((unsigned char)(bx - 12), (unsigned char)(by + 10)) >= COL_ONEWAY) {
+        put_bramble_slot_b10((unsigned char)(bx - 12), by, owner);
+    }
+    if (bx <= 232 && col_at_px((unsigned char)(bx + 12), by) < COL_SOLID &&
+        col_at_px((unsigned char)(bx + 12), (unsigned char)(by + 10)) >= COL_ONEWAY) {
+        put_bramble_slot_b10((unsigned char)(bx + 12), by, owner);
+    }
+    SPAWN_VFX((unsigned char)(bx + 4), (unsigned char)(by + 2), VFX_BRAMB_SPROUT, 10);
+}
+
+static void range_hit_targets_aoe_b10(unsigned char bx, unsigned char by, unsigned char rad) {
+    unsigned char j;
+    if (game_mode != MODE_RANGE || trials_rem == 0) return;
+    for (j = 0; j < MAX_TARGETS; j++) {
+        if (tr_alive[j] && ABS_DIFF_LT(tr_x[j], bx, rad) && ABS_DIFF_LT(tr_y[j], by, rad)) {
+            tr_alive[j] = 0;
+            trials_rem--;
+            hud_dirty |= 0x40;
+            SPAWN_PARTICLE((unsigned char)(tr_x[j] - 4), (unsigned char)(tr_y[j] - 4), SPR_BLAST, 3);
+        }
     }
 }
 
-static void draw_cloud_3x2_b10(unsigned char y) {
-    if (cl_bx >= 280 || spr_idx >= 240) return;
-    if (cl_bx >= 24 && cl_bx < 232) {
-        unsigned char sx = (unsigned char)((unsigned char)cl_bx - 24);
-        zp_sy = y;
-        zp_st = SPR_CLOUD_TOP;  zp_sa = cl_a;  zp_sx = (unsigned char)(sx + 8);  fast_spr();
-        zp_sy = (unsigned char)(y + 8);
-        zp_st = SPR_CLOUD_EDGE; zp_sx = sx;                       fast_spr();
-        zp_st = SPR_CLOUD_MID;  zp_sx = (unsigned char)(sx + 8);  fast_spr();
-        zp_st = SPR_CLOUD_EDGE; zp_sa = cl_ah; zp_sx = (unsigned char)(sx + 16); fast_spr();
+unsigned char bolt_zap_b10(unsigned char bx, unsigned char by,
+                           unsigned char owner, unsigned char age,
+                           unsigned char is_teams) {
+    unsigned char j, mask = 0;
+    range_hit_targets_aoe_b10(bx, by, 26);
+    for (j = 0; j < MAX_PLAYERS; j++) {
+        if (p_active[j] && p_alive[j] && p_invuln[j] == 0 &&
+            !(j == owner && age < 8) &&
+            !(is_teams && !((owner ^ j) & 1) && j != owner) &&
+            ABS_DIFF_LT(p_px[j] + 6, bx, 18) &&
+            ABS_DIFF_LT(p_py[j] + 7, by, 18)) {
+            mask |= (unsigned char)(1 << j);
+        }
+    }
+    return mask;
+}
+
+static void crack_at_b10(unsigned char px, unsigned char py) {
+    unsigned char col, row;
+    unsigned int off;
+    if (py < ARENA_Y_TOP || py >= 232) return;
+    col = px >> 3;
+    row = (unsigned char)((py - ARENA_Y_TOP) >> 3);
+    off = ((unsigned int)row << 5) + col;
+    if (arena_map[off] != COL_CRACKED) return;
+    arena_map[off] = COL_EMPTY;
+    if (tile_upd_cnt < 4) {
+        tile_upd_adr[tile_upd_cnt++] = NTADR_A(col, row + ARENA_ROW_OFF);
+    }
+    hud_dirty |= 0x80;
+    SPAWN_PARTICLE((unsigned char)(col << 3), (unsigned char)((row << 3) + ARENA_Y_TOP), SPR_PUFF_S, 1);
+}
+
+unsigned char bomb_detonate_b10(unsigned char bx, unsigned char by) {
+    unsigned char k, mask = 0;
+    SPAWN_VFX(bx, by, VFX_BOMB, 20);
+    crack_at_b10(bx, by);
+    if (bx < 248) crack_at_b10((unsigned char)(bx + 8), by);
+    if (bx >= 8) crack_at_b10((unsigned char)(bx - 8), by);
+    if (by < 224) crack_at_b10(bx, (unsigned char)(by + 8));
+    if (by >= ARENA_Y_TOP + 8) crack_at_b10(bx, (unsigned char)(by - 8));
+    shake_tmr = 8;
+    range_hit_targets_aoe_b10(bx, by, 28);
+    for (k = 0; k < MAX_PLAYERS; k++) {
+        if (p_active[k] && p_alive[k] && p_invuln[k] == 0 &&
+            ABS_DIFF_LT(p_px[k] + 6, bx, 22) && ABS_DIFF_LT(p_py[k] + 7, by, 22)) {
+            mask |= (unsigned char)(1 << k);
+        }
+    }
+    return mask;
+}
+
+void step_range_b10(void) {
+    static const unsigned char r_px[5]  = { 44, 76, 124, 172, 188 };
+    static const unsigned char r_py[5]  = { 212, 188, 212, 188, 212 };
+    static const unsigned char r_pup[5] = { PUP_BOMB, PUP_BOLT, PUP_RICOCHET, PUP_DRILL, PUP_BRAMBLE };
+    static const unsigned char r_cc[4]  = { 10, 10, 21, 21 };
+    static const unsigned char r_cr[4]  = { 14, 15, 14, 15 };
+    unsigned char i, j;
+
+    if (pup_tmr[0] > 0) pup_tmr[0]--;
+
+    /* 1. Walk/jump over any of the 5 permanent arrow upgrade pedestals to equip & refill */
+    if (p_alive[0]) {
+        for (i = 0; i < 5; i++) {
+            unsigned char arr = (unsigned char)(i + 1);
+            if (ABS_DIFF_LT(p_px[0] + 2, r_px[i], 11) && ABS_DIFF_LT(p_py[0] + 3, r_py[i], 14)) {
+                if (p_arrtype[0] != arr || (pup_tmr[0] == 0 && p_ammo[0] < MAX_AMMO)) {
+                    p_arrtype[0] = arr;
+                    p_spec_cnt[0] = MAX_AMMO;
+                    p_ammo[0] = MAX_AMMO;
+                    pup_tmr[0] = 24;
+                    pup_msg_id = r_pup[i];
+                    pup_msg_p = 0;
+                    pup_msg_tmr = 90;
+                    hud_dirty |= 0x41;
+                    SPAWN_PARTICLE(r_px[i], r_py[i], SPR_SPARK, 3);
+                    bank_sfx(SFX_POWERUP);
+                }
+            }
+        }
+    }
+
+    /* 2. SELECT shortcut cycles arrow types (NORMAL -> BOMB -> BOLT -> PRISM -> DRILL -> BRAMBLE) */
+    if ((pad_trig[0] & PAD_SELECT) && !(pad_cur[0] & PAD_START)) {
+        unsigned char nxt = (unsigned char)(p_arrtype[0] + 1);
+        if (nxt > ARR_BRAMBLE) nxt = ARR_NORMAL;
+        p_arrtype[0] = nxt;
+        p_ammo[0] = MAX_AMMO;
+        p_spec_cnt[0] = nxt ? MAX_AMMO : 0;
+        if (nxt > 0) {
+            pup_msg_id = r_pup[nxt - 1];
+            pup_msg_p = 0;
+            pup_msg_tmr = 75;
+        }
+        hud_dirty |= 0x41;
+        bank_sfx(SFX_POWERUP);
+    }
+
+    /* 3. Auto-refill quiver so player can keep practicing uninterrupted */
+    if (p_ammo[0] == 0) {
+        pup_tmr[1]++;
+        if (pup_tmr[1] >= 24) {
+            pup_tmr[1] = 0;
+            p_ammo[0] = MAX_AMMO;
+            p_spec_cnt[0] = p_arrtype[0] ? MAX_AMMO : 0;
+            hud_dirty |= 1;
+        }
     } else {
-        cl_cy = y;
-        CLOUD_PUT_EDGE(8,  SPR_CLOUD_TOP,  cl_a);
-        cl_cy = (unsigned char)(y + 8);
-        CLOUD_PUT_EDGE(0,  SPR_CLOUD_EDGE, cl_a);
-        CLOUD_PUT_EDGE(8,  SPR_CLOUD_MID,  cl_a);
-        CLOUD_PUT_EDGE(16, SPR_CLOUD_EDGE, cl_ah);
+        pup_tmr[1] = 0;
+    }
+
+    /* 4. Flying arrows vs Targets (triggering full TowerFall special-arrow effects!) */
+    if (trials_rem > 0) {
+        for (i = 0; i < MAX_ARROWS; i++) {
+            if (a_state[i] != ARROW_FLYING) continue;
+            for (j = 0; j < MAX_TARGETS; j++) {
+                if (tr_alive[j] && ABS_DIFF_LT(a_px[i], tr_x[j], 9) && ABS_DIFF_LT(a_py[i], tr_y[j], 9)) {
+                    unsigned char k = a_kind[i];
+                    tr_alive[j] = 0;
+                    trials_rem--;
+                    hud_dirty |= 0x40;
+                    SPAWN_PARTICLE((unsigned char)(tr_x[j] - 4), (unsigned char)(tr_y[j] - 4), SPR_BLAST, 3);
+                    if (k == ARR_BOMB) {
+                        a_state[i] = ARROW_FREE;
+                        a_kind[i] = ARR_NORMAL;
+                        bomb_detonate_b10(a_px[i], a_py[i]);
+                        bank_sfx(SFX_BOMB);
+                    } else if (k == ARR_BOLT) {
+                        SPAWN_VFX(a_px[i], a_py[i], VFX_BOLT, 15);
+                        range_hit_targets_aoe_b10(a_px[i], a_py[i], 26);
+                        bank_sfx(SFX_POWERUP);
+                    } else if (k == ARR_BRAMBLE) {
+                        spawn_bramble_b10((unsigned char)(tr_x[j] - 4), (unsigned char)(tr_y[j] - 2), 0);
+                        a_kind[i] = ARR_NORMAL;
+                        bank_sfx(SFX_POWERUP);
+                    } else if (k == ARR_LASER) {
+                        SPAWN_VFX(a_px[i], a_py[i], VFX_PRISM_BOUNCE, 10);
+                        bank_sfx(SFX_POWERUP);
+                    } else {
+                        bank_sfx(SFX_POWERUP);
+                    }
+                    break;
+                }
+            }
+        }
+        /* Active Brambles also destroy any targets they creep into */
+        if (br_active_cnt > 0 && trials_rem > 0) {
+            for (i = 0; i < MAX_BRAMBLES; i++) {
+                if (!br_tmr[i]) continue;
+                for (j = 0; j < MAX_TARGETS; j++) {
+                    if (tr_alive[j] && ABS_DIFF_LT(br_x[i] + 4, tr_x[j], 14) &&
+                        ABS_DIFF_LT(br_y[i] + 4, tr_y[j], 14)) {
+                        tr_alive[j] = 0;
+                        trials_rem--;
+                        hud_dirty |= 0x40;
+                        SPAWN_PARTICLE((unsigned char)(tr_x[j] - 4), (unsigned char)(tr_y[j] - 4), SPR_PUFF_L, 2);
+                        bank_sfx(SFX_BREAK);
+                    }
+                }
+            }
+        }
+    } else {
+        /* 5. All 6 targets cleared -> chime & auto-respawn all targets + cracked blocks! */
+        trials_sub++;
+        if (trials_sub == 1) bank_sfx(SFX_WIN);
+        if (trials_sub >= 45) {
+            trials_sub = 0;
+            for (j = 0; j < MAX_TARGETS; j++) {
+                tr_alive[j] = 1;
+                SPAWN_PARTICLE((unsigned char)(tr_x[j] - 4), (unsigned char)(tr_y[j] - 4), SPR_SPARK, 3);
+            }
+            for (j = 0; j < 4; j++) {
+                arena_map[((unsigned int)r_cr[j] << 5) + r_cc[j]] = COL_CRACKED;
+            }
+            trials_rem = MAX_TARGETS;
+            hud_dirty |= 0x60;
+        }
     }
 }
 
-static void draw_cloud_2x1_b10(unsigned char y) {
-    if (cl_bx >= 280 || spr_idx >= 248) return;
-    if (cl_bx >= 24 && cl_bx < 240) {
-        unsigned char sx = (unsigned char)((unsigned char)cl_bx - 24);
-        zp_sy = y;
-        zp_st = SPR_CLOUD_EDGE;
-        zp_sa = cl_a;  zp_sx = sx;                      fast_spr();
-        zp_sa = cl_ah; zp_sx = (unsigned char)(sx + 8); fast_spr();
-    } else {
-        cl_cy = y;
-        CLOUD_PUT_EDGE(0,  SPR_CLOUD_EDGE, cl_a);
-        CLOUD_PUT_EDGE(8,  SPR_CLOUD_EDGE, cl_ah);
+static void adv_put_bramble_b10(unsigned int wx, unsigned int wy) {
+    unsigned char i, best = 0, min_t = 255;
+    for (i = 0; i < MAX_BRAMBLES; i++) {
+        if (br_tmr[i] == 0) { best = i; break; }
+        if (br_tmr[i] < min_t) { min_t = br_tmr[i]; best = i; }
     }
+    if (br_tmr[best] == 0) br_active_cnt++;
+    adv_br_wx[best] = wx;
+    adv_br_wy[best] = wy;
+    br_x[best] = adv_clip_sx(wx, adv.cam_x);
+    br_y[best] = adv_clip_sy(wy, adv.cam_y);
+    br_tmr[best] = 180;
 }
 
-void adv_clouds_oam_b10(void) {
-    unsigned char stg = adv.stage;
+void adv_step_brambles_b10(void) {
+    unsigned char i, k, bcnt = 0;
+    unsigned int cam0 = adv.cam_x, cam1 = adv.cam_y;
 
-    if (stg >= ADV_STAGE_COUNT) return;
-    /* Skip full-BG boss arenas (Stage 7 Gashadokuro, Stage 8 Yamata-no-Orochi) */
-    if ((stg == 6 || stg == 7) && !adv.has_portal) return;
-
-    cl_a = stage_cloud_attr[stg];
-    cl_ah = (unsigned char)(cl_a | OAM_FLIP_H);
-    cl_far = adv.cam_x >> 2;  /* 0.25x distant cumulus layer */
-    cl_mid = adv.cam_x >> 1;  /* 0.50x mid wispy cloud layer */
-    cl_so = (unsigned int)((stg & 7) << 4);
-
-    if (adv.rows > 26) {
-        unsigned char cs = (unsigned char)(adv.cam_y >> 3);
-        cl_yoff = (cs < 48) ? (unsigned char)(48 - cs) : 0;
-    } else {
-        cl_yoff = 0;
+    if (adv_br_pend) {
+        adv_br_pend = 0;
+        for (i = 0; i < MAX_ARROWS; i++) {
+            if (a_state[i] == ARROW_STUCK && a_kind[i] == ARR_BRAMBLE) {
+                unsigned int wx = adv_ax[i], wy = adv_ay[i];
+                adv_put_bramble_b10(wx, wy);
+                if (wx >= 20 && adv_col_at(wx - 12, wy) < COL_SOLID &&
+                    adv_col_at(wx - 12, wy + 10) >= COL_ONEWAY) {
+                    adv_put_bramble_b10(wx - 12, wy);
+                }
+                if (adv_col_at(wx + 12, wy) < COL_SOLID &&
+                    adv_col_at(wx + 12, wy + 10) >= COL_ONEWAY) {
+                    adv_put_bramble_b10(wx + 12, wy);
+                }
+                if (!adv.boss_lock && (unsigned int)(wx - cam0) < 248 && (unsigned int)(wy - cam1) < 228) {
+                    SPAWN_VFX((unsigned char)(wx - cam0), (unsigned char)(wy - cam1), VFX_BRAMB_SPROUT, 10);
+                }
+                a_kind[i] = ARR_NORMAL;
+                if (a_age[i] == 254) a_state[i] = ARROW_FREE;
+            }
+        }
     }
 
-    /* Cloud 0: Large 4x2 cumulus (Far 0.25x, y = 32..47 + yoff, twin-wrapped mod 512) */
-    cl_bx = (56 + cl_so - cl_far) & 511;
-    if (cl_bx < 280) draw_cloud_4x2_b10((unsigned char)(32 + cl_yoff));
-    cl_bx ^= 256;
-    if (cl_bx < 280) draw_cloud_4x2_b10((unsigned char)(32 + cl_yoff));
-
-    /* Cloud 1: Small 2x1 wisp (Mid 0.50x, y = 52..59 + yoff) */
-    cl_bx = (188 + cl_so - cl_mid) & 511;
-    if (cl_bx < 280) draw_cloud_2x1_b10((unsigned char)(52 + cl_yoff));
-    cl_bx ^= 256;
-    if (cl_bx < 280) draw_cloud_2x1_b10((unsigned char)(52 + cl_yoff));
-
-    /* Cloud 2: Medium 3x2 cumulus (Far 0.25x, y = 64..79 + yoff) */
-    cl_bx = (216 + cl_so - cl_far) & 511;
-    if (cl_bx < 280) draw_cloud_3x2_b10((unsigned char)(64 + cl_yoff));
-    cl_bx ^= 256;
-    if (cl_bx < 280) draw_cloud_3x2_b10((unsigned char)(64 + cl_yoff));
-
-    /* Cloud 3: Small 2x1 wisp (Mid 0.50x, y = 84..91 + yoff) */
-    cl_bx = (92 + cl_so - cl_mid) & 511;
-    if (cl_bx < 280) draw_cloud_2x1_b10((unsigned char)(84 + cl_yoff));
-    cl_bx ^= 256;
-    if (cl_bx < 280) draw_cloud_2x1_b10((unsigned char)(84 + cl_yoff));
+    if (!br_active_cnt) return;
+    for (i = 0; i < MAX_BRAMBLES; i++) {
+        if (!br_tmr[i]) continue;
+        br_tmr[i]--;
+        br_x[i] = adv_clip_sx(adv_br_wx[i], cam0);
+        br_y[i] = adv_clip_sy(adv_br_wy[i], cam1);
+        if (!br_tmr[i]) {
+            if (!adv.boss_lock && br_x[i] < 248 && br_y[i] < 228) {
+                SPAWN_VFX(br_x[i], br_y[i], VFX_BRAMB_DESP, 12);
+            }
+            continue;
+        }
+        bcnt++;
+        if (!adv.boss_lock && !((i ^ frame_cnt) & 1)) {
+            for (k = 0; k < MAX_ADV_ENEMIES; k++) {
+                if (adv.en_type[k] == EN_NONE) continue;
+                if ((unsigned int)(adv_br_wx[i] + 14 - adv.en_x[k]) <= 28 &&
+                    ABS_DIFF16_LT(adv_br_wy[i], adv.en_y[k] + 4, 14)) {
+                    adv.en_type[k] = EN_NONE;
+                    adv_spawn_particle(adv.en_x[k], adv.en_y[k], SPR_PUFF_L, 2);
+                    bank_sfx(SFX_BREAK);
+                }
+            }
+        }
+    }
+    br_active_cnt = bcnt;
 }

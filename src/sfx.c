@@ -525,7 +525,7 @@ void bgm_start_round_b0(void) {
                 return;
             }
         }
-    } else if (game_mode == MODE_TRIALS) {
+    } else if (game_mode == MODE_TRIALS || game_mode == MODE_RANGE) {
         trk = BGM_TRIALS;
     } else {
         trk = arena_bgm_tbl[(arena_idx < ARENA_COUNT) ? arena_idx : 0];

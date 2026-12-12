@@ -836,7 +836,7 @@ static const AdvPupDef adv_b4_pup_data[12][6] = {
     {
         { PUP_BOLT, 152, 128 },
         { PUP_WINGS, 392, 128 },
-        { PUP_BOLT, 1400, 96 },
+        { PUP_RICOCHET, 1400, 96 },
         { PUP_HEART, 800, 112 },
         { PUP_NONE, 0, 240 },
         { PUP_NONE, 0, 240 },
@@ -851,7 +851,7 @@ static const AdvPupDef adv_b4_pup_data[12][6] = {
     },
     {
         { PUP_BOLT, 336, 160 },
-        { PUP_BOLT, 384, 288 },
+        { PUP_BRAMBLE, 384, 288 },
         { PUP_SHIELD, 216, 56 },
         { PUP_HEART, 480, 56 },
         { PUP_NONE, 0, 240 },
@@ -860,7 +860,7 @@ static const AdvPupDef adv_b4_pup_data[12][6] = {
     {
         { PUP_DRILL, 152, 128 },
         { PUP_WINGS, 560, 136 },
-        { PUP_DRILL, 720, 80 },
+        { PUP_RICOCHET, 720, 80 },
         { PUP_BOMB, 1272, 80 },
         { PUP_HEART, 832, 136 },
         { PUP_NONE, 0, 240 },
@@ -892,7 +892,7 @@ static const AdvPupDef adv_b4_pup_data[12][6] = {
     {
         { PUP_DRILL, 128, 384 },
         { PUP_BOMB, 232, 168 },
-        { PUP_DRILL, 232, 48 },
+        { PUP_BRAMBLE, 232, 48 },
         { PUP_HEART, 224, 48 },
         { PUP_NONE, 0, 240 },
         { PUP_NONE, 0, 240 },

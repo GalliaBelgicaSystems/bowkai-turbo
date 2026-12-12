@@ -4,6 +4,98 @@ export const ARENA_ROW_OFF = 3;
 export const MAX_PLAYERS = 4;
 export const MAX_PUPS = 2;
 export const MAX_HAZARDS = 2;
+export const MAX_BG_STAMPS = 24;
+
+export type BgThemeId = 'classic' | 'japan' | 'ice' | 'hell' | 'wartorn' | 'sky';
+
+export interface SkyPreset {
+  id: string;
+  name: string;
+  rgb: string;
+}
+
+export const SKY_PRESETS: SkyPreset[] = [
+  { id: '0x0F', name: 'Night Black',    rgb: '#0a0a0e' },
+  { id: '0x01', name: 'Dusk Indigo',    rgb: '#142484' },
+  { id: '0x02', name: 'Storm Twilight', rgb: '#241894' },
+  { id: '0x06', name: 'Volcanic Red',   rgb: '#801008' },
+  { id: '0x11', name: 'Winter / Mist',  rgb: '#205cd4' },
+  { id: '0x21', name: 'Spring / Sky',   rgb: '#40b0f8' },
+];
+export const SKY_BY_ID = new Map<string, SkyPreset>(SKY_PRESETS.map((s) => [s.id, s]));
+
+export interface BgThemeDef {
+  id: BgThemeId;
+  name: string;
+  chr0: number;
+  defaultSky: string;
+  hasScenery: boolean;
+}
+
+export const BG_THEMES: BgThemeDef[] = [
+  { id: 'classic', name: 'Classic Dojo (No Scenery)', chr0: 0,  defaultSky: '0x0F', hasScenery: false },
+  { id: 'japan',   name: 'Japan (Sakura / Village)',  chr0: 14, defaultSky: '0x21', hasScenery: true },
+  { id: 'ice',     name: 'Ice (Frost Temple)',        chr0: 15, defaultSky: '0x11', hasScenery: true },
+  { id: 'hell',    name: 'Hell (Volcanic Jigoku)',    chr0: 16, defaultSky: '0x06', hasScenery: true },
+  { id: 'wartorn', name: 'War-Torn (Iron Ruins)',     chr0: 17, defaultSky: '0x02', hasScenery: true },
+  { id: 'sky',     name: 'Sky (Celestial Shrine)',    chr0: 18, defaultSky: '0x21', hasScenery: true },
+];
+export const THEME_BY_ID = new Map<BgThemeId, BgThemeDef>(BG_THEMES.map((t) => [t.id, t]));
+
+export interface BgStampDef {
+  id: string;
+  name: string;
+  w: number;
+  h: number;
+  defaultPal: 0 | 1 | 2 | 3;
+  parallax: boolean;
+  /** Non-empty [dx, dy] tile cells inside the w x h bounding box */
+  cells: Array<[number, number]>;
+}
+
+const rectCells = (w: number, h: number): Array<[number, number]> => {
+  const out: Array<[number, number]> = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out.push([x, y]);
+  return out;
+};
+
+export const BG_STAMPS: BgStampDef[] = [
+  {
+    id: 'fuji', name: 'Mt. Fuji / Volcano', w: 10, h: 4, defaultPal: 2, parallax: false,
+    cells: [
+      [3,0],[4,0],[5,0],[6,0],
+      [2,1],[3,1],[4,1],[5,1],[6,1],[7,1],
+      ...Array.from({ length: 10 }, (_, c): [number, number] => [c, 2]),
+      ...Array.from({ length: 10 }, (_, c): [number, number] => [c, 3]),
+    ],
+  },
+  {
+    id: 'pagoda', name: '5-Story Pagoda', w: 4, h: 5, defaultPal: 0, parallax: false,
+    cells: [[1,0],[2,0], ...rectCells(4, 4).map(([x, y]): [number, number] => [x, y + 1])],
+  },
+  { id: 'shrine',       name: 'Grand Shrine',     w: 6, h: 3, defaultPal: 0, parallax: false, cells: rectCells(6, 3) },
+  {
+    id: 'tree', name: 'Large Tree', w: 4, h: 4, defaultPal: 0, parallax: false,
+    cells: [...rectCells(4, 3), [1,3], [2,3]],
+  },
+  { id: 'mountains',    name: 'Mountain Range',   w: 6, h: 2, defaultPal: 2, parallax: false, cells: rectCells(6, 2) },
+  { id: 'cloud_lg',     name: 'Large Cloud',      w: 4, h: 2, defaultPal: 2, parallax: true,  cells: rectCells(4, 2) },
+  { id: 'cloud_sm',     name: 'Small Cloud',      w: 2, h: 1, defaultPal: 2, parallax: true,  cells: [[0,0],[1,0]] },
+  { id: 'village',      name: 'Distant Village',  w: 3, h: 2, defaultPal: 2, parallax: false, cells: rectCells(3, 2) },
+  { id: 'bonsai',       name: 'Pine Bonsai',      w: 2, h: 2, defaultPal: 1, parallax: false, cells: rectCells(2, 2) },
+  { id: 'lantern_tall', name: 'Stone Lantern',    w: 1, h: 2, defaultPal: 3, parallax: false, cells: [[0,0],[0,1]] },
+  { id: 'fence',        name: 'Lattice Fence',    w: 2, h: 1, defaultPal: 3, parallax: false, cells: [[0,0],[1,0]] },
+  { id: 'mist',         name: 'Horizon Mist',     w: 2, h: 1, defaultPal: 2, parallax: true,  cells: [[0,0],[1,0]] },
+  { id: 'wisps',        name: 'Sky Wisps',        w: 2, h: 2, defaultPal: 2, parallax: true,  cells: [[0,0],[1,1]] },
+];
+export const STAMP_BY_ID = new Map<string, BgStampDef>(BG_STAMPS.map((s) => [s.id, s]));
+
+export interface BgStampPlacement {
+  stamp: string;
+  x: number;
+  y: number;
+  pal: 0 | 1 | 2 | 3;
+}
 
 export type CollisionType = 'COL_EMPTY' | 'COL_SOLID' | 'COL_ONEWAY' | 'COL_SPIKE' | 'COL_PORTAL' | 'COL_CRACKED';
 export type TileGroup = 'empty' | 'solid' | 'oneway' | 'hazard' | 'torii' | 'deco';
@@ -82,10 +174,23 @@ export interface ArenaData {
   name: string;
   width: number;
   height: number;
+  theme?: BgThemeId;
+  sky?: string;
+  bg_stamps?: BgStampPlacement[];
   rows: string[];
   spawns: PlayerSpawn[];
   powerups: PowerupSpot[];
   hazards: MovingHazard[];
+}
+
+export function getEffectiveTheme(arena: ArenaData): BgThemeId {
+  return arena.theme ?? 'classic';
+}
+
+export function getEffectiveSkyRgb(arena: ArenaData): string {
+  const theme = THEME_BY_ID.get(getEffectiveTheme(arena)) ?? BG_THEMES[0];
+  const skyId = arena.sky ?? theme.defaultSky;
+  return SKY_BY_ID.get(skyId)?.rgb ?? '#0a0a0e';
 }
 
 export interface AttrClash {
@@ -95,8 +200,9 @@ export interface AttrClash {
   cells: Array<{ x: number; y: number; char: string; pal: number }>;
 }
 
-export function findAttrClashes(rows: string[]): AttrClash[] {
+export function findAttrClashes(rows: string[], bgStamps?: BgStampPlacement[]): AttrClash[] {
   const blocks = new Map<string, Array<{ x: number; y: number; char: string; pal: number }>>();
+  const fgOcc = new Set<string>();
   for (let r = 0; r < rows.length; r++) {
     const sr = r + ARENA_ROW_OFF;
     const row = rows[r];
@@ -105,11 +211,31 @@ export function findAttrClashes(rows: string[]): AttrClash[] {
       if (ch === '.') continue;
       const def = TILE_BY_CHAR.get(ch);
       if (!def) continue;
+      fgOcc.add(`${c},${r}`);
       const bx = c >> 1;
       const by = sr >> 1;
       const key = `${bx},${by}`;
       if (!blocks.has(key)) blocks.set(key, []);
       blocks.get(key)!.push({ x: c, y: r, char: ch, pal: def.pal });
+    }
+  }
+
+  if (bgStamps) {
+    for (const st of bgStamps) {
+      const sdef = STAMP_BY_ID.get(st.stamp);
+      if (!sdef) continue;
+      for (const [dx, dy] of sdef.cells) {
+        const c = st.x + dx;
+        const r = st.y + dy;
+        if (c < 0 || c >= ARENA_COLS || r < 0 || r >= ARENA_ROWS) continue;
+        if (fgOcc.has(`${c},${r}`)) continue;
+        const sr = r + ARENA_ROW_OFF;
+        const bx = c >> 1;
+        const by = sr >> 1;
+        const key = `${bx},${by}`;
+        if (!blocks.has(key)) blocks.set(key, []);
+        blocks.get(key)!.push({ x: c, y: r, char: `bg:${sdef.id}`, pal: st.pal });
+      }
     }
   }
 
@@ -155,7 +281,15 @@ export function validateArenaLocal(arena: ArenaData): LocalValidation {
     return { ok: false, errors, warnings, clashes: [], wrapMismatches: 0 };
   }
 
-  const clashes = findAttrClashes(arena.rows);
+  const stamps = arena.bg_stamps ?? [];
+  if (stamps.length > MAX_BG_STAMPS) {
+    errors.push(`Maximum ${MAX_BG_STAMPS} background stamps allowed (found ${stamps.length})`);
+  }
+  if (stamps.length > 0 && (arena.theme ?? 'classic') === 'classic') {
+    warnings.push("Background stamps require a scenic theme (Japan/Ice/Hell/War-Torn/Sky); compiler will auto-use 'japan'");
+  }
+
+  const clashes = findAttrClashes(arena.rows, stamps);
   for (const cl of clashes) {
     warnings.push(
       `Attr block (${cl.attrBlockX},${cl.attrBlockY}) mixes ${cl.palettes.map((p) => `P${p}`).join(' + ')}`

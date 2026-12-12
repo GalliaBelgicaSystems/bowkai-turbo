@@ -1,12 +1,28 @@
 import React from 'react';
-import { ARENA_COLS, ARENA_ROWS, ArenaData, LocalValidation, MovingHazard } from '../model/Arena';
+import {
+  ARENA_COLS,
+  ARENA_ROWS,
+  ArenaData,
+  BG_THEMES,
+  BgThemeId,
+  LocalValidation,
+  MAX_BG_STAMPS,
+  MovingHazard,
+  SKY_PRESETS,
+  STAMP_BY_ID,
+  THEME_BY_ID,
+  getEffectiveTheme,
+} from '../model/Arena';
 import { ArenaListItem } from '../io/api';
 
 interface InspectorProps {
   arena: ArenaData;
   validation: LocalValidation;
   arenaList: ArenaListItem[];
-  onUpdateMeta: (patch: Partial<Pick<ArenaData, 'id' | 'name'>>) => void;
+  onUpdateMeta: (patch: Partial<Pick<ArenaData, 'id' | 'name' | 'theme' | 'sky'>>) => void;
+  onRemoveBgStamp: (idx: number) => void;
+  onCycleBgStampPal: (idx: number) => void;
+  onClearBgStamps: () => void;
   onUpdateSpawn: (idx: number, x: number, y: number) => void;
   onUpdatePowerup: (idx: number, x: number, y: number) => void;
   onUpdateHazard: (idx: number, h: MovingHazard) => void;
@@ -23,6 +39,9 @@ export const Inspector: React.FC<InspectorProps> = ({
   validation,
   arenaList,
   onUpdateMeta,
+  onRemoveBgStamp,
+  onCycleBgStampPal,
+  onClearBgStamps,
   onUpdateSpawn,
   onUpdatePowerup,
   onUpdateHazard,
@@ -34,6 +53,10 @@ export const Inspector: React.FC<InspectorProps> = ({
   onDeleteArena,
 }) => {
   const orderIdx = arenaList.findIndex((a) => a.id === arena.id);
+  const effectiveTheme = getEffectiveTheme(arena);
+  const themeDef = THEME_BY_ID.get(effectiveTheme) ?? BG_THEMES[0];
+  const effectiveSky = arena.sky ?? themeDef.defaultSky;
+  const bgStamps = arena.bg_stamps ?? [];
 
   return (
     <div className="panel inspector-panel">
@@ -86,6 +109,84 @@ export const Inspector: React.FC<InspectorProps> = ({
                   🗑️
                 </button>
               </div>
+            </div>
+          )}
+        </section>
+
+        {/* Backdrop Theme, Sky Color & Placed Scenic Stamps */}
+        <section className="insp-section">
+          <div className="row-between">
+            <h4>Backdrop &amp; Sky</h4>
+            {bgStamps.length > 0 && (
+              <button className="btn-mini danger" onClick={onClearBgStamps} title="Remove all background stamps">
+                Clear ({bgStamps.length})
+              </button>
+            )}
+          </div>
+          <label className="field">
+            <span>Biome Theme (CHR0 Bank)</span>
+            <select
+              className="select-input"
+              style={{ width: '100%' }}
+              value={effectiveTheme}
+              onChange={(e) => {
+                const nextTheme = e.target.value as BgThemeId;
+                const def = THEME_BY_ID.get(nextTheme);
+                onUpdateMeta({ theme: nextTheme, sky: def?.defaultSky ?? '0x0F' });
+              }}
+            >
+              {BG_THEMES.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="field" style={{ marginTop: 6 }}>
+            <span>Sky Color (NES Color 0)</span>
+            <div className="sky-swatch-row">
+              {SKY_PRESETS.map((s) => (
+                <button
+                  key={s.id}
+                  className={`sky-swatch ${effectiveSky === s.id ? 'active' : ''}`}
+                  style={{ background: s.rgb }}
+                  onClick={() => onUpdateMeta({ sky: s.id })}
+                  title={`${s.name} (${s.id})`}
+                />
+              ))}
+            </div>
+          </div>
+          <div className="muted" style={{ marginTop: 6, fontSize: 11 }}>
+            Stamps: {bgStamps.length}/{MAX_BG_STAMPS} (switch to Background layer to paint)
+          </div>
+          {bgStamps.length > 0 && (
+            <div className="bg-stamp-list">
+              {bgStamps.map((st, idx) => {
+                const sdef = STAMP_BY_ID.get(st.stamp);
+                return (
+                  <div key={idx} className="bg-stamp-row">
+                    <span className="bg-stamp-lbl" title={`${sdef?.name ?? st.stamp} at (${st.x},${st.y})`}>
+                      {sdef?.name ?? st.stamp} ({st.x},{st.y})
+                    </span>
+                    <div className="btn-row">
+                      <button
+                        className="btn-mini"
+                        onClick={() => onCycleBgStampPal(idx)}
+                        title="Cycle NES palette P0..P3"
+                      >
+                        P{st.pal}
+                      </button>
+                      <button
+                        className="btn-mini danger"
+                        onClick={() => onRemoveBgStamp(idx)}
+                        title="Delete stamp"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>

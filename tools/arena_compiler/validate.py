@@ -12,9 +12,13 @@ from tiles import (
     ARENA_COLS,
     ARENA_ROW_OFF,
     ARENA_ROWS,
+    MAX_BG_STAMPS,
     MAX_HAZARDS,
     MAX_PLAYERS,
     MAX_PUPS,
+    SKY_BY_ID,
+    STAMP_BY_ID,
+    THEME_BY_ID,
     TILE_BY_CHAR,
 )
 
@@ -24,9 +28,10 @@ REGISTRY_PATH = os.path.join(ARENAS_DIR, "registry.json")
 ID_RE = re.compile(r"^[a-z][a-z0-9_]{0,23}$")
 
 
-def find_attr_clashes(rows):
+def find_attr_clashes(rows, bg_stamps=None):
     """Return list of NES 2x2 attribute-block palette clashes across rows 3..28."""
     blocks = {}
+    fg_occ = set()
     for r, row in enumerate(rows):
         sr = r + ARENA_ROW_OFF
         for c, ch in enumerate(row):
@@ -35,8 +40,27 @@ def find_attr_clashes(rows):
             info = TILE_BY_CHAR.get(ch)
             if not info:
                 continue
+            fg_occ.add((c, r))
             key = (c >> 1, sr >> 1)
             blocks.setdefault(key, []).append((c, r, sr, ch, info["pal"]))
+
+    if bg_stamps:
+        for st in bg_stamps:
+            if not isinstance(st, dict):
+                continue
+            sdef = STAMP_BY_ID.get(st.get("stamp", ""))
+            if not sdef:
+                continue
+            sx, sy = st.get("x", 0), st.get("y", 0)
+            pal = st.get("pal", sdef["defaultPal"])
+            if not (isinstance(sx, int) and isinstance(sy, int) and isinstance(pal, int)):
+                continue
+            for dx, dy, _ in sdef["cells"]:
+                c, r = sx + dx, sy + dy
+                if 0 <= c < ARENA_COLS and 0 <= r < ARENA_ROWS and (c, r) not in fg_occ:
+                    sr = r + ARENA_ROW_OFF
+                    key = (c >> 1, sr >> 1)
+                    blocks.setdefault(key, []).append((c, r, sr, f"bg:{sdef['id']}", pal))
 
     clashes = []
     for (bx, by), items in sorted(blocks.items()):
@@ -101,8 +125,41 @@ def validate_arena(data, filename="<memory>"):
     if errors:
         return {"ok": False, "errors": errors, "warnings": warnings, "stats": {}}
 
+    # Theme, sky, and scenic background stamps check (all optional, backwards-compatible)
+    theme = data.get("theme", "classic")
+    if theme not in THEME_BY_ID:
+        errors.append(f"Unknown theme '{theme}' (expected one of {', '.join(THEME_BY_ID)})")
+    sky = data.get("sky")
+    if sky is not None and sky not in SKY_BY_ID:
+        errors.append(f"Unknown sky '{sky}' (expected one of {', '.join(SKY_BY_ID)})")
+    bg_stamps = data.get("bg_stamps", [])
+    if not isinstance(bg_stamps, list):
+        errors.append("bg_stamps must be a list")
+        bg_stamps = []
+    else:
+        if len(bg_stamps) > MAX_BG_STAMPS:
+            errors.append(f"bg_stamps may contain at most {MAX_BG_STAMPS} entries (got {len(bg_stamps)})")
+        if bg_stamps and theme == "classic":
+            warnings.append("bg_stamps placed on 'classic' theme — switch theme to japan/ice/hell/wartorn/sky so scenic tiles render")
+        for i, st in enumerate(bg_stamps):
+            if not isinstance(st, dict):
+                errors.append(f"bg_stamp {i+1} must be an object")
+                continue
+            sid = st.get("stamp", "")
+            if sid not in STAMP_BY_ID:
+                errors.append(f"bg_stamp {i+1}: unknown stamp '{sid}'")
+                continue
+            sx, sy = st.get("x"), st.get("y")
+            pal = st.get("pal", STAMP_BY_ID[sid]["defaultPal"])
+            if not (isinstance(sx, int) and isinstance(sy, int)):
+                errors.append(f"bg_stamp {i+1} ('{sid}'): x and y must be integers")
+            elif not (0 <= sx < ARENA_COLS and 0 <= sy < ARENA_ROWS):
+                errors.append(f"bg_stamp {i+1} ('{sid}'): ({sx},{sy}) out of arena bounds")
+            if not (isinstance(pal, int) and 0 <= pal <= 3):
+                errors.append(f"bg_stamp {i+1} ('{sid}'): pal must be 0..3")
+
     # NES 2x2 attribute block clash check
-    clashes = find_attr_clashes(rows)
+    clashes = find_attr_clashes(rows, bg_stamps)
     for cl in clashes:
         desc = ", ".join(f"({cell['x']},{cell['y']}) '{cell['char']}' P{cell['pal']}" for cell in cl["cells"])
         warnings.append(f"NES 2x2 attribute block ({cl['attr_block_x']},{cl['attr_block_y']}) mixes palettes {cl['palettes']}: {desc}")

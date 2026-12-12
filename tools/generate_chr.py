@@ -2844,18 +2844,25 @@ def build_chr():
                 grid[7 - ty if flip_v else ty][tx] = val
         return grid
 
-    # Solid terrain & interactive tiles
-    jp_grass = jp_quant_8x8((0, 0, 213, 213), mode="grass", opaque_bg=True)
-    # Lush grass crown flush on top of rich brown earth (no floating gap)
-    jp_grass[0] = [3, 2, 3, 2, 2, 3, 2, 3]
-    jp_grass[1] = [2, 3, 2, 3, 2, 2, 3, 2]
-    jp_grass[2] = [2, 2, 1, 2, 2, 1, 2, 2]
-    pt0_japan[0x10] = encode_tile(jp_grass)                                                            # TILE_STONE_TOP: Grass on earth
-    # Rich seamless packed earth fill (brown soil with subtle darker organic pebbles)
-    jp_earth = [[1] * 8 for _ in range(8)]
-    for py_e, px_e in ((1, 2), (1, 6), (3, 4), (4, 1), (5, 5), (6, 2), (7, 6)):
-        jp_earth[py_e][px_e] = 0
-    pt0_japan[0x11] = encode_tile(jp_earth)                                                            # TILE_STONE: Rich earth fill
+    # Solid terrain & interactive tiles — clean flat-colored NES surfaces inspired by japanese-tileset.png
+    # 0x10 TILE_STONE_TOP: Grey cobblestone cap resting on flat warm brown dirt (japanese-tileset.png Tile #5)
+    # Pal 1 on Stage 1: 1=0x08 dark earth/mortar, 2=0x17 warm brown dirt, 3=0x10 cobblestone grey
+    jp_cobble_top = [
+        [1, 3, 3, 1, 3, 3, 3, 1],
+        [3, 3, 3, 1, 3, 3, 3, 3],
+        [1, 3, 3, 1, 1, 3, 3, 1],
+        [1, 1, 2, 1, 2, 1, 1, 2],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        [2, 2, 1, 2, 2, 2, 2, 2],
+        [2, 2, 2, 2, 2, 2, 1, 2],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+    ]
+    pt0_japan[0x10] = encode_tile(jp_cobble_top)                                                       # TILE_STONE_TOP: Grey cobblestones on brown dirt
+    # 0x11 TILE_STONE: Clean flat warm brown earth fill (minimal subtle soil flecks, zero grid noise)
+    jp_earth = [[2] * 8 for _ in range(8)]
+    for py_e, px_e in ((1, 2), (4, 6), (6, 3)):
+        jp_earth[py_e][px_e] = 1
+    pt0_japan[0x11] = encode_tile(jp_earth)                                                            # TILE_STONE: Flat warm brown earth fill
     jp_wood = jp_quant_8x8((0, 226, 213, 433), mode="wood")
     jp_wood[0] = [0, 3, 3, 3, 3, 3, 3, 0]
     jp_wood[1] = [1, 3, 1, 3, 3, 1, 3, 1]
@@ -2880,8 +2887,29 @@ def build_chr():
         jp_crate[k][0] = 0; jp_crate[k][7] = 0
         jp_crate[k][k] = 0
     pt0_japan[0x18] = encode_tile(jp_crate)                                                            # TILE_CRACKED: Destructible wooden crate
-    pt0_japan[0x19] = encode_tile(jp_quant_8x8((685, 0, 898, 213), mode="stone", opaque_bg=True))      # TILE_CASTLE_TOP: Cobblestone masonry top
-    pt0_japan[0x1A] = encode_tile(jp_quant_8x8((1140, 0, 1352, 213), mode="stone", opaque_bg=True))    # TILE_CASTLE_FILL: Stacked cobblestone wall
+    # 0x19 TILE_CASTLE_TOP & 0x1A TILE_CASTLE_FILL: Clean flat castle stonework (calm, low-noise)
+    jp_castle_top = [
+        [3, 3, 3, 3, 3, 3, 3, 1],
+        [3, 3, 3, 3, 3, 3, 3, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [2, 2, 2, 1, 2, 2, 2, 2],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        [2, 2, 2, 2, 2, 2, 2, 1],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+    ]
+    jp_castle_fill = [
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        [2, 2, 2, 2, 2, 2, 2, 1],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        [1, 2, 2, 2, 1, 2, 2, 2],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        [2, 2, 2, 1, 2, 2, 2, 2],
+    ]
+    pt0_japan[0x19] = encode_tile(jp_castle_top)                                                       # TILE_CASTLE_TOP: Clean stone cap
+    pt0_japan[0x1A] = encode_tile(jp_castle_fill)                                                      # TILE_CASTLE_FILL: Flat calm masonry fill
     # Japanese architectural & nature decorations
     pt0_japan[0x80] = encode_tile(jp_quant_8x8((0, 887, 213, 1091), mode="torii"))                     # TILE_TORII_L: Red Torii left roof
     pt0_japan[0x81] = encode_tile(jp_quant_8x8((456, 887, 670, 1091), mode="torii"))                   # TILE_TORII_M: Red Torii crossbar
@@ -3023,12 +3051,22 @@ def build_chr():
                 grid[7 - ty if flip_v else ty][tx] = val
         return grid
 
-    # Solid snow/ice terrain & interactive tiles
-    ice_top = ice_quant_8x8((685, 0, 898, 212), mode="snow_stone", opaque_bg=True)
-    ice_top[0] = [3, 3, 3, 3, 3, 3, 3, 3]
-    ice_top[1] = [3, 3, 2, 3, 3, 3, 2, 3]
-    pt0_ice[0x1B] = encode_tile(ice_top)                                                               # TILE_SNOW_TOP: Snow-capped cobblestone
-    pt0_ice[0x1C] = encode_tile(ice_quant_8x8((1140, 52, 1352, 212), mode="snow_stone", opaque_bg=True))# TILE_SNOW_FILL: Seamless frosted cobblestone fill
+    # Solid snow/ice terrain: crisp snow cap on clean flat glacier stone (low noise)
+    ice_top = [
+        [3, 3, 3, 3, 3, 3, 3, 3],
+        [3, 3, 3, 3, 3, 3, 3, 3],
+        [2, 3, 3, 2, 3, 3, 2, 3],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 1, 2, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 2, 1, 1],
+    ]
+    ice_fill = [[1] * 8 for _ in range(8)]
+    for iy, ix in ((2, 1), (2, 2), (5, 5), (5, 6)):
+        ice_fill[iy][ix] = 2
+    pt0_ice[0x1B] = encode_tile(ice_top)                                                               # TILE_SNOW_TOP: Clean snow cap on flat ice stone
+    pt0_ice[0x1C] = encode_tile(ice_fill)                                                              # TILE_SNOW_FILL: Flat frost stone fill
     ice_wood = ice_quant_8x8((0, 228, 213, 432), mode="ice_wood")
     ice_wood[0] = [0, 3, 3, 3, 3, 3, 3, 0]
     ice_wood[1] = [3, 3, 1, 3, 3, 1, 3, 3]
@@ -3187,23 +3225,22 @@ def build_chr():
                 grid[7 - ty if flip_v else ty][tx] = val
         return grid
 
-    # Solid volcanic terrain & interactive tiles
-    h_top = hell_quant_8x8((685, 0, 898, 212), mode="lava_rock", opaque_bg=True)
-    # Molten lava crust cascading over dark volcanic basalt boulders
-    h_top[0] = [3, 3, 2, 3, 3, 2, 3, 3]
-    h_top[1] = [2, 3, 3, 2, 2, 3, 2, 2]
-    pt0_hell[0x1D] = encode_tile(h_top)                                                                # TILE_SAND_TOP: Molten lava basalt top
-    h_fill = [
-        [1, 1, 1, 0, 1, 1, 2, 0],
-        [1, 1, 0, 2, 1, 1, 1, 0],
-        [0, 2, 3, 2, 0, 0, 2, 1],
-        [1, 0, 2, 0, 1, 1, 1, 1],
-        [1, 1, 1, 0, 1, 1, 1, 0],
-        [1, 1, 0, 2, 0, 0, 2, 3],
-        [0, 0, 2, 3, 2, 1, 0, 2],
-        [1, 1, 1, 2, 1, 1, 1, 0],
+    # Solid volcanic terrain: crisp ember crust on clean flat dark obsidian (low noise)
+    h_top = [
+        [2, 3, 2, 2, 3, 2, 2, 2],
+        [2, 2, 2, 2, 2, 2, 3, 2],
+        [1, 2, 1, 1, 2, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 1, 2, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1, 2, 1],
     ]
-    pt0_hell[0x1E] = encode_tile(h_fill)                                                               # TILE_SAND_FILL: Basalt cobbles + glowing magma veins
+    pt0_hell[0x1D] = encode_tile(h_top)                                                                # TILE_SAND_TOP: Clean molten basalt crust
+    h_fill = [[1] * 8 for _ in range(8)]
+    for hy, hx in ((2, 2), (5, 6), (6, 5)):
+        h_fill[hy][hx] = 2
+    pt0_hell[0x1E] = encode_tile(h_fill)                                                               # TILE_SAND_FILL: Flat volcanic obsidian fill
     h_wood = hell_quant_8x8((0, 226, 213, 432), mode="hell_wood")
     h_wood[0] = [0, 2, 3, 2, 1, 2, 3, 0]
     h_wood[1] = [1, 2, 2, 1, 2, 3, 2, 1]
@@ -3357,33 +3394,37 @@ def build_chr():
                 grid[7 - ty if flip_v else ty][tx] = val
         return grid
 
-    # Solid war-torn battlefield terrain & interactive tiles
-    wt_gr = wt_quant_8x8((0, 0, 213, 213), mode="wt_grass", opaque_bg=True)
-    # Cratered scorched grass on muddy trench earth
-    wt_gr[0] = [2, 2, 0, 0, 2, 3, 2, 0]
-    wt_gr[1] = [2, 0, 0, 0, 0, 2, 2, 2]
-    wt_gr[2] = [1, 2, 1, 0, 1, 2, 1, 2]
-    pt0_wartorn[0x10] = encode_tile(wt_gr)                                                             # TILE_STONE_TOP: Cratered battlefield grass
-    wt_mud = [[1] * 8 for _ in range(8)]
-    for my_w, mx_w in ((1, 2), (1, 3), (2, 2), (4, 5), (5, 5), (6, 1), (6, 6)):
-        wt_mud[my_w][mx_w] = 0
-    wt_mud[3][5] = 3; wt_mud[5][2] = 3                                                                 # Mud craters + bone splinters
-    pt0_wartorn[0x11] = encode_tile(wt_mud)                                                            # TILE_STONE: Shell-cratered trench mud
-    wt_ct = wt_quant_8x8((685, 0, 898, 213), mode="wt_stone", opaque_bg=True)
-    wt_ct[0] = [2, 2, 0, 2, 2, 3, 2, 0]
-    wt_ct[1] = [1, 0, 0, 1, 2, 2, 0, 1]
-    pt0_wartorn[0x19] = encode_tile(wt_ct)                                                             # TILE_CASTLE_TOP: Cracked battle-scarred stone
-    wt_cf = [
-        [2, 2, 1, 0, 2, 2, 1, 0],
-        [1, 1, 0, 3, 3, 1, 0, 2],
-        [0, 0, 1, 0, 1, 0, 2, 2],
-        [2, 1, 1, 2, 2, 0, 1, 0],
-        [1, 0, 2, 2, 1, 0, 0, 1],
-        [0, 3, 0, 1, 0, 2, 3, 0],
-        [2, 2, 1, 0, 1, 1, 0, 2],
-        [1, 1, 0, 2, 2, 1, 1, 0],
+    # Solid war-torn battlefield terrain: clean weathered stone cap on flat dark earth/slate
+    wt_gr = [
+        [2, 3, 2, 2, 2, 3, 2, 1],
+        [2, 2, 2, 1, 2, 2, 2, 2],
+        [1, 2, 1, 1, 1, 2, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 1, 2, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1],
     ]
-    pt0_wartorn[0x1A] = encode_tile(wt_cf)                                                             # TILE_CASTLE_FILL: Shattered cobble + bones
+    pt0_wartorn[0x10] = encode_tile(wt_gr)                                                             # TILE_STONE_TOP: Weathered cobble on dark soil
+    wt_mud = [[1] * 8 for _ in range(8)]
+    for my_w, mx_w in ((2, 2), (5, 5), (6, 2)):
+        wt_mud[my_w][mx_w] = 2
+    pt0_wartorn[0x11] = encode_tile(wt_mud)                                                            # TILE_STONE: Flat trench earth fill
+    wt_ct = [
+        [3, 3, 3, 1, 3, 3, 3, 1],
+        [2, 3, 2, 1, 2, 3, 2, 2],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 1, 2, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1, 2, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+    ]
+    pt0_wartorn[0x19] = encode_tile(wt_ct)                                                             # TILE_CASTLE_TOP: Clean weathered fortress cap
+    wt_cf = [[1] * 8 for _ in range(8)]
+    for wy, wx in ((1, 6), (4, 2), (7, 5)):
+        wt_cf[wy][wx] = 2
+    pt0_wartorn[0x1A] = encode_tile(wt_cf)                                                             # TILE_CASTLE_FILL: Flat weathered fortress wall
     wt_wd = wt_quant_8x8((0, 226, 213, 432), mode="wt_wood")
     wt_wd[0] = [0, 3, 1, 0, 1, 1, 3, 0]  # splintered top + stuck arrow tip
     wt_wd[1] = [1, 1, 2, 0, 2, 3, 1, 1]  # scorched ember burn mark
@@ -3538,28 +3579,22 @@ def build_chr():
         return grid
 
     # Solid celestial cloud & white-marble terrain
+    # Solid celestial marble terrain: crisp white cloud-stone trim on clean flat teal marble
     sky_top = [
-        [3, 3, 3, 2, 3, 3, 3, 2],  # billowing white cloud puffs
-        [3, 3, 2, 2, 3, 3, 2, 3],
-        [2, 2, 3, 3, 2, 2, 2, 2],
-        [1, 3, 3, 2, 3, 3, 1, 3],  # celestial white-and-sky marble base
-        [3, 3, 1, 3, 3, 2, 3, 3],
-        [3, 2, 3, 3, 1, 3, 3, 2],
-        [2, 3, 3, 2, 3, 3, 2, 3],
-        [1, 2, 2, 1, 1, 2, 2, 1],
+        [3, 3, 3, 3, 3, 3, 3, 3],
+        [3, 3, 3, 3, 3, 3, 3, 3],
+        [2, 2, 3, 2, 2, 3, 2, 2],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        [2, 2, 2, 1, 2, 2, 2, 2],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        [2, 2, 2, 2, 2, 2, 2, 2],
     ]
-    pt0_sky[0x10] = encode_tile(sky_top)                                                               # TILE_STONE_TOP: Cloud-topped celestial marble
-    sky_fill = [
-        [2, 2, 2, 1, 2, 2, 2, 1],  # sky-blue & cyan carved cloud stone blocks
-        [2, 3, 2, 1, 2, 3, 2, 1],
-        [2, 2, 2, 1, 2, 2, 2, 1],
-        [1, 1, 1, 1, 1, 1, 1, 1],
-        [2, 1, 2, 2, 2, 1, 2, 2],
-        [2, 1, 2, 3, 2, 1, 2, 3],
-        [2, 1, 2, 2, 2, 1, 2, 2],
-        [1, 1, 1, 1, 1, 1, 1, 1],
-    ]
-    pt0_sky[0x11] = encode_tile(sky_fill)                                                              # TILE_STONE: Celestial sky-blue carved blocks
+    pt0_sky[0x10] = encode_tile(sky_top)                                                               # TILE_STONE_TOP: Clean cloud-marble top
+    sky_fill = [[2] * 8 for _ in range(8)]
+    for sy, sx in ((2, 3), (6, 7)):
+        sky_fill[sy][sx] = 1
+    pt0_sky[0x11] = encode_tile(sky_fill)                                                              # TILE_STONE: Flat celestial marble fill
     sky_wd = sky_quant_8x8((0, 226, 213, 432), mode="sky_gold")
     sky_wd[0] = [2, 3, 3, 3, 3, 3, 3, 2]  # white marble slab with imperial gold trim
     sky_wd[1] = [2, 2, 3, 3, 3, 3, 2, 2]
@@ -3824,65 +3859,134 @@ def build_chr():
     VILL_RC   = [(r, c) for r in range(2) for c in range(3)]
     BONSAI_RC = [(r, c) for r in range(2) for c in range(2)]
 
-    # Seamless 8px-period parallax sky tiles (0x8C..0x90) tailored per theme
-    PARALLAX_TILES = {
+    # Seamless 8px-period parallax sky wisps/snow/embers (0x8E..0x8F) & horizon mist (0x90)
+    # Note: 0x8C..0x8D (2x1 small cloud) and 0xED..0xF4 (4x2 large cloud) are extracted directly
+    # from the reference background sheets and pre-shifted across the 3 CHR parallax phases!
+    PARALLAX_ACCENTS = {
         "normal": [
-            ["........", "..333...", ".333332.", "33333332", "22333222", ".22222..", "........", "........"],
-            ["........", "........", ".22332..", "23333322", "2222222.", "........", "........", "........"],
             ["........", ".33.....", "........", ".....22.", "........", "..232...", "........", "........"],
             ["........", "....22..", "........", ".32.....", "........", "......2.", "........", "........"],
             ["........", "........", "........", "..222...", ".23332..", "22222222", "11222211", "11111111"],
         ],
         "icy": [
-            ["........", ".3333...", "3333332.", "23333332", "22222222", "..222...", "........", "........"],
-            ["........", "..3.....", "........", "......2.", ".2......", "....3...", "........", "........"],
             ["..3.....", "........", "......3.", "........", "...2....", "........", ".3......", ".....2.."],
             [".....3..", "........", ".2......", "........", "......3.", "........", "..2.....", "........"],
             ["........", "........", "..33....", ".33332..", "22333222", "22222222", "12222221", "11111111"],
         ],
         "hellish": [
-            ["........", ".2221...", "2222211.", "12322221", "11221111", "..111...", "........", "........"],
-            ["........", "........", "12221...", "12232211", "1111111.", "........", "........", "........"],
             ["........", "..3.....", "........", ".....2..", "........", ".2......", "....3...", "........"],
             ["........", ".....2..", "..3.....", "........", "......2.", "........", ".3......", "........"],
             ["........", "........", "........", "..221...", "1232211.", "11222111", "11111111", "11111111"],
         ],
         "wartorn": [
-            ["........", "..221...", ".222211.", "12222221", "1112111.", "........", "........", "........"],
-            ["........", "........", ".1221...", "12222211", "111111..", "........", "........", "........"],
             ["........", "...2....", "........", "......3.", "........", ".2......", "........", "....2..."],
             ["........", ".3......", "........", "....2...", "........", "......2.", "........", "..2....."],
             ["........", "........", "........", "..121...", ".122211.", "11222111", "11111111", "11111111"],
         ],
         "sky": [
-            ["........", "..3333..", ".333333.", "33333332", "23333322", ".222222.", "........", "........"],
-            ["........", "........", "..333...", ".333332.", "22333222", "........", "........", "........"],
             ["........", "..3.....", ".323....", "..3.....", "........", ".....2..", "........", "........"],
             ["........", ".....3..", "........", ".2......", "........", "...3....", "..323...", "...3...."],
             ["........", "........", ".333....", "333332..", "33333332", "23333322", "22232222", "12222212"],
         ],
     }
 
+    def quant_bg_stamp_padded(sheet_im, bbox, tw, th, theme, mode, pad_r=5, pad_l=0, pad_t=0, pad_b=0):
+        """Quantize a reference crop into a (tw*8 x th*8) grid with transparent horizontal
+        travel headroom so multi-tile parallax shifts (0, 3, 5 px) never clip or wrap."""
+        nw, nh = tw * 8, th * 8
+        inner_w = max(4, nw - pad_l - pad_r)
+        inner_h = max(4, nh - pad_t - pad_b)
+        sub = sheet_im.crop(bbox)
+        sw, sh = sub.size
+        spx = sub.load()
+        full = [[0] * nw for _ in range(nh)]
+        # Reuse quant_bg_stamp's pixel classifier at exact inner_w x inner_h
+        for ty in range(inner_h):
+            sy0 = int(ty * sh / inner_h)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / inner_h))
+            for tx in range(inner_w):
+                sx0 = int(tx * sw / inner_w)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / inner_w))
+                c = [0, 0, 0, 0]
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 100 or (r > 248 and g > 248 and b > 248):
+                            c[0] += 1
+                        else:
+                            lum = 0.299 * r + 0.587 * g + 0.114 * b
+                            if theme == "hellish":
+                                if (r > 180 and g > 105) or lum > 175:
+                                    c[3] += 2
+                                elif lum < 52:
+                                    c[1] += 1
+                                else:
+                                    c[2] += 1
+                            elif theme == "sky":
+                                if lum > 225:
+                                    c[3] += 1
+                                elif lum > 155:
+                                    c[2] += 1
+                                else:
+                                    c[1] += 1
+                            elif theme == "icy":
+                                if lum > 210:
+                                    c[3] += 1
+                                elif lum > 115:
+                                    c[2] += 1
+                                else:
+                                    c[1] += 1
+                            else:
+                                if lum > 222:
+                                    c[3] += 1
+                                elif lum > 170:
+                                    c[2] += 1
+                                else:
+                                    c[1] += 1
+                fg = c[1] + c[2] + c[3]
+                tot = fg + c[0]
+                if fg * 3 < tot:
+                    v = 0
+                elif c[3] >= c[2] and c[3] >= c[1]:
+                    v = 3
+                elif c[2] >= c[1]:
+                    v = 2
+                else:
+                    v = 1
+                full[pad_t + ty][pad_l + tx] = v
+        return full
+
     def populate_stage_scenery(bank, theme_key):
         _seal_solid_tiles(bank)
         # Clear unused logo range 0x8C..0xFF cleanly
         for idx in range(0x8C, 0x100):
             bank[idx] = empty_tile()
-        # Parallax tiles 0x8C..0x90
-        for off_i, rows in enumerate(PARALLAX_TILES[theme_key]):
-            bank[0x8C + off_i] = encode_tile(parse_8x8(rows))
+        # Parallax sky accents 0x8E..0x90 (wisps/snow/embers/stars + horizon mist)
+        for off_i, rows in enumerate(PARALLAX_ACCENTS[theme_key]):
+            bank[0x8E + off_i] = encode_tile(parse_8x8(rows))
         # Choose source sheet(s): wartorn blends hellish architecture/ruins with dark normal terrain
         src_main = bg_sheets["hellish" if theme_key == "wartorn" else theme_key]
         src_norm = bg_sheets["normal"]
         q_theme  = "hellish" if theme_key == "wartorn" else theme_key
 
+        # Authentic small reference cloud (2x1 = 16x8 at 0x8C..0x8D) with 5px right headroom for parallax
+        _put_grid_masked(
+            bank, 0x8C,
+            quant_bg_stamp_padded(src_main, (2085, 119, 2318, 182), 2, 1, q_theme, "cloud", pad_r=5, pad_l=0, pad_t=1, pad_b=1),
+            [(0, 0), (0, 1)],
+        )
         _put_grid_masked(bank, 0x91, quant_bg_stamp(src_main, (56, 136, 1312, 712), 10, 4, q_theme, "fuji"), FUJI_RC)
         _put_grid_masked(bank, 0xAF, quant_bg_stamp(src_main, (1344, 400, 1648, 960), 4, 5, q_theme, "bldg"), PAGODA_RC)
         _put_grid_masked(bank, 0xC1, quant_bg_stamp(src_main, (1672, 664, 2160, 960), 6, 3, q_theme, "bldg"), SHRINE_RC)
         _put_grid_masked(bank, 0xD3, quant_bg_stamp(src_main, (56, 776, 648, 1256), 4, 4, q_theme, "tree"), TREE_RC)
         _put_grid_masked(bank, 0xE1, quant_bg_stamp(src_main, (56, 1320, 1360, 1480), 6, 2, q_theme, "mtn"), MTNS_RC)
-        cloud_box = (1680, 448, 2672, 624) if theme_key == "sky" else (1360, 72, 1976, 200)
-        _put_grid_masked(bank, 0xED, quant_bg_stamp(src_main, cloud_box, 4, 2, q_theme, "cloud"), CLOUD_RC)
+        # Authentic large reference cloud (4x2 = 32x16 at 0xED..0xF4) with 5px right headroom for parallax
+        cloud_box = (1677, 420, 2669, 640) if theme_key == "sky" else (1360, 68, 1977, 193)
+        _put_grid_masked(
+            bank, 0xED,
+            quant_bg_stamp_padded(src_main, cloud_box, 4, 2, q_theme, "cloud", pad_r=5, pad_l=0, pad_t=2, pad_b=2),
+            CLOUD_RC,
+        )
         _put_grid_masked(bank, 0xF5, quant_bg_stamp(src_main, (2432, 856, 2672, 960), 3, 2, q_theme, "bldg"), VILL_RC)
         b_im = src_norm if theme_key in ("normal", "wartorn") else src_main
         b_th = "normal" if theme_key in ("normal", "wartorn") else q_theme
@@ -3890,12 +3994,34 @@ def build_chr():
         _put_grid_masked(bank, 0x7B, quant_bg_stamp(src_main, (1960, 1360, 2024, 1480), 1, 2, q_theme, "bldg"), [(0, 0), (1, 0)])
         _put_grid_masked(bank, 0x7D, quant_bg_stamp(src_main, (2160, 1408, 2448, 1480), 2, 1, q_theme, "bldg"), [(0, 0), (0, 1)])
 
+    def _shift_multi_tile_strip(base_bank, out_bank, base_idx, tw, th, shift_px):
+        """Horizontally shift a tw x th multi-tile bitmap across all its tiles seamlessly."""
+        nw, nh = tw * 8, th * 8
+        g = [[0] * nw for _ in range(nh)]
+        for tr in range(th):
+            for tc in range(tw):
+                t = _decode_t(base_bank[base_idx + tr * tw + tc])
+                for y in range(8):
+                    for x in range(8):
+                        g[tr * 8 + y][tc * 8 + x] = t[y][x]
+        sg = [[row[(x - shift_px) % nw] for x in range(nw)] for row in g]
+        for tr in range(th):
+            for tc in range(tw):
+                out_bank[base_idx + tr * tw + tc] = encode_tile(
+                    [[sg[tr * 8 + y][tc * 8 + x] for x in range(8)] for y in range(8)]
+                )
+
     def make_parallax_shift_bank(base_bank, shift_px):
         nb = list(base_bank)
-        for idx in range(0x8C, 0x91):
+        # Shift authentic 2x1 small reference cloud (0x8C..0x8D) across full 16px width
+        _shift_multi_tile_strip(base_bank, nb, 0x8C, 2, 1, shift_px)
+        # Shift 8x8 sky wisps/snow/embers & horizon mist (0x8E..0x90)
+        for idx in range(0x8E, 0x91):
             g = _decode_t(base_bank[idx])
             sg = [[row[(x - shift_px) & 7] for x in range(8)] for row in g]
             nb[idx] = encode_tile(sg)
+        # Shift authentic 4x2 large reference cloud (0xED..0xF4) across full 32px width
+        _shift_multi_tile_strip(base_bank, nb, 0xED, 4, 2, shift_px)
         return nb
 
     for bank_ref, t_key in ((pt0_japan, "normal"), (pt0_ice, "icy"), (pt0_hell, "hellish"), (pt0_wartorn, "wartorn"), (pt0_sky, "sky")):

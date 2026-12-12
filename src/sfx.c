@@ -63,12 +63,12 @@ static const unsigned char tri_hi[96] = {
  * 2 = KOTO     (bright fast pluck)
  * 3 = DRONE    (steady dark foundation)
  * 4 = PROWL    (bold arena lead) */
-static const unsigned char env_tbl[5][8] = {
-    { 5, 7, 8, 8, 8, 7, 7, 6 },
-    { 9, 8, 6, 5, 4, 3, 2, 1 },
-    { 8, 6, 4, 3, 2, 2, 1, 1 },
-    { 5, 5, 5, 4, 4, 4, 3, 3 },
-    { 8, 8, 7, 6, 5, 4, 3, 2 }
+static const unsigned char env_tbl[40] = {
+    5, 7, 8, 8, 8, 7, 7, 6,
+    9, 8, 6, 5, 4, 3, 2, 1,
+    8, 6, 4, 3, 2, 2, 1, 1,
+    5, 5, 5, 4, 4, 4, 3, 3,
+    8, 8, 7, 6, 5, 4, 3, 2
 };
 
 /* NES Noise drum periods & 8-entry power-of-2 decay envelopes (zero 6502 mul!)
@@ -76,15 +76,15 @@ static const unsigned char env_tbl[5][8] = {
 static const unsigned char drm_lo_tbl[8] = {
     0x00, 0x0F, 0x06, 0x0D, 0x09, 0x04, 0x02, 0x03
 };
-static const unsigned char drm_env_tbl[8][8] = {
-    { 0, 0, 0, 0, 0, 0, 0, 0 },
-    { 9, 6, 4, 2, 0, 0, 0, 0 },
-    { 8, 6, 4, 2, 1, 0, 0, 0 },
-    { 7, 5, 3, 1, 0, 0, 0, 0 },
-    { 6, 4, 2, 1, 0, 0, 0, 0 },
-    { 6, 3, 1, 0, 0, 0, 0, 0 },
-    { 3, 1, 0, 0, 0, 0, 0, 0 },
-    { 5, 3, 2, 1, 0, 0, 0, 0 }
+static const unsigned char drm_env_tbl[64] = {
+    0, 0, 0, 0, 0, 0, 0, 0,
+    9, 6, 4, 2, 0, 0, 0, 0,
+    8, 6, 4, 2, 1, 0, 0, 0,
+    7, 5, 3, 1, 0, 0, 0, 0,
+    6, 4, 2, 1, 0, 0, 0, 0,
+    6, 3, 1, 0, 0, 0, 0, 0,
+    3, 1, 0, 0, 0, 0, 0, 0,
+    5, 3, 2, 1, 0, 0, 0, 0
 };
 
 /* Arena -> dedicated fight theme lookup (matches src/arenas_content.h order) */
@@ -650,19 +650,19 @@ static void step_sfx(void) {
 static void step_bgm_envelopes(void) {
     unsigned char v;
     if (sq2_on) {
-        v = env_tbl[bgm_sq2_cfg & 0x07][sq2_env_pos];
+        v = env_tbl[(unsigned char)(((bgm_sq2_cfg & 0x07) << 3) | sq2_env_pos)];
         APU_SQ2_VOL = (bgm_sq2_cfg & 0xC0) | 0x30 | v;
         if (sq2_env_pos < 7) sq2_env_pos++;
     }
     if (sfx_rem == 0 && sq1_on && bgm_sq1_cfg != 0xFF) {
-        v = env_tbl[bgm_sq1_cfg & 0x07][sq1_env_pos];
+        v = env_tbl[(unsigned char)(((bgm_sq1_cfg & 0x07) << 3) | sq1_env_pos)];
         if (v > 2) v -= 2;
         else if (v > 0) v = 1;
         APU_SQ1_VOL = (bgm_sq1_cfg & 0xC0) | 0x30 | v;
         if (sq1_env_pos < 7) sq1_env_pos++;
     }
     if (noise_sfx_tmr == 0 && drm_kind) {
-        v = drm_env_tbl[drm_kind][drm_pos];
+        v = drm_env_tbl[(unsigned char)((drm_kind << 3) | drm_pos)];
         APU_NOISE_VOL = 0x30 | v;
         if (v == 0 || drm_pos >= 5) {
             drm_kind = 0;
@@ -678,8 +678,26 @@ static void step_bgm_envelopes(void) {
 unsigned char sfx_pre_b0(void) {
     unsigned int acc;
 
-    /* Menu / Title screen guard: never allow stale level or boss music to keep playing */
-    if (game_state == STATE_MENU || game_state == STATE_TITLE) {
+    /* Fast path during gameplay: check STATE_PLAY first to save cycles on hot 4P frames */
+    if (game_state == STATE_PLAY) {
+        if (game_mode == MODE_ADVENTURE) {
+            if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0) {
+                boss_was_alive = 1;
+                if (music_on && bgm_track != BGM_VICTORY) {
+                    unsigned char want = (adv.boss_type < 14) ? boss_bgm_tbl[adv.boss_type] : BGM_BOSS_SHOGUN;
+                    if (bgm_track != want) bgm_start_b0(want);
+                }
+            } else if (boss_was_alive && adv.boss_hp == 0 && adv.clear == 1) {
+                boss_was_alive = 0;
+                start_boss_shriek();
+            }
+        } else if (arena_chr0_cur && !(frame_cnt & 31)) {
+            unsigned char p = (unsigned char)(frame_cnt >> 5);
+            if (p >= 6) p = (unsigned char)(p - 6);
+            if (p >= 3) p = (unsigned char)(p - 3);
+            MMC1_SET_CHR0((unsigned char)(arena_chr0_cur + (unsigned char)(p + (p << 2))));
+        }
+    } else if (game_state == STATE_MENU || game_state == STATE_TITLE) {
         boss_was_alive = 0;
         if (shriek_active) {
             shriek_active = 0;
@@ -691,17 +709,6 @@ unsigned char sfx_pre_b0(void) {
             if (bgm_track != BGM_TITLE) bgm_start_b0(BGM_TITLE);
         } else if (bgm_track != BGM_OFF) {
             bgm_stop_b0();
-        }
-    } else if (game_state == STATE_PLAY && game_mode == MODE_ADVENTURE) {
-        if (adv.boss_lock && adv.boss_active && adv.boss_hp > 0) {
-            boss_was_alive = 1;
-            if (music_on && bgm_track != BGM_VICTORY) {
-                unsigned char want = (adv.boss_type < 14) ? boss_bgm_tbl[adv.boss_type] : BGM_BOSS_SHOGUN;
-                if (bgm_track != want) bgm_start_b0(want);
-            }
-        } else if (boss_was_alive && adv.boss_hp == 0 && adv.clear == 1) {
-            boss_was_alive = 0;
-            start_boss_shriek();
         }
     }
 
@@ -758,7 +765,7 @@ void bgm_apply_b0(void) {
         idx = (unsigned char)(ev - 1);
         sq2_on = 1;
         sq2_env_pos = 1;
-        v = env_tbl[bgm_sq2_cfg & 0x07][0];
+        v = env_tbl[(unsigned char)((bgm_sq2_cfg & 0x07) << 3)];
         APU_SQ2_SWEEP = 0x08;
         APU_SQ2_VOL = (bgm_sq2_cfg & 0xC0) | 0x30 | v;
         APU_SQ2_LO = pulse_lo[idx];
@@ -775,7 +782,7 @@ void bgm_apply_b0(void) {
             idx = (unsigned char)(ev - 1);
             sq1_on = 1;
             sq1_env_pos = 1;
-            v = env_tbl[bgm_sq1_cfg & 0x07][0];
+            v = env_tbl[(unsigned char)((bgm_sq1_cfg & 0x07) << 3)];
             if (v > 2) v -= 2;
             else if (v > 0) v = 1;
             APU_SQ1_SWEEP = 0x08;
@@ -802,7 +809,7 @@ void bgm_apply_b0(void) {
         if (ev > 0 && ev < 8) {
             drm_kind = ev;
             drm_pos = 1;
-            APU_NOISE_VOL = 0x30 | drm_env_tbl[ev][0];
+            APU_NOISE_VOL = 0x30 | drm_env_tbl[(unsigned char)(ev << 3)];
             APU_NOISE_LO = drm_lo_tbl[ev];
             APU_NOISE_HI = 0x08;
         }

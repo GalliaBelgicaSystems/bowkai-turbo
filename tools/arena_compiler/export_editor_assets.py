@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export pixel-exact NES CHR-ROM tile and sprite PNGs for the web level editor."""
+"""Export pixel-exact NES CHR-ROM tile, sprite, biome theme, and scenic stamp PNGs for the web level editor."""
 
 import json
 import os
@@ -7,17 +7,18 @@ import sys
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tiles import BG_PALETTES, NES_RGB, SPR_PALETTES, TILES
+from tiles import BG_PALETTES, BG_STAMPS, BG_THEMES, NES_RGB, SKY_PRESETS, SPR_PALETTES, TILES
 from validate import REPO_ROOT
 
 CHR_PATH = os.path.join(REPO_ROOT, "assets", "tiles.chr")
 OUT_PUBLIC = os.path.join(REPO_ROOT, "tools", "level_editor", "public")
 OUT_TILES = os.path.join(OUT_PUBLIC, "tiles")
 OUT_SPRITES = os.path.join(OUT_PUBLIC, "sprites")
+OUT_THEMES = os.path.join(OUT_PUBLIC, "themes")
 
 
 def decode_tile_8x8(chr_data, bank, tile_idx):
-    """Return 8x8 list of 2-bit palette indices (0..3) from 8KB CHR-ROM."""
+    """Return 8x8 list of 2-bit palette indices (0..3) from 128KB CHR-ROM."""
     base = bank * 4096 + tile_idx * 16
     rows = []
     for y in range(8):
@@ -32,15 +33,37 @@ def decode_tile_8x8(chr_data, bank, tile_idx):
     return rows
 
 
-def render_bg_tile(chr_data, tile_idx, pal_idx):
-    pal = [NES_RGB[c] for c in BG_PALETTES[pal_idx]]
-    grid = decode_tile_8x8(chr_data, 0, tile_idx)
+def render_bg_tile(chr_data, bank, tile_idx, pal_hexes, transparent_bg=False):
+    pal = [NES_RGB[c] for c in pal_hexes]
+    grid = decode_tile_8x8(chr_data, bank, tile_idx)
     im = Image.new("RGBA", (8, 8))
     px = im.load()
     for y in range(8):
         for x in range(8):
-            r, g, b = pal[grid[y][x]]
-            px[x, y] = (r, g, b, 255)
+            c = grid[y][x]
+            if transparent_bg and c == 0:
+                px[x, y] = (0, 0, 0, 0)
+            else:
+                r, g, b = pal[c]
+                px[x, y] = (r, g, b, 255)
+    return im
+
+
+def render_stamp_png(chr_data, bank, stamp_def, pal_hexes):
+    """Render a multi-tile scenic stamp with transparent sky (index 0 -> alpha 0)."""
+    pal = [NES_RGB[c] for c in pal_hexes]
+    w, h = stamp_def["w"] * 8, stamp_def["h"] * 8
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    px = im.load()
+    for dx, dy, tile_idx in stamp_def["cells"]:
+        grid = decode_tile_8x8(chr_data, bank, tile_idx)
+        ox, oy = dx * 8, dy * 8
+        for y in range(8):
+            for x in range(8):
+                c = grid[y][x]
+                if c != 0:
+                    r, g, b = pal[c]
+                    px[ox + x, oy + y] = (r, g, b, 255)
     return im
 
 
@@ -64,7 +87,6 @@ def render_archer_16x16(chr_data, pal_idx, facing_left=False):
     pal = [NES_RGB[c] for c in SPR_PALETTES[pal_idx]]
     im = Image.new("RGBA", (16, 16))
     px = im.load()
-    # Idle 16x16 metasprite starts at PT1 0x00 (4 quadrants 0x00..0x03)
     for q in range(4):
         qx = (q & 1) * 8
         qy = (q >> 1) * 8
@@ -83,19 +105,51 @@ def render_archer_16x16(chr_data, pal_idx, facing_left=False):
 def main():
     with open(CHR_PATH, "rb") as f:
         chr_data = f.read()
-    assert len(chr_data) >= 8192, f"Expected >= 8192 bytes in {CHR_PATH}, got {len(chr_data)}"
+    assert len(chr_data) >= 131072, f"Expected 131072 bytes in {CHR_PATH}, got {len(chr_data)}"
 
     os.makedirs(OUT_TILES, exist_ok=True)
     os.makedirs(OUT_SPRITES, exist_ok=True)
+    os.makedirs(OUT_THEMES, exist_ok=True)
 
+    # Classic PT0 bank 0 tiles (opaque fallback + transparent sky for live sky tinting)
     for tile in TILES:
-        im = render_bg_tile(chr_data, tile["pt0"], tile["pal"])
-        im.save(os.path.join(OUT_TILES, f"{tile['id']}.png"))
+        render_bg_tile(chr_data, 0, tile["pt0"], BG_PALETTES[tile["pal"]], transparent_bg=False).save(
+            os.path.join(OUT_TILES, f"{tile['id']}.png")
+        )
 
-    # Also export divider bar (0x02), star full/none (0x06/0x07) for faithful HUD preview
-    render_bg_tile(chr_data, 0x02, 0).save(os.path.join(OUT_TILES, "divider.png"))
-    render_bg_tile(chr_data, 0x06, 3).save(os.path.join(OUT_TILES, "star_full.png"))
-    render_bg_tile(chr_data, 0x04, 3).save(os.path.join(OUT_TILES, "ammo_full.png"))
+    render_bg_tile(chr_data, 0, 0x02, BG_PALETTES[0]).save(os.path.join(OUT_TILES, "divider.png"))
+    render_bg_tile(chr_data, 0, 0x06, BG_PALETTES[3]).save(os.path.join(OUT_TILES, "star_full.png"))
+    render_bg_tile(chr_data, 0, 0x04, BG_PALETTES[3]).save(os.path.join(OUT_TILES, "ammo_full.png"))
+
+    # Per-theme transparent-sky tiles + scenic background stamps (with 3-step parallax frames!)
+    stamp_png_cnt = 0
+    for theme in BG_THEMES:
+        tid = theme["id"]
+        bank0 = theme["chr0"]
+        t_tiles_dir = os.path.join(OUT_THEMES, tid, "tiles")
+        os.makedirs(t_tiles_dir, exist_ok=True)
+        for tile in TILES:
+            render_bg_tile(chr_data, bank0, tile["pt0"], theme["palettes"][tile["pal"]], transparent_bg=True).save(
+                os.path.join(t_tiles_dir, f"{tile['id']}.png")
+            )
+        if theme["hasScenery"]:
+            t_stamps_dir = os.path.join(OUT_THEMES, tid, "stamps")
+            os.makedirs(t_stamps_dir, exist_ok=True)
+            for stamp in BG_STAMPS:
+                for p in range(4):
+                    pal_hexes = theme["palettes"][p]
+                    im0 = render_stamp_png(chr_data, bank0, stamp, pal_hexes)
+                    im0.save(os.path.join(t_stamps_dir, f"{stamp['id']}_p{p}.png"))
+                    stamp_png_cnt += 1
+                    if stamp["parallax"]:
+                        im0.save(os.path.join(t_stamps_dir, f"{stamp['id']}_p{p}_f0.png"))
+                        render_stamp_png(chr_data, bank0 + 5, stamp, pal_hexes).save(
+                            os.path.join(t_stamps_dir, f"{stamp['id']}_p{p}_f1.png")
+                        )
+                        render_stamp_png(chr_data, bank0 + 10, stamp, pal_hexes).save(
+                            os.path.join(t_stamps_dir, f"{stamp['id']}_p{p}_f2.png")
+                        )
+                        stamp_png_cnt += 3
 
     # Player spawn sprites (P1..P4)
     for p in range(4):
@@ -115,9 +169,11 @@ def main():
     render_sprite_8x8(chr_data, 0x41, 0).save(os.path.join(OUT_SPRITES, "pup_cloak.png"))
     render_sprite_8x8(chr_data, 0x42, 3).save(os.path.join(OUT_SPRITES, "chest.png"))
 
-    # Write palette/tile manifest for the editor frontend
     manifest = {
         "tiles": TILES,
+        "themes": BG_THEMES,
+        "skies": SKY_PRESETS,
+        "stamps": BG_STAMPS,
         "bgPalettes": [[f"#{NES_RGB[c][0]:02x}{NES_RGB[c][1]:02x}{NES_RGB[c][2]:02x}" for c in pal] for pal in BG_PALETTES],
         "sprPalettes": [[f"#{NES_RGB[c][0]:02x}{NES_RGB[c][1]:02x}{NES_RGB[c][2]:02x}" for c in pal] for pal in SPR_PALETTES],
     }
@@ -125,7 +181,10 @@ def main():
         json.dump(manifest, f, indent=2)
         f.write("\n")
 
-    print(f"Exported {len(TILES)} tile PNGs and 9 sprite PNGs to {os.path.relpath(OUT_PUBLIC, REPO_ROOT)}")
+    print(
+        f"Exported {len(TILES)} tile PNGs, {len(BG_THEMES)} theme tilesets, "
+        f"{stamp_png_cnt} scenic stamp PNGs, and 9 sprite PNGs to {os.path.relpath(OUT_PUBLIC, REPO_ROOT)}"
+    )
 
 
 if __name__ == "__main__":

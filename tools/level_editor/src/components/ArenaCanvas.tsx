@@ -5,8 +5,13 @@ import {
   ARENA_ROWS,
   ArenaData,
   AttrClash,
+  BG_STAMPS,
+  BgThemeId,
+  STAMP_BY_ID,
   TILE_BY_CHAR,
   TILES,
+  getEffectiveSkyRgb,
+  getEffectiveTheme,
   mirrorChar,
 } from '../model/Arena';
 import { EditLayer } from './LayerPanel';
@@ -17,6 +22,8 @@ interface ArenaCanvasProps {
   activeTool: ToolType;
   activeLayer: EditLayer;
   selectedTileChar: string;
+  selectedStampId: string;
+  selectedStampPal: 0 | 1 | 2 | 3;
   selectedSlot: number;
   symmetryX: boolean;
   zoom: number;
@@ -24,11 +31,15 @@ interface ArenaCanvasProps {
   showAttrGrid: boolean;
   showCollision: boolean;
   showEntities: boolean;
+  showBg: boolean;
+  animateParallax: boolean;
   clashes: AttrClash[];
   onPaintCell: (x: number, y: number, ch: string) => void;
   onPaintRect: (x0: number, y0: number, x1: number, y1: number, ch: string) => void;
   onFillCell: (x: number, y: number, ch: string) => void;
   onPickTile: (ch: string) => void;
+  onPlaceBgStamp: (stampId: string, x: number, y: number, pal: 0 | 1 | 2 | 3) => void;
+  onRemoveBgStampAt: (x: number, y: number) => void;
   onMoveSpawn: (slot: number, x: number, y: number) => void;
   onMovePowerup: (slot: number, x: number, y: number) => void;
   onMoveHazard: (slot: number, px: number, py: number) => void;
@@ -44,6 +55,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   activeTool,
   activeLayer,
   selectedTileChar,
+  selectedStampId,
+  selectedStampPal,
   selectedSlot,
   symmetryX,
   zoom,
@@ -51,11 +64,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   showAttrGrid,
   showCollision,
   showEntities,
+  showBg,
+  animateParallax,
   clashes,
   onPaintCell,
   onPaintRect,
   onFillCell,
   onPickTile,
+  onPlaceBgStamp,
+  onRemoveBgStampAt,
   onMoveSpawn,
   onMovePowerup,
   onMoveHazard,
@@ -67,16 +84,34 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   const [dragging, setDragging] = useState(false);
   const [rectStart, setRectStart] = useState<{ x: number; y: number } | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
+  const [parallaxFrame, setParallaxFrame] = useState<number>(0);
 
   const cellPx = 8 * zoom;
   const widthPx = ARENA_COLS * cellPx;
   const heightPx = TOTAL_NES_ROWS * cellPx;
 
-  // Load NES tile and sprite PNG assets once
+  const effectiveTheme: BgThemeId = getEffectiveTheme(arena);
+  const stampTheme: BgThemeId = effectiveTheme === 'classic' ? 'japan' : effectiveTheme;
+  const skyRgb = getEffectiveSkyRgb(arena);
+
+  // Live 3-step NES CHR parallax ticker (matches frame_cnt >> 5 % 3 ≈ 533ms/phase)
   useEffect(() => {
+    if (!animateParallax) {
+      setParallaxFrame(0);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setParallaxFrame((f) => (f + 1) % 3);
+    }, 530);
+    return () => window.clearInterval(id);
+  }, [animateParallax]);
+
+  // Load NES themed tiles, scenic stamps (incl. 3 parallax frames), and sprite PNGs
+  useEffect(() => {
+    let cancelled = false;
     const map = new Map<string, HTMLImageElement>();
     const urls: Array<[string, string]> = [
-      ...TILES.map((t): [string, string] => [`tile:${t.char}`, `/tiles/${t.id}.png`]),
+      ...TILES.map((t): [string, string] => [`tile:${t.char}`, `/themes/${effectiveTheme}/tiles/${t.id}.png`]),
       ['extra:divider', '/tiles/divider.png'],
       ['extra:star_full', '/tiles/star_full.png'],
       ['extra:ammo_full', '/tiles/ammo_full.png'],
@@ -89,21 +124,37 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       ['spr:pup2', '/sprites/pup_wings.png'],
     ];
 
+    for (const s of BG_STAMPS) {
+      for (let p = 0; p < 4; p++) {
+        if (s.parallax) {
+          for (let f = 0; f < 3; f++) {
+            urls.push([`stamp:${s.id}:${p}:${f}`, `/themes/${stampTheme}/stamps/${s.id}_p${p}_f${f}.png`]);
+          }
+        } else {
+          urls.push([`stamp:${s.id}:${p}:0`, `/themes/${stampTheme}/stamps/${s.id}_p${p}.png`]);
+        }
+      }
+    }
+
     let remaining = urls.length;
     urls.forEach(([key, src]) => {
       const img = new Image();
       img.onload = () => {
-        map.set(key, img);
+        if (!cancelled) map.set(key, img);
         remaining--;
-        if (remaining === 0) setImages(new Map(map));
+        if (remaining === 0 && !cancelled) setImages(new Map(map));
       };
       img.onerror = () => {
         remaining--;
-        if (remaining === 0) setImages(new Map(map));
+        if (remaining === 0 && !cancelled) setImages(new Map(map));
       };
       img.src = src;
     });
-  }, []);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveTheme, stampTheme]);
 
   // Main render pass
   useEffect(() => {
@@ -113,11 +164,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     if (!ctx) return;
 
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#0a0a0e';
+    ctx.fillStyle = skyRgb;
     ctx.fillRect(0, 0, widthPx, heightPx);
 
     // 1. HUD Preview (screen rows 0..2)
     ctx.save();
+    ctx.fillStyle = '#0a0a0e';
+    ctx.fillRect(0, 0, widthPx, 2 * cellPx);
     const divImg = images.get('extra:divider');
     const starImg = images.get('extra:star_full');
     const ammoImg = images.get('extra:ammo_full');
@@ -137,20 +190,61 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
       }
     }
-    ctx.fillStyle = 'rgba(10, 10, 14, 0.45)';
+    ctx.fillStyle = 'rgba(10, 10, 14, 0.35)';
     ctx.fillRect(0, 0, widthPx, ARENA_ROW_OFF * cellPx);
     ctx.restore();
 
-    // 2. Arena Grid (rows 3..28 => ar = 0..25)
+    // 1b. Scenic Background Stamps Layer (composited only into empty cells, behind foreground)
+    const bgStamps = arena.bg_stamps ?? [];
+    if (showBg && bgStamps.length > 0) {
+      for (const st of bgStamps) {
+        const sdef = STAMP_BY_ID.get(st.stamp);
+        if (!sdef) continue;
+        const fIdx = sdef.parallax ? parallaxFrame : 0;
+        const img = images.get(`stamp:${sdef.id}:${st.pal}:${fIdx}`);
+        if (!img) continue;
+        for (const [dx, dy] of sdef.cells) {
+          const cx = st.x + dx;
+          const cy = st.y + dy;
+          if (cx < 0 || cx >= ARENA_COLS || cy < 0 || cy >= ARENA_ROWS) continue;
+          if ((arena.rows[cy]?.[cx] ?? '.') !== '.') continue;
+          ctx.drawImage(
+            img,
+            dx * 8,
+            dy * 8,
+            8,
+            8,
+            cx * cellPx,
+            (cy + ARENA_ROW_OFF) * cellPx,
+            cellPx,
+            cellPx
+          );
+        }
+        if (activeLayer === 'background') {
+          ctx.strokeStyle = 'rgba(120, 210, 255, 0.45)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(
+            st.x * cellPx + 0.5,
+            (st.y + ARENA_ROW_OFF) * cellPx + 0.5,
+            sdef.w * cellPx - 1,
+            sdef.h * cellPx - 1
+          );
+        }
+      }
+    }
+
+    // 2. Arena Foreground Grid (rows 3..28 => ar = 0..25)
     for (let r = 0; r < ARENA_ROWS; r++) {
       const row = arena.rows[r] || '.'.repeat(ARENA_COLS);
       const py = (r + ARENA_ROW_OFF) * cellPx;
       for (let c = 0; c < ARENA_COLS; c++) {
         const ch = row[c] || '.';
         const px = c * cellPx;
-        const img = images.get(`tile:${ch}`);
-        if (img) {
-          ctx.drawImage(img, px, py, cellPx, cellPx);
+        if (ch !== '.') {
+          const img = images.get(`tile:${ch}`);
+          if (img) {
+            ctx.drawImage(img, px, py, cellPx, cellPx);
+          }
         }
         if (showCollision) {
           const colType = TILE_BY_CHAR.get(ch)?.col;
@@ -174,7 +268,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       }
     }
 
-    // 3. Row 29 bottom wrap strip preview (matches load_arena_b0)
+    // 3. Row 29 bottom wrap strip preview (matches load_arena_b3)
     const botRow = arena.rows[ARENA_ROWS - 1] || '';
     const stoneImg = images.get('tile:%');
     for (let c = 0; c < ARENA_COLS; c++) {
@@ -229,7 +323,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.stroke();
       }
       for (let sr = ARENA_ROW_OFF; sr <= ARENA_ROW_OFF + ARENA_ROWS; sr += 2) {
-        // Screen rows 2..3 share attr row 0, 4..5 share attr row 1, etc.
         const drawY = (sr & ~1) * cellPx + 0.5;
         ctx.beginPath();
         ctx.moveTo(0, drawY);
@@ -264,7 +357,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
     // 6. Entities overlay: Spawns, Powerups, Moving Hazards
     if (showEntities) {
-      // Spawns (16x16 sprite at tx*8, (ty+3)*8)
       arena.spawns.forEach((sp, i) => {
         const sx = sp.x * cellPx;
         const sy = (sp.y + ARENA_ROW_OFF) * cellPx;
@@ -283,7 +375,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.fillText(`P${i + 1}`, sx + 3, sy - 2);
       });
 
-      // Powerup pedestals
       arena.powerups.forEach((p, i) => {
         const px = p.x * cellPx;
         const py = (p.y + ARENA_ROW_OFF) * cellPx;
@@ -302,7 +393,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.fillText(`PUP${i + 1}`, px + 2, py - 2);
       });
 
-      // Hazards + patrol tracks
       arena.hazards.forEach((h, i) => {
         const scale = zoom;
         const minPxX = h.min_x * scale;
@@ -337,9 +427,45 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       });
     }
 
-    // 7. Hover & Rect preview cursor
+    // 7. Hover & Ghost Stamp / Rect preview cursor
     if (hover) {
-      if (activeLayer === 'terrain' && activeTool === 'rect' && rectStart) {
+      if (activeLayer === 'background' && activeTool !== 'eraser') {
+        const sdef = STAMP_BY_ID.get(selectedStampId);
+        if (sdef) {
+          const fIdx = sdef.parallax ? parallaxFrame : 0;
+          const ghostImg = images.get(`stamp:${sdef.id}:${selectedStampPal}:${fIdx}`);
+          const drawGhost = (gx: number, gy: number, stroke: string) => {
+            ctx.save();
+            ctx.globalAlpha = 0.65;
+            if (ghostImg) {
+              ctx.drawImage(
+                ghostImg,
+                gx * cellPx,
+                (gy + ARENA_ROW_OFF) * cellPx,
+                sdef.w * cellPx,
+                sdef.h * cellPx
+              );
+            }
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(
+              gx * cellPx + 1,
+              (gy + ARENA_ROW_OFF) * cellPx + 1,
+              sdef.w * cellPx - 2,
+              sdef.h * cellPx - 2
+            );
+            ctx.restore();
+          };
+          drawGhost(hover.x, hover.y, '#79c0ff');
+          if (symmetryX) {
+            const mx = ARENA_COLS - sdef.w - hover.x;
+            if (mx !== hover.x && mx >= 0 && mx + sdef.w <= ARENA_COLS) {
+              drawGhost(mx, hover.y, 'rgba(188, 140, 255, 0.85)');
+            }
+          }
+        }
+      } else if (activeLayer === 'terrain' && activeTool === 'rect' && rectStart) {
         const x0 = Math.min(rectStart.x, hover.x);
         const x1 = Math.max(rectStart.x, hover.x);
         const y0 = Math.min(rectStart.y, hover.y);
@@ -366,7 +492,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       } else {
         const hx = hover.x * cellPx;
         const hy = (hover.y + ARENA_ROW_OFF) * cellPx;
-        ctx.strokeStyle = '#ffffff';
+        ctx.strokeStyle = activeLayer === 'background' && activeTool === 'eraser' ? '#f85149' : '#ffffff';
         ctx.lineWidth = 1.5;
         const w = activeLayer === 'spawns' ? cellPx * 2 : cellPx;
         const h = activeLayer === 'spawns' ? cellPx * 2 : cellPx;
@@ -382,16 +508,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   }, [
     arena,
     images,
+    skyRgb,
     zoom,
     showGrid,
     showAttrGrid,
     showCollision,
     showEntities,
+    showBg,
+    parallaxFrame,
     clashes,
     hover,
     rectStart,
     activeLayer,
     activeTool,
+    selectedStampId,
+    selectedStampPal,
     selectedSlot,
     symmetryX,
     cellPx,
@@ -425,9 +556,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     if (!cell) return;
 
     if (e.button === 2) {
-      // Right-click eyedropper
-      const picked = arena.rows[cell.y]?.[cell.x] ?? '.';
-      onPickTile(picked);
+      if (activeLayer === 'background') {
+        onRemoveBgStampAt(cell.x, cell.y);
+      } else {
+        const picked = arena.rows[cell.y]?.[cell.x] ?? '.';
+        onPickTile(picked);
+      }
+      return;
+    }
+
+    if (activeLayer === 'background') {
+      if (activeTool === 'eraser') {
+        onRemoveBgStampAt(cell.x, cell.y);
+      } else {
+        onPlaceBgStamp(selectedStampId, cell.x, cell.y, selectedStampPal);
+      }
       return;
     }
 

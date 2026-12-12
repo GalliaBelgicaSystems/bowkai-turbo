@@ -4,6 +4,12 @@
 unsigned char puff_tmr[MAX_PUFFS];
 unsigned char puff_x[MAX_PUFFS];
 unsigned char puff_y[MAX_PUFFS];
+unsigned char arena_chr0_cur;
+
+/* Versus/Trials mode only uses $6000..$633F (32*26 = 832B) of WRAM for collision.
+   Use $6400..$673F to cache the final composited 32x26 nametable (foreground +
+   editor-placed scenic bg_stamps) so banner restores keep every backdrop intact. */
+#define arena_nt_buf ((unsigned char *)0x6400)
 
 /* Names live in this bank's RODATA, so they are copied out: callers in other
    banks would read the wrong data if we returned a pointer. */
@@ -59,24 +65,130 @@ static unsigned char tile_pal(unsigned char t) {
     return 0;     /* Wood / Torii / Lantern / Bridge */
 }
 
+static const unsigned char ar_q_mask[4] = { 0x03, 0x0C, 0x30, 0xC0 };
+static const unsigned char ar_q_val[16] = {
+    0x00, 0x00, 0x00, 0x00,
+    0x01, 0x04, 0x10, 0x40,
+    0x02, 0x08, 0x20, 0x80,
+    0x03, 0x0C, 0x30, 0xC0
+};
+static unsigned char *ar_attr_ptr;
+static unsigned char ar_st_pal;
+
+/* Attribute-safe scenic stamp writer into arena_nt_buf ($6400) and ar_attr_ptr[64].
+   Never overwrites foreground tiles and never clobbers a conflicting 2x2 attr block. */
+static void arena_bg_put_b3(unsigned char r, unsigned char c, unsigned char tile) {
+    unsigned int off;
+    unsigned char sr, aidx, q, want, r0, c0, dr, dc;
+    unsigned char *ap;
+    if (r >= ARENA_ROWS || c >= ARENA_COLS) return;
+    off = ((unsigned int)r << 5) + c;
+    if (arena_nt_buf[off] != TILE_EMPTY) return;
+
+    sr = (unsigned char)(r + ARENA_ROW_OFF);
+    aidx = (unsigned char)(((sr >> 2) << 3) | (c >> 2));
+    q = (unsigned char)((sr & 2) | ((c & 2) >> 1));
+    ap = ar_attr_ptr + aidx;
+    want = ar_q_val[(ar_st_pal << 2) | q];
+    if ((*ap & ar_q_mask[q]) != want) {
+        r0 = (sr & 1) ? (unsigned char)(r - 1) : r;
+        c0 = (unsigned char)(c & 0xFE);
+        for (dr = 0; dr < 2; dr++) {
+            unsigned char rr = (unsigned char)(r0 + dr);
+            if (rr >= ARENA_ROWS) continue;
+            for (dc = 0; dc < 2; dc++) {
+                unsigned char cc = (unsigned char)(c0 + dc);
+                if (cc >= ARENA_COLS) continue;
+                if (arena_nt_buf[((unsigned int)rr << 5) + cc] != TILE_EMPTY) return;
+            }
+        }
+        *ap = (unsigned char)((*ap & ~(unsigned int)ar_q_mask[q]) | want);
+    }
+    arena_nt_buf[off] = tile;
+}
+
+static void arena_bg_rect_b3(unsigned char r0, unsigned char c0,
+                             unsigned char tw, unsigned char th, unsigned char base_t) {
+    unsigned char dr, dc, t = base_t;
+    for (dr = 0; dr < th; dr++) {
+        for (dc = 0; dc < tw; dc++) {
+            arena_bg_put_b3((unsigned char)(r0 + dr), (unsigned char)(c0 + dc), t++);
+        }
+    }
+}
+
+static void arena_apply_stamp_b3(unsigned char sid, unsigned char c0, unsigned char r0, unsigned char pal) {
+    unsigned char dr, dc, t;
+    ar_st_pal = pal;
+    if (sid == 0) { /* fuji: 10x4 masked */
+        t = 0x91;
+        for (dc = 3; dc < 7; dc++)  arena_bg_put_b3(r0, (unsigned char)(c0 + dc), t++);
+        for (dc = 2; dc < 8; dc++)  arena_bg_put_b3((unsigned char)(r0 + 1), (unsigned char)(c0 + dc), t++);
+        for (dc = 0; dc < 10; dc++) arena_bg_put_b3((unsigned char)(r0 + 2), (unsigned char)(c0 + dc), t++);
+        for (dc = 0; dc < 10; dc++) arena_bg_put_b3((unsigned char)(r0 + 3), (unsigned char)(c0 + dc), t++);
+    } else if (sid == 1) { /* pagoda: 4x5 masked */
+        t = 0xAF;
+        arena_bg_put_b3(r0, (unsigned char)(c0 + 1), t++);
+        arena_bg_put_b3(r0, (unsigned char)(c0 + 2), t++);
+        for (dr = 1; dr < 5; dr++)
+            for (dc = 0; dc < 4; dc++)
+                arena_bg_put_b3((unsigned char)(r0 + dr), (unsigned char)(c0 + dc), t++);
+    } else if (sid == 2) { /* shrine: 6x3 */
+        arena_bg_rect_b3(r0, c0, 6, 3, 0xC1);
+    } else if (sid == 3) { /* tree: 4x4 masked */
+        t = 0xD3;
+        for (dr = 0; dr < 3; dr++)
+            for (dc = 0; dc < 4; dc++)
+                arena_bg_put_b3((unsigned char)(r0 + dr), (unsigned char)(c0 + dc), t++);
+        arena_bg_put_b3((unsigned char)(r0 + 3), (unsigned char)(c0 + 1), t++);
+        arena_bg_put_b3((unsigned char)(r0 + 3), (unsigned char)(c0 + 2), t++);
+    } else if (sid == 4) { /* mountains: 6x2 */
+        arena_bg_rect_b3(r0, c0, 6, 2, 0xE1);
+    } else if (sid == 5) { /* cloud_lg: 4x2 (parallax) */
+        arena_bg_rect_b3(r0, c0, 4, 2, 0xED);
+    } else if (sid == 6) { /* cloud_sm: 2x1 (parallax) */
+        arena_bg_put_b3(r0, c0, 0x8C);
+        arena_bg_put_b3(r0, (unsigned char)(c0 + 1), 0x8D);
+    } else if (sid == 7) { /* village: 3x2 */
+        arena_bg_rect_b3(r0, c0, 3, 2, 0xF5);
+    } else if (sid == 8) { /* bonsai: 2x2 */
+        arena_bg_rect_b3(r0, c0, 2, 2, 0xFB);
+    } else if (sid == 9) { /* lantern_tall: 1x2 */
+        arena_bg_put_b3(r0, c0, 0x7B);
+        arena_bg_put_b3((unsigned char)(r0 + 1), c0, 0x7C);
+    } else if (sid == 10) { /* fence: 2x1 */
+        arena_bg_put_b3(r0, c0, 0x7D);
+        arena_bg_put_b3(r0, (unsigned char)(c0 + 1), 0x7E);
+    } else if (sid == 11) { /* mist: 2x1 (parallax) */
+        arena_bg_put_b3(r0, c0, 0x90);
+        arena_bg_put_b3(r0, (unsigned char)(c0 + 1), 0x90);
+    } else if (sid == 12) { /* wisps: 2x2 (parallax) */
+        arena_bg_put_b3(r0, c0, 0x8E);
+        arena_bg_put_b3((unsigned char)(r0 + 1), (unsigned char)(c0 + 1), 0x8F);
+    }
+}
+
 void load_arena_b3(unsigned char idx) {
     const char * const *rows;
-    unsigned char r, c, t, col;
+    unsigned char r, c, t, col, bcnt;
     unsigned char nt_row[32];
     unsigned char attr[64];
     unsigned int off;
 
     if (idx >= ARENA_COUNT) idx = 0;
-    MMC1_SET_CHR0(0);
+    arena_chr0_cur = arena_chr0_tbl[idx];
+    MMC1_SET_CHR0(arena_chr0_cur);
     mmc1_set_chr1(1);
+    if (arena_chr0_cur) pal_bg(arena_pal_tbl[idx]);
     rows = all_arenas[idx];
     arena_has_spikes = arena_has_spikes_tbl[idx];
+    bcnt = arena_bg_cnt[idx];
 
     /* Clear attribute table and portal pair */
     for (c = 0; c < 64; c++) attr[c] = 0;
     portal_cnt = 0;
 
-    /* Populate arena_map in WRAM ($6000) and stream nametable rows 3..28 */
+    /* 1. Populate arena_map ($6000) collision and foreground tiles */
     for (r = 0; r < ARENA_ROWS; r++) {
         off = (unsigned int)r << 5;
         for (c = 0; c < ARENA_COLS; c++) {
@@ -100,8 +212,26 @@ void load_arena_b3(unsigned char idx) {
                 }
             }
         }
-        vram_adr(NTADR_A(0, r + ARENA_ROW_OFF));
-        vram_write(nt_row, 32);
+        if (!bcnt) {
+            vram_adr(NTADR_A(0, r + ARENA_ROW_OFF));
+            vram_write(nt_row, 32);
+        } else {
+            for (c = 0; c < 32; c++) arena_nt_buf[off + c] = nt_row[c];
+        }
+    }
+
+    /* 2. Composite editor-placed scenic background stamps into empty cells & stream VRAM */
+    if (bcnt) {
+        unsigned int boff = arena_bg_off[idx];
+        ar_attr_ptr = attr;
+        for (c = 0; c < bcnt; c++) {
+            const unsigned char *st = arena_bg_stamps[boff + c];
+            arena_apply_stamp_b3(st[0], st[1], st[2], st[3]);
+        }
+        for (r = 0; r < ARENA_ROWS; r++) {
+            vram_adr(NTADR_A(0, r + ARENA_ROW_OFF));
+            vram_write(&arena_nt_buf[(unsigned int)r << 5], 32);
+        }
     }
 
     /* Bottom border row 29 matches bottom row 25 wrap openings */
@@ -239,20 +369,34 @@ void load_arena_b3(unsigned char idx) {
 
 void restore_banner_area_b3(unsigned char idx) {
     const char * const *rows;
-    unsigned char sr, c, t, col;
+    unsigned char sr, c, t;
     unsigned char nt_row[24];
 
     if (idx >= ARENA_COUNT) idx = 0;
+    arena_chr0_cur = arena_chr0_tbl[idx];
+    if (arena_chr0_cur) {
+        MMC1_SET_CHR0(arena_chr0_cur);
+        pal_bg(arena_pal_tbl[idx]);
+    }
     rows = all_arenas[idx];
     arena_has_spikes = arena_has_spikes_tbl[idx];
 
     /* Banner covers nametable rows 12..16, cols 4..27 (arena rows 9..13) */
     for (sr = 12; sr <= 16; sr++) {
         unsigned char ar = sr - ARENA_ROW_OFF;
+        unsigned int off = (unsigned int)ar << 5;
         for (c = 0; c < 24; c++) {
-            char_to_tile_col(rows[ar][c + 4], &t, &col);
-            if (col == COL_CRACKED && arena_map[(ar << 5) + c + 4] == COL_EMPTY) {
-                t = TILE_EMPTY;
+            if (arena_bg_cnt[idx] > 0) {
+                t = arena_nt_buf[off + c + 4];
+                if (rows[ar][c + 4] == '*' && arena_map[off + c + 4] == COL_EMPTY) {
+                    t = TILE_EMPTY;
+                }
+            } else {
+                unsigned char col;
+                char_to_tile_col(rows[ar][c + 4], &t, &col);
+                if (col == COL_CRACKED && arena_map[off + c + 4] == COL_EMPTY) {
+                    t = TILE_EMPTY;
+                }
             }
             nt_row[c] = t;
         }

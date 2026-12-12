@@ -1,12 +1,18 @@
 import React from 'react';
+import { MAX_BG_STAMPS } from '../model/Arena';
 
-export type EditLayer = 'terrain' | 'spawns' | 'powerups' | 'hazards';
+export type EditLayer = 'terrain' | 'background' | 'spawns' | 'powerups' | 'hazards';
 
 interface LayerPanelProps {
   activeLayer: EditLayer;
   onSelectLayer: (layer: EditLayer) => void;
   showEntities: boolean;
   onToggleShowEntities: () => void;
+  showBg: boolean;
+  onToggleShowBg: () => void;
+  animateParallax: boolean;
+  onToggleAnimateParallax: () => void;
+  bgStampCount: number;
   spawnCount: number;
   powerupCount: number;
   hazardCount: number;
@@ -19,6 +25,11 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({
   onSelectLayer,
   showEntities,
   onToggleShowEntities,
+  showBg,
+  onToggleShowBg,
+  animateParallax,
+  onToggleAnimateParallax,
+  bgStampCount,
   spawnCount,
   powerupCount,
   hazardCount,
@@ -29,13 +40,22 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({
     <div className="panel layer-panel">
       <div className="panel-header">
         <h3>Edit Layer</h3>
-        <button
-          className={`btn-mini ${showEntities ? 'active' : ''}`}
-          onClick={onToggleShowEntities}
-          title="Toggle Spawns / Powerups / Hazards Overlay"
-        >
-          {showEntities ? '👁️ Entities' : '🙈 Hidden'}
-        </button>
+        <div className="btn-row">
+          <button
+            className={`btn-mini ${showBg ? 'active' : ''}`}
+            onClick={onToggleShowBg}
+            title="Toggle Background Scenery Overlay"
+          >
+            {showBg ? '🏞️ BG' : '🙈 BG'}
+          </button>
+          <button
+            className={`btn-mini ${showEntities ? 'active' : ''}`}
+            onClick={onToggleShowEntities}
+            title="Toggle Spawns / Powerups / Hazards Overlay"
+          >
+            {showEntities ? '👁️ Ent' : '🙈 Ent'}
+          </button>
+        </div>
       </div>
 
       <div className="layer-list">
@@ -43,9 +63,31 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({
           className={`layer-btn ${activeLayer === 'terrain' ? 'active' : ''}`}
           onClick={() => onSelectLayer('terrain')}
         >
-          <span>🗺️ Terrain & Tiles</span>
+          <span>🗺️ Terrain &amp; Tiles</span>
           <span className="badge">32×26</span>
         </button>
+
+        <button
+          className={`layer-btn ${activeLayer === 'background' ? 'active' : ''}`}
+          onClick={() => onSelectLayer('background')}
+        >
+          <span>🏞️ Background Scenery</span>
+          <span className="badge">
+            {bgStampCount}/{MAX_BG_STAMPS}
+          </span>
+        </button>
+
+        {activeLayer === 'background' && (
+          <div className="subslot-row">
+            <button
+              className={`slot-pill ${animateParallax ? 'active' : ''}`}
+              onClick={onToggleAnimateParallax}
+              title="Animate 3-step CHR parallax clouds, mist & wisps"
+            >
+              {animateParallax ? '✦ Parallax: ON' : '✦ Parallax: OFF'}
+            </button>
+          </div>
+        )}
 
         <button
           className={`layer-btn ${activeLayer === 'spawns' ? 'active' : ''}`}

@@ -706,3 +706,101 @@ body {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* Scenic Background Stamp Palette & Sky Swatches */
+.stamp-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stamp-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 7px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  color: var(--text-main);
+  cursor: pointer;
+  text-align: left;
+}
+
+.stamp-card:hover {
+  border-color: #58a6ff;
+}
+
+.stamp-card.selected {
+  border-color: #79c0ff;
+  background: rgba(31, 111, 235, 0.22);
+}
+
+.stamp-thumb-wrap {
+  width: 64px;
+  height: 36px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.stamp-thumb-img {
+  max-width: 60px;
+  max-height: 32px;
+  image-rendering: pixelated;
+}
+
+.sky-swatch-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.sky-swatch {
+  width: 28px;
+  height: 22px;
+  border-radius: 4px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+  padding: 0;
+}
+
+.sky-swatch:hover {
+  border-color: #ffffff;
+}
+
+.sky-swatch.active {
+  border-color: #ffd700;
+  box-shadow: 0 0 0 2px rgba(255, 215, 0, 0.35);
+}
+
+.bg-stamp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.bg-stamp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 6px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.bg-stamp-lbl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

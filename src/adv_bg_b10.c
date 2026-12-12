@@ -58,22 +58,22 @@ typedef struct {
 } BgRecipe;
 
 static const BgRecipe bg_recipes[ADV_STAGE_COUNT] = {
-    /* Stage 1: Bamboo Gauntlet (Spring Day: Mt. Fuji, clouds, sakura, bonsai, fences, lanterns) */
+    /* Stage 1: Bamboo Gauntlet (Outdoor Spring Day: Mt. Fuji, mountains, parallax clouds, sakura, shrine, lanterns, fences) */
     { BG_F_FUJI | BG_F_CLOUDS | BG_F_PCLOUDS | BG_F_MTNS,
-      PROP_TREE, PROP_BONSAI, PROP_FENCE, PROP_LANTERN, 0, 2, 22 },
-    /* Stage 2: Oni Citadel (Twilight: mountains, pagoda, shrine, village, lanterns) */
-    { BG_F_MTNS | BG_F_PCLOUDS | BG_F_PWISPS,
+      PROP_TREE, PROP_LANTERN, PROP_SHRINE, PROP_FENCE, 0, 2, 22 },
+    /* Stage 2: Oni Citadel (Twilight: mountains, parallax clouds, wisps, pagoda, shrine, village, lanterns) */
+    { BG_F_MTNS | BG_F_CLOUDS | BG_F_PCLOUDS | BG_F_PWISPS,
       PROP_PAGODA, PROP_SHRINE, PROP_VILLAGE, PROP_LANTERN, 0, 2, 21 },
-    /* Stage 3: Mist Temple (Misty Spring: Mt. Fuji, mountains, mist, shrine, sakura, bonsai) */
-    { BG_F_FUJI | BG_F_MTNS | BG_F_PCLOUDS | BG_F_PMIST,
-      PROP_SHRINE, PROP_TREE, PROP_LANTERN, PROP_BONSAI, 0, 2, 22 },
+    /* Stage 3: Mist Temple (Misty Spring: Mt. Fuji, mountains, parallax clouds, shrine, sakura, lanterns) */
+    { BG_F_FUJI | BG_F_MTNS | BG_F_CLOUDS | BG_F_PCLOUDS,
+      PROP_SHRINE, PROP_TREE, PROP_LANTERN, PROP_VILLAGE, 0, 2, 22 },
     /* Stage 4: Demon Spire (Volcanic Hell: erupting volcano, ash clouds, embers, skull pagoda, flaming trees) */
     { BG_F_FUJI | BG_F_CLOUDS | BG_F_PWISPS | BG_F_PCLOUDS,
       PROP_PAGODA, PROP_TREE, PROP_LANTERN, PROP_FENCE, 0, 1, 21 },
-    /* Stage 5: Frost Temple (Winter Day: snowy Mt. Fuji, icy mountains, snow, pagoda, shrine, frosted trees) */
-    { BG_F_FUJI | BG_F_MTNS | BG_F_CLOUDS | BG_F_PWISPS,
+    /* Stage 5: Frost Temple (Winter Day: snowy Mt. Fuji, icy mountains, snow, parallax clouds, pagoda, shrine, frosted trees) */
+    { BG_F_FUJI | BG_F_MTNS | BG_F_CLOUDS | BG_F_PCLOUDS | BG_F_PWISPS,
       PROP_PAGODA, PROP_TREE, PROP_SHRINE, PROP_BONSAI, 1, 2, 22 },
-    /* Stage 6: Sky Shrine (Celestial Sky: golden Mt. Fuji on cloud sea, floating shrines, pagoda, trees) */
+    /* Stage 6: Sky Shrine (Celestial Sky: golden Mt. Fuji on cloud sea, floating shrines, parallax clouds, pagoda, trees) */
     { BG_F_FUJI | BG_F_CLOUDS | BG_F_PCLOUDS | BG_F_PWISPS | BG_F_PMIST,
       PROP_PAGODA, PROP_TREE, PROP_SHRINE, PROP_LANTERN, 0, 1, 17 },
     /* Stage 7 (Zone 0): Tiger Lair (War-Torn Night: dark mountains, ash, burning village, fences, lanterns) */
@@ -82,14 +82,14 @@ static const BgRecipe bg_recipes[ADV_STAGE_COUNT] = {
     /* Stage 8 (Zone 0): Crimson Keep (Hellish Night: erupting volcano, embers, temple, pagoda, flaming trees) */
     { BG_F_FUJI | BG_F_MTNS | BG_F_PWISPS,
       PROP_SHRINE, PROP_PAGODA, PROP_TREE, PROP_LANTERN, 0, 1, 21 },
-    /* Stage 9: Iron Pagoda (Stormy Twilight: mountains, clouds, 5-story pagoda, village, bonsai, lanterns) */
+    /* Stage 9: Iron Pagoda (Stormy Twilight: mountains, parallax clouds, 5-story pagoda, village, lanterns) */
     { BG_F_MTNS | BG_F_CLOUDS | BG_F_PCLOUDS | BG_F_PWISPS,
-      PROP_PAGODA, PROP_VILLAGE, PROP_BONSAI, PROP_LANTERN, 0, 1, 22 },
-    /* Stage 10: Ember Dunes (Volcanic Inferno: volcano, magma mountains, embers, flaming trees, village, fences) */
-    { BG_F_FUJI | BG_F_MTNS | BG_F_PWISPS | BG_F_PCLOUDS,
+      PROP_PAGODA, PROP_VILLAGE, PROP_LANTERN, PROP_FENCE, 0, 1, 22 },
+    /* Stage 10: Ember Dunes (Volcanic Inferno: volcano, magma mountains, ash clouds, embers, flaming trees, village) */
+    { BG_F_FUJI | BG_F_MTNS | BG_F_CLOUDS | BG_F_PCLOUDS | BG_F_PWISPS,
       PROP_TREE, PROP_VILLAGE, PROP_FENCE, PROP_LANTERN, 0, 1, 22 },
-    /* Stage 11: Winter Palace (Arctic Twilight: snowy Mt. Fuji, icy mountains, snowfall, shrine, frosted trees) */
-    { BG_F_FUJI | BG_F_MTNS | BG_F_PWISPS | BG_F_PCLOUDS,
+    /* Stage 11: Winter Palace (Arctic Twilight: snowy Mt. Fuji, icy mountains, parallax clouds, snowfall, shrine, frosted trees) */
+    { BG_F_FUJI | BG_F_MTNS | BG_F_CLOUDS | BG_F_PCLOUDS | BG_F_PWISPS,
       PROP_SHRINE, PROP_TREE, PROP_PAGODA, PROP_LANTERN, 1, 2, 22 },
     /* Stage 12: Sky Ascent (Celestial Tall Ascent: floating cloud shrines, parallax clouds/stars, Mt. Fuji) */
     { BG_F_FUJI | BG_F_CLOUDS | BG_F_PCLOUDS | BG_F_PWISPS | BG_F_PMIST,
@@ -328,17 +328,47 @@ static void bg_stamp_tree(unsigned char r0, unsigned char c0, unsigned char pal,
     BG_PUT((unsigned char)(r0 + 3), (unsigned char)(c0 + 2), bg_t++, bot_pal);
 }
 
+/* Count solid floor tiles along row r from c0 for width w (ensures props/landmarks never float over pits) */
+static unsigned char bg_solid_count(unsigned char r, unsigned char c0, unsigned char w) {
+    unsigned char cnt = 0;
+    if (r >= bg_nrows || (unsigned int)c0 + w >= bg_ncols) return 0;
+    bg_p0 = bg_row_ptr(r) + c0;
+    for (bg_dc = 0; bg_dc < w; bg_dc++) {
+        bg_cur = bg_p0[bg_dc];
+        if (BG_IS_SOLID(bg_cur)) cnt++;
+    }
+    return cnt;
+}
+
+/* Scan down column c on a flat stage to find the primary top walkable floor row (0 if none) */
+static unsigned char bg_find_flat_floor(unsigned char c) {
+    unsigned char r, prev_t, cur_t;
+    ((unsigned char *)&bg_p2)[0] = c;
+    ((unsigned char *)&bg_p2)[1] = 0x67;
+    prev_t = *bg_p2;
+    ((unsigned char *)&bg_p2)[1] = 0x68;
+    for (r = 8; r < bg_rmax; r++) {
+        cur_t = *bg_p2;
+        if (prev_t == TILE_EMPTY && BG_IS_SOLID(cur_t)) return r;
+        prev_t = cur_t;
+        ((unsigned char *)&bg_p2)[1]++;
+    }
+    return 0;
+}
+
 static unsigned char bg_try_prop(unsigned char prop, unsigned char floor_r, unsigned char c,
                                  const BgRecipe *rec) {
     unsigned char share_floor = (unsigned char)((floor_r + ARENA_ROW_OFF) & 1);
     if (c & 1) c++;
     if (prop == PROP_PAGODA) {
-        if (floor_r >= 7 && bg_rect_clear((unsigned char)(floor_r - 5), c, 4, 5)) {
+        if (floor_r >= 8 && bg_solid_count(floor_r, c, 4) == 4 &&
+            bg_rect_clear((unsigned char)(floor_r - 6), c, 4, 6)) {
             bg_stamp_pagoda((unsigned char)(floor_r - 5), c, share_floor ? 1 : 0);
             return 6;
         }
     } else if (prop == PROP_SHRINE) {
-        if (floor_r >= 5 && bg_rect_clear((unsigned char)(floor_r - 3), c, 6, 3)) {
+        if (floor_r >= 6 && bg_solid_count(floor_r, c, 6) == 6 &&
+            bg_rect_clear((unsigned char)(floor_r - 4), c, 6, 4)) {
             bg_t = 0xC1;
             for (bg_dr = 0; bg_dr < 3; bg_dr++) {
                 bg_pr = (unsigned char)(floor_r - 3 + bg_dr);
@@ -352,12 +382,14 @@ static unsigned char bg_try_prop(unsigned char prop, unsigned char floor_r, unsi
             return 8;
         }
     } else if (prop == PROP_TREE) {
-        if (floor_r >= 6 && bg_rect_clear((unsigned char)(floor_r - 4), c, 4, 4)) {
+        if (floor_r >= 7 && bg_solid_count(floor_r, c, 4) == 4 &&
+            bg_rect_clear((unsigned char)(floor_r - 5), c, 4, 5)) {
             bg_stamp_tree((unsigned char)(floor_r - 4), c, rec->tree_pal, share_floor ? 1 : rec->tree_pal);
             return 6;
         }
     } else if (prop == PROP_VILLAGE) {
-        if (floor_r >= 4 && bg_rect_clear((unsigned char)(floor_r - 2), c, 3, 2)) {
+        if (floor_r >= 5 && bg_solid_count(floor_r, c, 3) == 3 &&
+            bg_rect_clear((unsigned char)(floor_r - 3), c, 3, 3)) {
             bg_t = 0xF5;
             for (bg_dr = 0; bg_dr < 2; bg_dr++) {
                 bg_pr = (unsigned char)(floor_r - 2 + bg_dr);
@@ -371,19 +403,23 @@ static unsigned char bg_try_prop(unsigned char prop, unsigned char floor_r, unsi
             return 5;
         }
     } else if (prop == PROP_BONSAI) {
-        if (floor_r >= 4 && bg_rect_clear((unsigned char)(floor_r - 2), c, 2, 2)) {
+        if (floor_r >= 5 && bg_solid_count(floor_r, c, 2) == 2 &&
+            bg_rect_clear((unsigned char)(floor_r - 3), c, 2, 3)) {
             bg_stamp_rect((unsigned char)(floor_r - 2), c, 2, 2, 0xFB, 1);
             return 4;
         }
     } else if (prop == PROP_LANTERN) {
-        if (floor_r >= 4 && bg_rect_clear((unsigned char)(floor_r - 2), c, 1, 2)) {
+        if (floor_r >= 5 && bg_solid_count(floor_r, c, 1) == 1 &&
+            bg_rect_clear((unsigned char)(floor_r - 3), c, 1, 3)) {
+            /* Stone lantern looks crisp in Pal 1 (grey cobble/stone) or Pal 3 */
             bg_pp4 = share_floor ? 4 : 12;
             bg_pr = (unsigned char)(floor_r - 2); bg_pc = c; bg_pt = 0x7B; bg_put_fast();
             bg_pr = (unsigned char)(floor_r - 1); bg_pc = c; bg_pt = 0x7C; bg_put_fast();
             return 3;
         }
     } else if (prop == PROP_FENCE) {
-        if (floor_r >= 3 && bg_rect_clear((unsigned char)(floor_r - 1), c, 4, 1)) {
+        if (floor_r >= 4 && bg_solid_count(floor_r, c, 4) == 4 &&
+            bg_rect_clear((unsigned char)(floor_r - 2), c, 4, 2)) {
             bg_pp4 = share_floor ? 4 : 12;
             bg_pr = (unsigned char)(floor_r - 1);
             bg_pc = c; bg_pt = 0x7D; bg_put_fast();
@@ -464,8 +500,8 @@ void adv_paint_backdrop_b10(unsigned char stage) {
                     }
                     if (step) {
                         p_idx++;
-                        if (c >= (unsigned char)(x_lim - step - 11)) break;
-                        c = (unsigned char)(c + step + 5);
+                        if (c >= (unsigned char)(x_lim - step - 15)) break;
+                        c = (unsigned char)(c + step + 9);
                         continue;
                     }
                 }
@@ -502,35 +538,48 @@ void adv_paint_backdrop_b10(unsigned char stage) {
         }
     }
 
-    /* === PASS 2: Distant Horizon Landmarks (Mt. Fuji / Volcano + Mountain Range) === */
+    /* === PASS 2: Ground-Anchored Horizon Landmarks (NEVER floating, NEVER sliced in half) === */
     if (!bg_tall) {
-        unsigned char hr = rec->hor_r;
-        if ((hr + ARENA_ROW_OFF) & 1) hr--;
-
         if (rec->flags & BG_F_FUJI) {
-            c = (unsigned char)(14 + ((((stage << 2) + (stage << 1)) + (adv.zone ? 10 : 0)) & 14));
-            if (c & 1) c++;
+            /* Scan for completely unobstructed 10x4 pockets resting flush on even-aligned solid ground */
+            c = 10;
             while (c < (unsigned char)(bg_ncols - 12)) {
                 if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
-                bg_stamp_fuji((unsigned char)(hr - 4), c);
-                if (c >= (unsigned char)(bg_ncols - 68)) break;
-                c = (unsigned char)(c + 56);
+                f_r = bg_find_flat_floor((unsigned char)(c + 5));
+                if (f_r >= 12 && ((f_r + ARENA_ROW_OFF) & 1) == 0 &&
+                    bg_solid_count(f_r, c, 10) >= 8 &&
+                    bg_rect_clear((unsigned char)(f_r - 4), c, 10, 4)) {
+                    bg_stamp_fuji((unsigned char)(f_r - 4), c);
+                    if (c >= (unsigned char)(bg_ncols - 62)) break;
+                    c = (unsigned char)(c + 50);
+                    continue;
+                }
+                c = (unsigned char)(c + 2);
             }
         }
 
         if (rec->flags & BG_F_MTNS) {
-            r = (unsigned char)(hr - 2);
+            /* Ground-anchored 6x2 distant mountain strips: only where solid ground spans
+               all 6 cols underneath and the full 6x2 silhouette is unobstructed. */
             bg_pp4 = 8;
             bg_t = 1;
-            for (c = 2; c < (unsigned char)(bg_ncols - 6); c = (unsigned char)(c + 6)) {
+            for (c = 2; c < (unsigned char)(bg_ncols - 8); c = (unsigned char)(c + 6)) {
                 if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
-                bg_put2x2_flat(r, c, 0xE1, 0xE7);
-                bg_put2x2_flat(r, (unsigned char)(c + 2), 0xE3, 0xE9);
-                bg_put2x2_flat(r, (unsigned char)(c + 4), 0xE5, 0xEB);
+                f_r = bg_find_flat_floor((unsigned char)(c + 3));
+                if (f_r >= 12 && ((f_r + ARENA_ROW_OFF) & 1) == 0 &&
+                    bg_solid_count(f_r, c, 6) == 6 &&
+                    bg_rect_clear((unsigned char)(f_r - 2), c, 6, 2)) {
+                    r = (unsigned char)(f_r - 2);
+                    bg_put2x2_flat(r, c, 0xE1, 0xE7);
+                    bg_put2x2_flat(r, (unsigned char)(c + 2), 0xE3, 0xE9);
+                    bg_put2x2_flat(r, (unsigned char)(c + 4), 0xE5, 0xEB);
+                }
             }
         }
 
         if (rec->flags & BG_F_PMIST) {
+            unsigned char hr = rec->hor_r;
+            if ((hr + ARENA_ROW_OFF) & 1) hr--;
             bg_pr = (unsigned char)(hr - 1);
             bg_pt = 0x90;
             bg_pp4 = 8;
@@ -543,63 +592,94 @@ void adv_paint_backdrop_b10(unsigned char stage) {
         if (rec->flags & BG_F_FUJI) {
             c = 8;
             while (c < (unsigned char)(bg_ncols - 12)) {
-                bg_stamp_fuji(5, c);
+                if (bg_rect_clear(5, c, 10, 4)) {
+                    bg_stamp_fuji(5, c);
+                }
                 if (c >= (unsigned char)(bg_ncols - 48)) break;
                 c = (unsigned char)(c + 36);
             }
         }
         if (rec->flags & BG_F_MTNS) {
             for (c = 2; c < (unsigned char)(bg_ncols - 6); c = (unsigned char)(c + 6)) {
-                bg_stamp_rect(9, c, 6, 2, 0xE1, 2);
+                if (bg_rect_clear(9, c, 6, 2)) {
+                    bg_stamp_rect(9, c, 6, 2, 0xE1, 2);
+                }
             }
         }
     }
 
-    /* === PASS 3: Sky Layer (4x2 Fluffy Clouds / Floating Shrines + 3-Step Parallax Bands) === */
+    /* === PASS 3: Sky Layer (Authentic 4x2 Large + 2x1 Small Parallax Reference Clouds) === */
     if (rec->flags & BG_F_CLOUDS) {
-        unsigned char cr_max = bg_tall ? (unsigned char)(bg_nrows - 12) : 8;
-        unsigned char cr_step = bg_tall ? 14 : 6;
-        for (r = 3; r < cr_max; r = (unsigned char)(r + cr_step)) {
-            if ((r + ARENA_ROW_OFF) & 1) r++;
-            c = (unsigned char)(6 + (((r + (r << 1)) + (stage << 2)) & 14));
+        if (!bg_tall) {
+            unsigned char alt = 0;
+            c = (unsigned char)(6 + ((stage << 2) & 6));
             if (c & 1) c++;
             while (c < (unsigned char)(bg_ncols - 6)) {
                 if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
-                if (!bg_tall) {
-                    if (bg_rect_clear(r, c, 4, 2)) {
-                        bg_pp4 = 8;
-                        bg_t = 1;
-                        bg_put2x2_flat(r, c, 0xED, 0xF1);
-                        bg_put2x2_flat(r, (unsigned char)(c + 2), 0xEF, 0xF3);
-                    }
-                } else if (bg_rect_clear(r, c, 4, 2)) {
-                    bg_stamp_rect(r, c, 4, 2, 0xED, 2);
+                r = (alt & 1) ? 5 : 3;
+                if (bg_rect_clear(r, c, 4, 2)) {
+                    bg_pp4 = 8;
+                    bg_t = 1;
+                    bg_put2x2_flat(r, c, 0xED, 0xF1);
+                    bg_put2x2_flat(r, (unsigned char)(c + 2), 0xEF, 0xF3);
                 }
-                if (c >= (unsigned char)(bg_ncols - 28)) break;
-                c = (unsigned char)(c + 22);
+                alt++;
+                if (c >= (unsigned char)(bg_ncols - 24)) break;
+                c = (unsigned char)(c + 18);
+            }
+        } else {
+            unsigned char cr_max = (unsigned char)(bg_nrows - 12);
+            for (r = 3; r < cr_max; r = (unsigned char)(r + 12)) {
+                if ((r + ARENA_ROW_OFF) & 1) r++;
+                c = (unsigned char)(6 + (((r + (r << 1)) + (stage << 2)) & 10));
+                if (c & 1) c++;
+                while (c < (unsigned char)(bg_ncols - 6)) {
+                    if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
+                    if (bg_rect_clear(r, c, 4, 2)) {
+                        bg_stamp_rect(r, c, 4, 2, 0xED, 2);
+                    }
+                    if (c >= (unsigned char)(bg_ncols - 24)) break;
+                    c = (unsigned char)(c + 18);
+                }
             }
         }
     }
 
     if (rec->flags & BG_F_PCLOUDS) {
-        unsigned char max_r = bg_tall ? (unsigned char)(bg_nrows - 10) : 8;
-        unsigned char r_inc = bg_tall ? 18 : 6;
+        /* Authentic 2x1 small reference clouds (0x8C..0x8D, parallax-shifted 0/3/5px)
+           staggered naturally in the sky gaps between the 4x2 large reference clouds. */
         bg_pp4 = 8;
-        for (r = 3; r < max_r; r = (unsigned char)(r + r_inc)) {
-            if ((r + ARENA_ROW_OFF) & 1) r++;
-            for (c = 2; c < (unsigned char)(bg_ncols - 4); c = (unsigned char)(c + 2)) {
-                if (((c + (stage << 2)) & 15) < 6) {
-                    if (!bg_tall) {
-                        bg_t = 0;
-                        bg_put2x2_flat(r, c, 0x8C, 0x8D);
-                    } else {
-                        bg_pr = r; bg_pt = 0x8C;
-                        bg_pc = c; bg_put_fast();
-                        bg_pc = (unsigned char)(c + 1); bg_put_fast();
-                        bg_pr = (unsigned char)(r + 1); bg_pt = 0x8D;
-                        bg_pc = c; bg_put_fast();
-                        bg_pc = (unsigned char)(c + 1); bg_put_fast();
+        if (!bg_tall) {
+            unsigned char alt = 1;
+            c = (unsigned char)(14 + ((stage << 2) & 6));
+            if (c & 1) c++;
+            while (c < (unsigned char)(bg_ncols - 4)) {
+                if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
+                r = (alt & 1) ? 7 : 3;
+                if (bg_rect_clear(r, c, 2, 1)) {
+                    bg_pr = r;
+                    bg_pc = c; bg_pt = 0x8C; bg_put_fast();
+                    bg_pc = (unsigned char)(c + 1); bg_pt = 0x8D; bg_put_fast();
+                }
+                alt++;
+                if (c >= (unsigned char)(bg_ncols - 24)) break;
+                c = (unsigned char)(c + 18);
+            }
+        } else {
+            unsigned char max_r = (unsigned char)(bg_nrows - 10);
+            for (r = 7; r < max_r; r = (unsigned char)(r + 12)) {
+                if ((r + ARENA_ROW_OFF) & 1) r++;
+                c = (unsigned char)(12 + (((r << 1) + (stage << 2)) & 10));
+                if (c & 1) c++;
+                while (c < (unsigned char)(bg_ncols - 4)) {
+                    if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
+                    if (bg_rect_clear(r, c, 2, 1)) {
+                        bg_pr = r;
+                        bg_pc = c; bg_pt = 0x8C; bg_put_fast();
+                        bg_pc = (unsigned char)(c + 1); bg_pt = 0x8D; bg_put_fast();
                     }
+                    if (c >= (unsigned char)(bg_ncols - 22)) break;
+                    c = (unsigned char)(c + 18);
                 }
             }
         }

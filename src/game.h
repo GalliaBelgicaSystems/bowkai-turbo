@@ -566,6 +566,7 @@ extern unsigned char pt_pal[MAX_PARTICLES];
 extern unsigned char puff_tmr[MAX_PUFFS];
 extern unsigned char puff_x[MAX_PUFFS];
 extern unsigned char puff_y[MAX_PUFFS];
+extern unsigned char arena_chr0_cur;
 
 extern unsigned char game_state;
 extern unsigned char state_timer;

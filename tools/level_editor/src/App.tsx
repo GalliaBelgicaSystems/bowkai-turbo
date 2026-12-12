@@ -5,10 +5,15 @@ import {
   ARENA_ROW_OFF,
   ARENA_ROWS,
   ArenaData,
+  BgStampPlacement,
+  MAX_BG_STAMPS,
   MovingHazard,
+  STAMP_BY_ID,
   TILE_BY_CHAR,
   TILES,
   createBlankArena,
+  getEffectiveSkyRgb,
+  getEffectiveTheme,
   mirrorChar,
   validateArenaLocal,
 } from './model/Arena';
@@ -49,6 +54,8 @@ export const App: React.FC = () => {
   const [activeTool, setActiveTool] = useState<ToolType>('brush');
   const [activeLayer, setActiveLayer] = useState<EditLayer>('terrain');
   const [selectedTileChar, setSelectedTileChar] = useState<string>('#');
+  const [selectedStampId, setSelectedStampId] = useState<string>('cloud_lg');
+  const [selectedStampPal, setSelectedStampPal] = useState<0 | 1 | 2 | 3>(2);
   const [selectedSlot, setSelectedSlot] = useState<number>(0);
   const [symmetryX, setSymmetryX] = useState<boolean>(true);
   const [zoom, setZoom] = useState<number>(3);
@@ -56,6 +63,8 @@ export const App: React.FC = () => {
   const [showAttrGrid, setShowAttrGrid] = useState<boolean>(true);
   const [showCollision, setShowCollision] = useState<boolean>(false);
   const [showEntities, setShowEntities] = useState<boolean>(true);
+  const [showBg, setShowBg] = useState<boolean>(true);
+  const [animateParallax, setAnimateParallax] = useState<boolean>(true);
   const [hoverPos, setHoverPos] = useState<{ x: number; y: number } | null>(null);
 
   const [history, setHistory] = useState<ArenaData[]>([]);
@@ -322,6 +331,66 @@ export const App: React.FC = () => {
     setIsDirty(true);
   }, []);
 
+  const handlePlaceBgStamp = useCallback(
+    (stampId: string, x: number, y: number, pal: 0 | 1 | 2 | 3) => {
+      const sdef = STAMP_BY_ID.get(stampId);
+      if (!sdef) return;
+      pushHistoryImmediate((prev) => {
+        const nextTheme = prev.theme && prev.theme !== 'classic' ? prev.theme : 'japan';
+        const nextSky = prev.sky ?? (nextTheme === 'japan' ? '0x21' : undefined);
+        const cur = [...(prev.bg_stamps ?? [])];
+        const addOne = (px: number, py: number) => {
+          if (cur.length >= MAX_BG_STAMPS) return;
+          const dup = cur.findIndex((s) => s.stamp === stampId && s.x === px && s.y === py);
+          if (dup >= 0) {
+            cur[dup] = { stamp: stampId, x: px, y: py, pal };
+          } else {
+            cur.push({ stamp: stampId, x: px, y: py, pal });
+          }
+        };
+        addOne(x, y);
+        if (symmetryX) {
+          const mx = ARENA_COLS - sdef.w - x;
+          if (mx !== x && mx >= 0 && mx + sdef.w <= ARENA_COLS) {
+            addOne(mx, y);
+          }
+        }
+        return {
+          ...prev,
+          theme: nextTheme,
+          ...(nextSky ? { sky: nextSky } : {}),
+          bg_stamps: cur,
+        };
+      });
+      setStatusMsg(`Placed ${sdef.name} at (${x}, ${y})`);
+    },
+    [pushHistoryImmediate, symmetryX]
+  );
+
+  const handleRemoveBgStampAt = useCallback(
+    (x: number, y: number) => {
+      const cur = arena.bg_stamps ?? [];
+      let hitIdx = -1;
+      for (let i = cur.length - 1; i >= 0; i--) {
+        const st = cur[i];
+        const sdef = STAMP_BY_ID.get(st.stamp);
+        if (!sdef) continue;
+        if (x >= st.x && x < st.x + sdef.w && y >= st.y && y < st.y + sdef.h) {
+          hitIdx = i;
+          break;
+        }
+      }
+      if (hitIdx < 0) return;
+      const hit = cur[hitIdx];
+      pushHistoryImmediate((prev) => ({
+        ...prev,
+        bg_stamps: (prev.bg_stamps ?? []).filter((_, idx) => idx !== hitIdx),
+      }));
+      setStatusMsg(`Removed ${STAMP_BY_ID.get(hit.stamp)?.name ?? hit.stamp}`);
+    },
+    [arena.bg_stamps, pushHistoryImmediate]
+  );
+
   // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -395,7 +464,9 @@ export const App: React.FC = () => {
       <Toolbar
         activeTool={activeTool}
         onSelectTool={(t) => {
-          setActiveLayer('terrain');
+          if (activeLayer !== 'background' || (t !== 'brush' && t !== 'eraser')) {
+            setActiveLayer('terrain');
+          }
           setActiveTool(t);
         }}
         symmetryX={symmetryX}
@@ -444,6 +515,11 @@ export const App: React.FC = () => {
             onSelectLayer={setActiveLayer}
             showEntities={showEntities}
             onToggleShowEntities={() => setShowEntities((v) => !v)}
+            showBg={showBg}
+            onToggleShowBg={() => setShowBg((v) => !v)}
+            animateParallax={animateParallax}
+            onToggleAnimateParallax={() => setAnimateParallax((v) => !v)}
+            bgStampCount={(arena.bg_stamps ?? []).length}
             spawnCount={arena.spawns.length}
             powerupCount={arena.powerups.length}
             hazardCount={arena.hazards.length}
@@ -451,12 +527,24 @@ export const App: React.FC = () => {
             onSelectSlot={setSelectedSlot}
           />
           <TilePalette
+            activeLayer={activeLayer}
+            theme={getEffectiveTheme(arena)}
+            skyRgb={getEffectiveSkyRgb(arena)}
             selectedTileChar={selectedTileChar}
             onSelectTile={(ch) => {
               setSelectedTileChar(ch);
               setActiveLayer('terrain');
               if (activeTool === 'eraser' || activeTool === 'eyedropper') setActiveTool('brush');
             }}
+            selectedStampId={selectedStampId}
+            selectedStampPal={selectedStampPal}
+            onSelectStamp={(id, defaultPal) => {
+              setSelectedStampId(id);
+              setSelectedStampPal(defaultPal);
+              setActiveLayer('background');
+              setActiveTool('brush');
+            }}
+            onSelectStampPal={setSelectedStampPal}
           />
         </aside>
 
@@ -466,6 +554,8 @@ export const App: React.FC = () => {
             activeTool={activeTool}
             activeLayer={activeLayer}
             selectedTileChar={selectedTileChar}
+            selectedStampId={selectedStampId}
+            selectedStampPal={selectedStampPal}
             selectedSlot={selectedSlot}
             symmetryX={symmetryX}
             zoom={zoom}
@@ -473,6 +563,8 @@ export const App: React.FC = () => {
             showAttrGrid={showAttrGrid}
             showCollision={showCollision}
             showEntities={showEntities}
+            showBg={showBg}
+            animateParallax={animateParallax}
             clashes={localValidation.clashes}
             onPaintCell={paintCell}
             onPaintRect={paintRect}
@@ -483,6 +575,8 @@ export const App: React.FC = () => {
               setActiveTool('brush');
               setStatusMsg(`Picked tile '${ch}' (${TILE_BY_CHAR.get(ch)?.name})`);
             }}
+            onPlaceBgStamp={handlePlaceBgStamp}
+            onRemoveBgStampAt={handleRemoveBgStampAt}
             onMoveSpawn={moveSpawn}
             onMovePowerup={movePowerup}
             onMoveHazard={moveHazard}
@@ -497,9 +591,25 @@ export const App: React.FC = () => {
             validation={localValidation}
             arenaList={arenaList}
             onUpdateMeta={(patch) => {
-              setArena((prev) => ({ ...prev, ...patch }));
-              setIsDirty(true);
+              pushHistoryImmediate((prev) => ({ ...prev, ...patch }));
             }}
+            onRemoveBgStamp={(idx) =>
+              pushHistoryImmediate((prev) => ({
+                ...prev,
+                bg_stamps: (prev.bg_stamps ?? []).filter((_, i) => i !== idx),
+              }))
+            }
+            onCycleBgStampPal={(idx) =>
+              pushHistoryImmediate((prev) => ({
+                ...prev,
+                bg_stamps: (prev.bg_stamps ?? []).map((s: BgStampPlacement, i: number) =>
+                  i === idx ? { ...s, pal: (((s.pal + 1) & 3) as 0 | 1 | 2 | 3) } : s
+                ),
+              }))
+            }
+            onClearBgStamps={() =>
+              pushHistoryImmediate((prev) => ({ ...prev, bg_stamps: [] }))
+            }
             onUpdateSpawn={(idx, x, y) =>
               pushHistoryImmediate((prev) => ({
                 ...prev,

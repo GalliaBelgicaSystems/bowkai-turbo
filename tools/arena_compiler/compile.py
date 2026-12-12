@@ -7,7 +7,16 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tiles import ARENA_COLS, ARENA_ROWS, MAX_HAZARDS, MAX_PLAYERS, MAX_PUPS
+from tiles import (
+    ARENA_COLS,
+    ARENA_ROWS,
+    MAX_HAZARDS,
+    MAX_PLAYERS,
+    MAX_PUPS,
+    SKY_BY_ID,
+    STAMP_BY_ID,
+    THEME_BY_ID,
+)
 from validate import ARENAS_DIR, REGISTRY_PATH, REPO_ROOT, validate_arena
 
 OUT_DEFS = os.path.join(REPO_ROOT, "src", "arenas_defs.h")
@@ -146,6 +155,52 @@ def compile_arenas(out_defs=OUT_DEFS, out_content=OUT_CONTENT):
     emit_haz_arr("hazard_init_maxx", "unsigned char", "max_x")
     emit_haz_arr("hazard_init_miny", "unsigned char", "min_y", add_y_top=True)
     emit_haz_arr("hazard_init_maxy", "unsigned char", "max_y", add_y_top=True)
+
+    # Theme CHR0 bank, per-arena sky-customized BG palette, and scenic background stamps
+    chr0_vals = []
+    pal_rows = []
+    bg_offs = []
+    bg_cnts = []
+    flat_stamps = []
+    for idx, (data, _) in enumerate(arenas):
+        stamps = data.get("bg_stamps", []) or []
+        theme_id = data.get("theme", "classic")
+        if stamps and theme_id == "classic":
+            theme_id = "japan"
+        tinfo = THEME_BY_ID.get(theme_id, THEME_BY_ID["classic"])
+        chr0_vals.append(str(tinfo["chr0"]))
+        sky_id = data.get("sky") or tinfo["defaultSky"]
+        sky_hex = SKY_BY_ID.get(sky_id, SKY_BY_ID["0x0F"])["hex"]
+        pal16 = []
+        for p in tinfo["palettes"]:
+            pal16.extend([sky_hex, p[1], p[2], p[3]])
+        pal_str = ", ".join(f"0x{b:02X}" for b in pal16)
+        comma = "," if idx < count - 1 else ""
+        pal_rows.append(f"    /* {data['id'].upper()} ({theme_id}, sky={sky_id}) */\n    {{ {pal_str} }}{comma}")
+        bg_offs.append(str(len(flat_stamps)))
+        bg_cnts.append(str(len(stamps)))
+        for st in stamps:
+            sdef = STAMP_BY_ID[st["stamp"]]
+            flat_stamps.append((sdef["c_id"], int(st["x"]), int(st["y"]), int(st.get("pal", sdef["defaultPal"]))))
+
+    lines.append(f"static const unsigned char arena_chr0_tbl[ARENA_COUNT] = {{ {', '.join(chr0_vals)} }};")
+    lines.append("")
+    lines.append("static const unsigned char arena_pal_tbl[ARENA_COUNT][16] = {")
+    lines.extend(pal_rows)
+    lines.append("};")
+    lines.append("")
+    lines.append(f"static const unsigned int arena_bg_off[ARENA_COUNT] = {{ {', '.join(bg_offs)} }};")
+    lines.append(f"static const unsigned char arena_bg_cnt[ARENA_COUNT] = {{ {', '.join(bg_cnts)} }};")
+    lines.append("")
+    if not flat_stamps:
+        lines.append("static const unsigned char arena_bg_stamps[1][4] = { { 0, 0, 0, 0 } };")
+    else:
+        lines.append(f"static const unsigned char arena_bg_stamps[{len(flat_stamps)}][4] = {{")
+        for si, (cid, sx, sy, sp) in enumerate(flat_stamps):
+            comma = "," if si < len(flat_stamps) - 1 else ""
+            lines.append(f"    {{ {cid}, {sx}, {sy}, {sp} }}{comma}")
+        lines.append("};")
+    lines.append("")
 
     lines.append("#endif /* ARENAS_CONTENT_H */")
     lines.append("")

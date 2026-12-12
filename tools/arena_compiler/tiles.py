@@ -1,4 +1,4 @@
-"""Canonical tile, collision, palette, and mirror definitions for BOWKAI TURBO."""
+"""Canonical tile, collision, palette, biome theme, scenic stamp, and mirror definitions for BOWKAI TURBO."""
 
 ARENA_COLS = 32
 ARENA_ROWS = 26
@@ -6,21 +6,31 @@ ARENA_ROW_OFF = 3
 MAX_PLAYERS = 4
 MAX_PUPS = 2
 MAX_HAZARDS = 2
+MAX_BG_STAMPS = 24
 
-# NES 2C02 PPU RGB entries used by BOWKAI TURBO palettes
+# NES 2C02 PPU RGB entries used by BOWKAI TURBO palettes (classic + all 5 biome themes)
 NES_RGB = {
+    0x00: (102, 102, 102),
     0x01: (20, 36, 132),
+    0x02: (36, 24, 148),
+    0x06: (128, 16, 8),
     0x07: (116, 36, 8),
     0x08: (76, 56, 0),
     0x0A: (8, 84, 24),
     0x0F: (10, 10, 14),
+    0x10: (173, 173, 173),
     0x11: (32, 92, 212),
     0x12: (56, 68, 228),
     0x16: (204, 48, 36),
+    0x17: (152, 76, 8),
     0x19: (68, 152, 28),
     0x1A: (28, 168, 68),
+    0x1C: (0, 128, 136),
     0x20: (236, 238, 236),
+    0x21: (64, 176, 248),
     0x27: (224, 156, 24),
+    0x2A: (80, 216, 104),
+    0x2C: (72, 208, 216),
     0x30: (252, 252, 252),
     0x37: (248, 224, 176),
 }
@@ -38,6 +48,248 @@ SPR_PALETTES = [
     [0x0F, 0x0F, 0x1A, 0x37],  # P3: Jade Green
     [0x0F, 0x0F, 0x27, 0x30],  # P4: Imperial Gold
 ]
+
+# Selectable sky color presets (universal PPU color index 0)
+SKY_PRESETS = [
+    {"id": "0x0F", "hex": 0x0F, "name": "Night Black",     "rgb": "#0a0a0e"},
+    {"id": "0x01", "hex": 0x01, "name": "Dusk Indigo",     "rgb": "#142484"},
+    {"id": "0x02", "hex": 0x02, "name": "Storm Twilight",  "rgb": "#241894"},
+    {"id": "0x06", "hex": 0x06, "name": "Volcanic Red",    "rgb": "#801008"},
+    {"id": "0x11", "hex": 0x11, "name": "Winter / Mist",   "rgb": "#205cd4"},
+    {"id": "0x21", "hex": 0x21, "name": "Spring / Sky",    "rgb": "#40b0f8"},
+]
+SKY_BY_ID = {s["id"]: s for s in SKY_PRESETS}
+SKY_BY_HEX = {s["hex"]: s for s in SKY_PRESETS}
+
+# Biome themes matching CHR0 banks (0 = Classic, 14..18 = Stage Scenic Themes w/ 3-step parallax)
+BG_THEMES = [
+    {
+        "id": "classic",
+        "name": "Classic Dojo (No Scenic Atlas)",
+        "chr0": 0,
+        "defaultSky": "0x0F",
+        "hasScenery": False,
+        "palettes": [
+            [0x0F, 0x07, 0x16, 0x37],
+            [0x0F, 0x0A, 0x19, 0x20],
+            [0x0F, 0x01, 0x11, 0x30],
+            [0x0F, 0x08, 0x27, 0x30],
+        ],
+    },
+    {
+        "id": "japan",
+        "name": "Japan (Sakura / Village)",
+        "chr0": 14,
+        "defaultSky": "0x21",
+        "hasScenery": True,
+        "palettes": [
+            [0x21, 0x07, 0x16, 0x37],
+            [0x21, 0x08, 0x17, 0x10],
+            [0x21, 0x01, 0x11, 0x30],
+            [0x21, 0x0F, 0x27, 0x30],
+        ],
+    },
+    {
+        "id": "ice",
+        "name": "Ice (Frost Temple)",
+        "chr0": 15,
+        "defaultSky": "0x11",
+        "hasScenery": True,
+        "palettes": [
+            [0x11, 0x07, 0x16, 0x30],
+            [0x11, 0x01, 0x21, 0x30],
+            [0x11, 0x02, 0x2C, 0x30],
+            [0x11, 0x0F, 0x27, 0x30],
+        ],
+    },
+    {
+        "id": "hell",
+        "name": "Hell (Volcanic Jigoku)",
+        "chr0": 16,
+        "defaultSky": "0x06",
+        "hasScenery": True,
+        "palettes": [
+            [0x06, 0x0F, 0x16, 0x27],
+            [0x06, 0x0F, 0x16, 0x27],
+            [0x06, 0x0F, 0x16, 0x37],
+            [0x06, 0x0F, 0x27, 0x30],
+        ],
+    },
+    {
+        "id": "wartorn",
+        "name": "War-Torn (Iron Ruins)",
+        "chr0": 17,
+        "defaultSky": "0x02",
+        "hasScenery": True,
+        "palettes": [
+            [0x02, 0x07, 0x16, 0x37],
+            [0x02, 0x00, 0x10, 0x37],
+            [0x02, 0x00, 0x10, 0x30],
+            [0x02, 0x0F, 0x27, 0x30],
+        ],
+    },
+    {
+        "id": "sky",
+        "name": "Sky (Celestial Shrine)",
+        "chr0": 18,
+        "defaultSky": "0x21",
+        "hasScenery": True,
+        "palettes": [
+            [0x21, 0x08, 0x27, 0x30],
+            [0x21, 0x11, 0x2C, 0x30],
+            [0x21, 0x1C, 0x27, 0x30],
+            [0x21, 0x0F, 0x27, 0x30],
+        ],
+    },
+]
+THEME_BY_ID = {t["id"]: t for t in BG_THEMES}
+
+# Modular multi-tile scenic background stamps matching PT0 Banks 14..18 (and parallax 19..28).
+# Order defines the numeric C enum stamp_id (0..12) used in src/arenas.c!
+BG_STAMPS = [
+    {
+        "id": "fuji",
+        "c_id": 0,
+        "name": "Mt. Fuji / Volcano",
+        "w": 10,
+        "h": 4,
+        "defaultPal": 2,
+        "parallax": False,
+        "cells": (
+            [[c, 0, 0x91 + i] for i, c in enumerate(range(3, 7))]
+            + [[c, 1, 0x95 + i] for i, c in enumerate(range(2, 8))]
+            + [[c, 2, 0x9B + i] for i, c in enumerate(range(10))]
+            + [[c, 3, 0xA5 + i] for i, c in enumerate(range(10))]
+        ),
+    },
+    {
+        "id": "pagoda",
+        "c_id": 1,
+        "name": "5-Story Pagoda",
+        "w": 4,
+        "h": 5,
+        "defaultPal": 0,
+        "parallax": False,
+        "cells": (
+            [[1, 0, 0xAF], [2, 0, 0xB0]]
+            + [[c, r, 0xB1 + (r - 1) * 4 + c] for r in range(1, 5) for c in range(4)]
+        ),
+    },
+    {
+        "id": "shrine",
+        "c_id": 2,
+        "name": "Grand Shrine",
+        "w": 6,
+        "h": 3,
+        "defaultPal": 0,
+        "parallax": False,
+        "cells": [[c, r, 0xC1 + r * 6 + c] for r in range(3) for c in range(6)],
+    },
+    {
+        "id": "tree",
+        "c_id": 3,
+        "name": "Large Tree",
+        "w": 4,
+        "h": 4,
+        "defaultPal": 0,
+        "parallax": False,
+        "cells": (
+            [[c, r, 0xD3 + r * 4 + c] for r in range(3) for c in range(4)]
+            + [[1, 3, 0xDF], [2, 3, 0xE0]]
+        ),
+    },
+    {
+        "id": "mountains",
+        "c_id": 4,
+        "name": "Mountain Range",
+        "w": 6,
+        "h": 2,
+        "defaultPal": 2,
+        "parallax": False,
+        "cells": [[c, r, 0xE1 + r * 6 + c] for r in range(2) for c in range(6)],
+    },
+    {
+        "id": "cloud_lg",
+        "c_id": 5,
+        "name": "Large Cloud (Parallax)",
+        "w": 4,
+        "h": 2,
+        "defaultPal": 2,
+        "parallax": True,
+        "cells": [[c, r, 0xED + r * 4 + c] for r in range(2) for c in range(4)],
+    },
+    {
+        "id": "cloud_sm",
+        "c_id": 6,
+        "name": "Small Cloud (Parallax)",
+        "w": 2,
+        "h": 1,
+        "defaultPal": 2,
+        "parallax": True,
+        "cells": [[0, 0, 0x8C], [1, 0, 0x8D]],
+    },
+    {
+        "id": "village",
+        "c_id": 7,
+        "name": "Distant Village",
+        "w": 3,
+        "h": 2,
+        "defaultPal": 2,
+        "parallax": False,
+        "cells": [[c, r, 0xF5 + r * 3 + c] for r in range(2) for c in range(3)],
+    },
+    {
+        "id": "bonsai",
+        "c_id": 8,
+        "name": "Pine Bonsai",
+        "w": 2,
+        "h": 2,
+        "defaultPal": 1,
+        "parallax": False,
+        "cells": [[c, r, 0xFB + r * 2 + c] for r in range(2) for c in range(2)],
+    },
+    {
+        "id": "lantern_tall",
+        "c_id": 9,
+        "name": "Stone Lantern",
+        "w": 1,
+        "h": 2,
+        "defaultPal": 3,
+        "parallax": False,
+        "cells": [[0, 0, 0x7B], [0, 1, 0x7C]],
+    },
+    {
+        "id": "fence",
+        "c_id": 10,
+        "name": "Lattice Fence",
+        "w": 2,
+        "h": 1,
+        "defaultPal": 3,
+        "parallax": False,
+        "cells": [[0, 0, 0x7D], [1, 0, 0x7E]],
+    },
+    {
+        "id": "mist",
+        "c_id": 11,
+        "name": "Horizon Mist (Parallax)",
+        "w": 2,
+        "h": 1,
+        "defaultPal": 2,
+        "parallax": True,
+        "cells": [[0, 0, 0x90], [1, 0, 0x90]],
+    },
+    {
+        "id": "wisps",
+        "c_id": 12,
+        "name": "Sky Wisps (Parallax)",
+        "w": 2,
+        "h": 2,
+        "defaultPal": 2,
+        "parallax": True,
+        "cells": [[0, 0, 0x8E], [1, 1, 0x8F]],
+    },
+]
+STAMP_BY_ID = {s["id"]: s for s in BG_STAMPS}
 
 # Collision enum values (matching src/game.h)
 COL_EMPTY = 0

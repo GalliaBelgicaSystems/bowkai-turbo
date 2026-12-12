@@ -642,8 +642,12 @@ void adv_paint_backdrop_b10(unsigned char stage) {
         }
     }
 
-    /* === PASS 3: Sky Layer (Authentic 4x2 Large + 2x1 Small Parallax Reference Clouds) === */
-    if (rec->flags & BG_F_CLOUDS) {
+    /* === PASS 3: Sky Layer ===
+       Moving sky clouds are now rendered as smooth multi-layer OAM_BEHIND parallax
+       sprites in adv_clouds_oam_b10() (100% static when standing still, silky 0.25x
+       and 0.50x parallax when moving). On Sky stages (6 & 12), 0xED..0xF4 are
+       static floating celestial shrine islands in the background. */
+    if ((rec->flags & BG_F_CLOUDS) && (stage == 5 || stage == 11)) {
         if (!bg_tall) {
             unsigned char alt = 0;
             c = (unsigned char)(6 + ((stage << 2) & 6));
@@ -679,46 +683,6 @@ void adv_paint_backdrop_b10(unsigned char stage) {
         }
     }
 
-    if (rec->flags & BG_F_PCLOUDS) {
-        /* Authentic 2x1 small reference clouds (0x8C..0x8D, parallax-shifted 0/3/5px)
-           staggered naturally in the sky gaps between the 4x2 large reference clouds. */
-        bg_pp4 = 8;
-        if (!bg_tall) {
-            unsigned char alt = 1;
-            c = (unsigned char)(14 + ((stage << 2) & 6));
-            if (c & 1) c++;
-            while (c < (unsigned char)(bg_ncols - 4)) {
-                if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
-                r = (alt & 1) ? 7 : 3;
-                if (bg_rect_clear(r, c, 2, 1)) {
-                    bg_pr = r;
-                    bg_pc = c; bg_pt = 0x8C; bg_put_fast();
-                    bg_pc = (unsigned char)(c + 1); bg_pt = 0x8D; bg_put_fast();
-                }
-                alt++;
-                if (c >= (unsigned char)(bg_ncols - 24)) break;
-                c = (unsigned char)(c + 18);
-            }
-        } else {
-            unsigned char max_r = (unsigned char)(bg_nrows - 10);
-            for (r = 7; r < max_r; r = (unsigned char)(r + 12)) {
-                if ((r + ARENA_ROW_OFF) & 1) r++;
-                c = (unsigned char)(12 + (((r << 1) + (stage << 2)) & 10));
-                if (c & 1) c++;
-                while (c < (unsigned char)(bg_ncols - 4)) {
-                    if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
-                    if (bg_rect_clear(r, c, 2, 1)) {
-                        bg_pr = r;
-                        bg_pc = c; bg_pt = 0x8C; bg_put_fast();
-                        bg_pc = (unsigned char)(c + 1); bg_pt = 0x8D; bg_put_fast();
-                    }
-                    if (c >= (unsigned char)(bg_ncols - 22)) break;
-                    c = (unsigned char)(c + 18);
-                }
-            }
-        }
-    }
-
     if (rec->flags & BG_F_PWISPS) {
         unsigned char max_r = bg_tall ? (unsigned char)(bg_nrows - 6) : 11;
         bg_pp4 = 8;
@@ -731,4 +695,154 @@ void adv_paint_backdrop_b10(unsigned char stage) {
             }
         }
     }
+}
+
+/* === Smooth Multi-Layer OAM_BEHIND Parallax Sky Clouds (PRG10) ===
+   100% static when the player/camera is stationary; glides smoothly at 0.25x (far)
+   and 0.50x (mid) horizontal parallax + 0.125x vertical parallax on tall stages.
+   Drawn LAST in OAM (lowest sprite priority) with OAM_BEHIND (0x20), so clouds pass
+   naturally behind all walls, platforms, trees, pagodas, and Mt. Fuji, and never
+   steal priority from gameplay sprites. Four strictly disjoint Y bands ensure <= 4
+   cloud sprites on any scanline. */
+static const unsigned char stage_cloud_attr[ADV_STAGE_COUNT] = {
+    0x21, /* Stage 1: Bamboo Gauntlet (cobalt/white) */
+    0x21, /* Stage 2: Oni Citadel (night blue/white) */
+    0x21, /* Stage 3: Mist Temple (cobalt/white) */
+    0x20, /* Stage 4: Demon Spire (crimson/ash) */
+    0x21, /* Stage 5: Frost Temple (arctic blue/white) */
+    0x23, /* Stage 6: Sky Shrine (gold/white) */
+    0x21, /* Stage 7: Tiger Lair Z0 (storm clouds) */
+    0x20, /* Stage 8: Crimson Keep Z0 (volcanic ash) */
+    0x21, /* Stage 9: Iron Pagoda (twilight clouds) */
+    0x20, /* Stage 10: Ember Dunes (volcanic ash) */
+    0x21, /* Stage 11: Winter Palace (arctic clouds) */
+    0x23  /* Stage 12: Sky Ascent (gold/white) */
+};
+
+static unsigned int cl_bx;
+static unsigned int cl_tx;
+static unsigned char cl_cy;
+static unsigned char cl_a;
+static unsigned char cl_ah;
+static unsigned char cl_yoff;
+static unsigned int cl_far;
+static unsigned int cl_mid;
+static unsigned int cl_so;
+
+#define CLOUD_PUT_EDGE(ox, tile, fl) do { \
+    cl_tx = cl_bx + (ox); \
+    if (cl_tx >= 24 && cl_tx < 280) { \
+        zp_sx = (unsigned char)((unsigned char)cl_tx - 24); \
+        zp_sy = cl_cy; \
+        zp_st = (tile); \
+        zp_sa = (fl); \
+        fast_spr(); \
+    } \
+} while (0)
+
+static void draw_cloud_4x2_b10(unsigned char y) {
+    if (cl_bx >= 280 || spr_idx >= 232) return;
+    if (cl_bx >= 24 && cl_bx < 224) {
+        unsigned char sx = (unsigned char)((unsigned char)cl_bx - 24);
+        zp_sy = y;
+        zp_st = SPR_CLOUD_TOP;
+        zp_sa = cl_a;  zp_sx = (unsigned char)(sx + 8);  fast_spr();
+        zp_sa = cl_ah; zp_sx = (unsigned char)(sx + 16); fast_spr();
+        zp_sy = (unsigned char)(y + 8);
+        zp_sa = cl_a;
+        zp_st = SPR_CLOUD_EDGE; zp_sx = sx;                       fast_spr();
+        zp_st = SPR_CLOUD_MID;  zp_sx = (unsigned char)(sx + 8);  fast_spr();
+        zp_sa = cl_ah;
+        zp_sx = (unsigned char)(sx + 16);                         fast_spr();
+        zp_st = SPR_CLOUD_EDGE; zp_sx = (unsigned char)(sx + 24); fast_spr();
+    } else {
+        cl_cy = y;
+        CLOUD_PUT_EDGE(8,  SPR_CLOUD_TOP,  cl_a);
+        CLOUD_PUT_EDGE(16, SPR_CLOUD_TOP,  cl_ah);
+        cl_cy = (unsigned char)(y + 8);
+        CLOUD_PUT_EDGE(0,  SPR_CLOUD_EDGE, cl_a);
+        CLOUD_PUT_EDGE(8,  SPR_CLOUD_MID,  cl_a);
+        CLOUD_PUT_EDGE(16, SPR_CLOUD_MID,  cl_ah);
+        CLOUD_PUT_EDGE(24, SPR_CLOUD_EDGE, cl_ah);
+    }
+}
+
+static void draw_cloud_3x2_b10(unsigned char y) {
+    if (cl_bx >= 280 || spr_idx >= 240) return;
+    if (cl_bx >= 24 && cl_bx < 232) {
+        unsigned char sx = (unsigned char)((unsigned char)cl_bx - 24);
+        zp_sy = y;
+        zp_st = SPR_CLOUD_TOP;  zp_sa = cl_a;  zp_sx = (unsigned char)(sx + 8);  fast_spr();
+        zp_sy = (unsigned char)(y + 8);
+        zp_st = SPR_CLOUD_EDGE; zp_sx = sx;                       fast_spr();
+        zp_st = SPR_CLOUD_MID;  zp_sx = (unsigned char)(sx + 8);  fast_spr();
+        zp_st = SPR_CLOUD_EDGE; zp_sa = cl_ah; zp_sx = (unsigned char)(sx + 16); fast_spr();
+    } else {
+        cl_cy = y;
+        CLOUD_PUT_EDGE(8,  SPR_CLOUD_TOP,  cl_a);
+        cl_cy = (unsigned char)(y + 8);
+        CLOUD_PUT_EDGE(0,  SPR_CLOUD_EDGE, cl_a);
+        CLOUD_PUT_EDGE(8,  SPR_CLOUD_MID,  cl_a);
+        CLOUD_PUT_EDGE(16, SPR_CLOUD_EDGE, cl_ah);
+    }
+}
+
+static void draw_cloud_2x1_b10(unsigned char y) {
+    if (cl_bx >= 280 || spr_idx >= 248) return;
+    if (cl_bx >= 24 && cl_bx < 240) {
+        unsigned char sx = (unsigned char)((unsigned char)cl_bx - 24);
+        zp_sy = y;
+        zp_st = SPR_CLOUD_EDGE;
+        zp_sa = cl_a;  zp_sx = sx;                      fast_spr();
+        zp_sa = cl_ah; zp_sx = (unsigned char)(sx + 8); fast_spr();
+    } else {
+        cl_cy = y;
+        CLOUD_PUT_EDGE(0,  SPR_CLOUD_EDGE, cl_a);
+        CLOUD_PUT_EDGE(8,  SPR_CLOUD_EDGE, cl_ah);
+    }
+}
+
+void adv_clouds_oam_b10(void) {
+    unsigned char stg = adv.stage;
+
+    if (stg >= ADV_STAGE_COUNT) return;
+    /* Skip full-BG boss arenas (Stage 7 Gashadokuro, Stage 8 Yamata-no-Orochi) */
+    if ((stg == 6 || stg == 7) && !adv.has_portal) return;
+
+    cl_a = stage_cloud_attr[stg];
+    cl_ah = (unsigned char)(cl_a | OAM_FLIP_H);
+    cl_far = adv.cam_x >> 2;  /* 0.25x distant cumulus layer */
+    cl_mid = adv.cam_x >> 1;  /* 0.50x mid wispy cloud layer */
+    cl_so = (unsigned int)((stg & 7) << 4);
+
+    if (adv.rows > 26) {
+        unsigned char cs = (unsigned char)(adv.cam_y >> 3);
+        cl_yoff = (cs < 48) ? (unsigned char)(48 - cs) : 0;
+    } else {
+        cl_yoff = 0;
+    }
+
+    /* Cloud 0: Large 4x2 cumulus (Far 0.25x, y = 32..47 + yoff, twin-wrapped mod 512) */
+    cl_bx = (56 + cl_so - cl_far) & 511;
+    if (cl_bx < 280) draw_cloud_4x2_b10((unsigned char)(32 + cl_yoff));
+    cl_bx ^= 256;
+    if (cl_bx < 280) draw_cloud_4x2_b10((unsigned char)(32 + cl_yoff));
+
+    /* Cloud 1: Small 2x1 wisp (Mid 0.50x, y = 52..59 + yoff) */
+    cl_bx = (188 + cl_so - cl_mid) & 511;
+    if (cl_bx < 280) draw_cloud_2x1_b10((unsigned char)(52 + cl_yoff));
+    cl_bx ^= 256;
+    if (cl_bx < 280) draw_cloud_2x1_b10((unsigned char)(52 + cl_yoff));
+
+    /* Cloud 2: Medium 3x2 cumulus (Far 0.25x, y = 64..79 + yoff) */
+    cl_bx = (216 + cl_so - cl_far) & 511;
+    if (cl_bx < 280) draw_cloud_3x2_b10((unsigned char)(64 + cl_yoff));
+    cl_bx ^= 256;
+    if (cl_bx < 280) draw_cloud_3x2_b10((unsigned char)(64 + cl_yoff));
+
+    /* Cloud 3: Small 2x1 wisp (Mid 0.50x, y = 84..91 + yoff) */
+    cl_bx = (92 + cl_so - cl_mid) & 511;
+    if (cl_bx < 280) draw_cloud_2x1_b10((unsigned char)(84 + cl_yoff));
+    cl_bx ^= 256;
+    if (cl_bx < 280) draw_cloud_2x1_b10((unsigned char)(84 + cl_yoff));
 }

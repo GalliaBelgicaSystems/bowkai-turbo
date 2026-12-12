@@ -743,6 +743,11 @@ void bank_arena_restore(unsigned char idx);
 void bank_arena_name(unsigned char idx, char *out, unsigned char max);
 void bank_arena_label(unsigned char idx, char *out, unsigned char max);
 void bank_smoke_oam(void);
+void bank_adv_clouds(void);
+void adv_clouds_oam_b10(void);
+#define SPR_CLOUD_TOP  0x4C
+#define SPR_CLOUD_MID  0x4D
+#define SPR_CLOUD_EDGE 0x5F
 void adv_load_stage_b2(unsigned char stage);
 const char *adv_stage_name_b0(unsigned char stage);
 /* Rotating-firebar baked arm offsets (fixed PRG3, src/firebar.c): (cos*24)//128.

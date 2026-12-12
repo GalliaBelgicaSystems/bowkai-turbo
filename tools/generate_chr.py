@@ -1329,6 +1329,42 @@ def build_chr():
         "........",
         "........",
     ]))
+    # 0x4C, 0x4D, 0x5F: Shared OAM parallax cloud sprite tiles (copied into all PT1 banks).
+    # Drawn with OAM_BEHIND (0x20) using ONLY colors 2 (soft shadow) & 3 (bright highlight):
+    #   Pal 1 (0x12/0x30) = Day/Night/Ice/Wartorn, Pal 0 (0x16/0x37) = Hell, Pal 3 (0x27/0x30) = Sky.
+    #   0x4C: Upper cumulus dome (joins seamlessly over 0x4D; mirrors cleanly for 4x2 crown)
+    #   0x4D: Full-width fluffy belly + shaded underside
+    #   0x5F: Tapered outer wing (also pairs with 0x5F|H for standalone 2x1 small cloud)
+    pt1[0x4C] = encode_tile(parse_8x8([
+        "........",
+        "....333.",
+        "..333333",
+        ".3333333",
+        ".3333333",
+        "33333333",
+        "33333333",
+        "33333333",
+    ]))
+    pt1[0x4D] = encode_tile(parse_8x8([
+        "33333333",
+        "33333333",
+        "33333333",
+        "33333333",
+        "33333333",
+        "22223322",
+        "22222222",
+        "22222222",
+    ]))
+    pt1[0x5F] = encode_tile(parse_8x8([
+        ".....333",
+        "...33333",
+        "..333333",
+        ".3333333",
+        "33333333",
+        "23333322",
+        ".2222222",
+        "..222222",
+    ]))
 
     # 0xE0..0xE9: Tall-mode HUD stage digits 0-9 (3px font, color 3).
     def put_digit(idx, rows):

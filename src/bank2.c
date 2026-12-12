@@ -999,7 +999,10 @@ static void adv_render_sprites_b2(void) {
         adv_draw_boss_spr_b2(cam0);
     }
 
-    if (adv.boss_lock) return;
+    if (adv.boss_lock) {
+        bank_adv_clouds();
+        return;
+    }
 
     draw_pup_msg_b2();
 
@@ -1113,6 +1116,8 @@ static void adv_render_sprites_b2(void) {
             } }
         }
     }
+
+    bank_adv_clouds();
 }
 
 void render_sprites_b2(void) {

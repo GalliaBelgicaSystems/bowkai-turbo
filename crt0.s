@@ -4,7 +4,7 @@
 	USE_NESLIB_EXTRAS = 1
 
 	.export _exit,__STARTUP__:absolute=1
-	.export _mmc1_set_bank,_mmc1_set_chr1,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update
+	.export _mmc1_set_bank,_mmc1_set_chr1,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update,_bank_adv_clouds
 	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run,_fast_boss_proj_oam,_fast_boss_proj_step,_adv_draw_hud_b1,_fast_adv_arrow_step,_fast_adv_arrow_en_hit,_fast_adv_sync_screen
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.exportzp _mmc1_bank,_adv_sp_idx,_adv_sp_x,_adv_sp_c,_nmi_cnt
@@ -13,7 +13,7 @@
 	.import _a_state,_a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age,_a_kind,_a_owner,_a_dir,_frame_cnt
 	.import _pt_tmr,_pt_x,_pt_y,_pt_tile,_pt_pal
 	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol,_adv_c_rows
-	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy,_smoke_step_oam_b3,_tall_store_scroll_b5,_adv_step_enemies_boss_b5,_bot_update_all_b6
+	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy,_smoke_step_oam_b3,_tall_store_scroll_b5,_adv_step_enemies_boss_b5,_bot_update_all_b6,_adv_clouds_oam_b10
 
 	; Linker generated symbols
 	.import __RAM_START__   ,__RAM_SIZE__
@@ -306,8 +306,7 @@ _bank_smoke_oam:
 	lda #3
 	jsr _mmc1_set_bank
 	jsr _smoke_step_oam_b3
-	pla
-	jmp _mmc1_set_bank
+	jmp _bank_tramp_ret
 
 _bank_tall_scroll:
 	lda <_mmc1_bank
@@ -315,8 +314,7 @@ _bank_tall_scroll:
 	lda #5
 	jsr _mmc1_set_bank
 	jsr _tall_store_scroll_b5
-	pla
-	jmp _mmc1_set_bank
+	jmp _bank_tramp_ret
 
 _bank_adv_actors:
 	lda <_mmc1_bank
@@ -324,8 +322,7 @@ _bank_adv_actors:
 	lda #5
 	jsr _mmc1_set_bank
 	jsr _adv_step_enemies_boss_b5
-	pla
-	jmp _mmc1_set_bank
+	jmp _bank_tramp_ret
 
 _bank_adv_hud:
 	lda <_mmc1_bank
@@ -333,8 +330,7 @@ _bank_adv_hud:
 	lda #1
 	jsr _mmc1_set_bank
 	jsr _adv_draw_hud_b1
-	pla
-	jmp _mmc1_set_bank
+	jmp _bank_tramp_ret
 
 _bank_bot_update:
 	lda <_mmc1_bank
@@ -342,6 +338,15 @@ _bank_bot_update:
 	lda #6
 	jsr _mmc1_set_bank
 	jsr _bot_update_all_b6
+	jmp _bank_tramp_ret
+
+_bank_adv_clouds:
+	lda <_mmc1_bank
+	pha
+	lda #10
+	jsr _mmc1_set_bank
+	jsr _adv_clouds_oam_b10
+_bank_tramp_ret:
 	pla
 	jmp _mmc1_set_bank
 

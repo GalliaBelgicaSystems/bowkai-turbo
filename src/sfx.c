@@ -691,11 +691,6 @@ unsigned char sfx_pre_b0(void) {
                 boss_was_alive = 0;
                 start_boss_shriek();
             }
-        } else if (arena_chr0_cur && !(frame_cnt & 31)) {
-            unsigned char p = (unsigned char)(frame_cnt >> 5);
-            if (p >= 6) p = (unsigned char)(p - 6);
-            if (p >= 3) p = (unsigned char)(p - 3);
-            MMC1_SET_CHR0((unsigned char)(arena_chr0_cur + (unsigned char)(p + (p << 2))));
         }
     } else if (game_state == STATE_MENU || game_state == STATE_TITLE) {
         boss_was_alive = 0;

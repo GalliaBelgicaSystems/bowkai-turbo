@@ -126,7 +126,7 @@ clean:
 
 editor:
 	python3 tools/arena_compiler/export_editor_assets.py
-	cd tools/level_editor && npm run dev
+	cd tools/level_editor && npm install --no-audit --no-fund && npm run dev
 
 -include $(OBJ:.o=.o.d)
 

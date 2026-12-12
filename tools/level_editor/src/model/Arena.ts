@@ -6,7 +6,22 @@ export const MAX_PUPS = 2;
 export const MAX_HAZARDS = 2;
 export const MAX_BG_STAMPS = 24;
 
-export type BgThemeId = 'classic' | 'japan' | 'ice' | 'hell' | 'wartorn' | 'sky';
+export type EditorMode = 'multiplayer' | 'adventure' | 'trials' | 'range';
+
+export interface EditorModeDef {
+  id: EditorMode;
+  label: string;
+  badge: string;
+}
+
+export const EDITOR_MODES: EditorModeDef[] = [
+  { id: 'multiplayer', label: '⚔️ Multiplayer',   badge: 'MP' },
+  { id: 'adventure',   label: '🗺️ Adventure (1P)', badge: 'ADV' },
+  { id: 'trials',      label: '🎯 Trials',         badge: 'TRIAL' },
+  { id: 'range',       label: '🏹 Shooting Range', badge: 'RANGE' },
+];
+
+export type BgThemeId = 'classic' | 'japan' | 'lv2_bamboo' | 'lv3_shrine' | 'ice' | 'hell' | 'wartorn' | 'sky';
 
 export interface SkyPreset {
   id: string;
@@ -20,6 +35,7 @@ export const SKY_PRESETS: SkyPreset[] = [
   { id: '0x02', name: 'Storm Twilight', rgb: '#241894' },
   { id: '0x06', name: 'Volcanic Red',   rgb: '#801008' },
   { id: '0x11', name: 'Winter / Mist',  rgb: '#205cd4' },
+  { id: '0x22', name: 'Highland Sky',   rgb: '#5c96fc' },
   { id: '0x21', name: 'Spring / Sky',   rgb: '#40b0f8' },
 ];
 export const SKY_BY_ID = new Map<string, SkyPreset>(SKY_PRESETS.map((s) => [s.id, s]));
@@ -33,12 +49,14 @@ export interface BgThemeDef {
 }
 
 export const BG_THEMES: BgThemeDef[] = [
-  { id: 'classic', name: 'Classic Dojo (No Scenery)', chr0: 0,  defaultSky: '0x0F', hasScenery: false },
-  { id: 'japan',   name: 'Japan (Sakura / Village)',  chr0: 14, defaultSky: '0x21', hasScenery: true },
-  { id: 'ice',     name: 'Ice (Frost Temple)',        chr0: 15, defaultSky: '0x11', hasScenery: true },
-  { id: 'hell',    name: 'Hell (Volcanic Jigoku)',    chr0: 16, defaultSky: '0x06', hasScenery: true },
-  { id: 'wartorn', name: 'War-Torn (Iron Ruins)',     chr0: 17, defaultSky: '0x02', hasScenery: true },
-  { id: 'sky',     name: 'Sky (Celestial Shrine)',    chr0: 18, defaultSky: '0x21', hasScenery: true },
+  { id: 'classic',    name: 'Classic Dojo (No Scenery)',     chr0: 0,  defaultSky: '0x0F', hasScenery: false },
+  { id: 'japan',      name: 'Japan Lv1 (Sakura Countryside)',chr0: 14, defaultSky: '0x21', hasScenery: true },
+  { id: 'lv2_bamboo', name: 'Japan Lv2 (Bamboo Hills)',      chr0: 46, defaultSky: '0x22', hasScenery: true },
+  { id: 'lv3_shrine', name: 'Japan Lv3 (Mountain Shrine)',   chr0: 47, defaultSky: '0x11', hasScenery: true },
+  { id: 'ice',        name: 'Ice (Frost Temple)',            chr0: 15, defaultSky: '0x11', hasScenery: true },
+  { id: 'hell',       name: 'Hell (Volcanic Jigoku)',        chr0: 16, defaultSky: '0x06', hasScenery: true },
+  { id: 'wartorn',    name: 'War-Torn (Iron Ruins)',         chr0: 17, defaultSky: '0x02', hasScenery: true },
+  { id: 'sky',        name: 'Sky (Celestial Shrine)',        chr0: 18, defaultSky: '0x21', hasScenery: true },
 ];
 export const THEME_BY_ID = new Map<BgThemeId, BgThemeDef>(BG_THEMES.map((t) => [t.id, t]));
 
@@ -168,12 +186,52 @@ export interface MovingHazard {
   max_y: number;
 }
 
+export interface AdvEnemy {
+  kind: number;
+  label: string;
+  x: number;
+  y: number;
+  vx: number;
+  minx: number;
+  maxx: number;
+  tmr: number;
+}
+
+export interface AdvHazard {
+  kind: number;
+  label: string;
+  x: number;
+  y: number;
+  vx: number;
+  minx: number;
+  maxx: number;
+}
+
+export interface AdvPickup {
+  kind: number;
+  label: string;
+  x: number;
+  y: number;
+}
+
 export interface ArenaData {
   schema_version: number;
   id: string;
   name: string;
   width: number;
   height: number;
+  mode?: EditorMode;
+  stage_idx?: number;
+  zone?: number;
+  boss_name?: string;
+  boss_col?: number;
+  has_portal?: boolean;
+  checkpoint?: [number, number];
+  checkpoint2?: [number, number];
+  adv_enemies?: AdvEnemy[];
+  adv_hazards?: AdvHazard[];
+  adv_pickups?: AdvPickup[];
+  has_override?: boolean;
   theme?: BgThemeId;
   sky?: string;
   bg_stamps?: BgStampPlacement[];
@@ -266,6 +324,21 @@ export interface LocalValidation {
 export function validateArenaLocal(arena: ArenaData): LocalValidation {
   const errors: string[] = [];
   const warnings: string[] = [];
+  const cols = arena.rows[0]?.length ?? arena.width ?? ARENA_COLS;
+  const nrows = arena.rows.length;
+  const isAdv = arena.mode === 'adventure';
+
+  if (isAdv) {
+    if (nrows < 26 || arena.rows.some((r) => r.length !== cols)) {
+      errors.push(`Adventure grid rows must all match width ${cols}`);
+      return { ok: false, errors, warnings, clashes: [], wrapMismatches: 0 };
+    }
+    const clashes = findAttrClashes(arena.rows);
+    if (clashes.length > 0) {
+      warnings.push(`${clashes.length} NES 2x2 attribute block(s) mix palettes`);
+    }
+    return { ok: errors.length === 0, errors, warnings, clashes, wrapMismatches: 0 };
+  }
 
   if (!/^[a-z][a-z0-9_]{0,23}$/.test(arena.id)) {
     errors.push(`Invalid id '${arena.id}' (use lowercase letters, digits, underscores)`);

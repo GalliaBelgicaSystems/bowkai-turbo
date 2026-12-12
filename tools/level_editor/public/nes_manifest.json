@@ -247,7 +247,7 @@
     },
     {
       "id": "japan",
-      "name": "Japan (Sakura / Village)",
+      "name": "Japan Lv1 (Sakura Countryside)",
       "chr0": 14,
       "defaultSky": "0x21",
       "hasScenery": true,
@@ -256,13 +256,13 @@
           33,
           7,
           22,
-          55
+          53
         ],
         [
           33,
-          8,
+          7,
           23,
-          16
+          42
         ],
         [
           33,
@@ -272,6 +272,72 @@
         ],
         [
           33,
+          15,
+          39,
+          48
+        ]
+      ]
+    },
+    {
+      "id": "lv2_bamboo",
+      "name": "Japan Lv2 (Bamboo Hills)",
+      "chr0": 46,
+      "defaultSky": "0x22",
+      "hasScenery": true,
+      "palettes": [
+        [
+          34,
+          7,
+          23,
+          39
+        ],
+        [
+          34,
+          0,
+          16,
+          32
+        ],
+        [
+          34,
+          9,
+          26,
+          42
+        ],
+        [
+          34,
+          15,
+          39,
+          48
+        ]
+      ]
+    },
+    {
+      "id": "lv3_shrine",
+      "name": "Japan Lv3 (Mountain Shrine)",
+      "chr0": 47,
+      "defaultSky": "0x11",
+      "hasScenery": true,
+      "palettes": [
+        [
+          17,
+          7,
+          22,
+          55
+        ],
+        [
+          17,
+          0,
+          16,
+          32
+        ],
+        [
+          17,
+          1,
+          28,
+          48
+        ],
+        [
+          17,
           15,
           39,
           48
@@ -441,6 +507,12 @@
       "hex": 17,
       "name": "Winter / Mist",
       "rgb": "#205cd4"
+    },
+    {
+      "id": "0x22",
+      "hex": 34,
+      "name": "Highland Sky",
+      "rgb": "#5c96fc"
     },
     {
       "id": "0x21",

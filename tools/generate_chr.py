@@ -4782,6 +4782,28 @@ def build_chr():
     )
     assert len(chr_data) == 262144, f"Expected 262144 bytes, got {len(chr_data)}"
 
+    # Apply any persistent user tile overrides saved via the web NES Tile Editor
+    _ov_path = os.path.join(REPO_ROOT, "assets", "chr_overrides.json")
+    if os.path.exists(_ov_path):
+        import json as _json
+        with open(_ov_path, "r", encoding="utf-8") as _ovf:
+            _ov = _json.load(_ovf)
+        _chr_mut = bytearray(chr_data)
+        _ov_cnt = 0
+        for _k, _rec in _ov.get("tiles", {}).items():
+            try:
+                _b, _s = (int(x) for x in _k.split(":"))
+                _raw = bytes.fromhex(_rec["hex"])
+                _off = _b * 4096 + _s * 16
+                if len(_raw) == 16 and 0 <= _off and _off + 16 <= len(_chr_mut):
+                    _chr_mut[_off : _off + 16] = _raw
+                    _ov_cnt += 1
+            except Exception:
+                pass
+        if _ov_cnt:
+            chr_data = bytes(_chr_mut)
+            print(f"Applied {_ov_cnt} tile override(s) from assets/chr_overrides.json")
+
     os.makedirs(os.path.dirname(OUT_CHR), exist_ok=True)
     with open(OUT_CHR, "wb") as f:
         f.write(chr_data)

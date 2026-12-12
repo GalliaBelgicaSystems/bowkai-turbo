@@ -69,6 +69,8 @@ def load_fuji_maps():
                     cells.append([c, r, v])
         maps[key] = cells
     maps["wartorn"] = maps["hell"]
+    maps["lv2_bamboo"] = maps["japan"]
+    maps["lv3_shrine"] = maps["japan"]
     return maps
 
 
@@ -168,11 +170,13 @@ def main():
                     im0.save(os.path.join(t_stamps_dir, f"{stamp['id']}_p{p}.png"))
                     stamp_png_cnt += 1
                     if stamp["parallax"]:
+                        b1 = (bank0 + 5) if (14 <= bank0 <= 18) else bank0
+                        b2 = (bank0 + 10) if (14 <= bank0 <= 18) else bank0
                         im0.save(os.path.join(t_stamps_dir, f"{stamp['id']}_p{p}_f0.png"))
-                        render_stamp_png(chr_data, bank0 + 5, stamp, pal_hexes, cells_override=cells_ov).save(
+                        render_stamp_png(chr_data, b1, stamp, pal_hexes, cells_override=cells_ov).save(
                             os.path.join(t_stamps_dir, f"{stamp['id']}_p{p}_f1.png")
                         )
-                        render_stamp_png(chr_data, bank0 + 10, stamp, pal_hexes, cells_override=cells_ov).save(
+                        render_stamp_png(chr_data, b2, stamp, pal_hexes, cells_override=cells_ov).save(
                             os.path.join(t_stamps_dir, f"{stamp['id']}_p{p}_f2.png")
                         )
                         stamp_png_cnt += 3

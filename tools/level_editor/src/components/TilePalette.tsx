@@ -12,6 +12,7 @@ interface TilePaletteProps {
   activeLayer: EditLayer;
   theme: BgThemeId;
   skyRgb: string;
+  assetRev?: number;
   selectedTileChar: string;
   onSelectTile: (ch: string) => void;
   selectedStampId: string;
@@ -24,6 +25,7 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
   activeLayer,
   theme,
   skyRgb,
+  assetRev = 0,
   selectedTileChar,
   onSelectTile,
   selectedStampId,
@@ -32,6 +34,7 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
   onSelectStampPal,
 }) => {
   const [palFilter, setPalFilter] = useState<string>('all');
+  const q = assetRev > 0 ? `?v=${assetRev}` : '';
 
   if (activeLayer === 'background') {
     const previewTheme: BgThemeId = theme === 'classic' ? 'japan' : theme;
@@ -77,7 +80,7 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
                   >
                     <div className="stamp-thumb-wrap" style={{ background: skyRgb }}>
                       <img
-                        src={`/themes/${previewTheme}/stamps/${s.id}_p${pal}.png`}
+                        src={`/themes/${previewTheme}/stamps/${s.id}_p${pal}.png${q}`}
                         alt={s.name}
                         className="stamp-thumb-img"
                       />
@@ -109,7 +112,7 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
                   >
                     <div className="stamp-thumb-wrap" style={{ background: skyRgb }}>
                       <img
-                        src={`/themes/${previewTheme}/stamps/${s.id}_p${pal}.png`}
+                        src={`/themes/${previewTheme}/stamps/${s.id}_p${pal}.png${q}`}
                         alt={s.name}
                         className="stamp-thumb-img"
                       />
@@ -174,7 +177,7 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
                     title={`${t.name} ('${t.char}') — ${t.col} — ${palInfo.label}${t.hotkey ? ` [Key ${t.hotkey}]` : ''}`}
                   >
                     <div className="tile-thumb-wrap" style={{ background: skyRgb }}>
-                      <img src={`/themes/${theme}/tiles/${t.id}.png`} alt={t.name} className="tile-thumb-img" />
+                      <img src={`/themes/${theme}/tiles/${t.id}.png${q}`} alt={t.name} className="tile-thumb-img" />
                       <span className="tile-pal-dot" style={{ background: palInfo.color }} />
                     </div>
                     <div className="tile-meta">

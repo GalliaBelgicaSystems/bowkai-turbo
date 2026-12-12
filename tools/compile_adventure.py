@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Compile Adventure Mode variable-width (26xN) stages into compact RLE C tables."""
+import json
 import os
 import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
+ADV_OVERRIDE_DIR = os.path.join(REPO_ROOT, "adventure")
 OUT_H = os.path.join(REPO_ROOT, "src", "adventure_levels.h")
 OUT_RLE = os.path.join(REPO_ROOT, "src", "adv_rle.c")
 OUT_ZONE0 = os.path.join(REPO_ROOT, "src", "adv_zone0_b6.c")
@@ -391,9 +393,41 @@ def _emit_entity_tables(lines, prefix, objs, proof_stage=None):
     lines.append("")
 
 
+def _load_adv_override(stage_idx: int, zone: int):
+    path = os.path.join(ADV_OVERRIDE_DIR, f"stage_{stage_idx + 1}_z{zone}.json")
+    if not os.path.exists(path):
+        return None
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
 def main():
     stages, gen_objs = all_stages()
     z0_map = all_zone0([extract_fingerprint(st) for st in gen_objs])
+
+    # Apply any hand-edited JSON overrides saved by the web Level Editor in adventure/stage_<N>_z<0|1>.json
+    for sidx in range(len(stages)):
+        ov = _load_adv_override(sidx, 1)
+        if ov and isinstance(ov.get("rows"), list):
+            name, cols, chk_xy, _rows, bcol = stages[sidx]
+            ov_rows = ov["rows"]
+            ov_cols = len(ov_rows[0])
+            ov_chk = tuple(ov["checkpoint"]) if isinstance(ov.get("checkpoint"), list) else chk_xy
+            ov_bcol = int(ov.get("boss_col", bcol))
+            stages[sidx] = (name, ov_cols, ov_chk, ov_rows, ov_bcol)
+            if sidx < len(gen_objs) and isinstance(ov.get("checkpoint2"), list):
+                gen_objs[sidx].checkpoint2 = tuple(ov["checkpoint2"])
+            print(f"[override] Applied adventure/stage_{sidx + 1}_z1.json ({ov_cols}x{len(ov_rows)})")
+    for sidx, (zname, zst) in list(z0_map.items()):
+        ov = _load_adv_override(sidx, 0)
+        if ov and isinstance(ov.get("rows"), list):
+            zst.rows = ov["rows"]
+            zst.cols = len(zst.rows[0])
+            if isinstance(ov.get("checkpoint"), list):
+                zst.checkpoint = tuple(ov["checkpoint"])
+            if isinstance(ov.get("checkpoint2"), list):
+                zst.checkpoint2 = tuple(ov["checkpoint2"])
+            print(f"[override] Applied adventure/stage_{sidx + 1}_z0.json ({zst.cols}x{len(zst.rows)})")
 
     # 1. BANK4: Zone 1 RLE + Zone 1 metadata & entity tables (src/adv_rle.c)
     rle_lines = [

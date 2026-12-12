@@ -272,9 +272,106 @@ function bowkaiEditorApiPlugin(): Plugin {
           return;
         }
 
+        const isSafeAdvId = (id: unknown): id is string =>
+          typeof id === 'string' && /^stage_(?:[1-9]|1[0-2])_z[01]$/.test(id);
+
+        if (req.method === 'GET' && req.url === '/api/adventure/levels') {
+          runInToolchain('python3 tools/arena_compiler/adventure_io.py --list', (err, stdout, stderr) => {
+            if (err) {
+              sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+              return;
+            }
+            try {
+              sendJson(JSON.parse(stdout));
+            } catch (e: any) {
+              sendJson({ success: false, error: e.message }, 500);
+            }
+          });
+          return;
+        }
+
+        if (req.method === 'GET' && (req.url || '').startsWith('/api/adventure/level?')) {
+          const u = new URL(req.url || '', 'http://localhost');
+          const id = u.searchParams.get('id');
+          if (!isSafeAdvId(id)) {
+            sendJson({ success: false, error: 'Invalid adventure level id' }, 400);
+            return;
+          }
+          runInToolchain(`python3 tools/arena_compiler/adventure_io.py --get ${id}`, (err, stdout, stderr) => {
+            if (err) {
+              sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+              return;
+            }
+            try {
+              sendJson(JSON.parse(stdout));
+            } catch (e: any) {
+              sendJson({ success: false, error: e.message }, 500);
+            }
+          });
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/adventure/save') {
+          readBody(({ id, data }) => {
+            if (!isSafeAdvId(id)) {
+              sendJson({ success: false, error: `Invalid adventure level id '${id}'` }, 400);
+              return;
+            }
+            let tmpDir: string | null = null;
+            try {
+              tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bowkai-adv-'));
+              const tmpFile = path.join(tmpDir, `${id}.json`);
+              fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2));
+              runInToolchain(
+                `python3 tools/arena_compiler/adventure_io.py --save ${id} ${JSON.stringify(tmpFile)}`,
+                (err, stdout, stderr) => {
+                  if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+                  if (err) {
+                    sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+                    return;
+                  }
+                  try {
+                    sendJson(JSON.parse(stdout));
+                  } catch (e: any) {
+                    sendJson({ success: false, error: e.message }, 500);
+                  }
+                }
+              );
+            } catch (err: any) {
+              if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+              sendJson({ success: false, error: err.message }, 500);
+            }
+          });
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/adventure/reset') {
+          readBody(({ id }) => {
+            if (!isSafeAdvId(id)) {
+              sendJson({ success: false, error: `Invalid adventure level id '${id}'` }, 400);
+              return;
+            }
+            runInToolchain(
+              `python3 tools/arena_compiler/adventure_io.py --reset ${id}`,
+              (err, _stdout, stderr) => {
+                if (err) {
+                  sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+                } else {
+                  sendJson({ success: true, id });
+                }
+              }
+            );
+          });
+          return;
+        }
+
         if (req.method === 'POST' && req.url === '/api/compile-rom') {
+          const advDir = path.join(repoRoot, 'adventure');
+          const hasAdvOverrides =
+            fs.existsSync(advDir) && fs.readdirSync(advDir).some((f) => f.endsWith('.json'));
+          const advStep = hasAdvOverrides ? 'python3 tools/compile_adventure.py && ' : '';
           const cmd =
-            'python3 tools/arena_compiler/compile.py && make && make dist && python3 tools/arena_compiler/export_editor_assets.py';
+            `python3 tools/arena_compiler/compile.py && ${advStep}make && make dist && python3 tools/arena_compiler/export_editor_assets.py`;
           runInToolchain(cmd, (err, stdout, stderr) => {
             if (err) {
               const combined = [stderr, stdout, err.message].filter(Boolean).join('\n\n');
@@ -288,14 +385,28 @@ function bowkaiEditorApiPlugin(): Plugin {
 
         if (req.method === 'POST' && req.url === '/api/run-game') {
           const romPath = path.join(repoRoot, 'build', 'Bowkai.nes');
-          const findStale = (): boolean => {
-            if (!fs.existsSync(romPath)) return true;
+          const advDir = path.join(repoRoot, 'adventure');
+          const findStale = (): { stale: boolean; advStale: boolean } => {
+            if (!fs.existsSync(romPath)) return { stale: true, advStale: false };
             const romMtime = fs.statSync(romPath).mtimeMs;
+            let stale = false;
+            let advStale = false;
             for (const f of fs.readdirSync(arenasDir)) {
               if (!f.endsWith('.json')) continue;
-              if (fs.statSync(path.join(arenasDir, f)).mtimeMs > romMtime) return true;
+              if (fs.statSync(path.join(arenasDir, f)).mtimeMs > romMtime) stale = true;
             }
-            return false;
+            const chrPath = path.join(repoRoot, 'assets', 'tiles.chr');
+            if (fs.existsSync(chrPath) && fs.statSync(chrPath).mtimeMs > romMtime) stale = true;
+            if (fs.existsSync(advDir)) {
+              for (const f of fs.readdirSync(advDir)) {
+                if (!f.endsWith('.json')) continue;
+                if (fs.statSync(path.join(advDir, f)).mtimeMs > romMtime) {
+                  stale = true;
+                  advStale = true;
+                }
+              }
+            }
+            return { stale, advStale };
           };
 
           const launch = () => {
@@ -323,10 +434,12 @@ function bowkaiEditorApiPlugin(): Plugin {
             });
           };
 
-          if (!findStale()) {
+          const { stale, advStale } = findStale();
+          if (!stale) {
             launch();
           } else {
-            runInToolchain('python3 tools/arena_compiler/compile.py && make && make dist', (err, stdout, stderr) => {
+            const advStep = advStale ? 'python3 tools/compile_adventure.py && ' : '';
+            runInToolchain(`python3 tools/arena_compiler/compile.py && ${advStep}make && make dist`, (err, stdout, stderr) => {
               if (err || !fs.existsSync(romPath)) {
                 sendJson({ success: false, error: [stderr, stdout, err && err.message].filter(Boolean).join('\n\n') });
                 return;
@@ -334,6 +447,90 @@ function bowkaiEditorApiPlugin(): Plugin {
               launch();
             });
           }
+          return;
+        }
+
+        const isSafeTheme = (t: unknown): t is string =>
+          typeof t === 'string' && /^(?:classic|japan|lv2_bamboo|lv3_shrine|ice|hell|wartorn|sky|sprites)$/.test(t);
+
+        if (req.method === 'GET' && (req.url || '').startsWith('/api/chr/bank?')) {
+          const u = new URL(req.url || '', 'http://localhost');
+          const theme = u.searchParams.get('theme');
+          if (!isSafeTheme(theme)) {
+            sendJson({ success: false, error: `Invalid theme '${theme}'` }, 400);
+            return;
+          }
+          runInToolchain(`python3 tools/arena_compiler/chr_io.py --bank ${theme}`, (err, stdout, stderr) => {
+            if (err) {
+              sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+              return;
+            }
+            try {
+              sendJson(JSON.parse(stdout));
+            } catch (e: any) {
+              sendJson({ success: false, error: e.message }, 500);
+            }
+          });
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/chr/save') {
+          readBody((payload) => {
+            if (!isSafeTheme(payload?.theme)) {
+              sendJson({ success: false, error: `Invalid theme '${payload?.theme}'` }, 400);
+              return;
+            }
+            let tmpDir: string | null = null;
+            try {
+              tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bowkai-chr-'));
+              const tmpFile = path.join(tmpDir, 'tile.json');
+              fs.writeFileSync(tmpFile, JSON.stringify(payload, null, 2));
+              runInToolchain(`python3 tools/arena_compiler/chr_io.py --save ${JSON.stringify(tmpFile)}`, (err, stdout, stderr) => {
+                if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+                if (err) {
+                  sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+                  return;
+                }
+                try {
+                  sendJson(JSON.parse(stdout));
+                } catch (e: any) {
+                  sendJson({ success: false, error: e.message }, 500);
+                }
+              });
+            } catch (err: any) {
+              if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+              sendJson({ success: false, error: err.message }, 500);
+            }
+          });
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/chr/revert') {
+          readBody(({ theme, slots }) => {
+            if (!isSafeTheme(theme) || !Array.isArray(slots) || slots.length === 0) {
+              sendJson({ success: false, error: 'Invalid theme or slots' }, 400);
+              return;
+            }
+            const cleanSlots = slots.map((s: any) => Number(s)).filter((n: number) => Number.isInteger(n) && n >= 0 && n <= 255);
+            if (cleanSlots.length === 0) {
+              sendJson({ success: false, error: 'No valid slots' }, 400);
+              return;
+            }
+            runInToolchain(
+              `python3 tools/arena_compiler/chr_io.py --revert ${theme} ${cleanSlots.join(',')}`,
+              (err, stdout, stderr) => {
+                if (err) {
+                  sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+                  return;
+                }
+                try {
+                  sendJson(JSON.parse(stdout));
+                } catch (e: any) {
+                  sendJson({ success: false, error: e.message }, 500);
+                }
+              }
+            );
+          });
           return;
         }
 
@@ -362,6 +559,6 @@ function bowkaiEditorApiPlugin(): Plugin {
 export default defineConfig({
   plugins: [react(), bowkaiEditorApiPlugin()],
   server: {
-    port: 3000,
+    port: 4000,
   },
 });

@@ -171,6 +171,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           onChange={(e) => onZoomChange(Number(e.target.value))}
           title="Canvas Zoom"
         >
+          <option value={1}>1× (Overview)</option>
           <option value={2}>2× (512px)</option>
           <option value={3}>3× (768px)</option>
           <option value={4}>4× (1024px)</option>

@@ -16,6 +16,7 @@ NES_RGB = {
     0x06: (128, 16, 8),
     0x07: (116, 36, 8),
     0x08: (76, 56, 0),
+    0x09: (28, 84, 28),
     0x0A: (8, 84, 24),
     0x0F: (10, 10, 14),
     0x10: (173, 173, 173),
@@ -28,10 +29,12 @@ NES_RGB = {
     0x1C: (0, 128, 136),
     0x20: (236, 238, 236),
     0x21: (64, 176, 248),
+    0x22: (92, 150, 252),
     0x27: (224, 156, 24),
     0x2A: (80, 216, 104),
     0x2C: (72, 208, 216),
     0x30: (252, 252, 252),
+    0x35: (252, 168, 212),
     0x37: (248, 224, 176),
 }
 
@@ -56,12 +59,13 @@ SKY_PRESETS = [
     {"id": "0x02", "hex": 0x02, "name": "Storm Twilight",  "rgb": "#241894"},
     {"id": "0x06", "hex": 0x06, "name": "Volcanic Red",    "rgb": "#801008"},
     {"id": "0x11", "hex": 0x11, "name": "Winter / Mist",   "rgb": "#205cd4"},
+    {"id": "0x22", "hex": 0x22, "name": "Highland Sky",    "rgb": "#5c96fc"},
     {"id": "0x21", "hex": 0x21, "name": "Spring / Sky",    "rgb": "#40b0f8"},
 ]
 SKY_BY_ID = {s["id"]: s for s in SKY_PRESETS}
 SKY_BY_HEX = {s["hex"]: s for s in SKY_PRESETS}
 
-# Biome themes matching CHR0 banks (0 = Classic, 14..18 = Stage Scenic Themes w/ 3-step parallax)
+# Biome themes matching CHR0 banks (0 = Classic, 14..18 & 46..47 = Stage Scenic Themes)
 BG_THEMES = [
     {
         "id": "classic",
@@ -78,15 +82,41 @@ BG_THEMES = [
     },
     {
         "id": "japan",
-        "name": "Japan (Sakura / Village)",
+        "name": "Japan Lv1 (Sakura Countryside)",
         "chr0": 14,
         "defaultSky": "0x21",
         "hasScenery": True,
         "palettes": [
-            [0x21, 0x07, 0x16, 0x37],
-            [0x21, 0x08, 0x17, 0x10],
+            [0x21, 0x07, 0x16, 0x35],
+            [0x21, 0x07, 0x17, 0x2A],
             [0x21, 0x01, 0x11, 0x30],
             [0x21, 0x0F, 0x27, 0x30],
+        ],
+    },
+    {
+        "id": "lv2_bamboo",
+        "name": "Japan Lv2 (Bamboo Hills)",
+        "chr0": 46,
+        "defaultSky": "0x22",
+        "hasScenery": True,
+        "palettes": [
+            [0x22, 0x07, 0x17, 0x27],
+            [0x22, 0x00, 0x10, 0x20],
+            [0x22, 0x09, 0x1A, 0x2A],
+            [0x22, 0x0F, 0x27, 0x30],
+        ],
+    },
+    {
+        "id": "lv3_shrine",
+        "name": "Japan Lv3 (Mountain Shrine)",
+        "chr0": 47,
+        "defaultSky": "0x11",
+        "hasScenery": True,
+        "palettes": [
+            [0x11, 0x07, 0x16, 0x37],
+            [0x11, 0x00, 0x10, 0x20],
+            [0x11, 0x01, 0x1C, 0x30],
+            [0x11, 0x0F, 0x27, 0x30],
         ],
     },
     {

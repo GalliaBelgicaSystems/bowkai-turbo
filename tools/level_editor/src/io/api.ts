@@ -7,6 +7,60 @@ export interface ArenaListItem {
   hazards: number;
 }
 
+export interface AdventureLevelListItem {
+  id: string;
+  name: string;
+  index: number;
+  stage_idx: number;
+  zone: number;
+  width: number;
+  height: number;
+  layout: 'flat' | 'tall';
+  theme: string;
+  sky: string;
+  boss: string;
+  boss_col?: number;
+  has_portal: boolean;
+  has_override: boolean;
+}
+
+export async function fetchAdventureList(): Promise<AdventureLevelListItem[]> {
+  const res = await fetch('/api/adventure/levels');
+  const body = await res.json();
+  if (!res.ok || !body.success) throw new Error(body.error || 'Failed to fetch adventure levels');
+  return body.levels || [];
+}
+
+export async function fetchAdventureLevel(id: string): Promise<ArenaData> {
+  const res = await fetch(`/api/adventure/level?id=${encodeURIComponent(id)}`);
+  const body = await res.json();
+  if (!res.ok || !body.success) throw new Error(body.error || `Failed to load adventure level ${id}`);
+  return body.data;
+}
+
+export async function saveAdventureLevel(
+  id: string,
+  data: ArenaData
+): Promise<{ success: boolean; id?: string; path?: string; error?: string }> {
+  const res = await fetch('/api/adventure/save', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, data }),
+  });
+  return await res.json();
+}
+
+export async function resetAdventureLevel(
+  id: string
+): Promise<{ success: boolean; id?: string; error?: string }> {
+  const res = await fetch('/api/adventure/reset', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id }),
+  });
+  return await res.json();
+}
+
 export async function fetchArenaList(): Promise<{ arenas: ArenaListItem[]; order: string[] }> {
   const res = await fetch('/api/arenas');
   const body = await res.json();
@@ -96,6 +150,77 @@ export async function runGameRemote(): Promise<{
   error?: string;
 }> {
   const res = await fetch('/api/run-game', { method: 'POST' });
+  return await res.json();
+}
+
+export interface ChrNamedTile {
+  char: string;
+  id: string;
+  name: string;
+  slot: number;
+  pal: number;
+  category: string;
+}
+
+export interface ChrCustomTile {
+  id: string;
+  name: string;
+  theme: string;
+  bank: number;
+  size: 8 | 16;
+  slots: number[];
+  pal: number;
+  png: string;
+}
+
+export interface ChrBankData {
+  theme: string;
+  themeName: string;
+  bank: number;
+  isSprites: boolean;
+  palettes: string[][];
+  palettesNes: string[][];
+  namedTiles: ChrNamedTile[];
+  customTiles: ChrCustomTile[];
+  tiles: string[];
+  overriddenSlots: number[];
+  emptySlots: number[];
+}
+
+export async function fetchChrBank(theme: string): Promise<ChrBankData> {
+  const res = await fetch(`/api/chr/bank?theme=${encodeURIComponent(theme)}`);
+  const body = await res.json();
+  if (!res.ok || !body.success) throw new Error(body.error || `Failed to load CHR bank ${theme}`);
+  return body;
+}
+
+export async function saveChrTile(payload: {
+  theme: string;
+  mode: 'overwrite' | 'create';
+  size: 8 | 16;
+  slot?: number;
+  slots?: number[] | 'auto';
+  pixels: number[][];
+  pal: number;
+  name?: string;
+}): Promise<{ success: boolean; theme?: string; bank?: number; slots?: number[]; png?: string; error?: string }> {
+  const res = await fetch('/api/chr/save', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return await res.json();
+}
+
+export async function revertChrSlots(
+  theme: string,
+  slots: number[]
+): Promise<{ success: boolean; reverted?: number[]; error?: string }> {
+  const res = await fetch('/api/chr/revert', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ theme, slots }),
+  });
   return await res.json();
 }
 

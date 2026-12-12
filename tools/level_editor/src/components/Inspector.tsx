@@ -5,6 +5,7 @@ import {
   ArenaData,
   BG_THEMES,
   BgThemeId,
+  EditorMode,
   LocalValidation,
   MAX_BG_STAMPS,
   MovingHazard,
@@ -16,6 +17,7 @@ import {
 import { ArenaListItem } from '../io/api';
 
 interface InspectorProps {
+  editorMode: EditorMode;
   arena: ArenaData;
   validation: LocalValidation;
   arenaList: ArenaListItem[];
@@ -32,9 +34,11 @@ interface InspectorProps {
   onMirrorRightToLeft: () => void;
   onMoveInOrder: (id: string, delta: -1 | 1) => void;
   onDeleteArena: (id: string) => void;
+  onResetAdventure: () => void;
 }
 
 export const Inspector: React.FC<InspectorProps> = ({
+  editorMode,
   arena,
   validation,
   arenaList,
@@ -51,12 +55,19 @@ export const Inspector: React.FC<InspectorProps> = ({
   onMirrorRightToLeft,
   onMoveInOrder,
   onDeleteArena,
+  onResetAdventure,
 }) => {
+  const isAdv = editorMode === 'adventure';
   const orderIdx = arenaList.findIndex((a) => a.id === arena.id);
   const effectiveTheme = getEffectiveTheme(arena);
   const themeDef = THEME_BY_ID.get(effectiveTheme) ?? BG_THEMES[0];
   const effectiveSky = arena.sky ?? themeDef.defaultSky;
   const bgStamps = arena.bg_stamps ?? [];
+  const gridCols = arena.rows[0]?.length || ARENA_COLS;
+  const gridRows = arena.rows.length || ARENA_ROWS;
+  const advEnemies = arena.adv_enemies ?? [];
+  const advHazards = arena.adv_hazards ?? [];
+  const advPickups = arena.adv_pickups ?? [];
 
   return (
     <div className="panel inspector-panel">
@@ -68,268 +79,423 @@ export const Inspector: React.FC<InspectorProps> = ({
       </div>
 
       <div className="inspector-scroll">
-        {/* Arena Identity & Order */}
-        <section className="insp-section">
-          <h4>Arena Metadata</h4>
-          <label className="field">
-            <span>ID (filename &amp; C macro)</span>
-            <input
-              className="text-input"
-              value={arena.id}
-              onChange={(e) => onUpdateMeta({ id: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '') })}
-              maxLength={24}
-            />
-          </label>
-          <label className="field">
-            <span>Display Name (max 12 in menu)</span>
-            <input
-              className="text-input"
-              value={arena.name}
-              onChange={(e) => onUpdateMeta({ name: e.target.value.toUpperCase() })}
-              maxLength={16}
-            />
-          </label>
+        {/* Mode-specific Info Banners */}
+        {editorMode === 'trials' && (
+          <section className="insp-section mode-banner">
+            <h4>🎯 Trials Mode</h4>
+            <p className="muted">
+              Reuses this arena&apos;s terrain &amp; moving shurikens with <strong>P1 spawn only</strong> and{' '}
+              <strong>6 auto-placed targets</strong> (at P2–P4 spawns, PUP1–PUP2 pedestals, and col 16). Edits save to{' '}
+              <code>arenas/{arena.id}.json</code>.
+            </p>
+          </section>
+        )}
 
-          {orderIdx >= 0 && (
-            <div className="row-between" style={{ marginTop: 6 }}>
-              <span className="muted">Slot #{orderIdx + 1} of {arenaList.length}</span>
-              <div className="btn-row">
-                <button className="btn-mini" disabled={orderIdx === 0} onClick={() => onMoveInOrder(arena.id, -1)} title="Move Earlier in Cycle">
-                  ⬆️
-                </button>
-                <button className="btn-mini" disabled={orderIdx >= arenaList.length - 1} onClick={() => onMoveInOrder(arena.id, 1)} title="Move Later in Cycle">
-                  ⬇️
-                </button>
-                <button
-                  className="btn-mini danger"
-                  disabled={arenaList.length <= 1}
-                  onClick={() => onDeleteArena(arena.id)}
-                  title="Delete Arena"
+        {editorMode === 'range' && (
+          <section className="insp-section mode-banner">
+            <h4>🏹 Shooting Range Mode</h4>
+            <p className="muted">
+              Uses <strong>Bamboo Dojo</strong> terrain with P1 spawn, <strong>6 fixed targets</strong>,{' '}
+              <strong>4 cracked blocks</strong>, and <strong>5 arrow upgrade pedestals</strong> (Bomb, Bolt, Prism,
+              Drill, Bramble). Edits save to <code>arenas/dojo.json</code>.
+            </p>
+          </section>
+        )}
+
+        {isAdv ? (
+          <>
+            {/* Adventure Stage Metadata */}
+            <section className="insp-section">
+              <div className="row-between">
+                <h4>🗺️ Adventure Stage</h4>
+                <span className={`status-pill ${arena.has_override ? 'warn' : 'ok'}`}>
+                  {arena.has_override ? 'Override' : 'Generated'}
+                </span>
+              </div>
+              <div className="adv-meta-grid">
+                <div>
+                  <span className="muted">Stage:</span> <strong>#{(arena.stage_idx ?? 0) + 1}</strong> — {arena.name}
+                </div>
+                <div>
+                  <span className="muted">Zone:</span>{' '}
+                  <strong>{arena.has_portal ? 'Zone 0 (Pre-Boss Portal)' : 'Zone 1 (Boss Area)'}</strong>
+                </div>
+                <div>
+                  <span className="muted">Dimensions:</span>{' '}
+                  <strong>
+                    {gridCols}×{gridRows}
+                  </strong>{' '}
+                  ({gridRows > 26 ? 'tall' : 'flat'})
+                </div>
+                {!arena.has_portal && (
+                  <div>
+                    <span className="muted">Boss:</span> <strong>{arena.boss_name ?? 'Boss'}</strong> (col{' '}
+                    {arena.boss_col ?? 0})
+                  </div>
+                )}
+                {arena.checkpoint && arena.checkpoint[0] > 0 && (
+                  <div>
+                    <span className="muted">CHK1:</span> ({arena.checkpoint[0]}, {arena.checkpoint[1]})
+                    {arena.checkpoint2 && arena.checkpoint2[0] > 0
+                      ? ` · CHK2: (${arena.checkpoint2[0]}, ${arena.checkpoint2[1]})`
+                      : ''}
+                  </div>
+                )}
+                <div>
+                  <span className="muted">Theme:</span> {themeDef.name}
+                </div>
+              </div>
+              <div className="muted" style={{ marginTop: 6 }}>
+                Paint terrain tiles and click <strong>Save</strong> to write{' '}
+                <code>adventure/{arena.id}.json</code>, then <strong>Build ROM</strong> to bake into{' '}
+                <code>Bowkai.nes</code>.
+              </div>
+              {arena.has_override && (
+                <div className="btn-row" style={{ marginTop: 8 }}>
+                  <button
+                    className="btn btn-sm btn-warning"
+                    onClick={onResetAdventure}
+                    title="Delete custom JSON override and restore procedurally generated stage"
+                  >
+                    ↩️ Reset to Generated
+                  </button>
+                </div>
+              )}
+            </section>
+
+            {/* Validation */}
+            <section className="insp-section">
+              <h4>NES Hardware Checks</h4>
+              {validation.errors.length === 0 && validation.warnings.length === 0 ? (
+                <div className="check-ok">✓ Zero attribute clashes · Stage grid valid</div>
+              ) : (
+                <div className="check-list">
+                  {validation.errors.map((err, i) => (
+                    <div key={`e${i}`} className="check-item err">✕ {err}</div>
+                  ))}
+                  {validation.warnings.map((w, i) => (
+                    <div key={`w${i}`} className="check-item warn">⚠ {w}</div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Adventure Entities Summary */}
+            <section className="insp-section">
+              <h4>Stage Entities</h4>
+              <div className="adv-entity-counts">
+                <span className="badge">👹 {advEnemies.length} Enemies</span>
+                <span className="badge">🔥 {advHazards.length} Hazards</span>
+                <span className="badge">✨ {advPickups.length} Pickups</span>
+              </div>
+              {advEnemies.length > 0 && (
+                <div className="adv-entity-list">
+                  {advEnemies.map((en, i) => (
+                    <div key={`en${i}`} className="bg-stamp-row">
+                      <span>
+                        #{i + 1} {en.label}
+                      </span>
+                      <span className="muted">
+                        ({en.x}, {en.y})
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {advHazards.length > 0 && (
+                <div className="adv-entity-list" style={{ marginTop: 6 }}>
+                  {advHazards.map((hz, i) => (
+                    <div key={`hz${i}`} className="bg-stamp-row">
+                      <span>
+                        {hz.label} #{i + 1}
+                      </span>
+                      <span className="muted">
+                        ({hz.kind === 2 ? hz.minx : hz.x}, {hz.y})
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {advPickups.length > 0 && (
+                <div className="adv-entity-list" style={{ marginTop: 6 }}>
+                  {advPickups.map((pu, i) => (
+                    <div key={`pu${i}`} className="bg-stamp-row">
+                      <span>{pu.label}</span>
+                      <span className="muted">
+                        ({pu.x}, {pu.y})
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
+        ) : (
+          <>
+            {/* Arena Identity & Order */}
+            <section className="insp-section">
+              <h4>Arena Metadata</h4>
+              <label className="field">
+                <span>ID (filename &amp; C macro)</span>
+                <input
+                  className="text-input"
+                  value={arena.id}
+                  onChange={(e) => onUpdateMeta({ id: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '') })}
+                  maxLength={24}
+                />
+              </label>
+              <label className="field">
+                <span>Display Name (max 12 in menu)</span>
+                <input
+                  className="text-input"
+                  value={arena.name}
+                  onChange={(e) => onUpdateMeta({ name: e.target.value.toUpperCase() })}
+                  maxLength={16}
+                />
+              </label>
+
+              {orderIdx >= 0 && editorMode === 'multiplayer' && (
+                <div className="row-between" style={{ marginTop: 6 }}>
+                  <span className="muted">Slot #{orderIdx + 1} of {arenaList.length}</span>
+                  <div className="btn-row">
+                    <button className="btn-mini" disabled={orderIdx === 0} onClick={() => onMoveInOrder(arena.id, -1)} title="Move Earlier in Cycle">
+                      ⬆️
+                    </button>
+                    <button className="btn-mini" disabled={orderIdx >= arenaList.length - 1} onClick={() => onMoveInOrder(arena.id, 1)} title="Move Later in Cycle">
+                      ⬇️
+                    </button>
+                    <button
+                      className="btn-mini danger"
+                      disabled={arenaList.length <= 1}
+                      onClick={() => onDeleteArena(arena.id)}
+                      title="Delete Arena"
+                    >
+                      🗑️
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Backdrop Theme, Sky Color & Placed Scenic Stamps */}
+            <section className="insp-section">
+              <div className="row-between">
+                <h4>Backdrop &amp; Sky</h4>
+                {bgStamps.length > 0 && (
+                  <button className="btn-mini danger" onClick={onClearBgStamps} title="Remove all background stamps">
+                    Clear ({bgStamps.length})
+                  </button>
+                )}
+              </div>
+              <label className="field">
+                <span>Biome Theme (CHR0 Bank)</span>
+                <select
+                  className="select-input"
+                  style={{ width: '100%' }}
+                  value={effectiveTheme}
+                  onChange={(e) => {
+                    const nextTheme = e.target.value as BgThemeId;
+                    const def = THEME_BY_ID.get(nextTheme);
+                    onUpdateMeta({ theme: nextTheme, sky: def?.defaultSky ?? '0x0F' });
+                  }}
                 >
-                  🗑️
+                  {BG_THEMES.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="field" style={{ marginTop: 6 }}>
+                <span>Sky Color (NES Color 0)</span>
+                <div className="sky-swatch-row">
+                  {SKY_PRESETS.map((s) => (
+                    <button
+                      key={s.id}
+                      className={`sky-swatch ${effectiveSky === s.id ? 'active' : ''}`}
+                      style={{ background: s.rgb }}
+                      onClick={() => onUpdateMeta({ sky: s.id })}
+                      title={`${s.name} (${s.id})`}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div className="muted" style={{ marginTop: 6, fontSize: 11 }}>
+                Stamps: {bgStamps.length}/{MAX_BG_STAMPS} (switch to Background layer to paint)
+              </div>
+              {bgStamps.length > 0 && (
+                <div className="bg-stamp-list">
+                  {bgStamps.map((st, idx) => {
+                    const sdef = STAMP_BY_ID.get(st.stamp);
+                    return (
+                      <div key={idx} className="bg-stamp-row">
+                        <span className="bg-stamp-lbl" title={`${sdef?.name ?? st.stamp} at (${st.x},${st.y})`}>
+                          {sdef?.name ?? st.stamp} ({st.x},{st.y})
+                        </span>
+                        <div className="btn-row">
+                          <button
+                            className="btn-mini"
+                            onClick={() => onCycleBgStampPal(idx)}
+                            title="Cycle NES palette P0..P3"
+                          >
+                            P{st.pal}
+                          </button>
+                          <button
+                            className="btn-mini danger"
+                            onClick={() => onRemoveBgStamp(idx)}
+                            title="Delete stamp"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Symmetry Actions */}
+            <section className="insp-section">
+              <h4>Symmetry Helpers</h4>
+              <div className="btn-row">
+                <button className="btn btn-sm" onClick={onMirrorLeftToRight}>
+                  Mirror L → R
+                </button>
+                <button className="btn btn-sm" onClick={onMirrorRightToLeft}>
+                  Mirror R → L
                 </button>
               </div>
-            </div>
-          )}
-        </section>
+            </section>
 
-        {/* Backdrop Theme, Sky Color & Placed Scenic Stamps */}
-        <section className="insp-section">
-          <div className="row-between">
-            <h4>Backdrop &amp; Sky</h4>
-            {bgStamps.length > 0 && (
-              <button className="btn-mini danger" onClick={onClearBgStamps} title="Remove all background stamps">
-                Clear ({bgStamps.length})
-              </button>
-            )}
-          </div>
-          <label className="field">
-            <span>Biome Theme (CHR0 Bank)</span>
-            <select
-              className="select-input"
-              style={{ width: '100%' }}
-              value={effectiveTheme}
-              onChange={(e) => {
-                const nextTheme = e.target.value as BgThemeId;
-                const def = THEME_BY_ID.get(nextTheme);
-                onUpdateMeta({ theme: nextTheme, sky: def?.defaultSky ?? '0x0F' });
-              }}
-            >
-              {BG_THEMES.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="field" style={{ marginTop: 6 }}>
-            <span>Sky Color (NES Color 0)</span>
-            <div className="sky-swatch-row">
-              {SKY_PRESETS.map((s) => (
-                <button
-                  key={s.id}
-                  className={`sky-swatch ${effectiveSky === s.id ? 'active' : ''}`}
-                  style={{ background: s.rgb }}
-                  onClick={() => onUpdateMeta({ sky: s.id })}
-                  title={`${s.name} (${s.id})`}
-                />
-              ))}
-            </div>
-          </div>
-          <div className="muted" style={{ marginTop: 6, fontSize: 11 }}>
-            Stamps: {bgStamps.length}/{MAX_BG_STAMPS} (switch to Background layer to paint)
-          </div>
-          {bgStamps.length > 0 && (
-            <div className="bg-stamp-list">
-              {bgStamps.map((st, idx) => {
-                const sdef = STAMP_BY_ID.get(st.stamp);
-                return (
-                  <div key={idx} className="bg-stamp-row">
-                    <span className="bg-stamp-lbl" title={`${sdef?.name ?? st.stamp} at (${st.x},${st.y})`}>
-                      {sdef?.name ?? st.stamp} ({st.x},{st.y})
-                    </span>
-                    <div className="btn-row">
-                      <button
-                        className="btn-mini"
-                        onClick={() => onCycleBgStampPal(idx)}
-                        title="Cycle NES palette P0..P3"
-                      >
-                        P{st.pal}
-                      </button>
-                      <button
-                        className="btn-mini danger"
-                        onClick={() => onRemoveBgStamp(idx)}
-                        title="Delete stamp"
-                      >
-                        ✕
-                      </button>
+            {/* Validation & Attribute Clashes */}
+            <section className="insp-section">
+              <h4>NES Hardware Checks</h4>
+              {validation.errors.length === 0 && validation.warnings.length === 0 ? (
+                <div className="check-ok">✓ Zero attribute clashes · All spawns safe</div>
+              ) : (
+                <div className="check-list">
+                  {validation.errors.map((err, i) => (
+                    <div key={`e${i}`} className="check-item err">✕ {err}</div>
+                  ))}
+                  {validation.warnings.map((w, i) => (
+                    <div key={`w${i}`} className="check-item warn">⚠ {w}</div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Archer Spawns */}
+            <section className="insp-section">
+              <h4>Archer Spawns (Tile X, Y)</h4>
+              <div className="coord-grid">
+                {arena.spawns.map((sp, i) => (
+                  <div key={i} className="coord-row">
+                    <span className={`player-tag p${i + 1}`}>P{i + 1}</span>
+                    <input
+                      type="number"
+                      className="num-input"
+                      min={0}
+                      max={ARENA_COLS - 2}
+                      value={sp.x}
+                      onChange={(e) => onUpdateSpawn(i, Number(e.target.value), sp.y)}
+                    />
+                    <input
+                      type="number"
+                      className="num-input"
+                      min={0}
+                      max={ARENA_ROWS - 2}
+                      value={sp.y}
+                      onChange={(e) => onUpdateSpawn(i, sp.x, Number(e.target.value))}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* Powerup Pedestals */}
+            <section className="insp-section">
+              <h4>Powerup Pedestals (Tile X, Y)</h4>
+              <div className="coord-grid">
+                {arena.powerups.map((p, i) => (
+                  <div key={i} className="coord-row">
+                    <span className="pup-tag">PUP{i + 1}</span>
+                    <input
+                      type="number"
+                      className="num-input"
+                      min={0}
+                      max={ARENA_COLS - 1}
+                      value={p.x}
+                      onChange={(e) => onUpdatePowerup(i, Number(e.target.value), p.y)}
+                    />
+                    <input
+                      type="number"
+                      className="num-input"
+                      min={0}
+                      max={ARENA_ROWS - 1}
+                      value={p.y}
+                      onChange={(e) => onUpdatePowerup(i, p.x, Number(e.target.value))}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* Moving Hazards */}
+            <section className="insp-section">
+              <div className="row-between">
+                <h4>Moving Shurikens ({arena.hazards.length}/2)</h4>
+                {arena.hazards.length < 2 && (
+                  <button className="btn-mini" onClick={onAddHazard}>
+                    + Add
+                  </button>
+                )}
+              </div>
+              {arena.hazards.length === 0 ? (
+                <div className="muted">No patrolling shurikens in this arena.</div>
+              ) : (
+                arena.hazards.map((h, i) => (
+                  <div key={i} className="hazard-card">
+                    <div className="row-between">
+                      <strong>Shuriken H{i + 1}</strong>
+                      <div className="btn-row">
+                        <button
+                          className="btn-mini"
+                          onClick={() =>
+                            onUpdateHazard(i, {
+                              ...h,
+                              vx: h.vx !== 0 ? 0 : 1,
+                              vy: h.vx !== 0 ? 1 : 0,
+                              min_x: h.vx !== 0 ? h.x : Math.max(16, h.x - 48),
+                              max_x: h.vx !== 0 ? h.x : Math.min(232, h.x + 48),
+                              min_y: h.vx !== 0 ? Math.max(16, h.y - 40) : h.y,
+                              max_y: h.vx !== 0 ? Math.min(184, h.y + 40) : h.y,
+                            })
+                          }
+                        >
+                          {h.vx !== 0 ? '↔ Horiz' : '↕ Vert'}
+                        </button>
+                        <button className="btn-mini danger" onClick={() => onRemoveHazard(i)}>
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                    <div className="haz-fields">
+                      <label>X <input type="number" className="num-input" min={0} max={248} value={h.x} onChange={(e) => onUpdateHazard(i, { ...h, x: Number(e.target.value) })} /></label>
+                      <label>Y <input type="number" className="num-input" min={0} max={200} value={h.y} onChange={(e) => onUpdateHazard(i, { ...h, y: Number(e.target.value) })} /></label>
+                      <label>VX <input type="number" className="num-input" min={-3} max={3} value={h.vx} onChange={(e) => onUpdateHazard(i, { ...h, vx: Number(e.target.value) })} /></label>
+                      <label>VY <input type="number" className="num-input" min={-3} max={3} value={h.vy} onChange={(e) => onUpdateHazard(i, { ...h, vy: Number(e.target.value) })} /></label>
+                      <label>MinX <input type="number" className="num-input" min={0} max={248} value={h.min_x} onChange={(e) => onUpdateHazard(i, { ...h, min_x: Number(e.target.value) })} /></label>
+                      <label>MaxX <input type="number" className="num-input" min={0} max={248} value={h.max_x} onChange={(e) => onUpdateHazard(i, { ...h, max_x: Number(e.target.value) })} /></label>
+                      <label>MinY <input type="number" className="num-input" min={0} max={200} value={h.min_y} onChange={(e) => onUpdateHazard(i, { ...h, min_y: Number(e.target.value) })} /></label>
+                      <label>MaxY <input type="number" className="num-input" min={0} max={200} value={h.max_y} onChange={(e) => onUpdateHazard(i, { ...h, max_y: Number(e.target.value) })} /></label>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* Symmetry Actions */}
-        <section className="insp-section">
-          <h4>Symmetry Helpers</h4>
-          <div className="btn-row">
-            <button className="btn btn-sm" onClick={onMirrorLeftToRight}>
-              Mirror L → R
-            </button>
-            <button className="btn btn-sm" onClick={onMirrorRightToLeft}>
-              Mirror R → L
-            </button>
-          </div>
-        </section>
-
-        {/* Validation & Attribute Clashes */}
-        <section className="insp-section">
-          <h4>NES Hardware Checks</h4>
-          {validation.errors.length === 0 && validation.warnings.length === 0 ? (
-            <div className="check-ok">✓ Zero attribute clashes · All spawns safe</div>
-          ) : (
-            <div className="check-list">
-              {validation.errors.map((err, i) => (
-                <div key={`e${i}`} className="check-item err">✕ {err}</div>
-              ))}
-              {validation.warnings.map((w, i) => (
-                <div key={`w${i}`} className="check-item warn">⚠ {w}</div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* Archer Spawns */}
-        <section className="insp-section">
-          <h4>Archer Spawns (Tile X, Y)</h4>
-          <div className="coord-grid">
-            {arena.spawns.map((sp, i) => (
-              <div key={i} className="coord-row">
-                <span className={`player-tag p${i + 1}`}>P{i + 1}</span>
-                <input
-                  type="number"
-                  className="num-input"
-                  min={0}
-                  max={ARENA_COLS - 2}
-                  value={sp.x}
-                  onChange={(e) => onUpdateSpawn(i, Number(e.target.value), sp.y)}
-                />
-                <input
-                  type="number"
-                  className="num-input"
-                  min={0}
-                  max={ARENA_ROWS - 2}
-                  value={sp.y}
-                  onChange={(e) => onUpdateSpawn(i, sp.x, Number(e.target.value))}
-                />
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Powerup Pedestals */}
-        <section className="insp-section">
-          <h4>Powerup Pedestals (Tile X, Y)</h4>
-          <div className="coord-grid">
-            {arena.powerups.map((p, i) => (
-              <div key={i} className="coord-row">
-                <span className="pup-tag">PUP{i + 1}</span>
-                <input
-                  type="number"
-                  className="num-input"
-                  min={0}
-                  max={ARENA_COLS - 1}
-                  value={p.x}
-                  onChange={(e) => onUpdatePowerup(i, Number(e.target.value), p.y)}
-                />
-                <input
-                  type="number"
-                  className="num-input"
-                  min={0}
-                  max={ARENA_ROWS - 1}
-                  value={p.y}
-                  onChange={(e) => onUpdatePowerup(i, p.x, Number(e.target.value))}
-                />
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Moving Hazards */}
-        <section className="insp-section">
-          <div className="row-between">
-            <h4>Moving Shurikens ({arena.hazards.length}/2)</h4>
-            {arena.hazards.length < 2 && (
-              <button className="btn-mini" onClick={onAddHazard}>
-                + Add
-              </button>
-            )}
-          </div>
-          {arena.hazards.length === 0 ? (
-            <div className="muted">No patrolling shurikens in this arena.</div>
-          ) : (
-            arena.hazards.map((h, i) => (
-              <div key={i} className="hazard-card">
-                <div className="row-between">
-                  <strong>Shuriken H{i + 1}</strong>
-                  <div className="btn-row">
-                    <button
-                      className="btn-mini"
-                      onClick={() =>
-                        onUpdateHazard(i, {
-                          ...h,
-                          vx: h.vx !== 0 ? 0 : 1,
-                          vy: h.vx !== 0 ? 1 : 0,
-                          min_x: h.vx !== 0 ? h.x : Math.max(16, h.x - 48),
-                          max_x: h.vx !== 0 ? h.x : Math.min(232, h.x + 48),
-                          min_y: h.vx !== 0 ? Math.max(16, h.y - 40) : h.y,
-                          max_y: h.vx !== 0 ? Math.min(184, h.y + 40) : h.y,
-                        })
-                      }
-                    >
-                      {h.vx !== 0 ? '↔ Horiz' : '↕ Vert'}
-                    </button>
-                    <button className="btn-mini danger" onClick={() => onRemoveHazard(i)}>
-                      ✕
-                    </button>
-                  </div>
-                </div>
-                <div className="haz-fields">
-                  <label>X <input type="number" className="num-input" min={0} max={248} value={h.x} onChange={(e) => onUpdateHazard(i, { ...h, x: Number(e.target.value) })} /></label>
-                  <label>Y <input type="number" className="num-input" min={0} max={200} value={h.y} onChange={(e) => onUpdateHazard(i, { ...h, y: Number(e.target.value) })} /></label>
-                  <label>VX <input type="number" className="num-input" min={-3} max={3} value={h.vx} onChange={(e) => onUpdateHazard(i, { ...h, vx: Number(e.target.value) })} /></label>
-                  <label>VY <input type="number" className="num-input" min={-3} max={3} value={h.vy} onChange={(e) => onUpdateHazard(i, { ...h, vy: Number(e.target.value) })} /></label>
-                  <label>MinX <input type="number" className="num-input" min={0} max={248} value={h.min_x} onChange={(e) => onUpdateHazard(i, { ...h, min_x: Number(e.target.value) })} /></label>
-                  <label>MaxX <input type="number" className="num-input" min={0} max={248} value={h.max_x} onChange={(e) => onUpdateHazard(i, { ...h, max_x: Number(e.target.value) })} /></label>
-                  <label>MinY <input type="number" className="num-input" min={0} max={200} value={h.min_y} onChange={(e) => onUpdateHazard(i, { ...h, min_y: Number(e.target.value) })} /></label>
-                  <label>MaxY <input type="number" className="num-input" min={0} max={200} value={h.max_y} onChange={(e) => onUpdateHazard(i, { ...h, max_y: Number(e.target.value) })} /></label>
-                </div>
-              </div>
-            ))
-          )}
-        </section>
+                ))
+              )}
+            </section>
+          </>
+        )}
       </div>
     </div>
   );

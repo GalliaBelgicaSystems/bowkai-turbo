@@ -6,6 +6,8 @@ import {
   ARENA_ROWS,
   ArenaData,
   BgStampPlacement,
+  EDITOR_MODES,
+  EditorMode,
   MAX_BG_STAMPS,
   MovingHazard,
   STAMP_BY_ID,
@@ -18,16 +20,21 @@ import {
   validateArenaLocal,
 } from './model/Arena';
 import {
+  AdventureLevelListItem,
   ArenaListItem,
   compileRomRemote,
   deleteArenaOnServer,
   describeArenaRemote,
   downloadArenaJson,
+  fetchAdventureLevel,
+  fetchAdventureList,
   fetchArenaData,
   fetchArenaList,
   promptUploadArenaJson,
   reorderArenasOnServer,
+  resetAdventureLevel,
   runGameRemote,
+  saveAdventureLevel,
   saveArenaToServer,
   validateArenaRemote,
 } from './io/api';
@@ -37,6 +44,7 @@ import { EditLayer, LayerPanel } from './components/LayerPanel';
 import { TilePalette } from './components/TilePalette';
 import { ArenaCanvas } from './components/ArenaCanvas';
 import { Inspector } from './components/Inspector';
+import { TileEditor } from './components/TileEditor';
 import dojoData from '../../../arenas/dojo.json';
 
 function cloneArena(a: ArenaData): ArenaData {
@@ -44,11 +52,16 @@ function cloneArena(a: ArenaData): ArenaData {
 }
 
 export const App: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<'level' | 'tiles'>('level');
+  const [assetRev, setAssetRev] = useState<number>(0);
+  const [editorMode, setEditorMode] = useState<EditorMode>('multiplayer');
   const [arena, setArena] = useState<ArenaData>(() => cloneArena(dojoData as ArenaData));
   const [loadedId, setLoadedId] = useState<string>('dojo');
+  const [loadedAdvId, setLoadedAdvId] = useState<string>('stage_1_z1');
   const [arenaList, setArenaList] = useState<ArenaListItem[]>([
     { id: 'dojo', name: 'BAMBOO DOJO', index: 0, hazards: 0 },
   ]);
+  const [advList, setAdvList] = useState<AdventureLevelListItem[]>([]);
   const [isDirty, setIsDirty] = useState(false);
 
   const [activeTool, setActiveTool] = useState<ToolType>('brush');
@@ -90,6 +103,12 @@ export const App: React.FC = () => {
       if (res.arenas.length > 0) setArenaList(res.arenas);
     } catch {
       // Static bundle fallback
+    }
+    try {
+      const advLevels = await fetchAdventureList();
+      if (advLevels.length > 0) setAdvList(advLevels);
+    } catch {
+      // Adventure API unavailable in static bundle
     }
   }, []);
 
@@ -146,13 +165,81 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleSave = useCallback(async () => {
+  const handleSelectAdventure = async (id: string) => {
     try {
-      const res = await saveArenaToServer(arena, loadedId);
+      const data = await fetchAdventureLevel(id);
+      setArena(data);
+      setLoadedAdvId(id);
+      setHistory([]);
+      setRedoStack([]);
+      setIsDirty(false);
+      const zoneLabel = data.has_portal ? 'Zone 0 Portal' : `Zone 1 Boss (${data.boss_name ?? 'Boss'})`;
+      setStatusMsg(`Loaded Adventure Stage ${(data.stage_idx ?? 0) + 1}: ${data.name} — ${zoneLabel}`);
+    } catch (err: any) {
+      setStatusMsg(`Adventure load error: ${err.message}`);
+    }
+  };
+
+  const handleSelectLevel = async (id: string) => {
+    if (editorMode === 'adventure') {
+      await handleSelectAdventure(id);
+    } else {
+      await handleSelectArena(id);
+    }
+  };
+
+  const handleModeChange = async (nextMode: EditorMode) => {
+    if (nextMode === editorMode) return;
+    if (isDirty && !window.confirm('Discard unsaved edits and switch mode?')) return;
+    const prevMode = editorMode;
+    setEditorMode(nextMode);
+    if (nextMode === 'adventure') {
+      setSymmetryX(false);
+      setActiveLayer('terrain');
+      setZoom(2);
+      const targetId = loadedAdvId || advList[0]?.id || 'stage_1_z1';
+      await handleSelectAdventure(targetId);
+    } else if (nextMode === 'range') {
+      if (prevMode === 'adventure') setZoom(3);
+      await handleSelectArena('dojo');
+      setStatusMsg('Loaded Shooting Range (Bamboo Dojo + 6 targets + 5 arrow pedestals)');
+    } else {
+      if (prevMode === 'adventure') {
+        setZoom(3);
+        await handleSelectArena(loadedId || arenaList[0]?.id || 'dojo');
+      } else {
+        setStatusMsg(
+          nextMode === 'trials'
+            ? `Switched to Trials preview for ${arena.name}`
+            : `Switched to Multiplayer mode for ${arena.name}`
+        );
+      }
+    }
+  };
+
+  const saveCurrentLevel = useCallback(async (): Promise<{ success: boolean; path?: string; error?: string }> => {
+    if (editorMode === 'adventure') {
+      const res = await saveAdventureLevel(arena.id, arena);
       if (res.success) {
-        setLoadedId(arena.id);
+        setArena((prev) => ({ ...prev, has_override: true }));
         setIsDirty(false);
         await refreshList();
+      }
+      return res;
+    }
+    const res = await saveArenaToServer(arena, loadedId);
+    if (res.success) {
+      setLoadedId(arena.id);
+      setIsDirty(false);
+      await refreshList();
+    }
+    return res;
+  }, [editorMode, arena, loadedId, refreshList]);
+
+  const handleSave = useCallback(async () => {
+    try {
+      const res = await saveCurrentLevel();
+      if (res.success) {
         setStatusMsg(`Saved ${res.path}`);
       } else {
         setStatusMsg(`Save failed: ${res.error}`);
@@ -160,17 +247,33 @@ export const App: React.FC = () => {
     } catch (err: any) {
       setStatusMsg(`Save error: ${err.message}`);
     }
-  }, [arena, loadedId, refreshList]);
+  }, [saveCurrentLevel]);
+
+  const handleResetAdventure = useCallback(async () => {
+    if (editorMode !== 'adventure') return;
+    if (!window.confirm(`Reset '${arena.id}' to the procedurally generated Adventure stage and delete custom override?`)) {
+      return;
+    }
+    try {
+      const res = await resetAdventureLevel(arena.id);
+      if (res.success) {
+        await refreshList();
+        await handleSelectAdventure(arena.id);
+        setStatusMsg(`Reset ${arena.id} to generated stage`);
+      } else {
+        setStatusMsg(`Reset failed: ${res.error}`);
+      }
+    } catch (err: any) {
+      setStatusMsg(`Reset error: ${err.message}`);
+    }
+  }, [editorMode, arena.id, refreshList]);
 
   const handleCompileRom = async () => {
     setIsCompiling(true);
-    setStatusMsg('Saving, compiling arenas, and building Bowkai.nes...');
+    setStatusMsg('Saving, compiling levels, and building Bowkai.nes...');
     try {
       if (isDirty) {
-        await saveArenaToServer(arena, loadedId);
-        setLoadedId(arena.id);
-        setIsDirty(false);
-        await refreshList();
+        await saveCurrentLevel();
       }
       const res = await compileRomRemote();
       if (res.success) {
@@ -193,9 +296,7 @@ export const App: React.FC = () => {
     setStatusMsg('Launching emulator...');
     try {
       if (isDirty) {
-        await saveArenaToServer(arena, loadedId);
-        setLoadedId(arena.id);
-        setIsDirty(false);
+        await saveCurrentLevel();
       }
       const res = await runGameRemote();
       if (res.success) {
@@ -213,6 +314,22 @@ export const App: React.FC = () => {
   };
 
   const handleValidate = async () => {
+    if (editorMode === 'adventure') {
+      const v = validateArenaLocal(arena);
+      const gridCols = arena.rows[0]?.length || ARENA_COLS;
+      const gridRows = arena.rows.length || ARENA_ROWS;
+      const lines = [
+        `Status: ${v.ok ? 'ADVENTURE STAGE VALID' : 'INVALID'}`,
+        `Grid: ${gridCols}×${gridRows} (${gridRows > 26 ? 'tall' : 'flat'})`,
+        `NES 2x2 Attribute Clashes: ${v.clashes.length}`,
+        '',
+        ...(v.errors.length ? ['ERRORS:', ...v.errors.map((e) => `  - ${e}`), ''] : []),
+        ...(v.warnings.length ? ['WARNINGS:', ...v.warnings.map((w) => `  - ${w}`)] : []),
+      ];
+      setModalTitle(`Stage Validation — ${arena.id}`);
+      setModalBody(lines.join('\n'));
+      return;
+    }
     try {
       const res = await validateArenaRemote(arena, false);
       const lines = [
@@ -239,6 +356,20 @@ export const App: React.FC = () => {
   const loadDescribe = async (fmt: 'markdown' | 'json') => {
     setDescribeFmt(fmt);
     setShowDescribeModal(true);
+    if (editorMode === 'adventure') {
+      setModalBody(
+        fmt === 'json'
+          ? JSON.stringify(arena, null, 2)
+          : `# Adventure Stage ${(arena.stage_idx ?? 0) + 1}: ${arena.name} (${arena.id})\n\n` +
+              `- Zone: ${arena.has_portal ? 'Zone 0 (Portal)' : `Zone 1 (Boss: ${arena.boss_name ?? 'Boss'})`}\n` +
+              `- Grid: ${arena.rows[0]?.length ?? 0}x${arena.rows.length}\n` +
+              `- Enemies: ${(arena.adv_enemies ?? []).length}, Hazards: ${(arena.adv_hazards ?? []).length}, Pickups: ${(arena.adv_pickups ?? []).length}\n\n` +
+              '```\n' +
+              arena.rows.join('\n') +
+              '\n```'
+      );
+      return;
+    }
     const res = await describeArenaRemote(arena, fmt);
     if (res.success) {
       setModalBody(res.output || '');
@@ -251,7 +382,7 @@ export const App: React.FC = () => {
   const paintCell = useCallback((x: number, y: number, ch: string) => {
     setArena((prev) => {
       const row = prev.rows[y];
-      if (!row || row[x] === ch) return prev;
+      if (!row || x < 0 || x >= row.length || row[x] === ch) return prev;
       const nextRows = [...prev.rows];
       nextRows[y] = row.slice(0, x) + ch + row.slice(x + 1);
       return { ...prev, rows: nextRows };
@@ -260,11 +391,13 @@ export const App: React.FC = () => {
   }, []);
 
   const paintRect = useCallback((x0: number, y0: number, x1: number, y1: number, ch: string) => {
-    const minX = Math.max(0, Math.min(x0, x1));
-    const maxX = Math.min(ARENA_COLS - 1, Math.max(x0, x1));
-    const minY = Math.max(0, Math.min(y0, y1));
-    const maxY = Math.min(ARENA_ROWS - 1, Math.max(y0, y1));
     setArena((prev) => {
+      const gridCols = prev.rows[0]?.length || ARENA_COLS;
+      const gridRows = prev.rows.length || ARENA_ROWS;
+      const minX = Math.max(0, Math.min(x0, x1));
+      const maxX = Math.min(gridCols - 1, Math.max(x0, x1));
+      const minY = Math.max(0, Math.min(y0, y1));
+      const maxY = Math.min(gridRows - 1, Math.max(y0, y1));
       const nextRows = [...prev.rows];
       for (let r = minY; r <= maxY; r++) {
         const span = ch.repeat(maxX - minX + 1);
@@ -277,13 +410,15 @@ export const App: React.FC = () => {
 
   const fillCell = useCallback((sx: number, sy: number, newCh: string) => {
     setArena((prev) => {
+      const gridCols = prev.rows[0]?.length || ARENA_COLS;
+      const gridRows = prev.rows.length || ARENA_ROWS;
       const target = prev.rows[sy]?.[sx];
       if (!target || target === newCh) return prev;
       const grid = prev.rows.map((r) => r.split(''));
       const queue: Array<[number, number]> = [[sx, sy]];
       while (queue.length > 0) {
         const [x, y] = queue.pop()!;
-        if (x < 0 || x >= ARENA_COLS || y < 0 || y >= ARENA_ROWS) continue;
+        if (x < 0 || x >= gridCols || y < 0 || y >= gridRows) continue;
         if (grid[y][x] !== target) continue;
         grid[y][x] = newCh;
         queue.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
@@ -336,6 +471,7 @@ export const App: React.FC = () => {
       const sdef = STAMP_BY_ID.get(stampId);
       if (!sdef) return;
       pushHistoryImmediate((prev) => {
+        const gridCols = prev.rows[0]?.length || ARENA_COLS;
         const nextTheme = prev.theme && prev.theme !== 'classic' ? prev.theme : 'japan';
         const nextSky = prev.sky ?? (nextTheme === 'japan' ? '0x21' : undefined);
         const cur = [...(prev.bg_stamps ?? [])];
@@ -349,9 +485,9 @@ export const App: React.FC = () => {
           }
         };
         addOne(x, y);
-        if (symmetryX) {
-          const mx = ARENA_COLS - sdef.w - x;
-          if (mx !== x && mx >= 0 && mx + sdef.w <= ARENA_COLS) {
+        if (symmetryX && editorMode !== 'adventure') {
+          const mx = gridCols - sdef.w - x;
+          if (mx !== x && mx >= 0 && mx + sdef.w <= gridCols) {
             addOne(mx, y);
           }
         }
@@ -364,7 +500,7 @@ export const App: React.FC = () => {
       });
       setStatusMsg(`Placed ${sdef.name} at (${x}, ${y})`);
     },
-    [pushHistoryImmediate, symmetryX]
+    [pushHistoryImmediate, symmetryX, editorMode]
   );
 
   const handleRemoveBgStampAt = useCallback(
@@ -391,8 +527,9 @@ export const App: React.FC = () => {
     [arena.bg_stamps, pushHistoryImmediate]
   );
 
-  // Keyboard shortcuts
+  // Keyboard shortcuts (Level Editor tab only)
   useEffect(() => {
+    if (activeTab !== 'level') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
@@ -428,18 +565,44 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleUndo, handleRedo, handleSave]);
+  }, [activeTab, handleUndo, handleRedo, handleSave]);
 
   const localValidation = useMemo(() => validateArenaLocal(arena), [arena]);
-  const comboOptions = useMemo(
-    () =>
-      arenaList.map((a) => ({
+  const gridCols = arena.rows[0]?.length || ARENA_COLS;
+  const gridRows = arena.rows.length || ARENA_ROWS;
+
+  const comboOptions = useMemo(() => {
+    if (editorMode === 'adventure') {
+      return advList.map((lvl) => ({
+        value: lvl.id,
+        label: `STG ${lvl.stage_idx + 1} · ${lvl.zone === 0 ? 'Z0 PORTAL' : 'Z1 BOSS'}: ${lvl.name}`,
+        meta: `${lvl.width}×${lvl.height} · ${lvl.layout} · ${lvl.zone === 0 ? 'Portal' : lvl.boss}${lvl.has_override ? ' · ★ edited' : ''}`,
+      }));
+    }
+    if (editorMode === 'trials') {
+      return arenaList.map((a) => ({
         value: a.id,
-        label: `#${a.index + 1} ${a.name}`,
-        meta: `${a.id}.json · ${a.hazards} haz`,
-      })),
-    [arenaList]
-  );
+        label: `TRIAL #${a.index + 1}: ${a.name}`,
+        meta: `6 targets · P1 only · ${a.hazards} haz`,
+      }));
+    }
+    if (editorMode === 'range') {
+      return [
+        {
+          value: 'dojo',
+          label: 'SHOOTING RANGE (BAMBOO DOJO)',
+          meta: '6 targets · 4 cracked · 5 arrow pedestals',
+        },
+      ];
+    }
+    return arenaList.map((a) => ({
+      value: a.id,
+      label: `#${a.index + 1} ${a.name}`,
+      meta: `${a.id}.json · ${a.hazards} haz`,
+    }));
+  }, [editorMode, arenaList, advList]);
+
+  const activeLevelId = editorMode === 'adventure' ? loadedAdvId : editorMode === 'range' ? 'dojo' : loadedId;
 
   const hoverInfo = hoverPos ? TILE_BY_CHAR.get(arena.rows[hoverPos.y]?.[hoverPos.x] ?? '.') : null;
 
@@ -449,19 +612,75 @@ export const App: React.FC = () => {
         <div className="header-title">
           <span className="brand-icon">🏹</span>
           <span>BOWKAI TURBO</span>
-          <span className="header-sub">NES Arena Editor</span>
+          <div className="header-tabs">
+            <button
+              className={`header-tab ${activeTab === 'level' ? 'active' : ''}`}
+              onClick={() => setActiveTab('level')}
+            >
+              🗺️ Level Editor
+            </button>
+            <button
+              className={`header-tab ${activeTab === 'tiles' ? 'active' : ''}`}
+              onClick={() => setActiveTab('tiles')}
+            >
+              🎨 Tile Editor
+            </button>
+          </div>
         </div>
-        <div className="header-levels">
-          <FilterCombo
-            value={loadedId}
-            options={comboOptions}
-            onChange={handleSelectArena}
-            className="header-level-combo"
-          />
-        </div>
+        {activeTab === 'level' ? (
+          <div className="header-levels">
+            <select
+              className="select-input header-mode-select"
+              value={editorMode}
+              onChange={(e) => handleModeChange(e.target.value as EditorMode)}
+              title="Select Game Mode"
+            >
+              {EDITOR_MODES.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+            <FilterCombo
+              value={activeLevelId}
+              options={comboOptions}
+              onChange={handleSelectLevel}
+              className="header-level-combo"
+            />
+          </div>
+        ) : (
+          <div className="header-levels">
+            <button
+              className="btn btn-compile"
+              disabled={isCompiling}
+              onClick={handleCompileRom}
+              title="Build Bowkai.nes with updated CHR tiles"
+            >
+              {isCompiling ? '⏳ Building...' : '🔨 Compile ROM'}
+            </button>
+            <button
+              className="btn btn-run"
+              disabled={isRunning}
+              onClick={handleRunGame}
+              title="Launch Bowkai.nes in emulator"
+            >
+              {isRunning ? '⏳ Launching...' : '▶ Play'}
+            </button>
+          </div>
+        )}
       </header>
 
-      <Toolbar
+      {activeTab === 'tiles' ? (
+        <TileEditor
+          initialTheme={getEffectiveTheme(arena)}
+          onAssetsUpdated={(msg) => {
+            setAssetRev((r) => r + 1);
+            setStatusMsg(msg);
+          }}
+        />
+      ) : (
+        <>
+          <Toolbar
         activeTool={activeTool}
         onSelectTool={(t) => {
           if (activeLayer !== 'background' || (t !== 'brush' && t !== 'eraser')) {
@@ -492,7 +711,13 @@ export const App: React.FC = () => {
           const uploaded = await promptUploadArenaJson();
           if (uploaded && Array.isArray(uploaded.rows)) {
             setArena(uploaded);
-            setLoadedId(uploaded.id);
+            if (uploaded.mode === 'adventure') {
+              setEditorMode('adventure');
+              setLoadedAdvId(uploaded.id);
+            } else {
+              setEditorMode('multiplayer');
+              setLoadedId(uploaded.id);
+            }
             setIsDirty(true);
             setStatusMsg(`Imported ${uploaded.id}.json (unsaved — click Save to persist)`);
           }
@@ -511,6 +736,9 @@ export const App: React.FC = () => {
       <main className="studio-main">
         <aside className="left-sidebar">
           <LayerPanel
+            editorMode={editorMode}
+            gridCols={gridCols}
+            gridRows={gridRows}
             activeLayer={activeLayer}
             onSelectLayer={setActiveLayer}
             showEntities={showEntities}
@@ -530,6 +758,7 @@ export const App: React.FC = () => {
             activeLayer={activeLayer}
             theme={getEffectiveTheme(arena)}
             skyRgb={getEffectiveSkyRgb(arena)}
+            assetRev={assetRev}
             selectedTileChar={selectedTileChar}
             onSelectTile={(ch) => {
               setSelectedTileChar(ch);
@@ -551,6 +780,8 @@ export const App: React.FC = () => {
         <section className="center-canvas-wrap">
           <ArenaCanvas
             arena={arena}
+            editorMode={editorMode}
+            assetRev={assetRev}
             activeTool={activeTool}
             activeLayer={activeLayer}
             selectedTileChar={selectedTileChar}
@@ -587,6 +818,7 @@ export const App: React.FC = () => {
 
         <aside className="right-sidebar">
           <Inspector
+            editorMode={editorMode}
             arena={arena}
             validation={localValidation}
             arenaList={arenaList}
@@ -702,6 +934,7 @@ export const App: React.FC = () => {
                 setStatusMsg(`Delete failed: ${res.error}`);
               }
             }}
+            onResetAdventure={handleResetAdventure}
           />
         </aside>
       </main>
@@ -714,12 +947,14 @@ export const App: React.FC = () => {
             : 'Hover canvas for tile & NES attribute coordinates'}
         </span>
       </footer>
+        </>
+      )}
 
       {/* New Arena Modal */}
       {showNewModal && (
         <div className="modal-backdrop" onClick={() => setShowNewModal(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <h3>Create New Arena</h3>
+            <h3>Create New Multiplayer Arena</h3>
             <label className="field">
               <span>Arena ID (lowercase, e.g. bamboo_garden)</span>
               <input
@@ -749,6 +984,7 @@ export const App: React.FC = () => {
                   const blank = createBlankArena(id, newNameInput.trim() || id.toUpperCase());
                   const res = await saveArenaToServer(blank, null);
                   if (res.success) {
+                    setEditorMode('multiplayer');
                     setArena(blank);
                     setLoadedId(id);
                     setIsDirty(false);

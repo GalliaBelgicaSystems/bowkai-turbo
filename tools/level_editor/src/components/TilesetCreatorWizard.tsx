@@ -1,1311 +1,2242 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BG_STAMPS,
   BG_THEMES,
   BgThemeDef,
+  ElementRole,
   NES_MASTER_PALETTE,
-  TILES,
   nesHexToRgb,
 } from '../model/Arena';
 import {
   RepoAssetItem,
-  TilesetAssignmentPayload,
+  TilesetDraftSummary,
+  TilesetElementPayload,
   createTilesetRemote,
+  deleteTilesetDraft,
+  deleteTilesetRemote,
+  fetchRepoAssets,
+  fetchTilesetDraft,
+  fetchTilesetDrafts,
+  fetchTilesets,
+  saveTilesetDraft,
 } from '../io/api';
 import {
+  DetectedRect,
   InternalGridResult,
   SheetDetectResult,
   buildGridStrippedCanvas,
   detectInternalGridLines,
   detectSheetRegions,
 } from '../utils/gridDetect';
-
-type FitMode = 'contain' | 'cover' | 'stretch';
-type QuantMode = 'rgb' | 'luma';
-
-interface CropRect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-interface TargetSlotOption {
-  id: string;
-  label: string;
-  group: string;
-  defaultW: number;
-  defaultH: number;
-  defaultPal: number;
-}
-
-interface AssignedEntry {
-  target: string;
-  label: string;
-  tilesW: number;
-  tilesH: number;
-  pal: number;
-  pixels: number[][];
-  thumbUrl: string;
-}
+import {
+  MAX_ELEMENT_CHR_SLOTS,
+  QuantMethod,
+  consolidateGlobalPalettes,
+  countUniqueChrTiles,
+  extractClosestElementPalette,
+  quantizeCanvasToGrid,
+  remapPixels,
+} from '../utils/nesColor';
 
 interface TilesetCreatorWizardProps {
-  repoAssets: RepoAssetItem[];
-  freeBanks: number[];
   onClose: () => void;
-  onCreated: (newThemeId: string, newSky: string, updatedThemes: BgThemeDef[], msg: string) => void;
+  onCreated: (newThemeId: string, updatedThemes: BgThemeDef[]) => void;
+  onThemesChanged: (updatedThemes: BgThemeDef[]) => void;
 }
 
-const BAYER_2X2 = [
-  [-0.25, 0.25],
-  [0.5, -0.5],
+type ItemStatus = 'pending' | 'kept' | 'skipped';
+type PaintTool = 'pencil' | 'eraser' | 'fill' | 'eyedropper';
+
+interface WalkthroughItem {
+  uid: string;
+  name: string;
+  crop: DetectedRect;
+  tilesW: number;
+  tilesH: number;
+  role: ElementRole;
+  coreTarget: string;
+  status: ItemStatus;
+  /** Per-element closest 4 NES hex colors [sky, c1, c2, c3] */
+  localPal: string[];
+  /** Assigned global subpalette index (0..3) in Step 3 */
+  globalPalIdx: 0 | 1 | 2 | 3;
+  /** Whether Step 3 remaps localPal -> globalPal non-destructively */
+  useAutoRemap: boolean;
+  method: QuantMethod;
+  stripGrid: boolean;
+  /** (tilesH*8) x (tilesW*8) 2-bit pixel grid (values 0..3) */
+  pixels: number[][];
+  /** True once user painted or sampled pixels */
+  initialized: boolean;
+  edited: boolean;
+}
+
+const DEFAULT_PALETTES: string[][] = [
+  ['0x21', '0x07', '0x16', '0x37'],
+  ['0x21', '0x0A', '0x19', '0x20'],
+  ['0x21', '0x01', '0x11', '0x30'],
+  ['0x21', '0x0F', '0x27', '0x30'],
 ];
 
-function hexToRgbTuple(hex: string): [number, number, number] {
-  const rgb = hex.startsWith('0x') || hex.startsWith('0X') ? nesHexToRgb(hex) : hex;
-  const clean = rgb.replace('#', '');
-  return [
-    parseInt(clean.slice(0, 2), 16) || 0,
-    parseInt(clean.slice(2, 4), 16) || 0,
-    parseInt(clean.slice(4, 6), 16) || 0,
-  ];
+const CORE_TILE_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: '', label: 'None (Grouped Element Only)' },
+  { value: 'stone_top', label: 'Also set Mossy Turf (#)' },
+  { value: 'stone', label: 'Also set Stone Brick (%)' },
+  { value: 'wood', label: 'Also set Timber Beam (=)' },
+  { value: 'bridge', label: 'Also set 1-Way Bridge (-)' },
+  { value: 'pillar', label: 'Also set Steel Panel (|)' },
+  { value: 'spike_up', label: 'Also set Floor Spike (^)' },
+  { value: 'spike_dn', label: 'Also set Ceiling Spike (v)' },
+  { value: 'cracked', label: 'Also set Cracked Block (*)' },
+];
+
+const ROLE_OPTIONS: Array<{ value: ElementRole; label: string; color: string }> = [
+  { value: 'decor', label: 'Decor (BG)', color: '#7dd3fc' },
+  { value: 'solid', label: 'Solid Terrain', color: '#86efac' },
+  { value: 'oneway', label: '1-Way Platform', color: '#fde047' },
+  { value: 'hazard', label: 'Hazard / Spike', color: '#fca5a5' },
+];
+
+function slugify(s: string, fallback = 'custom_tileset'): string {
+  const clean = s
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 24);
+  if (!clean || !/^[a-z]/.test(clean)) return fallback;
+  return clean;
 }
 
-function closestNesHex(r: number, g: number, b: number, excludeHex?: Set<string>): string {
-  let best = '0x0F';
-  let bestD = Infinity;
-  for (const entry of NES_MASTER_PALETTE) {
-    if (excludeHex && excludeHex.has(entry.hex)) continue;
-    const [pr, pg, pb] = hexToRgbTuple(entry.rgb);
-    const dr = r - pr;
-    const dg = g - pg;
-    const db = b - pb;
-    const d = dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11;
-    if (d < bestD) {
-      bestD = d;
-      best = entry.hex;
-    }
+function makeCleanCropCanvas(
+  img: HTMLImageElement,
+  crop: DetectedRect,
+  stripGrid: boolean
+): { canvas: HTMLCanvasElement; grid: InternalGridResult } {
+  const grid = detectInternalGridLines(img, crop);
+  const hasGrid = grid.cellsX.length >= 1 && grid.cellsY.length >= 1 && (grid.vLines.length > 0 || grid.hLines.length > 0);
+  if (stripGrid && hasGrid) {
+    return { canvas: buildGridStrippedCanvas(img, crop, grid), grid };
   }
-  return best;
-}
-
-function autoExtractPalettesFromImage(img: HTMLImageElement): { sky: string; palettes: string[][] } {
+  const sw = Math.max(1, Math.round(crop.w));
+  const sh = Math.max(1, Math.round(crop.h));
   const c = document.createElement('canvas');
-  const sw = Math.min(128, img.naturalWidth);
-  const sh = Math.min(128, img.naturalHeight);
   c.width = sw;
   c.height = sh;
   const ctx = c.getContext('2d');
-  if (!ctx) {
-    return {
-      sky: '0x21',
-      palettes: [
-        ['0x21', '0x07', '0x16', '0x37'],
-        ['0x21', '0x09', '0x19', '0x2A'],
-        ['0x21', '0x01', '0x11', '0x30'],
-        ['0x21', '0x0F', '0x27', '0x30'],
-      ],
-    };
+  if (ctx) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, Math.round(crop.x), Math.round(crop.y), sw, sh, 0, 0, sw, sh);
   }
-  ctx.drawImage(img, 0, 0, sw, sh);
-  const d = ctx.getImageData(0, 0, sw, sh).data;
-
-  // Count mapped NES colors across the image
-  const counts = new Map<string, number>();
-  for (let i = 0; i < d.length; i += 4) {
-    if (d[i + 3] < 128) continue;
-    const h = closestNesHex(d[i], d[i + 1], d[i + 2]);
-    counts.set(h, (counts.get(h) || 0) + 1);
-  }
-  const topLeftSky = d[3] >= 128 ? closestNesHex(d[0], d[1], d[2]) : '0x21';
-  const sorted = Array.from(counts.entries())
-    .sort((a, b) => b[1] - a[1])
-    .map(([h]) => h);
-
-  const lumaOf = (hex: string) => {
-    const [r, g, b] = hexToRgbTuple(hex);
-    return 0.299 * r + 0.587 * g + 0.114 * b;
-  };
-  const nonSky = sorted.filter((h) => h !== topLeftSky);
-  const darks = nonSky.filter((h) => lumaOf(h) < 105);
-  const mids = nonSky.filter((h) => lumaOf(h) >= 85 && lumaOf(h) < 195);
-  const brights = nonSky.filter((h) => lumaOf(h) >= 165);
-
-  const pick = (arr: string[], idx: number, fb: string) => arr[idx % arr.length] || fb;
-  const sky = topLeftSky;
-  return {
-    sky,
-    palettes: [
-      [sky, pick(darks, 0, '0x07'), pick(mids, 0, '0x16'), pick(brights, 0, '0x37')],
-      [sky, pick(darks, 1, '0x09'), pick(mids, 1, '0x19'), pick(brights, 1, '0x2A')],
-      [sky, pick(darks, 2, '0x01'), pick(mids, 2, '0x11'), pick(brights, 2, '0x30')],
-      [sky, '0x0F', pick(mids, 3, '0x27'), '0x30'],
-    ],
-  };
+  return { canvas: c, grid };
 }
 
-function quantizeCrop(
-  src: HTMLImageElement | HTMLCanvasElement,
-  crop: CropRect,
-  tilesW: number,
-  tilesH: number,
-  palHex4: string[],
-  fit: FitMode,
-  quantMode: QuantMode,
-  darkCut: number,
-  brightCut: number,
-  dither: boolean,
-  keyCornerBg: boolean,
-  keyWhiteBg: boolean,
-  bgTol: number
-): number[][] {
-  const outW = tilesW * 8;
-  const outH = tilesH * 8;
-  const off = document.createElement('canvas');
-  off.width = outW;
-  off.height = outH;
-  const ctx = off.getContext('2d');
-  if (!ctx) return Array.from({ length: outH }, () => Array(outW).fill(0));
-
-  ctx.imageSmoothingEnabled = false;
-  ctx.clearRect(0, 0, outW, outH);
-
-  const srcW = src instanceof HTMLImageElement ? src.naturalWidth : src.width;
-  const srcH = src instanceof HTMLImageElement ? src.naturalHeight : src.height;
-  const sx = Math.max(0, Math.min(srcW - 1, Math.round(crop.x)));
-  const sy = Math.max(0, Math.min(srcH - 1, Math.round(crop.y)));
-  const sw = Math.max(1, Math.min(srcW - sx, Math.round(crop.w)));
-  const sh = Math.max(1, Math.min(srcH - sy, Math.round(crop.h)));
-
-  if (fit === 'stretch') {
-    ctx.drawImage(src, sx, sy, sw, sh, 0, 0, outW, outH);
-  } else if (fit === 'contain') {
-    const scale = Math.min(outW / sw, outH / sh);
-    const dw = Math.max(1, Math.round(sw * scale));
-    const dh = Math.max(1, Math.round(sh * scale));
-    ctx.drawImage(src, sx, sy, sw, sh, Math.floor((outW - dw) / 2), Math.floor((outH - dh) / 2), dw, dh);
-  } else {
-    const scale = Math.max(outW / sw, outH / sh);
-    const cw = outW / scale;
-    const ch = outH / scale;
-    ctx.drawImage(src, sx + (sw - cw) / 2, sy + (sh - ch) / 2, cw, ch, 0, 0, outW, outH);
-  }
-
-  let bgR = 0, bgG = 0, bgB = 0, bgA = 0;
-  if (keyCornerBg) {
-    const p1 = document.createElement('canvas');
-    p1.width = 1;
-    p1.height = 1;
-    const pctx = p1.getContext('2d');
-    if (pctx) {
-      pctx.drawImage(src, sx, sy, 1, 1, 0, 0, 1, 1);
-      const d1 = pctx.getImageData(0, 0, 1, 1).data;
-      bgR = d1[0]; bgG = d1[1]; bgB = d1[2]; bgA = d1[3];
-    }
-  }
-
-  const data = ctx.getImageData(0, 0, outW, outH).data;
-  const palRgb = palHex4.map(hexToRgbTuple);
-  const out: number[][] = Array.from({ length: outH }, () => Array(outW).fill(0));
-
-  for (let y = 0; y < outH; y++) {
-    for (let x = 0; x < outW; x++) {
-      const idx = (y * outW + x) * 4;
-      let r = data[idx], g = data[idx + 1], b = data[idx + 2];
-      const a = data[idx + 3];
-      if (a < 128) { out[y][x] = 0; continue; }
-      if (keyWhiteBg && r >= 255 - bgTol && g >= 255 - bgTol && b >= 255 - bgTol) { out[y][x] = 0; continue; }
-      if (keyCornerBg && bgA >= 128 && Math.max(Math.abs(r - bgR), Math.abs(g - bgG), Math.abs(b - bgB)) <= bgTol) {
-        out[y][x] = 0;
-        continue;
-      }
-      if (dither) {
-        const bias = BAYER_2X2[y & 1][x & 1] * 28;
-        r = Math.max(0, Math.min(255, r + bias));
-        g = Math.max(0, Math.min(255, g + bias));
-        b = Math.max(0, Math.min(255, b + bias));
-      }
-      if (quantMode === 'luma') {
-        const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-        out[y][x] = luma < darkCut ? 1 : luma < brightCut ? 2 : 3;
-      } else {
-        let bestC = 1;
-        let bestD = Infinity;
-        for (let c = 1; c <= 3; c++) {
-          const [pr, pg, pb] = palRgb[c];
-          const dr = r - pr, dg = g - pg, db = b - pb;
-          const dist = dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11;
-          if (dist < bestD) { bestD = dist; bestC = c; }
-        }
-        out[y][x] = bestC;
-      }
-    }
-  }
-  return out;
-}
-
-function renderThumbDataUrl(pixels: number[][], palHex4: string[]): string {
+/** Small helper canvas to render any 2-bit element pixel matrix cleanly at integer zoom */
+const ElementThumbCanvas: React.FC<{
+  pixels: number[][];
+  pal4Hex: string[];
+  maxPx?: number;
+}> = ({ pixels, pal4Hex, maxPx = 96 }) => {
+  const ref = useRef<HTMLCanvasElement | null>(null);
   const h = pixels.length;
-  const w = pixels[0]?.length || 8;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-  if (!ctx) return '';
-  const rgbs = palHex4.map(nesHexToRgb);
-  ctx.fillStyle = rgbs[0];
-  ctx.fillRect(0, 0, w, h);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const v = pixels[y][x];
-      if (v !== 0) {
+  const w = h ? pixels[0].length : 0;
+
+  useEffect(() => {
+    const c = ref.current;
+    if (!c || w < 1 || h < 1) return;
+    const scale = Math.max(1, Math.min(4, Math.floor(maxPx / Math.max(w, h))));
+    c.width = w * scale;
+    c.height = h * scale;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = false;
+    const rgbs = pal4Hex.map((hx) => nesHexToRgb(hx));
+    // Fill sky/BG background
+    ctx.fillStyle = rgbs[0];
+    ctx.fillRect(0, 0, c.width, c.height);
+    for (let y = 0; y < h; y++) {
+      const row = pixels[y];
+      for (let x = 0; x < w; x++) {
+        const v = row[x] & 3;
+        if (v === 0) continue;
         ctx.fillStyle = rgbs[v];
-        ctx.fillRect(x, y, 1, 1);
+        ctx.fillRect(x * scale, y * scale, scale, scale);
       }
     }
-  }
-  return c.toDataURL('image/png');
-}
+  }, [pixels, pal4Hex, w, h, maxPx]);
 
-function autoTrim(img: HTMLImageElement, keyCorner: boolean, keyWhite: boolean, tol: number): CropRect {
-  const w = img.naturalWidth, h = img.naturalHeight;
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  const ctx = c.getContext('2d');
-  if (!ctx) return { x: 0, y: 0, w, h };
-  ctx.drawImage(img, 0, 0);
-  const d = ctx.getImageData(0, 0, w, h).data;
-  const bgR = d[0], bgG = d[1], bgB = d[2], bgA = d[3];
-  let minX = w, minY = h, maxX = -1, maxY = -1;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      const r = d[i], g = d[i + 1], b = d[i + 2], a = d[i + 3];
-      if (a < 128) continue;
-      if (keyWhite && r >= 255 - tol && g >= 255 - tol && b >= 255 - tol) continue;
-      if (keyCorner && bgA >= 128 && Math.max(Math.abs(r - bgR), Math.abs(g - bgG), Math.abs(b - bgB)) <= tol) continue;
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
-    }
-  }
-  if (maxX < minX || maxY < minY) return { x: 0, y: 0, w, h };
-  return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
-}
-
-const TARGET_OPTIONS: TargetSlotOption[] = [
-  ...TILES.filter((t) => t.char !== '.').map((t) => ({
-    id: t.id,
-    label: `'${t.char}' ${t.name} (1×1)`,
-    group: 'Terrain & Level Tiles',
-    defaultW: 1,
-    defaultH: 1,
-    defaultPal: t.pal,
-  })),
-  ...BG_STAMPS.filter((s) => s.id !== 'fuji').map((s) => ({
-    id: `stamp:${s.id}`,
-    label: `${s.name} (${s.w}×${s.h})`,
-    group: 'Scenic Multi-Tile Stamps',
-    defaultW: s.w,
-    defaultH: s.h,
-    defaultPal: s.defaultPal,
-  })),
-  { id: 'slot:90', label: 'Custom CHR Slot ($90)', group: 'Custom CHR Slot', defaultW: 2, defaultH: 2, defaultPal: 0 },
-];
+  return (
+    <canvas
+      ref={ref}
+      style={{
+        imageRendering: 'pixelated',
+        display: 'block',
+        margin: '0 auto',
+        border: '1px solid #334155',
+        borderRadius: 3,
+      }}
+    />
+  );
+};
 
 export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
-  repoAssets,
-  freeBanks,
   onClose,
   onCreated,
+  onThemesChanged,
 }) => {
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
 
-  // Step 1: Metadata, Reference Image & 4 NES Subpalettes
-  const [tsName, setTsName] = useState<string>('Autumn Shrine');
-  const [tsId, setTsId] = useState<string>('autumn_shrine');
+  // Tileset metadata
+  const [tsName, setTsName] = useState<string>('Custom Forest');
+  const [tsId, setTsId] = useState<string>('custom_forest');
   const [baseTheme, setBaseTheme] = useState<string>('japan');
-  const [img, setImg] = useState<HTMLImageElement | null>(null);
-  const [sourceName, setSourceName] = useState<string>('');
+  const [sky, setSky] = useState<string>('0x21');
+  const [palettes, setPalettes] = useState<string[][]>(DEFAULT_PALETTES.map((p) => [...p]));
+  const [globalConsolidated, setGlobalConsolidated] = useState<boolean>(false);
+
+  // Server state: themes, free banks, repo assets, saved drafts
+  const [freeBanks, setFreeBanks] = useState<number[]>([]);
+  const [themesList, setThemesList] = useState<BgThemeDef[]>(BG_THEMES);
+  const [drafts, setDrafts] = useState<TilesetDraftSummary[]>([]);
+  const [repoAssets, setRepoAssets] = useState<RepoAssetItem[]>([]);
   const [selectedAsset, setSelectedAsset] = useState<string>('');
+  const [sourceLabel, setSourceLabel] = useState<string>('');
+  const [sourceDataUrl, setSourceDataUrl] = useState<string>('');
 
-  const [skyHex, setSkyHex] = useState<string>('0x21');
-  const [palettes, setPalettes] = useState<string[][]>([
-    ['0x21', '0x07', '0x16', '0x37'],
-    ['0x21', '0x09', '0x19', '0x2A'],
-    ['0x21', '0x01', '0x11', '0x30'],
-    ['0x21', '0x0F', '0x27', '0x30'],
-  ]);
-  // Which palette slot is currently targeted by the 54-color NES picker
-  const [editingColorSlot, setEditingColorSlot] = useState<{ pal: -1 | 0 | 1 | 2 | 3; idx: number }>({
-    pal: -1,
-    idx: 0,
-  });
-
-  // Step 2: Slicing & Assigning Tiles from the Reference Image
-  const [crop, setCrop] = useState<CropRect>({ x: 0, y: 0, w: 32, h: 32 });
-  const [cropZoom, setCropZoom] = useState<'fit' | 1 | 2 | 4>('fit');
-  const [dragMode, setDragMode] = useState<'none' | 'draw' | 'move'>('none');
-  const dragStartRef = useRef<{ x: number; y: number; origCrop: CropRect; moved?: boolean } | null>(null);
+  // Loaded reference sheet + detected boxes
+  const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [sheetDetect, setSheetDetect] = useState<SheetDetectResult | null>(null);
-  const [showAutoBoxes, setShowAutoBoxes] = useState<boolean>(true);
-  const [stripGridLines, setStripGridLines] = useState<boolean>(true);
+  const [items, setItems] = useState<WalkthroughItem[]>([]);
+  const [currentIdx, setCurrentIdx] = useState<number>(0);
 
-  const [targetSlot, setTargetSlot] = useState<string>('stone_top');
-  const [customSlotHex, setCustomSlotHex] = useState<string>('90');
-  const [tilesW, setTilesW] = useState<number>(1);
-  const [tilesH, setTilesH] = useState<number>(1);
-  const [palIdx, setPalIdx] = useState<number>(1);
-  const [fitMode, setFitMode] = useState<FitMode>('contain');
-  const [quantMode, setQuantMode] = useState<QuantMode>('rgb');
-  const [darkCut, setDarkCut] = useState<number>(85);
-  const [brightCut, setBrightCut] = useState<number>(178);
-  const [dither, setDither] = useState<boolean>(false);
-  const [keyCornerBg, setKeyCornerBg] = useState<boolean>(false);
-  const [keyWhiteBg, setKeyWhiteBg] = useState<boolean>(false);
-  const [bgTol, setBgTol] = useState<number>(24);
+  // Step 1 drag-to-add custom box state
+  const sheetCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [addingBox, setAddingBox] = useState<{ startX: number; startY: number; curX: number; curY: number } | null>(null);
 
-  const [assignments, setAssignments] = useState<AssignedEntry[]>([]);
+  // Step 2 pixel editor & source preview state
+  const srcCropCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pixelCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [paintTool, setPaintTool] = useState<PaintTool>('pencil');
+  const [activeColorIdx, setActiveColorIdx] = useState<0 | 1 | 2 | 3>(1);
+  const [pixelZoom, setPixelZoom] = useState<number>(10);
+  const [showPixelGrid, setShowPixelGrid] = useState<boolean>(true);
+  const [editingLocalSlot, setEditingLocalSlot] = useState<number | null>(null);
+  const [undoStack, setUndoStack] = useState<number[][][]>([]);
+  const isPaintingRef = useRef<boolean>(false);
+  const paintButtonRef = useRef<number>(0);
 
-  // Step 3: Save
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  // Step 3 global palette slot picker
+  const [editingGlobalSlot, setEditingGlobalSlot] = useState<{ pal: number; idx: number } | null>(null);
+  const [editingSkyPicker, setEditingSkyPicker] = useState<boolean>(false);
+
+  // Save/draft status
+  const [saving, setSaving] = useState<boolean>(false);
+  const [draftStatus, setDraftStatus] = useState<string>('');
+  const [error, setError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const cropCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const quantCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const assetGroups = useMemo(() => {
-    const map = new Map<string, RepoAssetItem[]>();
-    for (const a of repoAssets) {
-      if (!map.has(a.group)) map.set(a.group, []);
-      map.get(a.group)!.push(a);
-    }
-    return Array.from(map.entries());
-  }, [repoAssets]);
-
-  const targetGroups = useMemo(() => {
-    const map = new Map<string, TargetSlotOption[]>();
-    for (const t of TARGET_OPTIONS) {
-      if (!map.has(t.group)) map.set(t.group, []);
-      map.get(t.group)!.push(t);
-    }
-    return Array.from(map.entries());
+  // Initial load of tilesets, drafts, and repo PNG assets
+  useEffect(() => {
+    fetchTilesets()
+      .then((res) => {
+        setFreeBanks(res.freeBanks);
+        setThemesList(res.themes);
+      })
+      .catch(() => {});
+    fetchTilesetDrafts()
+      .then(setDrafts)
+      .catch(() => {});
+    fetchRepoAssets()
+      .then((list) => {
+        setRepoAssets(list);
+        const preferred =
+          list.find((a) => a.path === 'assets/reference/normal-japan-v2.png') ||
+          list.find((a) => a.path.startsWith('assets/reference/')) ||
+          list[0];
+        if (preferred) setSelectedAsset(preferred.path);
+      })
+      .catch(() => {});
   }, []);
 
-  const updateSky = (hex: string) => {
-    setSkyHex(hex);
-    setPalettes((prev) => prev.map((p) => [hex, p[1], p[2], p[3]]));
-  };
+  const syncSkyToPalettes = useCallback((newSky: string) => {
+    setSky(newSky);
+    setPalettes((prev) => prev.map((p) => [newSky, p[1], p[2], p[3]]));
+  }, []);
 
-  const applyNesColorPick = (hex: string) => {
-    if (editingColorSlot.pal === -1) {
-      updateSky(hex);
-    } else {
-      const pIdx = editingColorSlot.pal;
-      const cIdx = editingColorSlot.idx;
-      setPalettes((prev) =>
-        prev.map((row, r) => (r === pIdx ? row.map((v, i) => (i === cIdx ? hex : v)) : row))
-      );
-    }
-  };
+  /** Initialize or resample a single WalkthroughItem from the loaded source image */
+  const sampleItemFromImage = useCallback(
+    (
+      baseItem: WalkthroughItem,
+      loadedImg: HTMLImageElement,
+      opts?: { reExtractPalette?: boolean; overrideW?: number; overrideH?: number; overrideStrip?: boolean; overrideMethod?: QuantMethod; overrideCrop?: DetectedRect }
+    ): WalkthroughItem => {
+      const crop = opts?.overrideCrop ?? baseItem.crop;
+      const stripGrid = opts?.overrideStrip ?? baseItem.stripGrid;
+      const method = opts?.overrideMethod ?? baseItem.method;
+      const { canvas, grid } = makeCleanCropCanvas(loadedImg, crop, stripGrid);
 
-  const handleLoadImage = (loaded: HTMLImageElement, fname: string) => {
-    setImg(loaded);
-    setSourceName(fname);
-    const det = detectSheetRegions(loaded);
-    setSheetDetect(det);
-    const firstCrop =
-      det.regions.length > 0
-        ? det.regions[0]
-        : { x: 0, y: 0, w: Math.min(loaded.naturalWidth, 128), h: Math.min(loaded.naturalHeight, 128) };
-    setCrop(firstCrop);
-    setCropZoom('fit');
-  };
+      const inferredW = grid.inferredW ?? Math.max(1, Math.min(8, Math.round(crop.w / 60) || 2));
+      const inferredH = grid.inferredH ?? Math.max(1, Math.min(8, Math.round(crop.h / 60) || 2));
+      const tilesW = opts?.overrideW ?? (baseItem.initialized ? baseItem.tilesW : inferredW);
+      const tilesH = opts?.overrideH ?? (baseItem.initialized ? baseItem.tilesH : inferredH);
 
-  const handleDiskFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    const im = new Image();
-    im.onload = () => {
-      URL.revokeObjectURL(url);
-      handleLoadImage(im, file.name);
-    };
-    im.src = url;
-    e.target.value = '';
-  };
+      const localPal =
+        opts?.reExtractPalette || !baseItem.initialized
+          ? extractClosestElementPalette(canvas, sky)
+          : baseItem.localPal;
 
-  const handleRepoAsset = (relPath: string) => {
-    setSelectedAsset(relPath);
-    if (!relPath) return;
-    const im = new Image();
-    im.onload = () => {
-      handleLoadImage(im, relPath.split('/').pop() || relPath);
-    };
-    im.src = `/api/assets/file?path=${encodeURIComponent(relPath)}`;
-  };
-
-  const cropDisplay = useMemo(() => {
-    if (!img) return { scale: 1, dw: 420, dh: 300 };
-    const iw = img.naturalWidth, ih = img.naturalHeight;
-    let scale = 1;
-    if (cropZoom === 'fit') {
-      scale = Math.min(440 / iw, 340 / ih);
-      if (scale >= 1) scale = Math.max(1, Math.floor(scale));
-    } else {
-      scale = cropZoom;
-    }
-    return { scale, dw: Math.max(1, Math.round(iw * scale)), dh: Math.max(1, Math.round(ih * scale)) };
-  }, [img, cropZoom]);
-
-  const activePalHex = palettes[palIdx] ?? palettes[0];
-
-  const internalGrid: InternalGridResult | null = useMemo(() => {
-    if (!img || crop.w < 14 || crop.h < 14) return null;
-    return detectInternalGridLines(img, crop);
-  }, [img, crop]);
-
-  const hasDetectedGrid = Boolean(
-    internalGrid && (internalGrid.vLines.length > 0 || internalGrid.hLines.length > 0) &&
-    (internalGrid.cellsX.length > 0 || internalGrid.cellsY.length > 0)
-  );
-
-  const quantized = useMemo(() => {
-    if (!img) return null;
-    if (stripGridLines && hasDetectedGrid && internalGrid) {
-      const cleanCanvas = buildGridStrippedCanvas(img, crop, internalGrid);
-      return quantizeCrop(
-        cleanCanvas,
-        { x: 0, y: 0, w: cleanCanvas.width, h: cleanCanvas.height },
+      const pixels = quantizeCanvasToGrid(canvas, tilesW, tilesH, localPal, method);
+      return {
+        ...baseItem,
+        crop,
+        stripGrid,
+        method,
         tilesW,
         tilesH,
-        activePalHex,
-        fitMode,
-        quantMode,
-        darkCut,
-        brightCut,
-        dither,
-        keyCornerBg,
-        keyWhiteBg,
-        bgTol
-      );
-    }
-    return quantizeCrop(
-      img,
-      crop,
-      tilesW,
-      tilesH,
-      activePalHex,
-      fitMode,
-      quantMode,
-      darkCut,
-      brightCut,
-      dither,
-      keyCornerBg,
-      keyWhiteBg,
-      bgTol
-    );
-  }, [img, crop, stripGridLines, hasDetectedGrid, internalGrid, tilesW, tilesH, activePalHex, fitMode, quantMode, darkCut, brightCut, dither, keyCornerBg, keyWhiteBg, bgTol]);
+        localPal,
+        pixels,
+        initialized: true,
+        edited: false,
+      };
+    },
+    [sky]
+  );
 
-  // Draw Step 2 Crop Canvas
+  /** Load an image URL and auto-detect all element boxes */
+  const loadSheetImage = useCallback(
+    (url: string, label: string, existingItems?: WalkthroughItem[]) => {
+      setError(null);
+      const loaded = new Image();
+      loaded.crossOrigin = 'anonymous';
+      loaded.onload = () => {
+        setImg(loaded);
+        setSourceLabel(label);
+        const det = detectSheetRegions(loaded);
+        setSheetDetect(det);
+
+        if (existingItems && existingItems.length > 0) {
+          setItems(existingItems);
+          return;
+        }
+
+        const regions: DetectedRect[] =
+          det.regions.length > 0
+            ? det.regions
+            : [{ x: 0, y: 0, w: Math.min(loaded.naturalWidth, 128), h: Math.min(loaded.naturalHeight, 128) }];
+
+        const nextItems: WalkthroughItem[] = regions.map((r, i) => ({
+          uid: `el_${Date.now().toString(36)}_${i}`,
+          name: `element_${String(i + 1).padStart(2, '0')}`,
+          crop: r,
+          tilesW: 2,
+          tilesH: 2,
+          role: 'decor',
+          coreTarget: '',
+          status: 'pending',
+          localPal: [sky, '0x0F', '0x10', '0x30'],
+          globalPalIdx: 0,
+          useAutoRemap: true,
+          method: 'rgb',
+          stripGrid: true,
+          pixels: [],
+          initialized: false,
+          edited: false,
+        }));
+        setItems(nextItems);
+        setCurrentIdx(0);
+        setGlobalConsolidated(false);
+      };
+      loaded.onerror = () => setError(`Failed to load PNG: ${label}`);
+      loaded.src = url;
+    },
+    [sky]
+  );
+
+  const handleLoadRepoAsset = () => {
+    if (!selectedAsset) return;
+    setSourceDataUrl('');
+    loadSheetImage(`/api/assets/file?path=${encodeURIComponent(selectedAsset)}`, selectedAsset);
+  };
+
+  const handleUploadPng = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      setSourceDataUrl(dataUrl);
+      setSelectedAsset('');
+      loadSheetImage(dataUrl, file.name);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Auto-initialize the active element when entering Step 2 or switching currentIdx
+  const curItem = items[currentIdx] ?? null;
+
   useEffect(() => {
-    if (step !== 2 || !img) return;
-    const canvas = cropCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const { dw, dh, scale } = cropDisplay;
-    canvas.width = dw;
-    canvas.height = dh;
+    if (step !== 2 || !curItem || !img || curItem.initialized) return;
+    const sampled = sampleItemFromImage(curItem, img, { reExtractPalette: true });
+    setItems((prev) => prev.map((it, idx) => (idx === currentIdx ? sampled : it)));
+    setUndoStack([]);
+    setEditingLocalSlot(null);
+  }, [step, currentIdx, curItem, img, sampleItemFromImage]);
 
-    ctx.fillStyle = '#141923';
-    ctx.fillRect(0, 0, dw, dh);
+  // Auto-adjust pixel zoom nicely when active element size changes
+  useEffect(() => {
+    if (!curItem) return;
+    const maxDim = Math.max(curItem.tilesW * 8, curItem.tilesH * 8, 8);
+    const ideal = Math.max(4, Math.min(14, Math.floor(320 / maxDim)));
+    setPixelZoom(ideal);
+  }, [currentIdx, curItem?.tilesW, curItem?.tilesH]);
+
+  const updateCurrentItem = useCallback(
+    (updater: (it: WalkthroughItem) => WalkthroughItem) => {
+      setItems((prev) => prev.map((it, idx) => (idx === currentIdx ? updater(it) : it)));
+    },
+    [currentIdx]
+  );
+
+  // ---------------- STEP 1: Draw full sheet with detected clickable boxes ----------------
+  useEffect(() => {
+    if (step !== 1 || !img || !sheetCanvasRef.current) return;
+    const c = sheetCanvasRef.current;
+    const maxW = 780;
+    const maxH = 400;
+    const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight, 1);
+    c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, 0, 0, dw, dh);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
 
-    const cx = crop.x * scale, cy = crop.y * scale, cw = crop.w * scale, ch = crop.h * scale;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.56)';
-    ctx.fillRect(0, 0, dw, cy);
-    ctx.fillRect(0, cy + ch, dw, dh - (cy + ch));
-    ctx.fillRect(0, cy, cx, ch);
-    ctx.fillRect(cx + cw, cy, dw - (cx + cw), ch);
-
-    if (showAutoBoxes && sheetDetect && sheetDetect.regions.length > 0) {
+    // Draw all detected boxes: green = included, dim red = skipped
+    items.forEach((it, idx) => {
+      const rx = it.crop.x * scale;
+      const ry = it.crop.y * scale;
+      const rw = it.crop.w * scale;
+      const rh = it.crop.h * scale;
+      const skipped = it.status === 'skipped';
       ctx.save();
-      ctx.strokeStyle = 'rgba(63, 185, 80, 0.72)';
-      ctx.lineWidth = 1;
-      ctx.setLineDash([4, 3]);
-      for (const r of sheetDetect.regions) {
-        ctx.strokeRect(r.x * scale + 0.5, r.y * scale + 0.5, Math.max(2, r.w * scale - 1), Math.max(2, r.h * scale - 1));
-      }
+      ctx.strokeStyle = skipped ? 'rgba(248, 113, 113, 0.7)' : it.status === 'kept' ? '#38bdf8' : '#22c55e';
+      ctx.lineWidth = skipped ? 1 : 2;
+      if (skipped) ctx.setLineDash([3, 3]);
+      ctx.strokeRect(rx, ry, rw, rh);
+      ctx.fillStyle = skipped ? 'rgba(239, 68, 68, 0.14)' : it.status === 'kept' ? 'rgba(56, 189, 248, 0.16)' : 'rgba(34, 197, 94, 0.12)';
+      ctx.fillRect(rx, ry, rw, rh);
+      // Small index pill
+      ctx.setLineDash([]);
+      ctx.fillStyle = skipped ? 'rgba(127, 29, 29, 0.88)' : 'rgba(15, 23, 42, 0.85)';
+      ctx.fillRect(rx, ry, 20, 13);
+      ctx.fillStyle = skipped ? '#fca5a5' : '#f8fafc';
+      ctx.font = 'bold 9px monospace';
+      ctx.fillText(String(idx + 1), rx + 3, ry + 10);
       ctx.restore();
-    }
+    });
 
-    if (hasDetectedGrid && internalGrid) {
-      ctx.save();
-      ctx.strokeStyle = '#3fb950';
-      ctx.lineWidth = 1.5;
-      for (const vl of internalGrid.vLines) {
-        const gx = (crop.x + vl.center) * scale;
-        ctx.beginPath(); ctx.moveTo(gx, cy); ctx.lineTo(gx, cy + ch); ctx.stroke();
-      }
-      for (const hl of internalGrid.hLines) {
-        const gy = (crop.y + hl.center) * scale;
-        ctx.beginPath(); ctx.moveTo(cx, gy); ctx.lineTo(cx + cw, gy); ctx.stroke();
-      }
-      ctx.restore();
-    } else {
-      ctx.strokeStyle = 'rgba(255, 215, 0, 0.5)';
-      ctx.lineWidth = 1;
-      for (let i = 1; i < tilesW; i++) {
-        const gx = cx + (cw * i) / tilesW;
-        ctx.beginPath(); ctx.moveTo(gx, cy); ctx.lineTo(gx, cy + ch); ctx.stroke();
-      }
-      for (let j = 1; j < tilesH; j++) {
-        const gy = cy + (ch * j) / tilesH;
-        ctx.beginPath(); ctx.moveTo(cx, gy); ctx.lineTo(cx + cw, gy); ctx.stroke();
-      }
+    // Drag-to-add box preview
+    if (addingBox) {
+      const x0 = Math.min(addingBox.startX, addingBox.curX) * scale;
+      const y0 = Math.min(addingBox.startY, addingBox.curY) * scale;
+      const bw = Math.abs(addingBox.curX - addingBox.startX) * scale;
+      const bh = Math.abs(addingBox.curY - addingBox.startY) * scale;
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x0, y0, bw, bh);
     }
-    ctx.strokeStyle = '#58a6ff';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(cx + 1, cy + 1, Math.max(2, cw - 2), Math.max(2, ch - 2));
-  }, [step, img, crop, cropDisplay, tilesW, tilesH, showAutoBoxes, sheetDetect, hasDetectedGrid, internalGrid]);
+  }, [step, img, items, addingBox]);
 
-  // Draw Step 2 Live Quantized Preview
-  useEffect(() => {
-    if (step !== 2 || !quantized || !quantCanvasRef.current) return;
-    const canvas = quantCanvasRef.current;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const outW = tilesW * 8, outH = tilesH * 8;
-    const pxScale = Math.max(2, Math.floor(Math.min(180 / outW, 140 / outH)));
-    canvas.width = outW * pxScale;
-    canvas.height = outH * pxScale;
-    const rgbs = activePalHex.map(nesHexToRgb);
-    ctx.fillStyle = rgbs[0];
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    for (let y = 0; y < outH; y++) {
-      for (let x = 0; x < outW; x++) {
-        const v = quantized[y][x];
-        if (v !== 0) {
-          ctx.fillStyle = rgbs[v];
-          ctx.fillRect(x * pxScale, y * pxScale, pxScale, pxScale);
+  const sheetPointerToImg = (e: React.MouseEvent<HTMLCanvasElement>): { x: number; y: number } | null => {
+    const c = sheetCanvasRef.current;
+    if (!c || !img) return null;
+    const rect = c.getBoundingClientRect();
+    const x = Math.max(0, Math.min(img.naturalWidth, Math.round(((e.clientX - rect.left) / rect.width) * img.naturalWidth)));
+    const y = Math.max(0, Math.min(img.naturalHeight, Math.round(((e.clientY - rect.top) / rect.height) * img.naturalHeight)));
+    return { x, y };
+  };
+
+  const handleSheetMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const pt = sheetPointerToImg(e);
+    if (!pt) return;
+    setAddingBox({ startX: pt.x, startY: pt.y, curX: pt.x, curY: pt.y });
+  };
+
+  const handleSheetMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!addingBox) return;
+    const pt = sheetPointerToImg(e);
+    if (!pt) return;
+    setAddingBox((prev) => (prev ? { ...prev, curX: pt.x, curY: pt.y } : null));
+  };
+
+  const handleSheetMouseUp = () => {
+    if (!addingBox) return;
+    const dx = Math.abs(addingBox.curX - addingBox.startX);
+    const dy = Math.abs(addingBox.curY - addingBox.startY);
+    if (dx < 8 && dy < 8) {
+      // Single click: toggle included/skipped on clicked box
+      const px = addingBox.startX;
+      const py = addingBox.startY;
+      let hitIdx = -1;
+      let bestArea = Infinity;
+      items.forEach((it, idx) => {
+        const r = it.crop;
+        if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) {
+          const area = r.w * r.h;
+          if (area < bestArea) {
+            bestArea = area;
+            hitIdx = idx;
+          }
         }
-      }
-    }
-    ctx.strokeStyle = 'rgba(255, 215, 0, 0.45)';
-    ctx.lineWidth = 1;
-    for (let tx = 1; tx < tilesW; tx++) {
-      ctx.beginPath(); ctx.moveTo(tx * 8 * pxScale + 0.5, 0); ctx.lineTo(tx * 8 * pxScale + 0.5, canvas.height); ctx.stroke();
-    }
-    for (let ty = 1; ty < tilesH; ty++) {
-      ctx.beginPath(); ctx.moveTo(0, ty * 8 * pxScale + 0.5); ctx.lineTo(canvas.width, ty * 8 * pxScale + 0.5); ctx.stroke();
-    }
-  }, [step, quantized, tilesW, tilesH, activePalHex]);
-
-  const eventToImagePx = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!img || !cropCanvasRef.current) return { x: 0, y: 0 };
-    const rect = cropCanvasRef.current.getBoundingClientRect();
-    return {
-      x: Math.max(0, Math.min(img.naturalWidth, Math.round(((e.clientX - rect.left) / rect.width) * img.naturalWidth))),
-      y: Math.max(0, Math.min(img.naturalHeight, Math.round(((e.clientY - rect.top) / rect.height) * img.naturalHeight))),
-    };
-  };
-
-  const handleCropMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!img) return;
-    const pt = eventToImagePx(e);
-    const inside =
-      pt.x >= crop.x && pt.x <= crop.x + crop.w && pt.y >= crop.y && pt.y <= crop.y + crop.h &&
-      (crop.w < img.naturalWidth || crop.h < img.naturalHeight);
-    if (inside && !e.shiftKey) {
-      setDragMode('move');
-      dragStartRef.current = { x: pt.x, y: pt.y, origCrop: { ...crop }, moved: false };
-    } else {
-      setDragMode('draw');
-      dragStartRef.current = { x: pt.x, y: pt.y, origCrop: { ...crop }, moved: false };
-    }
-  };
-
-  const handleCropMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!img || dragMode === 'none' || !dragStartRef.current) return;
-    const pt = eventToImagePx(e);
-    const st = dragStartRef.current;
-    if (Math.abs(pt.x - st.x) >= 3 || Math.abs(pt.y - st.y) >= 3) st.moved = true;
-    if (!st.moved) return;
-    if (dragMode === 'move') {
-      setCrop({
-        ...st.origCrop,
-        x: Math.max(0, Math.min(img.naturalWidth - st.origCrop.w, st.origCrop.x + (pt.x - st.x))),
-        y: Math.max(0, Math.min(img.naturalHeight - st.origCrop.h, st.origCrop.y + (pt.y - st.y))),
       });
-    } else {
-      setCrop({
-        x: Math.min(st.x, pt.x),
-        y: Math.min(st.y, pt.y),
-        w: Math.max(1, Math.abs(pt.x - st.x)),
-        h: Math.max(1, Math.abs(pt.y - st.y)),
-      });
-    }
-  };
-
-  const handleCropMouseUp = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (img && dragMode !== 'none' && dragStartRef.current && !dragStartRef.current.moved) {
-      if (showAutoBoxes && sheetDetect && sheetDetect.regions.length > 0) {
-        const pt = eventToImagePx(e);
-        const hit = sheetDetect.regions.find(
-          (r) => pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h
+      if (hitIdx >= 0) {
+        setItems((prev) =>
+          prev.map((it, i) =>
+            i === hitIdx ? { ...it, status: it.status === 'skipped' ? 'pending' : 'skipped' } : it
+          )
         );
-        if (hit) {
-          setCrop({ ...hit });
-          const ig = detectInternalGridLines(img, hit);
-          if (ig.inferredW) setTilesW(ig.inferredW);
-          if (ig.inferredH) setTilesH(ig.inferredH);
+      }
+    } else if (dx >= 12 && dy >= 12) {
+      // Dragged new custom element box!
+      const newRect: DetectedRect = {
+        x: Math.min(addingBox.startX, addingBox.curX),
+        y: Math.min(addingBox.startY, addingBox.curY),
+        w: dx,
+        h: dy,
+      };
+      setItems((prev) => [
+        ...prev,
+        {
+          uid: `el_${Date.now().toString(36)}_${prev.length}`,
+          name: `custom_${String(prev.length + 1).padStart(2, '0')}`,
+          crop: newRect,
+          tilesW: 2,
+          tilesH: 2,
+          role: 'decor',
+          coreTarget: '',
+          status: 'pending',
+          localPal: [sky, '0x0F', '0x10', '0x30'],
+          globalPalIdx: 0,
+          useAutoRemap: true,
+          method: 'rgb',
+          stripGrid: true,
+          pixels: [],
+          initialized: false,
+          edited: false,
+        },
+      ]);
+    }
+    setAddingBox(null);
+  };
+
+  // ---------------- STEP 2: Draw zoomed source crop with detected internal grid lines ----------------
+  const curGrid = useMemo(() => {
+    if (step !== 2 || !img || !curItem) return null;
+    return detectInternalGridLines(img, curItem.crop);
+  }, [step, img, curItem?.crop]);
+
+  useEffect(() => {
+    if (step !== 2 || !img || !curItem || !srcCropCanvasRef.current) return;
+    const c = srcCropCanvasRef.current;
+    const cw = Math.max(1, Math.round(curItem.crop.w));
+    const ch = Math.max(1, Math.round(curItem.crop.h));
+    const scale = Math.min(200 / cw, 160 / ch, 3);
+    c.width = Math.max(1, Math.round(cw * scale));
+    c.height = Math.max(1, Math.round(ch * scale));
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, Math.round(curItem.crop.x), Math.round(curItem.crop.y), cw, ch, 0, 0, c.width, c.height);
+
+    if (curGrid) {
+      ctx.strokeStyle = '#4ade80';
+      ctx.lineWidth = 1.5;
+      for (const vl of curGrid.vLines) {
+        const lx = Math.round(vl.center * scale) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(lx, 0);
+        ctx.lineTo(lx, c.height);
+        ctx.stroke();
+      }
+      for (const hl of curGrid.hLines) {
+        const ly = Math.round(hl.center * scale) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(0, ly);
+        ctx.lineTo(c.width, ly);
+        ctx.stroke();
+      }
+    }
+  }, [step, img, curItem, curGrid]);
+
+  // ---------------- STEP 2: Draw interactive full-element pixel editor canvas ----------------
+  useEffect(() => {
+    if (step !== 2 || !curItem || !pixelCanvasRef.current || curItem.pixels.length === 0) return;
+    const c = pixelCanvasRef.current;
+    const ph = curItem.pixels.length;
+    const pw = curItem.pixels[0]?.length || 8;
+    const z = pixelZoom;
+    c.width = pw * z;
+    c.height = ph * z;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = false;
+
+    const palRgbs = curItem.localPal.map((hx) => nesHexToRgb(hx));
+
+    // Checkerboard under transparent/index-0 pixels, tinted slightly with sky
+    for (let y = 0; y < ph; y++) {
+      const row = curItem.pixels[y];
+      for (let x = 0; x < pw; x++) {
+        const v = row[x] & 3;
+        if (v === 0) {
+          ctx.fillStyle = (x + y) % 2 === 0 ? palRgbs[0] : '#111827';
+          ctx.fillRect(x * z, y * z, z, z);
+          ctx.fillStyle = palRgbs[0];
+          ctx.globalAlpha = 0.72;
+          ctx.fillRect(x * z, y * z, z, z);
+          ctx.globalAlpha = 1;
+        } else {
+          ctx.fillStyle = palRgbs[v];
+          ctx.fillRect(x * z, y * z, z, z);
         }
       }
-    } else if (img && dragMode === 'draw' && dragStartRef.current?.moved) {
-      const ig = detectInternalGridLines(img, crop);
-      if (ig.inferredW && ig.vLines.length >= 2) setTilesW(ig.inferredW);
-      if (ig.inferredH && ig.hLines.length >= 2) setTilesH(ig.inferredH);
     }
-    setDragMode('none');
+
+    // 1x pixel grid
+    if (showPixelGrid && z >= 6) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 1;
+      for (let x = 1; x < pw; x++) {
+        if (x % 8 === 0) continue;
+        ctx.beginPath();
+        ctx.moveTo(x * z + 0.5, 0);
+        ctx.lineTo(x * z + 0.5, c.height);
+        ctx.stroke();
+      }
+      for (let y = 1; y < ph; y++) {
+        if (y % 8 === 0) continue;
+        ctx.beginPath();
+        ctx.moveTo(0, y * z + 0.5);
+        ctx.lineTo(c.width, y * z + 0.5);
+        ctx.stroke();
+      }
+    }
+
+    // Bold 8x8 NES tile boundaries
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
+    ctx.lineWidth = 1.5;
+    for (let x = 8; x < pw; x += 8) {
+      ctx.beginPath();
+      ctx.moveTo(x * z + 0.5, 0);
+      ctx.lineTo(x * z + 0.5, c.height);
+      ctx.stroke();
+    }
+    for (let y = 8; y < ph; y += 8) {
+      ctx.beginPath();
+      ctx.moveTo(0, y * z + 0.5);
+      ctx.lineTo(c.width, y * z + 0.5);
+      ctx.stroke();
+    }
+  }, [step, curItem, pixelZoom, showPixelGrid]);
+
+  const applyPixelAt = useCallback(
+    (px: number, py: number, button: number, isClickStart: boolean) => {
+      if (!curItem || curItem.pixels.length === 0) return;
+      const ph = curItem.pixels.length;
+      const pw = curItem.pixels[0]?.length || 0;
+      if (px < 0 || py < 0 || px >= pw || py >= ph) return;
+
+      if (paintTool === 'eyedropper' && button === 0) {
+        const picked = (curItem.pixels[py][px] & 3) as 0 | 1 | 2 | 3;
+        setActiveColorIdx(picked);
+        setPaintTool('pencil');
+        return;
+      }
+
+      const targetVal = button === 2 || paintTool === 'eraser' ? 0 : activeColorIdx;
+
+      if (paintTool === 'fill' && button === 0) {
+        if (!isClickStart) return;
+        const origVal = curItem.pixels[py][px] & 3;
+        if (origVal === targetVal) return;
+        setUndoStack((prev) => [...prev.slice(-19), curItem.pixels.map((r) => [...r])]);
+        const next = curItem.pixels.map((r) => [...r]);
+        const stack: Array<[number, number]> = [[px, py]];
+        while (stack.length > 0) {
+          const [cx, cy] = stack.pop()!;
+          if (cx < 0 || cy < 0 || cx >= pw || cy >= ph) continue;
+          if ((next[cy][cx] & 3) !== origVal) continue;
+          next[cy][cx] = targetVal;
+          stack.push([cx - 1, cy], [cx + 1, cy], [cx, cy - 1], [cx, cy + 1]);
+        }
+        updateCurrentItem((it) => ({ ...it, pixels: next, edited: true }));
+        return;
+      }
+
+      if ((curItem.pixels[py][px] & 3) === targetVal) return;
+      if (isClickStart) {
+        setUndoStack((prev) => [...prev.slice(-19), curItem.pixels.map((r) => [...r])]);
+      }
+      updateCurrentItem((it) => {
+        const next = it.pixels.map((r, ry) => (ry === py ? r.map((v, rx) => (rx === px ? targetVal : v)) : r));
+        return { ...it, pixels: next, edited: true };
+      });
+    },
+    [curItem, paintTool, activeColorIdx, updateCurrentItem]
+  );
+
+  const getPixelCoords = (e: React.MouseEvent<HTMLCanvasElement>): { px: number; py: number } | null => {
+    const c = pixelCanvasRef.current;
+    if (!c || !curItem) return null;
+    const rect = c.getBoundingClientRect();
+    const px = Math.floor(((e.clientX - rect.left) / rect.width) * (curItem.tilesW * 8));
+    const py = Math.floor(((e.clientY - rect.top) / rect.height) * (curItem.tilesH * 8));
+    return { px, py };
   };
 
-  const handleSelectTarget = (id: string) => {
-    setTargetSlot(id);
-    const opt = TARGET_OPTIONS.find((t) => t.id === id);
-    if (opt) {
-      setTilesW(opt.defaultW);
-      setTilesH(opt.defaultH);
-      setPalIdx(opt.defaultPal);
+  const handlePixelMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    const pt = getPixelCoords(e);
+    if (!pt) return;
+    isPaintingRef.current = true;
+    paintButtonRef.current = e.button;
+    applyPixelAt(pt.px, pt.py, e.button, true);
+  };
+
+  const handlePixelMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!isPaintingRef.current) return;
+    const pt = getPixelCoords(e);
+    if (!pt) return;
+    applyPixelAt(pt.px, pt.py, paintButtonRef.current, false);
+  };
+
+  const handlePixelMouseUp = () => {
+    isPaintingRef.current = false;
+  };
+
+  const handleUndo = () => {
+    if (undoStack.length === 0) return;
+    const prev = undoStack[undoStack.length - 1];
+    setUndoStack((s) => s.slice(0, -1));
+    updateCurrentItem((it) => ({ ...it, pixels: prev, edited: true }));
+  };
+
+  const handleFlip = (axis: 'h' | 'v') => {
+    if (!curItem || curItem.pixels.length === 0) return;
+    setUndoStack((prev) => [...prev.slice(-19), curItem.pixels.map((r) => [...r])]);
+    updateCurrentItem((it) => ({
+      ...it,
+      pixels: axis === 'h' ? it.pixels.map((r) => [...r].reverse()) : [...it.pixels].reverse(),
+      edited: true,
+    }));
+  };
+
+  // Advance helpers in Step 2
+  const findNextActiveIndex = (fromIdx: number, dir: 1 | -1, list: WalkthroughItem[]): number => {
+    for (let i = fromIdx + dir; i >= 0 && i < list.length; i += dir) {
+      if (list[i].status !== 'skipped') return i;
+    }
+    return -1;
+  };
+
+  const handleKeepAndNext = () => {
+    const updated = items.map((it, idx) => (idx === currentIdx ? { ...it, status: 'kept' as ItemStatus } : it));
+    setItems(updated);
+    const nextIdx = findNextActiveIndex(currentIdx, 1, updated);
+    if (nextIdx >= 0) {
+      setCurrentIdx(nextIdx);
+    } else {
+      goToGlobalPaletteStep(updated);
     }
   };
 
-  const handleAssignCurrent = () => {
-    if (!quantized) return;
-    const effectiveTarget = targetSlot.startsWith('slot:') ? `slot:${customSlotHex.trim() || '90'}` : targetSlot;
-    const opt = TARGET_OPTIONS.find((t) => t.id === targetSlot);
-    const label = targetSlot.startsWith('slot:') ? `Slot $${(customSlotHex.trim() || '90').toUpperCase()}` : opt?.label || effectiveTarget;
-    const thumbUrl = renderThumbDataUrl(quantized, activePalHex);
-    const entry: AssignedEntry = {
-      target: effectiveTarget,
-      label,
-      tilesW,
-      tilesH,
-      pal: palIdx,
-      pixels: quantized.map((r) => [...r]),
-      thumbUrl,
-    };
-    setAssignments((prev) => [...prev.filter((a) => a.target !== effectiveTarget), entry]);
+  const handleSkipAndNext = () => {
+    const updated = items.map((it, idx) => (idx === currentIdx ? { ...it, status: 'skipped' as ItemStatus } : it));
+    setItems(updated);
+    const nextIdx = findNextActiveIndex(currentIdx, 1, updated);
+    if (nextIdx >= 0) {
+      setCurrentIdx(nextIdx);
+    } else {
+      goToGlobalPaletteStep(updated);
+    }
   };
 
-  const handleCreateTileset = async () => {
-    const cleanId = tsId.trim().toLowerCase();
-    if (!/^[a-z][a-z0-9_]{0,23}$/.test(cleanId)) {
-      setSaveError('Invalid tileset ID (use lowercase letters, numbers, underscores)');
+  const handlePrevElement = () => {
+    const prevIdx = findNextActiveIndex(currentIdx, -1, items);
+    if (prevIdx >= 0) setCurrentIdx(prevIdx);
+    else if (currentIdx > 0) setCurrentIdx(currentIdx - 1);
+  };
+
+  /** Enter Step 3: initialize any kept/pending items if needed, and auto-consolidate 4 NES subpalettes */
+  const goToGlobalPaletteStep = useCallback(
+    (latestItems?: WalkthroughItem[], forceRecluster = false) => {
+      const list = latestItems ?? items;
+      // Ensure any kept element has pixels initialized
+      let finalized = list;
+      if (img) {
+        finalized = list.map((it) =>
+          it.status === 'kept' && !it.initialized ? sampleItemFromImage(it, img, { reExtractPalette: true }) : it
+        );
+      }
+      const kept = finalized.filter((it) => it.status === 'kept' && it.pixels.length > 0);
+      if (kept.length > 0 && (!globalConsolidated || forceRecluster)) {
+        const res = consolidateGlobalPalettes(kept, sky);
+        setPalettes(res.palettes);
+        finalized = finalized.map((it) =>
+          res.assignments[it.uid] !== undefined
+            ? { ...it, globalPalIdx: res.assignments[it.uid] }
+            : it
+        );
+        setGlobalConsolidated(true);
+      }
+      setItems(finalized);
+      setStep(3);
+    },
+    [items, img, sampleItemFromImage, globalConsolidated, sky]
+  );
+
+  // Kept elements + final remapped pixels for Step 3 & Step 4
+  const keptElementsWithFinalPixels = useMemo(() => {
+    return items
+      .filter((it) => it.status === 'kept' && it.pixels.length > 0)
+      .map((it) => {
+        const targetPal = palettes[it.globalPalIdx] ?? palettes[0];
+        const finalPixels = it.useAutoRemap ? remapPixels(it.pixels, it.localPal, targetPal) : it.pixels;
+        return { item: it, targetPal, finalPixels };
+      });
+  }, [items, palettes]);
+
+  const chrBudget = useMemo(() => {
+    return countUniqueChrTiles(
+      keptElementsWithFinalPixels.map(({ item, finalPixels }) => ({
+        w: item.tilesW,
+        h: item.tilesH,
+        pixels: finalPixels,
+      }))
+    );
+  }, [keptElementsWithFinalPixels]);
+
+  // ---------------- Save / Resume Drafts ----------------
+  const handleSaveDraft = async () => {
+    setError(null);
+    setDraftStatus('Saving draft…');
+    try {
+      const safeId = slugify(tsId || tsName, 'untitled_draft');
+      const res = await saveTilesetDraft({
+        id: safeId,
+        name: tsName || safeId,
+        baseTheme,
+        sky,
+        palettes,
+        globalConsolidated,
+        step,
+        currentIndex: currentIdx,
+        sourceAssetPath: selectedAsset,
+        sourceDataUrl: selectedAsset ? '' : sourceDataUrl,
+        sourceLabel,
+        items,
+      });
+      if (!res.success) throw new Error(res.error || 'Failed to save draft');
+      if (res.drafts) setDrafts(res.drafts);
+      const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      setDraftStatus(`Draft saved (${t})`);
+    } catch (err: any) {
+      setDraftStatus('');
+      setError(err.message);
+    }
+  };
+
+  const handleLoadDraft = async (draftId: string) => {
+    setError(null);
+    setDraftStatus('Loading…');
+    try {
+      const res = await fetchTilesetDraft(draftId);
+      if (!res.success || !res.draft) throw new Error(res.error || 'Failed to load draft');
+      const d = res.draft;
+      setTsId(d.id || draftId);
+      setTsName(d.name || draftId);
+      setBaseTheme(d.baseTheme || 'japan');
+      const dSky = d.sky || d.palettes?.[0]?.[0] || '0x21';
+      setSky(dSky);
+      if (Array.isArray(d.palettes) && d.palettes.length === 4) {
+        setPalettes(d.palettes.map((p: string[]) => [dSky, p[1], p[2], p[3]]));
+      }
+      setGlobalConsolidated(Boolean(d.globalConsolidated || res.fromSavedTileset));
+      const loadedItems: WalkthroughItem[] = (d.items || []).map((it: any, idx: number) => ({
+        uid: it.uid || `restored_${idx}`,
+        name: it.name || `element_${idx + 1}`,
+        crop: it.crop || { x: 0, y: 0, w: 16, h: 16 },
+        tilesW: it.tilesW || 2,
+        tilesH: it.tilesH || 2,
+        role: it.role || 'decor',
+        coreTarget: it.coreTarget || '',
+        status: it.status || 'pending',
+        localPal: it.localPal || [dSky, '0x0F', '0x10', '0x30'],
+        globalPalIdx: (it.globalPalIdx ?? 0) as 0 | 1 | 2 | 3,
+        useAutoRemap: it.useAutoRemap ?? true,
+        method: it.method || 'rgb',
+        stripGrid: it.stripGrid ?? true,
+        pixels: it.pixels || [],
+        initialized: Boolean(it.initialized || (it.pixels && it.pixels.length > 0)),
+        edited: Boolean(it.edited),
+      }));
+      setItems(loadedItems);
+      setCurrentIdx(Math.max(0, Math.min(loadedItems.length - 1, d.currentIndex || 0)));
+      setSourceLabel(d.sourceLabel || '');
+      setSelectedAsset(d.sourceAssetPath || '');
+      setSourceDataUrl(d.sourceDataUrl || '');
+
+      // Reload underlying reference PNG if available
+      if (d.sourceAssetPath) {
+        loadSheetImage(`/api/assets/file?path=${encodeURIComponent(d.sourceAssetPath)}`, d.sourceAssetPath, loadedItems);
+      } else if (d.sourceDataUrl) {
+        loadSheetImage(d.sourceDataUrl, d.sourceLabel || 'Uploaded PNG', loadedItems);
+      } else {
+        setImg(null);
+      }
+
+      const targetStep = (d.step >= 1 && d.step <= 4 ? d.step : loadedItems.length > 0 ? 2 : 1) as 1 | 2 | 3 | 4;
+      setStep(targetStep);
+      setDraftStatus(res.fromSavedTileset ? `Loaded saved tileset '${d.name}'` : `Resumed draft '${d.name}'`);
+    } catch (err: any) {
+      setDraftStatus('');
+      setError(err.message);
+    }
+  };
+
+  const handleDeleteDraft = async (draftId: string) => {
+    const res = await deleteTilesetDraft(draftId);
+    if (res.success && res.drafts) setDrafts(res.drafts);
+  };
+
+  // ---------------- Step 4: Final Save as Reusable NES Custom Tileset ----------------
+  const handleFinalSave = async () => {
+    setError(null);
+    const cleanId = slugify(tsId, '');
+    if (!cleanId) {
+      setError('Enter a valid lowercase tileset ID (e.g. my_forest).');
       return;
     }
-    setIsSaving(true);
-    setSaveError(null);
+    if (keptElementsWithFinalPixels.length === 0) {
+      setError('Keep at least 1 element in Step 2 before saving.');
+      return;
+    }
+    if (chrBudget.uniqueCount > chrBudget.maxSlots) {
+      setError(`Exceeds 4KB CHR bank capacity (${chrBudget.uniqueCount}/${chrBudget.maxSlots} unique 8×8 tiles). Skip or shrink a few elements first.`);
+      return;
+    }
+    setSaving(true);
     try {
-      const payloadAssignments: TilesetAssignmentPayload[] = assignments.map((a) => ({
-        target: a.target,
-        tilesW: a.tilesW,
-        tilesH: a.tilesH,
-        pal: a.pal,
-        pixels: a.pixels,
+      const elementsPayload: TilesetElementPayload[] = keptElementsWithFinalPixels.map(({ item, finalPixels }) => ({
+        id: slugify(item.name, item.uid),
+        name: item.name,
+        w: item.tilesW,
+        h: item.tilesH,
+        pal: item.globalPalIdx,
+        role: item.role,
+        coreTarget: item.coreTarget || undefined,
+        pixels: finalPixels,
       }));
       const res = await createTilesetRemote({
         id: cleanId,
         name: tsName.trim() || cleanId,
         baseTheme,
-        sky: skyHex,
+        sky,
         palettes,
-        assignments: payloadAssignments,
+        elements: elementsPayload,
       });
-      if (res.success && res.themes) {
-        onCreated(
-          cleanId,
-          skyHex,
-          res.themes,
-          `Created new tileset '${tsName.trim() || cleanId}' in CHR0 Bank #${res.bank} (${assignments.length} assigned pieces)!`
-        );
-      } else {
-        setSaveError(res.error || 'Failed to create tileset');
-      }
+      if (!res.success) throw new Error(res.error || 'Failed to save custom tileset');
+      // Also auto-save the draft so user can reopen with original PNG boxes intact anytime!
+      await saveTilesetDraft({
+        id: cleanId,
+        name: tsName.trim() || cleanId,
+        baseTheme,
+        sky,
+        palettes,
+        globalConsolidated: true,
+        step: 3,
+        currentIndex: currentIdx,
+        sourceAssetPath: selectedAsset,
+        sourceDataUrl: selectedAsset ? '' : sourceDataUrl,
+        sourceLabel,
+        items,
+      }).catch(() => {});
+      onCreated(cleanId, res.themes || themesList);
     } catch (err: any) {
-      setSaveError(err.message);
+      setError(err.message);
     } finally {
-      setIsSaving(false);
+      setSaving(false);
     }
   };
 
+  const handleDeleteSavedTileset = async (id: string) => {
+    if (!window.confirm(`Delete custom tileset '${id}' and free its 4KB CHR bank?`)) return;
+    try {
+      const res = await deleteTilesetRemote(id);
+      if (res.success && res.themes) {
+        setThemesList(res.themes);
+        onThemesChanged(res.themes);
+        const refreshed = await fetchTilesets();
+        setFreeBanks(refreshed.freeBanks);
+      }
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
+  const customThemes = themesList.filter((t) => t.custom);
+  const includedCount = items.filter((it) => it.status !== 'skipped').length;
+  const keptCount = items.filter((it) => it.status === 'kept').length;
+
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card wizard-modal ts-creator-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="row-between">
-          <div>
-            <h3>🎨 Create New NES Tileset from Reference Image</h3>
-            <div className="muted">
-              Allocates a real 4KB CHR0 bank in <code>assets/tiles.chr</code> ({freeBanks.length} free banks:{' '}
-              {freeBanks.length > 0 ? `#${freeBanks[0]}..#${freeBanks[freeBanks.length - 1]}` : 'none'})
-            </div>
+    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div
+        className="modal-card"
+        style={{
+          width: 'min(1180px, 96vw)',
+          maxHeight: '94vh',
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+        }}
+      >
+        {/* Header */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '10px 16px',
+            borderBottom: '1px solid #334155',
+            gap: 12,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <h2 style={{ margin: 0, fontSize: 16 }}>🧩 Guided NES Tileset &amp; Element Builder</h2>
+            <span className="badge" style={{ background: '#1e293b', color: '#94a3b8' }}>
+              {freeBanks.length}/16 CHR banks free
+            </span>
           </div>
-          <button className="btn-mini" onClick={onClose}>
-            ✕
-          </button>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            {([
+              [1, '1. Sheet & Boxes'],
+              [2, `2. Walkthrough (${keptCount}/${includedCount})`],
+              [3, '3. Global NES Palette'],
+              [4, '4. Save Tileset'],
+            ] as Array<[1 | 2 | 3 | 4, string]>).map(([n, lbl]) => (
+              <button
+                key={n}
+                className={`btn-mini ${step === n ? 'active' : ''}`}
+                disabled={(n >= 2 && items.length === 0) || (n >= 3 && keptCount === 0 && !items.some((x) => x.status === 'kept'))}
+                onClick={() => {
+                  if (n === 3) goToGlobalPaletteStep();
+                  else setStep(n);
+                }}
+              >
+                {lbl}
+              </button>
+            ))}
+
+            {items.length > 0 && (
+              <button
+                className="btn-mini"
+                onClick={handleSaveDraft}
+                title="Save your walkthrough progress to resume anytime"
+                style={{ background: '#0f766e', borderColor: '#14b8a6', color: '#f0fdfa' }}
+              >
+                💾 Save Draft
+              </button>
+            )}
+            <button className="btn-mini" onClick={onClose}>
+              ✕
+            </button>
+          </div>
         </div>
 
-        <div className="wizard-stepper">
-          <button className={`wizard-step ${step === 1 ? 'active' : ''}`} onClick={() => setStep(1)}>
-            1. Reference &amp; NES Palette
-          </button>
-          <button
-            className={`wizard-step ${step === 2 ? 'active' : ''}`}
-            disabled={!img}
-            onClick={() => img && setStep(2)}
+        {/* Status / Error Banner */}
+        {(error || draftStatus) && (
+          <div
+            style={{
+              padding: '6px 16px',
+              fontSize: 12,
+              background: error ? '#450a0a' : '#064e3b',
+              color: error ? '#fecaca' : '#a7f3d0',
+              borderBottom: '1px solid #334155',
+              display: 'flex',
+              justifyContent: 'space-between',
+            }}
           >
-            2. Slice &amp; Assign Tiles ({assignments.length})
-          </button>
-          <button className={`wizard-step ${step === 3 ? 'active' : ''}`} onClick={() => setStep(3)}>
-            3. Review &amp; Create Tileset
-          </button>
-        </div>
+            <span>{error || draftStatus}</span>
+            {error && (
+              <button className="btn-mini" onClick={() => setError(null)}>
+                Dismiss
+              </button>
+            )}
+          </div>
+        )}
 
-        {/* STEP 1: Name, Reference Image & Full 54-Color NES Palette Picker */}
-        {step === 1 && (
-          <div className="wizard-body wizard-step2-grid">
-            <div className="wizard-controls-col">
-              <div className="insp-section">
-                <h4>Tileset Identity &amp; Base Template</h4>
-                <label className="field">
-                  <span>Tileset Name</span>
-                  <input
-                    className="text-input"
-                    value={tsName}
-                    onChange={(e) => {
-                      setTsName(e.target.value);
-                      setTsId(
-                        e.target.value
-                          .toLowerCase()
-                          .replace(/[^a-z0-9]+/g, '_')
-                          .replace(/^_+|_+$/g, '')
-                          .slice(0, 24) || 'custom_ts'
-                      );
-                    }}
-                    maxLength={36}
-                  />
-                </label>
-                <label className="field">
-                  <span>Tileset ID (lowercase slug)</span>
-                  <input
-                    className="text-input"
-                    value={tsId}
-                    onChange={(e) => setTsId(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-                    maxLength={24}
-                  />
-                </label>
-                <label className="field">
-                  <span>Base Template (keeps HUD font &amp; fallback tiles)</span>
-                  <select className="select-input" value={baseTheme} onChange={(e) => setBaseTheme(e.target.value)}>
-                    {BG_THEMES.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} (Bank #{t.chr0})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
+        {/* Body */}
+        <div style={{ flex: 1, overflowY: 'auto', padding: 14 }}>
+          {/* ==================== STEP 1: SHEET & DETECTED BOXES ==================== */}
+          {step === 1 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {/* Resume Draft or Reopen Saved Tileset */}
+              {(drafts.length > 0 || customThemes.length > 0) && (
+                <div
+                  style={{
+                    background: '#0f172a',
+                    border: '1px solid #334155',
+                    borderRadius: 6,
+                    padding: 10,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                  }}
+                >
+                  {drafts.length > 0 && (
+                    <div>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: '#5eead4', marginBottom: 4 }}>
+                        📂 Resume Saved Draft (pick up right where you left off)
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {drafts.map((d) => (
+                          <div
+                            key={d.id}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              background: '#1e293b',
+                              border: '1px solid #0d9488',
+                              borderRadius: 4,
+                              padding: '4px 8px',
+                              fontSize: 12,
+                            }}
+                          >
+                            <button
+                              className="btn-mini"
+                              style={{ background: '#0f766e', borderColor: '#14b8a6' }}
+                              onClick={() => handleLoadDraft(d.id)}
+                            >
+                              ▶ {d.name} ({d.keptCount}/{d.totalBoxes} kept)
+                            </button>
+                            <button
+                              className="btn-mini"
+                              title="Delete draft"
+                              onClick={() => handleDeleteDraft(d.id)}
+                            >
+                              🗑
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
-              <div className="insp-section">
-                <h4>Reference Image Source</h4>
+                  {customThemes.length > 0 && (
+                    <div>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: '#93c5fd', marginBottom: 4 }}>
+                        🎨 Saved Custom Tilesets (Reopen to Edit or Delete)
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {customThemes.map((t) => (
+                          <div
+                            key={t.id}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              background: '#1e293b',
+                              border: '1px solid #334155',
+                              borderRadius: 4,
+                              padding: '4px 8px',
+                              fontSize: 12,
+                            }}
+                          >
+                            <button className="btn-mini" onClick={() => handleLoadDraft(t.id)}>
+                              ✏️ {t.name} (CHR #{t.chr0} · {t.elements?.length ?? 0} el)
+                            </button>
+                            <button
+                              className="btn-mini"
+                              title="Delete tileset & free CHR bank"
+                              onClick={() => handleDeleteSavedTileset(t.id)}
+                            >
+                              🗑
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Source PNG Loader */}
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 8,
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  background: '#0f172a',
+                  border: '1px solid #334155',
+                  borderRadius: 6,
+                  padding: 10,
+                }}
+              >
+                <span style={{ fontSize: 12, fontWeight: 600 }}>Reference PNG:</span>
+                <select
+                  className="select-input"
+                  style={{ flex: 1, minWidth: 240 }}
+                  value={selectedAsset}
+                  onChange={(e) => setSelectedAsset(e.target.value)}
+                >
+                  {repoAssets.map((a) => (
+                    <option key={a.path} value={a.path}>
+                      [{a.group}] {a.name}
+                    </option>
+                  ))}
+                </select>
+                <button className="btn-mini" onClick={handleLoadRepoAsset}>
+                  🔍 Load &amp; Auto-Detect Boxes
+                </button>
+                <button className="btn-mini" onClick={() => fileInputRef.current?.click()}>
+                  📁 Upload PNG…
+                </button>
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/png,image/webp,image/gif,image/jpeg"
+                  accept="image/png,image/*"
                   style={{ display: 'none' }}
-                  onChange={handleDiskFile}
+                  onChange={handleUploadPng}
                 />
-                <button
-                  className="btn btn-primary"
-                  style={{ width: '100%', marginBottom: 8 }}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  📂 Choose Reference PNG from Disk...
-                </button>
-                <select
-                  className="select-input"
-                  style={{ width: '100%' }}
-                  value={selectedAsset}
-                  onChange={(e) => handleRepoAsset(e.target.value)}
-                >
-                  <option value="">📚 Or pick a repo reference sheet ({repoAssets.length} PNGs)...</option>
-                  {assetGroups.map(([group, items]) => (
-                    <optgroup key={group} label={group}>
-                      {items.map((a) => (
-                        <option key={a.path} value={a.path}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-                {img && (
-                  <div className="row-between" style={{ marginTop: 8 }}>
-                    <span className="muted">
-                      Loaded: <strong>{sourceName}</strong> ({img.naturalWidth}×{img.naturalHeight})
-                    </span>
-                    <button
-                      className="btn btn-sm btn-accent"
-                      onClick={() => {
-                        const auto = autoExtractPalettesFromImage(img);
-                        setSkyHex(auto.sky);
-                        setPalettes(auto.palettes);
-                      }}
-                    >
-                      ✨ Auto-Pick Palette
-                    </button>
-                  </div>
-                )}
               </div>
-            </div>
 
-            {/* Right: 4 NES Subpalettes + Full 54-Color NES 2C02 Master Palette */}
-            <div className="wizard-controls-col">
-              <div className="insp-section">
-                <h4>NES Sky &amp; 4 Subpalettes (Click any slot to edit)</h4>
-                <div className="ts-pal-editor-rows">
-                  <div className="ts-pal-row">
-                    <span className="ts-pal-lbl">Sky (0)</span>
-                    <button
-                      className={`ts-pal-slot ${editingColorSlot.pal === -1 ? 'active' : ''}`}
-                      onClick={() => setEditingColorSlot({ pal: -1, idx: 0 })}
-                    >
-                      <span className="nes-swatch" style={{ background: nesHexToRgb(skyHex) }} />
-                      <span>{skyHex}</span>
-                    </button>
-                    <span className="muted">Shared across P0..P3</span>
+              {/* Sheet Canvas with Detected Boxes */}
+              {img ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: 8,
+                    }}
+                  >
+                    <div style={{ fontSize: 12, color: '#cbd5e1' }}>
+                      <strong>{sourceLabel}</strong> ({img.naturalWidth}×{img.naturalHeight}px) —{' '}
+                      <span style={{ color: '#4ade80', fontWeight: 700 }}>
+                        {items.length} boxes detected ({includedCount} included)
+                      </span>
+                      . Click any box to toggle include/skip, or drag on empty space to add a custom box.
+                    </div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        className="btn-mini"
+                        onClick={() =>
+                          setItems((prev) => prev.map((it) => ({ ...it, status: it.status === 'kept' ? 'kept' : 'pending' })))
+                        }
+                      >
+                        Include All
+                      </button>
+                      <button
+                        className="btn-mini"
+                        onClick={() => setItems((prev) => prev.map((it) => ({ ...it, status: 'skipped' })))}
+                      >
+                        Skip All
+                      </button>
+                      <button
+                        className="btn-mini active"
+                        disabled={includedCount === 0}
+                        onClick={() => {
+                          const firstIdx = items.findIndex((it) => it.status !== 'skipped');
+                          setCurrentIdx(firstIdx >= 0 ? firstIdx : 0);
+                          setStep(2);
+                        }}
+                      >
+                        Start Element Walkthrough ({includedCount}) →
+                      </button>
+                    </div>
                   </div>
 
-                  {(['P0 Wood/Props', 'P1 Ground', 'P2 Sky/Spikes', 'P3 HUD/Gold'] as const).map((lbl, pi) => (
-                    <div key={pi} className="ts-pal-row">
-                      <span className="ts-pal-lbl">{lbl}</span>
-                      {[1, 2, 3].map((ci) => {
-                        const hex = palettes[pi][ci];
-                        const isSel = editingColorSlot.pal === pi && editingColorSlot.idx === ci;
-                        return (
-                          <button
-                            key={ci}
-                            className={`ts-pal-slot ${isSel ? 'active' : ''}`}
-                            onClick={() => setEditingColorSlot({ pal: pi as 0 | 1 | 2 | 3, idx: ci })}
-                          >
-                            <span className="nes-swatch" style={{ background: nesHexToRgb(hex) }} />
-                            <span>{hex}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ))}
+                  {sheetDetect && (
+                    <div style={{ fontSize: 11, color: '#94a3b8' }}>{sheetDetect.summary}</div>
+                  )}
+
+                  <div
+                    style={{
+                      background: '#020617',
+                      border: '1px solid #334155',
+                      borderRadius: 6,
+                      padding: 8,
+                      display: 'flex',
+                      justifyContent: 'center',
+                      overflow: 'auto',
+                    }}
+                  >
+                    <canvas
+                      ref={sheetCanvasRef}
+                      style={{ cursor: 'crosshair', imageRendering: 'pixelated', maxWidth: '100%' }}
+                      onMouseDown={handleSheetMouseDown}
+                      onMouseMove={handleSheetMouseMove}
+                      onMouseUp={handleSheetMouseUp}
+                      onMouseLeave={handleSheetMouseUp}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div
+                  style={{
+                    padding: 40,
+                    textAlign: 'center',
+                    color: '#94a3b8',
+                    border: '1px dashed #334155',
+                    borderRadius: 8,
+                  }}
+                >
+                  Pick a reference sheet above (e.g. <code>normal-japan-v2.png</code>) and click{' '}
+                  <strong>Load &amp; Auto-Detect Boxes</strong> — or resume a saved draft!
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ==================== STEP 2: ELEMENT-BY-ELEMENT WALKTHROUGH ==================== */}
+          {step === 2 && curItem && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {/* Top Filmstrip + Navigation */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                  background: '#0f172a',
+                  border: '1px solid #334155',
+                  borderRadius: 6,
+                  padding: '8px 10px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <button className="btn-mini" onClick={handlePrevElement} disabled={currentIdx === 0}>
+                    ← Prev
+                  </button>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: '#f8fafc' }}>
+                    Box {currentIdx + 1} / {items.length}
+                  </span>
+                  <span className="badge" style={{ background: '#1e293b', color: '#86efac' }}>
+                    {keptCount} kept
+                  </span>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <button className="btn-mini" onClick={handleSkipAndNext}>
+                    ⏭ Skip
+                  </button>
+                  <button
+                    className="btn-mini active"
+                    style={{ background: '#15803d', borderColor: '#22c55e', color: '#fff', fontWeight: 700 }}
+                    onClick={handleKeepAndNext}
+                  >
+                    ✓ Keep &amp; Next →
+                  </button>
+                  <button
+                    className="btn-mini"
+                    disabled={keptCount === 0}
+                    onClick={() => goToGlobalPaletteStep()}
+                    title="Move to Step 3 to finalize your 4 NES subpalettes"
+                  >
+                    Global Palette ({keptCount}) →
+                  </button>
                 </div>
               </div>
 
-              <div className="insp-section">
-                <h4>
-                  54-Color NES Master Palette →{' '}
-                  {editingColorSlot.pal === -1
-                    ? 'Sky (Color 0)'
-                    : `P${editingColorSlot.pal} Color ${editingColorSlot.idx}`}
-                </h4>
-                <div className="nes-master-grid">
-                  {NES_MASTER_PALETTE.map((c) => {
-                    const currentHex =
-                      editingColorSlot.pal === -1 ? skyHex : palettes[editingColorSlot.pal][editingColorSlot.idx];
-                    return (
-                      <button
-                        key={c.hex}
-                        className={`nes-master-cell ${currentHex === c.hex ? 'active' : ''}`}
-                        style={{ background: c.rgb }}
-                        onClick={() => applyNesColorPick(c.hex)}
-                        title={`NES ${c.hex} (${c.rgb})`}
+              {/* Jumpable Filmstrip */}
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 4,
+                  overflowX: 'auto',
+                  padding: '4px 2px',
+                  borderBottom: '1px solid #1e293b',
+                }}
+              >
+                {items.map((it, idx) => {
+                  const isCur = idx === currentIdx;
+                  const bg = isCur
+                    ? '#2563eb'
+                    : it.status === 'kept'
+                    ? '#14532d'
+                    : it.status === 'skipped'
+                    ? '#1e293b'
+                    : '#0f172a';
+                  const col = isCur
+                    ? '#fff'
+                    : it.status === 'kept'
+                    ? '#86efac'
+                    : it.status === 'skipped'
+                    ? '#64748b'
+                    : '#cbd5e1';
+                  return (
+                    <button
+                      key={it.uid}
+                      onClick={() => {
+                        setCurrentIdx(idx);
+                        setUndoStack([]);
+                      }}
+                      style={{
+                        flexShrink: 0,
+                        fontSize: 11,
+                        padding: '3px 7px',
+                        borderRadius: 4,
+                        border: isCur ? '1px solid #60a5fa' : '1px solid #334155',
+                        background: bg,
+                        color: col,
+                        cursor: 'pointer',
+                        textDecoration: it.status === 'skipped' ? 'line-through' : 'none',
+                      }}
+                      title={`${it.name} (${it.tilesW}×${it.tilesH}) · ${it.status}`}
+                    >
+                      #{idx + 1}
+                      {it.status === 'kept' ? ' ✓' : ''}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Main 2-Column Element Workspace */}
+              <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: 12, alignItems: 'start' }}>
+                {/* LEFT COLUMN: Source Box, Dimensions, Metadata & Per-Element Closest NES Palette */}
+                <div
+                  style={{
+                    background: '#0f172a',
+                    border: '1px solid #334155',
+                    borderRadius: 6,
+                    padding: 10,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                  }}
+                >
+                  {/* Source Crop + Grid Strip */}
+                  {img && (
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                        <span style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8' }}>Source Box + Detected Grid</span>
+                        {curGrid && (curGrid.vLines.length > 0 || curGrid.hLines.length > 0) && (
+                          <button
+                            className={`btn-mini ${curItem.stripGrid ? 'active' : ''}`}
+                            onClick={() => {
+                              const nextStrip = !curItem.stripGrid;
+                              updateCurrentItem((it) =>
+                                sampleItemFromImage(it, img, { overrideStrip: nextStrip })
+                              );
+                            }}
+                          >
+                            ✂️ Strip Grid {curGrid.inferredW && curGrid.inferredH ? `(${curGrid.inferredW}×${curGrid.inferredH})` : ''}
+                          </button>
+                        )}
+                      </div>
+                      <div
+                        style={{
+                          background: '#020617',
+                          borderRadius: 4,
+                          padding: 6,
+                          display: 'flex',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <canvas ref={srcCropCanvasRef} style={{ imageRendering: 'pixelated' }} />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Name & Size (W x H tiles) */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <label style={{ fontSize: 11, color: '#94a3b8' }}>
+                      Element Name
+                      <input
+                        className="text-input"
+                        style={{ width: '100%', marginTop: 2 }}
+                        value={curItem.name}
+                        onChange={(e) => updateCurrentItem((it) => ({ ...it, name: e.target.value }))}
                       />
+                    </label>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                      <label style={{ fontSize: 11, color: '#94a3b8' }}>
+                        Width (tiles)
+                        <select
+                          className="select-input"
+                          style={{ width: '100%', marginTop: 2 }}
+                          value={curItem.tilesW}
+                          onChange={(e) => {
+                            const nw = Number(e.target.value);
+                            if (img) {
+                              updateCurrentItem((it) => sampleItemFromImage(it, img, { overrideW: nw }));
+                            } else {
+                              updateCurrentItem((it) => ({
+                                ...it,
+                                tilesW: nw,
+                                pixels: Array.from({ length: it.tilesH * 8 }, (_, y) =>
+                                  Array.from({ length: nw * 8 }, (_, x) => it.pixels[y]?.[x] ?? 0)
+                                ),
+                              }));
+                            }
+                          }}
+                        >
+                          {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                            <option key={n} value={n}>
+                              {n} tile{n > 1 ? 's' : ''} ({n * 8}px)
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label style={{ fontSize: 11, color: '#94a3b8' }}>
+                        Height (tiles)
+                        <select
+                          className="select-input"
+                          style={{ width: '100%', marginTop: 2 }}
+                          value={curItem.tilesH}
+                          onChange={(e) => {
+                            const nh = Number(e.target.value);
+                            if (img) {
+                              updateCurrentItem((it) => sampleItemFromImage(it, img, { overrideH: nh }));
+                            } else {
+                              updateCurrentItem((it) => ({
+                                ...it,
+                                tilesH: nh,
+                                pixels: Array.from({ length: nh * 8 }, (_, y) =>
+                                  Array.from({ length: it.tilesW * 8 }, (_, x) => it.pixels[y]?.[x] ?? 0)
+                                ),
+                              }));
+                            }
+                          }}
+                        >
+                          {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                            <option key={n} value={n}>
+                              {n} tile{n > 1 ? 's' : ''} ({n * 8}px)
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    {/* Role / Collision */}
+                    <div>
+                      <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 3 }}>Role / Collision</div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+                        {ROLE_OPTIONS.map((ro) => (
+                          <button
+                            key={ro.value}
+                            className={`btn-mini ${curItem.role === ro.value ? 'active' : ''}`}
+                            style={{
+                              borderColor: curItem.role === ro.value ? ro.color : '#334155',
+                              color: curItem.role === ro.value ? ro.color : '#cbd5e1',
+                            }}
+                            onClick={() => updateCurrentItem((it) => ({ ...it, role: ro.value }))}
+                          >
+                            {ro.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Optional Core Terrain Tile override */}
+                    <label style={{ fontSize: 11, color: '#94a3b8' }}>
+                      Core Tile Override (optional)
+                      <select
+                        className="select-input"
+                        style={{ width: '100%', marginTop: 2 }}
+                        value={curItem.coreTarget}
+                        onChange={(e) => updateCurrentItem((it) => ({ ...it, coreTarget: e.target.value }))}
+                      >
+                        {CORE_TILE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  {/* Per-Element Closest 4 NES Colors */}
+                  <div style={{ borderTop: '1px solid #1e293b', paddingTop: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: '#facc15' }}>
+                        Closest NES Colors (This Element)
+                      </span>
+                      {img && (
+                        <button
+                          className="btn-mini"
+                          onClick={() =>
+                            updateCurrentItem((it) => sampleItemFromImage(it, img, { reExtractPalette: true }))
+                          }
+                          title="Re-extract the 3 closest NES colors specifically from this box"
+                        >
+                          ✨ Auto
+                        </button>
+                      )}
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 5 }}>
+                      {curItem.localPal.map((hx, cIdx) => {
+                        const isPaint = activeColorIdx === cIdx;
+                        const isEditing = editingLocalSlot === cIdx;
+                        return (
+                          <div key={cIdx} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                            <button
+                              onClick={() => setActiveColorIdx(cIdx as 0 | 1 | 2 | 3)}
+                              style={{
+                                height: 28,
+                                borderRadius: 4,
+                                background: nesHexToRgb(hx),
+                                border: isPaint ? '2px solid #facc15' : '1px solid #475569',
+                                cursor: 'pointer',
+                                position: 'relative',
+                              }}
+                              title={cIdx === 0 ? 'Index 0 (Transparent / BG)' : `Paint with color ${cIdx} (${hx})`}
+                            >
+                              <span
+                                style={{
+                                  fontSize: 9,
+                                  fontWeight: 700,
+                                  background: 'rgba(0,0,0,0.6)',
+                                  color: '#fff',
+                                  padding: '1px 3px',
+                                  borderRadius: 2,
+                                }}
+                              >
+                                {cIdx === 0 ? 'BG' : `C${cIdx}`}
+                              </span>
+                            </button>
+                            <button
+                              className={`btn-mini ${isEditing ? 'active' : ''}`}
+                              style={{ fontSize: 9, padding: '1px 2px' }}
+                              onClick={() => setEditingLocalSlot(isEditing ? null : cIdx)}
+                            >
+                              {hx}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* 54-color NES Picker when editing one of this element's 4 colors */}
+                    {editingLocalSlot !== null && (
+                      <div
+                        style={{
+                          marginTop: 8,
+                          padding: 6,
+                          background: '#020617',
+                          border: '1px solid #475569',
+                          borderRadius: 4,
+                        }}
+                      >
+                        <div style={{ fontSize: 10, color: '#94a3b8', marginBottom: 4 }}>
+                          Pick NES 2C02 color for {editingLocalSlot === 0 ? 'BG (0)' : `Color ${editingLocalSlot}`}:
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(14, 1fr)', gap: 2 }}>
+                          {NES_MASTER_PALETTE.map((mc) => (
+                            <button
+                              key={mc.hex}
+                              title={`${mc.hex} (${mc.rgb})`}
+                              onClick={() => {
+                                const nextPal = [...curItem.localPal];
+                                nextPal[editingLocalSlot] = mc.hex;
+                                updateCurrentItem((it) => ({ ...it, localPal: nextPal }));
+                                setEditingLocalSlot(null);
+                              }}
+                              style={{
+                                height: 15,
+                                background: mc.rgb,
+                                border:
+                                  curItem.localPal[editingLocalSlot]?.toUpperCase() === mc.hex.toUpperCase()
+                                    ? '2px solid #fff'
+                                    : '1px solid #1e293b',
+                                cursor: 'pointer',
+                                padding: 0,
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Quantization method + re-sample */}
+                    {img && (
+                      <div style={{ display: 'flex', gap: 4, marginTop: 8, alignItems: 'center' }}>
+                        {(['rgb', 'luma', 'bayer'] as QuantMethod[]).map((m) => (
+                          <button
+                            key={m}
+                            className={`btn-mini ${curItem.method === m ? 'active' : ''}`}
+                            onClick={() =>
+                              updateCurrentItem((it) => sampleItemFromImage(it, img, { overrideMethod: m }))
+                            }
+                          >
+                            {m.toUpperCase()}
+                          </button>
+                        ))}
+                        <button
+                          className="btn-mini"
+                          style={{ marginLeft: 'auto' }}
+                          onClick={() => updateCurrentItem((it) => sampleItemFromImage(it, img))}
+                          title="Re-quantize from source PNG using current local colors"
+                        >
+                          ↻ Re-sample
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* RIGHT COLUMN: Built-in Full-Element Pixel Editor */}
+                <div
+                  style={{
+                    background: '#0f172a',
+                    border: '1px solid #334155',
+                    borderRadius: 6,
+                    padding: 10,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                  }}
+                >
+                  {/* Pixel Editor Toolbar */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    {([
+                      ['pencil', '✏️ Pencil'],
+                      ['eraser', '🧹 Eraser'],
+                      ['fill', '🪣 Fill'],
+                      ['eyedropper', '💉 Pick'],
+                    ] as Array<[PaintTool, string]>).map(([t, lbl]) => (
+                      <button
+                        key={t}
+                        className={`btn-mini ${paintTool === t ? 'active' : ''}`}
+                        onClick={() => setPaintTool(t)}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+
+                    <span style={{ color: '#334155' }}>|</span>
+                    <button className="btn-mini" onClick={() => handleFlip('h')} title="Flip element horizontally">
+                      ↔ Flip H
+                    </button>
+                    <button className="btn-mini" onClick={() => handleFlip('v')} title="Flip element vertically">
+                      ↕ Flip V
+                    </button>
+                    <button className="btn-mini" onClick={handleUndo} disabled={undoStack.length === 0}>
+                      ↩ Undo
+                    </button>
+
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, marginLeft: 'auto' }}>
+                      <input
+                        type="checkbox"
+                        checked={showPixelGrid}
+                        onChange={(e) => setShowPixelGrid(e.target.checked)}
+                      />
+                      Grid
+                    </label>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
+                      Zoom
+                      <input
+                        type="range"
+                        min={4}
+                        max={16}
+                        value={pixelZoom}
+                        onChange={(e) => setPixelZoom(Number(e.target.value))}
+                        style={{ width: 68 }}
+                      />
+                    </label>
+                  </div>
+
+                  {/* Interactive Grouped Element Pixel Canvas */}
+                  <div
+                    style={{
+                      background: '#020617',
+                      border: '1px solid #1e293b',
+                      borderRadius: 6,
+                      padding: 14,
+                      minHeight: 320,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      overflow: 'auto',
+                    }}
+                  >
+                    <canvas
+                      ref={pixelCanvasRef}
+                      style={{
+                        imageRendering: 'pixelated',
+                        cursor: paintTool === 'eyedropper' ? 'copy' : 'crosshair',
+                        border: '1px solid #475569',
+                      }}
+                      onContextMenu={(e) => e.preventDefault()}
+                      onMouseDown={handlePixelMouseDown}
+                      onMouseMove={handlePixelMouseMove}
+                      onMouseUp={handlePixelMouseUp}
+                      onMouseLeave={handlePixelMouseUp}
+                    />
+                    <div style={{ marginTop: 8, fontSize: 11, color: '#94a3b8' }}>
+                      Grouped Element: <strong>{curItem.tilesW}×{curItem.tilesH} tiles</strong> ({curItem.tilesW * 8}×
+                      {curItem.tilesH * 8} px) · Left-click paint · Right-click erase to BG · Gold lines = 8×8 NES tiles
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ==================== STEP 3: GLOBAL NES PALETTE CONSOLIDATION ==================== */}
+          {step === 3 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {/* Top Palette Constraint Bar + Tile Budget */}
+              <div
+                style={{
+                  background: '#0f172a',
+                  border: '1px solid #334155',
+                  borderRadius: 6,
+                  padding: 12,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#f8fafc' }}>
+                      NES Hardware Background Palette (1 Shared Sky + 4 Subpalettes × 3 Colors)
+                    </div>
+                    <div style={{ fontSize: 11, color: '#94a3b8' }}>
+                      Click any color slot to edit from the 54-color NES 2C02 palette — all elements below preview live!
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <button
+                      className="btn-mini"
+                      onClick={() => goToGlobalPaletteStep(items, true)}
+                      title="Re-cluster all kept elements' Step-2 colors into 4 optimal NES subpalettes"
+                    >
+                      ✨ Auto-Fit 4 Subpalettes
+                    </button>
+                    <span
+                      className="badge"
+                      style={{
+                        background: chrBudget.uniqueCount > chrBudget.maxSlots ? '#7f1d1d' : '#1e293b',
+                        color: chrBudget.uniqueCount > chrBudget.maxSlots ? '#fecaca' : '#86efac',
+                        fontSize: 11,
+                      }}
+                    >
+                      CHR Budget: {chrBudget.uniqueCount} / {chrBudget.maxSlots} unique 8×8 tiles
+                    </span>
+                  </div>
+                </div>
+
+                {/* Universal Sky + 4 Subpalettes */}
+                <div style={{ display: 'grid', gridTemplateColumns: '150px repeat(4, 1fr)', gap: 8 }}>
+                  {/* Universal Sky (Index 0) */}
+                  <div
+                    style={{
+                      background: '#1e293b',
+                      border: '1px solid #475569',
+                      borderRadius: 5,
+                      padding: 8,
+                    }}
+                  >
+                    <div style={{ fontSize: 11, fontWeight: 700, color: '#7dd3fc', marginBottom: 4 }}>
+                      Universal Sky (C0)
+                    </div>
+                    <button
+                      onClick={() => {
+                        setEditingGlobalSlot(null);
+                        setEditingSkyPicker((v) => !v);
+                      }}
+                      style={{
+                        width: '100%',
+                        height: 32,
+                        background: nesHexToRgb(sky),
+                        border: editingSkyPicker ? '2px solid #facc15' : '1px solid #64748b',
+                        borderRadius: 4,
+                        cursor: 'pointer',
+                        color: '#fff',
+                        textShadow: '0 1px 2px #000',
+                        fontWeight: 700,
+                        fontSize: 11,
+                      }}
+                    >
+                      {sky}
+                    </button>
+                  </div>
+
+                  {/* 4 BG Subpalettes */}
+                  {palettes.map((pal, pIdx) => (
+                    <div
+                      key={pIdx}
+                      style={{
+                        background: '#1e293b',
+                        border: '1px solid #334155',
+                        borderRadius: 5,
+                        padding: 8,
+                      }}
+                    >
+                      <div style={{ fontSize: 11, fontWeight: 700, color: '#e2e8f0', marginBottom: 4 }}>
+                        Subpalette P{pIdx}
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
+                        {pal.map((hx, cIdx) => {
+                          const isLockedSky = cIdx === 0;
+                          const isEd = editingGlobalSlot?.pal === pIdx && editingGlobalSlot?.idx === cIdx;
+                          return (
+                            <button
+                              key={cIdx}
+                              disabled={isLockedSky}
+                              onClick={() => {
+                                setEditingSkyPicker(false);
+                                setEditingGlobalSlot(isEd ? null : { pal: pIdx, idx: cIdx });
+                              }}
+                              title={isLockedSky ? 'Universal Sky (locked across all 4 subpalettes)' : `Edit P${pIdx} C${cIdx} (${hx})`}
+                              style={{
+                                height: 32,
+                                background: nesHexToRgb(hx),
+                                border: isEd ? '2px solid #facc15' : '1px solid #64748b',
+                                borderRadius: 4,
+                                cursor: isLockedSky ? 'not-allowed' : 'pointer',
+                                opacity: isLockedSky ? 0.7 : 1,
+                                color: '#fff',
+                                textShadow: '0 1px 2px #000',
+                                fontSize: 9,
+                                fontWeight: 700,
+                              }}
+                            >
+                              {isLockedSky ? 'SKY' : hx}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Master 54-color NES Picker */}
+                {(editingSkyPicker || editingGlobalSlot) && (
+                  <div
+                    style={{
+                      background: '#020617',
+                      border: '1px solid #facc15',
+                      borderRadius: 5,
+                      padding: 8,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, fontSize: 11 }}>
+                      <span style={{ color: '#fde047', fontWeight: 700 }}>
+                        {editingSkyPicker
+                          ? 'Choose Universal Sky / BG Color (Index 0 for all 4 subpalettes):'
+                          : `Choose NES 2C02 color for Subpalette P${editingGlobalSlot!.pal} · Color ${editingGlobalSlot!.idx}:`}
+                      </span>
+                      <button
+                        className="btn-mini"
+                        onClick={() => {
+                          setEditingSkyPicker(false);
+                          setEditingGlobalSlot(null);
+                        }}
+                      >
+                        Done
+                      </button>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(14, 1fr)', gap: 3 }}>
+                      {NES_MASTER_PALETTE.map((mc) => (
+                        <button
+                          key={mc.hex}
+                          title={`${mc.hex} (${mc.rgb})`}
+                          onClick={() => {
+                            if (editingSkyPicker) {
+                              syncSkyToPalettes(mc.hex);
+                              setEditingSkyPicker(false);
+                            } else if (editingGlobalSlot) {
+                              setPalettes((prev) =>
+                                prev.map((p, pi) =>
+                                  pi === editingGlobalSlot.pal
+                                    ? p.map((v, ci) => (ci === editingGlobalSlot.idx ? mc.hex : v))
+                                    : p
+                                )
+                              );
+                              setEditingGlobalSlot(null);
+                            }
+                          }}
+                          style={{
+                            height: 20,
+                            background: mc.rgb,
+                            border: '1px solid #334155',
+                            borderRadius: 2,
+                            cursor: 'pointer',
+                            fontSize: 8,
+                            color: '#fff',
+                            textShadow: '0 1px 2px #000',
+                          }}
+                        >
+                          {mc.hex.slice(2)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Live Gallery of ALL Kept Elements under Final NES Subpalettes */}
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: '#cbd5e1' }}>
+                    Live Preview of All {keptElementsWithFinalPixels.length} Kept Elements
+                  </span>
+                  <button
+                    className="btn-mini active"
+                    disabled={keptElementsWithFinalPixels.length === 0 || chrBudget.uniqueCount > chrBudget.maxSlots}
+                    onClick={() => setStep(4)}
+                  >
+                    Next: Name &amp; Save Tileset →
+                  </button>
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))',
+                    gap: 8,
+                  }}
+                >
+                  {keptElementsWithFinalPixels.map(({ item, targetPal, finalPixels }) => {
+                    const realIdx = items.findIndex((x) => x.uid === item.uid);
+                    return (
+                      <div
+                        key={item.uid}
+                        style={{
+                          background: '#0f172a',
+                          border: '1px solid #334155',
+                          borderRadius: 6,
+                          padding: 8,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 6,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11 }}>
+                          <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {item.name}
+                          </strong>
+                          <span style={{ color: '#94a3b8', flexShrink: 0 }}>
+                            {item.tilesW}×{item.tilesH}
+                          </span>
+                        </div>
+
+                        <div
+                          style={{
+                            minHeight: 82,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            background: '#020617',
+                            borderRadius: 4,
+                            padding: 4,
+                          }}
+                        >
+                          <ElementThumbCanvas pixels={finalPixels} pal4Hex={targetPal} maxPx={88} />
+                        </div>
+
+                        {/* Subpalette P0..P3 buttons */}
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 3 }}>
+                          {([0, 1, 2, 3] as Array<0 | 1 | 2 | 3>).map((p) => (
+                            <button
+                              key={p}
+                              className={`btn-mini ${item.globalPalIdx === p ? 'active' : ''}`}
+                              style={{ padding: '2px 0', fontSize: 10 }}
+                              onClick={() =>
+                                setItems((prev) =>
+                                  prev.map((x) => (x.uid === item.uid ? { ...x, globalPalIdx: p } : x))
+                                )
+                              }
+                            >
+                              P{p}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 10 }}>
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: '#94a3b8' }}>
+                            <input
+                              type="checkbox"
+                              checked={item.useAutoRemap}
+                              onChange={(e) =>
+                                setItems((prev) =>
+                                  prev.map((x) => (x.uid === item.uid ? { ...x, useAutoRemap: e.target.checked } : x))
+                                )
+                              }
+                            />
+                            Remap
+                          </label>
+                          <div style={{ display: 'flex', gap: 4 }}>
+                            <button
+                              className="btn-mini"
+                              style={{ fontSize: 10, padding: '1px 5px' }}
+                              onClick={() => {
+                                if (realIdx >= 0) {
+                                  setCurrentIdx(realIdx);
+                                  setStep(2);
+                                }
+                              }}
+                            >
+                              ✏️ Edit
+                            </button>
+                            <button
+                              className="btn-mini"
+                              style={{ fontSize: 10, padding: '1px 5px' }}
+                              title="Remove from saved tileset"
+                              onClick={() =>
+                                setItems((prev) =>
+                                  prev.map((x) => (x.uid === item.uid ? { ...x, status: 'skipped' } : x))
+                                )
+                              }
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* STEP 2: Interactive Slice & Assign Tiles from the Reference Sheet */}
-        {step === 2 && img && (
-          <div className="wizard-body">
-            <div className="wizard-step2-grid">
-              {/* Left: Crop Canvas */}
-              <div className="wizard-controls-col">
-                <div className="wizard-crop-toolbar">
-                  <div className="btn-row">
-                    <button
-                      className="btn-mini"
-                      onClick={() => setCrop({ x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight })}
-                    >
-                      Full
-                    </button>
-                    <button
-                      className="btn-mini"
-                      onClick={() => setCrop(autoTrim(img, keyCornerBg, keyWhiteBg, bgTol))}
-                    >
-                      ✨ Trim
-                    </button>
-                    <button
-                      className="btn-mini"
-                      onClick={() =>
-                        setCrop((c) => ({
-                          x: Math.floor(c.x / 8) * 8,
-                          y: Math.floor(c.y / 8) * 8,
-                          w: Math.max(8, Math.round(c.w / 8) * 8),
-                          h: Math.max(8, Math.round(c.h / 8) * 8),
-                        }))
-                      }
-                    >
-                      Snap 8px
-                    </button>
-                    {sheetDetect && sheetDetect.regions.length > 0 && (
-                      <button
-                        className={`btn-mini ${showAutoBoxes ? 'active' : ''}`}
-                        onClick={() => setShowAutoBoxes((v) => !v)}
-                        title={sheetDetect.summary}
-                      >
-                        🔍 Boxes ({sheetDetect.regions.length})
-                      </button>
-                    )}
-                    {hasDetectedGrid && (
-                      <button
-                        className={`btn-mini ${stripGridLines ? 'active' : ''}`}
-                        onClick={() => setStripGridLines((v) => !v)}
-                        title="Strip detected grid line pixels cleanly before quantizing"
-                      >
-                        ✂️ Strip Grid ({internalGrid?.cellsX.length || 1}×{internalGrid?.cellsY.length || 1})
-                      </button>
-                    )}
-                  </div>
-                  <div className="btn-row">
-                    {(['fit', 1, 2, 4] as const).map((z) => (
-                      <button
-                        key={String(z)}
-                        className={`btn-mini ${cropZoom === z ? 'active' : ''}`}
-                        onClick={() => setCropZoom(z)}
-                      >
-                        {z === 'fit' ? 'Fit' : `${z}×`}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="wizard-crop-stage">
-                  <canvas
-                    ref={cropCanvasRef}
-                    className="wizard-crop-canvas"
-                    onMouseDown={handleCropMouseDown}
-                    onMouseMove={handleCropMouseMove}
-                    onMouseUp={handleCropMouseUp}
-                    onMouseLeave={() => setDragMode('none')}
-                  />
-                </div>
-                <div className="muted">
-                  {hasDetectedGrid && internalGrid ? (
-                    <span className="check-ok">
-                      ✓ Detected {internalGrid.vLines.length}V × {internalGrid.hLines.length}H grid lines →{' '}
-                      {internalGrid.cellsX.length || 1}×{internalGrid.cellsY.length || 1} tiles
-                      {stripGridLines ? ' (stripping lines)' : ''}
-                    </span>
-                  ) : (
-                    <>
-                      Crop: ({crop.x}, {crop.y}) {crop.w}×{crop.h}px ·{' '}
-                      {sheetDetect && sheetDetect.regions.length > 0
-                        ? 'Click any green box or drag to crop'
-                        : 'Drag to box-select · Drag inside to slide'}
-                    </>
-                  )}
-                </div>
-              </div>
+          {/* ==================== STEP 4: SAVE AS REUSABLE TILESET ==================== */}
+          {step === 4 && (
+            <div style={{ maxWidth: 680, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div
+                style={{
+                  background: '#0f172a',
+                  border: '1px solid #334155',
+                  borderRadius: 8,
+                  padding: 16,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                }}
+              >
+                <h3 style={{ margin: 0, fontSize: 15 }}>💾 Save Custom NES Tileset &amp; Grouped Elements</h3>
 
-              {/* Right: Target Slot, Tile Dimensions, Palette & Live Quantize */}
-              <div className="wizard-controls-col">
-                <div className="insp-section">
-                  <h4>Assign Cropped Piece to Tileset Slot</h4>
-                  <label className="field">
-                    <span>Target Tile / Prop Slot</span>
-                    <select
-                      className="select-input"
-                      value={targetSlot}
-                      onChange={(e) => handleSelectTarget(e.target.value)}
-                    >
-                      {targetGroups.map(([group, items]) => (
-                        <optgroup key={group} label={group}>
-                          {items.map((opt) => (
-                            <option key={opt.id} value={opt.id}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <label style={{ fontSize: 12, color: '#cbd5e1' }}>
+                    Display Name
+                    <input
+                      className="text-input"
+                      style={{ width: '100%', marginTop: 4 }}
+                      value={tsName}
+                      onChange={(e) => {
+                        setTsName(e.target.value);
+                        setTsId(slugify(e.target.value, 'custom_tileset'));
+                      }}
+                    />
                   </label>
+                  <label style={{ fontSize: 12, color: '#cbd5e1' }}>
+                    Tileset ID (lowercase_slug)
+                    <input
+                      className="text-input"
+                      style={{ width: '100%', marginTop: 4 }}
+                      value={tsId}
+                      onChange={(e) => setTsId(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+                    />
+                  </label>
+                </div>
 
-                  {targetSlot.startsWith('slot:') && (
-                    <label className="field">
-                      <span>CHR Start Slot (Hex)</span>
-                      <input
-                        className="text-input"
-                        value={customSlotHex}
-                        onChange={(e) => setCustomSlotHex(e.target.value)}
-                        maxLength={4}
-                      />
-                    </label>
-                  )}
-
-                  <div className="wizard-dim-row">
-                    <label className="field" style={{ flex: 1 }}>
-                      <span>Tiles Wide</span>
-                      <input
-                        type="number"
-                        className="num-input"
-                        min={1}
-                        max={8}
-                        value={tilesW}
-                        onChange={(e) => setTilesW(Math.max(1, Math.min(8, Number(e.target.value) || 1)))}
-                      />
-                    </label>
-                    <label className="field" style={{ flex: 1 }}>
-                      <span>Tiles High</span>
-                      <input
-                        type="number"
-                        className="num-input"
-                        min={1}
-                        max={8}
-                        value={tilesH}
-                        onChange={(e) => setTilesH(Math.max(1, Math.min(8, Number(e.target.value) || 1)))}
-                      />
-                    </label>
-                    <label className="field" style={{ flex: 1 }}>
-                      <span>Fit</span>
-                      <select
-                        className="select-input"
-                        value={fitMode}
-                        onChange={(e) => setFitMode(e.target.value as FitMode)}
-                      >
-                        <option value="contain">Contain</option>
-                        <option value="cover">Cover</option>
-                        <option value="stretch">Stretch</option>
-                      </select>
-                    </label>
-                  </div>
-
-                  <div className="row-between" style={{ marginTop: 6 }}>
-                    <div className="btn-row">
-                      {[0, 1, 2, 3].map((p) => (
-                        <button
-                          key={p}
-                          className={`btn-mini ${palIdx === p ? 'active' : ''}`}
-                          onClick={() => setPalIdx(p)}
-                        >
-                          P{p}
-                        </button>
-                      ))}
-                    </div>
-                    <select
-                      className="select-input"
-                      value={quantMode}
-                      onChange={(e) => setQuantMode(e.target.value as QuantMode)}
-                    >
-                      <option value="rgb">Palette RGB</option>
-                      <option value="luma">Luma Ramp</option>
-                    </select>
-                  </div>
-
-                  {quantMode === 'luma' && (
-                    <div className="wizard-dim-row" style={{ marginTop: 6 }}>
-                      <label className="field" style={{ flex: 1 }}>
-                        <span>Dark: {darkCut}</span>
-                        <input type="range" min={16} max={160} value={darkCut} onChange={(e) => setDarkCut(Number(e.target.value))} />
-                      </label>
-                      <label className="field" style={{ flex: 1 }}>
-                        <span>Bright: {brightCut}</span>
-                        <input type="range" min={100} max={240} value={brightCut} onChange={(e) => setBrightCut(Number(e.target.value))} />
-                      </label>
-                    </div>
-                  )}
-
-                  <div className="btn-row" style={{ marginTop: 4 }}>
-                    <label className="tile-ed-checkbox">
-                      <input type="checkbox" checked={dither} onChange={(e) => setDither(e.target.checked)} />
-                      <span>Dither</span>
-                    </label>
-                    <label className="tile-ed-checkbox">
-                      <input type="checkbox" checked={keyCornerBg} onChange={(e) => setKeyCornerBg(e.target.checked)} />
-                      <span>Corner BG→0</span>
-                    </label>
-                    <label className="tile-ed-checkbox">
-                      <input type="checkbox" checked={keyWhiteBg} onChange={(e) => setKeyWhiteBg(e.target.checked)} />
-                      <span>White→0</span>
-                    </label>
-                  </div>
-
-                  <div className="wizard-preview-box" style={{ minHeight: 96, marginTop: 8 }}>
-                    <canvas ref={quantCanvasRef} className="tile-preview-canvas" />
-                  </div>
-
-                  <button
-                    className="btn btn-primary"
-                    style={{ width: '100%', marginTop: 8, fontWeight: 700 }}
-                    onClick={handleAssignCurrent}
+                <label style={{ fontSize: 12, color: '#cbd5e1' }}>
+                  Base Theme (supplies HUD font &amp; fallback default tiles)
+                  <select
+                    className="select-input"
+                    style={{ width: '100%', marginTop: 4 }}
+                    value={baseTheme}
+                    onChange={(e) => setBaseTheme(e.target.value)}
                   >
-                    ➕ Assign to Tileset ({tilesW * 8}×{tilesH * 8}px)
-                  </button>
-                </div>
-              </div>
-            </div>
+                    {themesList
+                      .filter((t) => !t.custom)
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} (CHR #{t.chr0})
+                        </option>
+                      ))}
+                  </select>
+                </label>
 
-            {/* Assigned Tiles Tray */}
-            <div className="insp-section">
-              <div className="row-between">
-                <h4>Assigned Pieces in New Tileset ({assignments.length})</h4>
-                {assignments.length > 0 && (
-                  <button className="btn-mini danger" onClick={() => setAssignments([])}>
-                    Clear All
-                  </button>
-                )}
-              </div>
-              {assignments.length === 0 ? (
-                <div className="muted">
-                  No pieces assigned yet — crop a tile/prop above and click <strong>Assign to Tileset</strong> (or
-                  skip straight to Step 3 to create a custom-palette copy of {baseTheme}).
-                </div>
-              ) : (
-                <div className="ts-assigned-tray">
-                  {assignments.map((a) => (
-                    <div key={a.target} className="ts-assigned-card">
-                      <img src={a.thumbUrl} alt={a.label} className="ts-assigned-thumb" />
-                      <div className="ts-assigned-meta">
-                        <strong>{a.label}</strong>
-                        <span className="muted">
-                          {a.tilesW}×{a.tilesH}t · P{a.pal}
-                        </span>
-                      </div>
-                      <button
-                        className="btn-mini danger"
-                        onClick={() => setAssignments((prev) => prev.filter((x) => x.target !== a.target))}
-                        title="Remove"
-                      >
-                        ✕
-                      </button>
+                <div
+                  style={{
+                    background: '#020617',
+                    border: '1px solid #1e293b',
+                    borderRadius: 6,
+                    padding: 12,
+                    fontSize: 12,
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(3, 1fr)',
+                    gap: 8,
+                  }}
+                >
+                  <div>
+                    <div style={{ color: '#94a3b8', fontSize: 11 }}>Grouped Elements</div>
+                    <div style={{ fontSize: 18, fontWeight: 700, color: '#86efac' }}>
+                      {keptElementsWithFinalPixels.length}
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* STEP 3: Review & Create Tileset */}
-        {step === 3 && (
-          <div className="wizard-body">
-            <div className="insp-section">
-              <h4>Ready to Create Custom NES Tileset</h4>
-              <div className="adv-meta-grid">
-                <div>
-                  <span className="muted">Name:</span> <strong>{tsName}</strong> (ID: <code>{tsId}</code>)
-                </div>
-                <div>
-                  <span className="muted">CHR0 Bank:</span>{' '}
-                  <strong>{freeBanks.length > 0 ? `Bank #${freeBanks[0]}` : 'No free banks'}</strong> (cloned from{' '}
-                  <code>{baseTheme}</code>)
-                </div>
-                <div>
-                  <span className="muted">Sky Color:</span>{' '}
-                  <span className="nes-swatch" style={{ background: nesHexToRgb(skyHex), verticalAlign: 'middle' }} />{' '}
-                  <code>{skyHex}</code>
-                </div>
-                <div>
-                  <span className="muted">Assigned Tiles / Props:</span> <strong>{assignments.length}</strong>
-                </div>
-              </div>
-
-              <div className="ts-pal-summary-row" style={{ marginTop: 10 }}>
-                {palettes.map((row, pi) => (
-                  <div key={pi} className="wizard-pal-pill">
-                    <strong>P{pi}</strong>
-                    {row.map((hex, ci) => (
-                      <span
-                        key={ci}
-                        className="nes-swatch"
-                        style={{ background: nesHexToRgb(hex), width: 14, height: 14 }}
-                        title={hex}
-                      />
-                    ))}
                   </div>
-                ))}
-              </div>
-
-              {assignments.length > 0 && (
-                <div className="ts-assigned-tray" style={{ marginTop: 10 }}>
-                  {assignments.map((a) => (
-                    <div key={a.target} className="ts-assigned-card">
-                      <img src={a.thumbUrl} alt={a.label} className="ts-assigned-thumb" />
-                      <div className="ts-assigned-meta">
-                        <strong>{a.label}</strong>
-                        <span className="muted">
-                          {a.tilesW}×{a.tilesH}t · P{a.pal}
-                        </span>
-                      </div>
+                  <div>
+                    <div style={{ color: '#94a3b8', fontSize: 11 }}>Unique 8×8 CHR Tiles</div>
+                    <div style={{ fontSize: 18, fontWeight: 700, color: '#7dd3fc' }}>
+                      {chrBudget.uniqueCount} / {chrBudget.maxSlots}
                     </div>
-                  ))}
+                  </div>
+                  <div>
+                    <div style={{ color: '#94a3b8', fontSize: 11 }}>Target CHR Bank</div>
+                    <div style={{ fontSize: 18, fontWeight: 700, color: '#fde047' }}>
+                      #{themesList.find((t) => t.id === tsId)?.chr0 ?? freeBanks[0] ?? 'FULL'}
+                    </div>
+                  </div>
                 </div>
-              )}
 
-              {saveError && (
-                <div className="check-item err" style={{ marginTop: 8 }}>
-                  ✕ {saveError}
+                <div style={{ fontSize: 12, color: '#94a3b8' }}>
+                  Saving writes a real 4KB NES CHR bank to <code>assets/tiles.chr</code>, exports every grouped element
+                  at its true <code>W×H</code> size into the Level Editor palette, and lets you stamp whole elements
+                  in one click!
                 </div>
-              )}
 
-              <button
-                className="btn btn-success"
-                style={{ width: '100%', marginTop: 12, padding: '9px 14px', fontSize: 13, fontWeight: 700 }}
-                disabled={isSaving || freeBanks.length === 0}
-                onClick={handleCreateTileset}
-              >
-                {isSaving ? '⏳ Building 4KB CHR Bank & Exporting Assets...' : '✅ Create Tileset & Activate in Editor'}
-              </button>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
+                  <button className="btn-mini" onClick={() => setStep(3)}>
+                    ← Back to Palette
+                  </button>
+                  <button
+                    className="btn-mini active"
+                    style={{
+                      background: '#15803d',
+                      borderColor: '#22c55e',
+                      color: '#fff',
+                      padding: '8px 18px',
+                      fontSize: 13,
+                      fontWeight: 700,
+                    }}
+                    disabled={saving || keptElementsWithFinalPixels.length === 0}
+                    onClick={handleFinalSave}
+                  >
+                    {saving ? '⏳ Packing CHR & Exporting…' : '💾 Save Tileset & Use in Level Editor'}
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
-        )}
-
-        <div className="modal-actions" style={{ justifyContent: 'space-between', marginTop: 4 }}>
-          <button className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <div className="btn-row">
-            {step > 1 && (
-              <button className="btn" onClick={() => setStep((s) => (s - 1) as 1 | 2 | 3)}>
-                ← Back
-              </button>
-            )}
-            {step === 1 && (
-              <button
-                className="btn btn-primary"
-                onClick={() => setStep(img ? 2 : 3)}
-              >
-                {img ? 'Next: Slice Tiles →' : 'Skip Slicing → Review'}
-              </button>
-            )}
-            {step === 2 && (
-              <button className="btn btn-primary" onClick={() => setStep(3)}>
-                Next: Review &amp; Create →
-              </button>
-            )}
-          </div>
+          )}
         </div>
       </div>
     </div>

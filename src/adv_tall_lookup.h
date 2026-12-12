@@ -11,7 +11,6 @@
 #define ADV_TALL_LOOKUP_H
 
 #include "game.h"
-#include "adv_col_lut.h"
 
 static unsigned char adv_tall_col_lookup(unsigned int wx, unsigned int wy) {
     unsigned char c, r, t;
@@ -22,8 +21,7 @@ static unsigned char adv_tall_col_lookup(unsigned int wx, unsigned int wy) {
     r = (unsigned char)((wy - ARENA_Y_TOP) >> 3);
     if (r >= adv_c_rows) return COL_EMPTY;
     t = arena_map[((unsigned int)r << 6) + c];
-    if ((t & 0xF0) != 0x10) return COL_EMPTY;
-    return adv_col_lut_class[t & 0x0F];
+    return adv_tile_col_fast(t);
 }
 
 #endif /* ADV_TALL_LOOKUP_H */

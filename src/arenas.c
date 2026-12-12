@@ -72,10 +72,10 @@ static void arena_apply_stamp_b3(unsigned char sid, unsigned char c0, unsigned c
 
 void load_arena_b3(unsigned char idx) {
     const char * const *rows;
-    unsigned char r, c, t, col, bcnt;
+    unsigned char r, c, t, col;
     unsigned char *nt_row = ar_nt_row;
     unsigned char *attr = adv_attrs;
-    unsigned int off;
+    unsigned int off, bcnt, bi;
 
     if (idx >= ARENA_COUNT) idx = 0;
     arena_chr0_cur = arena_chr0_tbl[idx];
@@ -129,8 +129,8 @@ void load_arena_b3(unsigned char idx) {
     if (bcnt) {
         unsigned int boff = arena_bg_off[idx];
         ar_attr_ptr = attr;
-        for (c = 0; c < bcnt; c++) {
-            const unsigned char *st = arena_bg_stamps[boff + c];
+        for (bi = 0; bi < bcnt; bi++) {
+            const unsigned char *st = arena_bg_stamps[boff + bi];
             arena_apply_stamp_b3(st[0], st[1], st[2], st[3]);
         }
         for (r = 0; r < ARENA_ROWS; r++) {
@@ -385,6 +385,22 @@ static void arena_bg_rect_b3(unsigned char r0, unsigned char c0,
 
 static void arena_apply_stamp_b3(unsigned char sid, unsigned char c0, unsigned char r0, unsigned char pal) {
     unsigned char dr, dc, t;
+    if (sid == 0xFF) { /* Custom grouped element cell: c0=(col|(pal<<5)|(fg<<7)), r0=row, pal=tidx */
+        unsigned char cc = c0 & 31;
+        ar_st_pal = (c0 >> 5) & 3;
+        if (c0 & 0x80) {
+            if (r0 < ARENA_ROWS && cc < ARENA_COLS) {
+                unsigned char sr = (unsigned char)(r0 + ARENA_ROW_OFF);
+                unsigned char aidx = ((sr >> 2) << 3) | (cc >> 2);
+                unsigned char shift = ((sr & 2) << 1) | (cc & 2);
+                arena_nt_buf[((unsigned int)r0 << 5) | cc] = pal;
+                ar_attr_ptr[aidx] = (ar_attr_ptr[aidx] & ~(3 << shift)) | (ar_st_pal << shift);
+            }
+        } else {
+            arena_bg_put_b3(r0, cc, pal);
+        }
+        return;
+    }
     ar_st_pal = pal;
     if (sid == 0) { /* Giant 22x10 Mt. Fuji / Erupting Volcano */
         for (dr = 0; dr < FUJI_TH; dr++) {

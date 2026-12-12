@@ -574,7 +574,47 @@ static void adv_step_new_bosses_b11(void) {
     }
 }
 
+#define ADV_OV_STAMPS
+#include "adv_overrides.h"
+
+static void adv_apply_custom_stamps_b11(void) {
+    unsigned char stage = adv.stage;
+    unsigned char zone = adv.zone;
+    unsigned char slot, tall, stride, c, r, tidx, fl, sr, sh;
+    unsigned int off, cnt, i, map_off, aidx;
+    if (stage >= ADV_STAGE_COUNT) return;
+    slot = (unsigned char)((stage << 1) | (zone ? 1 : 0));
+    cnt = adv_cst_cnt[slot];
+    if (!cnt) return;
+    off = adv_cst_off[slot];
+    tall = (adv.rows > 26);
+    stride = tall ? ((adv.cols > 64) ? 7 : 6) : 8;
+    for (i = 0; i < cnt; i++) {
+        const unsigned char *e = adv_cst_data[off + i];
+        c = e[0];
+        r = e[1];
+        tidx = e[2];
+        fl = e[3];
+        if (c >= adv.cols || r >= adv.rows) continue;
+        map_off = ((unsigned int)r << stride) | c;
+        if (!(fl & 0x80) && arena_map[map_off] != TILE_EMPTY) continue;
+        arena_map[map_off] = tidx;
+        if (tall) {
+            sr = (unsigned char)((r + ARENA_ROW_OFF) % 30);
+            sh = (unsigned char)(((sr & 2) << 1) | (c & 2));
+            if (adv.cols > 64) aidx = (((unsigned int)(sr >> 2) & 7) << 6) | (c >> 2);
+            else aidx = (((unsigned int)(sr >> 2) & 7) << 3) | ((c & 31) >> 2) | ((c & 32) ? 64 : 0);
+        } else {
+            sr = (unsigned char)(r + ARENA_ROW_OFF);
+            sh = (unsigned char)(((sr & 2) << 1) | (c & 2));
+            aidx = (((unsigned int)sr >> 2) << 6) | (c >> 2);
+        }
+        adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | ((fl & 3) << sh));
+    }
+}
+
 void __fastcall__ adv_b11_dispatch(unsigned char fn) {
-    if (fn == 0) adv_draw_boss48_b11();
-    else         adv_step_new_bosses_b11();
+    if (fn == 0)      adv_draw_boss48_b11();
+    else if (fn == 1) adv_step_new_bosses_b11();
+    else              adv_apply_custom_stamps_b11();
 }

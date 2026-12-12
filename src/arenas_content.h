@@ -327,7 +327,7 @@ static const unsigned char arena_pal_tbl[ARENA_COUNT][16] = {
 };
 
 static const unsigned int arena_bg_off[ARENA_COUNT] = { 0, 0, 0, 0, 0, 0 };
-static const unsigned char arena_bg_cnt[ARENA_COUNT] = { 0, 0, 0, 0, 0, 0 };
+static const unsigned int arena_bg_cnt[ARENA_COUNT] = { 0, 0, 0, 0, 0, 0 };
 
 static const unsigned char arena_bg_stamps[1][4] = { { 0, 0, 0, 0 } };
 

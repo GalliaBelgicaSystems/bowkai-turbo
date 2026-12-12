@@ -4,7 +4,7 @@ export const ARENA_ROW_OFF = 3;
 export const MAX_PLAYERS = 4;
 export const MAX_PUPS = 2;
 export const MAX_HAZARDS = 2;
-export const MAX_BG_STAMPS = 24;
+export const MAX_BG_STAMPS = 64;
 
 export type EditorMode = 'multiplayer' | 'adventure' | 'trials' | 'range';
 
@@ -81,6 +81,21 @@ export const SKY_PRESETS: SkyPreset[] = [
 ];
 export const SKY_BY_ID = new Map<string, SkyPreset>(SKY_PRESETS.map((s) => [s.id, s]));
 
+export type ElementRole = 'decor' | 'solid' | 'oneway' | 'hazard';
+
+export interface CustomElementDef {
+  id: string;
+  name: string;
+  w: number;
+  h: number;
+  defaultPal: 0 | 1 | 2 | 3;
+  role: ElementRole;
+  parallax?: boolean;
+  coreTarget?: string | null;
+  /** [dx, dy, chrTileIdx] triples inside the w x h bounding box */
+  cells: Array<[number, number, number]>;
+}
+
 export interface BgThemeDef {
   id: BgThemeId;
   name: string;
@@ -89,6 +104,7 @@ export interface BgThemeDef {
   hasScenery: boolean;
   custom?: boolean;
   palettes?: string[][];
+  elements?: CustomElementDef[];
 }
 
 export const BG_THEMES: BgThemeDef[] = [
@@ -159,6 +175,70 @@ export const BG_STAMPS: BgStampDef[] = [
   { id: 'wisps',        name: 'Sky Wisps',        w: 2, h: 2, defaultPal: 2, parallax: true,  cells: [[0,0],[1,1]] },
 ];
 export const STAMP_BY_ID = new Map<string, BgStampDef>(BG_STAMPS.map((s) => [s.id, s]));
+
+export interface ResolvedStampInfo {
+  id: string;
+  stampKey: string;
+  name: string;
+  w: number;
+  h: number;
+  defaultPal: 0 | 1 | 2 | 3;
+  parallax: boolean;
+  isCustomElement: boolean;
+  role: ElementRole;
+  cells: Array<[number, number]>;
+}
+
+/** Look up either a built-in scenic stamp ('cloud_lg', 'tree', ...) or a custom tileset grouped element ('el:<id>'). */
+export function getStampOrElement(stampKey: string, themeId?: BgThemeId): ResolvedStampInfo | null {
+  if (!stampKey) return null;
+  const builtin = STAMP_BY_ID.get(stampKey);
+  if (builtin) {
+    return {
+      id: builtin.id,
+      stampKey: builtin.id,
+      name: builtin.name,
+      w: builtin.w,
+      h: builtin.h,
+      defaultPal: builtin.defaultPal,
+      parallax: builtin.parallax,
+      isCustomElement: false,
+      role: 'decor',
+      cells: builtin.cells,
+    };
+  }
+  const elId = stampKey.startsWith('el:') ? stampKey.slice(3) : stampKey;
+  const findInTheme = (t: BgThemeDef | undefined): CustomElementDef | undefined =>
+    t?.elements?.find((e) => e.id === elId);
+
+  let found = themeId ? findInTheme(THEME_BY_ID.get(themeId)) : undefined;
+  if (!found) {
+    for (const t of BG_THEMES) {
+      found = findInTheme(t);
+      if (found) break;
+    }
+  }
+  if (!found) return null;
+  return {
+    id: found.id,
+    stampKey: `el:${found.id}`,
+    name: found.name,
+    w: found.w,
+    h: found.h,
+    defaultPal: found.defaultPal,
+    parallax: false,
+    isCustomElement: true,
+    role: found.role || 'decor',
+    cells: found.cells.map(([dx, dy]) => [dx, dy]),
+  };
+}
+
+export function roleToCollisionChar(role: ElementRole): string | null {
+  if (role === 'solid') return '#';
+  if (role === 'oneway') return '-';
+  if (role === 'hazard') return '^';
+  return null;
+}
 
 export interface BgStampPlacement {
   stamp: string;

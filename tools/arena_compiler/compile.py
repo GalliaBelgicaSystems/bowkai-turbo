@@ -16,6 +16,7 @@ from tiles import (
     SKY_BY_ID,
     STAMP_BY_ID,
     THEME_BY_ID,
+    get_stamp_def,
 )
 from validate import ARENAS_DIR, REGISTRY_PATH, REPO_ROOT, validate_arena
 
@@ -178,10 +179,27 @@ def compile_arenas(out_defs=OUT_DEFS, out_content=OUT_CONTENT):
         comma = "," if idx < count - 1 else ""
         pal_rows.append(f"    /* {data['id'].upper()} ({theme_id}, sky={sky_id}) */\n    {{ {pal_str} }}{comma}")
         bg_offs.append(str(len(flat_stamps)))
-        bg_cnts.append(str(len(stamps)))
+        emitted_cnt = 0
         for st in stamps:
-            sdef = STAMP_BY_ID[st["stamp"]]
-            flat_stamps.append((sdef["c_id"], int(st["x"]), int(st["y"]), int(st.get("pal", sdef["defaultPal"]))))
+            sid = st["stamp"]
+            if sid in STAMP_BY_ID:
+                sdef = STAMP_BY_ID[sid]
+                flat_stamps.append((sdef["c_id"], int(st["x"]), int(st["y"]), int(st.get("pal", sdef["defaultPal"]))))
+                emitted_cnt += 1
+            else:
+                sdef = get_stamp_def(sid, theme_id)
+                if sdef:
+                    sx0 = int(st["x"])
+                    sy0 = int(st["y"])
+                    sp = int(st.get("pal", sdef.get("defaultPal", 0))) & 3
+                    fg_bit = 0x80 if sdef.get("role") in ("solid", "oneway", "hazard") else 0
+                    for dx, dy, tidx in sdef.get("cells") or []:
+                        cx, cy = sx0 + int(dx), sy0 + int(dy)
+                        if 0 <= cx < ARENA_COLS and 0 <= cy < ARENA_ROWS:
+                            packed_x = (cx & 31) | (sp << 5) | fg_bit
+                            flat_stamps.append((0xFF, packed_x, cy, int(tidx) & 0xFF))
+                            emitted_cnt += 1
+        bg_cnts.append(str(emitted_cnt))
 
     lines.append(f"static const unsigned char arena_chr0_tbl[ARENA_COUNT] = {{ {', '.join(chr0_vals)} }};")
     lines.append("")
@@ -190,7 +208,7 @@ def compile_arenas(out_defs=OUT_DEFS, out_content=OUT_CONTENT):
     lines.append("};")
     lines.append("")
     lines.append(f"static const unsigned int arena_bg_off[ARENA_COUNT] = {{ {', '.join(bg_offs)} }};")
-    lines.append(f"static const unsigned char arena_bg_cnt[ARENA_COUNT] = {{ {', '.join(bg_cnts)} }};")
+    lines.append(f"static const unsigned int arena_bg_cnt[ARENA_COUNT] = {{ {', '.join(bg_cnts)} }};")
     lines.append("")
     if not flat_stamps:
         lines.append("static const unsigned char arena_bg_stamps[1][4] = { { 0, 0, 0, 0 } };")

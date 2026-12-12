@@ -10,9 +10,9 @@ import {
   MAX_BG_STAMPS,
   MovingHazard,
   SKY_PRESETS,
-  STAMP_BY_ID,
   THEME_BY_ID,
   getEffectiveTheme,
+  getStampOrElement,
 } from '../model/Arena';
 import { ArenaListItem } from '../io/api';
 
@@ -326,7 +326,7 @@ export const Inspector: React.FC<InspectorProps> = ({
               {bgStamps.length > 0 && (
                 <div className="bg-stamp-list">
                   {bgStamps.map((st, idx) => {
-                    const sdef = STAMP_BY_ID.get(st.stamp);
+                    const sdef = getStampOrElement(st.stamp, effectiveTheme);
                     return (
                       <div key={idx} className="bg-stamp-row">
                         <span className="bg-stamp-lbl" title={`${sdef?.name ?? st.stamp} at (${st.x},${st.y})`}>

@@ -20,6 +20,7 @@ from tiles import (
     STAMP_BY_ID,
     THEME_BY_ID,
     TILE_BY_CHAR,
+    get_stamp_def,
 )
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -28,7 +29,7 @@ REGISTRY_PATH = os.path.join(ARENAS_DIR, "registry.json")
 ID_RE = re.compile(r"^[a-z][a-z0-9_]{0,23}$")
 
 
-def find_attr_clashes(rows, bg_stamps=None):
+def find_attr_clashes(rows, bg_stamps=None, theme_id=None):
     """Return list of NES 2x2 attribute-block palette clashes across rows 3..28."""
     blocks = {}
     fg_occ = set()
@@ -48,11 +49,11 @@ def find_attr_clashes(rows, bg_stamps=None):
         for st in bg_stamps:
             if not isinstance(st, dict):
                 continue
-            sdef = STAMP_BY_ID.get(st.get("stamp", ""))
+            sdef = get_stamp_def(st.get("stamp", ""), theme_id)
             if not sdef:
                 continue
             sx, sy = st.get("x", 0), st.get("y", 0)
-            pal = st.get("pal", sdef["defaultPal"])
+            pal = st.get("pal", sdef.get("defaultPal", 0))
             if not (isinstance(sx, int) and isinstance(sy, int) and isinstance(pal, int)):
                 continue
             for dx, dy, _ in sdef["cells"]:
@@ -146,11 +147,12 @@ def validate_arena(data, filename="<memory>"):
                 errors.append(f"bg_stamp {i+1} must be an object")
                 continue
             sid = st.get("stamp", "")
-            if sid not in STAMP_BY_ID:
+            sdef = get_stamp_def(sid, theme)
+            if not sdef:
                 errors.append(f"bg_stamp {i+1}: unknown stamp '{sid}'")
                 continue
             sx, sy = st.get("x"), st.get("y")
-            pal = st.get("pal", STAMP_BY_ID[sid]["defaultPal"])
+            pal = st.get("pal", sdef.get("defaultPal", 0))
             if not (isinstance(sx, int) and isinstance(sy, int)):
                 errors.append(f"bg_stamp {i+1} ('{sid}'): x and y must be integers")
             elif not (0 <= sx < ARENA_COLS and 0 <= sy < ARENA_ROWS):
@@ -159,7 +161,7 @@ def validate_arena(data, filename="<memory>"):
                 errors.append(f"bg_stamp {i+1} ('{sid}'): pal must be 0..3")
 
     # NES 2x2 attribute block clash check
-    clashes = find_attr_clashes(rows, bg_stamps)
+    clashes = find_attr_clashes(rows, bg_stamps, theme)
     for cl in clashes:
         desc = ", ".join(f"({cell['x']},{cell['y']}) '{cell['char']}' P{cell['pal']}" for cell in cl["cells"])
         warnings.append(f"NES 2x2 attribute block ({cl['attr_block_x']},{cl['attr_block_y']}) mixes palettes {cl['palettes']}: {desc}")

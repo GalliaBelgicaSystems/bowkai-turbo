@@ -700,14 +700,16 @@ const char *adv_stage_name_b0(unsigned char stage) {
    caller has mapped another bank (e.g. BANK2 for the view restore). Do NOT
    return the BANK0 table pointer directly: palettes would read from whatever
    bank happens to be mapped at NMI time. */
+#define ADV_OV_PALS
+#include "adv_overrides.h"
+
 static unsigned char adv_bg_pal_buf[16];
 const unsigned char *adv_bg_pal_b0(unsigned char stage) {
-    unsigned char i;
+    unsigned char i, st, ov;
     const unsigned char *s;
-    /* Direct index: every stage (including the proof ascent) has its own
-       palette row; the old & 7 alias sent stage 8 to stage 0's palette and
-       left the proof row all zero. */
-    s = adv_bg_pals[(stage >= ADV_STAGE_COUNT) ? 0 : stage];
+    st = (stage >= ADV_STAGE_COUNT) ? 0 : stage;
+    ov = adv_pal_ov_idx[(unsigned char)((st << 1) | (adv.has_portal ? 0 : 1))];
+    s = (ov != 0xFF) ? adv_pal_ov_tbl[ov] : adv_bg_pals[st];
     for (i = 0; i < 16; i++) adv_bg_pal_buf[i] = s[i];
     return adv_bg_pal_buf;
 }

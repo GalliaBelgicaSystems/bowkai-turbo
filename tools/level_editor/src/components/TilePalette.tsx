@@ -100,18 +100,20 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
 
   if (activeLayer === 'background') {
     const previewTheme: BgThemeId = theme === 'classic' ? 'japan' : theme;
+    const themeDef = THEME_BY_ID.get(previewTheme);
+    const customElements = themeDef?.elements ?? [];
     const skyStamps = BG_STAMPS.filter((s) => s.parallax);
     const landStamps = BG_STAMPS.filter((s) => !s.parallax);
 
     return (
       <div className="panel tileset-panel">
         <div className="panel-header">
-          <h3>Scenic Stamps</h3>
+          <h3>{customElements.length > 0 ? 'Elements & Stamps' : 'Scenic Stamps'}</h3>
           <div className="btn-row">
             <button
               className="btn-mini"
               onClick={onNewTileset}
-              title="Create a brand-new NES tileset from a reference image"
+              title="Create or edit a custom NES tileset & grouped elements"
             >
               ➕ New
             </button>
@@ -135,7 +137,7 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
               const def = THEME_BY_ID.get(nextTheme);
               onChangeTheme(nextTheme, def?.defaultSky ?? '0x0F');
             }}
-            title="Switch Tileset (all 8 NES CHR0 biome tilesets)"
+            title="Switch Tileset (built-in & custom NES CHR0 tilesets)"
           >
             {BG_THEMES.map((t) => (
               <option key={t.id} value={t.id}>
@@ -147,7 +149,7 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
             className="select-input"
             value={String(selectedStampPal)}
             onChange={(e) => onSelectStampPal(Number(e.target.value) as 0 | 1 | 2 | 3)}
-            title="NES BG Palette for placed stamp"
+            title="NES BG Palette for placed stamp / element"
           >
             <option value="0">P0</option>
             <option value="1">P1</option>
@@ -160,6 +162,49 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
           {theme === 'classic' && (
             <div className="check-item warn" style={{ marginBottom: 8 }}>
               Placing a stamp will switch Theme from Classic to Japan automatically.
+            </div>
+          )}
+
+          {customElements.length > 0 && (
+            <div className="palette-section">
+              <div className="palette-sec-title">🧩 Grouped Tileset Elements ({customElements.length})</div>
+              <div className="stamp-grid">
+                {customElements.map((el) => {
+                  const key = `el:${el.id}`;
+                  const isSel = selectedStampId === key;
+                  const pal = isSel ? selectedStampPal : el.defaultPal;
+                  const roleTag =
+                    el.role === 'solid'
+                      ? 'Solid'
+                      : el.role === 'oneway'
+                      ? '1-Way'
+                      : el.role === 'hazard'
+                      ? 'Hazard'
+                      : 'Decor';
+                  return (
+                    <button
+                      key={el.id}
+                      className={`stamp-card ${isSel ? 'selected' : ''}`}
+                      onClick={() => onSelectStamp(key, el.defaultPal)}
+                      title={`${el.name} (${el.w}×${el.h} tiles · ${roleTag}) · Left-click canvas to stamp whole element, Right-click to remove`}
+                    >
+                      <div className="stamp-thumb-wrap" style={{ background: skyRgb }}>
+                        <img
+                          src={`/themes/${previewTheme}/elements/${el.id}_p${pal}.png${q}`}
+                          alt={el.name}
+                          className="stamp-thumb-img"
+                        />
+                      </div>
+                      <div className="tile-meta">
+                        <span className="tile-name">{el.name}</span>
+                        <span className="tile-sub">
+                          {el.w}×{el.h} · {roleTag} · P{el.defaultPal}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -297,6 +342,48 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
       </div>
 
       <div className="palette-scroll">
+        {(THEME_BY_ID.get(theme)?.elements?.length ?? 0) > 0 && (
+          <div className="palette-section">
+            <div className="palette-sec-title">
+              🧩 Grouped Elements ({THEME_BY_ID.get(theme)!.elements!.length}) — 1-Click Stamp
+            </div>
+            <div className="stamp-grid">
+              {THEME_BY_ID.get(theme)!.elements!.map((el) => {
+                const key = `el:${el.id}`;
+                const roleTag =
+                  el.role === 'solid'
+                    ? 'Solid'
+                    : el.role === 'oneway'
+                    ? '1-Way'
+                    : el.role === 'hazard'
+                    ? 'Hazard'
+                    : 'Decor';
+                return (
+                  <button
+                    key={el.id}
+                    className={`stamp-card ${selectedStampId === key ? 'selected' : ''}`}
+                    onClick={() => onSelectStamp(key, el.defaultPal)}
+                    title={`Click to stamp whole ${el.w}×${el.h} '${el.name}' (${roleTag}) on the canvas`}
+                  >
+                    <div className="stamp-thumb-wrap" style={{ background: skyRgb }}>
+                      <img
+                        src={`/themes/${theme}/elements/${el.id}_p${el.defaultPal}.png${q}`}
+                        alt={el.name}
+                        className="stamp-thumb-img"
+                      />
+                    </div>
+                    <div className="tile-meta">
+                      <span className="tile-name">{el.name}</span>
+                      <span className="tile-sub">
+                        {el.w}×{el.h} · {roleTag} · P{el.defaultPal}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         {sections.map((sec) => (
           <div key={sec.title} className="palette-section">
             <div className="palette-sec-title">{sec.title}</div>

@@ -54,9 +54,9 @@ $(OBJ): | src/adv_col_lut.h src/music_defs.h
 # Fixed bank (PRG3) on purpose: the bank switch/restore must execute from a
 # page that is safe across the switch, and firebar's arm table is read from
 # both BANK1 and BANK2 without a bank switch. Neither uses static locals.
-src/bank_x.o:           CFLAGS = $(BASE)
+src/bank_x.o:           CFLAGS = $(CLOCAL)
 src/firebar.o:          CFLAGS = $(BASE)
-src/adv_decode.o:       CFLAGS = $(BASE)
+src/adv_decode.o:       CFLAGS = $(CLOCAL)
 src/adv_unpack.o:       CFLAGS = $(BASE) --code-name BANK4 --rodata-name RODATA4
 
 src/main.o:             CFLAGS = $(CLOCAL)

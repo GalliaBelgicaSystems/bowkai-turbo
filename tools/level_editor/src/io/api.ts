@@ -211,11 +211,34 @@ export interface TilesetAssignmentPayload {
   pixels: number[][];
 }
 
-export async function fetchTilesets(): Promise<{ themes: BgThemeDef[]; freeBanks: number[] }> {
+export interface TilesetElementPayload {
+  id: string;
+  name: string;
+  w: number;
+  h: number;
+  pal: number;
+  role: 'decor' | 'solid' | 'oneway' | 'hazard';
+  coreTarget?: string;
+  pixels: number[][];
+}
+
+export interface TilesetDraftSummary {
+  id: string;
+  name: string;
+  updatedAt: string;
+  step: number;
+  currentIndex: number;
+  totalBoxes: number;
+  keptCount: number;
+  skippedCount: number;
+  sourceLabel: string;
+}
+
+export async function fetchTilesets(): Promise<{ themes: BgThemeDef[]; freeBanks: number[]; maxElementTiles?: number }> {
   const res = await fetch('/api/tilesets');
   const body = await res.json();
   if (!res.ok || !body.success) throw new Error(body.error || 'Failed to fetch tilesets');
-  return { themes: body.themes || [], freeBanks: body.freeBanks || [] };
+  return { themes: body.themes || [], freeBanks: body.freeBanks || [], maxElementTiles: body.maxElementTiles };
 }
 
 export async function createTilesetRemote(payload: {
@@ -224,12 +247,43 @@ export async function createTilesetRemote(payload: {
   baseTheme: string;
   sky: string;
   palettes: string[][];
-  assignments: TilesetAssignmentPayload[];
-}): Promise<{ success: boolean; tileset?: any; bank?: number; themes?: BgThemeDef[]; error?: string }> {
+  assignments?: TilesetAssignmentPayload[];
+  elements?: TilesetElementPayload[];
+}): Promise<{ success: boolean; tileset?: any; bank?: number; uniqueTilesUsed?: number; themes?: BgThemeDef[]; error?: string }> {
   const res = await fetch('/api/tilesets/create', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
+  });
+  return await res.json();
+}
+
+export async function fetchTilesetDrafts(): Promise<TilesetDraftSummary[]> {
+  const res = await fetch('/api/tilesets/drafts');
+  const body = await res.json();
+  if (!res.ok || !body.success) return [];
+  return body.drafts || [];
+}
+
+export async function fetchTilesetDraft(id: string): Promise<{ success: boolean; draft?: any; fromSavedTileset?: boolean; error?: string }> {
+  const res = await fetch(`/api/tilesets/draft?id=${encodeURIComponent(id)}`);
+  return await res.json();
+}
+
+export async function saveTilesetDraft(draft: any): Promise<{ success: boolean; id?: string; updatedAt?: string; drafts?: TilesetDraftSummary[]; error?: string }> {
+  const res = await fetch('/api/tilesets/draft/save', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(draft),
+  });
+  return await res.json();
+}
+
+export async function deleteTilesetDraft(id: string): Promise<{ success: boolean; deleted?: string; drafts?: TilesetDraftSummary[]; error?: string }> {
+  const res = await fetch('/api/tilesets/draft/delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id }),
   });
   return await res.json();
 }

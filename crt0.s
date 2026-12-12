@@ -13,7 +13,8 @@
 	.import _p_draw,_p_facing,_p_aim,_p_ground,_p_wall,_p_vx,_p_anim,_p_shield,_p_wings,_winner_id,_adv_hero
 	.import _a_state,_a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age,_a_kind,_a_owner,_a_dir,_a_bounce,_frame_cnt
 	.import _pt_tmr,_pt_x,_pt_y,_pt_tile,_pt_pal
-	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol,_adv_c_rows
+	.export _adv_tile_col_fast
+	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol,_adv_c_rows,_adv_custom_chr
 	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy,_smoke_step_oam_b3,_tall_store_scroll_b5,_adv_step_enemies_boss_b5,_bot_update_all_b6,_adv_b11_dispatch,_puff_tmr,_puff_x,_puff_y,_puff_pal,_game_mode,_game_state,_br_active_cnt,_br_tmr,_br_x,_br_y
 
 	; Linker generated symbols
@@ -1137,7 +1138,7 @@ _fast_adv_col_run:
 ; A/X = wx, _zp_sy/_zp_st = wy. Shared by BANK1 and BANK5 without bank switch.
 _fast_adv_col_tall:
 	cpx #8
-	bcs @ret_solid
+	bcs adv_c_solid
 	stx <_zp_tmp
 	lsr <_zp_tmp
 	ror a
@@ -1146,11 +1147,11 @@ _fast_adv_col_tall:
 	lsr <_zp_tmp
 	ror a
 	cmp _adv_c_cols
-	bcs @ret_solid
+	bcs adv_c_solid
 	ldx _adv_c_lock
 	beq @chk_y
 	cmp _adv_c_bcol
-	bcc @ret_solid
+	bcc adv_c_solid
 @chk_y:
 	tay
 	lda <_zp_sy
@@ -1159,9 +1160,9 @@ _fast_adv_col_tall:
 	sta <_zp_tmp
 	lda <_zp_st
 	sbc #0
-	bcc @ret_empty
+	bcc adv_c_empty
 	cmp #8
-	bcs @ret_empty
+	bcs adv_c_empty
 	lsr a
 	ror <_zp_tmp
 	lsr a
@@ -1170,7 +1171,7 @@ _fast_adv_col_tall:
 	ror <_zp_tmp
 	lda <_zp_tmp
 	cmp _adv_c_rows
-	bcs @ret_empty
+	bcs adv_c_empty
 	ldx _adv_c_cols
 	cpx #65
 	bcs @stride128
@@ -1195,24 +1196,40 @@ _fast_adv_col_tall:
 @do_read:
 	sta <PTR
 	lda (PTR),y
+_adv_tile_col_fast:
 	tax
 	and #$F0
 	cmp #$10
-	bne @ret_empty
+	bne adv_c_custom
 	txa
 	and #$0F
 	tax
 	lda adv_col_lut,x
+adv_c_ret_a:
 	ldx #0
 	rts
-@ret_solid:
+adv_c_solid:
 	lda #4
-	ldx #0
-	rts
-@ret_empty:
+	bne adv_c_ret_a
+adv_c_empty:
 	lda #0
-	ldx #0
-	rts
+	beq adv_c_ret_a
+adv_c_custom:
+	ldy _adv_custom_chr
+	beq adv_c_empty
+	cmp #$60
+	bcc adv_c_empty
+	cmp #$90
+	bcc adv_c_solid
+	cmp #$B0
+	bcs adv_c_empty
+	lsr a
+	lsr a
+	lsr a
+	lsr a
+	sec
+	sbc #7
+	bne adv_c_ret_a
 
 .segment "RODATA"
 adv_col_lut:
@@ -1331,16 +1348,7 @@ _fast_adv_col:
 	lda #0
 	sta <PTR
 	lda (PTR),y
-	tax
-	and #$F0
-	cmp #$10
-	bne @ret_empty
-	txa
-	and #$0F
-	tax
-	lda adv_col_lut,x
-	ldx #0
-	rts
+	jmp _adv_tile_col_fast
 @ret_solid:
 	lda #4
 	ldx #0

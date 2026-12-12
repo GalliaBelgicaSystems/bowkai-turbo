@@ -10,13 +10,15 @@ import {
   EditorMode,
   MAX_BG_STAMPS,
   MovingHazard,
-  STAMP_BY_ID,
+  THEME_BY_ID,
   TILE_BY_CHAR,
   TILES,
   createBlankArena,
   getEffectiveSkyRgb,
   getEffectiveTheme,
+  getStampOrElement,
   mirrorChar,
+  roleToCollisionChar,
   syncBgThemes,
   validateArenaLocal,
 } from './model/Arena';
@@ -490,13 +492,17 @@ export const App: React.FC = () => {
 
   const handlePlaceBgStamp = useCallback(
     (stampId: string, x: number, y: number, pal: 0 | 1 | 2 | 3) => {
-      const sdef = STAMP_BY_ID.get(stampId);
+      const effTheme = getEffectiveTheme(arena);
+      const sdef = getStampOrElement(stampId, effTheme);
       if (!sdef) return;
+      const colChar = sdef.isCustomElement ? roleToCollisionChar(sdef.role) : null;
       pushHistoryImmediate((prev) => {
         const gridCols = prev.rows[0]?.length || ARENA_COLS;
+        const gridRows = prev.rows.length;
         const nextTheme = prev.theme && prev.theme !== 'classic' ? prev.theme : 'japan';
         const nextSky = prev.sky ?? (nextTheme === 'japan' ? '0x21' : undefined);
         const cur = [...(prev.bg_stamps ?? [])];
+        const nextRows = colChar ? prev.rows.map((r) => r.split('')) : null;
         const addOne = (px: number, py: number) => {
           if (cur.length >= MAX_BG_STAMPS) return;
           const dup = cur.findIndex((s) => s.stamp === stampId && s.x === px && s.y === py);
@@ -504,6 +510,15 @@ export const App: React.FC = () => {
             cur[dup] = { stamp: stampId, x: px, y: py, pal };
           } else {
             cur.push({ stamp: stampId, x: px, y: py, pal });
+          }
+          if (nextRows && colChar) {
+            for (const [dx, dy] of sdef.cells) {
+              const cx = px + dx;
+              const cy = py + dy;
+              if (cx >= 0 && cx < gridCols && cy >= 0 && cy < gridRows) {
+                nextRows[cy][cx] = colChar;
+              }
+            }
           }
         };
         addOne(x, y);
@@ -515,23 +530,25 @@ export const App: React.FC = () => {
         }
         return {
           ...prev,
+          ...(nextRows ? { rows: nextRows.map((r) => r.join('')) } : {}),
           theme: nextTheme,
           ...(nextSky ? { sky: nextSky } : {}),
           bg_stamps: cur,
         };
       });
-      setStatusMsg(`Placed ${sdef.name} at (${x}, ${y})`);
+      setStatusMsg(`Placed ${sdef.name} (${sdef.w}×${sdef.h}) at (${x}, ${y})`);
     },
-    [pushHistoryImmediate, symmetryX, editorMode]
+    [arena, pushHistoryImmediate, symmetryX, editorMode]
   );
 
   const handleRemoveBgStampAt = useCallback(
     (x: number, y: number) => {
+      const effTheme = getEffectiveTheme(arena);
       const cur = arena.bg_stamps ?? [];
       let hitIdx = -1;
       for (let i = cur.length - 1; i >= 0; i--) {
         const st = cur[i];
-        const sdef = STAMP_BY_ID.get(st.stamp);
+        const sdef = getStampOrElement(st.stamp, effTheme);
         if (!sdef) continue;
         if (x >= st.x && x < st.x + sdef.w && y >= st.y && y < st.y + sdef.h) {
           hitIdx = i;
@@ -540,13 +557,28 @@ export const App: React.FC = () => {
       }
       if (hitIdx < 0) return;
       const hit = cur[hitIdx];
-      pushHistoryImmediate((prev) => ({
-        ...prev,
-        bg_stamps: (prev.bg_stamps ?? []).filter((_, idx) => idx !== hitIdx),
-      }));
-      setStatusMsg(`Removed ${STAMP_BY_ID.get(hit.stamp)?.name ?? hit.stamp}`);
+      const hitDef = getStampOrElement(hit.stamp, effTheme);
+      const colChar = hitDef?.isCustomElement ? roleToCollisionChar(hitDef.role) : null;
+      pushHistoryImmediate((prev) => {
+        const nextStamps = (prev.bg_stamps ?? []).filter((_, idx) => idx !== hitIdx);
+        if (!colChar || !hitDef) {
+          return { ...prev, bg_stamps: nextStamps };
+        }
+        const gridCols = prev.rows[0]?.length || ARENA_COLS;
+        const gridRows = prev.rows.length;
+        const nextRows = prev.rows.map((r) => r.split(''));
+        for (const [dx, dy] of hitDef.cells) {
+          const cx = hit.x + dx;
+          const cy = hit.y + dy;
+          if (cx >= 0 && cx < gridCols && cy >= 0 && cy < gridRows && nextRows[cy][cx] === colChar) {
+            nextRows[cy][cx] = '.';
+          }
+        }
+        return { ...prev, rows: nextRows.map((r) => r.join('')), bg_stamps: nextStamps };
+      });
+      setStatusMsg(`Removed ${hitDef?.name ?? hit.stamp}`);
     },
-    [arena.bg_stamps, pushHistoryImmediate]
+    [arena, pushHistoryImmediate]
   );
 
   // Keyboard shortcuts (Level Editor tab only)
@@ -985,19 +1017,32 @@ export const App: React.FC = () => {
         </>
       )}
 
-      {/* New Tileset from Reference Image Wizard */}
+      {/* Guided NES Tileset & Grouped Element Builder */}
       {showTilesetWizard && (
         <TilesetCreatorWizard
-          repoAssets={repoAssets}
-          freeBanks={freeChrBanks}
           onClose={() => setShowTilesetWizard(false)}
-          onCreated={(newThemeId, newSky, updatedThemes, msg) => {
+          onThemesChanged={(updatedThemes) => {
             syncBgThemes(updatedThemes);
+            setAssetRev((r) => r + 1);
+          }}
+          onCreated={(newThemeId, updatedThemes) => {
+            syncBgThemes(updatedThemes);
+            const created = updatedThemes.find((t) => t.id === newThemeId) ?? THEME_BY_ID.get(newThemeId);
+            const newSky = created?.defaultSky ?? '0x21';
             setShowTilesetWizard(false);
             setAssetRev((r) => r + 1);
             pushHistoryImmediate((prev) => ({ ...prev, theme: newThemeId, sky: newSky }));
+            if (created?.elements && created.elements.length > 0) {
+              const firstEl = created.elements[0];
+              setSelectedStampId(`el:${firstEl.id}`);
+              setSelectedStampPal(firstEl.defaultPal);
+              setActiveLayer('background');
+              setActiveTool('brush');
+            }
             refreshList();
-            setStatusMsg(msg);
+            setStatusMsg(
+              `Saved tileset '${created?.name ?? newThemeId}' with ${created?.elements?.length ?? 0} grouped elements — click canvas to stamp!`
+            );
           }}
         />
       )}

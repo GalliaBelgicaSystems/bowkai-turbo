@@ -9,7 +9,7 @@ ARENA_ROW_OFF = 3
 MAX_PLAYERS = 4
 MAX_PUPS = 2
 MAX_HAZARDS = 2
-MAX_BG_STAMPS = 24
+MAX_BG_STAMPS = 64
 
 # Complete 54-color NES 2C02 PPU master palette (preserving BOWKAI TURBO tuned entries verbatim)
 NES_RGB = {
@@ -235,6 +235,7 @@ def _load_custom_tilesets():
                 "hasScenery": bool(t.get("hasScenery", True)),
                 "palettes": pals,
                 "custom": True,
+                "elements": t.get("elements", []),
             })
     except Exception:
         pass
@@ -392,6 +393,25 @@ BG_STAMPS = [
     },
 ]
 STAMP_BY_ID = {s["id"]: s for s in BG_STAMPS}
+
+
+def get_stamp_def(stamp_id: str, theme_id: str = None):
+    """Look up a built-in scenic stamp or a custom tileset grouped element ('el:<id>' or '<id>')."""
+    if not stamp_id:
+        return None
+    if stamp_id in STAMP_BY_ID:
+        return STAMP_BY_ID[stamp_id]
+    el_key = stamp_id[3:] if stamp_id.startswith("el:") else stamp_id
+    if theme_id and theme_id in THEME_BY_ID:
+        for el in THEME_BY_ID[theme_id].get("elements") or []:
+            if el.get("id") == el_key:
+                return el
+    # Fallback search across all custom themes
+    for t in BG_THEMES:
+        for el in t.get("elements") or []:
+            if el.get("id") == el_key:
+                return el
+    return None
 
 # Collision enum values (matching src/game.h)
 COL_EMPTY = 0

@@ -29,6 +29,7 @@ from tiles import (
     NES_RGB,
     SKY_BY_ID,
     TILE_BY_CHAR,
+    get_stamp_def,
 )
 from validate import REPO_ROOT
 import adventure_io
@@ -353,7 +354,10 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
                         set_pal(rr, cc, 2)
 
     # 2. Runtime backdrop painter (adv_paint_backdrop_b10 in src/adv_bg_b10.c)
-    if not ((stage == 6 or stage == 7) and not has_portal):
+    # Skipped on giant BG boss arenas AND on custom CHR0 tilesets (banks 48..63) matching src/adv_decode.c
+    req_tdef = THEME_BY_ID.get(stage_data.get("theme") or "")
+    is_custom_theme = bool(req_tdef and req_tdef.get("custom"))
+    if not is_custom_theme and not ((stage == 6 or stage == 7) and not has_portal):
         rmax = nrows - 1
         cmax = ncols - 1
         flags, prop0, prop1, prop2, prop3, tree_pal, vill_pal, hor_r = BG_RECIPES[stage]
@@ -764,18 +768,20 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
                     bg_put_fast(rr, c, 0x8E, 2)
                     bg_put_fast(rr + 1, c + 1, 0x8F, 2)
 
-    # Composite any editor-placed bg_stamps on top of empty cells in Adventure mode too
+    # Composite any editor-placed bg_stamps (built-in scenic stamps + custom grouped elements!)
+    req_theme_for_stamps = stage_data.get("theme") or ""
     fuji_theme_idx = {"japan": 0, "lv2_bamboo": 0, "lv3_shrine": 0, "ice": 1, "hell": 2, "wartorn": 2, "sky": 3}.get(
-        stage_data.get("theme") or "", STAGE_FUJI_THEME[stage]
+        req_theme_for_stamps, STAGE_FUJI_THEME[stage]
     )
     for st in stage_data.get("bg_stamps") or []:
         sid = st.get("stamp")
-        sdef = STAMP_BY_ID.get(sid)
+        sdef = get_stamp_def(sid, req_theme_for_stamps)
         if not sdef:
             continue
         x0 = int(st.get("x", 0))
         y0 = int(st.get("y", 0))
-        pal = int(st.get("pal", sdef["defaultPal"])) & 3
+        pal = int(st.get("pal", sdef.get("defaultPal", 0))) & 3
+        is_fg_el = sdef.get("role") in ("solid", "oneway", "hazard")
         if sid == "fuji":
             fmap = tbls["fuji_maps"][fuji_theme_idx]
             cells = [(dc, dr, fmap[dr][dc]) for dr in range(10) for dc in range(22) if fmap[dr][dc]]
@@ -783,7 +789,7 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
             cells = sdef["cells"]
         for dx, dy, tidx in cells:
             rr, cc = y0 + dy, x0 + dx
-            if 0 <= rr < nrows and 0 <= cc < ncols and amap[rr][cc] == TILE_EMPTY:
+            if 0 <= rr < nrows and 0 <= cc < ncols and (is_fg_el or amap[rr][cc] == TILE_EMPTY):
                 amap[rr][cc] = tidx
                 set_pal(rr, cc, pal)
 
@@ -862,16 +868,17 @@ def render_multiplayer_arena(arena_data: dict, chr_bytes: bytes, mode: str = "mu
                 amap[rr][cc] = TILE_CRACKED
                 set_pal(rr, cc, 1)
 
-    # Composite editor-placed bg_stamps into empty cells (matching arena_apply_stamp_b3)
+    # Composite editor-placed bg_stamps (built-in scenic stamps + custom grouped elements!)
     fuji_theme_idx = {"japan": 0, "lv2_bamboo": 0, "lv3_shrine": 0, "ice": 1, "hell": 2, "wartorn": 2, "sky": 3}.get(theme_id, 0)
     for st in arena_data.get("bg_stamps") or []:
         sid = st.get("stamp")
-        sdef = STAMP_BY_ID.get(sid)
+        sdef = get_stamp_def(sid, theme_id)
         if not sdef:
             continue
         x0 = int(st.get("x", 0))
         y0 = int(st.get("y", 0))
-        pal = int(st.get("pal", sdef["defaultPal"])) & 3
+        pal = int(st.get("pal", sdef.get("defaultPal", 0))) & 3
+        is_fg_el = sdef.get("role") in ("solid", "oneway", "hazard")
         if sid == "fuji":
             fmap = tbls["fuji_maps"][fuji_theme_idx]
             cells = [(dc, dr, fmap[dr][dc]) for dr in range(10) for dc in range(22) if fmap[dr][dc]]
@@ -879,7 +886,7 @@ def render_multiplayer_arena(arena_data: dict, chr_bytes: bytes, mode: str = "mu
             cells = sdef["cells"]
         for dx, dy, tidx in cells:
             rr, cc = y0 + dy, x0 + dx
-            if 0 <= rr < nrows and 0 <= cc < ncols and amap[rr][cc] == TILE_EMPTY:
+            if 0 <= rr < nrows and 0 <= cc < ncols and (is_fg_el or amap[rr][cc] == TILE_EMPTY):
                 amap[rr][cc] = tidx
                 set_pal(rr, cc, pal)
 

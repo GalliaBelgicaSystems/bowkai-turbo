@@ -11,6 +11,8 @@ unsigned int  adv_cp_x;
 unsigned int  adv_cp_y;
 
 #include "adventure_levels.h"
+#define ADV_OV_CHR0
+#include "adv_overrides.h"
 
 /* Boss init: type, HP, x offset from boss_cam_x, y, vx, vy, opening timer,
    grounded, y-from-floor. Tall stages (mixed snakes 8-10, proof ascent 11)
@@ -115,8 +117,12 @@ void adv_load_stage_b2(unsigned char stage) {
     adv.zone = adv_boss_rush ? 1 : adv_zone_cur;
     adv.hp = ADV_MAX_HP;
 
+    /* Detect custom CHR0 tileset bank (>= 48) before decode so backdrop & collision LUT adapt */
+    adv_custom_chr = (adv_chr0_ov[(unsigned char)((stage << 1) | (adv.zone ? 1 : 0))] >= 48) ? 1 : 0;
+
     /* Banked decode: maps BANK4 (Zone 1) or BANK6 (Zone 0), fills adv.* metadata/entities & unpacks RLE. */
     adv_decode_rle_fixed(stage, adv.zone);
+    bank_call_b11(2);
     ncols = adv.cols;
     nrows = adv.rows;
     if (!adv.has_portal) {
@@ -279,6 +285,10 @@ void adv_load_stage_b2(unsigned char stage) {
         if (!adv.has_portal) {
             if (bt == BOSS_GASHADOKURO) c = 6;
             else if (bt == BOSS_OROCHI_FULL) c = 9;
+        }
+        {
+            unsigned char ovc = adv_chr0_ov[(unsigned char)((stage << 1) | (adv.has_portal ? 0 : 1))];
+            if (ovc) c = ovc;
         }
         set_chr0_b2(c);
     }

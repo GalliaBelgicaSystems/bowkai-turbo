@@ -181,6 +181,16 @@ def main():
                             os.path.join(t_stamps_dir, f"{stamp['id']}_p{p}_f2.png")
                         )
                         stamp_png_cnt += 3
+        custom_els = theme.get("elements") or []
+        if custom_els:
+            t_els_dir = os.path.join(OUT_THEMES, tid, "elements")
+            os.makedirs(t_els_dir, exist_ok=True)
+            for el in custom_els:
+                for p in range(4):
+                    pal_hexes = theme["palettes"][p]
+                    im_el = render_stamp_png(chr_data, bank0, el, pal_hexes)
+                    im_el.save(os.path.join(t_els_dir, f"{el['id']}_p{p}.png"))
+                    stamp_png_cnt += 1
 
     # Player spawn sprites (P1..P4)
     for p in range(4):

@@ -8,11 +8,12 @@ import {
   BG_STAMPS,
   BgThemeId,
   EditorMode,
-  STAMP_BY_ID,
+  THEME_BY_ID,
   TILE_BY_CHAR,
   TILES,
   getEffectiveSkyRgb,
   getEffectiveTheme,
+  getStampOrElement,
   mirrorChar,
 } from '../model/Arena';
 import { EditLayer } from './LayerPanel';
@@ -165,6 +166,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         } else {
           urls.push([`stamp:${s.id}:${p}:0`, `/themes/${stampTheme}/stamps/${s.id}_p${p}.png`]);
         }
+      }
+    }
+
+    const customEls = THEME_BY_ID.get(effectiveTheme)?.elements ?? [];
+    for (const el of customEls) {
+      for (let p = 0; p < 4; p++) {
+        urls.push([`el:${el.id}:${p}:0`, `/themes/${effectiveTheme}/elements/${el.id}_p${p}.png`]);
       }
     }
 
@@ -338,12 +346,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
       }
 
-      // Show blue outlines when editing Background stamp layer
+      // Show blue outlines when editing Background / Element Stamp layer
       if (showBg && activeLayer === 'background' && bgStamps.length > 0) {
         for (const st of bgStamps) {
-          const sdef = STAMP_BY_ID.get(st.stamp);
+          const sdef = getStampOrElement(st.stamp, effectiveTheme);
           if (!sdef) continue;
-          ctx.strokeStyle = 'rgba(120, 210, 255, 0.55)';
+          ctx.strokeStyle = sdef.isCustomElement ? 'rgba(134, 239, 172, 0.7)' : 'rgba(120, 210, 255, 0.55)';
           ctx.lineWidth = 1;
           ctx.strokeRect(
             st.x * cellPx + 0.5,
@@ -387,10 +395,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       // Raw Grid fallback (when ROM View is toggled OFF)
       if (showBg && bgStamps.length > 0) {
         for (const st of bgStamps) {
-          const sdef = STAMP_BY_ID.get(st.stamp);
-          if (!sdef) continue;
+          const sdef = getStampOrElement(st.stamp, effectiveTheme);
+          if (!sdef || sdef.role !== 'decor') continue;
           const fIdx = sdef.parallax ? parallaxFrame : 0;
-          const img = images.get(`stamp:${sdef.id}:${st.pal}:${fIdx}`);
+          const imgKey = sdef.isCustomElement
+            ? `el:${sdef.id}:${st.pal}:0`
+            : `stamp:${sdef.id}:${st.pal}:${fIdx}`;
+          const img = images.get(imgKey);
           if (!img) continue;
           for (const [dx, dy] of sdef.cells) {
             const cx = st.x + dx;
@@ -410,7 +421,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             );
           }
           if (activeLayer === 'background') {
-            ctx.strokeStyle = 'rgba(120, 210, 255, 0.45)';
+            ctx.strokeStyle = sdef.isCustomElement ? 'rgba(134, 239, 172, 0.65)' : 'rgba(120, 210, 255, 0.45)';
             ctx.lineWidth = 1;
             ctx.strokeRect(
               st.x * cellPx + 0.5,
@@ -434,7 +445,54 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               ctx.drawImage(img, px, py, cellPx, cellPx);
             }
           }
-          if (showCollision) {
+        }
+      }
+
+      // Foreground colliding custom elements (solid / oneway / hazard) render their exact WxH artwork over terrain cells
+      if (bgStamps.length > 0) {
+        for (const st of bgStamps) {
+          const sdef = getStampOrElement(st.stamp, effectiveTheme);
+          if (!sdef || !sdef.isCustomElement || sdef.role === 'decor') continue;
+          const img = images.get(`el:${sdef.id}:${st.pal}:0`);
+          if (!img) continue;
+          for (const [dx, dy] of sdef.cells) {
+            const cx = st.x + dx;
+            const cy = st.y + dy;
+            if (cx < 0 || cx >= gridCols || cy < 0 || cy >= gridRows) continue;
+            ctx.fillStyle = skyRgb;
+            ctx.fillRect(cx * cellPx, (cy + ARENA_ROW_OFF) * cellPx, cellPx, cellPx);
+            ctx.drawImage(
+              img,
+              dx * 8,
+              dy * 8,
+              8,
+              8,
+              cx * cellPx,
+              (cy + ARENA_ROW_OFF) * cellPx,
+              cellPx,
+              cellPx
+            );
+          }
+          if (activeLayer === 'background') {
+            ctx.strokeStyle = 'rgba(134, 239, 172, 0.75)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(
+              st.x * cellPx + 0.5,
+              (st.y + ARENA_ROW_OFF) * cellPx + 0.5,
+              sdef.w * cellPx - 1,
+              sdef.h * cellPx - 1
+            );
+          }
+        }
+      }
+
+      if (showCollision) {
+        for (let r = 0; r < gridRows; r++) {
+          const row = arena.rows[r] || '.'.repeat(gridCols);
+          const py = (r + ARENA_ROW_OFF) * cellPx;
+          for (let c = 0; c < gridCols; c++) {
+            const ch = row[c] || '.';
+            const px = c * cellPx;
             const colType = TILE_BY_CHAR.get(ch)?.col;
             if (colType === 'COL_SOLID') {
               ctx.fillStyle = 'rgba(56, 139, 253, 0.35)';
@@ -817,10 +875,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     // 7. Hover & Ghost Stamp / Rect preview cursor
     if (hover) {
       if (activeLayer === 'background' && activeTool !== 'eraser') {
-        const sdef = STAMP_BY_ID.get(selectedStampId);
+        const sdef = getStampOrElement(selectedStampId, effectiveTheme);
         if (sdef) {
           const fIdx = sdef.parallax ? parallaxFrame : 0;
-          const ghostImg = images.get(`stamp:${sdef.id}:${selectedStampPal}:${fIdx}`);
+          const ghostKey = sdef.isCustomElement
+            ? `el:${sdef.id}:${selectedStampPal}:0`
+            : `stamp:${sdef.id}:${selectedStampPal}:${fIdx}`;
+          const ghostImg = images.get(ghostKey);
           const drawGhost = (gx: number, gy: number, stroke: string) => {
             ctx.save();
             ctx.globalAlpha = 0.65;

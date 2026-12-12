@@ -387,7 +387,8 @@ function bowkaiEditorApiPlugin(): Plugin {
         if (req.method === 'POST' && req.url === '/api/compile-rom') {
           const advDir = path.join(repoRoot, 'adventure');
           const hasAdvOverrides =
-            fs.existsSync(advDir) && fs.readdirSync(advDir).some((f) => f.endsWith('.json'));
+            (fs.existsSync(advDir) && fs.readdirSync(advDir).some((f) => f.endsWith('.json'))) ||
+            fs.existsSync(path.join(repoRoot, 'assets', 'custom_tilesets.json'));
           const advStep = hasAdvOverrides ? 'python3 tools/compile_adventure.py && ' : '';
           const cmd =
             `python3 tools/arena_compiler/compile.py && ${advStep}make && make dist && python3 tools/arena_compiler/export_editor_assets.py`;
@@ -524,6 +525,93 @@ function bowkaiEditorApiPlugin(): Plugin {
               return;
             }
             runInToolchain(`python3 tools/arena_compiler/tileset_io.py --delete ${id}`, (err, stdout, stderr) => {
+              if (err) {
+                sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+                return;
+              }
+              try {
+                sendJson(JSON.parse(stdout));
+              } catch (e: any) {
+                sendJson({ success: false, error: e.message }, 500);
+              }
+            });
+          });
+          return;
+        }
+
+        if (req.method === 'GET' && req.url === '/api/tilesets/drafts') {
+          runInToolchain('python3 tools/arena_compiler/tileset_io.py --list-drafts', (err, stdout, stderr) => {
+            if (err) {
+              sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+              return;
+            }
+            try {
+              sendJson(JSON.parse(stdout));
+            } catch (e: any) {
+              sendJson({ success: false, error: e.message }, 500);
+            }
+          });
+          return;
+        }
+
+        if (req.method === 'GET' && (req.url || '').startsWith('/api/tilesets/draft?')) {
+          const u = new URL(req.url || '', 'http://localhost');
+          const id = u.searchParams.get('id') || '';
+          if (!isSafeTheme(id)) {
+            sendJson({ success: false, error: `Invalid draft id '${id}'` }, 400);
+            return;
+          }
+          runInToolchain(`python3 tools/arena_compiler/tileset_io.py --get-draft ${id}`, (err, stdout, stderr) => {
+            if (err) {
+              sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+              return;
+            }
+            try {
+              sendJson(JSON.parse(stdout));
+            } catch (e: any) {
+              sendJson({ success: false, error: e.message }, 500);
+            }
+          });
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/tilesets/draft/save') {
+          readBody((payload) => {
+            let tmpDir: string | null = null;
+            try {
+              tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bowkai-draft-'));
+              const tmpFile = path.join(tmpDir, 'draft.json');
+              fs.writeFileSync(tmpFile, JSON.stringify(payload));
+              runInToolchain(
+                `python3 tools/arena_compiler/tileset_io.py --save-draft ${JSON.stringify(tmpFile)}`,
+                (err, stdout, stderr) => {
+                  if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+                  if (err) {
+                    sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+                    return;
+                  }
+                  try {
+                    sendJson(JSON.parse(stdout));
+                  } catch (e: any) {
+                    sendJson({ success: false, error: e.message }, 500);
+                  }
+                }
+              );
+            } catch (err: any) {
+              if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+              sendJson({ success: false, error: err.message }, 500);
+            }
+          });
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/tilesets/draft/delete') {
+          readBody(({ id }) => {
+            if (!isSafeTheme(id)) {
+              sendJson({ success: false, error: `Invalid draft id '${id}'` }, 400);
+              return;
+            }
+            runInToolchain(`python3 tools/arena_compiler/tileset_io.py --delete-draft ${id}`, (err, stdout, stderr) => {
               if (err) {
                 sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
                 return;

@@ -286,6 +286,18 @@
       "x": 20,
       "y": 24,
       "pal": 0
+    },
+    {
+      "stamp": "el:ground",
+      "x": 2,
+      "y": 21,
+      "pal": 0
+    },
+    {
+      "stamp": "el:ground",
+      "x": 5,
+      "y": 22,
+      "pal": 0
     }
   ],
   "rows": [

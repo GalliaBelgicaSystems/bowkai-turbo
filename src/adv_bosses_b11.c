@@ -578,43 +578,99 @@ static void adv_step_new_bosses_b11(void) {
 #include "adv_overrides.h"
 
 static void adv_apply_custom_stamps_b11(void) {
-    unsigned char stage = adv.stage;
-    unsigned char zone = adv.zone;
-    unsigned char slot, tall, stride, c, r, tidx, fl, sr, sh;
-    unsigned int off, cnt, i, map_off, aidx;
-    if (stage >= ADV_STAGE_COUNT) return;
-    slot = (unsigned char)((stage << 1) | (zone ? 1 : 0));
-    cnt = adv_cst_cnt[slot];
-    if (!cnt) return;
-    off = adv_cst_off[slot];
-    tall = (adv.rows > 26);
-    stride = tall ? ((adv.cols > 64) ? 7 : 6) : 8;
-    for (i = 0; i < cnt; i++) {
-        const unsigned char *e = adv_cst_data[off + i];
-        c = e[0];
-        r = e[1];
-        tidx = e[2];
-        fl = e[3];
-        if (c >= adv.cols || r >= adv.rows) continue;
-        map_off = ((unsigned int)r << stride) | c;
-        if (!(fl & 0x80) && arena_map[map_off] != TILE_EMPTY) continue;
-        arena_map[map_off] = tidx;
-        if (tall) {
-            sr = (unsigned char)((r + ARENA_ROW_OFF) % 30);
-            sh = (unsigned char)(((sr & 2) << 1) | (c & 2));
-            if (adv.cols > 64) aidx = (((unsigned int)(sr >> 2) & 7) << 6) | (c >> 2);
-            else aidx = (((unsigned int)(sr >> 2) & 7) << 3) | ((c & 31) >> 2) | ((c & 32) ? 64 : 0);
+    if (adv.stage >= ADV_STAGE_COUNT) return;
+    b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
+    b11_u2 = adv_cst_cnt[b11_a];
+    if (!b11_u2) return;
+    b11_u1 = adv_cst_off[b11_a];
+    b11_b = (adv.rows > 26);
+    b11_c = b11_b ? ((adv.cols > 64) ? 7 : 6) : 8;
+    for (b11_minx = 0; b11_minx < b11_u2; b11_minx++) {
+        const unsigned char *e = adv_cst_data[b11_u1 + b11_minx];
+        b11_px = e[0];
+        b11_py = e[1];
+        b11_sp_sx = e[2];
+        b11_sp_sy = e[3];
+        if (b11_px >= adv.cols || b11_py >= adv.rows) continue;
+        b11_maxx = ((unsigned int)b11_py << b11_c) | b11_px;
+        if (!(b11_sp_sy & 0x80) && arena_map[b11_maxx] != TILE_EMPTY) continue;
+        arena_map[b11_maxx] = b11_sp_sx;
+        if (b11_b) {
+            b11_i = (unsigned char)((b11_py + ARENA_ROW_OFF) % 30);
+            b11_sp_tmr = (unsigned char)(((b11_i & 2) << 1) | (b11_px & 2));
+            if (adv.cols > 64) b11_maxx = (((unsigned int)(b11_i >> 2) & 7) << 6) | (b11_px >> 2);
+            else b11_maxx = (((unsigned int)(b11_i >> 2) & 7) << 3) | ((b11_px & 31) >> 2) | ((b11_px & 32) ? 64 : 0);
         } else {
-            sr = (unsigned char)(r + ARENA_ROW_OFF);
-            sh = (unsigned char)(((sr & 2) << 1) | (c & 2));
-            aidx = (((unsigned int)sr >> 2) << 6) | (c >> 2);
+            b11_i = (unsigned char)(b11_py + ARENA_ROW_OFF);
+            b11_sp_tmr = (unsigned char)(((b11_i & 2) << 1) | (b11_px & 2));
+            b11_maxx = (((unsigned int)b11_i >> 2) << 6) | (b11_px >> 2);
         }
-        adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | ((fl & 3) << sh));
+        adv_attrs[b11_maxx] = (unsigned char)((adv_attrs[b11_maxx] & ~(3 << b11_sp_tmr)) | ((b11_sp_sy & 3) << b11_sp_tmr));
+    }
+}
+
+/* Custom tileset 45-degree diagonal slopes (0xB0..0xB7 '/', 0xB8..0xBF '\')
+   and climbable ladders (0xC0..0xC7) for both flat & tall Adventure stages.
+   Reuses b11_* static scratch vars (0 new ADV_BSS bytes). */
+static void adv_custom_slope_ladder_b11(void) {
+    if (!p_alive[0] || adv.clear) return;
+    b11_c = (adv.rows > 26) ? ((adv.cols > 64) ? 7 : 6) : 8;
+    b11_u1 = adv.px + (PLR_W >> 1);
+    b11_px = (unsigned char)(b11_u1 >> 3);
+    if (b11_px >= adv.cols) return;
+    b11_u2 = adv.py + PLR_H;
+
+    /* 1. Diagonal 45-degree slope snap (0xB0..0xB7 = /, 0xB8..0xBF = \) */
+    if (p_vy[0] >= 0 && b11_u2 >= ARENA_Y_TOP) {
+        b11_py = (unsigned char)((b11_u2 - ARENA_Y_TOP) >> 3);
+        if (b11_py < adv.rows) {
+            b11_a = arena_map[((unsigned int)b11_py << b11_c) | b11_px];
+            if ((b11_a < 0xB0 || b11_a >= 0xC0) && b11_py > 0) {
+                b11_b = arena_map[((unsigned int)(b11_py - 1) << b11_c) | b11_px];
+                if (b11_b >= 0xB0 && b11_b < 0xC0) { b11_py--; b11_a = b11_b; }
+            }
+            if (b11_a >= 0xB0 && b11_a < 0xC0) {
+                b11_i = (unsigned char)(b11_u1 & 7);
+                b11_maxx = (unsigned int)ARENA_Y_TOP + ((unsigned int)b11_py << 3) +
+                           ((b11_a < 0xB8) ? (unsigned char)(7 - b11_i) : b11_i);
+                if (b11_u2 + 3 >= b11_maxx) {
+                    adv.py = b11_maxx - PLR_H;
+                    p_suby[0] = 0; p_vy[0] = 0; p_ground[0] = 1;
+                }
+            }
+        }
+    }
+
+    /* 2. Climbable ladder (0xC0..0xC7) */
+    if (!(pad_trig[0] & PAD_A) && adv.py + 7 >= ARENA_Y_TOP) {
+        b11_py = (unsigned char)((adv.py + 7 - ARENA_Y_TOP) >> 3);
+        b11_i  = (unsigned char)((b11_u2 - ARENA_Y_TOP) >> 3);
+        b11_a  = (b11_py < adv.rows) ? arena_map[((unsigned int)b11_py << b11_c) | b11_px] : 0;
+        b11_b  = (b11_i  < adv.rows) ? arena_map[((unsigned int)b11_i  << b11_c) | b11_px] : 0;
+        if ((b11_a >= 0xC0 && b11_a < 0xC8) || (b11_b >= 0xC0 && b11_b < 0xC8)) {
+            if (pad_cur[0] & PAD_UP) {
+                if (adv.py > ARENA_Y_TOP + 2) {
+                    b11_py = (unsigned char)((adv.py - 2 - ARENA_Y_TOP) >> 3);
+                    if (adv_tile_col_fast(arena_map[((unsigned int)b11_py << b11_c) | b11_px]) < COL_SOLID)
+                        adv.py -= 2;
+                }
+                p_vy[0] = 0; p_ground[0] = 1;
+            } else if (pad_cur[0] & PAD_DOWN) {
+                b11_py = (unsigned char)((b11_u2 + 2 - ARENA_Y_TOP) >> 3);
+                if (b11_py < adv.rows && adv_tile_col_fast(arena_map[((unsigned int)b11_py << b11_c) | b11_px]) < COL_SOLID) {
+                    adv.py += 2; p_drop[0] = 4;
+                }
+                p_vy[0] = 0; p_ground[0] = 1;
+            } else if (p_vy[0] > 0 && !p_ground[0]) {
+                p_vy[0] = 0; p_ground[0] = 1;
+            }
+        }
     }
 }
 
 void __fastcall__ adv_b11_dispatch(unsigned char fn) {
     if (fn == 0)      adv_draw_boss48_b11();
     else if (fn == 1) adv_step_new_bosses_b11();
-    else              adv_apply_custom_stamps_b11();
+    else if (fn == 2) adv_apply_custom_stamps_b11();
+    else              adv_custom_slope_ladder_b11();
 }

@@ -28,7 +28,6 @@ import {
   detectSheetRegions,
 } from '../utils/gridDetect';
 import {
-  MAX_ELEMENT_CHR_SLOTS,
   QuantMethod,
   consolidateGlobalPalettes,
   countUniqueChrTiles,
@@ -46,8 +45,19 @@ interface TilesetCreatorWizardProps {
 type ItemStatus = 'pending' | 'kept' | 'skipped';
 type PaintTool = 'pencil' | 'eraser' | 'fill' | 'eyedropper';
 
+interface SourceSheet {
+  id: string;
+  label: string;
+  assetPath: string;
+  dataUrl: string;
+  img: HTMLImageElement;
+  detect: SheetDetectResult;
+}
+
 interface WalkthroughItem {
   uid: string;
+  /** Which loaded SourceSheet this box belongs to (empty string if loaded from a saved CHR tileset) */
+  sheetId: string;
   name: string;
   crop: DetectedRect;
   tilesW: number;
@@ -65,7 +75,6 @@ interface WalkthroughItem {
   stripGrid: boolean;
   /** (tilesH*8) x (tilesW*8) 2-bit pixel grid (values 0..3) */
   pixels: number[][];
-  /** True once user painted or sampled pixels */
   initialized: boolean;
   edited: boolean;
 }
@@ -89,11 +98,14 @@ const CORE_TILE_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'cracked', label: 'Also set Cracked Block (*)' },
 ];
 
-const ROLE_OPTIONS: Array<{ value: ElementRole; label: string; color: string }> = [
-  { value: 'decor', label: 'Decor (BG)', color: '#7dd3fc' },
-  { value: 'solid', label: 'Solid Terrain', color: '#86efac' },
-  { value: 'oneway', label: '1-Way Platform', color: '#fde047' },
-  { value: 'hazard', label: 'Hazard / Spike', color: '#fca5a5' },
+const ROLE_OPTIONS: Array<{ value: ElementRole; label: string; color: string; tip: string }> = [
+  { value: 'decor',   label: 'Decor (BG)',    color: '#7dd3fc', tip: 'Non-colliding background/scenery element' },
+  { value: 'solid',   label: 'Solid Terrain', color: '#86efac', tip: 'Full solid block collision' },
+  { value: 'oneway',  label: '1-Way Ledge',   color: '#fde047', tip: 'Jump through from below, stand on top' },
+  { value: 'hazard',  label: 'Hazard / Spike',color: '#fca5a5', tip: 'Lethal spike / hazard collision' },
+  { value: 'slope_l', label: 'Slope / (Up)',  color: '#c4b5fd', tip: '45° diagonal ramp rising left-to-right (/)' },
+  { value: 'slope_r', label: 'Slope \\ (Dn)', color: '#f0abfc', tip: '45° diagonal ramp falling left-to-right (\\)' },
+  { value: 'ladder',  label: 'Ladder',        color: '#fdba74', tip: 'Climbable up/down with D-Pad' },
 ];
 
 function slugify(s: string, fallback = 'custom_tileset'): string {
@@ -112,7 +124,8 @@ function makeCleanCropCanvas(
   stripGrid: boolean
 ): { canvas: HTMLCanvasElement; grid: InternalGridResult } {
   const grid = detectInternalGridLines(img, crop);
-  const hasGrid = grid.cellsX.length >= 1 && grid.cellsY.length >= 1 && (grid.vLines.length > 0 || grid.hLines.length > 0);
+  const hasGrid =
+    grid.cellsX.length >= 1 && grid.cellsY.length >= 1 && (grid.vLines.length > 0 || grid.hLines.length > 0);
   if (stripGrid && hasGrid) {
     return { canvas: buildGridStrippedCanvas(img, crop, grid), grid };
   }
@@ -129,7 +142,16 @@ function makeCleanCropCanvas(
   return { canvas: c, grid };
 }
 
-/** Small helper canvas to render any 2-bit element pixel matrix cleanly at integer zoom */
+function loadHtmlImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const loaded = new Image();
+    loaded.crossOrigin = 'anonymous';
+    loaded.onload = () => resolve(loaded);
+    loaded.onerror = () => reject(new Error(`Failed to load PNG: ${url}`));
+    loaded.src = url;
+  });
+}
+
 const ElementThumbCanvas: React.FC<{
   pixels: number[][];
   pal4Hex: string[];
@@ -149,7 +171,6 @@ const ElementThumbCanvas: React.FC<{
     if (!ctx) return;
     ctx.imageSmoothingEnabled = false;
     const rgbs = pal4Hex.map((hx) => nesHexToRgb(hx));
-    // Fill sky/BG background
     ctx.fillStyle = rgbs[0];
     ctx.fillRect(0, 0, c.width, c.height);
     for (let y = 0; y < h; y++) {
@@ -198,12 +219,10 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
   const [drafts, setDrafts] = useState<TilesetDraftSummary[]>([]);
   const [repoAssets, setRepoAssets] = useState<RepoAssetItem[]>([]);
   const [selectedAsset, setSelectedAsset] = useState<string>('');
-  const [sourceLabel, setSourceLabel] = useState<string>('');
-  const [sourceDataUrl, setSourceDataUrl] = useState<string>('');
 
-  // Loaded reference sheet + detected boxes
-  const [img, setImg] = useState<HTMLImageElement | null>(null);
-  const [sheetDetect, setSheetDetect] = useState<SheetDetectResult | null>(null);
+  // Multi-image support: list of loaded reference sheets + currently viewed sheet tab on Step 1
+  const [sheets, setSheets] = useState<SourceSheet[]>([]);
+  const [activeSheetId, setActiveSheetId] = useState<string>('');
   const [items, setItems] = useState<WalkthroughItem[]>([]);
   const [currentIdx, setCurrentIdx] = useState<number>(0);
 
@@ -234,7 +253,6 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Initial load of tilesets, drafts, and repo PNG assets
   useEffect(() => {
     fetchTilesets()
       .then((res) => {
@@ -262,12 +280,26 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     setPalettes((prev) => prev.map((p) => [newSky, p[1], p[2], p[3]]));
   }, []);
 
-  /** Initialize or resample a single WalkthroughItem from the loaded source image */
+  const sheetById = useMemo(() => {
+    const m = new Map<string, SourceSheet>();
+    for (const s of sheets) m.set(s.id, s);
+    return m;
+  }, [sheets]);
+
+  const activeSheet = sheetById.get(activeSheetId) ?? sheets[0] ?? null;
+
   const sampleItemFromImage = useCallback(
     (
       baseItem: WalkthroughItem,
       loadedImg: HTMLImageElement,
-      opts?: { reExtractPalette?: boolean; overrideW?: number; overrideH?: number; overrideStrip?: boolean; overrideMethod?: QuantMethod; overrideCrop?: DetectedRect }
+      opts?: {
+        reExtractPalette?: boolean;
+        overrideW?: number;
+        overrideH?: number;
+        overrideStrip?: boolean;
+        overrideMethod?: QuantMethod;
+        overrideCrop?: DetectedRect;
+      }
     ): WalkthroughItem => {
       const crop = opts?.overrideCrop ?? baseItem.crop;
       const stripGrid = opts?.overrideStrip ?? baseItem.stripGrid;
@@ -301,60 +333,76 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     [sky]
   );
 
-  /** Load an image URL and auto-detect all element boxes */
-  const loadSheetImage = useCallback(
-    (url: string, label: string, existingItems?: WalkthroughItem[]) => {
+  /** Add a reference PNG sheet into the current tileset (supports multiple sheets!) */
+  const addSheetImage = useCallback(
+    async (opts: { url: string; label: string; assetPath: string; dataUrl: string; replace?: boolean }) => {
       setError(null);
-      const loaded = new Image();
-      loaded.crossOrigin = 'anonymous';
-      loaded.onload = () => {
-        setImg(loaded);
-        setSourceLabel(label);
+      try {
+        const loaded = await loadHtmlImage(opts.url);
         const det = detectSheetRegions(loaded);
-        setSheetDetect(det);
-
-        if (existingItems && existingItems.length > 0) {
-          setItems(existingItems);
-          return;
-        }
+        const newSheetId = `sheet_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+        const newSheet: SourceSheet = {
+          id: newSheetId,
+          label: opts.label,
+          assetPath: opts.assetPath,
+          dataUrl: opts.dataUrl,
+          img: loaded,
+          detect: det,
+        };
 
         const regions: DetectedRect[] =
           det.regions.length > 0
             ? det.regions
             : [{ x: 0, y: 0, w: Math.min(loaded.naturalWidth, 128), h: Math.min(loaded.naturalHeight, 128) }];
 
-        const nextItems: WalkthroughItem[] = regions.map((r, i) => ({
-          uid: `el_${Date.now().toString(36)}_${i}`,
-          name: `element_${String(i + 1).padStart(2, '0')}`,
-          crop: r,
-          tilesW: 2,
-          tilesH: 2,
-          role: 'decor',
-          coreTarget: '',
-          status: 'pending',
-          localPal: [sky, '0x0F', '0x10', '0x30'],
-          globalPalIdx: 0,
-          useAutoRemap: true,
-          method: 'rgb',
-          stripGrid: true,
-          pixels: [],
-          initialized: false,
-          edited: false,
-        }));
-        setItems(nextItems);
-        setCurrentIdx(0);
+        const basePrefix = slugify(opts.label.split('/').pop()?.replace(/\.png$/i, '') || 'el', 'el').slice(0, 12);
+
+        setSheets((prev) => (opts.replace ? [newSheet] : [...prev, newSheet]));
+        setActiveSheetId(newSheetId);
+
+        setItems((prev) => {
+          const baseList = opts.replace ? [] : prev;
+          const startNum = baseList.length;
+          const appended: WalkthroughItem[] = regions.map((r, i) => ({
+            uid: `el_${Date.now().toString(36)}_${startNum + i}_${i}`,
+            sheetId: newSheetId,
+            name: `${basePrefix}_${String(i + 1).padStart(2, '0')}`,
+            crop: r,
+            tilesW: 2,
+            tilesH: 2,
+            role: 'decor',
+            coreTarget: '',
+            status: 'pending',
+            localPal: [sky, '0x0F', '0x10', '0x30'],
+            globalPalIdx: 0,
+            useAutoRemap: true,
+            method: 'rgb',
+            stripGrid: true,
+            pixels: [],
+            initialized: false,
+            edited: false,
+          }));
+          return [...baseList, ...appended];
+        });
+        if (opts.replace) setCurrentIdx(0);
         setGlobalConsolidated(false);
-      };
-      loaded.onerror = () => setError(`Failed to load PNG: ${label}`);
-      loaded.src = url;
+        setDraftStatus(`Added '${opts.label.split('/').pop()}' (+${regions.length} detected boxes)`);
+      } catch (err: any) {
+        setError(err.message || `Failed to load PNG: ${opts.label}`);
+      }
     },
     [sky]
   );
 
-  const handleLoadRepoAsset = () => {
+  const handleAddRepoAsset = () => {
     if (!selectedAsset) return;
-    setSourceDataUrl('');
-    loadSheetImage(`/api/assets/file?path=${encodeURIComponent(selectedAsset)}`, selectedAsset);
+    addSheetImage({
+      url: `/api/assets/file?path=${encodeURIComponent(selectedAsset)}`,
+      label: selectedAsset,
+      assetPath: selectedAsset,
+      dataUrl: '',
+      replace: false,
+    });
   };
 
   const handleUploadPng = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -363,25 +411,40 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = String(reader.result || '');
-      setSourceDataUrl(dataUrl);
-      setSelectedAsset('');
-      loadSheetImage(dataUrl, file.name);
+      addSheetImage({
+        url: dataUrl,
+        label: file.name,
+        assetPath: '',
+        dataUrl,
+        replace: false,
+      });
     };
     reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
-  // Auto-initialize the active element when entering Step 2 or switching currentIdx
+  const handleRemoveSheet = (sid: string) => {
+    setSheets((prev) => {
+      const next = prev.filter((s) => s.id !== sid);
+      if (activeSheetId === sid) setActiveSheetId(next[0]?.id ?? '');
+      return next;
+    });
+    setItems((prev) => prev.filter((it) => it.sheetId !== sid));
+    setCurrentIdx(0);
+  };
+
+  // Current item & its source image on Step 2
   const curItem = items[currentIdx] ?? null;
+  const curImg = curItem ? sheetById.get(curItem.sheetId)?.img ?? null : null;
 
   useEffect(() => {
-    if (step !== 2 || !curItem || !img || curItem.initialized) return;
-    const sampled = sampleItemFromImage(curItem, img, { reExtractPalette: true });
+    if (step !== 2 || !curItem || !curImg || curItem.initialized) return;
+    const sampled = sampleItemFromImage(curItem, curImg, { reExtractPalette: true });
     setItems((prev) => prev.map((it, idx) => (idx === currentIdx ? sampled : it)));
     setUndoStack([]);
     setEditingLocalSlot(null);
-  }, [step, currentIdx, curItem, img, sampleItemFromImage]);
+  }, [step, currentIdx, curItem, curImg, sampleItemFromImage]);
 
-  // Auto-adjust pixel zoom nicely when active element size changes
   useEffect(() => {
     if (!curItem) return;
     const maxDim = Math.max(curItem.tilesW * 8, curItem.tilesH * 8, 8);
@@ -396,12 +459,18 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     [currentIdx]
   );
 
-  // ---------------- STEP 1: Draw full sheet with detected clickable boxes ----------------
+  // ---------------- STEP 1: Draw active sheet with its detected clickable boxes ----------------
+  const activeSheetItems = useMemo(
+    () => (activeSheet ? items.map((it, idx) => ({ it, idx })).filter(({ it }) => it.sheetId === activeSheet.id) : []),
+    [activeSheet, items]
+  );
+
   useEffect(() => {
-    if (step !== 1 || !img || !sheetCanvasRef.current) return;
+    if (step !== 1 || !activeSheet || !sheetCanvasRef.current) return;
+    const img = activeSheet.img;
     const c = sheetCanvasRef.current;
     const maxW = 780;
-    const maxH = 400;
+    const maxH = 380;
     const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight, 1);
     c.width = Math.max(1, Math.round(img.naturalWidth * scale));
     c.height = Math.max(1, Math.round(img.naturalHeight * scale));
@@ -412,8 +481,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.drawImage(img, 0, 0, c.width, c.height);
 
-    // Draw all detected boxes: green = included, dim red = skipped
-    items.forEach((it, idx) => {
+    activeSheetItems.forEach(({ it, idx }) => {
       const rx = it.crop.x * scale;
       const ry = it.crop.y * scale;
       const rw = it.crop.w * scale;
@@ -424,19 +492,21 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
       ctx.lineWidth = skipped ? 1 : 2;
       if (skipped) ctx.setLineDash([3, 3]);
       ctx.strokeRect(rx, ry, rw, rh);
-      ctx.fillStyle = skipped ? 'rgba(239, 68, 68, 0.14)' : it.status === 'kept' ? 'rgba(56, 189, 248, 0.16)' : 'rgba(34, 197, 94, 0.12)';
+      ctx.fillStyle = skipped
+        ? 'rgba(239, 68, 68, 0.14)'
+        : it.status === 'kept'
+        ? 'rgba(56, 189, 248, 0.16)'
+        : 'rgba(34, 197, 94, 0.12)';
       ctx.fillRect(rx, ry, rw, rh);
-      // Small index pill
       ctx.setLineDash([]);
       ctx.fillStyle = skipped ? 'rgba(127, 29, 29, 0.88)' : 'rgba(15, 23, 42, 0.85)';
-      ctx.fillRect(rx, ry, 20, 13);
+      ctx.fillRect(rx, ry, 22, 13);
       ctx.fillStyle = skipped ? '#fca5a5' : '#f8fafc';
       ctx.font = 'bold 9px monospace';
       ctx.fillText(String(idx + 1), rx + 3, ry + 10);
       ctx.restore();
     });
 
-    // Drag-to-add box preview
     if (addingBox) {
       const x0 = Math.min(addingBox.startX, addingBox.curX) * scale;
       const y0 = Math.min(addingBox.startY, addingBox.curY) * scale;
@@ -446,11 +516,12 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
       ctx.lineWidth = 2;
       ctx.strokeRect(x0, y0, bw, bh);
     }
-  }, [step, img, items, addingBox]);
+  }, [step, activeSheet, activeSheetItems, addingBox]);
 
   const sheetPointerToImg = (e: React.MouseEvent<HTMLCanvasElement>): { x: number; y: number } | null => {
     const c = sheetCanvasRef.current;
-    if (!c || !img) return null;
+    if (!c || !activeSheet) return null;
+    const img = activeSheet.img;
     const rect = c.getBoundingClientRect();
     const x = Math.max(0, Math.min(img.naturalWidth, Math.round(((e.clientX - rect.left) / rect.width) * img.naturalWidth)));
     const y = Math.max(0, Math.min(img.naturalHeight, Math.round(((e.clientY - rect.top) / rect.height) * img.naturalHeight)));
@@ -471,16 +542,15 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
   };
 
   const handleSheetMouseUp = () => {
-    if (!addingBox) return;
+    if (!addingBox || !activeSheet) return;
     const dx = Math.abs(addingBox.curX - addingBox.startX);
     const dy = Math.abs(addingBox.curY - addingBox.startY);
     if (dx < 8 && dy < 8) {
-      // Single click: toggle included/skipped on clicked box
       const px = addingBox.startX;
       const py = addingBox.startY;
       let hitIdx = -1;
       let bestArea = Infinity;
-      items.forEach((it, idx) => {
+      activeSheetItems.forEach(({ it, idx }) => {
         const r = it.crop;
         if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) {
           const area = r.w * r.h;
@@ -498,7 +568,6 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
         );
       }
     } else if (dx >= 12 && dy >= 12) {
-      // Dragged new custom element box!
       const newRect: DetectedRect = {
         x: Math.min(addingBox.startX, addingBox.curX),
         y: Math.min(addingBox.startY, addingBox.curY),
@@ -509,6 +578,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
         ...prev,
         {
           uid: `el_${Date.now().toString(36)}_${prev.length}`,
+          sheetId: activeSheet.id,
           name: `custom_${String(prev.length + 1).padStart(2, '0')}`,
           crop: newRect,
           tilesW: 2,
@@ -530,14 +600,14 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     setAddingBox(null);
   };
 
-  // ---------------- STEP 2: Draw zoomed source crop with detected internal grid lines ----------------
+  // ---------------- STEP 2: Zoomed source crop + internal grid lines ----------------
   const curGrid = useMemo(() => {
-    if (step !== 2 || !img || !curItem) return null;
-    return detectInternalGridLines(img, curItem.crop);
-  }, [step, img, curItem?.crop]);
+    if (step !== 2 || !curImg || !curItem) return null;
+    return detectInternalGridLines(curImg, curItem.crop);
+  }, [step, curImg, curItem?.crop]);
 
   useEffect(() => {
-    if (step !== 2 || !img || !curItem || !srcCropCanvasRef.current) return;
+    if (step !== 2 || !curImg || !curItem || !srcCropCanvasRef.current) return;
     const c = srcCropCanvasRef.current;
     const cw = Math.max(1, Math.round(curItem.crop.w));
     const ch = Math.max(1, Math.round(curItem.crop.h));
@@ -549,7 +619,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(0, 0, c.width, c.height);
-    ctx.drawImage(img, Math.round(curItem.crop.x), Math.round(curItem.crop.y), cw, ch, 0, 0, c.width, c.height);
+    ctx.drawImage(curImg, Math.round(curItem.crop.x), Math.round(curItem.crop.y), cw, ch, 0, 0, c.width, c.height);
 
     if (curGrid) {
       ctx.strokeStyle = '#4ade80';
@@ -569,9 +639,9 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
         ctx.stroke();
       }
     }
-  }, [step, img, curItem, curGrid]);
+  }, [step, curImg, curItem, curGrid]);
 
-  // ---------------- STEP 2: Draw interactive full-element pixel editor canvas ----------------
+  // ---------------- STEP 2: Full-element pixel editor ----------------
   useEffect(() => {
     if (step !== 2 || !curItem || !pixelCanvasRef.current || curItem.pixels.length === 0) return;
     const c = pixelCanvasRef.current;
@@ -585,8 +655,6 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     ctx.imageSmoothingEnabled = false;
 
     const palRgbs = curItem.localPal.map((hx) => nesHexToRgb(hx));
-
-    // Checkerboard under transparent/index-0 pixels, tinted slightly with sky
     for (let y = 0; y < ph; y++) {
       const row = curItem.pixels[y];
       for (let x = 0; x < pw; x++) {
@@ -605,7 +673,6 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
       }
     }
 
-    // 1x pixel grid
     if (showPixelGrid && z >= 6) {
       ctx.strokeStyle = 'rgba(255,255,255,0.12)';
       ctx.lineWidth = 1;
@@ -625,7 +692,6 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
       }
     }
 
-    // Bold 8x8 NES tile boundaries
     ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
     ctx.lineWidth = 1.5;
     for (let x = 8; x < pw; x += 8) {
@@ -639,6 +705,24 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
       ctx.moveTo(0, y * z + 0.5);
       ctx.lineTo(c.width, y * z + 0.5);
       ctx.stroke();
+    }
+
+    // Visual 45-degree diagonal guide when element role is slope_l (/) or slope_r (\)
+    if (curItem.role === 'slope_l' || curItem.role === 'slope_r') {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(196, 181, 253, 0.9)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      if (curItem.role === 'slope_l') {
+        ctx.moveTo(0, c.height);
+        ctx.lineTo(c.width, 0);
+      } else {
+        ctx.moveTo(0, 0);
+        ctx.lineTo(c.width, c.height);
+      }
+      ctx.stroke();
+      ctx.restore();
     }
   }, [step, curItem, pixelZoom, showPixelGrid]);
 
@@ -734,7 +818,6 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     }));
   };
 
-  // Advance helpers in Step 2
   const findNextActiveIndex = (fromIdx: number, dir: 1 | -1, list: WalkthroughItem[]): number => {
     for (let i = fromIdx + dir; i >= 0 && i < list.length; i += dir) {
       if (list[i].status !== 'skipped') return i;
@@ -770,17 +853,16 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     else if (currentIdx > 0) setCurrentIdx(currentIdx - 1);
   };
 
-  /** Enter Step 3: initialize any kept/pending items if needed, and auto-consolidate 4 NES subpalettes */
   const goToGlobalPaletteStep = useCallback(
     (latestItems?: WalkthroughItem[], forceRecluster = false) => {
       const list = latestItems ?? items;
-      // Ensure any kept element has pixels initialized
-      let finalized = list;
-      if (img) {
-        finalized = list.map((it) =>
-          it.status === 'kept' && !it.initialized ? sampleItemFromImage(it, img, { reExtractPalette: true }) : it
-        );
-      }
+      let finalized = list.map((it) => {
+        if (it.status === 'kept' && !it.initialized) {
+          const sh = sheetById.get(it.sheetId);
+          if (sh) return sampleItemFromImage(it, sh.img, { reExtractPalette: true });
+        }
+        return it;
+      });
       const kept = finalized.filter((it) => it.status === 'kept' && it.pixels.length > 0);
       if (kept.length > 0 && (!globalConsolidated || forceRecluster)) {
         const res = consolidateGlobalPalettes(kept, sky);
@@ -795,10 +877,9 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
       setItems(finalized);
       setStep(3);
     },
-    [items, img, sampleItemFromImage, globalConsolidated, sky]
+    [items, sheetById, sampleItemFromImage, globalConsolidated, sky]
   );
 
-  // Kept elements + final remapped pixels for Step 3 & Step 4
   const keptElementsWithFinalPixels = useMemo(() => {
     return items
       .filter((it) => it.status === 'kept' && it.pixels.length > 0)
@@ -819,26 +900,34 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     );
   }, [keptElementsWithFinalPixels]);
 
-  // ---------------- Save / Resume Drafts ----------------
+  // ---------------- Save / Resume / Merge Drafts & Saved Custom Tilesets ----------------
+  const serializeDraftPayload = (overrideId?: string) => {
+    const safeId = slugify(overrideId ?? (tsId || tsName), 'untitled_draft');
+    return {
+      id: safeId,
+      name: tsName || safeId,
+      baseTheme,
+      sky,
+      palettes,
+      globalConsolidated,
+      step,
+      currentIndex: currentIdx,
+      sourceLabel: sheets.map((s) => s.label.split('/').pop()).join(' + '),
+      sheetsMeta: sheets.map((s) => ({
+        id: s.id,
+        label: s.label,
+        assetPath: s.assetPath,
+        dataUrl: s.assetPath ? '' : s.dataUrl,
+      })),
+      items,
+    };
+  };
+
   const handleSaveDraft = async () => {
     setError(null);
     setDraftStatus('Saving draft…');
     try {
-      const safeId = slugify(tsId || tsName, 'untitled_draft');
-      const res = await saveTilesetDraft({
-        id: safeId,
-        name: tsName || safeId,
-        baseTheme,
-        sky,
-        palettes,
-        globalConsolidated,
-        step,
-        currentIndex: currentIdx,
-        sourceAssetPath: selectedAsset,
-        sourceDataUrl: selectedAsset ? '' : sourceDataUrl,
-        sourceLabel,
-        items,
-      });
+      const res = await saveTilesetDraft(serializeDraftPayload());
       if (!res.success) throw new Error(res.error || 'Failed to save draft');
       if (res.drafts) setDrafts(res.drafts);
       const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -849,58 +938,119 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     }
   };
 
-  const handleLoadDraft = async (draftId: string) => {
+  /** Load a draft or saved tileset — either replacing the workspace ('open') or merging into it ('merge')! */
+  const handleLoadOrMerge = async (targetId: string, mode: 'open' | 'merge') => {
     setError(null);
-    setDraftStatus('Loading…');
+    setDraftStatus(mode === 'merge' ? `Merging '${targetId}'…` : `Loading '${targetId}'…`);
     try {
-      const res = await fetchTilesetDraft(draftId);
-      if (!res.success || !res.draft) throw new Error(res.error || 'Failed to load draft');
+      const res = await fetchTilesetDraft(targetId);
+      if (!res.success || !res.draft) throw new Error(res.error || 'Failed to load');
       const d = res.draft;
-      setTsId(d.id || draftId);
-      setTsName(d.name || draftId);
-      setBaseTheme(d.baseTheme || 'japan');
-      const dSky = d.sky || d.palettes?.[0]?.[0] || '0x21';
-      setSky(dSky);
-      if (Array.isArray(d.palettes) && d.palettes.length === 4) {
-        setPalettes(d.palettes.map((p: string[]) => [dSky, p[1], p[2], p[3]]));
-      }
-      setGlobalConsolidated(Boolean(d.globalConsolidated || res.fromSavedTileset));
-      const loadedItems: WalkthroughItem[] = (d.items || []).map((it: any, idx: number) => ({
-        uid: it.uid || `restored_${idx}`,
-        name: it.name || `element_${idx + 1}`,
-        crop: it.crop || { x: 0, y: 0, w: 16, h: 16 },
-        tilesW: it.tilesW || 2,
-        tilesH: it.tilesH || 2,
-        role: it.role || 'decor',
-        coreTarget: it.coreTarget || '',
-        status: it.status || 'pending',
-        localPal: it.localPal || [dSky, '0x0F', '0x10', '0x30'],
-        globalPalIdx: (it.globalPalIdx ?? 0) as 0 | 1 | 2 | 3,
-        useAutoRemap: it.useAutoRemap ?? true,
-        method: it.method || 'rgb',
-        stripGrid: it.stripGrid ?? true,
-        pixels: it.pixels || [],
-        initialized: Boolean(it.initialized || (it.pixels && it.pixels.length > 0)),
-        edited: Boolean(it.edited),
-      }));
-      setItems(loadedItems);
-      setCurrentIdx(Math.max(0, Math.min(loadedItems.length - 1, d.currentIndex || 0)));
-      setSourceLabel(d.sourceLabel || '');
-      setSelectedAsset(d.sourceAssetPath || '');
-      setSourceDataUrl(d.sourceDataUrl || '');
+      const dSky = d.sky || d.palettes?.[0]?.[0] || sky;
 
-      // Reload underlying reference PNG if available
-      if (d.sourceAssetPath) {
-        loadSheetImage(`/api/assets/file?path=${encodeURIComponent(d.sourceAssetPath)}`, d.sourceAssetPath, loadedItems);
-      } else if (d.sourceDataUrl) {
-        loadSheetImage(d.sourceDataUrl, d.sourceLabel || 'Uploaded PNG', loadedItems);
+      // Rehydrate source sheets (supports both new multi-sheet drafts and legacy single-sheet drafts)
+      const rawSheets: Array<{ id: string; label: string; assetPath: string; dataUrl: string }> =
+        Array.isArray(d.sheetsMeta) && d.sheetsMeta.length > 0
+          ? d.sheetsMeta
+          : d.sourceAssetPath || d.sourceDataUrl
+          ? [
+              {
+                id: 'legacy_sheet',
+                label: d.sourceLabel || d.sourceAssetPath || 'Sheet',
+                assetPath: d.sourceAssetPath || '',
+                dataUrl: d.sourceDataUrl || '',
+              },
+            ]
+          : [];
+
+      const sheetIdRemap = new Map<string, string>();
+      const loadedSheets: SourceSheet[] = [];
+      for (const sm of rawSheets) {
+        const url = sm.assetPath ? `/api/assets/file?path=${encodeURIComponent(sm.assetPath)}` : sm.dataUrl;
+        if (!url) continue;
+        try {
+          const loadedImg = await loadHtmlImage(url);
+          const det = detectSheetRegions(loadedImg);
+          const newId = mode === 'merge' ? `${sm.id}_m_${Date.now().toString(36)}` : sm.id;
+          sheetIdRemap.set(sm.id, newId);
+          loadedSheets.push({
+            id: newId,
+            label: sm.label,
+            assetPath: sm.assetPath,
+            dataUrl: sm.dataUrl,
+            img: loadedImg,
+            detect: det,
+          });
+        } catch {
+          // If original source PNG is missing, items with baked pixels still work!
+        }
+      }
+
+      const rawItems: any[] = d.items || [];
+      const parsedItems: WalkthroughItem[] = rawItems
+        .filter((it) => (mode === 'merge' ? it.status === 'kept' || (it.pixels && it.pixels.length > 0) : true))
+        .map((it: any, idx: number) => {
+          const origSid = it.sheetId || (rawSheets[0]?.id ?? '');
+          const mappedSid = sheetIdRemap.get(origSid) ?? '';
+          return {
+            uid: mode === 'merge' ? `m_${targetId}_${Date.now().toString(36)}_${idx}` : it.uid || `restored_${idx}`,
+            sheetId: mappedSid,
+            name: it.name || `element_${idx + 1}`,
+            crop: it.crop || { x: 0, y: 0, w: (it.tilesW || 2) * 8, h: (it.tilesH || 2) * 8 },
+            tilesW: it.tilesW || 2,
+            tilesH: it.tilesH || 2,
+            role: (it.role || 'decor') as ElementRole,
+            coreTarget: it.coreTarget || '',
+            status: (mode === 'merge' ? 'kept' : it.status || 'pending') as ItemStatus,
+            localPal: it.localPal || [dSky, '0x0F', '0x10', '0x30'],
+            globalPalIdx: (it.globalPalIdx ?? 0) as 0 | 1 | 2 | 3,
+            useAutoRemap: mode === 'merge' ? true : it.useAutoRemap ?? true,
+            method: it.method || 'rgb',
+            stripGrid: it.stripGrid ?? true,
+            pixels: it.pixels || [],
+            initialized: Boolean(it.initialized || (it.pixels && it.pixels.length > 0)),
+            edited: Boolean(it.edited),
+          };
+        });
+
+      if (mode === 'merge') {
+        if (loadedSheets.length > 0) {
+          setSheets((prev) => [...prev, ...loadedSheets]);
+          if (!activeSheetId) setActiveSheetId(loadedSheets[0].id);
+        }
+        setItems((prev) => {
+          const usedNames = new Set(prev.map((x) => x.name.toLowerCase()));
+          const deduped = parsedItems.map((it) => {
+            let nm = it.name;
+            let k = 2;
+            while (usedNames.has(nm.toLowerCase())) {
+              nm = `${it.name}_${k++}`;
+            }
+            usedNames.add(nm.toLowerCase());
+            return { ...it, name: nm };
+          });
+          return [...prev, ...deduped];
+        });
+        // Reset consolidation so Step 3 automatically unifies all merged elements' palettes!
+        setGlobalConsolidated(false);
+        setDraftStatus(`Merged ${parsedItems.length} element(s) from '${d.name || targetId}' — go to Step 3 to unify NES palettes!`);
       } else {
-        setImg(null);
+        setTsId(d.id || targetId);
+        setTsName(d.name || targetId);
+        setBaseTheme(d.baseTheme || 'japan');
+        setSky(dSky);
+        if (Array.isArray(d.palettes) && d.palettes.length === 4) {
+          setPalettes(d.palettes.map((p: string[]) => [dSky, p[1], p[2], p[3]]));
+        }
+        setGlobalConsolidated(Boolean(d.globalConsolidated || res.fromSavedTileset));
+        setSheets(loadedSheets);
+        setActiveSheetId(loadedSheets[0]?.id ?? '');
+        setItems(parsedItems);
+        setCurrentIdx(Math.max(0, Math.min(parsedItems.length - 1, d.currentIndex || 0)));
+        const targetStep = (d.step >= 1 && d.step <= 4 ? d.step : parsedItems.length > 0 ? 2 : 1) as 1 | 2 | 3 | 4;
+        setStep(targetStep);
+        setDraftStatus(res.fromSavedTileset ? `Loaded saved tileset '${d.name}'` : `Resumed draft '${d.name}'`);
       }
-
-      const targetStep = (d.step >= 1 && d.step <= 4 ? d.step : loadedItems.length > 0 ? 2 : 1) as 1 | 2 | 3 | 4;
-      setStep(targetStep);
-      setDraftStatus(res.fromSavedTileset ? `Loaded saved tileset '${d.name}'` : `Resumed draft '${d.name}'`);
     } catch (err: any) {
       setDraftStatus('');
       setError(err.message);
@@ -921,11 +1071,13 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
       return;
     }
     if (keptElementsWithFinalPixels.length === 0) {
-      setError('Keep at least 1 element in Step 2 before saving.');
+      setError('Keep at least 1 element before saving.');
       return;
     }
     if (chrBudget.uniqueCount > chrBudget.maxSlots) {
-      setError(`Exceeds 4KB CHR bank capacity (${chrBudget.uniqueCount}/${chrBudget.maxSlots} unique 8×8 tiles). Skip or shrink a few elements first.`);
+      setError(
+        `Exceeds 4KB CHR bank capacity (${chrBudget.uniqueCount}/${chrBudget.maxSlots} unique 8×8 tiles). Skip or shrink a few elements first.`
+      );
       return;
     }
     setSaving(true);
@@ -949,21 +1101,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
         elements: elementsPayload,
       });
       if (!res.success) throw new Error(res.error || 'Failed to save custom tileset');
-      // Also auto-save the draft so user can reopen with original PNG boxes intact anytime!
-      await saveTilesetDraft({
-        id: cleanId,
-        name: tsName.trim() || cleanId,
-        baseTheme,
-        sky,
-        palettes,
-        globalConsolidated: true,
-        step: 3,
-        currentIndex: currentIdx,
-        sourceAssetPath: selectedAsset,
-        sourceDataUrl: selectedAsset ? '' : sourceDataUrl,
-        sourceLabel,
-        items,
-      }).catch(() => {});
+      await saveTilesetDraft({ ...serializeDraftPayload(cleanId), globalConsolidated: true, step: 3 }).catch(() => {});
       onCreated(cleanId, res.themes || themesList);
     } catch (err: any) {
       setError(err.message);
@@ -1024,7 +1162,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             {([
-              [1, '1. Sheet & Boxes'],
+              [1, `1. Sheets & Merge (${sheets.length})`],
               [2, `2. Walkthrough (${keptCount}/${includedCount})`],
               [3, '3. Global NES Palette'],
               [4, '4. Save Tileset'],
@@ -1032,7 +1170,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
               <button
                 key={n}
                 className={`btn-mini ${step === n ? 'active' : ''}`}
-                disabled={(n >= 2 && items.length === 0) || (n >= 3 && keptCount === 0 && !items.some((x) => x.status === 'kept'))}
+                disabled={(n >= 2 && items.length === 0) || (n >= 3 && keptCount === 0)}
                 onClick={() => {
                   if (n === 3) goToGlobalPaletteStep();
                   else setStep(n);
@@ -1046,7 +1184,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
               <button
                 className="btn-mini"
                 onClick={handleSaveDraft}
-                title="Save your walkthrough progress to resume anytime"
+                title="Save your multi-sheet walkthrough progress to resume anytime"
                 style={{ background: '#0f766e', borderColor: '#14b8a6', color: '#f0fdfa' }}
               >
                 💾 Save Draft
@@ -1082,10 +1220,10 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
 
         {/* Body */}
         <div style={{ flex: 1, overflowY: 'auto', padding: 14 }}>
-          {/* ==================== STEP 1: SHEET & DETECTED BOXES ==================== */}
+          {/* ==================== STEP 1: MULTI-SHEET LOAD, BOXES & TILESET MERGE ==================== */}
           {step === 1 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {/* Resume Draft or Reopen Saved Tileset */}
+              {/* Resume Draft or Open / Merge Existing Custom Tilesets */}
               {(drafts.length > 0 || customThemes.length > 0) && (
                 <div
                   style={{
@@ -1101,7 +1239,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                   {drafts.length > 0 && (
                     <div>
                       <div style={{ fontSize: 11, fontWeight: 700, color: '#5eead4', marginBottom: 4 }}>
-                        📂 Resume Saved Draft (pick up right where you left off)
+                        📂 Saved Drafts (Resume OR Merge into Current Tileset)
                       </div>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         {drafts.map((d) => (
@@ -1110,20 +1248,28 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
-                              gap: 6,
+                              gap: 4,
                               background: '#1e293b',
                               border: '1px solid #0d9488',
                               borderRadius: 4,
-                              padding: '4px 8px',
+                              padding: '4px 6px',
                               fontSize: 12,
                             }}
                           >
                             <button
                               className="btn-mini"
                               style={{ background: '#0f766e', borderColor: '#14b8a6' }}
-                              onClick={() => handleLoadDraft(d.id)}
+                              onClick={() => handleLoadOrMerge(d.id, 'open')}
+                              title="Resume this draft as your active tileset"
                             >
-                              ▶ {d.name} ({d.keptCount}/{d.totalBoxes} kept)
+                              ▶ {d.name} ({d.keptCount}/{d.totalBoxes})
+                            </button>
+                            <button
+                              className="btn-mini"
+                              onClick={() => handleLoadOrMerge(d.id, 'merge')}
+                              title="Merge all kept elements from this draft into your current tileset"
+                            >
+                              🔀 Merge
                             </button>
                             <button
                               className="btn-mini"
@@ -1141,7 +1287,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                   {customThemes.length > 0 && (
                     <div>
                       <div style={{ fontSize: 11, fontWeight: 700, color: '#93c5fd', marginBottom: 4 }}>
-                        🎨 Saved Custom Tilesets (Reopen to Edit or Delete)
+                        🎨 Saved Custom Tilesets (Edit OR Merge Multiple Tilesets Together)
                       </div>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         {customThemes.map((t) => (
@@ -1150,16 +1296,28 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
-                              gap: 6,
+                              gap: 4,
                               background: '#1e293b',
                               border: '1px solid #334155',
                               borderRadius: 4,
-                              padding: '4px 8px',
+                              padding: '4px 6px',
                               fontSize: 12,
                             }}
                           >
-                            <button className="btn-mini" onClick={() => handleLoadDraft(t.id)}>
-                              ✏️ {t.name} (CHR #{t.chr0} · {t.elements?.length ?? 0} el)
+                            <button
+                              className="btn-mini"
+                              onClick={() => handleLoadOrMerge(t.id, 'open')}
+                              title="Open this custom tileset for editing"
+                            >
+                              ✏️ {t.name} (#{t.chr0} · {t.elements?.length ?? 0} el)
+                            </button>
+                            <button
+                              className="btn-mini"
+                              style={{ borderColor: '#60a5fa', color: '#bfdbfe' }}
+                              onClick={() => handleLoadOrMerge(t.id, 'merge')}
+                              title="Merge all elements from this tileset into your current tileset"
+                            >
+                              🔀 Merge
                             </button>
                             <button
                               className="btn-mini"
@@ -1176,7 +1334,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                 </div>
               )}
 
-              {/* Source PNG Loader */}
+              {/* Add Reference PNG Bar (can be clicked multiple times to combine several images into ONE tileset!) */}
               <div
                 style={{
                   display: 'flex',
@@ -1189,7 +1347,9 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                   padding: 10,
                 }}
               >
-                <span style={{ fontSize: 12, fontWeight: 600 }}>Reference PNG:</span>
+                <span style={{ fontSize: 12, fontWeight: 600 }}>
+                  {sheets.length === 0 ? 'Reference PNG:' : 'Add Another Reference PNG:'}
+                </span>
                 <select
                   className="select-input"
                   style={{ flex: 1, minWidth: 240 }}
@@ -1202,11 +1362,11 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                     </option>
                   ))}
                 </select>
-                <button className="btn-mini" onClick={handleLoadRepoAsset}>
-                  🔍 Load &amp; Auto-Detect Boxes
+                <button className="btn-mini active" onClick={handleAddRepoAsset}>
+                  {sheets.length === 0 ? '🔍 Load & Detect Boxes' : '➕ Add Reference Sheet'}
                 </button>
                 <button className="btn-mini" onClick={() => fileInputRef.current?.click()}>
-                  📁 Upload PNG…
+                  {sheets.length === 0 ? '📁 Upload PNG…' : '📁 Add Uploaded PNG…'}
                 </button>
                 <input
                   ref={fileInputRef}
@@ -1217,8 +1377,8 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                 />
               </div>
 
-              {/* Sheet Canvas with Detected Boxes */}
-              {img ? (
+              {/* Multi-Sheet Tabs + Merged Summary */}
+              {(sheets.length > 0 || items.length > 0) && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div
                     style={{
@@ -1229,28 +1389,98 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                       gap: 8,
                     }}
                   >
-                    <div style={{ fontSize: 12, color: '#cbd5e1' }}>
-                      <strong>{sourceLabel}</strong> ({img.naturalWidth}×{img.naturalHeight}px) —{' '}
-                      <span style={{ color: '#4ade80', fontWeight: 700 }}>
-                        {items.length} boxes detected ({includedCount} included)
-                      </span>
-                      . Click any box to toggle include/skip, or drag on empty space to add a custom box.
+                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
+                      {sheets.map((s, sIdx) => {
+                        const cnt = items.filter((it) => it.sheetId === s.id).length;
+                        const inc = items.filter((it) => it.sheetId === s.id && it.status !== 'skipped').length;
+                        const isAct = activeSheet?.id === s.id;
+                        return (
+                          <div
+                            key={s.id}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              background: isAct ? '#1d4ed8' : '#1e293b',
+                              border: isAct ? '1px solid #60a5fa' : '1px solid #334155',
+                              borderRadius: 4,
+                              padding: '2px 6px',
+                            }}
+                          >
+                            <button
+                              onClick={() => setActiveSheetId(s.id)}
+                              style={{
+                                background: 'transparent',
+                                border: 'none',
+                                color: '#f8fafc',
+                                cursor: 'pointer',
+                                fontSize: 11,
+                                fontWeight: isAct ? 700 : 500,
+                                padding: 0,
+                              }}
+                            >
+                              Sheet {sIdx + 1}: {s.label.split('/').pop()} ({inc}/{cnt})
+                            </button>
+                            <button
+                              onClick={() => handleRemoveSheet(s.id)}
+                              title="Remove this sheet and its boxes"
+                              style={{
+                                background: 'transparent',
+                                border: 'none',
+                                color: '#fca5a5',
+                                cursor: 'pointer',
+                                fontSize: 11,
+                                padding: '0 2px',
+                              }}
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        );
+                      })}
+                      {items.some((it) => !it.sheetId) && (
+                        <span className="badge" style={{ background: '#1e3a8a', color: '#bfdbfe', fontSize: 11 }}>
+                          + {items.filter((it) => !it.sheetId).length} merged elements
+                        </span>
+                      )}
                     </div>
+
                     <div style={{ display: 'flex', gap: 6 }}>
-                      <button
-                        className="btn-mini"
-                        onClick={() =>
-                          setItems((prev) => prev.map((it) => ({ ...it, status: it.status === 'kept' ? 'kept' : 'pending' })))
-                        }
-                      >
-                        Include All
-                      </button>
-                      <button
-                        className="btn-mini"
-                        onClick={() => setItems((prev) => prev.map((it) => ({ ...it, status: 'skipped' })))}
-                      >
-                        Skip All
-                      </button>
+                      {activeSheet && (
+                        <>
+                          <button
+                            className="btn-mini"
+                            onClick={() =>
+                              setItems((prev) =>
+                                prev.map((it) =>
+                                  it.sheetId === activeSheet.id
+                                    ? { ...it, status: it.status === 'kept' ? 'kept' : 'pending' }
+                                    : it
+                                )
+                              )
+                            }
+                          >
+                            Include Sheet
+                          </button>
+                          <button
+                            className="btn-mini"
+                            onClick={() =>
+                              setItems((prev) =>
+                                prev.map((it) =>
+                                  it.sheetId === activeSheet.id ? { ...it, status: 'skipped' } : it
+                                )
+                              )
+                            }
+                          >
+                            Skip Sheet
+                          </button>
+                        </>
+                      )}
+                      {keptCount > 0 && (
+                        <button className="btn-mini" onClick={() => goToGlobalPaletteStep()}>
+                          Palette Step ({keptCount} kept) →
+                        </button>
+                      )}
                       <button
                         className="btn-mini active"
                         disabled={includedCount === 0}
@@ -1260,48 +1490,55 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                           setStep(2);
                         }}
                       >
-                        Start Element Walkthrough ({includedCount}) →
+                        Walkthrough ({includedCount} total) →
                       </button>
                     </div>
                   </div>
 
-                  {sheetDetect && (
-                    <div style={{ fontSize: 11, color: '#94a3b8' }}>{sheetDetect.summary}</div>
+                  {activeSheet && (
+                    <>
+                      <div style={{ fontSize: 11, color: '#94a3b8' }}>
+                        <strong>{activeSheet.label}</strong> ({activeSheet.img.naturalWidth}×
+                        {activeSheet.img.naturalHeight}px) — {activeSheet.detect.summary}. Click boxes to toggle
+                        include/skip, or drag on empty space to add a custom box.
+                      </div>
+                      <div
+                        style={{
+                          background: '#020617',
+                          border: '1px solid #334155',
+                          borderRadius: 6,
+                          padding: 8,
+                          display: 'flex',
+                          justifyContent: 'center',
+                          overflow: 'auto',
+                        }}
+                      >
+                        <canvas
+                          ref={sheetCanvasRef}
+                          style={{ cursor: 'crosshair', imageRendering: 'pixelated', maxWidth: '100%' }}
+                          onMouseDown={handleSheetMouseDown}
+                          onMouseMove={handleSheetMouseMove}
+                          onMouseUp={handleSheetMouseUp}
+                          onMouseLeave={handleSheetMouseUp}
+                        />
+                      </div>
+                    </>
                   )}
-
-                  <div
-                    style={{
-                      background: '#020617',
-                      border: '1px solid #334155',
-                      borderRadius: 6,
-                      padding: 8,
-                      display: 'flex',
-                      justifyContent: 'center',
-                      overflow: 'auto',
-                    }}
-                  >
-                    <canvas
-                      ref={sheetCanvasRef}
-                      style={{ cursor: 'crosshair', imageRendering: 'pixelated', maxWidth: '100%' }}
-                      onMouseDown={handleSheetMouseDown}
-                      onMouseMove={handleSheetMouseMove}
-                      onMouseUp={handleSheetMouseUp}
-                      onMouseLeave={handleSheetMouseUp}
-                    />
-                  </div>
                 </div>
-              ) : (
+              )}
+
+              {sheets.length === 0 && items.length === 0 && (
                 <div
                   style={{
-                    padding: 40,
+                    padding: 36,
                     textAlign: 'center',
                     color: '#94a3b8',
                     border: '1px dashed #334155',
                     borderRadius: 8,
                   }}
                 >
-                  Pick a reference sheet above (e.g. <code>normal-japan-v2.png</code>) and click{' '}
-                  <strong>Load &amp; Auto-Detect Boxes</strong> — or resume a saved draft!
+                  Load one or more reference PNGs above (you can combine multiple sheets into a single tileset!), or
+                  resume / merge existing custom tilesets &amp; drafts.
                 </div>
               )}
             </div>
@@ -1310,7 +1547,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
           {/* ==================== STEP 2: ELEMENT-BY-ELEMENT WALKTHROUGH ==================== */}
           {step === 2 && curItem && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {/* Top Filmstrip + Navigation */}
+              {/* Top Navigation */}
               <div
                 style={{
                   display: 'flex',
@@ -1334,6 +1571,11 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                   <span className="badge" style={{ background: '#1e293b', color: '#86efac' }}>
                     {keptCount} kept
                   </span>
+                  {curItem.sheetId && sheetById.get(curItem.sheetId) && (
+                    <span style={{ fontSize: 11, color: '#94a3b8' }}>
+                      from <code>{sheetById.get(curItem.sheetId)!.label.split('/').pop()}</code>
+                    </span>
+                  )}
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -1351,7 +1593,6 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                     className="btn-mini"
                     disabled={keptCount === 0}
                     onClick={() => goToGlobalPaletteStep()}
-                    title="Move to Step 3 to finalize your 4 NES subpalettes"
                   >
                     Global Palette ({keptCount}) →
                   </button>
@@ -1402,7 +1643,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                         cursor: 'pointer',
                         textDecoration: it.status === 'skipped' ? 'line-through' : 'none',
                       }}
-                      title={`${it.name} (${it.tilesW}×${it.tilesH}) · ${it.status}`}
+                      title={`${it.name} (${it.tilesW}×${it.tilesH} · ${it.role}) · ${it.status}`}
                     >
                       #{idx + 1}
                       {it.status === 'kept' ? ' ✓' : ''}
@@ -1412,8 +1653,8 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
               </div>
 
               {/* Main 2-Column Element Workspace */}
-              <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: 12, alignItems: 'start' }}>
-                {/* LEFT COLUMN: Source Box, Dimensions, Metadata & Per-Element Closest NES Palette */}
+              <div style={{ display: 'grid', gridTemplateColumns: '330px 1fr', gap: 12, alignItems: 'start' }}>
+                {/* LEFT COLUMN */}
                 <div
                   style={{
                     background: '#0f172a',
@@ -1425,8 +1666,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                     gap: 10,
                   }}
                 >
-                  {/* Source Crop + Grid Strip */}
-                  {img && (
+                  {curImg && (
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                         <span style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8' }}>Source Box + Detected Grid</span>
@@ -1435,9 +1675,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                             className={`btn-mini ${curItem.stripGrid ? 'active' : ''}`}
                             onClick={() => {
                               const nextStrip = !curItem.stripGrid;
-                              updateCurrentItem((it) =>
-                                sampleItemFromImage(it, img, { overrideStrip: nextStrip })
-                              );
+                              updateCurrentItem((it) => sampleItemFromImage(it, curImg, { overrideStrip: nextStrip }));
                             }}
                           >
                             ✂️ Strip Grid {curGrid.inferredW && curGrid.inferredH ? `(${curGrid.inferredW}×${curGrid.inferredH})` : ''}
@@ -1458,7 +1696,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                     </div>
                   )}
 
-                  {/* Name & Size (W x H tiles) */}
+                  {/* Name & Size */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <label style={{ fontSize: 11, color: '#94a3b8' }}>
                       Element Name
@@ -1479,8 +1717,8 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                           value={curItem.tilesW}
                           onChange={(e) => {
                             const nw = Number(e.target.value);
-                            if (img) {
-                              updateCurrentItem((it) => sampleItemFromImage(it, img, { overrideW: nw }));
+                            if (curImg) {
+                              updateCurrentItem((it) => sampleItemFromImage(it, curImg, { overrideW: nw }));
                             } else {
                               updateCurrentItem((it) => ({
                                 ...it,
@@ -1508,8 +1746,8 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                           value={curItem.tilesH}
                           onChange={(e) => {
                             const nh = Number(e.target.value);
-                            if (img) {
-                              updateCurrentItem((it) => sampleItemFromImage(it, img, { overrideH: nh }));
+                            if (curImg) {
+                              updateCurrentItem((it) => sampleItemFromImage(it, curImg, { overrideH: nh }));
                             } else {
                               updateCurrentItem((it) => ({
                                 ...it,
@@ -1530,14 +1768,17 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                       </label>
                     </div>
 
-                    {/* Role / Collision */}
+                    {/* Role / Collision (incl. 45° Diagonal Slopes & Climbable Ladders!) */}
                     <div>
-                      <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 3 }}>Role / Collision</div>
+                      <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 3 }}>
+                        Role / Physics (Slopes walk diagonally!)
+                      </div>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
                         {ROLE_OPTIONS.map((ro) => (
                           <button
                             key={ro.value}
                             className={`btn-mini ${curItem.role === ro.value ? 'active' : ''}`}
+                            title={ro.tip}
                             style={{
                               borderColor: curItem.role === ro.value ? ro.color : '#334155',
                               color: curItem.role === ro.value ? ro.color : '#cbd5e1',
@@ -1550,7 +1791,6 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                       </div>
                     </div>
 
-                    {/* Optional Core Terrain Tile override */}
                     <label style={{ fontSize: 11, color: '#94a3b8' }}>
                       Core Tile Override (optional)
                       <select
@@ -1574,13 +1814,12 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                       <span style={{ fontSize: 11, fontWeight: 700, color: '#facc15' }}>
                         Closest NES Colors (This Element)
                       </span>
-                      {img && (
+                      {curImg && (
                         <button
                           className="btn-mini"
                           onClick={() =>
-                            updateCurrentItem((it) => sampleItemFromImage(it, img, { reExtractPalette: true }))
+                            updateCurrentItem((it) => sampleItemFromImage(it, curImg, { reExtractPalette: true }))
                           }
-                          title="Re-extract the 3 closest NES colors specifically from this box"
                         >
                           ✨ Auto
                         </button>
@@ -1601,7 +1840,6 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                                 background: nesHexToRgb(hx),
                                 border: isPaint ? '2px solid #facc15' : '1px solid #475569',
                                 cursor: 'pointer',
-                                position: 'relative',
                               }}
                               title={cIdx === 0 ? 'Index 0 (Transparent / BG)' : `Paint with color ${cIdx} (${hx})`}
                             >
@@ -1630,7 +1868,6 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                       })}
                     </div>
 
-                    {/* 54-color NES Picker when editing one of this element's 4 colors */}
                     {editingLocalSlot !== null && (
                       <div
                         style={{
@@ -1671,15 +1908,14 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                       </div>
                     )}
 
-                    {/* Quantization method + re-sample */}
-                    {img && (
+                    {curImg && (
                       <div style={{ display: 'flex', gap: 4, marginTop: 8, alignItems: 'center' }}>
                         {(['rgb', 'luma', 'bayer'] as QuantMethod[]).map((m) => (
                           <button
                             key={m}
                             className={`btn-mini ${curItem.method === m ? 'active' : ''}`}
                             onClick={() =>
-                              updateCurrentItem((it) => sampleItemFromImage(it, img, { overrideMethod: m }))
+                              updateCurrentItem((it) => sampleItemFromImage(it, curImg, { overrideMethod: m }))
                             }
                           >
                             {m.toUpperCase()}
@@ -1688,8 +1924,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                         <button
                           className="btn-mini"
                           style={{ marginLeft: 'auto' }}
-                          onClick={() => updateCurrentItem((it) => sampleItemFromImage(it, img))}
-                          title="Re-quantize from source PNG using current local colors"
+                          onClick={() => updateCurrentItem((it) => sampleItemFromImage(it, curImg))}
                         >
                           ↻ Re-sample
                         </button>
@@ -1698,7 +1933,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                   </div>
                 </div>
 
-                {/* RIGHT COLUMN: Built-in Full-Element Pixel Editor */}
+                {/* RIGHT COLUMN: Pixel Editor */}
                 <div
                   style={{
                     background: '#0f172a',
@@ -1710,7 +1945,6 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                     gap: 8,
                   }}
                 >
-                  {/* Pixel Editor Toolbar */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     {([
                       ['pencil', '✏️ Pencil'],
@@ -1726,18 +1960,16 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                         {lbl}
                       </button>
                     ))}
-
                     <span style={{ color: '#334155' }}>|</span>
-                    <button className="btn-mini" onClick={() => handleFlip('h')} title="Flip element horizontally">
+                    <button className="btn-mini" onClick={() => handleFlip('h')}>
                       ↔ Flip H
                     </button>
-                    <button className="btn-mini" onClick={() => handleFlip('v')} title="Flip element vertically">
+                    <button className="btn-mini" onClick={() => handleFlip('v')}>
                       ↕ Flip V
                     </button>
                     <button className="btn-mini" onClick={handleUndo} disabled={undoStack.length === 0}>
                       ↩ Undo
                     </button>
-
                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, marginLeft: 'auto' }}>
                       <input
                         type="checkbox"
@@ -1759,7 +1991,6 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                     </label>
                   </div>
 
-                  {/* Interactive Grouped Element Pixel Canvas */}
                   <div
                     style={{
                       background: '#020617',
@@ -1789,7 +2020,9 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                     />
                     <div style={{ marginTop: 8, fontSize: 11, color: '#94a3b8' }}>
                       Grouped Element: <strong>{curItem.tilesW}×{curItem.tilesH} tiles</strong> ({curItem.tilesW * 8}×
-                      {curItem.tilesH * 8} px) · Left-click paint · Right-click erase to BG · Gold lines = 8×8 NES tiles
+                      {curItem.tilesH * 8} px) · Left-click paint · Right-click erase · Gold lines = 8×8 tiles
+                      {(curItem.role === 'slope_l' || curItem.role === 'slope_r') &&
+                        ' · Dashed purple line = 45° walkable diagonal surface'}
                     </div>
                   </div>
                 </div>
@@ -1800,7 +2033,6 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
           {/* ==================== STEP 3: GLOBAL NES PALETTE CONSOLIDATION ==================== */}
           {step === 3 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {/* Top Palette Constraint Bar + Tile Budget */}
               <div
                 style={{
                   background: '#0f172a',
@@ -1842,17 +2074,8 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                   </div>
                 </div>
 
-                {/* Universal Sky + 4 Subpalettes */}
                 <div style={{ display: 'grid', gridTemplateColumns: '150px repeat(4, 1fr)', gap: 8 }}>
-                  {/* Universal Sky (Index 0) */}
-                  <div
-                    style={{
-                      background: '#1e293b',
-                      border: '1px solid #475569',
-                      borderRadius: 5,
-                      padding: 8,
-                    }}
-                  >
+                  <div style={{ background: '#1e293b', border: '1px solid #475569', borderRadius: 5, padding: 8 }}>
                     <div style={{ fontSize: 11, fontWeight: 700, color: '#7dd3fc', marginBottom: 4 }}>
                       Universal Sky (C0)
                     </div>
@@ -1878,17 +2101,8 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                     </button>
                   </div>
 
-                  {/* 4 BG Subpalettes */}
                   {palettes.map((pal, pIdx) => (
-                    <div
-                      key={pIdx}
-                      style={{
-                        background: '#1e293b',
-                        border: '1px solid #334155',
-                        borderRadius: 5,
-                        padding: 8,
-                      }}
-                    >
+                    <div key={pIdx} style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 5, padding: 8 }}>
                       <div style={{ fontSize: 11, fontWeight: 700, color: '#e2e8f0', marginBottom: 4 }}>
                         Subpalette P{pIdx}
                       </div>
@@ -1904,7 +2118,6 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                                 setEditingSkyPicker(false);
                                 setEditingGlobalSlot(isEd ? null : { pal: pIdx, idx: cIdx });
                               }}
-                              title={isLockedSky ? 'Universal Sky (locked across all 4 subpalettes)' : `Edit P${pIdx} C${cIdx} (${hx})`}
                               style={{
                                 height: 32,
                                 background: nesHexToRgb(hx),
@@ -1927,16 +2140,8 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                   ))}
                 </div>
 
-                {/* Master 54-color NES Picker */}
                 {(editingSkyPicker || editingGlobalSlot) && (
-                  <div
-                    style={{
-                      background: '#020617',
-                      border: '1px solid #facc15',
-                      borderRadius: 5,
-                      padding: 8,
-                    }}
-                  >
+                  <div style={{ background: '#020617', border: '1px solid #facc15', borderRadius: 5, padding: 8 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, fontSize: 11 }}>
                       <span style={{ color: '#fde047', fontWeight: 700 }}>
                         {editingSkyPicker
@@ -1992,30 +2197,29 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                 )}
               </div>
 
-              {/* Live Gallery of ALL Kept Elements under Final NES Subpalettes */}
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                   <span style={{ fontSize: 12, fontWeight: 700, color: '#cbd5e1' }}>
                     Live Preview of All {keptElementsWithFinalPixels.length} Kept Elements
                   </span>
-                  <button
-                    className="btn-mini active"
-                    disabled={keptElementsWithFinalPixels.length === 0 || chrBudget.uniqueCount > chrBudget.maxSlots}
-                    onClick={() => setStep(4)}
-                  >
-                    Next: Name &amp; Save Tileset →
-                  </button>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button className="btn-mini" onClick={() => setStep(1)}>
+                      ➕ Add / Merge More
+                    </button>
+                    <button
+                      className="btn-mini active"
+                      disabled={keptElementsWithFinalPixels.length === 0 || chrBudget.uniqueCount > chrBudget.maxSlots}
+                      onClick={() => setStep(4)}
+                    >
+                      Next: Name &amp; Save Tileset →
+                    </button>
+                  </div>
                 </div>
 
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))',
-                    gap: 8,
-                  }}
-                >
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))', gap: 8 }}>
                   {keptElementsWithFinalPixels.map(({ item, targetPal, finalPixels }) => {
                     const realIdx = items.findIndex((x) => x.uid === item.uid);
+                    const roleInfo = ROLE_OPTIONS.find((r) => r.value === item.role);
                     return (
                       <div
                         key={item.uid}
@@ -2033,7 +2237,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                           <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {item.name}
                           </strong>
-                          <span style={{ color: '#94a3b8', flexShrink: 0 }}>
+                          <span style={{ color: roleInfo?.color ?? '#94a3b8', flexShrink: 0, fontSize: 10 }}>
                             {item.tilesW}×{item.tilesH}
                           </span>
                         </div>
@@ -2052,7 +2256,6 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                           <ElementThumbCanvas pixels={finalPixels} pal4Hex={targetPal} maxPx={88} />
                         </div>
 
-                        {/* Subpalette P0..P3 buttons */}
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 3 }}>
                           {([0, 1, 2, 3] as Array<0 | 1 | 2 | 3>).map((p) => (
                             <button
@@ -2099,7 +2302,6 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                             <button
                               className="btn-mini"
                               style={{ fontSize: 10, padding: '1px 5px' }}
-                              title="Remove from saved tileset"
                               onClick={() =>
                                 setItems((prev) =>
                                   prev.map((x) => (x.uid === item.uid ? { ...x, status: 'skipped' } : x))
@@ -2206,12 +2408,6 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                       #{themesList.find((t) => t.id === tsId)?.chr0 ?? freeBanks[0] ?? 'FULL'}
                     </div>
                   </div>
-                </div>
-
-                <div style={{ fontSize: 12, color: '#94a3b8' }}>
-                  Saving writes a real 4KB NES CHR bank to <code>assets/tiles.chr</code>, exports every grouped element
-                  at its true <code>W×H</code> size into the Level Editor palette, and lets you stamp whole elements
-                  in one click!
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>

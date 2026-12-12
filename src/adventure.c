@@ -1072,6 +1072,8 @@ void adv_step_b1(unsigned char *vbuf) {
         bank_adv_actors();
     }
 
+    if (adv_custom_chr) bank_call_b11(3);
+
     if (adv.boss_lock && adv.cam_x == adv.boss_cam_x) {
         fast_step_particles();
     } else {

@@ -458,7 +458,7 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                 sx0 = int(st.get("x", 0))
                 sy0 = int(st.get("y", 0))
                 sp = int(st.get("pal", sdef.get("defaultPal", 0))) & 3
-                fg_bit = 0x80 if sdef.get("role") in ("solid", "oneway", "hazard") else 0
+                fg_bit = 0x80 if sdef.get("role") in ("solid", "oneway", "hazard", "slope_l", "slope_r", "ladder") else 0
                 flags = sp | fg_bit
                 for dx, dy, tidx in sdef.get("cells") or []:
                     cx, cy = sx0 + int(dx), sy0 + int(dy)

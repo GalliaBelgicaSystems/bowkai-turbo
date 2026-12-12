@@ -1,4 +1,4 @@
-import { ArenaData, BgThemeDef } from '../model/Arena';
+import { ArenaData, BgThemeDef, ElementRole } from '../model/Arena';
 
 export interface ArenaListItem {
   id: string;
@@ -217,7 +217,7 @@ export interface TilesetElementPayload {
   w: number;
   h: number;
   pal: number;
-  role: 'decor' | 'solid' | 'oneway' | 'hazard';
+  role: ElementRole;
   coreTarget?: string;
   pixels: number[][];
 }

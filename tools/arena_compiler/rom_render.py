@@ -781,7 +781,7 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
         x0 = int(st.get("x", 0))
         y0 = int(st.get("y", 0))
         pal = int(st.get("pal", sdef.get("defaultPal", 0))) & 3
-        is_fg_el = sdef.get("role") in ("solid", "oneway", "hazard")
+        is_fg_el = sdef.get("role") in ("solid", "oneway", "hazard", "slope_l", "slope_r", "ladder")
         if sid == "fuji":
             fmap = tbls["fuji_maps"][fuji_theme_idx]
             cells = [(dc, dr, fmap[dr][dc]) for dr in range(10) for dc in range(22) if fmap[dr][dc]]
@@ -878,7 +878,7 @@ def render_multiplayer_arena(arena_data: dict, chr_bytes: bytes, mode: str = "mu
         x0 = int(st.get("x", 0))
         y0 = int(st.get("y", 0))
         pal = int(st.get("pal", sdef.get("defaultPal", 0))) & 3
-        is_fg_el = sdef.get("role") in ("solid", "oneway", "hazard")
+        is_fg_el = sdef.get("role") in ("solid", "oneway", "hazard", "slope_l", "slope_r", "ladder")
         if sid == "fuji":
             fmap = tbls["fuji_maps"][fuji_theme_idx]
             cells = [(dc, dr, fmap[dr][dc]) for dr in range(10) for dc in range(22) if fmap[dr][dc]]

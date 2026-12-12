@@ -192,7 +192,7 @@ def compile_arenas(out_defs=OUT_DEFS, out_content=OUT_CONTENT):
                     sx0 = int(st["x"])
                     sy0 = int(st["y"])
                     sp = int(st.get("pal", sdef.get("defaultPal", 0))) & 3
-                    fg_bit = 0x80 if sdef.get("role") in ("solid", "oneway", "hazard") else 0
+                    fg_bit = 0x80 if sdef.get("role") in ("solid", "oneway", "hazard", "slope_l", "slope_r", "ladder") else 0
                     for dx, dy, tidx in sdef.get("cells") or []:
                         cx, cy = sx0 + int(dx), sy0 + int(dy)
                         if 0 <= cx < ARENA_COLS and 0 <= cy < ARENA_ROWS:

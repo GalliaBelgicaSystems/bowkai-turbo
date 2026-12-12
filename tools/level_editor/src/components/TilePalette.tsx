@@ -180,6 +180,12 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
                       ? '1-Way'
                       : el.role === 'hazard'
                       ? 'Hazard'
+                      : el.role === 'slope_l'
+                      ? 'Slope /'
+                      : el.role === 'slope_r'
+                      ? 'Slope \\'
+                      : el.role === 'ladder'
+                      ? 'Ladder'
                       : 'Decor';
                   return (
                     <button
@@ -357,6 +363,12 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
                     ? '1-Way'
                     : el.role === 'hazard'
                     ? 'Hazard'
+                    : el.role === 'slope_l'
+                    ? 'Slope /'
+                    : el.role === 'slope_r'
+                    ? 'Slope \\'
+                    : el.role === 'ladder'
+                    ? 'Ladder'
                     : 'Decor';
                 return (
                   <button

@@ -81,7 +81,7 @@ export const SKY_PRESETS: SkyPreset[] = [
 ];
 export const SKY_BY_ID = new Map<string, SkyPreset>(SKY_PRESETS.map((s) => [s.id, s]));
 
-export type ElementRole = 'decor' | 'solid' | 'oneway' | 'hazard';
+export type ElementRole = 'decor' | 'solid' | 'oneway' | 'hazard' | 'slope_l' | 'slope_r' | 'ladder';
 
 export interface CustomElementDef {
   id: string;

@@ -564,12 +564,66 @@ static void teleport_oam_b3(unsigned char f) {
     }
 }
 
+/* Custom tileset 45-degree diagonal slopes (0xB0..0xB7 '/', 0xB8..0xBF '\')
+   and climbable ladders (0xC0..0xC7) for Multiplayer / Trials / Range arenas. */
+static void mp_custom_slope_ladder_b3(void) {
+    unsigned char i, cx, col, row, t, t2, fy, wy;
+    for (i = 0; i < MAX_PLAYERS; i++) {
+        if (!p_alive[i]) continue;
+        cx = (unsigned char)(p_px[i] + (PLR_W >> 1));
+        col = cx >> 3;
+        fy = (unsigned char)(p_py[i] + PLR_H);
+        if (p_vy[i] >= 0 && fy >= ARENA_Y_TOP && fy < 232) {
+            row = (unsigned char)((fy - ARENA_Y_TOP) >> 3);
+            if (row < ARENA_ROWS) {
+                t = arena_nt_buf[((unsigned int)row << 5) | col];
+                if ((t < 0xB0 || t >= 0xC0) && row > 0) {
+                    t2 = arena_nt_buf[((unsigned int)(row - 1) << 5) | col];
+                    if (t2 >= 0xB0 && t2 < 0xC0) { row--; t = t2; }
+                }
+                if (t >= 0xB0 && t < 0xC0) {
+                    wy = (unsigned char)(ARENA_Y_TOP + (row << 3) +
+                         ((t < 0xB8) ? (unsigned char)(7 - (cx & 7)) : (cx & 7)));
+                    if ((unsigned char)(fy + 3) >= wy) {
+                        p_py[i] = (unsigned char)(wy - PLR_H);
+                        p_suby[i] = 0; p_vy[i] = 0; p_ground[i] = 1;
+                    }
+                }
+            }
+        }
+        if (!(pad_trig[i] & PAD_A) && (unsigned char)(p_py[i] + 7) >= ARENA_Y_TOP && fy < 232) {
+            row = (unsigned char)((p_py[i] + 7 - ARENA_Y_TOP) >> 3);
+            t = (row < ARENA_ROWS) ? arena_nt_buf[((unsigned int)row << 5) | col] : 0;
+            row = (unsigned char)((fy - ARENA_Y_TOP) >> 3);
+            t2 = (row < ARENA_ROWS) ? arena_nt_buf[((unsigned int)row << 5) | col] : 0;
+            if ((t >= 0xC0 && t < 0xC8) || (t2 >= 0xC0 && t2 < 0xC8)) {
+                if (pad_cur[i] & PAD_UP) {
+                    if (p_py[i] > ARENA_Y_TOP + 2) {
+                        row = (unsigned char)((p_py[i] - 2 - ARENA_Y_TOP) >> 3);
+                        if (arena_map[((unsigned int)row << 5) | col] < COL_SOLID) p_py[i] -= 2;
+                    }
+                    p_vy[i] = 0; p_ground[i] = 1;
+                } else if (pad_cur[i] & PAD_DOWN) {
+                    row = (unsigned char)((fy + 2 - ARENA_Y_TOP) >> 3);
+                    if (row < ARENA_ROWS && arena_map[((unsigned int)row << 5) | col] < COL_SOLID) {
+                        p_py[i] += 2; p_drop[i] = 4;
+                    }
+                    p_vy[i] = 0; p_ground[i] = 1;
+                } else if (p_vy[i] > 0 && !p_ground[i]) {
+                    p_vy[i] = 0; p_ground[i] = 1;
+                }
+            }
+        }
+    }
+}
+
 void smoke_step_oam_b3(void) {
     unsigned char i, raw, rem, f, cx, cy, base, cnt, k, pal;
     unsigned char lx, rx, ty, by, t;
 
     if (game_state == STATE_PLAY) {
         if (game_mode != MODE_ADVENTURE) {
+            if (arena_chr0_cur >= 48) mp_custom_slope_ladder_b3();
             if (game_mode == MODE_RANGE) {
                 /* Render all 5 permanent arrow upgrade pedestals staggered across floor + low bridges (<=3/scanline) */
                 static const unsigned char r_px[5] = { 44, 76, 124, 172, 188 };

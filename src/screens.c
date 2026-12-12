@@ -3,6 +3,16 @@
 #include "splash_logo_map.h"
 
 unsigned char adv_boss_rush;
+unsigned char adv_hero;
+
+static const unsigned char adv_hero_trav[4] = { 13, 21, 22, 23 };
+
+static const char *hero_label(unsigned char h) {
+    if (h == 1) return "SAMURAI ";
+    if (h == 2) return "NINJA   ";
+    if (h == 3) return "ASHIGARU";
+    return "BOWKAI  ";
+}
 
 static void put_str(unsigned char x, unsigned char y, const char *s) {
     vram_adr(NTADR_A(x, y));
@@ -198,7 +208,10 @@ void draw_menu_screen_b0(void) {
 
     if (game_mode == MODE_ADVENTURE) {
         char stg[13];
+        mmc1_set_chr1(adv_hero_trav[adv_hero & 3]);
         fmt_adv_stage(stg);
+        put_str(8, 9,  "HERO     :");
+        put_str(19, 9,  hero_label(adv_hero));
         put_str(8, 11, "STAGE    :");
         put_str(19, 11, stg);
         put_str(8, 13, "GODMODE  :");
@@ -261,6 +274,7 @@ static const unsigned char menu_cur_rows[12] = {9, 11, 12, 13, 14, 15, 16, 17, 1
 
 static unsigned char menu_cur_row(unsigned char c) {
     if (game_mode == MODE_ADVENTURE) {
+        if (c == 8)  return 9;
         if (c == 5)  return 11;
         if (c == 6)  return 13;
         if (c == 7)  return 15;
@@ -363,8 +377,13 @@ void build_menu_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsign
                 len = 6;
             }
         } else if (new_cur == 8) {
-            s = turbo_mode ? "TURBO " : "NORMAL";
-            len = 6;
+            if (game_mode == MODE_ADVENTURE) {
+                s = hero_label(adv_hero);
+                len = 8;
+            } else {
+                s = turbo_mode ? "TURBO " : "NORMAL";
+                len = 6;
+            }
         } else if (new_cur == 9) {
             s = variant_label(variant_mode);
             len = 9;
@@ -396,7 +415,8 @@ unsigned char handle_menu_b0(unsigned char *buf) {
 
     if (trig & PAD_UP) {
         if (game_mode == MODE_ADVENTURE) {
-            if (menu_cursor == 5) menu_cursor = 11;
+            if (menu_cursor == 8) menu_cursor = 11;
+            else if (menu_cursor == 5) menu_cursor = 8;
             else if (menu_cursor == 6) menu_cursor = 5;
             else if (menu_cursor == 7) menu_cursor = 6;
             else if (menu_cursor == 10) menu_cursor = 7;
@@ -409,11 +429,12 @@ unsigned char handle_menu_b0(unsigned char *buf) {
         sfx_trigger_b0(SFX_MENU);
     } else if (trig & PAD_DOWN) {
         if (game_mode == MODE_ADVENTURE) {
-            if (menu_cursor == 5) menu_cursor = 6;
+            if (menu_cursor == 8) menu_cursor = 5;
+            else if (menu_cursor == 5) menu_cursor = 6;
             else if (menu_cursor == 6) menu_cursor = 7;
             else if (menu_cursor == 7) menu_cursor = 10;
             else if (menu_cursor == 10) menu_cursor = 11;
-            else menu_cursor = 5;
+            else menu_cursor = 8;
         } else if (game_mode == MODE_TRIALS && menu_cursor == 0) {
             menu_cursor = 5;
         } else {
@@ -450,7 +471,12 @@ unsigned char handle_menu_b0(unsigned char *buf) {
                 bot_diff = (unsigned char)((bot_diff + 3 + d) % 3);
             }
         } else if (menu_cursor == 8) {
-            turbo_mode = !turbo_mode;
+            if (game_mode == MODE_ADVENTURE) {
+                adv_hero = (unsigned char)((adv_hero + 4 + d) & 3);
+                mmc1_set_chr1(adv_hero_trav[adv_hero]);
+            } else {
+                turbo_mode = !turbo_mode;
+            }
         } else if (menu_cursor == 9) {
             variant_mode = (unsigned char)((variant_mode + VAR_COUNT + d) % VAR_COUNT);
         } else {

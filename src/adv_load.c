@@ -264,11 +264,18 @@ void adv_load_stage_b2(unsigned char stage) {
         static const unsigned char boss_chr1_tbl[14] = {
             1, 1, 1, 8, 1, 1, 1, 8, 2, 3, 4, 5, 11, 12
         };
+        static const unsigned char hero_trav_b2[4] = { 13, 21, 22, 23 };
+        static const unsigned char hero_b1_b2[4]   = {  1, 24, 25, 26 };
+        static const unsigned char hero_b4_b2[4]   = {  4, 27, 28, 29 };
         static const unsigned char stage_chr0_tbl[ADV_STAGE_COUNT] = {
             14, 14, 14, 16, 15, 18, 17, 16, 17, 16, 15, 18
         };
         unsigned char bt = adv_boss_tbl[stage].type;
-        mmc1_set_chr1((adv_boss_rush && !adv.has_portal) ? ((bt < 14) ? boss_chr1_tbl[bt] : 1) : 13);
+        unsigned char h = adv_hero & 3;
+        unsigned char c1 = (adv_boss_rush && !adv.has_portal) ? ((bt < 14) ? boss_chr1_tbl[bt] : 1) : hero_trav_b2[h];
+        if (c1 == 1) c1 = hero_b1_b2[h];
+        else if (c1 == 4) c1 = hero_b4_b2[h];
+        mmc1_set_chr1(c1);
         c = stage_chr0_tbl[stage];
         if (!adv.has_portal) {
             if (bt == BOSS_GASHADOKURO) c = 6;

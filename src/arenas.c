@@ -80,7 +80,10 @@ void load_arena_b3(unsigned char idx) {
     if (idx >= ARENA_COUNT) idx = 0;
     arena_chr0_cur = arena_chr0_tbl[idx];
     MMC1_SET_CHR0(arena_chr0_cur);
-    mmc1_set_chr1(19);
+    {
+        static const unsigned char r_hero_b3[4] = { 13, 21, 22, 23 };
+        mmc1_set_chr1((game_mode == MODE_RANGE) ? r_hero_b3[adv_hero & 3] : 19);
+    }
     if (arena_chr0_cur) pal_bg(arena_pal_tbl[idx]);
     rows = all_arenas[idx];
     arena_has_spikes = arena_has_spikes_tbl[idx];

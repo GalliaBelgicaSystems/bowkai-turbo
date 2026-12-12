@@ -20,6 +20,7 @@ SPLASH_TILE_BASE = 0x90
 
 KENNEY_SHEET = os.path.join(REPO_ROOT, "assets", "kenney", "tilemap_packed.png")
 HERO_SHEET = os.path.join(REPO_ROOT, "assets", "hero_sprites.png")
+DIFF_HEROES_SHEET = os.path.join(REPO_ROOT, "assets", "reference", "different-heroes.png")
 SENGOKU_DIR = os.path.join(REPO_ROOT, "assets", "sengoku_bosses")
 TILE_STEP = 21
 
@@ -124,6 +125,148 @@ def hero_pose_16x16(hero_sheet, pose_idx):
     bl = [row_[:8] for row_ in cleaned[8:]]
     br = [row_[8:] for row_ in cleaned[8:]]
     return tl, tr, bl, br
+
+
+def load_alt_hero_poses():
+    """Extract & quantize SAMURAI, NINJA, and ASHIGARU (10 poses each, 16x16 2bpp)
+    from assets/reference/different-heroes.png.
+
+    Returns dict: {"samurai": [...10x (tl,tr,bl,br)], "ninja": [...], "ashigaru": [...]}.
+    Palette assignments in-game:
+      - SAMURAI  (Pal 0: 1=$0F black, 2=$16 crimson armor/bow, 3=$37 gold horns/skin)
+      - NINJA    (Pal 1: 1=$0F black suit/outline, 2=$12 cobalt shinobi cloth, 3=$30 silver headband/scarf/eyes)
+      - ASHIGARU (Pal 3: 1=$0F black outline/hakama, 2=$27 straw hat/vest/bow, 3=$30 bright face/highlights)
+    """
+    im = Image.open(DIFF_HEROES_SHEET).convert("RGBA")
+    w, h = im.size
+    px = im.load()
+
+    def classify_samurai(r, g, b, a):
+        if a < 128:
+            return 0
+        # Gold horns / peach face / bright highlights -> 3
+        if (r >= 170 and g >= 120) or (r >= 190 and g >= 140 and b >= 80):
+            return 3
+        # Crimson armor / kabuto / bow -> 2
+        if r >= 80 and r > g + 30 and r > b + 30:
+            return 2
+        # Black outline / dark indigo pants / boots -> 1
+        return 1
+
+    def classify_ninja(r, g, b, a):
+        if a < 128:
+            return 0
+        # Bright face, silver headband plate, white highlights, crimson scarf -> 3
+        if (r >= 150 and g >= 110) or (r >= 140 and g < 70 and b < 70):
+            return 3
+        # Deep black outline -> 1; navy/slate shinobi cloth -> 2
+        lum = 0.299 * r + 0.587 * g + 0.114 * b
+        if lum < 18 and b < 28:
+            return 1
+        return 2
+
+    def classify_ashigaru(r, g, b, a):
+        if a < 128:
+            return 0
+        # Bright face / light cream / white highlights -> 3
+        if r >= 185 and g >= 150 and b >= 95:
+            return 3
+        # Straw hat / tan lamellar vest / red headband / bow -> 2
+        if (r >= 85 and g >= 50) or (r >= 130 and g < 70 and b < 60):
+            return 2
+        # Dark outline / under-hat shadow / dark blue hakama / boots -> 1
+        return 1
+
+    row_defs = [
+        ("samurai",  127, 440, classify_samurai),
+        ("ninja",    643, 945, classify_ninja),
+        ("ashigaru", 1148, 1455, classify_ashigaru),
+    ]
+
+    result = {}
+    for name, y0, y1, clf in row_defs:
+        # Auto-detect the 10 horizontally separated pose bounding boxes in this row
+        cols = []
+        in_c = False
+        for x in range(w):
+            has = any(px[x, y][3] >= 128 for y in range(y0, y1 + 1, 2))
+            if has and not in_c:
+                x0 = x
+                in_c = True
+            elif not has and in_c:
+                if x - x0 >= 40:
+                    cols.append((x0, x - 1))
+                in_c = False
+        if in_c and w - x0 >= 40:
+            cols.append((x0, w - 1))
+        assert len(cols) == 10, f"Expected 10 poses for {name}, found {len(cols)}"
+
+        poses = []
+        for pose_idx, (cx0, cx1) in enumerate(cols):
+            # Tighten vertical bounding box per pose
+            py0, py1 = y1, y0
+            for y in range(y0, y1 + 1):
+                if any(px[x, y][3] >= 128 for x in range(cx0, cx1 + 1, 2)):
+                    if y < py0:
+                        py0 = y
+                    if y > py1:
+                        py1 = y
+            sw = cx1 - cx0 + 1
+            sh = py1 - py0 + 1
+
+            # Normalize heights so all poses align smoothly with 16x16 NES hitbox
+            if pose_idx == 8:  # DEAD / KO lying flat
+                nh = 7
+                nw = min(16, max(12, round(sw * (nh / sh))))
+            elif pose_idx == 6:  # DUCK crouching low
+                nh = 13
+                nw = min(16, max(11, round(sw * (nh / sh))))
+            else:
+                scale = min(16.0 / sw, 16.0 / sh)
+                nh = max(1, min(16, round(sh * scale)))
+                nw = max(1, min(16, round(sw * scale)))
+                # Keep standing/running silhouettes full 16px tall when aspect allows
+                if sh > sw and nh < 16:
+                    nh = 16
+                    nw = min(16, max(10, round(sw * (16.0 / sh))))
+
+            ox = (16 - nw) // 2
+            oy = 16 - nh
+
+            grid = [[0] * 16 for _ in range(16)]
+            for ty in range(nh):
+                sy0 = py0 + int(ty * sh / nh)
+                sy1 = py0 + max(int(ty * sh / nh) + 1, int((ty + 1) * sh / nh))
+                for tx in range(nw):
+                    sx0 = cx0 + int(tx * sw / nw)
+                    sx1 = cx0 + max(int(tx * sw / nw) + 1, int((tx + 1) * sw / nw))
+                    counts = [0, 0, 0, 0]
+                    for sy in range(sy0, min(py1 + 1, sy1)):
+                        for sx in range(sx0, min(cx1 + 1, sx1)):
+                            counts[clf(*px[sx, sy])] += 1
+                    total = max(1, (min(py1 + 1, sy1) - sy0) * (min(cx1 + 1, sx1) - sx0))
+                    fg = counts[1] + counts[2] + counts[3]
+                    if fg * 3 < total:
+                        continue
+                    # Preserve thin bright accents (horns/face/scarf/arrow) & primary armor/bow
+                    if counts[3] * 4 >= total and counts[3] >= counts[2] // 2:
+                        grid[oy + ty][ox + tx] = 3
+                    elif counts[2] * 4 >= total and counts[2] * 2 >= counts[1]:
+                        grid[oy + ty][ox + tx] = 2
+                    elif counts[3] >= counts[2] and counts[3] >= counts[1]:
+                        grid[oy + ty][ox + tx] = 3
+                    elif counts[2] >= counts[1]:
+                        grid[oy + ty][ox + tx] = 2
+                    else:
+                        grid[oy + ty][ox + tx] = 1
+
+            tl = [row_[:8] for row_ in grid[:8]]
+            tr = [row_[8:] for row_ in grid[:8]]
+            bl = [row_[:8] for row_ in grid[8:]]
+            br = [row_[8:] for row_ in grid[8:]]
+            poses.append((tl, tr, bl, br))
+        result[name] = poses
+    return result
 
 
 def kenney_char_16x16(sheet, row, col, add_bow=False):
@@ -4458,25 +4601,61 @@ def build_chr():
     pt0_phase1 = [make_parallax_shift_bank(b, 3) for b in (pt0_japan, pt0_ice, pt0_hell, pt0_wartorn, pt0_sky)]
     pt0_phase2 = [make_parallax_shift_bank(b, 5) for b in (pt0_japan, pt0_ice, pt0_hell, pt0_wartorn, pt0_sky)]
 
+    # Build hero-swapped PT1 banks for SAMURAI, NINJA, and ASHIGARU (from different-heroes.png):
+    #   Banks 21..23: Adventure Traversal + Shooting Range (copies of Bank 13 with hero poses swapped)
+    #   Banks 24..26: Boss Bank 1 (Daitengu / Kenshin — Stages 1, 6, 12) for Samurai / Ninja / Ashigaru
+    #   Banks 27..29: Boss Bank 4 (Oni — Stages 2, 10) for Samurai / Ninja / Ashigaru
+    alt_heroes = load_alt_hero_poses()
+    HERO_POSE_SLOTS = [
+        (0x00, 0), (0x04, 1), (0x08, 2), (0x0C, 3), (0x10, 4),
+        (0x14, 7), (0x18, 8), (0x1C, 6), (0x24, 5), (0x2C, 9),
+    ]
+
+    def make_hero_bank(base_pt1, hero_name):
+        b = list(base_pt1)
+        poses = alt_heroes[hero_name]
+        for base_idx, pose_idx in HERO_POSE_SLOTS:
+            tl, tr, bl, br = poses[pose_idx]
+            b[base_idx + 0] = encode_tile(tl)
+            b[base_idx + 1] = encode_tile(tr)
+            b[base_idx + 2] = encode_tile(bl)
+            b[base_idx + 3] = encode_tile(br)
+        return b
+
+    pt1_adv_samurai  = make_hero_bank(pt1_adv_enemies, "samurai")
+    pt1_adv_ninja    = make_hero_bank(pt1_adv_enemies, "ninja")
+    pt1_adv_ashigaru = make_hero_bank(pt1_adv_enemies, "ashigaru")
+
+    pt1_b1_samurai   = make_hero_bank(pt1, "samurai")
+    pt1_b1_ninja     = make_hero_bank(pt1, "ninja")
+    pt1_b1_ashigaru  = make_hero_bank(pt1, "ashigaru")
+
+    pt1_b4_samurai   = make_hero_bank(pt1_oni, "samurai")
+    pt1_b4_ninja     = make_hero_bank(pt1_oni, "ninja")
+    pt1_b4_ashigaru  = make_hero_bank(pt1_oni, "ashigaru")
+
     # 128 KB CHR-ROM = 32 x 4KB MMC1 banks (NES_CHR_BANKS = 16 in nes.cfg):
     #   Bank 0: PT0 default background (Splash, Title, Menu, Arcade)
-    #   Bank 1: PT1 Boss sprites (Daitengu, Kenshin, Shogun)
+    #   Bank 1: PT1 Boss sprites (Daitengu, Kenshin, Shogun — Bowkai hero)
     #   Bank 2: PT1 Yuki-Onna sprites
     #   Bank 3: PT1 Tsuchigumo sprites
-    #   Bank 4: PT1 Oni sprites (8 poses + 3x 16x16 shockwaves + rock debris)
+    #   Bank 4: PT1 Oni sprites (Bowkai hero)
     #   Bank 5: PT1 Gashadokuro sprites (48x16 spiky femur bone at 0xE0..0xEB)
     #   Bank 6: PT0 Gashadokuro IDLE (full-height 13x21 BG skeleton)
     #   Bank 7: PT0 Gashadokuro ROAR (full-height 13x21 roaring BG skeleton)
-    #   Bank 8: PT1 Nine-Tailed Fox / Tamamo sprites (run, jump, Kitsunebi fireballs, dedicated whip)
+    #   Bank 8: PT1 Nine-Tailed Fox / Tamamo sprites
     #   Bank 9: PT0 Yamata-no-Orochi full-screen 26x21 BG (frame 0)
-    #   Bank 10: PT0 Yamata-no-Orochi full-screen 26x21 BG (frame 1 breathing shimmer)
-    #   Bank 11: PT1 Yamata-no-Orochi sprites (16x16 head aura + 4 elemental attacks + neck/bite)
-    #   Bank 12: PT1 Nure-onna sprites (7 poses + hole portal + blazing fireball)
-    #   Bank 13: PT1 Adventure standard enemies + 5-Arrow Flight & Impact Atlas
+    #   Bank 10: PT0 Yamata-no-Orochi full-screen 26x21 BG (frame 1)
+    #   Bank 11: PT1 Yamata-no-Orochi sprites
+    #   Bank 12: PT1 Nure-onna sprites
+    #   Bank 13: PT1 Adventure standard enemies + 5-Arrow Atlas (Bowkai hero)
     #   Banks 14..18: PT0 Stage tilesets + Scenic Atlas: Japan, Ice, Hell, Wartorn, Sky
-    #   Bank 19: PT1 Arcade/Multiplayer/Trials sprites + 5-Arrow Flight & Impact Atlas
+    #   Bank 19: PT1 Arcade/Multiplayer/Trials sprites + 5-Arrow Atlas
     #   Bank 20: PT1 6-Frame Zone Teleportation Beam (mapped during adv.clear == 2)
-    #   Banks 21..31: 11 spare 4KB CHR banks for future themes/bosses
+    #   Banks 21..23: PT1 Adventure Traversal (Samurai, Ninja, Ashigaru)
+    #   Banks 24..26: PT1 Boss Bank 1 — Daitengu/Kenshin (Samurai, Ninja, Ashigaru)
+    #   Banks 27..29: PT1 Boss Bank 4 — Oni (Samurai, Ninja, Ashigaru)
+    #   Banks 30..31: 2 spare 4KB CHR banks
     chr_data = (
         b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1_tsuchi)
         + b"".join(pt1_oni) + b"".join(pt1_gasha) + b"".join(pt0_gasha_idle) + b"".join(pt0_gasha_roar)
@@ -4484,7 +4663,10 @@ def build_chr():
         + b"".join(pt1_nure) + b"".join(pt1_adv_enemies)
         + b"".join(pt0_japan) + b"".join(pt0_ice) + b"".join(pt0_hell) + b"".join(pt0_wartorn) + b"".join(pt0_sky)
         + b"".join(pt1_arcade) + b"".join(pt1_tele)
-        + b"".join(pt0) * 11
+        + b"".join(pt1_adv_samurai) + b"".join(pt1_adv_ninja) + b"".join(pt1_adv_ashigaru)
+        + b"".join(pt1_b1_samurai) + b"".join(pt1_b1_ninja) + b"".join(pt1_b1_ashigaru)
+        + b"".join(pt1_b4_samurai) + b"".join(pt1_b4_ninja) + b"".join(pt1_b4_ashigaru)
+        + b"".join(pt0) * 2
     )
     assert len(chr_data) == 131072, f"Expected 131072 bytes, got {len(chr_data)}"
 
@@ -4920,7 +5102,21 @@ def build_chr():
             blit_tile(p, pt0_sky, tidx, 6 + (i % 5) * 14, 6 + (i // 5) * 14, pal)
     save_preview("preview_sky_tileset.png", 6 + 5 * 14 + 2, 6 + 4 * 14 + 2, _draw_sky_tiles)
 
-    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 16 sprite/tile previews in assets/")
+    # 17. All 4 Playable Adventure Heroes (Bowkai, Samurai, Ninja, Ashigaru) x 10 poses
+    def _draw_all_heroes(p):
+        hero_rows = [
+            (pt1_adv_enemies,  PAL_CRIMSON),
+            (pt1_adv_samurai,  PAL_CRIMSON),
+            (pt1_adv_ninja,    PAL_BLUE),
+            (pt1_adv_ashigaru, PAL_GOLD),
+        ]
+        pose_order = [0x00, 0x04, 0x08, 0x0C, 0x10, 0x24, 0x1C, 0x14, 0x18, 0x2C]
+        for r, (bank, pal) in enumerate(hero_rows):
+            for c, tidx in enumerate(pose_order):
+                blit_grid(p, bank, tidx, 2, 2, 6 + c * 20, 6 + r * 22, pal)
+    save_preview("preview_heroes.png", 6 + 10 * 20 + 2, 6 + 4 * 22 + 2, _draw_all_heroes)
+
+    print(f"Generated {OUT_CHR} ({len(chr_data)} bytes), {OUT_PREVIEW}, and 17 sprite/tile previews in assets/")
 
 
 if __name__ == "__main__":

@@ -984,7 +984,13 @@ void adv_step_b1(unsigned char *vbuf) {
                 static const unsigned char b1_boss_chr1[14] = {
                     1, 1, 1, 8, 1, 1, 1, 8, 2, 3, 4, 5, 11, 12
                 };
-                mmc1_set_chr1((adv.boss_type < 14) ? b1_boss_chr1[adv.boss_type] : 1);
+                static const unsigned char b1_hero_b1[4] = { 1, 24, 25, 26 };
+                static const unsigned char b1_hero_b4[4] = { 4, 27, 28, 29 };
+                unsigned char c1 = (adv.boss_type < 14) ? b1_boss_chr1[adv.boss_type] : 1;
+                unsigned char h = adv_hero & 3;
+                if (c1 == 1) c1 = b1_hero_b1[h];
+                else if (c1 == 4) c1 = b1_hero_b4[h];
+                mmc1_set_chr1(c1);
             }
             if (adv.boss_type >= BOSS_YUKIONNA) {
                 for (i = 0; i < MAX_ADV_ENEMIES; i++) adv.en_type[i] = EN_NONE;

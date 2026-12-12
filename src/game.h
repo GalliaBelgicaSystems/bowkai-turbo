@@ -718,6 +718,7 @@ extern unsigned int adv_ay[MAX_ARROWS];
 extern unsigned int adv_pwx[MAX_PARTICLES];
 extern unsigned int adv_pwy[MAX_PARTICLES];
 extern unsigned char adv_stage_opt;
+extern unsigned char adv_hero;      /* 0=Bowkai, 1=Samurai, 2=Ninja, 3=Ashigaru */
 extern unsigned char adv_godmode;  /* 1=GODMODE (player can't die), 0=normal */
 extern unsigned char adv_boss_rush; /* 1=BOSS RUSH (fight all bosses in sequence), 0=normal */
 extern unsigned char adv_cp_active;

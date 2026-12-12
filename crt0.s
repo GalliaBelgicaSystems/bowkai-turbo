@@ -10,7 +10,7 @@
 	.exportzp _mmc1_bank,_adv_sp_idx,_adv_sp_x,_adv_sp_c,_nmi_cnt
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
 	.import _p_alive,_p_invuln,_p_px,_p_py,_p_ammo,_p_dash,_p_catch,_p_drop,_p_dash_cd,_p_tap_tmr,_p_duck,_p_cloak,_p_portal_cd
-	.import _p_draw,_p_facing,_p_aim,_p_ground,_p_wall,_p_vx,_p_anim,_p_shield,_p_wings,_winner_id
+	.import _p_draw,_p_facing,_p_aim,_p_ground,_p_wall,_p_vx,_p_anim,_p_shield,_p_wings,_winner_id,_adv_hero
 	.import _a_state,_a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age,_a_kind,_a_owner,_a_dir,_a_bounce,_frame_cnt
 	.import _pt_tmr,_pt_x,_pt_y,_pt_tile,_pt_pal
 	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol,_adv_c_rows
@@ -1951,6 +1951,7 @@ aim_ox_b2:   .byte 15, 12, 2, 248, 245, 248, 2, 12
 aim_oy_b2:   .byte  3, 249, 246, 249, 3, 13, 16, 13
 aim_tile_b2: .byte $29, $2B, $2A, $2B, $29, $2B, $2A, $2B
 aim_flip_b2: .byte $00, $00, $00, $40, $40, $C0, $80, $80
+hero_pal_b2: .byte 0, 0, 1, 3
 
 ; void __fastcall__ fast_archer_full_b2(void);
 ; Full 16x16 archer + catch + aim + shield/wings + crown OAM emitter for player _zp_i.
@@ -2080,6 +2081,13 @@ _fast_archer_full_b2:
 	sta <_zp_st
 	sta <TEMP+2
 	tya
+	bne @af_pal_ok
+	ldx _game_mode
+	cpx #3             ; MODE_ADVENTURE (3) or MODE_RANGE (4)
+	bcc @af_pal_ok
+	ldx _adv_hero
+	lda hero_pal_b2,x
+@af_pal_ok:
 	ldx _p_facing,y
 	beq :+
 	ora #$40

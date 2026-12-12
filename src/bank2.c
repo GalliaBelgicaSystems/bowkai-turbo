@@ -1015,8 +1015,18 @@ void render_sprites_b2(void) {
     spr_idx = 0;
 
     if (game_state == STATE_SPLASH || game_state == STATE_MENU) {
-        oam_hide_rest(0);
-        prev_spr = 0;
+        if (game_state == STATE_MENU && game_mode == MODE_ADVENTURE) {
+            /* Live animated 16x16 hero preview next to HERO row on Adventure Setup screen */
+            static const unsigned char prev_poses[4] = { SPR_RUN1, SPR_RUN2, SPR_DRAW, SPR_IDLE };
+            static const unsigned char prev_pals[4]  = { 0, 0, 1, 3 };
+            zp_sx = 224;
+            zp_sy = 66;
+            zp_st = prev_poses[(frame_cnt >> 4) & 3];
+            zp_sa = prev_pals[adv_hero & 3];
+            fast_archer_oam();
+        }
+        oam_hide_rest(spr_idx);
+        prev_spr = spr_idx;
         return;
     }
 

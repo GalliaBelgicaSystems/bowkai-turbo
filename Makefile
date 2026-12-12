@@ -9,11 +9,11 @@ OUT     = build/Bowkai.nes
 DIST    = dist/Bowkai.nes
 CHR     = assets/tiles.chr
 
-OBJ = src/main.o src/bank_x.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/adventure.o src/adv_load.o src/bank2.o src/firebar.o src/adv_rle.o src/adv_unpack.o src/adv_decode.o src/adv_tall_b5.o src/adv_actors_b5.o src/adv_zone0_b6.o src/music_b7.o src/music_b8.o src/music_b9.o crt0.o
+OBJ = src/main.o src/bank_x.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/adventure.o src/adv_load.o src/bank2.o src/firebar.o src/adv_rle.o src/adv_unpack.o src/adv_decode.o src/adv_tall_b5.o src/adv_actors_b5.o src/adv_zone0_b6.o src/music_b7.o src/music_b8.o src/music_b9.o src/adv_bg_b10.o crt0.o
 
 all: $(OUT)
 
-assets: tools/generate_chr.py assets/kenney/tilemap_packed.png assets/gallia_belgica_systems.png assets/hero_sprites.png assets/sengoku_bosses/*.png assets/reference/puff-smoke.png assets/reference/teleportation.png
+assets: tools/generate_chr.py assets/kenney/tilemap_packed.png assets/gallia_belgica_systems.png assets/hero_sprites.png assets/sengoku_bosses/*.png assets/reference/puff-smoke.png assets/reference/teleportation.png assets/reference/background-*.png
 	python3 tools/generate_chr.py
 
 arenas: arenas/registry.json arenas/*.json tools/arena_compiler/*.py
@@ -74,6 +74,7 @@ src/adv_actors_b5.o:    CFLAGS = $(CLOCAL) --code-name BANK5 --rodata-name RODAT
 src/music_b7.o:         CFLAGS = $(BASE) --code-name BANK7 --rodata-name RODATA7
 src/music_b8.o:         CFLAGS = $(BASE) --code-name BANK8 --rodata-name RODATA8
 src/music_b9.o:         CFLAGS = $(BASE) --code-name BANK9 --rodata-name RODATA9
+src/adv_bg_b10.o:       CFLAGS = $(BASE) --code-name BANK10 --rodata-name RODATA10 --bss-name ADV_BSS
 
 %.o: %.c
 	$(CC) -c $(CFLAGS) $< -o $@

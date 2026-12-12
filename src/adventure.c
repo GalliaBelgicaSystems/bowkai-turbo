@@ -1027,6 +1027,22 @@ void adv_step_b1(unsigned char *vbuf) {
         set_vram_update(vbuf);
         if (vram_ok) adv_vram_seq++;
     }
+
+    /* 3-step CHR-bank sky parallax (Banks 14..28: shift 0/3/5px).
+       0.5x horizontal scroll parallax + gentle wind drift; skips giant BG boss zones. */
+    if (!((adv.stage == 6 || adv.stage == 7) && !adv.has_portal)) {
+        static const unsigned char b1_stage_chr0[ADV_STAGE_COUNT] = {
+            14, 14, 14, 16, 15, 18, 17, 16, 17, 16, 15, 18
+        };
+        unsigned char p = (unsigned char)((adv.cam_x >> 2) + (frame_cnt >> 5));
+        unsigned char want;
+        p = (unsigned char)((p & 15) + (p >> 4));
+        p = (unsigned char)((p & 3) + (p >> 2));
+        if (p >= 6) p -= 6;
+        if (p >= 3) p -= 3;
+        want = (unsigned char)(b1_stage_chr0[adv.stage] + (p ? ((p == 1) ? 5 : 10) : 0));
+        MMC1_SET_CHR0(want);
+    }
     /* While unconfirmed, vbuf is left untouched and stays armed (the loop
        top deliberately does not clear it), so the NMI still picks up the
        pending unit on a later frame. */

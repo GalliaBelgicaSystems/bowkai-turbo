@@ -3636,6 +3636,274 @@ def build_chr():
     pt0_sky[0x88] = encode_tile(sky_rfl)                                                               # TILE_ROOF_L: Gold-trimmed celestial roof left
     pt0_sky[0x89] = encode_tile([list(reversed(row)) for row in sky_rfl])                              # TILE_ROOF_R: Gold-trimmed celestial roof right
 
+    # --- Scenic Background Atlas (0x7B..0x7E + 0x8C..0xFE) & 3-Step CHR Parallax (Banks 14..28) ---
+    # Replaces unused Splash/Title logo copies in stage PT0 banks (14..18) with modular multi-tile
+    # scenery extracted from assets/reference/background-{normal,icy,hellish,sky}.png:
+    #   0x8C..0x90 (5):  Seamless 8px-period parallax sky clouds, wisps/embers & horizon mist (shifted 0/3/5px)
+    #   0x91..0xAE (30): 10x4 (80x32) Mt. Fuji / Erupting Lava Volcano
+    #   0xAF..0xC0 (18): 4x5  (32x40) 5-Story Pagoda
+    #   0xC1..0xD2 (18): 6x3  (48x24) Grand Shrine / Temple Hall
+    #   0xD3..0xE0 (14): 4x4  (32x32) Large Sakura / Frost / Flaming / Celestial Tree
+    #   0xE1..0xEC (12): 6x2  (48x16) Distant Mountain Range Strip
+    #   0xED..0xF4 (8):  4x2  (32x16) Fluffy Cloud (Floating Cloud-Island Shrines in Sky theme)
+    #   0xF5..0xFA (6):  3x2  (24x16) Distant Village Rooftops
+    #   0xFB..0xFE (4):  2x2  (16x16) Pine Bonsai Tree
+    #   0x7B..0x7C (2):  1x2  (8x16)  Tall Stone Lantern
+    #   0x7D..0x7E (2):  2x1  (16x8)  Wooden Lattice Fence
+    def _decode_t(tb):
+        g = [[0] * 8 for _ in range(8)]
+        for y in range(8):
+            b0, b1 = tb[y], tb[y + 8]
+            for x in range(8):
+                bit = 7 - x
+                g[y][x] = ((b0 >> bit) & 1) | (((b1 >> bit) & 1) << 1)
+        return g
+
+    def _seal_solid_tiles(bank):
+        # Prevent colored sky (index 0) from leaking through mortar/holes in solid ground/wall tiles
+        for idx in (0x10, 0x11, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E):
+            g = _decode_t(bank[idx])
+            changed = False
+            for y in range(8):
+                for x in range(8):
+                    if g[y][x] == 0:
+                        g[y][x] = 1
+                        changed = True
+            if changed:
+                bank[idx] = encode_tile(g)
+
+    bg_sheets = {
+        k: Image.open(os.path.join(REPO_ROOT, "assets", "reference", f"background-{k}.png")).convert("RGBA")
+        for k in ("normal", "icy", "hellish", "sky")
+    }
+
+    def quant_bg_stamp(sheet_im, bbox, tw, th, theme, mode):
+        x0, y0, x1, y1 = bbox
+        sub = sheet_im.crop((x0, y0, x1, y1))
+        sw, sh = sub.size
+        spx = sub.load()
+        nw, nh = tw * 8, th * 8
+        grid = [[0] * nw for _ in range(nh)]
+        for ty in range(nh):
+            sy0 = int(ty * sh / nh)
+            sy1 = max(sy0 + 1, int((ty + 1) * sh / nh))
+            for tx in range(nw):
+                sx0 = int(tx * sw / nw)
+                sx1 = max(sx0 + 1, int((tx + 1) * sw / nw))
+                c = [0, 0, 0, 0]
+                for sy in range(sy0, min(sh, sy1)):
+                    for sx in range(sx0, min(sw, sx1)):
+                        r, g, b, a = spx[sx, sy]
+                        if a < 100 or (r > 248 and g > 248 and b > 248):
+                            c[0] += 1
+                        else:
+                            lum = 0.299 * r + 0.587 * g + 0.114 * b
+                            if theme == "hellish":
+                                if (r > 180 and g > 105) or lum > 175:
+                                    c[3] += 2
+                                elif lum < 52:
+                                    c[1] += 1
+                                else:
+                                    c[2] += 1
+                            elif theme == "sky":
+                                if mode in ("fuji", "mtn"):
+                                    if lum > 225:
+                                        c[3] += 1
+                                    elif r > b + 20 and lum > 155:
+                                        c[2] += 2  # golden sunlit highlight
+                                    elif lum > 165:
+                                        c[3] += 1
+                                    else:
+                                        c[1] += 1  # jade/teal mountain body
+                                elif mode == "cloud":
+                                    if lum > 225:
+                                        c[3] += 1
+                                    elif lum > 155:
+                                        c[2] += 1
+                                    else:
+                                        c[1] += 1
+                                elif mode == "tree":
+                                    if lum > 215:
+                                        c[3] += 1
+                                    elif lum > 140:
+                                        c[2] += 1
+                                    else:
+                                        c[1] += 1
+                                else:
+                                    if lum < 95:
+                                        c[1] += 1
+                                    elif lum > 200:
+                                        c[3] += 1
+                                    else:
+                                        c[2] += 1
+                            elif theme == "icy":
+                                if mode in ("fuji", "mtn", "cloud"):
+                                    if lum > 210:
+                                        c[3] += 1
+                                    elif lum > 115:
+                                        c[2] += 1
+                                    else:
+                                        c[1] += 1
+                                elif mode == "tree":
+                                    if lum > 205:
+                                        c[3] += 1
+                                    elif lum > 120:
+                                        c[2] += 1
+                                    else:
+                                        c[1] += 1
+                                else:
+                                    if lum < 85:
+                                        c[1] += 1
+                                    elif lum > 190:
+                                        c[3] += 1
+                                    else:
+                                        c[2] += 1
+                            else:  # normal / wartorn
+                                if mode == "bonsai":
+                                    if g > r + 15 and g > 85:
+                                        c[3 if g > 130 else 2] += 2
+                                    elif lum < 95:
+                                        c[1] += 1
+                                    else:
+                                        c[2] += 1
+                                elif mode == "cloud":
+                                    if lum > 222:
+                                        c[3] += 1
+                                    elif lum > 170:
+                                        c[2] += 1
+                                    else:
+                                        c[1] += 1
+                                elif mode in ("fuji", "mtn"):
+                                    if lum > 200:
+                                        c[3] += 1
+                                    elif lum > 102:
+                                        c[2] += 1
+                                    else:
+                                        c[1] += 1
+                                elif mode == "tree":
+                                    if lum < 95:
+                                        c[1] += 1
+                                    elif lum > 188:
+                                        c[3] += 1
+                                    else:
+                                        c[2] += 1
+                                else:
+                                    if lum < 85:
+                                        c[1] += 1
+                                    elif lum > 185:
+                                        c[3] += 1
+                                    else:
+                                        c[2] += 1
+                fg = c[1] + c[2] + c[3]
+                tot = fg + c[0]
+                if fg * 3 < tot:
+                    grid[ty][tx] = 0
+                elif c[3] >= c[2] and c[3] >= c[1]:
+                    grid[ty][tx] = 3
+                elif c[2] >= c[1]:
+                    grid[ty][tx] = 2
+                else:
+                    grid[ty][tx] = 1
+        return grid
+
+    def _put_grid_masked(bank, base_idx, g, rc_list):
+        for off_i, (tr, tc) in enumerate(rc_list):
+            bank[base_idx + off_i] = encode_tile([[g[tr * 8 + y][tc * 8 + x] for x in range(8)] for y in range(8)])
+
+    FUJI_RC = (
+        [(0, c) for c in range(3, 7)]
+        + [(1, c) for c in range(2, 8)]
+        + [(2, c) for c in range(10)]
+        + [(3, c) for c in range(10)]
+    )
+    PAGODA_RC = [(0, 1), (0, 2)] + [(r, c) for r in range(1, 5) for c in range(4)]
+    SHRINE_RC = [(r, c) for r in range(3) for c in range(6)]
+    TREE_RC   = [(r, c) for r in range(3) for c in range(4)] + [(3, 1), (3, 2)]
+    MTNS_RC   = [(r, c) for r in range(2) for c in range(6)]
+    CLOUD_RC  = [(r, c) for r in range(2) for c in range(4)]
+    VILL_RC   = [(r, c) for r in range(2) for c in range(3)]
+    BONSAI_RC = [(r, c) for r in range(2) for c in range(2)]
+
+    # Seamless 8px-period parallax sky tiles (0x8C..0x90) tailored per theme
+    PARALLAX_TILES = {
+        "normal": [
+            ["........", "..333...", ".333332.", "33333332", "22333222", ".22222..", "........", "........"],
+            ["........", "........", ".22332..", "23333322", "2222222.", "........", "........", "........"],
+            ["........", ".33.....", "........", ".....22.", "........", "..232...", "........", "........"],
+            ["........", "....22..", "........", ".32.....", "........", "......2.", "........", "........"],
+            ["........", "........", "........", "..222...", ".23332..", "22222222", "11222211", "11111111"],
+        ],
+        "icy": [
+            ["........", ".3333...", "3333332.", "23333332", "22222222", "..222...", "........", "........"],
+            ["........", "..3.....", "........", "......2.", ".2......", "....3...", "........", "........"],
+            ["..3.....", "........", "......3.", "........", "...2....", "........", ".3......", ".....2.."],
+            [".....3..", "........", ".2......", "........", "......3.", "........", "..2.....", "........"],
+            ["........", "........", "..33....", ".33332..", "22333222", "22222222", "12222221", "11111111"],
+        ],
+        "hellish": [
+            ["........", ".2221...", "2222211.", "12322221", "11221111", "..111...", "........", "........"],
+            ["........", "........", "12221...", "12232211", "1111111.", "........", "........", "........"],
+            ["........", "..3.....", "........", ".....2..", "........", ".2......", "....3...", "........"],
+            ["........", ".....2..", "..3.....", "........", "......2.", "........", ".3......", "........"],
+            ["........", "........", "........", "..221...", "1232211.", "11222111", "11111111", "11111111"],
+        ],
+        "wartorn": [
+            ["........", "..221...", ".222211.", "12222221", "1112111.", "........", "........", "........"],
+            ["........", "........", ".1221...", "12222211", "111111..", "........", "........", "........"],
+            ["........", "...2....", "........", "......3.", "........", ".2......", "........", "....2..."],
+            ["........", ".3......", "........", "....2...", "........", "......2.", "........", "..2....."],
+            ["........", "........", "........", "..121...", ".122211.", "11222111", "11111111", "11111111"],
+        ],
+        "sky": [
+            ["........", "..3333..", ".333333.", "33333332", "23333322", ".222222.", "........", "........"],
+            ["........", "........", "..333...", ".333332.", "22333222", "........", "........", "........"],
+            ["........", "..3.....", ".323....", "..3.....", "........", ".....2..", "........", "........"],
+            ["........", ".....3..", "........", ".2......", "........", "...3....", "..323...", "...3...."],
+            ["........", "........", ".333....", "333332..", "33333332", "23333322", "22232222", "12222212"],
+        ],
+    }
+
+    def populate_stage_scenery(bank, theme_key):
+        _seal_solid_tiles(bank)
+        # Clear unused logo range 0x8C..0xFF cleanly
+        for idx in range(0x8C, 0x100):
+            bank[idx] = empty_tile()
+        # Parallax tiles 0x8C..0x90
+        for off_i, rows in enumerate(PARALLAX_TILES[theme_key]):
+            bank[0x8C + off_i] = encode_tile(parse_8x8(rows))
+        # Choose source sheet(s): wartorn blends hellish architecture/ruins with dark normal terrain
+        src_main = bg_sheets["hellish" if theme_key == "wartorn" else theme_key]
+        src_norm = bg_sheets["normal"]
+        q_theme  = "hellish" if theme_key == "wartorn" else theme_key
+
+        _put_grid_masked(bank, 0x91, quant_bg_stamp(src_main, (56, 136, 1312, 712), 10, 4, q_theme, "fuji"), FUJI_RC)
+        _put_grid_masked(bank, 0xAF, quant_bg_stamp(src_main, (1344, 400, 1648, 960), 4, 5, q_theme, "bldg"), PAGODA_RC)
+        _put_grid_masked(bank, 0xC1, quant_bg_stamp(src_main, (1672, 664, 2160, 960), 6, 3, q_theme, "bldg"), SHRINE_RC)
+        _put_grid_masked(bank, 0xD3, quant_bg_stamp(src_main, (56, 776, 648, 1256), 4, 4, q_theme, "tree"), TREE_RC)
+        _put_grid_masked(bank, 0xE1, quant_bg_stamp(src_main, (56, 1320, 1360, 1480), 6, 2, q_theme, "mtn"), MTNS_RC)
+        cloud_box = (1680, 448, 2672, 624) if theme_key == "sky" else (1360, 72, 1976, 200)
+        _put_grid_masked(bank, 0xED, quant_bg_stamp(src_main, cloud_box, 4, 2, q_theme, "cloud"), CLOUD_RC)
+        _put_grid_masked(bank, 0xF5, quant_bg_stamp(src_main, (2432, 856, 2672, 960), 3, 2, q_theme, "bldg"), VILL_RC)
+        b_im = src_norm if theme_key in ("normal", "wartorn") else src_main
+        b_th = "normal" if theme_key in ("normal", "wartorn") else q_theme
+        _put_grid_masked(bank, 0xFB, quant_bg_stamp(b_im, (2392, 1024, 2672, 1256), 2, 2, b_th, "bonsai" if b_th == "normal" else "tree"), BONSAI_RC)
+        _put_grid_masked(bank, 0x7B, quant_bg_stamp(src_main, (1960, 1360, 2024, 1480), 1, 2, q_theme, "bldg"), [(0, 0), (1, 0)])
+        _put_grid_masked(bank, 0x7D, quant_bg_stamp(src_main, (2160, 1408, 2448, 1480), 2, 1, q_theme, "bldg"), [(0, 0), (0, 1)])
+
+    def make_parallax_shift_bank(base_bank, shift_px):
+        nb = list(base_bank)
+        for idx in range(0x8C, 0x91):
+            g = _decode_t(base_bank[idx])
+            sg = [[row[(x - shift_px) & 7] for x in range(8)] for row in g]
+            nb[idx] = encode_tile(sg)
+        return nb
+
+    for bank_ref, t_key in ((pt0_japan, "normal"), (pt0_ice, "icy"), (pt0_hell, "hellish"), (pt0_wartorn, "wartorn"), (pt0_sky, "sky")):
+        populate_stage_scenery(bank_ref, t_key)
+
+    pt0_phase1 = [make_parallax_shift_bank(b, 3) for b in (pt0_japan, pt0_ice, pt0_hell, pt0_wartorn, pt0_sky)]
+    pt0_phase2 = [make_parallax_shift_bank(b, 5) for b in (pt0_japan, pt0_ice, pt0_hell, pt0_wartorn, pt0_sky)]
+
     # 128 KB CHR-ROM = 32 x 4KB MMC1 banks (NES_CHR_BANKS = 16 in nes.cfg):
     #   Bank 0: PT0 default background (Splash, Title, Menu, Arcade)
     #   Bank 1: PT1 default sprites (Daitengu, Kenshin, Arcade powerup labels)
@@ -3650,19 +3918,20 @@ def build_chr():
     #   Bank 10: PT0 Yamata-no-Orochi full-screen 26x21 BG (frame 1 breathing shimmer)
     #   Bank 11: PT1 Yamata-no-Orochi sprites (16x16 head aura + 4 elemental attacks + neck/bite)
     #   Bank 12: PT1 Nure-onna sprites (7 poses + hole portal + blazing fireball)
-    #   Bank 13: PT1 Adventure standard enemies (Wanyudo 0x60..0x6F + Flying Tengu 0x70..0x7F + powerup labels)
-    #   Bank 14: PT0 Generic Japanese tileset (Stages 1, 2, 3 from assets/reference/japanese-tileset.png)
-    #   Bank 15: PT0 Icy Japanese tileset (Stages 5 & 11 Yuki-Onna Ice levels from assets/reference/ice-tileset.png)
-    #   Bank 16: PT0 Hellish Volcanic Jigoku tileset (Stages 4, 8 Z0, 10 from assets/reference/hell-tileset.png)
-    #   Bank 17: PT0 War-Torn Sengoku Battlefield tileset (Stages 7 Z0, 9 from assets/reference/wartorn-tileset.png)
-    #   Bank 18: PT0 Celestial Sky Palace tileset (Stages 6 & 12 from assets/reference/sky-tileset.png)
-    #   Banks 19..31: 13 spare 4KB CHR banks for future themes/bosses
+    #   Bank 13: PT1 Adventure standard enemies + 6-frame Zone Teleportation Beam
+    #   Banks 14..18: PT0 Stage tilesets + Scenic Atlas (Phase 0, shift 0px): Japan, Ice, Hell, Wartorn, Sky
+    #   Banks 19..23: PT0 Stage tilesets + Scenic Atlas (Phase 1, shift 3px): Japan, Ice, Hell, Wartorn, Sky
+    #   Banks 24..28: PT0 Stage tilesets + Scenic Atlas (Phase 2, shift 5px): Japan, Ice, Hell, Wartorn, Sky
+    #   Banks 29..31: 3 spare 4KB CHR banks for future themes/bosses
     chr_data = (
         b"".join(pt0) + b"".join(pt1) + b"".join(pt1_yuki) + b"".join(pt1_tsuchi)
         + b"".join(pt1_oni) + b"".join(pt1_gasha) + b"".join(pt0_gasha_idle) + b"".join(pt0_gasha_roar)
         + b"".join(pt1_fox) + b"".join(pt0_orochi0) + b"".join(pt0_orochi1) + b"".join(pt1_orochi)
-        + b"".join(pt1_nure) + b"".join(pt1_adv_enemies) + b"".join(pt0_japan) + b"".join(pt0_ice)
-        + b"".join(pt0_hell) + b"".join(pt0_wartorn) + b"".join(pt0_sky) + b"".join(pt0) * 13
+        + b"".join(pt1_nure) + b"".join(pt1_adv_enemies)
+        + b"".join(pt0_japan) + b"".join(pt0_ice) + b"".join(pt0_hell) + b"".join(pt0_wartorn) + b"".join(pt0_sky)
+        + b"".join(b"".join(b) for b in pt0_phase1)
+        + b"".join(b"".join(b) for b in pt0_phase2)
+        + b"".join(pt0) * 3
     )
     assert len(chr_data) == 131072, f"Expected 131072 bytes, got {len(chr_data)}"
 

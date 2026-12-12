@@ -757,6 +757,7 @@ void adv_restore_view_vram_b2(void);
 void adv_decode_rle_fixed(unsigned char stage, unsigned char zone);
 void adv_decode_bank4(unsigned char stage);
 void adv_decode_zone0_b6(unsigned char stage);
+void adv_paint_backdrop_b10(unsigned char stage);
 void build_match_award_b1(char *out);
 
 /* Bank 1 -> Bank 0 -> Bank 1 SFX bridge (shared with bank_sfx in fixed bank) */

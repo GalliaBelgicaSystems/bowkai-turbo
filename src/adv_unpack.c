@@ -83,6 +83,14 @@ static unsigned char u_char_to_tile(unsigned char stage, char ch) {
     }
 }
 
+static const unsigned char u_q_mask[4] = { 0x03, 0x0C, 0x30, 0xC0 };
+static const unsigned char u_q_val[16] = {
+    0x00, 0x00, 0x00, 0x00,
+    0x01, 0x04, 0x10, 0x40,
+    0x02, 0x08, 0x20, 0x80,
+    0x03, 0x0C, 0x30, 0xC0
+};
+
 static unsigned char u_tile_pal(unsigned char t) {
     if (t == TILE_STONE_TOP || t == TILE_STONE || (t >= TILE_CRACKED && t <= TILE_SAND_FILL) ||
         t == TILE_BAMBOO || t == TILE_BAMBOO_LF || t == TILE_MOUNT)
@@ -99,8 +107,11 @@ void adv_decode_bank4(unsigned char stage) {
     const AdvEnDef *ets;
     const AdvPupDef *pus;
     unsigned char ncols, nrows, r, c, t, cnt, p2, sr, sh;
+    unsigned char q, rem, n, row_qhi;
     unsigned int aidx;
     unsigned char tall, stride;
+    unsigned char *ap;
+    const unsigned char *pv;
     if (stage >= ADV_STAGE_COUNT) stage = 0;
     ncols = adv_b4_cols[stage];
     nrows = adv_b4_rows[stage];
@@ -152,36 +163,72 @@ void adv_decode_bank4(unsigned char stage) {
         unsigned int row_off = 0;
         unsigned int row_step = 1U << stride;
         unsigned char *dst = arena_map;
+        unsigned char *row_ap = adv_attrs;
+        row_qhi = (unsigned char)(ARENA_ROW_OFF & 2);
         while (*rle) {
             if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
             cnt = *rle++;
             t = u_char_to_tile(stage, (char)(*rle++));
             p2 = (t != TILE_EMPTY) ? u_tile_pal(t) : 0;
-            while (cnt-- && r < nrows) {
-                *dst++ = t;
-                if (p2 != 0) {
-                    if (tall) {
-                        sr = (unsigned char)((r + ARENA_ROW_OFF) % 30);
-                        sh = (unsigned char)(((sr & 2) << 1) | (c & 2));
-                        if (ncols > 64) {
-                            aidx = (((unsigned int)(sr >> 2) & 7) << 6) | (c >> 2);
-                        } else {
-                            aidx = (((unsigned int)(sr >> 2) & 7) << 3) | ((c & 31) >> 2) |
-                                   ((c & 32) ? 64 : 0);
+            if (p2 == 0) {
+                while (cnt && r < nrows) {
+                    rem = (unsigned char)(ncols - c);
+                    n = (cnt < rem) ? cnt : rem;
+                    cnt = (unsigned char)(cnt - n);
+                    c = (unsigned char)(c + n);
+                    memfill(dst, t, n);
+                    dst += n;
+                    if (c == ncols) {
+                        c = 0; r++;
+                        row_off += row_step;
+                        dst = arena_map + row_off;
+                        if (!tall) {
+                            sr = (unsigned char)(r + ARENA_ROW_OFF);
+                            row_qhi = (unsigned char)(sr & 2);
+                            row_ap = adv_attrs + (((unsigned int)(sr >> 2)) << 6);
                         }
-                    } else {
-                        sr = r + ARENA_ROW_OFF;
-                        sh = (unsigned char)(((sr & 2) << 1) | (c & 2));
-                        aidx = (((unsigned int)sr >> 2) << 6) | (c >> 2);
+                        if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
                     }
-                    adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | (p2 << sh));
                 }
-                c++;
-                if (c == ncols) {
-                    c = 0; r++;
-                    row_off += row_step;
-                    dst = arena_map + row_off;
-                    if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
+            } else if (!tall) {
+                pv = &u_q_val[p2 << 2];
+                while (cnt-- && r < nrows) {
+                    q = (unsigned char)(row_qhi | ((c & 2) >> 1));
+                    ap = row_ap + (c >> 2);
+                    *dst++ = t;
+                    *ap = (unsigned char)((*ap & ~(unsigned int)u_q_mask[q]) | pv[q]);
+                    c++;
+                    if (c == ncols) {
+                        c = 0; r++;
+                        row_off += row_step;
+                        dst = arena_map + row_off;
+                        sr = (unsigned char)(r + ARENA_ROW_OFF);
+                        row_qhi = (unsigned char)(sr & 2);
+                        row_ap = adv_attrs + (((unsigned int)(sr >> 2)) << 6);
+                        if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
+                    }
+                }
+            } else {
+                pv = &u_q_val[p2 << 2];
+                while (cnt-- && r < nrows) {
+                    *dst++ = t;
+                    sr = (unsigned char)((r + ARENA_ROW_OFF) % 30);
+                    q = (unsigned char)((sr & 2) | ((c & 2) >> 1));
+                    if (ncols > 64) {
+                        aidx = (((unsigned int)(sr >> 2) & 7) << 6) | (c >> 2);
+                    } else {
+                        aidx = (((unsigned int)(sr >> 2) & 7) << 3) | ((c & 31) >> 2) |
+                               ((c & 32) ? 64 : 0);
+                    }
+                    ap = adv_attrs + aidx;
+                    *ap = (unsigned char)((*ap & ~(unsigned int)u_q_mask[q]) | pv[q]);
+                    c++;
+                    if (c == ncols) {
+                        c = 0; r++;
+                        row_off += row_step;
+                        dst = arena_map + row_off;
+                        if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
+                    }
                 }
             }
         }

@@ -640,26 +640,73 @@ static void adv_custom_slope_ladder_b11(void) {
     if (b11_px >= adv.cols) return;
     b11_u2 = adv.py + PLR_H;
 
-    /* 1. Diagonal 45-degree slope snap ([b2..b3-1] = /, [b3..b4-1] = \) */
+    /* 1. Diagonal 45-degree slope snap ([b2..b3-1] = /, [b3..b4-1] = \)
+       Probe leading edges (right edge for '/', left edge for '\') and snap flush
+       at the top 2px of a slope tile so walking off the apex onto flat solid ground
+       never snags on the adjacent ground tile's side wall! */
     if (p_vy[0] >= 0 && b11_u2 >= ARENA_Y_TOP && adv_rbounds[2] < adv_rbounds[4]) {
         b11_py = (unsigned char)((b11_u2 - ARENA_Y_TOP) >> 3);
         if (b11_py < adv.rows) {
-            b11_a = arena_map[((unsigned int)b11_py << b11_c) | b11_px];
-            if ((b11_a < adv_rbounds[2] || b11_a >= adv_rbounds[4]) && b11_py > 0) {
-                b11_b = arena_map[((unsigned int)(b11_py - 1) << b11_c) | b11_px];
-                if (b11_b >= adv_rbounds[2] && b11_b < adv_rbounds[4]) { b11_py--; b11_a = b11_b; }
+            b11_a = 0;
+            /* 1a. Upward slope '/' — probe right-side leading edge (adv.px + PLR_W - 2) */
+            if (adv_rbounds[2] < adv_rbounds[3]) {
+                b11_u1 = adv.px + (PLR_W - 2);
+                b11_px = (unsigned char)(b11_u1 >> 3);
+                if (b11_px < adv.cols) {
+                    b11_b = arena_map[((unsigned int)b11_py << b11_c) | b11_px];
+                    b11_i = b11_py;
+                    if ((b11_b < adv_rbounds[2] || b11_b >= adv_rbounds[3]) && b11_i > 0) {
+                        b11_b = arena_map[((unsigned int)(b11_i - 1) << b11_c) | b11_px];
+                        if (b11_b >= adv_rbounds[2] && b11_b < adv_rbounds[3]) b11_i--;
+                    }
+                    if (b11_b >= adv_rbounds[2] && b11_b < adv_rbounds[3]) {
+                        b11_a = (unsigned char)(b11_u1 & 7);
+                        b11_maxx = (unsigned int)ARENA_Y_TOP + ((unsigned int)b11_i << 3) +
+                                   ((b11_a >= 6) ? 0 : (unsigned char)(7 - b11_a));
+                        if (b11_u2 + 4 >= b11_maxx) {
+                            adv.py = b11_maxx - PLR_H;
+                            p_suby[0] = 0; p_vy[0] = 0; p_ground[0] = 1;
+                            p_py[0] = (unsigned char)(adv.py - adv.cam_y);
+                            b11_a = 1;
+                        } else {
+                            b11_a = 0;
+                        }
+                    } else {
+                        b11_a = 0;
+                    }
+                }
             }
-            if (b11_a >= adv_rbounds[2] && b11_a < adv_rbounds[4]) {
-                b11_i = (unsigned char)(b11_u1 & 7);
-                b11_maxx = (unsigned int)ARENA_Y_TOP + ((unsigned int)b11_py << 3) +
-                           ((b11_a < adv_rbounds[3]) ? (unsigned char)(7 - b11_i) : b11_i);
-                if (b11_u2 + 3 >= b11_maxx) {
-                    adv.py = b11_maxx - PLR_H;
-                    p_suby[0] = 0; p_vy[0] = 0; p_ground[0] = 1;
+            /* 1b. Downward slope '\' — probe left-side leading edge (adv.px + 1) */
+            if (!b11_a && adv_rbounds[3] < adv_rbounds[4]) {
+                b11_u1 = adv.px + 1;
+                b11_px = (unsigned char)(b11_u1 >> 3);
+                if (b11_px < adv.cols) {
+                    b11_b = arena_map[((unsigned int)b11_py << b11_c) | b11_px];
+                    b11_i = b11_py;
+                    if ((b11_b < adv_rbounds[3] || b11_b >= adv_rbounds[4]) && b11_i > 0) {
+                        b11_b = arena_map[((unsigned int)(b11_i - 1) << b11_c) | b11_px];
+                        if (b11_b >= adv_rbounds[3] && b11_b < adv_rbounds[4]) b11_i--;
+                    }
+                    if (b11_b >= adv_rbounds[3] && b11_b < adv_rbounds[4]) {
+                        b11_a = (unsigned char)(b11_u1 & 7);
+                        b11_maxx = (unsigned int)ARENA_Y_TOP + ((unsigned int)b11_i << 3) +
+                                   ((b11_a <= 1) ? 0 : b11_a);
+                        if (b11_u2 + 4 >= b11_maxx) {
+                            adv.py = b11_maxx - PLR_H;
+                            p_suby[0] = 0; p_vy[0] = 0; p_ground[0] = 1;
+                            p_py[0] = (unsigned char)(adv.py - adv.cam_y);
+                        }
+                    }
                 }
             }
         }
     }
+
+    /* Restore center X / feet Y for ladder check below */
+    b11_u1 = adv.px + (PLR_W >> 1);
+    b11_px = (unsigned char)(b11_u1 >> 3);
+    if (b11_px >= adv.cols) return;
+    b11_u2 = adv.py + PLR_H;
 
     /* 2. Climbable ladder ([b4..b5-1]) */
     if (!(pad_trig[0] & PAD_A) && adv.py + 7 >= ARENA_Y_TOP && adv_rbounds[4] < adv_rbounds[5]) {

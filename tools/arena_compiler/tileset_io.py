@@ -32,7 +32,7 @@ BUILTIN_IDS = {"classic", "japan", "lv2_bamboo", "lv3_shrine", "ice", "hell", "w
 FREE_BANK_RANGE = list(range(48, 64))  # 16 free 4KB CHR0 banks in 256KB tiles.chr
 
 # Dynamic role-ordered 8x8 tile packing inside a custom 4KB CHR0 bank (banks 48..63).
-# Preserves HUD/font (0x00..0x06, 0x10..0x1F, 0x20..0x5A) and packs ALL 174 remaining slots
+# Preserves HUD/font (0x00..0x0A, 0x10..0x1F, 0x20..0x5A) and packs ALL 170 remaining slots
 # dynamically across roles with zero wasted per-role headroom:
 #   solid   : 0x60 .. b_solid - 1
 #   oneway  : b_solid .. b_oneway - 1
@@ -40,10 +40,10 @@ FREE_BANK_RANGE = list(range(48, 64))  # 16 free 4KB CHR0 banks in 256KB tiles.c
 #   slope_l : b_hazard .. b_slopel - 1
 #   slope_r : b_slopel .. b_sloper - 1
 #   ladder  : b_sloper .. b_ladder - 1
-#   decor   : b_ladder .. 0xFF, then 0x07..0x0F, then 0x5B..0x5F
+#   decor   : b_ladder .. 0xFF, then 0x0B..0x0F, then 0x5B..0x5F
 FG_ROLES = ("solid", "oneway", "hazard", "slope_l", "slope_r", "ladder")
 ALL_TILE_ROLES = FG_ROLES + ("decor",)
-DECOR_EXTRA_SLOTS = list(range(0x07, 0x10)) + list(range(0x5B, 0x60))
+DECOR_EXTRA_SLOTS = list(range(0x0B, 0x10)) + list(range(0x5B, 0x60))
 ELEMENT_TILE_SLOTS = list(range(0x60, 0x100)) + DECOR_EXTRA_SLOTS
 DEFAULT_ROLE_BOUNDS = [0x90, 0xA0, 0xB0, 0xB8, 0xC0, 0xC8]
 

@@ -14,7 +14,7 @@ export interface RgbTuple {
   b: number;
 }
 
-export const MAX_ELEMENT_CHR_SLOTS = 174;
+export const MAX_ELEMENT_CHR_SLOTS = 170;
 
 export function hexToRgb(hex: string): RgbTuple {
   const h = hex.replace('#', '');

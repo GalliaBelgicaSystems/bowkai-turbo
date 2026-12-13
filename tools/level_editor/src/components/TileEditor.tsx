@@ -11,6 +11,7 @@ import {
   saveChrTile,
 } from '../io/api';
 import { PngImportWizard } from './PngImportWizard';
+import { ShiftFillMode, shiftPixelGrid } from '../utils/nesColor';
 
 type TileTool = 'pencil' | 'eraser' | 'fill' | 'eyedropper';
 type FitMode = 'contain' | 'cover' | 'stretch';
@@ -208,6 +209,8 @@ export const TileEditor: React.FC<TileEditorProps> = ({
   const [redoStack, setRedoStack] = useState<number[][][]>([]);
   const [dirty, setDirty] = useState(false);
   const [isPainting, setIsPainting] = useState(false);
+  const [shiftAmount, setShiftAmount] = useState<number>(1);
+  const [shiftFill, setShiftFill] = useState<ShiftFillMode>(0);
 
   // PNG Import state
   const [showWizard, setShowWizard] = useState(false);
@@ -1001,6 +1004,82 @@ export const TileEditor: React.FC<TileEditorProps> = ({
                 </span>
               </button>
             ))}
+          </div>
+        </div>
+
+        {/* Pixel Shift Bar (shift X px L/R/U/D with chosen fill color or wrap) */}
+        <div className="tile-ed-pal-bar" style={{ paddingTop: 4, paddingBottom: 4 }}>
+          <div className="tool-group">
+            <span className="muted">Shift:</span>
+            <input
+              type="number"
+              min={1}
+              max={16}
+              value={shiftAmount}
+              onChange={(e) => setShiftAmount(Math.max(1, Math.min(16, Number(e.target.value) || 1)))}
+              style={{
+                width: 42,
+                padding: '2px 4px',
+                fontSize: 11,
+                background: '#0f172a',
+                color: '#f8fafc',
+                border: '1px solid #334155',
+                borderRadius: 3,
+              }}
+              title="Pixels to shift per click (1..16)"
+            />
+            <span className="muted">px</span>
+            <button
+              className="btn btn-sm"
+              onClick={() => applyTransform((g) => shiftPixelGrid(g, -shiftAmount, 0, shiftFill))}
+              title={`Shift ${shiftAmount}px left`}
+            >
+              ← Left
+            </button>
+            <button
+              className="btn btn-sm"
+              onClick={() => applyTransform((g) => shiftPixelGrid(g, shiftAmount, 0, shiftFill))}
+              title={`Shift ${shiftAmount}px right`}
+            >
+              → Right
+            </button>
+            <button
+              className="btn btn-sm"
+              onClick={() => applyTransform((g) => shiftPixelGrid(g, 0, -shiftAmount, shiftFill))}
+              title={`Shift ${shiftAmount}px up`}
+            >
+              ↑ Up
+            </button>
+            <button
+              className="btn btn-sm"
+              onClick={() => applyTransform((g) => shiftPixelGrid(g, 0, shiftAmount, shiftFill))}
+              title={`Shift ${shiftAmount}px down`}
+            >
+              ↓ Down
+            </button>
+          </div>
+          <div className="tool-divider" />
+          <div className="tool-group">
+            <span className="muted">Fill:</span>
+            {([0, 1, 2, 3] as const).map((ci) => (
+              <button
+                key={ci}
+                className={`btn btn-sm ${shiftFill === ci ? 'active' : ''}`}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                onClick={() => setShiftFill(ci)}
+                title={ci === 0 ? 'Fill exposed pixels with Color 0 (BG)' : `Fill exposed pixels with Color ${ci} (${activePaletteNes[ci]})`}
+              >
+                <span className="nes-swatch" style={{ background: activePaletteHex[ci], width: 10, height: 10 }} />
+                <span>{ci}</span>
+              </button>
+            ))}
+            <button
+              className={`btn btn-sm ${shiftFill === 'wrap' ? 'active' : ''}`}
+              onClick={() => setShiftFill('wrap')}
+              title="Wrap pixels seamlessly from opposite edge"
+            >
+              🔁 Wrap
+            </button>
           </div>
         </div>
 

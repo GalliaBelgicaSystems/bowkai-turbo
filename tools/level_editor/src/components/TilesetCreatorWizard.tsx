@@ -31,8 +31,10 @@ import {
 } from '../utils/gridDetect';
 import {
   QuantMethod,
+  ShiftFillMode,
   consolidateGlobalPalettes,
   countUniqueChrTiles,
+  shiftPixelGrid,
   extractClosestElementPalette,
   quantizeCanvasToGrid,
   remapPixels,
@@ -272,6 +274,8 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
   const [activeColorIdx, setActiveColorIdx] = useState<0 | 1 | 2 | 3>(1);
   const [pixelZoom, setPixelZoom] = useState<number>(10);
   const [showPixelGrid, setShowPixelGrid] = useState<boolean>(true);
+  const [shiftAmount, setShiftAmount] = useState<number>(1);
+  const [shiftFill, setShiftFill] = useState<ShiftFillMode>(0);
   const [editingLocalSlot, setEditingLocalSlot] = useState<number | null>(null);
   const [undoStack, setUndoStack] = useState<
     Array<{ pixels: number[][]; tilesW: number; tilesH: number; cellRoles?: TileRole[][] }>
@@ -948,6 +952,31 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
       pixels: axis === 'h' ? it.pixels.map((r) => [...r].reverse()) : [...it.pixels].reverse(),
       edited: true,
     }));
+  };
+
+  /** Shift current element pixels by (dx, dy) px, filling exposed edges with shiftFill (0..3 or 'wrap'). */
+  const handleShiftPixels = (dx: number, dy: number) => {
+    if (!curItem || curItem.pixels.length === 0) return;
+    const stepPx = Math.max(1, Math.min(32, Math.round(shiftAmount) || 1));
+    const sdx = dx * stepPx;
+    const sdy = dy * stepPx;
+    setUndoStack((prev) => [
+      ...prev.slice(-19),
+      {
+        pixels: curItem.pixels.map((r) => [...r]),
+        tilesW: curItem.tilesW,
+        tilesH: curItem.tilesH,
+        cellRoles: curItem.cellRoles?.map((r) => [...r]),
+      },
+    ]);
+    updateCurrentItem((it) => ({
+      ...it,
+      pixels: shiftPixelGrid(it.pixels, sdx, sdy, shiftFill),
+      edited: true,
+    }));
+    const dirLbl = dx < 0 ? 'left' : dx > 0 ? 'right' : dy < 0 ? 'up' : 'down';
+    const fillLbl = shiftFill === 'wrap' ? 'wrap' : `color ${shiftFill}`;
+    setDraftStatus(`Shifted '${curItem.name}' ${stepPx}px ${dirLbl} (${fillLbl}) — ↩ Undo available`);
   };
 
   /** Remove empty outer 8x8 tile rows/columns ('auto') or manually slice an outer tile row/column ('top'|'bottom'|'left'|'right') */
@@ -2331,6 +2360,112 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                       title="Remove rightmost 8px tile column (shrinks width by 1 tile without rescaling)"
                     >
                       − Right Col
+                    </button>
+                  </div>
+
+                  {/* Pixel Shift Bar (great for creating animation frames: shift X px L/R/U/D & fill edge or wrap!) */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      flexWrap: 'wrap',
+                      background: '#020617',
+                      border: '1px solid #1e293b',
+                      borderRadius: 5,
+                      padding: '4px 8px',
+                    }}
+                  >
+                    <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 700 }}>Shift Pixels:</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={32}
+                      value={shiftAmount}
+                      onChange={(e) => setShiftAmount(Math.max(1, Math.min(32, Number(e.target.value) || 1)))}
+                      style={{
+                        width: 42,
+                        padding: '1px 4px',
+                        fontSize: 11,
+                        background: '#0f172a',
+                        color: '#f8fafc',
+                        border: '1px solid #334155',
+                        borderRadius: 3,
+                      }}
+                      title="Pixels to shift per click (1..32)"
+                    />
+                    <span style={{ fontSize: 10, color: '#64748b' }}>px</span>
+                    <button
+                      className="btn-mini"
+                      onClick={() => handleShiftPixels(-1, 0)}
+                      title={`Shift ${shiftAmount}px left`}
+                    >
+                      ← Left
+                    </button>
+                    <button
+                      className="btn-mini"
+                      onClick={() => handleShiftPixels(1, 0)}
+                      title={`Shift ${shiftAmount}px right`}
+                    >
+                      → Right
+                    </button>
+                    <button
+                      className="btn-mini"
+                      onClick={() => handleShiftPixels(0, -1)}
+                      title={`Shift ${shiftAmount}px up`}
+                    >
+                      ↑ Up
+                    </button>
+                    <button
+                      className="btn-mini"
+                      onClick={() => handleShiftPixels(0, 1)}
+                      title={`Shift ${shiftAmount}px down`}
+                    >
+                      ↓ Down
+                    </button>
+                    <span style={{ color: '#334155' }}>|</span>
+                    <span style={{ fontSize: 10, color: '#94a3b8' }}>Fill:</span>
+                    {([0, 1, 2, 3] as const).map((ci) => {
+                      const [r, g, b] = nesHexToRgb(curItem.localPal[ci]);
+                      const isSel = shiftFill === ci;
+                      return (
+                        <button
+                          key={ci}
+                          className={`btn-mini ${isSel ? 'active' : ''}`}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 3,
+                            padding: '1px 5px',
+                            borderColor: isSel ? '#38bdf8' : '#334155',
+                          }}
+                          onClick={() => setShiftFill(ci)}
+                          title={ci === 0 ? 'Fill exposed pixels with Color 0 (Sky / Transparent)' : `Fill exposed pixels with Color ${ci} (${curItem.localPal[ci]})`}
+                        >
+                          <span
+                            style={{
+                              width: 9,
+                              height: 9,
+                              borderRadius: 2,
+                              background: `rgb(${r},${g},${b})`,
+                              border: '1px solid rgba(255,255,255,0.45)',
+                              display: 'inline-block',
+                            }}
+                          />
+                          <span>{ci === 0 ? '0' : ci}</span>
+                        </button>
+                      );
+                    })}
+                    <button
+                      className={`btn-mini ${shiftFill === 'wrap' ? 'active' : ''}`}
+                      style={{
+                        borderColor: shiftFill === 'wrap' ? '#38bdf8' : '#334155',
+                        color: shiftFill === 'wrap' ? '#7dd3fc' : undefined,
+                      }}
+                      onClick={() => setShiftFill('wrap')}
+                      title="Wrap pixels seamlessly from the opposite edge (great for water waves & scrolling loops!)"
+                    >
+                      🔁 Wrap
                     </button>
                   </div>
 

@@ -502,3 +502,35 @@ export function countUniqueChrTiles(
     perItemUnique,
   };
 }
+
+export type ShiftFillMode = 0 | 1 | 2 | 3 | 'wrap';
+
+/** Shift a 2D NES pixel grid (values 0..3) by (dx, dy) pixels.
+ *  Exposed edges are filled with palette index 0..3 or wrapped around ('wrap'). */
+export function shiftPixelGrid(
+  pixels: number[][],
+  dx: number,
+  dy: number,
+  fill: ShiftFillMode
+): number[][] {
+  const h = pixels.length;
+  const w = pixels[0]?.length ?? 0;
+  if (h === 0 || w === 0 || (dx === 0 && dy === 0)) return pixels.map((r) => [...r]);
+  const out: number[][] = Array.from({ length: h }, () => new Array<number>(w).fill(0));
+  for (let y = 0; y < h; y++) {
+    const sy = y - dy;
+    for (let x = 0; x < w; x++) {
+      const sx = x - dx;
+      if (fill === 'wrap') {
+        const wy = ((sy % h) + h) % h;
+        const wx = ((sx % w) + w) % w;
+        out[y][x] = pixels[wy][wx] & 3;
+      } else if (sy >= 0 && sy < h && sx >= 0 && sx < w) {
+        out[y][x] = pixels[sy][sx] & 3;
+      } else {
+        out[y][x] = fill & 3;
+      }
+    }
+  }
+  return out;
+}

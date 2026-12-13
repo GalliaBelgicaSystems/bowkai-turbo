@@ -708,7 +708,7 @@ static void adv_custom_slope_ladder_b11(void) {
     if (b11_px >= adv.cols) return;
     b11_u2 = adv.py + PLR_H;
 
-    /* 2. Climbable ladder ([b4..b5-1]) */
+    /* 2. Climbable ladder ([b4..b5-1]): climb up/down smoothly and hold exact Y when idle */
     if (!(pad_trig[0] & PAD_A) && adv.py + 7 >= ARENA_Y_TOP && adv_rbounds[4] < adv_rbounds[5]) {
         b11_py = (unsigned char)((adv.py + 7 - ARENA_Y_TOP) >> 3);
         b11_i  = (unsigned char)((b11_u2 - ARENA_Y_TOP) >> 3);
@@ -721,15 +721,18 @@ static void adv_custom_slope_ladder_b11(void) {
                     if (adv_tile_col_fast(arena_map[((unsigned int)b11_py << b11_c) | b11_px]) < COL_SOLID)
                         adv.py -= 2;
                 }
-                p_vy[0] = 0; p_ground[0] = 1;
+                p_vy[0] = 0; p_suby[0] = 0; p_ground[0] = 1;
+                p_py[0] = (unsigned char)(adv.py - adv.cam_y);
             } else if (pad_cur[0] & PAD_DOWN) {
                 b11_py = (unsigned char)((b11_u2 + 2 - ARENA_Y_TOP) >> 3);
                 if (b11_py < adv.rows && adv_tile_col_fast(arena_map[((unsigned int)b11_py << b11_c) | b11_px]) < COL_SOLID) {
                     adv.py += 2; p_drop[0] = 4;
                 }
-                p_vy[0] = 0; p_ground[0] = 1;
-            } else if (p_vy[0] > 0 && !p_ground[0]) {
-                p_vy[0] = 0; p_ground[0] = 1;
+                p_vy[0] = 0; p_suby[0] = 0; p_ground[0] = 1;
+                p_py[0] = (unsigned char)(adv.py - adv.cam_y);
+            } else if (p_vy[0] >= 0) {
+                p_vy[0] = 0; p_suby[0] = 0; p_ground[0] = 1;
+                p_py[0] = (unsigned char)(adv.py - adv.cam_y);
             }
         }
     }

@@ -62,8 +62,10 @@ static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
 /* Tile mapping lives in the BANK4 unpacker (src/adv_unpack.c: u_char_to_tile /
    u_tile_pal / u_biome_*); the banked RLE decode is the single converter so
    the two copies cannot drift. Only the row-29 VRAM helper stays here. */
-/* Tile solidity uses the shared collision LUT (classes 4/5 are solid). */
+/* Tile solidity uses the shared collision LUT (classes 4/5 are solid), plus
+   custom CHR0 solid range [0x60 .. adv_rbounds[0]-1] for custom tileset stages. */
 static unsigned char adv_tile_solid_b2(unsigned char t) {
+    if (adv_custom_chr && t >= 0x60 && t < adv_rbounds[0]) return 1;
     if ((t & 0xF0) != 0x10) return 0;
     return adv_col_lut_class[t & 0x0F] >= COL_SOLID;
 }
@@ -111,10 +113,9 @@ void adv_load_stage_b2(unsigned char stage) {
     for (off = 0; off < 512; off++) adv_attrs[off] = 0;
 
     (void)adv_stage_cols;
-    (void)adv_has_zone0;
     if (stage >= ADV_STAGE_COUNT) stage = 0;
     adv.stage = stage;
-    adv.zone = adv_boss_rush ? 1 : adv_zone_cur;
+    adv.zone = (adv_boss_rush || !adv_has_zone0[stage]) ? 1 : adv_zone_cur;
     adv.hp = ADV_MAX_HP;
 
     /* Detect custom CHR0 tileset bank (>= 48) & load dynamic role bounds before decode (reuses c, sh) */
@@ -136,8 +137,8 @@ void adv_load_stage_b2(unsigned char stage) {
     }
 
     /* Bottom row 29 border sits in top quadrant of attr row 7 matching row 25 solid floor (Pal 1).
-       Flat-only: tall rows map to VRAM directly, so the unpacker attrs are complete. */
-    if (nrows <= 26) {
+       Flat-only, legacy tilesets only: custom CHR stages already wrote row 25's exact palette there. */
+    if (nrows <= 26 && !adv_custom_chr) {
         off = 25U << 8;
         for (c = 0; c < ncols; c++) {
             if (arena_map[off + c] != TILE_EMPTY && arena_map[off + c] != TILE_ICICLE_DN) {
@@ -223,6 +224,14 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.px = 24;
         adv.py = (stage == ADV_CAMPAIGN_COUNT) ? 394
             : (nrows > 26 ? (unsigned int)(24 + ((unsigned int)(nrows - 26) << 3) - 14) : 186);
+        if (adv_custom_chr && nrows <= 26) {
+            for (c = 0; c < nrows; c++) {
+                if (adv_tile_solid_b2(arena_map[((unsigned int)c << 8) + 3])) {
+                    adv.py = (unsigned int)ARENA_Y_TOP + ((unsigned int)c << 3) - PLR_H;
+                    break;
+                }
+            }
+        }
         adv_snap_cam_b2();
     }
     adv.safe_x = adv.px;

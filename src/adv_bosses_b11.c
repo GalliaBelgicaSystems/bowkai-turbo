@@ -575,37 +575,57 @@ static void adv_step_new_bosses_b11(void) {
 }
 
 #define ADV_OV_STAMPS
+#define ADV_OV_CHK
 #include "adv_overrides.h"
+
+static void adv_cst_put_b11(unsigned char tid) {
+    if (b11_px >= adv.cols || b11_py >= adv.rows) return;
+    b11_maxx = ((unsigned int)b11_py << b11_c) | b11_px;
+    if (!(b11_sp_sy & 0x80) && arena_map[b11_maxx] != TILE_EMPTY) return;
+    arena_map[b11_maxx] = tid;
+    if (b11_b) {
+        b11_i = (unsigned char)((b11_py + ARENA_ROW_OFF) % 30);
+        b11_sp_tmr = (unsigned char)(((b11_i & 2) << 1) | (b11_px & 2));
+        if (adv.cols > 64) b11_maxx = (((unsigned int)(b11_i >> 2) & 7) << 6) | (b11_px >> 2);
+        else b11_maxx = (((unsigned int)(b11_i >> 2) & 7) << 3) | ((b11_px & 31) >> 2) | ((b11_px & 32) ? 64 : 0);
+    } else {
+        b11_i = (unsigned char)(b11_py + ARENA_ROW_OFF);
+        b11_sp_tmr = (unsigned char)(((b11_i & 2) << 1) | (b11_px & 2));
+        b11_maxx = (((unsigned int)b11_i >> 2) << 6) | (b11_px >> 2);
+    }
+    adv_attrs[b11_maxx] = (unsigned char)((adv_attrs[b11_maxx] & ~(3 << b11_sp_tmr)) | ((b11_sp_sy & 3) << b11_sp_tmr));
+}
 
 static void adv_apply_custom_stamps_b11(void) {
     if (adv.stage >= ADV_STAGE_COUNT) return;
     b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
-    b11_u2 = adv_cst_cnt[b11_a];
-    if (!b11_u2) return;
     b11_u1 = adv_cst_off[b11_a];
+    if (!b11_u1) return;
     b11_b = (adv.rows > 26);
     b11_c = b11_b ? ((adv.cols > 64) ? 7 : 6) : 8;
-    for (b11_minx = 0; b11_minx < b11_u2; b11_minx++) {
-        const unsigned char *e = adv_cst_data[b11_u1 + b11_minx];
-        b11_px = e[0];
-        b11_py = e[1];
-        b11_sp_sx = e[2];
-        b11_sp_sy = e[3];
-        if (b11_px >= adv.cols || b11_py >= adv.rows) continue;
-        b11_maxx = ((unsigned int)b11_py << b11_c) | b11_px;
-        if (!(b11_sp_sy & 0x80) && arena_map[b11_maxx] != TILE_EMPTY) continue;
-        arena_map[b11_maxx] = b11_sp_sx;
-        if (b11_b) {
-            b11_i = (unsigned char)((b11_py + ARENA_ROW_OFF) % 30);
-            b11_sp_tmr = (unsigned char)(((b11_i & 2) << 1) | (b11_px & 2));
-            if (adv.cols > 64) b11_maxx = (((unsigned int)(b11_i >> 2) & 7) << 6) | (b11_px >> 2);
-            else b11_maxx = (((unsigned int)(b11_i >> 2) & 7) << 3) | ((b11_px & 31) >> 2) | ((b11_px & 32) ? 64 : 0);
+    for (;;) {
+        b11_a = adv_cst_stream[b11_u1++];
+        if (!b11_a) break;
+        b11_px = adv_cst_stream[b11_u1++];
+        b11_py = adv_cst_stream[b11_u1++];
+        b11_sp_sy = adv_cst_stream[b11_u1++];
+        if (b11_a & 0x80) {
+            b11_u2 = (unsigned int)(b11_a & 0x7F);
+            b11_sp_sx = adv_cst_stream[b11_u1++];
+            b11_minx = (unsigned int)adv_cst_stream[b11_u1++];
+            while (b11_u2--) {
+                adv_cst_put_b11(b11_sp_sx);
+                b11_px++;
+                adv_cst_put_b11((unsigned char)b11_minx);
+                b11_px++;
+            }
         } else {
-            b11_i = (unsigned char)(b11_py + ARENA_ROW_OFF);
-            b11_sp_tmr = (unsigned char)(((b11_i & 2) << 1) | (b11_px & 2));
-            b11_maxx = (((unsigned int)b11_i >> 2) << 6) | (b11_px >> 2);
+            b11_u2 = (unsigned int)b11_a;
+            while (b11_u2--) {
+                adv_cst_put_b11(adv_cst_stream[b11_u1++]);
+                b11_px++;
+            }
         }
-        adv_attrs[b11_maxx] = (unsigned char)((adv_attrs[b11_maxx] & ~(3 << b11_sp_tmr)) | ((b11_sp_sy & 3) << b11_sp_tmr));
     }
 }
 
@@ -668,9 +688,57 @@ static void adv_custom_slope_ladder_b11(void) {
     }
 }
 
+static const unsigned char b11_chk_seq[6] = { 1, 2, 3, 3, 2, 1 };
+
+/* Animated BG stone-lantern checkpoint: stays on checkpoint_not_active until
+   player passes through it, then cycles active 1 -> 2 -> 3 -> 3 -> 2 -> 1 ...
+   Reuses existing b11_* scratch vars (0 new ADV_BSS bytes). */
+static void adv_step_custom_chk_b11(void) {
+    if (adv.rows > 26 || !(adv.chk_hit & 1) || adv.boss_lock || !adv_chk_ncells) return;
+    if (adv_vram_ack != adv_vram_seq) return;
+    b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
+    b11_px = adv_chk_col_ov[b11_a];
+    if (b11_px == 0xFF) return;
+    b11_py = adv_chk_row_ov[b11_a];
+    b11_b = (unsigned char)(frame_cnt >> 3);
+    while (b11_b >= 6) b11_b -= 6;
+    b11_b = b11_chk_seq[b11_b];
+    b11_c = 0;
+    for (b11_i = 0; b11_i < adv_chk_ncells; b11_i++) {
+        b11_sp_sx = (unsigned char)(b11_px + adv_chk_dx[b11_i]);
+        b11_sp_sy = (unsigned char)(b11_py + adv_chk_dy[b11_i]);
+        if (arena_map[((unsigned int)b11_sp_sy << 8) | b11_sp_sx] != adv_chk_frm[b11_b][b11_i]) {
+            b11_c = 1;
+            break;
+        }
+    }
+    if (!b11_c) return;
+    b11_sp_tmr = 0;
+    for (b11_i = 0; b11_i < adv_chk_ncells; b11_i++) {
+        b11_sp_sx = (unsigned char)(b11_px + adv_chk_dx[b11_i]);
+        b11_sp_sy = (unsigned char)(b11_py + adv_chk_dy[b11_i]);
+        b11_a = adv_chk_frm[b11_b][b11_i];
+        arena_map[((unsigned int)b11_sp_sy << 8) | b11_sp_sx] = b11_a;
+        b11_u1 = (unsigned int)b11_sp_sx << 3;
+        if (b11_u1 >= adv.cam_x && b11_u1 < adv.cam_x + 256) {
+            b11_u2 = ((b11_sp_sx & 32) ? NAMETABLE_B : NAMETABLE_A) +
+                     (((unsigned int)(b11_sp_sy + ARENA_ROW_OFF)) << 5) + (b11_sp_sx & 31);
+            vram_buf[b11_sp_tmr++] = MSB(b11_u2);
+            vram_buf[b11_sp_tmr++] = LSB(b11_u2);
+            vram_buf[b11_sp_tmr++] = b11_a;
+        }
+    }
+    if (b11_sp_tmr) {
+        vram_buf[b11_sp_tmr] = NT_UPD_EOF;
+        set_vram_update(vram_buf);
+        adv_vram_seq++;
+    }
+}
+
 void __fastcall__ adv_b11_dispatch(unsigned char fn) {
     if (fn == 0)      adv_draw_boss48_b11();
     else if (fn == 1) adv_step_new_bosses_b11();
     else if (fn == 2) adv_apply_custom_stamps_b11();
+    else if (fn == 4) adv_step_custom_chk_b11();
     else              adv_custom_slope_ladder_b11();
 }

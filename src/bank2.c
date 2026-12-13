@@ -1,5 +1,7 @@
 #include "game.h"
 #include "sfx.h"
+#define ADV_OV_CHK_COL
+#include "adv_overrides.h"
 
 /* Bank 2: Powerups, Brambles, Overtime Ghosts, OAM Sprite Builder, Stats/Awards */
 
@@ -760,16 +762,17 @@ static void adv_render_sprites_b2(void) {
     if ((!adv.boss_lock && (zp_tmp | br_active_cnt)) || (puff_tmr[0] | puff_tmr[1] | puff_tmr[2] | puff_tmr[3])) bank_smoke_oam();
 
     if (adv.boss_lock) {
-        bank_adv_clouds();
+        if (!adv_custom_chr) bank_adv_clouds();
         return;
     }
 
     draw_pup_msg_b2();
 
-    /* Mid-level Checkpoint Flagpoles (chk1 + optional chk2) */
+    /* Mid-level Checkpoint Flagpoles (chk1 + optional chk2; skip chk1 when stage uses custom BG lantern) */
     for (i = 0; i < 2; i++) {
         unsigned int ckx = i ? adv.chk2_x : adv.chk_x;
         if (!ckx) continue;
+        if (i == 0 && adv_chk_col_ov[(adv.stage << 1) | (adv.zone ? 1 : 0)] != 0xFF) continue;
         dx = ckx - cam0;
         if (dx < 248) {
             unsigned int sy = tall ? ((i ? adv.chk2_y : adv.chk_y) - cam1) : (i ? adv.chk2_y : adv.chk_y);
@@ -877,7 +880,7 @@ static void adv_render_sprites_b2(void) {
         }
     }
 
-    bank_adv_clouds();
+    if (!adv_custom_chr) bank_adv_clouds();
 }
 
 void render_sprites_b2(void) {

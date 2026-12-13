@@ -796,8 +796,9 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
                 amap[rr][cc] = tidx
                 set_pal(rr, cc, pal)
 
-    # Bottom row 25 border rule from adv_load.c:130-139
-    if not tall and nrows >= 26:
+    # Bottom row 25 border rule from adv_load.c (legacy tilesets only; custom tilesets preserve row 25's exact palette)
+    is_custom_theme_adv = bool(THEME_BY_ID.get(req_theme_for_stamps, {}).get("custom"))
+    if not tall and nrows >= 26 and not is_custom_theme_adv:
         for c in range(ncols):
             if amap[25][c] != TILE_EMPTY and amap[25][c] != TILE_ICICLE_DN:
                 set_pal(25, c, 1)

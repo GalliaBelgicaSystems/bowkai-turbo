@@ -53,6 +53,7 @@ import { ArenaCanvas } from './components/ArenaCanvas';
 import { Inspector } from './components/Inspector';
 import { TileEditor } from './components/TileEditor';
 import { TilesetCreatorWizard } from './components/TilesetCreatorWizard';
+import { TilesetGallery } from './components/TilesetGallery';
 import dojoData from '../../../arenas/dojo.json';
 
 function cloneArena(a: ArenaData): ArenaData {
@@ -60,7 +61,8 @@ function cloneArena(a: ArenaData): ArenaData {
 }
 
 export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'level' | 'tiles'>('level');
+  const [activeTab, setActiveTab] = useState<'level' | 'tiles' | 'gallery'>('level');
+  const [tileEditorTheme, setTileEditorTheme] = useState<string | null>(null);
   const [assetRev, setAssetRev] = useState<number>(0);
   const [editorMode, setEditorMode] = useState<EditorMode>('multiplayer');
   const [arena, setArena] = useState<ArenaData>(() => cloneArena(dojoData as ArenaData));
@@ -703,6 +705,13 @@ export const App: React.FC = () => {
             >
               🎨 Tile Editor
             </button>
+            <button
+              className={`header-tab ${activeTab === 'gallery' ? 'active' : ''}`}
+              onClick={() => setActiveTab('gallery')}
+              title="Browse, preview, edit, or apply your imported custom tilesets & drafts"
+            >
+              🧩 Tilesets
+            </button>
           </div>
         </div>
         {activeTab === 'level' ? (
@@ -748,9 +757,33 @@ export const App: React.FC = () => {
         )}
       </header>
 
-      {activeTab === 'tiles' ? (
+      {activeTab === 'gallery' ? (
+        <TilesetGallery
+          activeThemeId={getEffectiveTheme(arena)}
+          assetRev={assetRev}
+          onBuildNew={() => openTilesetWizard()}
+          onEditTileset={(tid, elId) => openTilesetWizard(tid, elId)}
+          onUseInLevel={(tid, defaultSky) => {
+            pushHistoryImmediate((prev) => ({
+              ...prev,
+              theme: tid,
+              sky: prev.theme === tid ? prev.sky ?? defaultSky : defaultSky,
+            }));
+            setActiveLayer('background');
+            setActiveTab('level');
+            setStatusMsg(`Switched active level to tileset '${tid}'`);
+          }}
+          onOpenChrEditor={(tid) => {
+            setTileEditorTheme(tid);
+            setActiveTab('tiles');
+          }}
+          onThemesChanged={(updatedThemes) => {
+            syncBgThemes(updatedThemes);
+          }}
+        />
+      ) : activeTab === 'tiles' ? (
         <TileEditor
-          initialTheme={getEffectiveTheme(arena)}
+          initialTheme={tileEditorTheme ?? getEffectiveTheme(arena)}
           assetRev={assetRev}
           onAssetsUpdated={(msg) => {
             setAssetRev((r) => r + 1);
@@ -852,7 +885,8 @@ export const App: React.FC = () => {
             onChangeTheme={(nextTheme, defaultSky) => {
               pushHistoryImmediate((prev) => ({ ...prev, theme: nextTheme, sky: defaultSky }));
             }}
-            onOpenTileEditor={() => {
+            onOpenTileEditor={(th) => {
+              setTileEditorTheme(th);
               setActiveTab('tiles');
             }}
             onNewTileset={() => openTilesetWizard()}

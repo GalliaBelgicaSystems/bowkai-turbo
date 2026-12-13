@@ -72,6 +72,7 @@ interface TilePaletteProps {
   onChangeTheme: (theme: BgThemeId, defaultSky: string) => void;
   onOpenTileEditor: (theme: BgThemeId) => void;
   onNewTileset: () => void;
+  onEditGroupedElement?: (theme: BgThemeId, elementId?: string) => void;
   selectedStampId: string;
   selectedStampPal: 0 | 1 | 2 | 3;
   onSelectStamp: (stampId: string, defaultPal: 0 | 1 | 2 | 3) => void;
@@ -89,6 +90,7 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
   onChangeTheme,
   onOpenTileEditor,
   onNewTileset,
+  onEditGroupedElement,
   selectedStampId,
   selectedStampPal,
   onSelectStamp,
@@ -110,19 +112,32 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
         <div className="panel-header">
           <h3>{customElements.length > 0 ? 'Elements & Stamps' : 'Scenic Stamps'}</h3>
           <div className="btn-row">
+            {themeDef?.custom && onEditGroupedElement && (
+              <button
+                className="btn-mini"
+                style={{ borderColor: '#38bdf8', color: '#7dd3fc' }}
+                onClick={() => {
+                  const curEl = selectedStampId.startsWith('el:') ? selectedStampId.slice(3) : undefined;
+                  onEditGroupedElement(previewTheme, curEl);
+                }}
+                title="Re-edit this custom tileset's grouped elements (2×2, 3×4, etc.)"
+              >
+                ✏️ Edit
+              </button>
+            )}
             <button
               className="btn-mini"
               onClick={onNewTileset}
-              title="Create or edit a custom NES tileset & grouped elements"
+              title="Create a brand-new custom NES tileset & grouped elements"
             >
               ➕ New
             </button>
             <button
               className="btn-mini"
               onClick={() => onOpenTileEditor(previewTheme)}
-              title="Open this tileset's CHR bank in the NES Tile Editor"
+              title="Open this tileset's raw 8×8 CHR bank in the NES Tile Editor"
             >
-              🎨 Edit
+              🎨 CHR
             </button>
           </div>
         </div>
@@ -190,12 +205,39 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
                       ? 'Bridge'
                       : 'Decor';
                   return (
-                    <button
+                    <div
                       key={el.id}
                       className={`stamp-card ${isSel ? 'selected' : ''}`}
+                      style={{ position: 'relative', cursor: 'pointer' }}
                       onClick={() => onSelectStamp(key, el.defaultPal)}
-                      title={`${el.name} (${el.w}×${el.h} tiles · ${roleTag}) · Left-click canvas to stamp whole element, Right-click to remove`}
+                      onDoubleClick={() => onEditGroupedElement?.(previewTheme, el.id)}
+                      title={`${el.name} (${el.w}×${el.h} tiles · ${roleTag}) · Click to stamp · Double-click or ✏️ to re-edit grouped element`}
                     >
+                      {onEditGroupedElement && (
+                        <button
+                          type="button"
+                          className="btn-mini"
+                          style={{
+                            position: 'absolute',
+                            top: 3,
+                            right: 3,
+                            padding: '1px 4px',
+                            fontSize: 10,
+                            lineHeight: 1.2,
+                            background: 'rgba(15, 23, 42, 0.88)',
+                            borderColor: '#38bdf8',
+                            color: '#7dd3fc',
+                            zIndex: 2,
+                          }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onEditGroupedElement(previewTheme, el.id);
+                          }}
+                          title={`Re-edit grouped ${el.w}×${el.h} element '${el.name}' (paint, shift, flip, trim, copy)`}
+                        >
+                          ✏️
+                        </button>
+                      )}
                       <div className="stamp-thumb-wrap" style={{ background: skyRgb }}>
                         <img
                           src={`/themes/${previewTheme}/elements/${el.id}_p${pal}.png${q}`}
@@ -209,7 +251,7 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
                           {el.w}×{el.h} · {roleTag} · P{el.defaultPal}
                         </span>
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -301,6 +343,16 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
       <div className="panel-header">
         <h3>NES Tileset</h3>
         <div className="btn-row">
+          {THEME_BY_ID.get(theme)?.custom && onEditGroupedElement && (
+            <button
+              className="btn-mini"
+              style={{ borderColor: '#38bdf8', color: '#7dd3fc' }}
+              onClick={() => onEditGroupedElement(theme)}
+              title="Re-edit this custom tileset's grouped elements (2×2, 3×4, etc.)"
+            >
+              🧩 Grouped
+            </button>
+          )}
           <button
             className="btn-mini"
             onClick={onNewTileset}
@@ -313,7 +365,7 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
             onClick={() => onOpenTileEditor(theme)}
             title="Open this tileset's CHR bank in the NES Tile Editor"
           >
-            🎨 Edit
+            🎨 CHR
           </button>
         </div>
       </div>

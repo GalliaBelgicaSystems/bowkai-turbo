@@ -44,6 +44,10 @@ interface TilesetCreatorWizardProps {
   onClose: () => void;
   onCreated: (newThemeId: string, updatedThemes: BgThemeDef[]) => void;
   onThemesChanged: (updatedThemes: BgThemeDef[]) => void;
+  /** Optional custom tileset ID to auto-load immediately for re-editing */
+  initialTilesetId?: string | null;
+  /** Optional grouped element ID (e.g. 'brick_wall') to jump straight to on Step 2 */
+  initialElementId?: string | null;
 }
 
 type ItemStatus = 'pending' | 'kept' | 'skipped';
@@ -238,6 +242,8 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
   onClose,
   onCreated,
   onThemesChanged,
+  initialTilesetId,
+  initialElementId,
 }) => {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
 
@@ -1220,7 +1226,11 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
   };
 
   /** Load a draft or saved tileset — either replacing the workspace ('open') or merging into it ('merge')! */
-  const handleLoadOrMerge = async (targetId: string, mode: 'open' | 'merge') => {
+  const handleLoadOrMerge = async (
+    targetId: string,
+    mode: 'open' | 'merge',
+    focusElementId?: string | null
+  ) => {
     setError(null);
     setDraftStatus(mode === 'merge' ? `Merging '${targetId}'…` : `Loading '${targetId}'…`);
     try {
@@ -1328,16 +1338,52 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
         setSheets(loadedSheets);
         setActiveSheetId(loadedSheets[0]?.id ?? '');
         setItems(parsedItems);
-        setCurrentIdx(Math.max(0, Math.min(parsedItems.length - 1, d.currentIndex || 0)));
-        const targetStep = (d.step >= 1 && d.step <= 4 ? d.step : parsedItems.length > 0 ? 2 : 1) as 1 | 2 | 3 | 4;
+        let startIdx = Math.max(0, Math.min(parsedItems.length - 1, d.currentIndex || 0));
+        let targetStep = (d.step >= 1 && d.step <= 4 ? d.step : parsedItems.length > 0 ? 2 : 1) as 1 | 2 | 3 | 4;
+        if (focusElementId && parsedItems.length > 0) {
+          const want = focusElementId.toLowerCase();
+          const matchIdx = parsedItems.findIndex(
+            (it) => slugify(it.name, it.uid).toLowerCase() === want || it.name.toLowerCase() === want
+          );
+          if (matchIdx >= 0) {
+            startIdx = matchIdx;
+          } else {
+            const firstKept = parsedItems.findIndex((it) => it.status === 'kept');
+            if (firstKept >= 0) startIdx = firstKept;
+          }
+          targetStep = 2;
+        } else if (focusElementId === '' && parsedItems.length > 0) {
+          // Opened via "Edit Tileset" -> jump directly to Step 2 on first kept element
+          const firstKept = parsedItems.findIndex((it) => it.status === 'kept');
+          startIdx = firstKept >= 0 ? firstKept : 0;
+          targetStep = 2;
+        }
+        setCurrentIdx(startIdx);
+        setUndoStack([]);
         setStep(targetStep);
-        setDraftStatus(res.fromSavedTileset ? `Loaded saved tileset '${d.name}'` : `Resumed draft '${d.name}'`);
+        setDraftStatus(
+          focusElementId
+            ? `Editing '${parsedItems[startIdx]?.name ?? focusElementId}' in '${d.name}' — click 💾 Quick Save when done`
+            : res.fromSavedTileset
+            ? `Loaded saved tileset '${d.name}'`
+            : `Resumed draft '${d.name}'`
+        );
       }
     } catch (err: any) {
       setDraftStatus('');
       setError(err.message);
     }
   };
+
+  // Auto-open a requested saved custom tileset & grouped element when launched from the Level Editor / Tile Editor
+  const autoOpenedRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (initialTilesetId && !autoOpenedRef.current) {
+      autoOpenedRef.current = true;
+      handleLoadOrMerge(initialTilesetId, 'open', initialElementId ?? '');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialTilesetId, initialElementId]);
 
   const handleDeleteDraft = async (draftId: string) => {
     const res = await deleteTilesetDraft(draftId);
@@ -1844,13 +1890,27 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                   padding: '8px 10px',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <button className="btn-mini" onClick={handlePrevElement} disabled={currentIdx === 0}>
                     ← Prev
                   </button>
-                  <span style={{ fontSize: 13, fontWeight: 700, color: '#f8fafc' }}>
-                    Box {currentIdx + 1} / {items.length}
-                  </span>
+                  <select
+                    className="select-input"
+                    style={{ maxWidth: 230, fontSize: 12, fontWeight: 700 }}
+                    value={currentIdx}
+                    onChange={(e) => {
+                      setCurrentIdx(Number(e.target.value));
+                      setUndoStack([]);
+                    }}
+                    title="Jump directly to any grouped element in this tileset"
+                  >
+                    {items.map((it, idx) => (
+                      <option key={it.uid} value={idx}>
+                        #{idx + 1} {it.name} ({it.tilesW}×{it.tilesH})
+                        {it.status === 'kept' ? ' ✓' : it.status === 'skipped' ? ' (skipped)' : ''}
+                      </option>
+                    ))}
+                  </select>
                   <span className="badge" style={{ background: '#1e293b', color: '#86efac' }}>
                     {keptCount} kept
                   </span>
@@ -1861,7 +1921,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                   )}
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   <button
                     className="btn-mini"
                     style={{ borderColor: '#38bdf8', color: '#7dd3fc' }}
@@ -1887,6 +1947,17 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                   >
                     Global Palette ({keptCount}) →
                   </button>
+                  {globalConsolidated && keptCount > 0 && (
+                    <button
+                      className="btn-mini active"
+                      style={{ background: '#0284c7', borderColor: '#38bdf8', color: '#fff', fontWeight: 700 }}
+                      disabled={saving || chrBudget.uniqueCount > chrBudget.maxSlots}
+                      onClick={handleFinalSave}
+                      title="Save updated grouped elements straight back to this custom tileset & refresh the Level Editor"
+                    >
+                      {saving ? 'Saving…' : '💾 Quick Save'}
+                    </button>
+                  )}
                 </div>
               </div>
 

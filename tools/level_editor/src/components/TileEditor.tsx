@@ -22,6 +22,7 @@ interface TileEditorProps {
   assetRev?: number;
   onAssetsUpdated: (msg: string) => void;
   onNewTileset: () => void;
+  onEditGroupedTileset?: (themeId: string) => void;
 }
 
 const FALLBACK_BANKS: ChrBankCatalogItem[] = [
@@ -189,6 +190,7 @@ export const TileEditor: React.FC<TileEditorProps> = ({
   assetRev = 0,
   onAssetsUpdated,
   onNewTileset,
+  onEditGroupedTileset,
 }) => {
   const [bankCatalog, setBankCatalog] = useState<ChrBankCatalogItem[]>(FALLBACK_BANKS);
   const [repoAssets, setRepoAssets] = useState<RepoAssetItem[]>([]);
@@ -969,6 +971,16 @@ export const TileEditor: React.FC<TileEditorProps> = ({
             >
               ✨ PNG Import Wizard
             </button>
+            {onEditGroupedTileset && BG_THEMES.find((t) => t.id === theme)?.custom && (
+              <button
+                className="btn btn-sm"
+                style={{ borderColor: '#38bdf8', color: '#7dd3fc' }}
+                onClick={() => onEditGroupedTileset(theme)}
+                title="Re-edit this custom tileset's grouped multi-tile elements (2×2, 3×4, etc.)"
+              >
+                🧩 Edit Grouped Tiles
+              </button>
+            )}
           </div>
         </div>
 

@@ -99,6 +99,11 @@ export const App: React.FC = () => {
   // Modals
   const [showNewModal, setShowNewModal] = useState(false);
   const [showTilesetWizard, setShowTilesetWizard] = useState(false);
+  const [wizardTarget, setWizardTarget] = useState<{ tilesetId?: string; elementId?: string } | null>(null);
+  const openTilesetWizard = useCallback((tilesetId?: string, elementId?: string) => {
+    setWizardTarget(tilesetId ? { tilesetId, elementId } : null);
+    setShowTilesetWizard(true);
+  }, []);
   const [repoAssets, setRepoAssets] = useState<RepoAssetItem[]>([]);
   const [freeChrBanks, setFreeChrBanks] = useState<number[]>(Array.from({ length: 16 }, (_, i) => 48 + i));
   const [newIdInput, setNewIdInput] = useState('dojo_2');
@@ -751,7 +756,8 @@ export const App: React.FC = () => {
             setAssetRev((r) => r + 1);
             setStatusMsg(msg);
           }}
-          onNewTileset={() => setShowTilesetWizard(true)}
+          onNewTileset={() => openTilesetWizard()}
+          onEditGroupedTileset={(tid) => openTilesetWizard(tid)}
         />
       ) : (
         <>
@@ -849,7 +855,8 @@ export const App: React.FC = () => {
             onOpenTileEditor={() => {
               setActiveTab('tiles');
             }}
-            onNewTileset={() => setShowTilesetWizard(true)}
+            onNewTileset={() => openTilesetWizard()}
+            onEditGroupedElement={(tid, elId) => openTilesetWizard(tid, elId)}
             selectedStampId={selectedStampId}
             selectedStampPal={selectedStampPal}
             onSelectStamp={(id, defaultPal) => {
@@ -1039,7 +1046,12 @@ export const App: React.FC = () => {
       {/* Guided NES Tileset & Grouped Element Builder */}
       {showTilesetWizard && (
         <TilesetCreatorWizard
-          onClose={() => setShowTilesetWizard(false)}
+          initialTilesetId={wizardTarget?.tilesetId ?? null}
+          initialElementId={wizardTarget?.elementId ?? null}
+          onClose={() => {
+            setShowTilesetWizard(false);
+            setWizardTarget(null);
+          }}
           onThemesChanged={(updatedThemes) => {
             syncBgThemes(updatedThemes);
             setAssetRev((r) => r + 1);
@@ -1049,8 +1061,13 @@ export const App: React.FC = () => {
             const created = updatedThemes.find((t) => t.id === newThemeId) ?? THEME_BY_ID.get(newThemeId);
             const newSky = created?.defaultSky ?? '0x21';
             setShowTilesetWizard(false);
+            setWizardTarget(null);
             setAssetRev((r) => r + 1);
-            pushHistoryImmediate((prev) => ({ ...prev, theme: newThemeId, sky: newSky }));
+            pushHistoryImmediate((prev) => ({
+              ...prev,
+              theme: newThemeId,
+              sky: prev.theme === newThemeId ? prev.sky ?? newSky : newSky,
+            }));
             if (created?.elements && created.elements.length > 0) {
               const firstEl = created.elements[0];
               setSelectedStampId(`el:${firstEl.id}`);

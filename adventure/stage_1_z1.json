@@ -522,8 +522,14 @@
       "pal": 2
     },
     {
-      "stamp": "el:spikes",
+      "stamp": "el:spikes_2_halves",
       "x": 42,
+      "y": 21,
+      "pal": 0
+    },
+    {
+      "stamp": "el:spikes_2_halves",
+      "x": 43,
       "y": 21,
       "pal": 0
     },
@@ -1224,8 +1230,14 @@
       "pal": 3
     },
     {
-      "stamp": "el:spikes",
+      "stamp": "el:spikes_2_halves",
       "x": 98,
+      "y": 23,
+      "pal": 0
+    },
+    {
+      "stamp": "el:spikes_2_halves",
+      "x": 99,
       "y": 23,
       "pal": 0
     },
@@ -1656,8 +1668,14 @@
       "pal": 3
     },
     {
-      "stamp": "el:spikes",
+      "stamp": "el:spikes_2_halves",
       "x": 132,
+      "y": 21,
+      "pal": 0
+    },
+    {
+      "stamp": "el:spikes_2_halves",
+      "x": 133,
       "y": 21,
       "pal": 0
     },
@@ -2172,26 +2190,50 @@
       "pal": 3
     },
     {
-      "stamp": "el:spikes",
+      "stamp": "el:spikes_2_halves",
       "x": 172,
       "y": 23,
       "pal": 0
     },
     {
-      "stamp": "el:spikes",
+      "stamp": "el:spikes_2_halves",
+      "x": 173,
+      "y": 23,
+      "pal": 0
+    },
+    {
+      "stamp": "el:spikes_2_halves",
       "x": 174,
       "y": 23,
       "pal": 0
     },
     {
-      "stamp": "el:spikes",
+      "stamp": "el:spikes_2_halves",
+      "x": 175,
+      "y": 23,
+      "pal": 0
+    },
+    {
+      "stamp": "el:spikes_2_halves",
       "x": 176,
       "y": 23,
       "pal": 0
     },
     {
-      "stamp": "el:spikes",
+      "stamp": "el:spikes_2_halves",
+      "x": 177,
+      "y": 23,
+      "pal": 0
+    },
+    {
+      "stamp": "el:spikes_2_halves",
       "x": 178,
+      "y": 23,
+      "pal": 0
+    },
+    {
+      "stamp": "el:spikes_2_halves",
+      "x": 179,
       "y": 23,
       "pal": 0
     },
@@ -2988,14 +3030,20 @@
       "pal": 3
     },
     {
-      "stamp": "el:big_cherry_tree",
+      "stamp": "el:cloud_1_way_05",
       "x": 218,
       "y": 17,
-      "pal": 2
+      "pal": 1
     },
     {
       "stamp": "el:cloud_1_way_06",
-      "x": 223,
+      "x": 222,
+      "y": 17,
+      "pal": 1
+    },
+    {
+      "stamp": "el:cloud_1_way_08",
+      "x": 225,
       "y": 17,
       "pal": 1
     },
@@ -3006,14 +3054,26 @@
       "pal": 3
     },
     {
-      "stamp": "el:cloud_1_way_06",
+      "stamp": "el:cloud_1_way_05",
       "x": 234,
       "y": 14,
       "pal": 1
     },
     {
+      "stamp": "el:cloud_1_way_06",
+      "x": 238,
+      "y": 14,
+      "pal": 1
+    },
+    {
+      "stamp": "el:cloud_1_way_08",
+      "x": 241,
+      "y": 14,
+      "pal": 1
+    },
+    {
       "stamp": "el:small_cherry_tree",
-      "x": 244,
+      "x": 245,
       "y": 17,
       "pal": 2
     }

@@ -487,18 +487,18 @@ def _extract_chk_anim(req_theme: str):
 
 
 def _extract_cld_anim(req_theme: str):
-    """Extract up to 8 differing (dx, dy) tiles between cloud_1_way_06 & cloud_1_way_07."""
+    """Extract up to 9 differing (dx, dy) tiles between cloud_1_way_06 & cloud_1_way_07."""
     defs = [get_stamp_def(f"el:{n}", req_theme) for n in ("cloud_1_way_06", "cloud_1_way_07")]
     if any(d is None for d in defs):
         return None
     maps = [{(int(dx), int(dy)): int(ti) & 0xFF for dx, dy, ti in (d.get("cells") or [])} for d in defs]
     all_coords = sorted(set().union(*[m.keys() for m in maps]), key=lambda xy: (xy[1], xy[0]))
     diff_coords = [xy for xy in all_coords if len({m.get(xy, 0) for m in maps}) > 1]
-    if not diff_coords or len(diff_coords) > 8:
+    if not diff_coords or len(diff_coords) > 9:
         return None
-    dx_arr = [0] * 8
-    dy_arr = [0] * 8
-    frm = [[0] * 8 for _ in range(2)]
+    dx_arr = [0] * 9
+    dy_arr = [0] * 9
+    frm = [[0] * 9 for _ in range(2)]
     for k, (dx, dy) in enumerate(diff_coords):
         dx_arr[k] = dx
         dy_arr[k] = dy
@@ -669,18 +669,18 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
             "static const unsigned char adv_cld_ncells = 0;",
             "static const unsigned char adv_cld_col[1] = { 0 };",
             "static const unsigned char adv_cld_row[1] = { 0 };",
-            "static const unsigned char adv_cld_dx[8] = { 0 };",
-            "static const unsigned char adv_cld_dy[8] = { 0 };",
-            "static const unsigned char adv_cld_frm[2][8] = { { 0 } };",
+            "static const unsigned char adv_cld_dx[9] = { 0 };",
+            "static const unsigned char adv_cld_dy[9] = { 0 };",
+            "static const unsigned char adv_cld_frm[2][9] = { { 0 } };",
         ])
     else:
         nc, dx_a, dy_a, frm_a = cld_anim_data
         out.append(f"static const unsigned char adv_cld_ncells = {nc};")
         out.append(f"static const unsigned char adv_cld_col[{len(cld_coords)}] = {{ " + ", ".join(str(c[0]) for c in cld_coords) + " };")
         out.append(f"static const unsigned char adv_cld_row[{len(cld_coords)}] = {{ " + ", ".join(str(c[1]) for c in cld_coords) + " };")
-        out.append("static const unsigned char adv_cld_dx[8] = { " + ", ".join(str(x) for x in dx_a) + " };")
-        out.append("static const unsigned char adv_cld_dy[8] = { " + ", ".join(str(x) for x in dy_a) + " };")
-        out.append("static const unsigned char adv_cld_frm[2][8] = {")
+        out.append("static const unsigned char adv_cld_dx[9] = { " + ", ".join(str(x) for x in dx_a) + " };")
+        out.append("static const unsigned char adv_cld_dy[9] = { " + ", ".join(str(x) for x in dy_a) + " };")
+        out.append("static const unsigned char adv_cld_frm[2][9] = {")
         for f in range(2):
             comma = "," if f < 1 else ""
             out.append("    { " + ", ".join(f"0x{b:02X}" for b in frm_a[f]) + f" }}{comma}")

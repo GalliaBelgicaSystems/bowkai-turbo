@@ -434,9 +434,7 @@ void step_title_demo_b2(void) {
     } \
 } while (0)
 
-/* Fixed PRG3: bank 2's own rodata is full (level RLE), and fixed-bank
-   lookups are safe from any bank. */
-#pragma rodata-name (push, "RODATA")
+/* Bank 2 lookups (RODATA2; mapped whenever bank2.c executes). */
 static const unsigned char aim_flip2[8] = {
     0, 0, 0, OAM_FLIP_H,
     OAM_FLIP_H, OAM_FLIP_H | OAM_FLIP_V, OAM_FLIP_V, OAM_FLIP_V
@@ -446,7 +444,6 @@ static const unsigned char pup_tiles2[9] = {
     SPR_PUP_RICOCHET, SPR_PUP_DRILL, SPR_PUP_BRAMBLE, SPR_PUP_CLOAK
 };
 static const unsigned char pup_pals2[9] = { 0, 1, 0, 0, 3, 1, 3, 2, 1 };
-#pragma rodata-name (pop)
 
 #define d_idx zp_i
 static unsigned char d_px, d_py, d_sx, d_sy, d_base, d_attr, d_d, d_alive, d_draw;

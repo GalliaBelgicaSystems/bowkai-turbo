@@ -43,10 +43,12 @@
         96,
         96,
         96,
+        96,
         96
       ],
       "roleUsage": {
         "solid": 0,
+        "breakable": 0,
         "oneway": 0,
         "hazard": 0,
         "slope_l": 0,
@@ -226,8 +228,8 @@
           ]
         },
         {
-          "id": "japan_horizo_44",
-          "name": "japan_horizo_44",
+          "id": "water_1",
+          "name": "water_1",
           "w": 1,
           "h": 1,
           "defaultPal": 0,
@@ -243,8 +245,8 @@
           ]
         },
         {
-          "id": "japan_horizo_45",
-          "name": "japan_horizo_45",
+          "id": "water_2",
+          "name": "water_2",
           "w": 1,
           "h": 1,
           "defaultPal": 0,
@@ -260,8 +262,8 @@
           ]
         },
         {
-          "id": "japan_horizo_48",
-          "name": "japan_horizo_48",
+          "id": "water_border",
+          "name": "water_border",
           "w": 1,
           "h": 1,
           "defaultPal": 2,
@@ -277,8 +279,8 @@
           ]
         },
         {
-          "id": "japan_horizo_58",
-          "name": "japan_horizo_58",
+          "id": "bambo_in_water",
+          "name": "bambo in water",
           "w": 1,
           "h": 1,
           "defaultPal": 2,
@@ -294,8 +296,8 @@
           ]
         },
         {
-          "id": "japan_horizo_59",
-          "name": "japan_horizo_59",
+          "id": "greenery",
+          "name": "greenery",
           "w": 1,
           "h": 1,
           "defaultPal": 2,
@@ -311,8 +313,8 @@
           ]
         },
         {
-          "id": "japan_horizo_61",
-          "name": "japan_horizo_61",
+          "id": "rice_plants",
+          "name": "rice_plants",
           "w": 1,
           "h": 1,
           "defaultPal": 2,

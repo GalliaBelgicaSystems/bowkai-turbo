@@ -785,10 +785,50 @@ static void adv_step_custom_chk_b11(void) {
     }
 }
 
+/* Animated 1-way cloud platforms (cycles cloud_1_way_06 <-> cloud_1_way_07).
+   Yields whenever adv_step_custom_chk_b11 or adv_step_b1 already queued VRAM. */
+static void adv_step_custom_cld_b11(void) {
+    unsigned char k, off, cnt;
+    if (adv.rows > 26 || !adv_cld_ncells) return;
+    if (adv_vram_ack != adv_vram_seq) return;
+    b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
+    off = adv_cld_off[b11_a];
+    cnt = adv_cld_cnt[b11_a];
+    if (!cnt) return;
+    b11_b = (unsigned char)((frame_cnt >> 4) & 1);
+    b11_px = adv_cld_col[off];
+    b11_py = adv_cld_row[off];
+    if (arena_map[((unsigned int)(b11_py + adv_cld_dy[0]) << 8) | (b11_px + adv_cld_dx[0])] == adv_cld_frm[b11_b][0]) return;
+    b11_sp_tmr = 0;
+    for (k = 0; k < cnt; k++) {
+        b11_px = adv_cld_col[off + k];
+        b11_py = adv_cld_row[off + k];
+        for (b11_i = 0; b11_i < adv_cld_ncells; b11_i++) {
+            b11_sp_sx = (unsigned char)(b11_px + adv_cld_dx[b11_i]);
+            b11_sp_sy = (unsigned char)(b11_py + adv_cld_dy[b11_i]);
+            b11_a = adv_cld_frm[b11_b][b11_i];
+            arena_map[((unsigned int)b11_sp_sy << 8) | b11_sp_sx] = b11_a;
+            b11_u1 = (unsigned int)b11_sp_sx << 3;
+            if (b11_u1 >= adv.cam_x && b11_u1 < adv.cam_x + 256 && b11_sp_tmr < 93) {
+                b11_u2 = ((b11_sp_sx & 32) ? NAMETABLE_B : NAMETABLE_A) +
+                         (((unsigned int)(b11_sp_sy + ARENA_ROW_OFF)) << 5) + (b11_sp_sx & 31);
+                vram_buf[b11_sp_tmr++] = MSB(b11_u2);
+                vram_buf[b11_sp_tmr++] = LSB(b11_u2);
+                vram_buf[b11_sp_tmr++] = b11_a;
+            }
+        }
+    }
+    if (b11_sp_tmr) {
+        vram_buf[b11_sp_tmr] = NT_UPD_EOF;
+        set_vram_update(vram_buf);
+        adv_vram_seq++;
+    }
+}
+
 void __fastcall__ adv_b11_dispatch(unsigned char fn) {
     if (fn == 0)      adv_draw_boss48_b11();
     else if (fn == 1) adv_step_new_bosses_b11();
     else if (fn == 2) adv_apply_custom_stamps_b11();
-    else if (fn == 4) adv_step_custom_chk_b11();
+    else if (fn == 4) { adv_step_custom_chk_b11(); adv_step_custom_cld_b11(); }
     else              adv_custom_slope_ladder_b11();
 }

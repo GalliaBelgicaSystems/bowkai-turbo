@@ -2988,10 +2988,16 @@
       "pal": 3
     },
     {
-      "stamp": "el:small_cherry_tree",
-      "x": 228,
+      "stamp": "el:big_cherry_tree",
+      "x": 218,
       "y": 17,
       "pal": 2
+    },
+    {
+      "stamp": "el:cloud_1_way_06",
+      "x": 223,
+      "y": 17,
+      "pal": 1
     },
     {
       "stamp": "el:big_torry",
@@ -3000,34 +3006,16 @@
       "pal": 3
     },
     {
-      "stamp": "el:small_cherry_tree",
+      "stamp": "el:cloud_1_way_06",
       "x": 234,
+      "y": 14,
+      "pal": 1
+    },
+    {
+      "stamp": "el:small_cherry_tree",
+      "x": 244,
       "y": 17,
       "pal": 2
-    },
-    {
-      "stamp": "el:cloud_1_way_05",
-      "x": 216,
-      "y": 17,
-      "pal": 1
-    },
-    {
-      "stamp": "el:cloud_1_way_08",
-      "x": 222,
-      "y": 17,
-      "pal": 1
-    },
-    {
-      "stamp": "el:cloud_1_way_05",
-      "x": 236,
-      "y": 17,
-      "pal": 1
-    },
-    {
-      "stamp": "el:cloud_1_way_08",
-      "x": 242,
-      "y": 17,
-      "pal": 1
     }
   ],
   "rows": [

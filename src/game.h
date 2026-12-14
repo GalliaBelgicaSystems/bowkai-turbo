@@ -208,6 +208,7 @@
 #define SPR_BRAMB_SPR0   0xB7
 #define SPR_BRAMB_BUSH   0xB9
 #define SPR_BRAMB_LEAF0  0xBD
+#define SPR_BRICK_CHUNK  0xBF   /* 8x8 breakable brick debris quarter-chunk (rotated via H/V flip) */
 /* Impact VFX kinds encoded in high nibble of puff_pal[] (0x00 = death smoke puff) */
 #define VFX_BOMB         0x10
 #define VFX_BOLT         0x20
@@ -741,6 +742,13 @@ extern unsigned int adv_ax[MAX_ARROWS];
 extern unsigned int adv_ay[MAX_ARROWS];
 extern unsigned int adv_pwx[MAX_PARTICLES];
 extern unsigned int adv_pwy[MAX_PARTICLES];
+#define MAX_BRK_DEBRIS 8
+extern unsigned int  adv_brk_bx;
+extern unsigned int  adv_brk_by;
+extern unsigned int  brk_x[MAX_BRK_DEBRIS];
+extern unsigned int  brk_y[MAX_BRK_DEBRIS];
+extern signed char   brk_vy[MAX_BRK_DEBRIS];
+extern unsigned char brk_active;
 extern unsigned char adv_stage_opt;
 extern unsigned char adv_hero;      /* 0=Bowkai, 1=Samurai, 2=Ninja, 3=Ashigaru */
 extern unsigned char adv_godmode;  /* 1=GODMODE (player can't die), 0=normal */

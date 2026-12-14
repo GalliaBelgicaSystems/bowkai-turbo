@@ -19,14 +19,15 @@ interface TilesetGalleryProps {
 }
 
 const ROLE_COLORS: Record<string, { label: string; color: string }> = {
-  solid:   { label: 'Solid',   color: '#86efac' },
-  oneway:  { label: '1-Way',   color: '#fde047' },
-  bridge:  { label: 'Bridge',  color: '#f59e0b' },
-  hazard:  { label: 'Hazard',  color: '#fca5a5' },
-  slope_l: { label: 'Slope /', color: '#c4b5fd' },
-  slope_r: { label: 'Slope \\', color: '#f0abfc' },
-  ladder:  { label: 'Ladder',  color: '#fdba74' },
-  decor:   { label: 'Decor',   color: '#7dd3fc' },
+  solid:     { label: 'Solid',     color: '#86efac' },
+  breakable: { label: 'Breakable', color: '#fb923c' },
+  oneway:    { label: '1-Way',     color: '#fde047' },
+  bridge:    { label: 'Bridge',    color: '#f59e0b' },
+  hazard:    { label: 'Hazard',    color: '#fca5a5' },
+  slope_l:   { label: 'Slope /',   color: '#c4b5fd' },
+  slope_r:   { label: 'Slope \\',  color: '#f0abfc' },
+  ladder:    { label: 'Ladder',    color: '#fdba74' },
+  decor:     { label: 'Decor',     color: '#7dd3fc' },
 };
 
 export const TilesetGallery: React.FC<TilesetGalleryProps> = ({

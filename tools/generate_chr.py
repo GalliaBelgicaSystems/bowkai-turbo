@@ -3256,6 +3256,17 @@ def build_chr():
             sa_put(0xB9 + qr * 2 + qc, slice_tile(sa_br_bush, qr, qc))
     sa_put(0xBD, slice_tile(sa_br_leaf, 0, 0))
     sa_put(0xBE, slice_tile(sa_br_leaf, 1, 0))
+    # Breakable Brick Quarter-Chunk Debris (0xBF: shared across PT1 arcade & traversal banks; rotated via H/V flip)
+    sa_put(0xBF, parse_8x8([
+        ".11111..",
+        "1333221.",
+        "1322221.",
+        "1222111.",
+        ".122221.",
+        ".11121..",
+        "...11...",
+        "........",
+    ]))
 
     # --- Bank 14 (PT0 Generic Japanese Tileset from assets/reference/japanese-tileset.png) ---
     # Used for Japanese village/citadel/temple/shrine/pagoda stages (Stages 1, 2, 3, 6, 9, 12)

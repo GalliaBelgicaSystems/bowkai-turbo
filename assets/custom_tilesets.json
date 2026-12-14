@@ -43,10 +43,12 @@
         144,
         145,
         146,
-        150
+        150,
+        112
       ],
       "roleUsage": {
-        "solid": 20,
+        "solid": 16,
+        "breakable": 4,
         "oneway": 14,
         "hazard": 14,
         "slope_l": 1,
@@ -356,7 +358,7 @@
           "w": 2,
           "h": 2,
           "defaultPal": 3,
-          "role": "solid",
+          "role": "breakable",
           "parallax": false,
           "coreTarget": null,
           "cells": [

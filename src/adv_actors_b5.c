@@ -153,8 +153,10 @@ static void adv_step_boss_proj(unsigned char mode) {
         if (p_catch[0] > 0 && p_ammo[0] < MAX_AMMO) {
             p_ammo[0]++;
             p_dash_cd[0] = 0;
-            p_arrtype[0] = ARR_BOLT;
-            if (p_spec_cnt[0] < MAX_AMMO) p_spec_cnt[0]++;
+            if (p_arrtype[0] == ARR_NORMAL) {
+                p_arrtype[0] = ARR_BOLT;
+                p_spec_cnt[0] = MAX_AMMO;
+            }
             hud_dirty |= 1;
             adv_spawn_particle(adv.px + 2, adv.py + 2, SPR_CATCH2, 1);
             adv_sfx(SFX_CATCH);

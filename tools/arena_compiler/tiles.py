@@ -419,11 +419,23 @@ DEFAULT_ROLE_BOUNDS = [0x90, 0xA0, 0xB0, 0xB8, 0xC0, 0xC8]
 
 
 def get_theme_role_bounds(theme_id: str):
-    """Return [b_solid, b_oneway, b_hazard, b_slopel, b_sloper, b_ladder] for a custom theme."""
+    """Return [b_solid_all, b_oneway, b_hazard, b_slopel, b_sloper, b_ladder] for a custom theme."""
     t = THEME_BY_ID.get(theme_id) if theme_id else None
-    if t and isinstance(t.get("roleBounds"), list) and len(t["roleBounds"]) == 6:
-        return [int(x) & 0xFF for x in t["roleBounds"]]
+    if t and isinstance(t.get("roleBounds"), list) and len(t["roleBounds"]) >= 6:
+        return [int(x) & 0xFF for x in t["roleBounds"][:6]]
     return list(DEFAULT_ROLE_BOUNDS)
+
+
+def get_theme_breakable_bounds(theme_id: str):
+    """Return (brk_lo, brk_hi) custom tile range for breakable tiles, or (0, 0) if none."""
+    t = THEME_BY_ID.get(theme_id) if theme_id else None
+    rb = t.get("roleBounds") if t else None
+    if isinstance(rb, list) and len(rb) >= 7:
+        lo = int(rb[6]) & 0xFF
+        hi = int(rb[0]) & 0xFF
+        if lo < hi:
+            return (lo, hi)
+    return (0, 0)
 
 # Collision enum values (matching src/game.h)
 COL_EMPTY = 0

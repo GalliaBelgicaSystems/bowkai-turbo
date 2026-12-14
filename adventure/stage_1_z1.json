@@ -998,6 +998,72 @@
     {
       "stamp": "el:ground",
       "x": 74,
+      "y": 0,
+      "pal": 0
+    },
+    {
+      "stamp": "el:brick_wall",
+      "x": 74,
+      "y": 1,
+      "pal": 3
+    },
+    {
+      "stamp": "el:brick_wall",
+      "x": 74,
+      "y": 3,
+      "pal": 3
+    },
+    {
+      "stamp": "el:brick_wall",
+      "x": 74,
+      "y": 5,
+      "pal": 3
+    },
+    {
+      "stamp": "el:brick_wall",
+      "x": 74,
+      "y": 7,
+      "pal": 3
+    },
+    {
+      "stamp": "el:brick_wall",
+      "x": 74,
+      "y": 9,
+      "pal": 3
+    },
+    {
+      "stamp": "el:brick_wall",
+      "x": 74,
+      "y": 11,
+      "pal": 3
+    },
+    {
+      "stamp": "el:brick_wall",
+      "x": 74,
+      "y": 13,
+      "pal": 3
+    },
+    {
+      "stamp": "el:brick_wall",
+      "x": 74,
+      "y": 15,
+      "pal": 3
+    },
+    {
+      "stamp": "el:brick_wall",
+      "x": 74,
+      "y": 17,
+      "pal": 3
+    },
+    {
+      "stamp": "el:brick_wall",
+      "x": 74,
+      "y": 19,
+      "pal": 3
+    },
+    {
+      "stamp": "el:ground",
+      "x": 74,
       "y": 21,
       "pal": 0
     },

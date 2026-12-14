@@ -676,6 +676,21 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
         zp_sy = (unsigned char)(a_py[i] - 4);
         fast_spr();
     }
+    if (brk_active) {
+        for (i = 0; i < MAX_BRK_DEBRIS; i++) {
+            unsigned int ddx, ddy;
+            if (brk_vy[i] == 127) continue;
+            ddx = brk_x[i] - cam0;
+            if (ddx >= 248) continue;
+            ddy = brk_y[i] - adv.cam_y;
+            if (ddy >= 232) continue;
+            zp_sx = (unsigned char)ddx;
+            zp_sy = (unsigned char)ddy;
+            zp_st = SPR_BRICK_CHUNK;
+            zp_sa = (unsigned char)((((frame_cnt >> 2) + i) & 3) << 6);
+            fast_spr();
+        }
+    }
     if (adv.boss_lock) {
         if (adv.boss_active && adv.boss_hp > 0 && adv.boss_type == BOSS_GASHADOKURO) {
             /* Render up to 3 long 48x16 spiky lance-tipped femur bones (6x2 sprites each, Pal 3) */

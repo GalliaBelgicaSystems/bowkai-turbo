@@ -191,6 +191,8 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
                   const roleTag =
                     el.role === 'solid'
                       ? 'Solid'
+                      : el.role === 'breakable'
+                      ? 'Breakable'
                       : el.role === 'oneway'
                       ? '1-Way'
                       : el.role === 'hazard'
@@ -413,6 +415,8 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
                 const roleTag =
                   el.role === 'solid'
                     ? 'Solid'
+                    : el.role === 'breakable'
+                    ? 'Breakable'
                     : el.role === 'oneway'
                     ? '1-Way'
                     : el.role === 'hazard'

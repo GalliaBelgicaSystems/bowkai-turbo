@@ -515,7 +515,8 @@
         144,
         145,
         146,
-        150
+        150,
+        112
       ],
       "elements": [
         {
@@ -819,7 +820,7 @@
           "w": 2,
           "h": 2,
           "defaultPal": 3,
-          "role": "solid",
+          "role": "breakable",
           "parallax": false,
           "coreTarget": null,
           "cells": [

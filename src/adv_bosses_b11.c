@@ -578,6 +578,13 @@ static void adv_step_new_bosses_b11(void) {
 #define ADV_OV_CHK
 #include "adv_overrides.h"
 
+unsigned int  adv_brk_bx;
+unsigned int  adv_brk_by;
+unsigned int  brk_x[MAX_BRK_DEBRIS];
+unsigned int  brk_y[MAX_BRK_DEBRIS];
+signed char   brk_vy[MAX_BRK_DEBRIS];
+unsigned char brk_active;
+
 static void adv_cst_put_b11(unsigned char tid) {
     if (b11_px >= adv.cols || b11_py >= adv.rows) return;
     b11_maxx = ((unsigned int)b11_py << b11_c) | b11_px;
@@ -597,6 +604,8 @@ static void adv_cst_put_b11(unsigned char tid) {
 }
 
 static void adv_apply_custom_stamps_b11(void) {
+    brk_active = 0;
+    for (b11_i = 0; b11_i < MAX_BRK_DEBRIS; b11_i++) brk_vy[b11_i] = 127;
     if (adv.stage >= ADV_STAGE_COUNT) return;
     b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
     b11_u1 = adv_cst_off[b11_a];
@@ -825,10 +834,92 @@ static void adv_step_custom_cld_b11(void) {
     }
 }
 
+/* Break 2x2 breakable blocks hit by a detonating Bomb Arrow into 4 falling SMB-style chunks. */
+static void adv_spawn_brk_4_b11(unsigned char c0, unsigned char r0) {
+    unsigned char base, k;
+    unsigned int wx0 = (unsigned int)c0 << 3;
+    unsigned int wy0 = ((unsigned int)r0 << 3) + ARENA_Y_TOP;
+    base = (brk_vy[0] == 127 && brk_vy[1] == 127 && brk_vy[2] == 127 && brk_vy[3] == 127) ? 0 : 4;
+    for (k = 0; k < 4; k++) {
+        brk_x[base + k] = wx0 + ((k & 1) ? 8 : 0);
+        brk_y[base + k] = wy0 + ((k & 2) ? 8 : 0);
+        brk_vy[base + k] = (k & 2) ? -5 : -8;
+    }
+    brk_active = 1;
+}
+
+static void adv_bomb_brk_b11(void) {
+    unsigned char slot, lo, hi, sh, cx, cy, dx, dy, qc, qr, t, broke = 0;
+    signed char dc, dr;
+    slot = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
+    lo = adv_brk_lo_ov[slot];
+    hi = adv_brk_hi_ov[slot];
+    if (lo >= hi || adv_brk_by < ARENA_Y_TOP) return;
+    sh = (adv.rows > 26) ? ((adv.cols > 64) ? 7 : 6) : 8;
+    cx = (unsigned char)(adv_brk_bx >> 3);
+    cy = (unsigned char)((adv_brk_by - ARENA_Y_TOP) >> 3);
+    for (dr = -1; dr <= 1; dr++) {
+        signed int rr = (signed int)cy + dr;
+        if (rr < 0 || rr >= (signed int)adv.rows) continue;
+        for (dc = -1; dc <= 1; dc++) {
+            signed int cc = (signed int)cx + dc;
+            unsigned char c0, r0, quad;
+            if (cc < 0 || cc >= (signed int)adv.cols) continue;
+            t = arena_map[((unsigned int)rr << sh) | (unsigned char)cc];
+            if (t < lo || t >= hi) continue;
+            if (adv.crack_q_cnt > 4) break;
+            quad = (unsigned char)((t - lo) & 3);
+            c0 = (unsigned char)cc;
+            if ((quad & 1) && c0 > 0) c0--;
+            r0 = (unsigned char)rr;
+            if ((quad & 2) && r0 > 0) r0--;
+            for (dy = 0; dy < 2; dy++) {
+                qr = (unsigned char)(r0 + dy);
+                if (qr >= adv.rows) continue;
+                for (dx = 0; dx < 2; dx++) {
+                    qc = (unsigned char)(c0 + dx);
+                    if (qc >= adv.cols) continue;
+                    t = arena_map[((unsigned int)qr << sh) | qc];
+                    if (t >= lo && t < hi) {
+                        arena_map[((unsigned int)qr << sh) | qc] = TILE_EMPTY;
+                        if (adv.crack_q_cnt < 8) {
+                            adv.crack_q_c[adv.crack_q_cnt] = qc;
+                            adv.crack_q_r[adv.crack_q_cnt] = qr;
+                            adv.crack_q_cnt++;
+                        }
+                    }
+                }
+            }
+            adv_spawn_brk_4_b11(c0, r0);
+            broke = 1;
+        }
+    }
+    if (broke && shake_tmr < 6) shake_tmr = 6;
+}
+
+static void adv_step_brk_debris_b11(void) {
+    unsigned char i, any = 0;
+    signed char dy, vy;
+    for (i = 0; i < MAX_BRK_DEBRIS; i++) {
+        vy = brk_vy[i];
+        if (vy == 127) continue;
+        if (i & 1) brk_x[i]++;
+        else if (brk_x[i] > 0) brk_x[i]--;
+        dy = (vy >= 0) ? (signed char)(vy >> 1) : (signed char)(-((-vy) >> 1));
+        if ((signed int)brk_y[i] + dy < 0) { brk_vy[i] = 127; continue; }
+        brk_y[i] = (unsigned int)((signed int)brk_y[i] + dy);
+        if (vy < 16) brk_vy[i] = (signed char)(vy + 1);
+        if (brk_y[i] >= adv.cam_y + 240) { brk_vy[i] = 127; continue; }
+        any = 1;
+    }
+    if (!any) brk_active = 0;
+}
+
 void __fastcall__ adv_b11_dispatch(unsigned char fn) {
     if (fn == 0)      adv_draw_boss48_b11();
     else if (fn == 1) adv_step_new_bosses_b11();
     else if (fn == 2) adv_apply_custom_stamps_b11();
     else if (fn == 4) { adv_step_custom_chk_b11(); adv_step_custom_cld_b11(); }
-    else              adv_custom_slope_ladder_b11();
+    else if (fn == 5) adv_bomb_brk_b11();
+    else              { adv_custom_slope_ladder_b11(); if (brk_active) adv_step_brk_debris_b11(); }
 }

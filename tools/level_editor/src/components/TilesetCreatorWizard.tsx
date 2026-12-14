@@ -109,24 +109,26 @@ const CORE_TILE_OPTIONS: Array<{ value: string; label: string }> = [
 ];
 
 const ROLE_OPTIONS: Array<{ value: ElementRole; label: string; color: string; tip: string }> = [
-  { value: 'decor',   label: 'Decor (BG)',     color: '#7dd3fc', tip: 'Non-colliding background/scenery element' },
-  { value: 'solid',   label: 'Solid Terrain',  color: '#86efac', tip: 'Full solid block collision' },
-  { value: 'oneway',  label: '1-Way Ledge',    color: '#fde047', tip: 'Jump through from below, stand on top' },
-  { value: 'bridge',  label: 'Bridge (NES)',   color: '#f59e0b', tip: 'Classic NES bridge: bottom row = 1-Way deck, top rows = BG railings' },
-  { value: 'hazard',  label: 'Hazard / Spike', color: '#fca5a5', tip: 'Lethal spike / hazard collision' },
-  { value: 'slope_l', label: 'Slope / (Up)',   color: '#c4b5fd', tip: '45° diagonal ramp rising left-to-right (/)' },
-  { value: 'slope_r', label: 'Slope \\ (Dn)',  color: '#f0abfc', tip: '45° diagonal ramp falling left-to-right (\\)' },
-  { value: 'ladder',  label: 'Ladder',         color: '#fdba74', tip: 'Climbable up/down with D-Pad' },
+  { value: 'decor',     label: 'Decor (BG)',       color: '#7dd3fc', tip: 'Non-colliding background/scenery element' },
+  { value: 'solid',     label: 'Solid Terrain',    color: '#86efac', tip: 'Full solid block collision' },
+  { value: 'breakable', label: 'Breakable (Bomb)', color: '#fb923c', tip: 'Solid terrain that shatters when hit by Bomb Arrows' },
+  { value: 'oneway',    label: '1-Way Ledge',      color: '#fde047', tip: 'Jump through from below, stand on top' },
+  { value: 'bridge',    label: 'Bridge (NES)',     color: '#f59e0b', tip: 'Classic NES bridge: bottom row = 1-Way deck, top rows = BG railings' },
+  { value: 'hazard',    label: 'Hazard / Spike',   color: '#fca5a5', tip: 'Lethal spike / hazard collision' },
+  { value: 'slope_l',   label: 'Slope / (Up)',     color: '#c4b5fd', tip: '45° diagonal ramp rising left-to-right (/)' },
+  { value: 'slope_r',   label: 'Slope \\ (Dn)',    color: '#f0abfc', tip: '45° diagonal ramp falling left-to-right (\\)' },
+  { value: 'ladder',    label: 'Ladder',           color: '#fdba74', tip: 'Climbable up/down with D-Pad' },
 ];
 
 const TILE_ROLE_BRUSHES: Array<{ value: TileRole; short: string; label: string; color: string; fill: string }> = [
-  { value: 'decor',   short: 'BG',  label: 'Decor',   color: '#7dd3fc', fill: 'rgba(125,211,252,0.18)' },
-  { value: 'solid',   short: 'SOL', label: 'Solid',   color: '#86efac', fill: 'rgba(134,239,172,0.28)' },
-  { value: 'oneway',  short: '1W',  label: '1-Way',   color: '#fde047', fill: 'rgba(253,224,71,0.28)' },
-  { value: 'hazard',  short: 'HZ',  label: 'Hazard',  color: '#fca5a5', fill: 'rgba(252,165,165,0.28)' },
-  { value: 'slope_l', short: '/',   label: 'Slope /', color: '#c4b5fd', fill: 'rgba(196,181,253,0.28)' },
-  { value: 'slope_r', short: '\\',  label: 'Slope \\',color: '#f0abfc', fill: 'rgba(240,171,252,0.28)' },
-  { value: 'ladder',  short: 'LD',  label: 'Ladder',  color: '#fdba74', fill: 'rgba(253,186,116,0.28)' },
+  { value: 'decor',     short: 'BG',  label: 'Decor',     color: '#7dd3fc', fill: 'rgba(125,211,252,0.18)' },
+  { value: 'solid',     short: 'SOL', label: 'Solid',     color: '#86efac', fill: 'rgba(134,239,172,0.28)' },
+  { value: 'breakable', short: 'BRK', label: 'Breakable', color: '#fb923c', fill: 'rgba(251,146,60,0.28)' },
+  { value: 'oneway',    short: '1W',  label: '1-Way',     color: '#fde047', fill: 'rgba(253,224,71,0.28)' },
+  { value: 'hazard',    short: 'HZ',  label: 'Hazard',    color: '#fca5a5', fill: 'rgba(252,165,165,0.28)' },
+  { value: 'slope_l',   short: '/',   label: 'Slope /',   color: '#c4b5fd', fill: 'rgba(196,181,253,0.28)' },
+  { value: 'slope_r',   short: '\\',  label: 'Slope \\',  color: '#f0abfc', fill: 'rgba(240,171,252,0.28)' },
+  { value: 'ladder',    short: 'LD',  label: 'Ladder',    color: '#fdba74', fill: 'rgba(253,186,116,0.28)' },
 ];
 
 const TILE_ROLE_BY_ID = new Map(TILE_ROLE_BRUSHES.map((b) => [b.value, b]));

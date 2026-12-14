@@ -81,15 +81,18 @@ export const SKY_PRESETS: SkyPreset[] = [
 ];
 export const SKY_BY_ID = new Map<string, SkyPreset>(SKY_PRESETS.map((s) => [s.id, s]));
 
-export type TileRole = 'decor' | 'solid' | 'oneway' | 'hazard' | 'slope_l' | 'slope_r' | 'ladder';
+export type TileRole = 'decor' | 'solid' | 'breakable' | 'oneway' | 'hazard' | 'slope_l' | 'slope_r' | 'ladder';
 export type ElementRole = TileRole | 'bridge';
 
 export const DEFAULT_ROLE_BOUNDS = [0x90, 0xa0, 0xb0, 0xb8, 0xc0, 0xc8];
 
 export function slotToRole(slot: number, roleBounds?: number[]): TileRole {
-  const b = roleBounds && roleBounds.length === 6 ? roleBounds : DEFAULT_ROLE_BOUNDS;
+  const b = roleBounds && roleBounds.length >= 6 ? roleBounds : DEFAULT_ROLE_BOUNDS;
   if (slot < 0x60) return 'decor';
-  if (slot < b[0]) return 'solid';
+  if (slot < b[0]) {
+    if (b.length >= 7 && slot >= b[6]) return 'breakable';
+    return 'solid';
+  }
   if (slot < b[1]) return 'oneway';
   if (slot < b[2]) return 'hazard';
   if (slot < b[3]) return 'slope_l';
@@ -259,6 +262,7 @@ export function getStampOrElement(stampKey: string, themeId?: BgThemeId): Resolv
 
 export function roleToCollisionChar(role: ElementRole): string | null {
   if (role === 'solid') return '#';
+  if (role === 'breakable') return '*';
   if (role === 'oneway') return '-';
   if (role === 'hazard') return '^';
   return null;

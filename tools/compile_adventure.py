@@ -17,7 +17,7 @@ OUT_OVERRIDES = os.path.join(REPO_ROOT, "src", "adv_overrides.h")
 _AC_DIR = os.path.join(REPO_ROOT, "tools", "arena_compiler")
 if _AC_DIR not in sys.path:
     sys.path.insert(0, _AC_DIR)
-from tiles import SKY_BY_ID, THEME_BY_ID, get_stamp_def, get_theme_role_bounds
+from tiles import SKY_BY_ID, THEME_BY_ID, get_stamp_def, get_theme_breakable_bounds, get_theme_role_bounds
 from adventure_io import STAGE_META as ADV_STAGE_META
 
 from tools.adv_gen.challenges import HZ_FIREBAR, PUP_HEART
@@ -511,6 +511,8 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
     """Emit src/adv_overrides.h for Adventure custom CHR0 banks, dynamic role bounds, NES palettes, stamps/elements, and animated BG checkpoints/clouds."""
     chr0_ov = [0] * (TOTAL_STAGES * 2)
     rb_ov = [[0x60, 0x60, 0x60, 0x60, 0x60, 0x60] for _ in range(TOTAL_STAGES * 2)]
+    brk_lo_ov = [0] * (TOTAL_STAGES * 2)
+    brk_hi_ov = [0] * (TOTAL_STAGES * 2)
     pal_idx_ov = [0xFF] * (TOTAL_STAGES * 2)
     pal_tbl = []
     cst_off = [0] * (TOTAL_STAGES * 2)
@@ -538,6 +540,7 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                 chr0_ov[slot] = int(tinfo["chr0"])
             if tinfo and tinfo.get("custom"):
                 rb_ov[slot] = get_theme_role_bounds(req_theme)
+                brk_lo_ov[slot], brk_hi_ov[slot] = get_theme_breakable_bounds(req_theme)
 
             if tinfo and (req_theme != meta["theme"] or req_sky != meta["sky"] or tinfo.get("custom")):
                 sky_hex = SKY_BY_ID.get(req_sky, {"hex": int(tinfo["palettes"][0][0])})["hex"]
@@ -643,6 +646,8 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
         "#endif",
         "",
         "#ifdef ADV_OV_CHK",
+        f"static const unsigned char adv_brk_lo_ov[{TOTAL_STAGES * 2}] = {{ " + ", ".join(f"0x{x:02X}" for x in brk_lo_ov) + " };",
+        f"static const unsigned char adv_brk_hi_ov[{TOTAL_STAGES * 2}] = {{ " + ", ".join(f"0x{x:02X}" for x in brk_hi_ov) + " };",
         f"static const unsigned char adv_chk_row_ov[{TOTAL_STAGES * 2}] = {{ " + ", ".join(f"0x{x:02X}" for x in chk_row_ov) + " };",
     ])
     if chk_anim_data is None:

@@ -4,7 +4,7 @@
 
 /* Bank 1: Adventure Mode Runtime — Sidescrolling Parkour, 3-HP Combat, Enemies & End Bosses */
 
-typedef char adv_state_fits[0x141 - sizeof(AdvState)];
+typedef char adv_state_fits[0x115 - sizeof(AdvState)];
 /* Guard exact AdvState byte size (276B) matching offsets in tools/verify_rom.lua */
 typedef char adv_state_sz_lo[1 + sizeof(AdvState) - 276];
 typedef char adv_state_sz_hi[1 + 276 - sizeof(AdvState)];
@@ -41,6 +41,24 @@ static void adv_spawn_particle(unsigned int wx, unsigned int wy, unsigned char t
     ADV_SPAWN_PARTICLE(wx, wy, tile, pal);
 }
 
+/* Snap camera to safe respawn ledge when within <= 1 tile per axis of current camera. */
+static void adv_snap_safe_cam(void) {
+    unsigned int nx = (adv.safe_x > 104) ? (adv.safe_x - 104) : 0;
+    unsigned int max_cx = (unsigned int)adv.cols * 8 - 256;
+    unsigned int ny = (adv.safe_y > 120) ? (adv.safe_y - 120) : 0;
+    if (nx > max_cx) nx = max_cx;
+    if (adv.rows > 26) {
+        signed int mx = ((signed int)adv.rows * 8 - 216) & ~7;
+        if ((signed int)ny > mx) ny = (unsigned int)mx;
+        if ((signed int)ny < ARENA_Y_TOP) ny = ARENA_Y_TOP;
+    } else {
+        ny = 0;
+    }
+    ny &= ~7;
+    if ((nx >= adv.cam_x ? nx - adv.cam_x : adv.cam_x - nx) <= 8) adv.cam_x = nx;
+    if ((ny >= adv.cam_y ? ny - adv.cam_y : adv.cam_y - ny) <= 8) adv.cam_y = ny;
+}
+
 /* Exported for BANK5 actors: player damage mutates the camera/checkpoint
    state owned by this bank, so they call back in rather than duplicate it. */
 void adv_hurt_player_b1(unsigned char is_pit);
@@ -53,22 +71,7 @@ void adv_hurt_player_b1(unsigned char is_pit) {
         if (is_pit) {
             adv.px = adv.safe_x;
             adv.py = adv.safe_y;
-            {
-                unsigned int nx = (adv.safe_x > 104) ? (adv.safe_x - 104) : 0;
-                unsigned int max_cx = (unsigned int)adv.cols * 8 - 256;
-                unsigned int ny = (adv.safe_y > 120) ? (adv.safe_y - 120) : 0;
-                if (nx > max_cx) nx = max_cx;
-                if (adv.rows > 26) {
-                    signed int mx = ((signed int)adv.rows * 8 - 216) & ~7;
-                    if ((signed int)ny > mx) ny = (unsigned int)mx;
-                    if ((signed int)ny < ARENA_Y_TOP) ny = ARENA_Y_TOP;
-                } else {
-                    ny = 0;
-                }
-                ny &= ~7;
-                if ((nx >= adv.cam_x ? nx - adv.cam_x : adv.cam_x - nx) <= 8) adv.cam_x = nx;
-                if ((ny >= adv.cam_y ? ny - adv.cam_y : adv.cam_y - ny) <= 8) adv.cam_y = ny;
-            }
+            adv_snap_safe_cam();
             p_px[0] = adv_clip_sx(adv.px, adv.cam_x);
             p_py[0] = adv_clip_sy(adv.py, adv.cam_y);
             p_vx[0] = 0;
@@ -110,22 +113,7 @@ void adv_hurt_player_b1(unsigned char is_pit) {
                frame). Bigger jumps are left to the smooth follow: an
                instant multi-tile snap would leave stale columns/rows on
                screen, as the streamer only fires while the camera moves. */
-            {
-                unsigned int nx = (adv.safe_x > 104) ? (adv.safe_x - 104) : 0;
-                unsigned int max_cx = (unsigned int)adv.cols * 8 - 256;
-                unsigned int ny = (adv.safe_y > 120) ? (adv.safe_y - 120) : 0;
-                if (nx > max_cx) nx = max_cx;
-                if (adv.rows > 26) {
-                    signed int mx = ((signed int)adv.rows * 8 - 216) & ~7;
-                    if ((signed int)ny > mx) ny = (unsigned int)mx;
-                    if ((signed int)ny < ARENA_Y_TOP) ny = ARENA_Y_TOP;
-                } else {
-                    ny = 0;
-                }
-                ny &= ~7;
-                if ((nx >= adv.cam_x ? nx - adv.cam_x : adv.cam_x - nx) <= 8) adv.cam_x = nx;
-                if ((ny >= adv.cam_y ? ny - adv.cam_y : adv.cam_y - ny) <= 8) adv.cam_y = ny;
-            }
+            adv_snap_safe_cam();
             p_px[0] = adv_clip_sx(adv.px, adv.cam_x);
             p_py[0] = adv_clip_sy(adv.py, adv.cam_y);
             p_vx[0] = 0;
@@ -263,10 +251,6 @@ static void adv_step_player(void) {
             if (adv_fire_arrow_b1(0, adv.px + (PLR_W >> 1), py + (PLR_H >> 1) - 1, p_aim[0], kind)) {
                 p_ammo[0]--;
                 hud_dirty |= 1;
-                if (p_spec_cnt[0] > 0) {
-                    p_spec_cnt[0]--;
-                    if (p_spec_cnt[0] == 0) p_arrtype[0] = ARR_NORMAL;
-                }
                 play_sfx_b1(SFX_SHOOT);
             }
         }
@@ -592,6 +576,11 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                     a_state[i] = ARROW_FREE;
                     a_kind[i] = ARR_NORMAL;
                     adv_area_hit(ax, ay, 1);
+                    if (adv_custom_chr) {
+                        adv_brk_bx = ax;
+                        adv_brk_by = ay;
+                        bank_call_b11(5);
+                    }
                 }
                 continue;
             }
@@ -635,8 +624,10 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
             if (p_catch[0] > 0 && p_ammo[0] < MAX_AMMO) {
                 p_ammo[0]++;
                 p_dash_cd[0] = 0;
-                p_arrtype[0] = (kind == ARR_BOMB) ? ARR_BOMB : ARR_BOLT;
-                if (p_spec_cnt[0] < MAX_AMMO) p_spec_cnt[0]++;
+                if (p_arrtype[0] == ARR_NORMAL) {
+                    p_arrtype[0] = (kind == ARR_BOMB) ? ARR_BOMB : ARR_BOLT;
+                    p_spec_cnt[0] = MAX_AMMO;
+                }
                 a_state[i] = ARROW_FREE;
                 hud_dirty |= 1;
                 adv_spawn_particle(ax, ay - 4, SPR_CATCH2, 0);

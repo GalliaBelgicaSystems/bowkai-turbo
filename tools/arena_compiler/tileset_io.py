@@ -34,14 +34,15 @@ FREE_BANK_RANGE = list(range(48, 64))  # 16 free 4KB CHR0 banks in 256KB tiles.c
 # Dynamic role-ordered 8x8 tile packing inside a custom 4KB CHR0 bank (banks 48..63).
 # Preserves HUD/font (0x00..0x0A, 0x10..0x1F, 0x20..0x5A) and packs ALL 170 remaining slots
 # dynamically across roles with zero wasted per-role headroom:
-#   solid   : 0x60 .. b_solid - 1
-#   oneway  : b_solid .. b_oneway - 1
-#   hazard  : b_oneway .. b_hazard - 1
-#   slope_l : b_hazard .. b_slopel - 1
-#   slope_r : b_slopel .. b_sloper - 1
-#   ladder  : b_sloper .. b_ladder - 1
-#   decor   : b_ladder .. 0xFF, then 0x0B..0x0F, then 0x5B..0x5F
-FG_ROLES = ("solid", "oneway", "hazard", "slope_l", "slope_r", "ladder")
+#   solid     : 0x60 .. b_solid - 1   (b_solid stored at roleBounds[6] when present)
+#   breakable : b_solid .. b_brk - 1  (roleBounds[0] = b_brk = end of solid+breakable)
+#   oneway    : b_brk .. b_oneway - 1
+#   hazard    : b_oneway .. b_hazard - 1
+#   slope_l   : b_hazard .. b_slopel - 1
+#   slope_r   : b_slopel .. b_sloper - 1
+#   ladder    : b_sloper .. b_ladder - 1
+#   decor     : b_ladder .. 0xFF, then 0x0B..0x0F, then 0x5B..0x5F
+FG_ROLES = ("solid", "breakable", "oneway", "hazard", "slope_l", "slope_r", "ladder")
 ALL_TILE_ROLES = FG_ROLES + ("decor",)
 DECOR_EXTRA_SLOTS = list(range(0x0B, 0x10)) + list(range(0x5B, 0x60))
 ELEMENT_TILE_SLOTS = list(range(0x60, 0x100)) + DECOR_EXTRA_SLOTS
@@ -49,10 +50,12 @@ DEFAULT_ROLE_BOUNDS = [0x90, 0xA0, 0xB0, 0xB8, 0xC0, 0xC8]
 
 
 def _slot_to_role(slot: int, role_bounds=None) -> str:
-    b = role_bounds if (isinstance(role_bounds, list) and len(role_bounds) == 6) else DEFAULT_ROLE_BOUNDS
+    b = role_bounds if (isinstance(role_bounds, list) and len(role_bounds) >= 6) else DEFAULT_ROLE_BOUNDS
     if slot < 0x60:
         return "decor"
     if slot < b[0]:
+        if len(b) >= 7 and slot >= b[6]:
+            return "breakable"
         return "solid"
     if slot < b[1]:
         return "oneway"
@@ -384,14 +387,25 @@ def cmd_create(payload_path: str) -> dict:
     # Assign contiguous dynamic slots in role order starting at 0x60
     role_slot_tables = {r: [] for r in ALL_TILE_ROLES}
     cursor = 0x60
-    role_bounds = []
+    bounds_by_role = {}
     for r in FG_ROLES:
         for raw in role_unique_tiles[r]:
             slot = cursor
             cursor += 1
             role_slot_tables[r].append(slot)
             bank_buf[slot * 16 : (slot + 1) * 16] = raw
-        role_bounds.append(cursor)
+        bounds_by_role[r] = cursor
+    # Keep indices 0..5 aligned with legacy 6-bound layout ([solid+breakable, oneway, hazard, slope_l, slope_r, ladder])
+    # and store b_solid at index 6 so runtime crt0 stays 0-overhead while breakable occupies [b_solid .. b_brk).
+    role_bounds = [
+        bounds_by_role["breakable"],
+        bounds_by_role["oneway"],
+        bounds_by_role["hazard"],
+        bounds_by_role["slope_l"],
+        bounds_by_role["slope_r"],
+        bounds_by_role["ladder"],
+        bounds_by_role["solid"],
+    ]
 
     # Decor fills remaining 0x60..0xFF slots first, then overflows seamlessly into 0x07..0x0F and 0x5B..0x5F!
     decor_pool = list(range(cursor, 0x100)) + DECOR_EXTRA_SLOTS

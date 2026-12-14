@@ -34,8 +34,8 @@
         ]
       ],
       "baseTheme": "japan",
-      "assignedCount": 25,
-      "uniqueTilesUsed": 155,
+      "assignedCount": 26,
+      "uniqueTilesUsed": 157,
       "maxTileSlots": 170,
       "roleBounds": [
         116,
@@ -52,7 +52,7 @@
         "slope_l": 1,
         "slope_r": 1,
         "ladder": 4,
-        "decor": 103
+        "decor": 105
       },
       "elements": [
         {
@@ -1252,6 +1252,28 @@
               3,
               2,
               250
+            ]
+          ]
+        },
+        {
+          "id": "spikes_2_halves",
+          "name": "spikes_2_halves",
+          "w": 1,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              251
+            ],
+            [
+              0,
+              1,
+              252
             ]
           ]
         }

@@ -1717,6 +1717,28 @@
               250
             ]
           ]
+        },
+        {
+          "id": "spikes_2_halves",
+          "name": "spikes_2_halves",
+          "w": 1,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              251
+            ],
+            [
+              0,
+              1,
+              252
+            ]
+          ]
         }
       ]
     }

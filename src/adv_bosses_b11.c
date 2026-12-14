@@ -574,7 +574,6 @@ static void adv_step_new_bosses_b11(void) {
     }
 }
 
-#define ADV_OV_STAMPS
 #define ADV_OV_CHK
 #include "adv_overrides.h"
 
@@ -584,59 +583,6 @@ unsigned int  brk_x[MAX_BRK_DEBRIS];
 unsigned int  brk_y[MAX_BRK_DEBRIS];
 signed char   brk_vy[MAX_BRK_DEBRIS];
 unsigned char brk_active;
-
-static void adv_cst_put_b11(unsigned char tid) {
-    if (b11_px >= adv.cols || b11_py >= adv.rows) return;
-    b11_maxx = ((unsigned int)b11_py << b11_c) | b11_px;
-    if (!(b11_sp_sy & 0x80) && arena_map[b11_maxx] != TILE_EMPTY) return;
-    arena_map[b11_maxx] = tid;
-    if (b11_b) {
-        b11_i = (unsigned char)((b11_py + ARENA_ROW_OFF) % 30);
-        b11_sp_tmr = (unsigned char)(((b11_i & 2) << 1) | (b11_px & 2));
-        if (adv.cols > 64) b11_maxx = (((unsigned int)(b11_i >> 2) & 7) << 6) | (b11_px >> 2);
-        else b11_maxx = (((unsigned int)(b11_i >> 2) & 7) << 3) | ((b11_px & 31) >> 2) | ((b11_px & 32) ? 64 : 0);
-    } else {
-        b11_i = (unsigned char)(b11_py + ARENA_ROW_OFF);
-        b11_sp_tmr = (unsigned char)(((b11_i & 2) << 1) | (b11_px & 2));
-        b11_maxx = (((unsigned int)b11_i >> 2) << 6) | (b11_px >> 2);
-    }
-    adv_attrs[b11_maxx] = (unsigned char)((adv_attrs[b11_maxx] & ~(3 << b11_sp_tmr)) | ((b11_sp_sy & 3) << b11_sp_tmr));
-}
-
-static void adv_apply_custom_stamps_b11(void) {
-    brk_active = 0;
-    for (b11_i = 0; b11_i < MAX_BRK_DEBRIS; b11_i++) brk_vy[b11_i] = 127;
-    if (adv.stage >= ADV_STAGE_COUNT) return;
-    b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
-    b11_u1 = adv_cst_off[b11_a];
-    if (!b11_u1) return;
-    b11_b = (adv.rows > 26);
-    b11_c = b11_b ? ((adv.cols > 64) ? 7 : 6) : 8;
-    for (;;) {
-        b11_a = adv_cst_stream[b11_u1++];
-        if (!b11_a) break;
-        b11_px = adv_cst_stream[b11_u1++];
-        b11_py = adv_cst_stream[b11_u1++];
-        b11_sp_sy = adv_cst_stream[b11_u1++];
-        if (b11_a & 0x80) {
-            b11_u2 = (unsigned int)(b11_a & 0x7F);
-            b11_sp_sx = adv_cst_stream[b11_u1++];
-            b11_minx = (unsigned int)adv_cst_stream[b11_u1++];
-            while (b11_u2--) {
-                adv_cst_put_b11(b11_sp_sx);
-                b11_px++;
-                adv_cst_put_b11((unsigned char)b11_minx);
-                b11_px++;
-            }
-        } else {
-            b11_u2 = (unsigned int)b11_a;
-            while (b11_u2--) {
-                adv_cst_put_b11(adv_cst_stream[b11_u1++]);
-                b11_px++;
-            }
-        }
-    }
-}
 
 /* Custom tileset 45-degree diagonal slopes (0xB0..0xB7 '/', 0xB8..0xBF '\')
    and climbable ladders (0xC0..0xC7) for both flat & tall Adventure stages.
@@ -918,7 +864,6 @@ static void adv_step_brk_debris_b11(void) {
 void __fastcall__ adv_b11_dispatch(unsigned char fn) {
     if (fn == 0)      adv_draw_boss48_b11();
     else if (fn == 1) adv_step_new_bosses_b11();
-    else if (fn == 2) adv_apply_custom_stamps_b11();
     else if (fn == 4) { adv_step_custom_chk_b11(); adv_step_custom_cld_b11(); }
     else if (fn == 5) adv_bomb_brk_b11();
     else              { adv_custom_slope_ladder_b11(); if (brk_active) adv_step_brk_debris_b11(); }

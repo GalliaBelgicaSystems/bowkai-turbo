@@ -20,5 +20,7 @@ void adv_decode_rle_fixed(unsigned char stage, unsigned char zone) {
         mmc1_set_bank(10);
         adv_paint_backdrop_b10(stage);
     }
+    mmc1_set_bank(12);
+    adv_apply_custom_stamps_b12();
     mmc1_set_bank(back);
 }

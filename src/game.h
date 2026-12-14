@@ -847,6 +847,7 @@ void adv_decode_rle_fixed(unsigned char stage, unsigned char zone);
 void adv_decode_bank4(unsigned char stage);
 void adv_decode_zone0_b6(unsigned char stage);
 void adv_paint_backdrop_b10(unsigned char stage);
+void adv_apply_custom_stamps_b12(void);
 void spawn_bramble_b10(unsigned char bx, unsigned char by, unsigned char owner);
 unsigned char bolt_zap_b10(unsigned char bx, unsigned char by, unsigned char owner, unsigned char age, unsigned char is_teams);
 unsigned char bomb_detonate_b10(unsigned char bx, unsigned char by);

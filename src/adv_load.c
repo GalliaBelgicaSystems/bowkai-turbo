@@ -125,9 +125,9 @@ void adv_load_stage_b2(unsigned char stage) {
         adv_rbounds[sh] = adv_custom_chr ? adv_rb_ov[c][sh] : 0x60;
     }
 
-    /* Banked decode: maps BANK4 (Zone 1) or BANK6 (Zone 0), fills adv.* metadata/entities & unpacks RLE. */
+    /* Banked decode: maps BANK4 (Zone 1) or BANK6 (Zone 0), fills adv.* metadata/entities & unpacks RLE,
+       then applies custom stamps/horizon from BANK12 inside adv_decode_rle_fixed. */
     adv_decode_rle_fixed(stage, adv.zone);
-    bank_call_b11(2);
     ncols = adv.cols;
     nrows = adv.rows;
     if (!adv.has_portal) {

@@ -949,8 +949,22 @@ static void render_sprites(void) {
     render_sprites_b2();
 }
 
+static char round_rbuf[16];
+
+static void fmt_num_rbuf(unsigned char n) {
+    unsigned char tens = 0;
+    while (n >= 10) { n -= 10; tens++; }
+    if (tens) {
+        round_rbuf[6] = (char)('0' + tens);
+        round_rbuf[7] = (char)('0' + n);
+        round_rbuf[8] = '\0';
+    } else {
+        round_rbuf[6] = (char)('0' + n);
+        round_rbuf[7] = '\0';
+    }
+}
+
 static void start_round(void) {
-    char rbuf[16];
     char sname[20];
     adv_sp_idx = 0;
     ppu_off();
@@ -977,20 +991,9 @@ static void start_round(void) {
         sname[k] = '\0';
         /* Tall stages draw the HUD as sprites; leave NT rows 0-2 empty. */
         if (adv.rows <= 26) draw_hud_static_b0();
-        rbuf[0] = 'S'; rbuf[1] = 'T'; rbuf[2] = 'A'; rbuf[3] = 'G'; rbuf[4] = 'E'; rbuf[5] = ' ';
-        {
-            /* Two digits: the campaign runs to stage 12. */
-            unsigned char sn = (unsigned char)(adv.stage + 1);
-            if (sn >= 10) {
-                rbuf[6] = '1';
-                rbuf[7] = (unsigned char)('0' + (sn - 10));
-                rbuf[8] = '\0';
-            } else {
-                rbuf[6] = (unsigned char)('0' + sn);
-                rbuf[7] = '\0';
-            }
-        }
-        draw_banner_b0(rbuf, sname);
+        round_rbuf[0] = 'S'; round_rbuf[1] = 'T'; round_rbuf[2] = 'A'; round_rbuf[3] = 'G'; round_rbuf[4] = 'E'; round_rbuf[5] = ' ';
+        fmt_num_rbuf((unsigned char)(adv.stage + 1));
+        draw_banner_b0(round_rbuf, sname);
     } else {
         mmc1_set_bank(0);
         draw_hud_static_b0();
@@ -998,19 +1001,12 @@ static void start_round(void) {
         if (game_mode == MODE_RANGE) {
             draw_range_banner_b0();
         } else {
-            rbuf[0] = 'R'; rbuf[1] = 'O'; rbuf[2] = 'U'; rbuf[3] = 'N'; rbuf[4] = 'D'; rbuf[5] = ' ';
-            if (round_num >= 10) {
-                rbuf[6] = '0' + (round_num / 10);
-                rbuf[7] = '0' + (round_num % 10);
-                rbuf[8] = '\0';
-            } else {
-                rbuf[6] = '0' + round_num;
-                rbuf[7] = '\0';
-            }
+            round_rbuf[0] = 'R'; round_rbuf[1] = 'O'; round_rbuf[2] = 'U'; round_rbuf[3] = 'N'; round_rbuf[4] = 'D'; round_rbuf[5] = ' ';
+            fmt_num_rbuf(round_num);
             {
                 char aname[20];
                 bank_arena_name(arena_idx, aname, sizeof(aname));
-                draw_banner_b0(rbuf, aname);
+                draw_banner_b0(round_rbuf, aname);
             }
         }
     }

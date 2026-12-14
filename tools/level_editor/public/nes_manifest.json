@@ -477,6 +477,322 @@
       ]
     },
     {
+      "id": "background_japan",
+      "name": "background-japan",
+      "chr0": 49,
+      "defaultSky": "0x21",
+      "hasScenery": true,
+      "palettes": [
+        [
+          33,
+          34,
+          44,
+          60
+        ],
+        [
+          33,
+          8,
+          7,
+          24
+        ],
+        [
+          33,
+          9,
+          25,
+          44
+        ],
+        [
+          33,
+          23,
+          44,
+          61
+        ]
+      ],
+      "custom": true,
+      "roleBounds": [
+        96,
+        96,
+        96,
+        96,
+        96,
+        96
+      ],
+      "elements": [
+        {
+          "id": "small_mountain",
+          "name": "small-mountain",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              96
+            ]
+          ]
+        },
+        {
+          "id": "big_mountain_left",
+          "name": "big-mountain-left",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              97
+            ]
+          ]
+        },
+        {
+          "id": "big_mountain_right",
+          "name": "big-mountain-right",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              98
+            ]
+          ]
+        },
+        {
+          "id": "small_house",
+          "name": "small-house",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              99
+            ]
+          ]
+        },
+        {
+          "id": "small_cherry_tree",
+          "name": "small-cherry-tree",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              100
+            ]
+          ]
+        },
+        {
+          "id": "small_pinetree",
+          "name": "small-pinetree",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              101
+            ]
+          ]
+        },
+        {
+          "id": "torii_gate",
+          "name": "torii-gate",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              102
+            ]
+          ]
+        },
+        {
+          "id": "small_house_2",
+          "name": "small-house-2",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              103
+            ]
+          ]
+        },
+        {
+          "id": "small_tree",
+          "name": "small-tree",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              104
+            ]
+          ]
+        },
+        {
+          "id": "pagoda",
+          "name": "pagoda",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              105
+            ]
+          ]
+        },
+        {
+          "id": "japan_horizo_44",
+          "name": "japan_horizo_44",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              106
+            ]
+          ]
+        },
+        {
+          "id": "japan_horizo_45",
+          "name": "japan_horizo_45",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              107
+            ]
+          ]
+        },
+        {
+          "id": "japan_horizo_48",
+          "name": "japan_horizo_48",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              108
+            ]
+          ]
+        },
+        {
+          "id": "japan_horizo_58",
+          "name": "japan_horizo_58",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              109
+            ]
+          ]
+        },
+        {
+          "id": "japan_horizo_59",
+          "name": "japan_horizo_59",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              110
+            ]
+          ]
+        },
+        {
+          "id": "japan_horizo_61",
+          "name": "japan_horizo_61",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              111
+            ]
+          ]
+        }
+      ]
+    },
+    {
       "id": "japan_base_front_element",
       "name": "japan-base-front-elements",
       "chr0": 48,
@@ -1360,108 +1676,6 @@
           ]
         },
         {
-          "id": "big_mountain",
-          "name": "big mountain",
-          "w": 5,
-          "h": 4,
-          "defaultPal": 1,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              1,
-              0,
-              208
-            ],
-            [
-              2,
-              0,
-              209
-            ],
-            [
-              3,
-              0,
-              210
-            ],
-            [
-              0,
-              1,
-              211
-            ],
-            [
-              1,
-              1,
-              212
-            ],
-            [
-              2,
-              1,
-              213
-            ],
-            [
-              3,
-              1,
-              214
-            ],
-            [
-              4,
-              1,
-              215
-            ],
-            [
-              0,
-              2,
-              216
-            ],
-            [
-              1,
-              2,
-              217
-            ],
-            [
-              2,
-              2,
-              218
-            ],
-            [
-              3,
-              2,
-              219
-            ],
-            [
-              4,
-              2,
-              220
-            ],
-            [
-              0,
-              3,
-              221
-            ],
-            [
-              1,
-              3,
-              222
-            ],
-            [
-              2,
-              3,
-              223
-            ],
-            [
-              3,
-              3,
-              224
-            ],
-            [
-              4,
-              3,
-              225
-            ]
-          ]
-        },
-        {
           "id": "cloud_1_way_05",
           "name": "cloud_1_way_05",
           "w": 4,
@@ -1494,42 +1708,42 @@
             [
               0,
               1,
-              226
+              208
             ],
             [
               1,
               1,
-              227
+              209
             ],
             [
               2,
               1,
-              228
+              210
             ],
             [
               3,
               1,
-              229
+              211
             ],
             [
               0,
               2,
-              230
+              212
             ],
             [
               1,
               2,
-              231
+              213
             ],
             [
               2,
               2,
-              232
+              214
             ],
             [
               3,
               2,
-              233
+              215
             ]
           ]
         },
@@ -1561,32 +1775,32 @@
             [
               0,
               1,
-              234
+              216
             ],
             [
               1,
               1,
-              235
+              217
             ],
             [
               2,
               1,
-              236
+              218
             ],
             [
               0,
               2,
-              237
+              219
             ],
             [
               1,
               2,
-              233
+              215
             ],
             [
               2,
               2,
-              238
+              220
             ]
           ]
         },
@@ -1618,32 +1832,32 @@
             [
               0,
               1,
-              239
+              221
             ],
             [
               1,
               1,
-              240
+              222
             ],
             [
               2,
               1,
-              241
+              223
             ],
             [
               0,
               2,
-              242
+              224
             ],
             [
               1,
               2,
-              243
+              225
             ],
             [
               2,
               2,
-              244
+              226
             ]
           ]
         },
@@ -1680,42 +1894,42 @@
             [
               0,
               1,
-              245
+              227
             ],
             [
               1,
               1,
-              246
+              228
             ],
             [
               2,
               1,
-              247
+              229
             ],
             [
               3,
               1,
-              248
+              230
             ],
             [
               0,
               2,
-              249
+              231
             ],
             [
               1,
               2,
-              250
+              232
             ],
             [
               2,
               2,
-              251
+              233
             ],
             [
               3,
               2,
-              252
+              234
             ]
           ]
         },
@@ -1740,105 +1954,10 @@
               143
             ]
           ]
-        }
-      ]
-    },
-    {
-      "id": "background_japan",
-      "name": "background-japan",
-      "chr0": 49,
-      "defaultSky": "0x21",
-      "hasScenery": true,
-      "palettes": [
-        [
-          33,
-          34,
-          44,
-          60
-        ],
-        [
-          33,
-          8,
-          7,
-          24
-        ],
-        [
-          33,
-          9,
-          25,
-          44
-        ],
-        [
-          33,
-          23,
-          44,
-          61
-        ]
-      ],
-      "custom": true,
-      "roleBounds": [
-        96,
-        96,
-        96,
-        96,
-        96,
-        96
-      ],
-      "elements": [
-        {
-          "id": "small_mountain",
-          "name": "small-mountain",
-          "w": 1,
-          "h": 1,
-          "defaultPal": 3,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              96
-            ]
-          ]
         },
         {
-          "id": "big_mountain_left",
-          "name": "big-mountain-left",
-          "w": 1,
-          "h": 1,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              97
-            ]
-          ]
-        },
-        {
-          "id": "big_mountain_right",
-          "name": "big-mountain-right",
-          "w": 1,
-          "h": 1,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              98
-            ]
-          ]
-        },
-        {
-          "id": "small_house",
-          "name": "small-house",
+          "id": "bg_fuji",
+          "name": "bg_fuji",
           "w": 1,
           "h": 1,
           "defaultPal": 1,
@@ -1849,64 +1968,13 @@
             [
               0,
               0,
-              99
+              235
             ]
           ]
         },
         {
-          "id": "small_cherry_tree",
-          "name": "small-cherry-tree",
-          "w": 1,
-          "h": 1,
-          "defaultPal": 3,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              100
-            ]
-          ]
-        },
-        {
-          "id": "small_pinetree",
-          "name": "small-pinetree",
-          "w": 1,
-          "h": 1,
-          "defaultPal": 2,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              101
-            ]
-          ]
-        },
-        {
-          "id": "torii_gate",
-          "name": "torii-gate",
-          "w": 1,
-          "h": 1,
-          "defaultPal": 3,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              102
-            ]
-          ]
-        },
-        {
-          "id": "small_house_2",
-          "name": "small-house-2",
+          "id": "bg_mt_l",
+          "name": "bg_mt_l",
           "w": 1,
           "h": 1,
           "defaultPal": 1,
@@ -1917,13 +1985,64 @@
             [
               0,
               0,
-              103
+              236
             ]
           ]
         },
         {
-          "id": "small_tree",
-          "name": "small-tree",
+          "id": "bg_mt_r",
+          "name": "bg_mt_r",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              237
+            ]
+          ]
+        },
+        {
+          "id": "bg_water_1",
+          "name": "bg_water_1",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              238
+            ]
+          ]
+        },
+        {
+          "id": "bg_water_2",
+          "name": "bg_water_2",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              239
+            ]
+          ]
+        },
+        {
+          "id": "bg_house",
+          "name": "bg_house",
           "w": 1,
           "h": 1,
           "defaultPal": 3,
@@ -1934,13 +2053,13 @@
             [
               0,
               0,
-              104
+              240
             ]
           ]
         },
         {
-          "id": "pagoda",
-          "name": "pagoda",
+          "id": "bg_house_2",
+          "name": "bg_house_2",
           "w": 1,
           "h": 1,
           "defaultPal": 3,
@@ -1951,13 +2070,64 @@
             [
               0,
               0,
-              105
+              241
             ]
           ]
         },
         {
-          "id": "japan_horizo_44",
-          "name": "japan_horizo_44",
+          "id": "bg_pagoda",
+          "name": "bg_pagoda",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              242
+            ]
+          ]
+        },
+        {
+          "id": "bg_cherry_tree",
+          "name": "bg_cherry_tree",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              243
+            ]
+          ]
+        },
+        {
+          "id": "bg_torii",
+          "name": "bg_torii",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              244
+            ]
+          ]
+        },
+        {
+          "id": "bg_pinetree",
+          "name": "bg_pinetree",
           "w": 1,
           "h": 1,
           "defaultPal": 0,
@@ -1968,13 +2138,13 @@
             [
               0,
               0,
-              106
+              245
             ]
           ]
         },
         {
-          "id": "japan_horizo_45",
-          "name": "japan_horizo_45",
+          "id": "bg_tree",
+          "name": "bg_tree",
           "w": 1,
           "h": 1,
           "defaultPal": 0,
@@ -1985,16 +2155,16 @@
             [
               0,
               0,
-              107
+              246
             ]
           ]
         },
         {
-          "id": "japan_horizo_48",
-          "name": "japan_horizo_48",
+          "id": "bg_treeline",
+          "name": "bg_treeline",
           "w": 1,
           "h": 1,
-          "defaultPal": 2,
+          "defaultPal": 0,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
@@ -2002,16 +2172,16 @@
             [
               0,
               0,
-              108
+              247
             ]
           ]
         },
         {
-          "id": "japan_horizo_58",
-          "name": "japan_horizo_58",
+          "id": "bg_bamboo",
+          "name": "bg_bamboo",
           "w": 1,
           "h": 1,
-          "defaultPal": 2,
+          "defaultPal": 0,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
@@ -2019,16 +2189,16 @@
             [
               0,
               0,
-              109
+              248
             ]
           ]
         },
         {
-          "id": "japan_horizo_59",
-          "name": "japan_horizo_59",
+          "id": "bg_foliage",
+          "name": "bg_foliage",
           "w": 1,
           "h": 1,
-          "defaultPal": 2,
+          "defaultPal": 0,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
@@ -2036,16 +2206,16 @@
             [
               0,
               0,
-              110
+              249
             ]
           ]
         },
         {
-          "id": "japan_horizo_61",
-          "name": "japan_horizo_61",
+          "id": "bg_paddy",
+          "name": "bg_paddy",
           "w": 1,
           "h": 1,
-          "defaultPal": 2,
+          "defaultPal": 0,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
@@ -2053,7 +2223,7 @@
             [
               0,
               0,
-              111
+              250
             ]
           ]
         }

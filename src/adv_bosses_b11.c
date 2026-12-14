@@ -744,6 +744,7 @@ static void adv_step_custom_chk_b11(void) {
    Yields whenever adv_step_custom_chk_b11 or adv_step_b1 already queued VRAM. */
 static void adv_step_custom_cld_b11(void) {
     unsigned char k, off, cnt;
+    unsigned int cx;
     if (adv.rows > 26 || !adv_cld_ncells) return;
     if (adv_vram_ack != adv_vram_seq) return;
     b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
@@ -751,13 +752,14 @@ static void adv_step_custom_cld_b11(void) {
     cnt = adv_cld_cnt[b11_a];
     if (!cnt) return;
     b11_b = (unsigned char)((frame_cnt >> 4) & 1);
-    b11_px = adv_cld_col[off];
-    b11_py = adv_cld_row[off];
-    if (arena_map[((unsigned int)(b11_py + adv_cld_dy[0]) << 8) | (b11_px + adv_cld_dx[0])] == adv_cld_frm[b11_b][0]) return;
     b11_sp_tmr = 0;
     for (k = 0; k < cnt; k++) {
         b11_px = adv_cld_col[off + k];
+        cx = (unsigned int)b11_px << 3;
+        /* Skip clouds outside [cam_x - 24, cam_x + 272) so off-screen boss clouds cost ~0 CPU while staying synced ahead of col_stream */
+        if (cx + 24 <= adv.cam_x || cx >= adv.cam_x + 272) continue;
         b11_py = adv_cld_row[off + k];
+        if (arena_map[((unsigned int)(b11_py + adv_cld_dy[0]) << 8) | (b11_px + adv_cld_dx[0])] == adv_cld_frm[b11_b][0]) continue;
         for (b11_i = 0; b11_i < adv_cld_ncells; b11_i++) {
             b11_sp_sx = (unsigned char)(b11_px + adv_cld_dx[b11_i]);
             b11_sp_sy = (unsigned char)(b11_py + adv_cld_dy[b11_i]);

@@ -2008,6 +2008,23 @@
           ]
         },
         {
+          "id": "bg_mt_fill",
+          "name": "bg_mt_fill",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              238
+            ]
+          ]
+        },
+        {
           "id": "bg_water_1",
           "name": "bg_water_1",
           "w": 1,
@@ -2020,7 +2037,7 @@
             [
               0,
               0,
-              238
+              239
             ]
           ]
         },
@@ -2037,7 +2054,7 @@
             [
               0,
               0,
-              239
+              240
             ]
           ]
         },
@@ -2054,7 +2071,7 @@
             [
               0,
               0,
-              240
+              241
             ]
           ]
         },
@@ -2071,7 +2088,7 @@
             [
               0,
               0,
-              241
+              242
             ]
           ]
         },
@@ -2088,7 +2105,7 @@
             [
               0,
               0,
-              242
+              243
             ]
           ]
         },
@@ -2105,7 +2122,7 @@
             [
               0,
               0,
-              243
+              244
             ]
           ]
         },
@@ -2122,7 +2139,7 @@
             [
               0,
               0,
-              244
+              245
             ]
           ]
         },
@@ -2139,7 +2156,7 @@
             [
               0,
               0,
-              245
+              246
             ]
           ]
         },
@@ -2156,30 +2173,13 @@
             [
               0,
               0,
-              246
-            ]
-          ]
-        },
-        {
-          "id": "bg_treeline",
-          "name": "bg_treeline",
-          "w": 1,
-          "h": 1,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
               247
             ]
           ]
         },
         {
-          "id": "bg_bamboo",
-          "name": "bg_bamboo",
+          "id": "bg_water_border",
+          "name": "bg_water_border",
           "w": 1,
           "h": 1,
           "defaultPal": 0,
@@ -2195,8 +2195,8 @@
           ]
         },
         {
-          "id": "bg_foliage",
-          "name": "bg_foliage",
+          "id": "bg_bambo_in_water",
+          "name": "bg_bambo_in_water",
           "w": 1,
           "h": 1,
           "defaultPal": 0,
@@ -2212,8 +2212,8 @@
           ]
         },
         {
-          "id": "bg_paddy",
-          "name": "bg_paddy",
+          "id": "bg_greenery",
+          "name": "bg_greenery",
           "w": 1,
           "h": 1,
           "defaultPal": 0,
@@ -2225,6 +2225,23 @@
               0,
               0,
               250
+            ]
+          ]
+        },
+        {
+          "id": "bg_rice_plants",
+          "name": "bg_rice_plants",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              251
             ]
           ]
         }

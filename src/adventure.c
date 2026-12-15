@@ -1074,22 +1074,7 @@ void adv_step_b1(unsigned char *vbuf) {
     } else {
         bank_adv_actors();
     }
-    if (!adv.boss_lock) {
-        static unsigned char adv_ninja_defer;
-        if (frame_cnt & 1) {
-            if (!tall && vram_ok && (unsigned char)(adv.cam_x >> 3) != adv.last_cam_col) {
-                adv_ninja_defer = 1;
-            } else {
-                adv_ninja_defer = 0;
-                bank_step_ninjas_b6();
-            }
-        } else if (adv_ninja_defer) {
-            adv_ninja_defer = 0;
-            bank_step_ninjas_b6();
-        }
-    }
-
-    if (adv_custom_chr) bank_call_b11(3);
+    if (!adv.boss_lock && (tall || (unsigned char)(adv.cam_x >> 3) == adv.last_cam_col)) bank_step_ninjas_b6();
 
     if (adv.boss_lock && adv.cam_x == adv.boss_cam_x) {
         fast_step_particles();
@@ -1125,6 +1110,9 @@ void adv_step_b1(unsigned char *vbuf) {
         set_vram_update(vbuf);
         if (vram_ok) adv_vram_seq++;
     }
+
+    /* Slopes, ladders, falling debris, custom checkpoint/cloud/water anims in ONE BANK11 switch. */
+    if (adv_custom_chr) bank_call_b11(3);
 
     /* While unconfirmed, vbuf is left untouched and stays armed (the loop
        top deliberately does not clear it), so the NMI still picks up the

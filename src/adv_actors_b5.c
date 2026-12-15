@@ -808,48 +808,12 @@ void adv_step_enemies_boss_b5(void) {
                         adv.boss_y = (unsigned int)sp_nx;
                     }
                 }
-            } else if (adv.boss_type == BOSS_TSUCHIGUMO) {
-                /* Tsuchigumo: dangling in center of arena on vertical silk web string,
-                   raising/lowering with 3-frame leg walk animation, then spitting 3 curving webs. */
-                adv.boss_gnd = 0;
-                adv.boss_x = adv.boss_cam_x + 112;
-                adv_step_boss_proj(1);
-                if (adv.boss_phase == 0) {
-                    if (fast || (frame_cnt & 1) == 0) {
-                        if (adv.boss_vy >= 0) {
-                            adv.boss_y++;
-                            if (adv.boss_y >= band_bot) adv.boss_vy = -1;
-                        } else {
-                            adv.boss_y--;
-                            if (adv.boss_y <= band_top) adv.boss_vy = 1;
-                        }
-                    }
-                    if (adv.boss_tmr > 0) adv.boss_tmr--;
-                    else {
-                        adv.boss_phase = 1;
-                        adv.boss_tmr = 34;
-                    }
-                } else {
-                    if (adv.boss_x >= adv.boss_cam_x && adv.boss_y >= adv.boss_cam_y) {
-                        sp_sx = (unsigned char)(adv.boss_x - adv.boss_cam_x + 12);
-                        sp_sy = (unsigned char)(adv.boss_y - adv.boss_cam_y + 24);
-                        if (adv.boss_tmr == 22 || (fast && adv.boss_tmr == 8)) {
-                            tsuchi_spawn_volley(sp_sx, sp_sy);
-                            adv_sfx(SFX_SHOOT);
-                        }
-                    }
-                    if (adv.boss_tmr > 0) adv.boss_tmr--;
-                    else {
-                        adv.boss_phase = 0;
-                        adv.boss_tmr = fast ? 46 : 62;
-                        adv.boss_vy = (adv.boss_vy >= 0) ? -1 : 1;
-                    }
-                }
             } else {
-                /* Yuki-Onna: floating ice spirit (moving pose when drifting, ice-shards pose
-                   when unleashing multi-directional bullet-hell ice shard bursts). */
+                /* Tsuchigumo (crawling across its giant web) & Yuki-Onna (floating ice spirit):
+                   share 2D arena patrol in phase 0, then diverge into web volley / ice bursts in phase 1. */
+                sp_k = (adv.boss_type == BOSS_TSUCHIGUMO) ? 1 : 0;
                 adv.boss_gnd = 0;
-                adv_step_boss_proj(0);
+                adv_step_boss_proj(sp_k);
                 if (adv.boss_phase == 0) {
                     sp_d = (fast || (frame_cnt & 1)) ? 2 : 1;
                     if (adv.boss_vx > 0) {
@@ -859,7 +823,7 @@ void adv_step_enemies_boss_b5(void) {
                         adv.boss_x -= sp_d;
                         if (adv.boss_x <= min_bx) adv.boss_vx = 1;
                     }
-                    if ((frame_cnt & 1) == 0) {
+                    if ((frame_cnt & 1) == 0 || (sp_k && fast)) {
                         if (adv.boss_vy > 0) {
                             adv.boss_y++;
                             if (adv.boss_y >= band_bot) adv.boss_vy = -1;
@@ -871,7 +835,23 @@ void adv_step_enemies_boss_b5(void) {
                     if (adv.boss_tmr > 0) adv.boss_tmr--;
                     else {
                         adv.boss_phase = 1;
-                        adv.boss_tmr = 56;
+                        adv.boss_tmr = sp_k ? 34 : 56;
+                    }
+                } else if (sp_k) {
+                    if (adv.boss_x >= adv.boss_cam_x && adv.boss_y >= adv.boss_cam_y) {
+                        sp_sx = (unsigned char)(adv.boss_x - adv.boss_cam_x + 20);
+                        sp_sy = (unsigned char)(adv.boss_y - adv.boss_cam_y + 24);
+                        if (adv.boss_tmr == 22 || (fast && adv.boss_tmr == 8)) {
+                            tsuchi_spawn_volley(sp_sx, sp_sy);
+                            adv_sfx(SFX_SHOOT);
+                        }
+                    }
+                    if (adv.boss_tmr > 0) adv.boss_tmr--;
+                    else {
+                        adv.boss_phase = 0;
+                        adv.boss_tmr = fast ? 46 : 62;
+                        adv.boss_vy = (adv.boss_vy >= 0) ? -1 : 1;
+                        if ((++adv.boss_drop & 1) == 0) adv.boss_vx = (adv.boss_vx > 0) ? -1 : 1;
                     }
                 } else {
                     sp_d = adv.boss_drop;

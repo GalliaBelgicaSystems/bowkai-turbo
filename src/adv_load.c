@@ -37,8 +37,8 @@ static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
     { BOSS_TENGU,      6,  160, 72,  -1, 1, 50, 0 },
     /* Stage 2 (Oni Citadel, Japanese stone castle): Oni club-smash & jump-slam (48x48) */
     { BOSS_ONI,        8,  168, 152, -1, 0, 38, BOSS_F_GND },
-    /* Stage 3 (Mist Temple, Japanese shrine): Tsuchigumo dangling center spider (48x48) */
-    { BOSS_TSUCHIGUMO, 8,  104, 72,   0, 1, 44, 0 },
+    /* Stage 3 (Mist Temple, Japanese shrine): Tsuchigumo crawling web spider (48x48) */
+    { BOSS_TSUCHIGUMO, 8,  104, 72,  -1, 1, 44, 0 },
     /* Stage 4 (Demon Spire, desert ruins): Tamamo-no-Mae 9-tailed fox (48x48) */
     { BOSS_TAMAMO,     10, 168, 152, -2, 0, 35, BOSS_F_GND | BOSS_F_YFLOOR },
     /* Stage 5 (Frost Temple, snow & ice): Yuki-Onna floating bullet-hell ice spirit (48x48) */

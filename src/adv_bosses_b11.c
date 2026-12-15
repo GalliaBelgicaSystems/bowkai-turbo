@@ -104,7 +104,7 @@ static void adv_draw_boss48_b11(void) {
                 if (adv.boss_dir) b11_b = OAM_FLIP_H;
             } else if (b11_c == BOSS_TSUCHIGUMO) {
                 b11_a = (adv.boss_phase != 0) ? B48_TSUCHI_ATK
-                                              : (unsigned char)(B48_TSUCHI_W0 + wf4_b11[(frame_cnt >> 3) & 3]);
+                                              : (unsigned char)(B48_TSUCHI_W0 + wf4_b11[(frame_cnt >> 2) & 3]);
             } else if (b11_c == BOSS_YUKIONNA) {
                 b11_a = (adv.boss_phase != 0) ? B48_YUKI_F1 : B48_YUKI_F0;
                 if (adv.boss_dir) b11_b = OAM_FLIP_H;
@@ -198,22 +198,6 @@ draw_now:
                     zp_sy = (unsigned char)(b11_u2 + 28);
                     zp_st = (unsigned char)(SPR_FOX_WHIP_TIP + 3 + zp_i);
                     fast_spr();
-                }
-            }
-
-            /* Tsuchigumo ceiling silk thread centered over 48x48 spider */
-            if (b11_c == BOSS_TSUCHIGUMO && (unsigned char)b11_u2 > ((adv.rows > 26) ? 0 : 24)) {
-                b11_px = (adv.rows > 26) ? 0 : 24;
-                b11_py = (unsigned char)b11_u2;
-                b11_i = 0;
-                while (b11_py >= (unsigned char)(b11_px + 8) && spr_idx < 196) {
-                    b11_py -= 8;
-                    zp_sx = (unsigned char)(b11_u1 + 20);
-                    zp_sy = b11_py;
-                    zp_st = (b11_i & 1) ? SPR_WEB_STR1 : SPR_WEB_STR0;
-                    zp_sa = 1;
-                    fast_spr();
-                    b11_i++;
                 }
             }
         }
@@ -586,11 +570,20 @@ unsigned char brk_yh[MAX_BRK_DEBRIS];
 signed char   brk_vy[MAX_BRK_DEBRIS];
 unsigned char brk_active;
 
+static unsigned char b11_tile_rc(unsigned char r, unsigned char c) {
+    if (adv.rows <= 26) {
+        zp_py = r;
+        return fast_flat_tile_b11(c);
+    }
+    return arena_map[((unsigned int)r << b11_c) | c];
+}
+
 /* Custom tileset 45-degree diagonal slopes (0xB0..0xB7 '/', 0xB8..0xBF '\')
    and climbable ladders (0xC0..0xC7) for both flat & tall Adventure stages.
    Reuses b11_* static scratch vars (0 new ADV_BSS bytes). */
 static void adv_custom_slope_ladder_b11(void) {
     if (!p_alive[0] || adv.clear) return;
+    if (p_ground[0] && p_vx[0] == 0 && p_vy[0] == 0 && !(pad_cur[0] & (PAD_UP | PAD_DOWN))) return;
     if (adv.rows <= 26 && !fast_adv_slope_probe_b11()) return;
     b11_c = (adv.rows > 26) ? ((adv.cols > 64) ? 7 : 6) : 8;
     b11_u1 = adv.px + (PLR_W >> 1);
@@ -611,10 +604,10 @@ static void adv_custom_slope_ladder_b11(void) {
                 b11_u1 = adv.px + (PLR_W - 1);
                 b11_px = (unsigned char)(b11_u1 >> 3);
                 if (b11_px < adv.cols) {
-                    b11_b = arena_map[((unsigned int)b11_py << b11_c) | b11_px];
+                    b11_b = b11_tile_rc(b11_py, b11_px);
                     b11_i = b11_py;
                     if ((b11_b < adv_rbounds[2] || b11_b >= adv_rbounds[3]) && b11_i > 0) {
-                        b11_b = arena_map[((unsigned int)(b11_i - 1) << b11_c) | b11_px];
+                        b11_b = b11_tile_rc((unsigned char)(b11_i - 1), b11_px);
                         if (b11_b >= adv_rbounds[2] && b11_b < adv_rbounds[3]) b11_i--;
                     }
                     if (b11_b >= adv_rbounds[2] && b11_b < adv_rbounds[3]) {
@@ -639,10 +632,10 @@ static void adv_custom_slope_ladder_b11(void) {
                 b11_u1 = adv.px + 1;
                 b11_px = (unsigned char)(b11_u1 >> 3);
                 if (b11_px < adv.cols) {
-                    b11_b = arena_map[((unsigned int)b11_py << b11_c) | b11_px];
+                    b11_b = b11_tile_rc(b11_py, b11_px);
                     b11_i = b11_py;
                     if ((b11_b < adv_rbounds[3] || b11_b >= adv_rbounds[4]) && b11_i > 0) {
-                        b11_b = arena_map[((unsigned int)(b11_i - 1) << b11_c) | b11_px];
+                        b11_b = b11_tile_rc((unsigned char)(b11_i - 1), b11_px);
                         if (b11_b >= adv_rbounds[3] && b11_b < adv_rbounds[4]) b11_i--;
                     }
                     if (b11_b >= adv_rbounds[3] && b11_b < adv_rbounds[4]) {
@@ -667,23 +660,24 @@ static void adv_custom_slope_ladder_b11(void) {
     b11_u2 = adv.py + PLR_H;
 
     /* 2. Climbable ladder ([b4..b5-1]): climb up/down smoothly and hold exact Y when idle */
-    if (!(pad_trig[0] & PAD_A) && adv.py + 7 >= ARENA_Y_TOP && adv_rbounds[4] < adv_rbounds[5]) {
+    if (!(pad_trig[0] & PAD_A) && (!p_ground[0] || (pad_cur[0] & (PAD_UP | PAD_DOWN))) &&
+        adv.py + 7 >= ARENA_Y_TOP && adv_rbounds[4] < adv_rbounds[5]) {
         b11_py = (unsigned char)((adv.py + 7 - ARENA_Y_TOP) >> 3);
         b11_i  = (unsigned char)((b11_u2 - ARENA_Y_TOP) >> 3);
-        b11_a  = (b11_py < adv.rows) ? arena_map[((unsigned int)b11_py << b11_c) | b11_px] : 0;
-        b11_b  = (b11_i  < adv.rows) ? arena_map[((unsigned int)b11_i  << b11_c) | b11_px] : 0;
+        b11_a  = (b11_py < adv.rows) ? b11_tile_rc(b11_py, b11_px) : 0;
+        b11_b  = (b11_i  < adv.rows) ? b11_tile_rc(b11_i, b11_px) : 0;
         if ((b11_a >= adv_rbounds[4] && b11_a < adv_rbounds[5]) || (b11_b >= adv_rbounds[4] && b11_b < adv_rbounds[5])) {
             if (pad_cur[0] & PAD_UP) {
                 if (adv.py > ARENA_Y_TOP + 2) {
                     b11_py = (unsigned char)((adv.py - 2 - ARENA_Y_TOP) >> 3);
-                    if (adv_tile_col_fast(arena_map[((unsigned int)b11_py << b11_c) | b11_px]) < COL_SOLID)
+                    if (adv_tile_col_fast(b11_tile_rc(b11_py, b11_px)) < COL_SOLID)
                         adv.py -= 2;
                 }
                 p_vy[0] = 0; p_suby[0] = 0; p_ground[0] = 1;
                 p_py[0] = (unsigned char)(adv.py - adv.cam_y);
             } else if (pad_cur[0] & PAD_DOWN) {
                 b11_py = (unsigned char)((b11_u2 + 2 - ARENA_Y_TOP) >> 3);
-                if (b11_py < adv.rows && adv_tile_col_fast(arena_map[((unsigned int)b11_py << b11_c) | b11_px]) < COL_SOLID) {
+                if (b11_py < adv.rows && adv_tile_col_fast(b11_tile_rc(b11_py, b11_px)) < COL_SOLID) {
                     adv.py += 2; p_drop[0] = 4;
                 }
                 p_vy[0] = 0; p_suby[0] = 0; p_ground[0] = 1;
@@ -748,7 +742,7 @@ static void adv_step_custom_chk_b11(void) {
    Yields whenever adv_step_custom_chk_b11, adv_step_b1, or bomb break already queued work.
    Uses ASM flat-map tile probe + cell emitter (~80 cycles/tile). */
 static void adv_step_custom_cld_b11(void) {
-    if (adv.rows > 26 || !adv_cld_ncells || (frame_cnt & 7) || shake_tmr || adv.crack_q_cnt) return;
+    if (adv.rows > 26 || !adv_cld_ncells || shake_tmr || adv.crack_q_cnt) return;
     if (adv_vram_ack != adv_vram_seq) return;
     b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
     b11_c = adv_cld_cnt[b11_a];
@@ -761,7 +755,7 @@ static void adv_step_custom_cld_b11(void) {
     zp_tmp = 0;
     for (; b11_i < b11_sp_tmr; b11_i++) {
         b11_px = adv_cld_col[b11_i];
-        if ((unsigned char)(b11_px + 3 - zp_sx) >= 38) continue;
+        if ((unsigned char)(b11_px + 2 - zp_sx) >= 33) continue;
         b11_py = adv_cld_row[b11_i];
         zp_py = (unsigned char)(b11_py + adv_cld_dy[0]);
         if (fast_flat_tile_b11((unsigned char)(b11_px + adv_cld_dx[0])) == b11_sp_sx) continue;
@@ -783,7 +777,7 @@ static void adv_step_custom_cld_b11(void) {
 /* Slow animated water (top_water_1 <-> top_water_3) for custom tileset stages.
    Uses ASM flat-map probe + cell emitter (~1500 cycles vs ~21800 in C). */
 static void adv_step_custom_wtr_b11(void) {
-    if (adv.rows > 26 || !adv_wtr_ncells || (frame_cnt & 7) != 2 || shake_tmr || adv.crack_q_cnt) return;
+    if (adv.rows > 26 || !adv_wtr_ncells || shake_tmr || adv.crack_q_cnt) return;
     if (adv_vram_ack != adv_vram_seq) return;
     b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
     b11_c = adv_wtr_cnt[b11_a];
@@ -796,7 +790,7 @@ static void adv_step_custom_wtr_b11(void) {
     zp_tmp = 0;
     for (; b11_i < b11_sp_tmr; b11_i++) {
         b11_px = adv_wtr_col[b11_i];
-        if ((unsigned char)(b11_px + 4 - zp_sx) >= 39) continue;
+        if ((unsigned char)(b11_px + 3 - zp_sx) >= 33) continue;
         b11_py = adv_wtr_row[b11_i];
         zp_py = (unsigned char)(b11_py + adv_wtr_dy[0]);
         if (fast_flat_tile_b11((unsigned char)(b11_px + adv_wtr_dx[0])) == b11_sp_sx) continue;
@@ -964,13 +958,15 @@ static void adv_torii_behind_b11(void) {
 void __fastcall__ adv_b11_dispatch(unsigned char fn) {
     if (fn == 0)      adv_draw_boss48_b11();
     else if (fn == 1) adv_step_new_bosses_b11();
-    else if (fn == 4) { adv_step_custom_chk_b11(); adv_step_custom_cld_b11(); adv_step_custom_wtr_b11(); }
     else if (fn == 5) adv_bomb_brk_b11();
     else if (fn == 6) adv_torii_behind_b11();
     else if (fn == 7) adv_custom_clouds_b11();
-    else              {
+    else {
         adv_custom_slope_ladder_b11();
         if (brk_active == 1) fast_adv_step_brk_b11();
         else if (brk_active) brk_active = 1;
+        if ((frame_cnt & 7) == 5)      adv_step_custom_chk_b11();
+        else if ((frame_cnt & 7) == 1) adv_step_custom_cld_b11();
+        else if ((frame_cnt & 7) == 3) adv_step_custom_wtr_b11();
     }
 }

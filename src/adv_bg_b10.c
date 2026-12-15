@@ -1188,8 +1188,7 @@ static void adv_step_brambles_body_b10(void) {
 }
 
 void adv_step_brambles_b10(void) {
-    if (adv_custom_chr) bank_call_b11(4);
-    else if (adv_slope_ladder_probe_b10()) adv_slope_ladder_b10();
+    if (!adv_custom_chr && adv_slope_ladder_probe_b10()) adv_slope_ladder_b10();
     if (!br_active_cnt && !adv_br_pend) return;
     adv_step_brambles_body_b10();
 }

@@ -25,7 +25,7 @@ Z0_C = os.path.join(REPO_ROOT, "src", "adv_zone0_b6.c")
 STAGE_META = [
     {"stage": 0,  "title": "SAKURA COUNTRYSIDE", "theme": "japan",      "sky": "0x21", "boss": "Daitengu"},
     {"stage": 1,  "title": "BAMBOO HILLS",       "theme": "japan_base_front_element", "sky": "0x21", "boss": "Oni"},
-    {"stage": 2,  "title": "MOUNTAIN SHRINE",    "theme": "lv3_shrine", "sky": "0x11", "boss": "Tsuchigumo"},
+    {"stage": 2,  "title": "MOUNTAIN SHRINE",    "theme": "japan_base_front_element", "sky": "0x21", "boss": "Tsuchigumo"},
     {"stage": 3,  "title": "DEMON SPIRE",        "theme": "hell",       "sky": "0x06", "boss": "Tamamo-no-Mae"},
     {"stage": 4,  "title": "FROST TEMPLE",       "theme": "ice",        "sky": "0x11", "boss": "Yuki-onna"},
     {"stage": 5,  "title": "SKY SHRINE",         "theme": "sky",        "sky": "0x21", "boss": "Nure-onna"},

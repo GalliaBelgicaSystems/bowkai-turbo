@@ -1660,22 +1660,24 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
             "Expected Yuki-Onna to fire multi-directional ice shard sprites (shards=%d dirs=%d oam=%d)",
             max_shards, max_dirs, shard_oam))
     elseif expect_type == 9 then
-        -- Tsuchigumo: verify centered dangling position, silk string OAM tiles (0xA1..0xA2),
+        -- Tsuchigumo: verify 2D crawling across its background spider web,
         -- 3 spider web projectiles (OAM 0xA0), middle stays straight while left/right curve outward.
-        local str_oam, web_oam, saw_three, shot_saved = 0, 0, false, false
+        local web_oam, saw_three, shot_saved = 0, false, false
         local mid_slot, mid_vx0, mid_vy0, mid_tmr_prev, mid_drift = nil, nil, nil, 255, false
         local side_slot, side_vx0, side_vy0, side_curved = nil, nil, nil, false
         local bcam = read_u16(ADV_BASE + OFF_BOSS_CAM)
-        check(read_u16(ADV_BASE + OFF_BOSS_X) == bcam + 112,
-            string.format("Expected Tsuchigumo centered at boss_cam_x+112 (%d), got %d",
-                bcam + 112, read_u16(ADV_BASE + OFF_BOSS_X)))
-        for e = 0, 63 do
-            local t = memory.readbyte(ADDR_OAM_BUF + e * 4 + 1)
-            if t == 0xA1 or t == 0xA2 then str_oam = str_oam + 1 end
-        end
-        for _ = 1, 90 do
+        local bx0 = read_u16(ADV_BASE + OFF_BOSS_X)
+        local by0 = read_u16(ADV_BASE + OFF_BOSS_Y)
+        local bx_min, bx_max, by_min, by_max = bx0, bx0, by0, by0
+        for _ = 1, 130 do
             memory.writebyte(ADDR_P_INVULN, 20)
             step_n(1)
+            local bx = read_u16(ADV_BASE + OFF_BOSS_X)
+            local by = read_u16(ADV_BASE + OFF_BOSS_Y)
+            if bx < bx_min then bx_min = bx end
+            if bx > bx_max then bx_max = bx end
+            if by < by_min then by_min = by end
+            if by > by_max then by_max = by end
             local cnt = 0
             local m_i, l_i, r_i = nil, nil, nil
             for ei = 0, 9 do
@@ -1723,9 +1725,12 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
                 shot_saved = true
             end
         end
-        check(str_oam >= 3 and saw_three and web_oam >= 3 and (not mid_drift) and side_curved, string.format(
-            "Tsuchigumo check failed (str_oam=%d saw3=%s web_oam=%d mid_drift=%s curved=%s)",
-            str_oam, tostring(saw_three), web_oam, tostring(mid_drift), tostring(side_curved)))
+        local crawled = (bx_max - bx_min >= 16) and (by_max - by_min >= 8)
+            and (bx_min >= bcam + 10) and (bx_max <= bcam + 200)
+        check(crawled and saw_three and web_oam >= 3 and (not mid_drift) and side_curved, string.format(
+            "Tsuchigumo check failed (dx=%d dy=%d x=%d..%d saw3=%s web_oam=%d mid_drift=%s curved=%s)",
+            bx_max - bx_min, by_max - by_min, bx_min - bcam, bx_max - bcam,
+            tostring(saw_three), web_oam, tostring(mid_drift), tostring(side_curved)))
     elseif expect_type == 10 then
         -- Oni: verify (1) Club Smash spawns 16x16 ground shockwave alternating all 3 frames (0xEE..0xF9),
         -- and (2) Jump landing ejects 2 diagonal rising projectiles left & right (0xFA, vy < 0, vx < 0 & vx > 0).

@@ -347,6 +347,21 @@ export async function setTilesetElementPalette(payload: {
   return await res.json();
 }
 
+export async function copyTilesetPalettes(payload: {
+  sourceTilesetId: string;
+  targetTilesetId: string;
+  sourcePalIdx?: number;
+  targetPalIdx?: number;
+  copySky?: boolean;
+}): Promise<{ success: boolean; targetTilesetId?: string; themes?: BgThemeDef[]; error?: string }> {
+  const res = await fetch('/api/tilesets/copy-palettes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return await res.json();
+}
+
 export async function fetchChrBanks(): Promise<ChrBankCatalogItem[]> {
   const res = await fetch('/api/chr/banks');
   const body = await res.json();

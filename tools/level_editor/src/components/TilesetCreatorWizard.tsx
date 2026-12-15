@@ -83,8 +83,8 @@ interface WalkthroughItem {
   status: ItemStatus;
   /** Per-element closest 4 NES hex colors [sky, c1, c2, c3] */
   localPal: string[];
-  /** Assigned global subpalette index (0..3) in Step 3 */
-  globalPalIdx: 0 | 1 | 2 | 3;
+  /** Assigned global subpalette index (0..palettes.length-1; 0..3 required when saving to NES ROM) */
+  globalPalIdx: number;
   /** True when user explicitly assigned/locked a global subpalette in Step 2 */
   pinnedGlobalPal?: boolean;
   /** Whether Step 3 remaps localPal -> globalPal non-destructively */
@@ -307,6 +307,9 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
   const [minMergeStrength, setMinMergeStrength] = useState<number>(35);
   const [showColorOverview, setShowColorOverview] = useState<boolean>(true);
   const [overviewFilterHex, setOverviewFilterHex] = useState<string | null>(null);
+  const [palCopySourceId, setPalCopySourceId] = useState<string>('');
+  const [palCopyTargetSlot, setPalCopyTargetSlot] = useState<number>(0);
+  const [palCopySky, setPalCopySky] = useState<boolean>(false);
 
   // Save/draft & cross-tileset transfer status
   const [saving, setSaving] = useState<boolean>(false);
@@ -1161,12 +1164,31 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
       const pinnedItems = kept.filter((it) => it.pinnedGlobalPal);
       const unpinnedItems = kept.filter((it) => !it.pinnedGlobalPal);
 
-      const nextPals = palettes.map((p) => [sky, p[1], p[2], p[3]]);
+      const nextPals = palettes.slice(0, 4).map((p) => [sky, p[1], p[2], p[3]]);
+      while (nextPals.length < 4) {
+        nextPals.push([sky, '0x0F', '0x10', '0x30']);
+      }
       if (unpinnedItems.length === 0) {
+        // Pack any pinned indices >= 4 cleanly into free <4 slots during 4-palette minimization
+        const usedLow = new Set(pinnedItems.filter((it) => it.globalPalIdx < 4).map((it) => it.globalPalIdx));
+        const highRemap = new Map<number, number>();
+        for (const it of pinnedItems) {
+          if (it.globalPalIdx >= 4 && !highRemap.has(it.globalPalIdx)) {
+            const dst = [0, 1, 2, 3].find((i) => !usedLow.has(i));
+            if (dst !== undefined && palettes[it.globalPalIdx]) {
+              nextPals[dst] = [sky, palettes[it.globalPalIdx][1], palettes[it.globalPalIdx][2], palettes[it.globalPalIdx][3]];
+              usedLow.add(dst);
+              highRemap.set(it.globalPalIdx, dst);
+            }
+          }
+        }
+        const remappedList = list.map((it) =>
+          highRemap.has(it.globalPalIdx) ? { ...it, globalPalIdx: highRemap.get(it.globalPalIdx)! } : it
+        );
         return {
-          nextList: list,
+          nextList: remappedList,
           nextPals,
-          summary: `All ${pinnedItems.length} element(s) use locked Global Palettes (P0–P3 kept as-is).`,
+          summary: `All ${pinnedItems.length} element(s) locked to P0–P3 (≤4 NES hardware limit).`,
         };
       }
 
@@ -1182,14 +1204,32 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
         };
       }
 
-      // Keep pinned palettes fixed and pack remaining unpinned elements into the free subpalette slots first
-      const lockedSlots = new Set<number>(pinnedItems.map((it) => it.globalPalIdx));
-      const freeSlots = ([0, 1, 2, 3] as const).filter((i) => !lockedSlots.has(i));
+      // Pack pinned palettes (promoting any >=4 pinned palettes if a <4 slot is free)
+      const highRemap = new Map<number, number>();
+      const lockedSlots = new Set<number>();
+      for (const it of pinnedItems) {
+        if (it.globalPalIdx < 4) lockedSlots.add(it.globalPalIdx);
+      }
+      for (const it of pinnedItems) {
+        if (it.globalPalIdx >= 4) {
+          if (highRemap.has(it.globalPalIdx)) continue;
+          const freeSlot = [0, 1, 2, 3].find((i) => !lockedSlots.has(i));
+          if (freeSlot !== undefined && palettes[it.globalPalIdx]) {
+            nextPals[freeSlot] = [sky, palettes[it.globalPalIdx][1], palettes[it.globalPalIdx][2], palettes[it.globalPalIdx][3]];
+            lockedSlots.add(freeSlot);
+            highRemap.set(it.globalPalIdx, freeSlot);
+          } else {
+            highRemap.set(it.globalPalIdx, 3);
+            lockedSlots.add(3);
+          }
+        }
+      }
+      const freeSlots = [0, 1, 2, 3].filter((i) => !lockedSlots.has(i));
       const unpinnedBudget = Math.max(1, Math.min(4, freeSlots.length || maxPal)) as 1 | 2 | 3 | 4;
       const res = minimizeGlobalPalettes(unpinnedItems, sky, { maxPalettes: unpinnedBudget, mergeStrength: strength });
-      const slotMap = new Map<number, 0 | 1 | 2 | 3>();
+      const slotMap = new Map<number, number>();
       let cursor = 0;
-      for (const pIdx of [0, 1, 2, 3] as const) {
+      for (const pIdx of [0, 1, 2, 3]) {
         const usedByCluster = unpinnedItems.some((it) => res.assignments[it.uid] === pIdx);
         if (!usedByCluster) continue;
         if (cursor < freeSlots.length) {
@@ -1197,13 +1237,14 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
           nextPals[dst] = [...res.palettes[pIdx]];
           slotMap.set(pIdx, dst);
         } else {
-          // Fallback: attach to an existing palette slot closest in first non-sky color
-          const dst = (Array.from(lockedSlots)[0] ?? 0) as 0 | 1 | 2 | 3;
+          const dst = Array.from(lockedSlots)[0] ?? 0;
           slotMap.set(pIdx, dst);
         }
       }
       const nextList = list.map((it) => {
-        if (it.pinnedGlobalPal) return it;
+        if (it.pinnedGlobalPal) {
+          return highRemap.has(it.globalPalIdx) ? { ...it, globalPalIdx: highRemap.get(it.globalPalIdx)! } : it;
+        }
         const c = res.assignments[it.uid];
         if (c === undefined) return it;
         return { ...it, globalPalIdx: slotMap.get(c) ?? it.globalPalIdx };
@@ -1211,7 +1252,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
       return {
         nextList,
         nextPals,
-        summary: `Preserved ${pinnedItems.length} locked element(s); minimized ${unpinnedItems.length} other(s) into free subpalettes.`,
+        summary: `Preserved ${pinnedItems.length} locked element(s); minimized ${unpinnedItems.length} other(s) into free P0–P3 slots.`,
       };
     },
     [palettes, sky]
@@ -1265,8 +1306,8 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
   }, [items, palettes]);
 
   const colorOverview = useMemo(() => {
-    const palElemCounts: [number, number, number, number] = [0, 0, 0, 0];
-    const palUsedColors: Array<Set<string>> = [new Set(), new Set(), new Set(), new Set()];
+    const palElemCounts: number[] = palettes.map(() => 0);
+    const palUsedColors: Array<Set<string>> = palettes.map(() => new Set());
 
     interface TargetBucket {
       dstHex: string;
@@ -1293,7 +1334,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     const dstMap = new Map<string, DstBucket>();
 
     for (const { item, targetPal } of keptElementsWithFinalPixels) {
-      const pIdx = item.globalPalIdx;
+      const pIdx = item.globalPalIdx >= 0 && item.globalPalIdx < palettes.length ? item.globalPalIdx : 0;
       palElemCounts[pIdx]++;
       const counts = countPixelIndices(item.pixels);
       const map = item.useAutoRemap
@@ -1520,7 +1561,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
             coreTarget: it.coreTarget || '',
             status: (mode === 'merge' ? 'kept' : it.status || 'pending') as ItemStatus,
             localPal: it.localPal || [dSky, '0x0F', '0x10', '0x30'],
-            globalPalIdx: (it.globalPalIdx ?? 0) as 0 | 1 | 2 | 3,
+            globalPalIdx: Math.max(0, Number(it.globalPalIdx ?? 0)),
             pinnedGlobalPal: Boolean(it.pinnedGlobalPal ?? (res.fromSavedTileset && mode === 'open')),
             useAutoRemap: mode === 'merge' ? true : it.useAutoRemap ?? true,
             method: it.method || 'rgb',
@@ -1557,7 +1598,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
         setTsName(d.name || targetId);
         setBaseTheme(d.baseTheme || 'japan');
         setSky(dSky);
-        if (Array.isArray(d.palettes) && d.palettes.length === 4) {
+        if (Array.isArray(d.palettes) && d.palettes.length >= 1) {
           setPalettes(d.palettes.map((p: string[]) => [dSky, p[1], p[2], p[3]]));
         }
         setGlobalConsolidated(Boolean(d.globalConsolidated || res.fromSavedTileset));
@@ -1616,6 +1657,80 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     if (res.success && res.drafts) setDrafts(res.drafts);
   };
 
+  const usedOverP3Count = useMemo(
+    () => keptElementsWithFinalPixels.filter(({ item }) => item.globalPalIdx >= 4).length,
+    [keptElementsWithFinalPixels]
+  );
+
+  const paletteValidationError = useMemo(() => {
+    if (palettes.length > 4) {
+      return `NES hardware allows max 4 BG subpalettes (P0–P3), currently visualizing ${palettes.length}.${
+        usedOverP3Count > 0 ? ` ${usedOverP3Count} element(s) use P4+` : ''
+      } Remove extra palettes or run Minimize before saving.`;
+    }
+    if (usedOverP3Count > 0) {
+      return `${usedOverP3Count} element(s) reference subpalette P4+ (max P3). Reassign them to P0–P3 before saving.`;
+    }
+    return null;
+  }, [palettes.length, usedOverP3Count]);
+
+  const handleAddPalette = () => {
+    setPalettes((prev) => [...prev, [sky, '0x0F', '0x10', '0x30']]);
+    setDraftStatus(`Added scratch subpalette P${palettes.length} for visualization`);
+  };
+
+  const handleRemovePalette = (pIdx: number) => {
+    if (palettes.length <= 1) return;
+    setPalettes((prev) => prev.filter((_, i) => i !== pIdx));
+    setItems((prev) =>
+      prev.map((it) => {
+        if (it.globalPalIdx === pIdx) {
+          return { ...it, globalPalIdx: Math.max(0, Math.min(palettes.length - 2, pIdx === 0 ? 0 : pIdx - 1)) };
+        }
+        if (it.globalPalIdx > pIdx) {
+          return { ...it, globalPalIdx: it.globalPalIdx - 1 };
+        }
+        return it;
+      })
+    );
+    setEditingGlobalSlot(null);
+    setDraftStatus(`Removed subpalette P${pIdx}`);
+  };
+
+  const handleSwapPalettes = (a: number, b: number) => {
+    if (a === b || a < 0 || b < 0 || a >= palettes.length || b >= palettes.length) return;
+    setPalettes((prev) => {
+      const next = prev.map((p) => [...p]);
+      const tmp = next[a];
+      next[a] = next[b];
+      next[b] = tmp;
+      return next;
+    });
+    setItems((prev) =>
+      prev.map((it) => {
+        if (it.globalPalIdx === a) return { ...it, globalPalIdx: b };
+        if (it.globalPalIdx === b) return { ...it, globalPalIdx: a };
+        return it;
+      })
+    );
+    setEditingGlobalSlot(null);
+    setDraftStatus(`Swapped P${a} ↔ P${b}`);
+  };
+
+  const handleReplacePaletteWithColors = (dstIdx: number, srcPal4: string[], label: string) => {
+    setPalettes((prev) =>
+      prev.map((p, i) => (i === dstIdx ? [sky, srcPal4[1], srcPal4[2], srcPal4[3]] : p))
+    );
+    setDraftStatus(`Replaced P${dstIdx} colors from ${label}`);
+  };
+
+  const handleTrimExtraPalettes = () => {
+    if (palettes.length <= 4 || usedOverP3Count > 0) return;
+    setPalettes((prev) => prev.slice(0, 4));
+    setEditingGlobalSlot(null);
+    setDraftStatus('Trimmed unused P4+ palettes down to hardware 4 (P0–P3)');
+  };
+
   // ---------------- Step 4: Final Save as Reusable NES Custom Tileset ----------------
   const handleFinalSave = async () => {
     setError(null);
@@ -1626,6 +1741,10 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     }
     if (keptElementsWithFinalPixels.length === 0) {
       setError('Keep at least 1 element before saving.');
+      return;
+    }
+    if (paletteValidationError) {
+      setError(paletteValidationError);
       return;
     }
     if (chrBudget.uniqueCount > chrBudget.maxSlots) {
@@ -2245,9 +2364,13 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                     <button
                       className="btn-mini active"
                       style={{ background: '#0284c7', borderColor: '#38bdf8', color: '#fff', fontWeight: 700 }}
-                      disabled={saving || chrBudget.uniqueCount > chrBudget.maxSlots}
+                      disabled={saving || Boolean(paletteValidationError) || chrBudget.uniqueCount > chrBudget.maxSlots}
                       onClick={handleFinalSave}
-                      title="Save updated grouped elements straight back to this custom tileset & refresh the Level Editor"
+                      title={
+                        paletteValidationError
+                          ? paletteValidationError
+                          : 'Save updated grouped elements straight back to this custom tileset & refresh the Level Editor'
+                      }
                     >
                       {saving ? 'Saving…' : '💾 Quick Save'}
                     </button>
@@ -2632,19 +2755,31 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
                         <span style={{ fontSize: 10, fontWeight: 700, color: '#7dd3fc' }}>
                           Global Palette: P{curItem.globalPalIdx}
+                          {curItem.globalPalIdx >= 4 ? ' (Visual)' : ''}
                           {curItem.pinnedGlobalPal ? ' 🔒' : ''}
                         </span>
-                        <label
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10, color: '#94a3b8', cursor: 'pointer' }}
-                          title="When checked, clicking P0–P3 nearest-remaps existing pixel indices to match the chosen global palette's colors"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={remapOnGlobalPick}
-                            onChange={(e) => setRemapOnGlobalPick(e.target.checked)}
-                          />
-                          Remap px
-                        </label>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <button
+                            type="button"
+                            className="btn-mini"
+                            style={{ padding: '1px 5px', fontSize: 9 }}
+                            onClick={handleAddPalette}
+                            title="Add an extra scratch palette (P4+) for visualizing"
+                          >
+                            + P{palettes.length}
+                          </button>
+                          <label
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10, color: '#94a3b8', cursor: 'pointer' }}
+                            title="When checked, clicking a Global Palette nearest-remaps existing pixel indices to match its colors"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={remapOnGlobalPick}
+                              onChange={(e) => setRemapOnGlobalPick(e.target.checked)}
+                            />
+                            Remap px
+                          </label>
+                        </div>
                       </div>
 
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 4 }}>
@@ -2658,7 +2793,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                                 const targetPal = [sky, gp[1], gp[2], gp[3]];
                                 updateCurrentItem((it) => ({
                                   ...it,
-                                  globalPalIdx: pIdx as 0 | 1 | 2 | 3,
+                                  globalPalIdx: pIdx,
                                   pinnedGlobalPal: true,
                                   useAutoRemap: false,
                                   pixels: remapOnGlobalPick
@@ -2667,7 +2802,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                                   localPal: [...targetPal],
                                 }));
                                 setDraftStatus(
-                                  `Set '${curItem.name}' to Global P${pIdx} (locked against auto-merge)`
+                                  `Set '${curItem.name}' to Global P${pIdx}${pIdx >= 4 ? ' (visualization only; promote to P0–P3 before saving)' : ' (locked against auto-merge)'}`
                                 );
                               }}
                               title={`Use Global P${pIdx} (${gp.join(', ')}) for this element`}
@@ -2679,7 +2814,13 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                                 padding: '3px 6px',
                                 borderRadius: 4,
                                 background: isActive ? '#0c4a6e' : '#020617',
-                                border: isActive ? '1px solid #38bdf8' : '1px solid #334155',
+                                border: isActive
+                                  ? pIdx >= 4
+                                    ? '1px solid #f59e0b'
+                                    : '1px solid #38bdf8'
+                                  : pIdx >= 4
+                                  ? '1px dashed #475569'
+                                  : '1px solid #334155',
                                 color: isActive ? '#f0f9ff' : '#cbd5e1',
                                 fontSize: 10,
                                 fontWeight: 700,
@@ -3103,20 +3244,51 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                   <div>
                     <div style={{ fontSize: 13, fontWeight: 700, color: '#f8fafc' }}>
-                      NES Hardware Background Palette (1 Shared Sky + 4 Subpalettes × 3 Colors)
+                      NES Background Palettes (1 Shared Sky + {palettes.length} Subpalette{palettes.length === 1 ? '' : 's'} — 4 Max for ROM Save)
                     </div>
                     <div style={{ fontSize: 11, color: '#94a3b8' }}>
-                      Click any color slot to edit from the 54-color NES 2C02 palette — all elements &amp; color overview below update live!
+                      Add &gt;4 palettes or copy from other tilesets to visualize &amp; compare, then promote/trim/minimize to ≤4 (P0–P3) to validate!
                     </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      className="btn-mini"
+                      style={{ borderColor: '#38bdf8', color: '#7dd3fc' }}
+                      onClick={handleAddPalette}
+                      title="Add another palette slot (P4+) for comparing & visualizing colors"
+                    >
+                      ➕ Add Palette (P{palettes.length})
+                    </button>
+                    {palettes.length > 4 && usedOverP3Count === 0 && (
+                      <button
+                        className="btn-mini"
+                        style={{ borderColor: '#f59e0b', color: '#fde68a' }}
+                        onClick={handleTrimExtraPalettes}
+                        title="Remove unused visualization palettes above P3 so tileset validates for NES ROM export"
+                      >
+                        ✂️ Trim Unused &gt;P3
+                      </button>
+                    )}
                     <button
                       className="btn-mini active"
                       onClick={() => runMinimizePalettes()}
-                      title="Minimize total unique NES colors and active subpalettes across all kept elements"
+                      title="Minimize total unique NES colors and active subpalettes across all kept elements into ≤4"
                     >
                       🗜️ Minimize Colors &amp; Palettes
                     </button>
+                    <span
+                      className="badge"
+                      style={{
+                        background: paletteValidationError ? '#78350f' : '#14532d',
+                        color: paletteValidationError ? '#fde68a' : '#86efac',
+                        fontSize: 11,
+                      }}
+                      title={paletteValidationError || 'Within NES hardware 4-subpalette limit'}
+                    >
+                      {palettes.length <= 4 && usedOverP3Count === 0
+                        ? `✓ ${palettes.length}/4 Pals (Valid)`
+                        : `⚠ ${palettes.length}/4 Pals (Visual Only)`}
+                    </span>
                     <span
                       className="badge"
                       style={{
@@ -3129,6 +3301,193 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                     </span>
                   </div>
                 </div>
+
+                {paletteValidationError && (
+                  <div
+                    style={{
+                      padding: '6px 10px',
+                      background: '#451a03',
+                      border: '1px solid #f59e0b',
+                      borderRadius: 5,
+                      color: '#fde68a',
+                      fontSize: 11,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                    }}
+                  >
+                    <span>⚠️ {paletteValidationError}</span>
+                  </div>
+                )}
+
+                {/* Copy / Import Palettes From Another Tileset */}
+                {(() => {
+                  const otherSources = themesList.filter((t) => t.id !== currentSavedId);
+                  const effSource =
+                    otherSources.find((t) => t.id === palCopySourceId) ?? otherSources[0] ?? null;
+                  if (!effSource || !effSource.palettes?.length) return null;
+                  const safeDstIdx = Math.min(palCopyTargetSlot, palettes.length - 1);
+                  return (
+                    <div
+                      style={{
+                        background: '#020617',
+                        border: '1px solid #1e293b',
+                        borderRadius: 5,
+                        padding: '8px 10px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                        fontSize: 11,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span style={{ color: '#7dd3fc', fontWeight: 700 }}>
+                          📋 Copy Palettes from Tileset:
+                        </span>
+                        <select
+                          className="select-input"
+                          style={{ fontSize: 11 }}
+                          value={effSource.id}
+                          onChange={(e) => setPalCopySourceId(e.target.value)}
+                        >
+                          {otherSources.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name} ({t.custom ? 'Custom' : 'Built-in'})
+                            </option>
+                          ))}
+                        </select>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#94a3b8' }}>
+                          <input
+                            type="checkbox"
+                            checked={palCopySky}
+                            onChange={(e) => setPalCopySky(e.target.checked)}
+                          />
+                          Copy Sky
+                        </label>
+                        <span style={{ color: '#64748b' }}>|</span>
+                        <span style={{ color: '#94a3b8' }}>Replace Target:</span>
+                        <select
+                          className="select-input"
+                          style={{ fontSize: 11 }}
+                          value={safeDstIdx}
+                          onChange={(e) => setPalCopyTargetSlot(Number(e.target.value))}
+                        >
+                          {palettes.map((_, i) => (
+                            <option key={i} value={i}>
+                              P{i}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          className="btn-mini"
+                          style={{ marginLeft: 'auto', borderColor: '#38bdf8', color: '#7dd3fc' }}
+                          onClick={() => {
+                            const srcPals = effSource.palettes;
+                            if (!srcPals || srcPals.length === 0) return;
+                            const nextSky = palCopySky ? (effSource.defaultSky || srcPals[0][0]) : sky;
+                            if (palCopySky) setSky(nextSky);
+                            const appended = srcPals.map((sp) => [nextSky, sp[1], sp[2], sp[3]]);
+                            setPalettes((prev) => [
+                              ...prev.map((p) => [nextSky, p[1], p[2], p[3]]),
+                              ...appended,
+                            ]);
+                            setDraftStatus(`Appended ${appended.length} palette(s) from '${effSource.name}' for visualization`);
+                          }}
+                          title="Append all subpalettes from this tileset as extra visualization palettes"
+                        >
+                          + Append All
+                        </button>
+                        <button
+                          className="btn-mini"
+                          style={{ borderColor: '#f59e0b', color: '#fde68a' }}
+                          onClick={() => {
+                            const srcPals = effSource.palettes;
+                            if (!srcPals || srcPals.length === 0) return;
+                            const nextSky = palCopySky ? (effSource.defaultSky || srcPals[0][0]) : sky;
+                            if (palCopySky) setSky(nextSky);
+                            const replaced = srcPals.map((sp) => [nextSky, sp[1], sp[2], sp[3]]);
+                            setPalettes(replaced);
+                            setItems((prev) =>
+                              prev.map((it) => ({
+                                ...it,
+                                globalPalIdx: Math.min(it.globalPalIdx, replaced.length - 1),
+                              }))
+                            );
+                            setDraftStatus(`Replaced palettes with '${effSource.name}'`);
+                          }}
+                          title="Replace all current palettes with this tileset's palettes"
+                        >
+                          ⇄ Replace All
+                        </button>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {effSource.palettes.map((sp, spIdx) => (
+                          <div
+                            key={spIdx}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              background: '#0f172a',
+                              border: '1px solid #334155',
+                              borderRadius: 4,
+                              padding: '3px 6px',
+                            }}
+                          >
+                            <span style={{ fontWeight: 700, color: '#cbd5e1', fontSize: 10 }}>P{spIdx}</span>
+                            {sp.map((hx, ci) => (
+                              <span
+                                key={ci}
+                                title={`${hx}`}
+                                style={{
+                                  width: 11,
+                                  height: 11,
+                                  borderRadius: 2,
+                                  background: nesHexToRgb(hx),
+                                  border: '1px solid rgba(255,255,255,0.35)',
+                                }}
+                              />
+                            ))}
+                            <button
+                              className="btn-mini"
+                              style={{ padding: '1px 5px', fontSize: 9 }}
+                              onClick={() => {
+                                const nextSky = palCopySky ? (effSource.defaultSky || sp[0]) : sky;
+                                if (palCopySky) setSky(nextSky);
+                                setPalettes((prev) => [
+                                  ...prev.map((p) => [nextSky, p[1], p[2], p[3]]),
+                                  [nextSky, sp[1], sp[2], sp[3]],
+                                ]);
+                                setDraftStatus(`Added '${effSource.name}' P${spIdx} as P${palettes.length}`);
+                              }}
+                              title={`Append ${effSource.name} P${spIdx} as a new scratch palette P${palettes.length}`}
+                            >
+                              + Add
+                            </button>
+                            <button
+                              className="btn-mini"
+                              style={{ padding: '1px 5px', fontSize: 9, borderColor: '#f59e0b', color: '#fde68a' }}
+                              onClick={() => {
+                                const nextSky = palCopySky ? (effSource.defaultSky || sp[0]) : sky;
+                                if (palCopySky) setSky(nextSky);
+                                handleReplacePaletteWithColors(
+                                  safeDstIdx,
+                                  [nextSky, sp[1], sp[2], sp[3]],
+                                  `'${effSource.name}' P${spIdx}`
+                                );
+                              }}
+                              title={`Replace current P${safeDstIdx} with ${effSource.name} P${spIdx}`}
+                            >
+                              ⇄ P{safeDstIdx}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Minimization Algorithm Controls */}
                 <div
@@ -3207,7 +3566,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '150px repeat(4, 1fr)', gap: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '150px repeat(auto-fill, minmax(195px, 1fr))', gap: 8 }}>
                   <div style={{ background: '#1e293b', border: '1px solid #475569', borderRadius: 5, padding: 8 }}>
                     <div style={{ fontSize: 11, fontWeight: 700, color: '#7dd3fc', marginBottom: 4 }}>
                       Universal Sky (C0)
@@ -3237,33 +3596,70 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                   {palettes.map((pal, pIdx) => {
                     const elCount = colorOverview.palElemCounts[pIdx] ?? 0;
                     const isUsed = elCount > 0;
+                    const isScratch = pIdx >= 4;
                     return (
                       <div
                         key={pIdx}
                         style={{
                           background: '#1e293b',
-                          border: isUsed ? '1px solid #475569' : '1px dashed #334155',
+                          border: isScratch
+                            ? '1px dashed #f59e0b'
+                            : isUsed
+                            ? '1px solid #475569'
+                            : '1px dashed #334155',
                           borderRadius: 5,
                           padding: 8,
-                          opacity: isUsed ? 1 : 0.62,
+                          opacity: isUsed || isScratch ? 1 : 0.72,
                         }}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                          <span style={{ fontSize: 11, fontWeight: 700, color: '#e2e8f0' }}>
-                            Subpalette P{pIdx}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 4 }}>
+                          <span style={{ fontSize: 11, fontWeight: 700, color: isScratch ? '#fde68a' : '#e2e8f0' }}>
+                            P{pIdx}{isScratch ? ' (Visual)' : ''}
                           </span>
-                          <span
-                            style={{
-                              fontSize: 9,
-                              fontWeight: 700,
-                              padding: '1px 5px',
-                              borderRadius: 3,
-                              background: isUsed ? '#14532d' : '#0f172a',
-                              color: isUsed ? '#86efac' : '#64748b',
-                            }}
-                          >
-                            {isUsed ? `${elCount} el` : 'Unused'}
-                          </span>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                            <span
+                              style={{
+                                fontSize: 9,
+                                fontWeight: 700,
+                                padding: '1px 5px',
+                                borderRadius: 3,
+                                background: isUsed ? '#14532d' : '#0f172a',
+                                color: isUsed ? '#86efac' : '#64748b',
+                              }}
+                            >
+                              {isUsed ? `${elCount} el` : 'Unused'}
+                            </span>
+                            {pIdx > 0 && (
+                              <button
+                                className="btn-mini"
+                                style={{ padding: '0 4px', fontSize: 9 }}
+                                onClick={() => handleSwapPalettes(pIdx, pIdx - 1)}
+                                title={`Swap P${pIdx} ↔ P${pIdx - 1}`}
+                              >
+                                ←
+                              </button>
+                            )}
+                            {pIdx < palettes.length - 1 && (
+                              <button
+                                className="btn-mini"
+                                style={{ padding: '0 4px', fontSize: 9 }}
+                                onClick={() => handleSwapPalettes(pIdx, pIdx + 1)}
+                                title={`Swap P${pIdx} ↔ P${pIdx + 1}`}
+                              >
+                                →
+                              </button>
+                            )}
+                            {palettes.length > 1 && (
+                              <button
+                                className="btn-mini"
+                                style={{ padding: '0 4px', fontSize: 9, borderColor: '#7f1d1d', color: '#fca5a5' }}
+                                onClick={() => handleRemovePalette(pIdx)}
+                                title={`Remove subpalette P${pIdx}`}
+                              >
+                                ✕
+                              </button>
+                            )}
+                          </div>
                         </div>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
                           {pal.map((hx, cIdx) => {
@@ -3295,6 +3691,40 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                             );
                           })}
                         </div>
+                        {palettes.length > 1 && (
+                          <div style={{ display: 'flex', gap: 3, marginTop: 5, alignItems: 'center' }}>
+                            <select
+                              className="select-input"
+                              style={{ flex: 1, fontSize: 9, padding: '1px 3px' }}
+                              value=""
+                              onChange={(e) => {
+                                const srcIdx = Number(e.target.value);
+                                if (!Number.isNaN(srcIdx) && palettes[srcIdx]) {
+                                  handleReplacePaletteWithColors(pIdx, palettes[srcIdx], `P${srcIdx}`);
+                                }
+                              }}
+                            >
+                              <option value="">Replace P{pIdx} from…</option>
+                              {palettes.map((_, oi) =>
+                                oi !== pIdx ? (
+                                  <option key={oi} value={oi}>
+                                    Copy P{oi} into P{pIdx}
+                                  </option>
+                                ) : null
+                              )}
+                            </select>
+                            {isScratch && (
+                              <button
+                                className="btn-mini"
+                                style={{ fontSize: 9, padding: '1px 5px', borderColor: '#f59e0b', color: '#fde68a' }}
+                                onClick={() => handleSwapPalettes(pIdx, Math.min(3, palettes.length - 1))}
+                                title="Swap this scratch palette into hardware slot P3"
+                              >
+                                ⇄ P3
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -3662,17 +4092,24 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                           <ElementThumbCanvas pixels={finalPixels} pal4Hex={targetPal} maxPx={88} />
                         </div>
 
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 3 }}>
-                          {([0, 1, 2, 3] as Array<0 | 1 | 2 | 3>).map((p) => (
+                        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(6, palettes.length)}, 1fr)`, gap: 3 }}>
+                          {palettes.map((_, p) => (
                             <button
                               key={p}
                               className={`btn-mini ${item.globalPalIdx === p ? 'active' : ''}`}
-                              style={{ padding: '2px 0', fontSize: 10 }}
+                              style={{
+                                padding: '2px 0',
+                                fontSize: 10,
+                                borderColor: p >= 4 && item.globalPalIdx === p ? '#f59e0b' : undefined,
+                              }}
                               onClick={() =>
                                 setItems((prev) =>
-                                  prev.map((x) => (x.uid === item.uid ? { ...x, globalPalIdx: p } : x))
+                                  prev.map((x) =>
+                                    x.uid === item.uid ? { ...x, globalPalIdx: p, pinnedGlobalPal: true } : x
+                                  )
                                 )
                               }
+                              title={p >= 4 ? `Visualize with scratch palette P${p}` : `Assign Global Palette P${p}`}
                             >
                               P{p}
                             </button>
@@ -3816,6 +4253,30 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                   </div>
                 </div>
 
+                {paletteValidationError && (
+                  <div
+                    style={{
+                      background: '#451a03',
+                      border: '1px solid #f59e0b',
+                      borderRadius: 6,
+                      padding: 10,
+                      fontSize: 12,
+                      color: '#fde68a',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                    }}
+                  >
+                    <span>⚠️ {paletteValidationError}</span>
+                    {usedOverP3Count === 0 && (
+                      <button className="btn-mini" onClick={handleTrimExtraPalettes}>
+                        ✂️ Trim Unused &gt;P3
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
                   <button className="btn-mini" onClick={() => setStep(3)}>
                     ← Back to Palette
@@ -3830,8 +4291,9 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                       fontSize: 13,
                       fontWeight: 700,
                     }}
-                    disabled={saving || keptElementsWithFinalPixels.length === 0}
+                    disabled={saving || keptElementsWithFinalPixels.length === 0 || Boolean(paletteValidationError)}
                     onClick={handleFinalSave}
+                    title={paletteValidationError || undefined}
                   >
                     {saving ? '⏳ Packing CHR & Exporting…' : '💾 Save Tileset & Use in Level Editor'}
                   </button>

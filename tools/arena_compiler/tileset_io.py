@@ -214,8 +214,10 @@ def _create_from_dict(req: dict) -> dict:
     sky_id = f"0x{sky_hex:02X}"
 
     raw_pals = req.get("palettes")
-    if not isinstance(raw_pals, list) or len(raw_pals) != 4:
-        raise ValueError("palettes must be 4 subpalettes of 4 NES colors each")
+    if not isinstance(raw_pals, list) or len(raw_pals) == 0:
+        raise ValueError("palettes must contain 1 to 4 subpalettes of 4 NES colors each")
+    if len(raw_pals) > 4:
+        raise ValueError(f"NES hardware limit: at most 4 BG subpalettes allowed when saving (got {len(raw_pals)})")
     palettes = []
     for p in raw_pals:
         if not isinstance(p, list) or len(p) != 4:
@@ -223,6 +225,8 @@ def _create_from_dict(req: dict) -> dict:
         vals = [int(x, 0) if isinstance(x, str) else int(x) for x in p]
         vals[0] = sky_hex  # NES hardware enforces universal BG color 0 across all 4 BG palettes
         palettes.append(vals)
+    while len(palettes) < 4:
+        palettes.append([sky_hex, palettes[0][1], palettes[0][2], palettes[0][3]])
 
     doc = _load_custom_doc()
     existing = next((t for t in doc["tilesets"] if t["id"] == tid), None)
@@ -991,12 +995,87 @@ def cmd_set_element_pal(payload_path: str) -> dict:
     return {"success": True, "tilesetId": tid, "elementId": el_id, "pal": pal_idx, "themes": _fmt_theme_list()["themes"]}
 
 
+def cmd_copy_palettes(payload_path: str) -> dict:
+    """Copy all palettes (or one specific subpalette slot) from a built-in/custom tileset into a saved custom tileset."""
+    with open(payload_path, "r", encoding="utf-8") as f:
+        req = json.load(f)
+    src_tid = (req.get("sourceTilesetId") or "").strip().lower()
+    dst_tid = (req.get("targetTilesetId") or "").strip().lower()
+    if not src_tid or not dst_tid:
+        raise ValueError("sourceTilesetId and targetTilesetId are required")
+    if src_tid == dst_tid:
+        raise ValueError("Source and destination tilesets must be different")
+
+    doc = _load_custom_doc()
+    dst_ts = next((t for t in doc.get("tilesets", []) if t["id"] == dst_tid), None)
+    if not dst_ts:
+        raise ValueError(f"Destination custom tileset '{dst_tid}' not found")
+
+    src_theme = tiles_mod.THEME_BY_ID.get(src_tid)
+    if not src_theme:
+        src_ts = next((t for t in doc.get("tilesets", []) if t["id"] == src_tid), None)
+        if not src_ts:
+            raise ValueError(f"Source tileset '{src_tid}' not found")
+        src_pals = [[_parse_nes_hex(c) for c in p] for p in src_ts["palettes"]]
+        src_sky = _parse_nes_hex(src_ts.get("defaultSky") or src_pals[0][0])
+    else:
+        src_pals = [list(p) for p in src_theme["palettes"]]
+        src_sky = _parse_nes_hex(src_theme.get("defaultSky") or src_pals[0][0])
+
+    dst_pals = [[_parse_nes_hex(c) for c in p] for p in dst_ts["palettes"]]
+    dst_sky = _parse_nes_hex(dst_ts.get("defaultSky") or dst_pals[0][0])
+
+    src_slot = req.get("sourcePalIdx")
+    dst_slot = req.get("targetPalIdx")
+    copy_sky = bool(req.get("copySky", False))
+
+    if copy_sky:
+        dst_sky = src_sky
+    if src_slot is not None and dst_slot is not None:
+        si = int(src_slot) & 3
+        di = int(dst_slot) & 3
+        dst_pals[di] = [dst_sky, src_pals[si][1], src_pals[si][2], src_pals[si][3]]
+    else:
+        dst_pals = [[dst_sky, p[1], p[2], p[3]] for p in src_pals[:4]]
+
+    elements = _reconstruct_saved_elements(dst_ts)
+    _create_from_dict({
+        "id": dst_tid,
+        "name": dst_ts["name"],
+        "baseTheme": dst_ts.get("baseTheme") or "japan",
+        "sky": f"0x{dst_sky:02X}",
+        "palettes": [[f"0x{c:02X}" for c in p] for p in dst_pals],
+        "elements": elements,
+    })
+
+    dp = _draft_path(dst_tid)
+    if os.path.exists(dp):
+        with open(dp, "r", encoding="utf-8") as f:
+            draft = json.load(f)
+        hex_pals = [[f"0x{c:02X}" for c in p] for p in dst_pals]
+        draft["sky"] = f"0x{dst_sky:02X}"
+        if isinstance(draft.get("palettes"), list) and len(draft["palettes"]) > 4:
+            # Preserve any extra >P3 visualization scratch palettes while replacing P0..P3
+            draft["palettes"] = hex_pals + [
+                [draft["sky"], p[1], p[2], p[3]] for p in draft["palettes"][4:]
+            ]
+        else:
+            draft["palettes"] = hex_pals
+        tmp = dp + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(draft, f, separators=(",", ":"))
+        os.replace(tmp, dp)
+
+    return {"success": True, "targetTilesetId": dst_tid, "themes": _fmt_theme_list()["themes"]}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--create", metavar="JSON_PATH")
     ap.add_argument("--transfer-element", metavar="JSON_PATH")
     ap.add_argument("--set-element-pal", metavar="JSON_PATH")
+    ap.add_argument("--copy-palettes", metavar="JSON_PATH")
     ap.add_argument("--delete", metavar="ID")
     ap.add_argument("--list-drafts", action="store_true")
     ap.add_argument("--get-draft", metavar="ID")
@@ -1012,6 +1091,8 @@ def main():
         print(json.dumps(cmd_transfer_element(args.transfer_element)))
     elif args.set_element_pal:
         print(json.dumps(cmd_set_element_pal(args.set_element_pal)))
+    elif args.copy_palettes:
+        print(json.dumps(cmd_copy_palettes(args.copy_palettes)))
     elif args.delete:
         print(json.dumps(cmd_delete(args.delete)))
     elif args.list_drafts:

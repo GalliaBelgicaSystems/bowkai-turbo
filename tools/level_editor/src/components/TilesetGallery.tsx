@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { BG_THEMES, BgThemeDef, nesHexToRgb } from '../model/Arena';
 import {
   TilesetDraftSummary,
+  copyTilesetPalettes,
   deleteTilesetDraft,
   deleteTilesetRemote,
   fetchTilesetDrafts,
@@ -51,6 +52,8 @@ export const TilesetGallery: React.FC<TilesetGalleryProps> = ({
   const [selectedByTs, setSelectedByTs] = useState<Record<string, string[]>>({});
   const [moveTargetByTs, setMoveTargetByTs] = useState<Record<string, string>>({});
   const [transferringTs, setTransferringTs] = useState<string | null>(null);
+  const [palSourceByTs, setPalSourceByTs] = useState<Record<string, string>>({});
+  const [copyingPalTs, setCopyingPalTs] = useState<string | null>(null);
 
   const q = assetRev > 0 ? `?v=${assetRev}` : '';
 
@@ -171,6 +174,38 @@ export const TilesetGallery: React.FC<TilesetGalleryProps> = ({
       setError(err.message);
     } finally {
       setTransferringTs(null);
+    }
+  };
+
+  const handleCopyPalettesToTileset = async (targetTs: BgThemeDef) => {
+    const others = themes.filter((t) => t.id !== targetTs.id);
+    const sourceId = palSourceByTs[targetTs.id] && others.some((t) => t.id === palSourceByTs[targetTs.id])
+      ? palSourceByTs[targetTs.id]
+      : others[0]?.id;
+    if (!sourceId) return;
+    const srcName = others.find((t) => t.id === sourceId)?.name || sourceId;
+    if (
+      !window.confirm(
+        `Replace all 4 BG subpalettes (P0–P3) of '${targetTs.name}' with palettes from '${srcName}'?`
+      )
+    ) {
+      return;
+    }
+    setError(null);
+    setStatusMsg(null);
+    setCopyingPalTs(targetTs.id);
+    try {
+      const res = await copyTilesetPalettes({
+        sourceTilesetId: sourceId,
+        targetTilesetId: targetTs.id,
+      });
+      if (!res.success) throw new Error(res.error || 'Failed to copy palettes');
+      setStatusMsg(`Copied P0–P3 palettes from '${srcName}' → '${targetTs.name}'`);
+      await refreshAll();
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setCopyingPalTs(null);
     }
   };
 
@@ -377,7 +412,7 @@ export const TilesetGallery: React.FC<TilesetGalleryProps> = ({
                     </div>
                   </div>
 
-                  {/* 4 NES Hardware Subpalettes */}
+                  {/* 4 NES Hardware Subpalettes + Quick Copy Palettes From */}
                   {ts.palettes && ts.palettes.length === 4 && (
                     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
                       {ts.palettes.map((pal, pi) => (
@@ -412,6 +447,55 @@ export const TilesetGallery: React.FC<TilesetGalleryProps> = ({
                           ))}
                         </div>
                       ))}
+
+                      {(() => {
+                        const palSources = themes.filter((t) => t.id !== ts.id);
+                        if (palSources.length === 0) return null;
+                        const effSource =
+                          palSourceByTs[ts.id] && palSources.some((t) => t.id === palSourceByTs[ts.id])
+                            ? palSourceByTs[ts.id]
+                            : palSources[0].id;
+                        return (
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginLeft: 'auto' }}>
+                            <span style={{ fontSize: 10, color: '#94a3b8' }}>📋 Copy Pals:</span>
+                            <select
+                              value={effSource}
+                              onChange={(e) =>
+                                setPalSourceByTs((prev) => ({ ...prev, [ts.id]: e.target.value }))
+                              }
+                              style={{
+                                background: '#020617',
+                                color: '#e2e8f0',
+                                border: '1px solid #334155',
+                                borderRadius: 4,
+                                padding: '2px 6px',
+                                fontSize: 10,
+                                maxWidth: 165,
+                              }}
+                            >
+                              {palSources.map((src) => (
+                                <option key={src.id} value={src.id}>
+                                  {src.name} {src.custom ? '(custom)' : '(built-in)'}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              className="btn-mini"
+                              disabled={copyingPalTs === ts.id}
+                              style={{
+                                borderColor: '#38bdf8',
+                                color: '#7dd3fc',
+                                fontSize: 10,
+                                padding: '2px 7px',
+                              }}
+                              onClick={() => handleCopyPalettesToTileset(ts)}
+                              title="Replace P0–P3 on this tileset with P0–P3 from the chosen tileset (for single-palette or >4 visualization, click Edit Tileset)"
+                            >
+                              {copyingPalTs === ts.id ? '...' : 'Apply'}
+                            </button>
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
 

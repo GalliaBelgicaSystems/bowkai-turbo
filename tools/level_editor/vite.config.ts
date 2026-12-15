@@ -532,6 +532,11 @@ function bowkaiEditorApiPlugin(): Plugin {
           return;
         }
 
+        if (req.method === 'POST' && req.url === '/api/tilesets/copy-palettes') {
+          postJsonTilesetCmd('--copy-palettes');
+          return;
+        }
+
         if (req.method === 'POST' && req.url === '/api/tilesets/delete') {
           readBody(({ id }) => {
             if (!isSafeTheme(id)) {

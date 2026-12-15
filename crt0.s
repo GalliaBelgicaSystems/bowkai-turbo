@@ -5,7 +5,7 @@
 
 	.export _exit,__STARTUP__:absolute=1
 	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_fast_adv_boss48_oam_b11,_fast_adv_pcloud_oam_b11,_fast_adv_step_brk_b11,_fast_adv_draw_brk_b2,_fast_adv_pt_oam_b2,_fast_adv_en_oam_b2,_fast_adv_pup_oam_b2,_fast_flat_tile_b11,_fast_adv_put_cell_b11,_fast_adv_slope_probe_b11,_fast_adv_torii_behind_b11,_fast_adv_bomb_brk_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2
-	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run,_fast_boss_proj_oam,_fast_boss_proj_step,_adv_draw_hud_b1,_fast_adv_arrow_step,_fast_adv_arrow_en_hit,_fast_adv_sync_screen
+	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_move_x,_fast_move_y,_fast_plr_save,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run,_fast_boss_proj_oam,_fast_boss_proj_step,_adv_draw_hud_b1,_fast_adv_arrow_step,_fast_adv_arrow_en_hit,_fast_adv_sync_screen
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.exportzp _mmc1_bank,_adv_sp_idx,_adv_sp_x,_adv_sp_c,_nmi_cnt
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
@@ -18,7 +18,7 @@
 	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy,_smoke_step_oam_b3,_tall_store_scroll_b5,_adv_step_enemies_boss_b5,_bot_update_all_b6,_adv_b11_dispatch,_puff_tmr,_puff_x,_puff_y,_puff_pal,_game_mode,_game_state,_br_active_cnt,_br_tmr,_br_x,_br_y
 	.import _adv_pcloud_xl,_adv_pcloud_xh,_adv_pcloud_y,_adv_pcloud_kind
 	.import _brk_xl,_brk_xh,_brk_yl,_brk_yh,_brk_vy,_brk_active
-	.import _p_vy,_p_suby,_pad_trig,_vram_buf,_adv_brk_bx,_adv_brk_by,_shake_tmr
+	.import _p_vy,_p_subx,_p_suby,_pad_trig,_vram_buf,_adv_brk_bx,_adv_brk_by,_shake_tmr
 
 	; Linker generated symbols
 	.import __RAM_START__   ,__RAM_SIZE__
@@ -563,10 +563,10 @@ _fast_archer_oam:
 	sta <_spr_idx
 	rts
 
-; void __fastcall__ fast_move_4_4(void);
+; void __fastcall__ fast_move_x(void); / fast_move_4_4(void); / fast_move_y(void);
 ; Advances (_zp_px,_zp_subx) and (_zp_py,_zp_suby) by signed (_zp_vx,_zp_vy) in 4.4 fixed point,
 ; wrapping _zp_py in [24, 232). Constant-time O(1) nibble arithmetic (no subtract loops).
-_fast_move_4_4:
+_fast_move_x:
 	lda <_zp_vx
 	beq @done_x
 	bmi @neg_x
@@ -583,7 +583,7 @@ _fast_move_4_4:
 	clc
 	adc <_zp_px
 	sta <_zp_px
-	jmp @done_x
+	rts
 @neg_x:
 	eor #$ff
 	clc
@@ -607,8 +607,12 @@ _fast_move_4_4:
 	sec
 	sbc <TEMP
 	sta <_zp_px
-
 @done_x:
+	rts
+
+_fast_move_4_4:
+	jsr _fast_move_x
+_fast_move_y:
 	lda <_zp_vy
 	beq @done_y
 	bmi @neg_y
@@ -779,7 +783,35 @@ _fast_dec_timers:
 @7:	lda _p_portal_cd,x
 	beq @8
 	dec _p_portal_cd,x
-@8:	rts
+@8:	lda _p_px,x
+	sta <_zp_px
+	lda _p_py,x
+	sta <_zp_py
+	lda _p_subx,x
+	sta <_zp_subx
+	lda _p_suby,x
+	sta <_zp_suby
+	lda _p_vx,x
+	sta <_zp_vx
+	lda _p_vy,x
+	sta <_zp_vy
+	rts
+
+_fast_plr_save:
+	ldx <_zp_i
+	lda <_zp_px
+	sta _p_px,x
+	lda <_zp_py
+	sta _p_py,x
+	lda <_zp_subx
+	sta _p_subx,x
+	lda <_zp_suby
+	sta _p_suby,x
+	lda <_zp_vx
+	sta _p_vx,x
+	lda <_zp_vy
+	sta _p_vy,x
+	rts
 
 ; void __fastcall__ fast_arrow_load(void);
 ; Updates a_grace/a_age/gravity, populates ZP (_zp_px/py/subx/suby/vx/vy/st/sa),

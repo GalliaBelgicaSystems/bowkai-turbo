@@ -2,17 +2,21 @@
 #include "sfx.h"
 
 #define b_j zp_i
+#pragma bss-name (push, "ZEROPAGE")
 static unsigned char b_i, b_pad, b_best_idx, b_best_dist;
 static unsigned char b_stk_idx, b_stk_dist, b_stk_x, b_stk_y;
 static unsigned char b_tx, b_ty, b_adx, b_ady, b_nx, b_ny;
 static unsigned char b_cx, b_cy, b_px, b_py, b_ammo, b_gnd, b_wall;
 static unsigned char b_t1, b_t2, b_d, b_st, b_diff, b_chk_fly, b_chk_stk, b_cur_tgt, b_teams;
+#pragma bss-name (pop)
 static unsigned char b_tgt[MAX_PLAYERS] = { 255, 255, 255, 255 };
 
 /* Cached per-difficulty parameters (avoid 16-bit cc65 table-compare overhead) */
 static unsigned char bd_loaded = 255;
+#pragma bss-name (push, "ZEROPAGE")
 static unsigned char bd_r, bd_lim, bd_so, bd_jdy, bd_wjm;
 static unsigned char bd_sb, bd_sm, bd_ht, bd_hr, bd_vt, bd_vr, bd_dt, bd_dr;
+#pragma bss-name (pop)
 
 /* Aggro / difficulty tuning tables: [BOT_EASY, BOT_MEDIUM, BOT_HARD] */
 static const unsigned char bot_danger_r[3]   = {   8,  11,  12 };
@@ -113,7 +117,8 @@ static void bot_step_player(void) {
                 b_t2 = a_py[b_j];
                 b_nx = (b_t1 > b_cx) ? (b_t1 - b_cx) : (b_cx - b_t1);
                 b_ny = (b_t2 > b_cy) ? (b_t2 - b_cy) : (b_cy - b_t2);
-                b_st = (b_nx >> 1) + (b_ny >> 1);
+                b_st = (unsigned char)(b_nx >> 1);
+                b_st += (unsigned char)(b_ny >> 1);
                 if (b_st < b_stk_dist) {
                     b_stk_dist = b_st;
                     b_stk_idx = b_j;
@@ -142,7 +147,8 @@ static void bot_step_player(void) {
             b_t2 = p_py[b_j]; b_t2 += (PLR_H >> 1);
             b_nx = (b_t1 > b_cx) ? (b_t1 - b_cx) : (b_cx - b_t1);
             b_ny = (b_t2 > b_cy) ? (b_t2 - b_cy) : (b_cy - b_t2);
-            b_d = (b_nx >> 1) + (b_ny >> 1);
+            b_d = (unsigned char)(b_nx >> 1);
+            b_d += (unsigned char)(b_ny >> 1);
             if (p_cloak[b_j]) {
                 if (b_d < 190) b_d += 64; else b_d = 254;
             } else if (p_invuln[b_j]) {

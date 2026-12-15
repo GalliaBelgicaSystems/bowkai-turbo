@@ -18,6 +18,7 @@ unsigned char p_coyote[MAX_PLAYERS];
 unsigned char p_jbuf[MAX_PLAYERS];
 unsigned char p_drop[MAX_PLAYERS];
 unsigned char p_draw[MAX_PLAYERS];
+unsigned char p_aim_lock[MAX_PLAYERS];
 unsigned char p_catch[MAX_PLAYERS];
 unsigned char p_ammo[MAX_PLAYERS];
 unsigned char p_wins[MAX_PLAYERS];
@@ -139,8 +140,11 @@ unsigned char menu_cursor = 0;
 static unsigned char play_sub = 0;
 static unsigned char play_sec = 0;
 static unsigned char ot_ammo_tmr = 0;
+#pragma bss-name (push, "ZEROPAGE")
 static unsigned char u_dash_len;
 static signed char u_accel, u_maxvx, u_neg_maxvx;
+static unsigned char ua_old_x, ua_old_y, ua_max_a, ua_is_teams, ua_fly_seen;
+#pragma bss-name (pop)
 /* VRAM update buffer lives in WRAM (ADV_BSS) to keep main-RAM BSS small. */
 #pragma bss-name (push, "ADV_BSS")
 unsigned char vram_buf[96];
@@ -383,12 +387,23 @@ static void fire_arrow(unsigned char owner) {
 }
 
 #define u_i zp_i
+#define u_px   zp_px
+#define u_py   zp_py
+#define u_subx zp_subx
+#define u_suby zp_suby
+#define u_vx   zp_vx
+#define u_vy   zp_vy
+#pragma bss-name (push, "ZEROPAGE")
 static unsigned char u_j, u_pad, u_trig, u_prev_b, u_gnd, u_wall, u_draw, u_dash, u_duck, u_kind;
-static unsigned char u_xl, u_xr, u_yt, u_yb, u_px, u_py, u_subx, u_suby, u_c1, u_c2, u_t;
-static signed char u_vx, u_vy;
+static unsigned char u_xl, u_xr, u_yt, u_yb, u_c1, u_c2, u_t;
+#pragma bss-name (pop)
 
 static unsigned char __fastcall__ solid_wall_at(unsigned char wx) {
-    return (FAST_COL(wx, u_yt) >= COL_SOLID || FAST_COL(wx, u_yb) >= COL_SOLID);
+    zp_sx = wx;
+    zp_sy = u_yt;
+    if (fast_col() >= COL_SOLID) return 1;
+    zp_sy = u_yb;
+    return (fast_col() >= COL_SOLID);
 }
 
 void update_players(void) {
@@ -401,12 +416,6 @@ void update_players(void) {
 
         u_pad = pad_cur[u_i];
         u_trig = pad_trig[u_i];
-        u_px = p_px[u_i];
-        u_py = p_py[u_i];
-        u_subx = p_subx[u_i];
-        u_suby = p_suby[u_i];
-        u_vx = p_vx[u_i];
-        u_vy = p_vy[u_i];
         u_gnd = p_ground[u_i];
         u_draw = p_draw[u_i];
 
@@ -430,7 +439,12 @@ void update_players(void) {
         }
         if (u_draw && !(u_pad & PAD_B)) {
             u_draw = 0;
+            if (u_gnd && p_active[u_i] == SLOT_HUMAN && (u_pad & 0xF0)) p_aim_lock[u_i] = 1;
             fire_arrow(u_i);
+        }
+        if (p_aim_lock[u_i]) {
+            if (!(u_pad & 0xF0)) p_aim_lock[u_i] = 0;
+            else if (u_gnd && !u_draw) u_pad &= 0x0F;
         }
 
         /* Double-tap Left/Right -> Turbo Dash (dash-cancels bow draw & opens catch!) */
@@ -439,6 +453,7 @@ void update_players(void) {
             u_t = (u_trig & PAD_LEFT) ? 1 : 2;
             if (p_tap_dir[u_i] == u_t && p_tap_tmr[u_i] > 0 && p_dash_cd[u_i] == 0) {
                 u_draw = 0;
+                p_aim_lock[u_i] = 0;
                 u_dash = DASH_FRAMES;
                 p_dash[u_i] = DASH_FRAMES;
                 p_catch[u_i] = CATCH_FRAMES;
@@ -466,34 +481,22 @@ void update_players(void) {
                 SPAWN_PARTICLE(u_px + 2, u_py + 5, SPR_SPARK, u_i);
             }
         } else if ((u_draw && u_gnd) || u_duck) {
+            goto mp_decel;
+        } else if (u_pad & PAD_LEFT) {
+            u_vx -= u_accel;
+            if (u_vx < u_neg_maxvx) u_vx = u_neg_maxvx;
+        } else if (u_pad & PAD_RIGHT) {
+            u_vx += u_accel;
+            if (u_vx > u_maxvx) u_vx = u_maxvx;
+        } else {
+mp_decel:
             if (u_vx > MOVE_DECEL) u_vx -= MOVE_DECEL;
             else if (u_vx < -MOVE_DECEL) u_vx += MOVE_DECEL;
             else u_vx = 0;
-        } else {
-            if (u_pad & PAD_LEFT) {
-                u_vx -= u_accel;
-                if (u_vx < u_neg_maxvx) u_vx = u_neg_maxvx;
-            } else if (u_pad & PAD_RIGHT) {
-                u_vx += u_accel;
-                if (u_vx > u_maxvx) u_vx = u_maxvx;
-            } else {
-                if (u_vx > MOVE_DECEL) u_vx -= MOVE_DECEL;
-                else if (u_vx < -MOVE_DECEL) u_vx += MOVE_DECEL;
-                else u_vx = 0;
-            }
         }
 
         /* X movement via fast 6502 4.4 + wall collision */
-        if (u_vx != 0) {
-            zp_px = u_px;
-            zp_py = u_py;
-            zp_subx = u_subx;
-            zp_vx = u_vx;
-            zp_vy = 0;
-            fast_move_4_4();
-            u_px = zp_px;
-            u_subx = zp_subx;
-        }
+        if (u_vx != 0) fast_move_x();
         u_wall = 0;
 
         u_xl = u_px;
@@ -619,13 +622,7 @@ void update_players(void) {
 
         /* Y movement via fast 6502 4.4 + wrap + vertical collision */
         u_prev_b = u_py; u_prev_b += PLR_H;
-        zp_py = u_py;
-        zp_suby = u_suby;
-        zp_vx = 0;
-        zp_vy = u_vy;
-        fast_move_4_4();
-        u_py = zp_py;
-        u_suby = zp_suby;
+        fast_move_y();
         u_gnd = 0;
 
         u_xl = u_px; u_xl += 1;
@@ -680,12 +677,7 @@ void update_players(void) {
         }
 
         /* Store back before hazard/stomp checks */
-        p_subx[u_i] = u_subx;
-        p_suby[u_i] = u_suby;
-        p_vx[u_i] = u_vx;
-        p_vy[u_i] = u_vy;
-        p_px[u_i] = u_px;
-        p_py[u_i] = u_py;
+        fast_plr_save();
         p_ground[u_i] = u_gnd;
         p_wall[u_i] = u_wall;
         p_draw[u_i] = u_draw;
@@ -751,13 +743,12 @@ void update_players(void) {
 }
 
 void update_arrows(void) {
-    static unsigned char old_x, old_y, max_a, is_teams, fly_seen;
-    max_a = (variant_mode == VAR_ONESHOT) ? 1 : MAX_AMMO;
-    is_teams = (game_mode == MODE_TEAMS) ? 1 : 0;
-    fly_seen = 0;
+    ua_max_a = (variant_mode == VAR_ONESHOT) ? 1 : MAX_AMMO;
+    ua_is_teams = (game_mode == MODE_TEAMS) ? 1 : 0;
+    ua_fly_seen = 0;
     u_c2 = 0;
     for (u_j = 0; u_j < MAX_PLAYERS; u_j++) {
-        if (p_alive[u_j] && p_ammo[u_j] < max_a) { u_c2 = 1; break; }
+        if (p_alive[u_j] && p_ammo[u_j] < ua_max_a) { u_c2 = 1; break; }
     }
 
     for (u_i = 0; u_i < MAX_ARROWS; u_i++) {
@@ -780,7 +771,7 @@ void update_arrows(void) {
             zp_px = a_px[u_i];
             zp_py = a_py[u_i];
             u_j = fast_arrow_pickup();
-            if (u_j < MAX_PLAYERS && p_ammo[u_j] < max_a) {
+            if (u_j < MAX_PLAYERS && p_ammo[u_j] < ua_max_a) {
                 INC_U8(p_ammo, u_j);
                 a_state[u_i] = ARROW_FREE;
                 hud_dirty |= bit_mask[u_j];
@@ -793,13 +784,13 @@ void update_arrows(void) {
         /* ARROW_FLYING: 6502 load + grace + age + gravity + dir + 4.4 move all in one call */
         u_kind = a_kind[u_i];
         if (u_kind == ARR_LASER) {
-            old_x = a_px[u_i];
-            old_y = a_py[u_i];
+            ua_old_x = a_px[u_i];
+            ua_old_y = a_py[u_i];
         }
         fast_arrow_load();
 
         /* Mid-air arrow-vs-arrow clash check */
-        if (fly_seen) {
+        if (ua_fly_seen) {
             u_j = fast_arrow_clash();
             if (u_j < MAX_ARROWS) {
                 zp_vx = -zp_vx;
@@ -816,17 +807,17 @@ void update_arrows(void) {
                 bank0_sfx(SFX_CLANG);
             }
         }
-        fly_seen = 1;
+        ua_fly_seen = 1;
 
         u_j = fast_arrow_hit();
         if (u_j < MAX_PLAYERS) {
-            if (p_catch[u_j] > 0 && p_ammo[u_j] < max_a) {
+            if (p_catch[u_j] > 0 && p_ammo[u_j] < ua_max_a) {
                 INC_U8(p_ammo, u_j);
                 INC_U8(stat_catches, u_j);
                 p_dash_cd[u_j] = 0;
                 /* Parry turns caught arrows into high-speed Turbo Counter-Arrows (preserves Bomb) */
                 p_arrtype[u_j] = (u_kind == ARR_BOMB) ? ARR_BOMB : ARR_BOLT;
-                if (p_spec_cnt[u_j] < max_a) INC_U8(p_spec_cnt, u_j);
+                if (p_spec_cnt[u_j] < ua_max_a) INC_U8(p_spec_cnt, u_j);
                 a_state[u_i] = ARROW_FREE;
                 hud_dirty |= bit_mask[u_j];
                 SPAWN_PARTICLE(zp_px - 4, zp_py - 4, SPR_CATCH2, u_j);
@@ -834,7 +825,7 @@ void update_arrows(void) {
                 bank0_sfx(SFX_CATCH);
                 continue;
             }
-            if (!(is_teams && !((zp_st ^ u_j) & 1) && u_j != zp_st)) {
+            if (!(ua_is_teams && !((zp_st ^ u_j) & 1) && u_j != zp_st)) {
                 a_state[u_i] = ARROW_FREE;
                 if (u_kind == ARR_BOMB) {
                     detonate_bomb(zp_px, zp_py, zp_st);
@@ -880,12 +871,12 @@ void update_arrows(void) {
                         a_bounce[u_i]--;
                         u_t = 0;
                         /* Probe bounce axes before clearing COL_CRACKED so normals stay intact */
-                        if (FAST_COL(old_x, zp_py) < COL_SOLID) { a_vx[u_i] = -zp_vx; u_t = 1; }
-                        if (FAST_COL(zp_px, old_y) < COL_SOLID) { a_vy[u_i] = -zp_vy; u_t |= 2; }
+                        if (FAST_COL(ua_old_x, zp_py) < COL_SOLID) { a_vx[u_i] = -zp_vx; u_t = 1; }
+                        if (FAST_COL(zp_px, ua_old_y) < COL_SOLID) { a_vy[u_i] = -zp_vy; u_t |= 2; }
                         if (u_t == 0) { a_vx[u_i] = -zp_vx; a_vy[u_i] = -zp_vy; }
                         if (u_c1 == COL_CRACKED) break_cracked_at(zp_px, zp_py, 0);
-                        zp_px = old_x;
-                        zp_py = old_y;
+                        zp_px = ua_old_x;
+                        zp_py = ua_old_y;
                         if (a_vy[u_i] < -24)      a_dir[u_i] = (a_vx[u_i] > 24) ? DIR_NE : ((a_vx[u_i] < -24) ? DIR_NW : DIR_N);
                         else if (a_vy[u_i] > 24)  a_dir[u_i] = (a_vx[u_i] > 24) ? DIR_SE : ((a_vx[u_i] < -24) ? DIR_SW : DIR_S);
                         else                      a_dir[u_i] = (a_vx[u_i] >= 0) ? DIR_E : DIR_W;
@@ -902,7 +893,7 @@ void update_arrows(void) {
                         /* TowerFall Bolt Arrow: electric wall-zap surge zaps nearby foes */
                         arrow_vfx(VFX_BOLT);
                         mmc1_set_bank(10);
-                        u_t = bolt_zap_b10(zp_px, zp_py, a_owner[u_i], a_age[u_i], is_teams);
+                        u_t = bolt_zap_b10(zp_px, zp_py, a_owner[u_i], a_age[u_i], ua_is_teams);
                         if (u_t) {
                             for (u_j = 0; u_j < MAX_PLAYERS; u_j++) {
                                 if (u_t & bit_mask[u_j]) kill_player_by(u_j, (signed char)a_owner[u_i]);

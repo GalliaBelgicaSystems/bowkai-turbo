@@ -323,14 +323,21 @@ local a0_stuck = memory.readbyte(ADDR_A_STATE)
 check(a0_stuck == 2, "Expected arrow 0 ARROW_STUCK (2), got " .. a0_stuck)
 
 local ammo_stuck_test_before = memory.readbyte(ADDR_P_AMMO)
--- Shoot straight DOWN into the floor directly under P1, then recover the stuck arrow
+-- Shoot straight DOWN into the floor directly under P1; verify post-shot D-pad lock holds P1
+-- planted until D-pad is completely released, then release D-pad and walk to recover the stuck arrow.
+local px_lock_pre = memory.readbyte(ADDR_P_PX)
 step_n(3, { down = true, B = true })
 step_n(2, { down = true })
 local ammo_mid = memory.readbyte(ADDR_P_AMMO)
 check(ammo_mid == ammo_stuck_test_before - 1,
     string.format("Expected ammo to drop on down shot (%d -> %d)", ammo_stuck_test_before, ammo_mid))
-step_n(8, { left = true })
-step_n(8, { right = true })
+step_n(5, { right = true })
+check(memory.readbyte(ADDR_P_PX) == px_lock_pre,
+    string.format("Expected post-shot D-pad lock to hold P1 at x=%d until D-pad released (got %d)",
+        px_lock_pre, memory.readbyte(ADDR_P_PX)))
+step_n(1) -- completely release D-pad to unlock walking
+step_n(5, { left = true })
+step_n(5, { right = true })
 local ammo_recovered = memory.readbyte(ADDR_P_AMMO)
 check(ammo_recovered >= ammo_stuck_test_before,
     string.format("Expected stuck arrow recovery (%d -> %d)", ammo_mid, ammo_recovered))
@@ -1161,6 +1168,7 @@ memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0)
 memory.writebyte(ADDR_P_GND, 1)
 memory.writebyte(ADDR_P_SHIELD, 0)
 memory.writebyte(ADDR_P_INVULN, 0)
+memory.writebyte(assert(SYM["_p_jbuf"]), 0)
 step_n(2)
 check(memory.readbyte(ADV_BASE + OFF_HP) == 2 and memory.readbyte(ADDR_P_ALIVE) == 1,
     "Expected 1st spike hurt to reduce HP 3->2 while staying alive, got hp=" .. memory.readbyte(ADV_BASE + OFF_HP))
@@ -1437,6 +1445,7 @@ local function check_zone_scroll_integrity(full_sweep)
             if read_u16(ADV_BASE + OFF_PX) + 4 >= max_px then break end
         end
         memory.registerwrite(0x2005, 1, nil)
+        step_n(1) -- release D-pad/B after sweep
         check(missed == 0, string.format("Stage %d zone %d missed %d flat NMI Sprite-0 splits during scroll", stg + 1, zn, missed))
         check(mism == 0, string.format("Stage %d zone %d VRAM mismatch during flat scroll: %d (%s)", stg + 1, zn, mism, first_mism))
         if stg == 2 and zn == 1 then
@@ -1583,6 +1592,7 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
     write_u16(ADV_BASE + OFF_PX, tele_px)
     write_u16(ADV_BASE + OFF_PY, tele_py)
     memory.writebyte(ADDR_P_GND, 1)
+    step_n(1) -- ensure D-pad neutral before walking into boss room
     for _ = 1, 240 do
         memory.writebyte(ADDR_P_INVULN, 20)
         step_n(1, { right = true })
@@ -1987,7 +1997,7 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
             write_u16(ADV_BASE + OFF_PX, bcam + 32)
             write_u16(ADV_BASE + OFF_PY, 123)
             memory.writebyte(ADDR_P_GND, 1); memory.writebyte(ADDR_P_INVULN, 20)
-            memory.writebyte(ADDR_P_AMMO, 3)
+            memory.writebyte(ADDR_P_AMMO, 3); memory.writebyte(ADDR_P_SPEC_CNT, 0)
             memory.writebyte(ADV_BASE + OFF_BOSS_INV, 0)
             step_n(2, { right = true, up = true, B = true })
             step_n(1, { right = true, up = true })
@@ -2489,6 +2499,7 @@ do
     write_u16(ADV_BASE + OFF_PX, wc_cam + 24)
     write_u16(ADV_BASE + OFF_PY, wc_py)
     memory.writebyte(ADDR_P_GND, 1)
+    step_n(1) -- ensure D-pad neutral before walking into boss room
     for _ = 1, 240 do
         memory.writebyte(ADDR_P_INVULN, 20)
         step_n(1, { right = true })

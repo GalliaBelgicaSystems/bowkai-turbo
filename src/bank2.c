@@ -446,7 +446,9 @@ static const unsigned char pup_tiles2[9] = {
 static const unsigned char pup_pals2[9] = { 0, 1, 0, 0, 3, 1, 3, 2, 1 };
 
 #define d_idx zp_i
+#pragma bss-name (push, "ZEROPAGE")
 static unsigned char d_px, d_py, d_sx, d_sy, d_base, d_attr, d_d, d_alive, d_draw;
+#pragma bss-name (pop)
 
 #define draw_archer_oam_b2() fast_archer_full_b2()
 

@@ -245,7 +245,7 @@ void adv_load_stage_b2(unsigned char stage) {
     p_facing[0] = 0; p_aim[0] = DIR_E;
     p_ground[0] = 1; p_wall[0] = 0;
     p_coyote[0] = 0; p_jbuf[0] = 0; p_drop[0] = 0;
-    p_draw[0] = 0; p_catch[0] = 0;
+    p_draw[0] = 0; p_aim_lock[0] = 0; p_catch[0] = 0;
     p_ammo[0] = MAX_AMMO;
     p_anim[0] = 0; p_invuln[0] = 30;
     p_shield[0] = 0; p_wings[0] = 0; p_airjump[0] = 1;

@@ -253,6 +253,7 @@ static void adv_step_player(void) {
     }
     if (draw && !(pad & PAD_B)) {
         draw = 0;
+        if (gnd && (pad & 0xF0)) p_aim_lock[0] = 1;
         if (p_ammo[0] > 0) {
             unsigned char kind = (p_spec_cnt[0] > 0) ? p_arrtype[0] : ARR_NORMAL;
             if (adv_fire_arrow_b1(0, adv.px + (PLR_W >> 1), py + (PLR_H >> 1) - 1, p_aim[0], kind)) {
@@ -262,11 +263,16 @@ static void adv_step_player(void) {
             }
         }
     }
+    if (p_aim_lock[0]) {
+        if (!(pad & 0xF0)) p_aim_lock[0] = 0;
+        else if (gnd && !draw) pad &= 0x0F;
+    }
 
     if (trig & (PAD_LEFT | PAD_RIGHT)) {
         t = (trig & PAD_LEFT) ? 1 : 2;
         if (p_tap_dir[0] == t && p_tap_tmr[0] > 0 && p_dash_cd[0] == 0) {
             draw = 0;
+            p_aim_lock[0] = 0;
             dash = DASH_FRAMES;
             p_dash[0] = DASH_FRAMES;
             p_catch[0] = CATCH_FRAMES;

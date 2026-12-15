@@ -191,6 +191,7 @@ void load_arena_b3(unsigned char idx) {
         p_jbuf[c] = 0;
         p_drop[c] = 0;
         p_draw[c] = 0;
+        p_aim_lock[c] = 0;
         p_catch[c] = 0;
         p_ammo[c] = (variant_mode == VAR_ONESHOT) ? 1 : MAX_AMMO;
         p_anim[c] = 0;

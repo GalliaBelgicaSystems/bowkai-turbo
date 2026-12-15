@@ -32,8 +32,13 @@ import {
 import {
   QuantMethod,
   ShiftFillMode,
-  consolidateGlobalPalettes,
+  computeIndexRemap,
+  countPixelIndices,
   countUniqueChrTiles,
+  minimizeGlobalPalettes,
+  nesHexToRgbTuple,
+  normalizeNesHex,
+  rgbLuma,
   shiftPixelGrid,
   extractClosestElementPalette,
   quantizeCanvasToGrid,
@@ -291,9 +296,13 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
   const isPaintingRef = useRef<boolean>(false);
   const paintButtonRef = useRef<number>(0);
 
-  // Step 3 global palette slot picker
+  // Step 3 global palette slot picker, minimization & overview state
   const [editingGlobalSlot, setEditingGlobalSlot] = useState<{ pal: number; idx: number } | null>(null);
   const [editingSkyPicker, setEditingSkyPicker] = useState<boolean>(false);
+  const [minMaxPalettes, setMinMaxPalettes] = useState<1 | 2 | 3 | 4>(4);
+  const [minMergeStrength, setMinMergeStrength] = useState<number>(35);
+  const [showColorOverview, setShowColorOverview] = useState<boolean>(true);
+  const [overviewFilterHex, setOverviewFilterHex] = useState<string | null>(null);
 
   // Save/draft status
   const [saving, setSaving] = useState<boolean>(false);
@@ -1151,7 +1160,10 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
       });
       const kept = finalized.filter((it) => it.status === 'kept' && it.pixels.length > 0);
       if (kept.length > 0 && (!globalConsolidated || forceRecluster)) {
-        const res = consolidateGlobalPalettes(kept, sky);
+        const res = minimizeGlobalPalettes(kept, sky, {
+          maxPalettes: minMaxPalettes,
+          mergeStrength: minMergeStrength,
+        });
         setPalettes(res.palettes);
         finalized = finalized.map((it) =>
           res.assignments[it.uid] !== undefined
@@ -1163,7 +1175,33 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
       setItems(finalized);
       setStep(3);
     },
-    [items, sheetById, sampleItemFromImage, globalConsolidated, sky]
+    [items, sheetById, sampleItemFromImage, globalConsolidated, sky, minMaxPalettes, minMergeStrength]
+  );
+
+  const runMinimizePalettes = useCallback(
+    (overrideMaxP?: 1 | 2 | 3 | 4, overrideStrength?: number) => {
+      const maxPal = overrideMaxP ?? minMaxPalettes;
+      const strength = overrideStrength ?? minMergeStrength;
+      const kept = items.filter((it) => it.status === 'kept' && it.pixels.length > 0);
+      if (kept.length === 0) return;
+      const res = minimizeGlobalPalettes(kept, sky, {
+        maxPalettes: maxPal,
+        mergeStrength: strength,
+      });
+      setPalettes(res.palettes);
+      setItems((prev) =>
+        prev.map((it) =>
+          res.assignments[it.uid] !== undefined
+            ? { ...it, globalPalIdx: res.assignments[it.uid] }
+            : it
+        )
+      );
+      setGlobalConsolidated(true);
+      setDraftStatus(
+        `Minimized ${res.sourceColorCount} Step-2 color(s) → ${res.uniqueColorCount} global color(s) in ${res.activePaletteCount}/4 subpalette(s)`
+      );
+    },
+    [items, sky, minMaxPalettes, minMergeStrength]
   );
 
   const keptElementsWithFinalPixels = useMemo(() => {
@@ -1175,6 +1213,141 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
         return { item: it, targetPal, finalPixels };
       });
   }, [items, palettes]);
+
+  const colorOverview = useMemo(() => {
+    const palElemCounts: [number, number, number, number] = [0, 0, 0, 0];
+    const palUsedColors: Array<Set<string>> = [new Set(), new Set(), new Set(), new Set()];
+
+    interface TargetBucket {
+      dstHex: string;
+      palIdxs: Set<number>;
+      pixels: number;
+      elementNames: string[];
+    }
+    interface SrcBucket {
+      srcHex: string;
+      totalPixels: number;
+      elementUids: Set<string>;
+      elementNames: string[];
+      targets: Map<string, TargetBucket>;
+    }
+    interface DstBucket {
+      dstHex: string;
+      totalPixels: number;
+      palIdxs: Set<number>;
+      fromSrcHexes: Set<string>;
+      elementUids: Set<string>;
+    }
+
+    const srcMap = new Map<string, SrcBucket>();
+    const dstMap = new Map<string, DstBucket>();
+
+    for (const { item, targetPal } of keptElementsWithFinalPixels) {
+      const pIdx = item.globalPalIdx;
+      palElemCounts[pIdx]++;
+      const counts = countPixelIndices(item.pixels);
+      const map = item.useAutoRemap
+        ? computeIndexRemap(item.localPal, targetPal, counts)
+        : ([0, 1, 2, 3] as [number, number, number, number]);
+
+      for (let c = 1; c <= 3; c++) {
+        const pxCount = counts[c];
+        if (pxCount <= 0) continue;
+        const srcHex = normalizeNesHex(item.localPal[c] ?? sky);
+        const dstHex = normalizeNesHex(targetPal[map[c]] ?? sky);
+        palUsedColors[pIdx].add(dstHex);
+
+        let sb = srcMap.get(srcHex);
+        if (!sb) {
+          sb = {
+            srcHex,
+            totalPixels: 0,
+            elementUids: new Set(),
+            elementNames: [],
+            targets: new Map(),
+          };
+          srcMap.set(srcHex, sb);
+        }
+        sb.totalPixels += pxCount;
+        if (!sb.elementUids.has(item.uid)) {
+          sb.elementUids.add(item.uid);
+          sb.elementNames.push(item.name);
+        }
+
+        let tb = sb.targets.get(dstHex);
+        if (!tb) {
+          tb = { dstHex, palIdxs: new Set(), pixels: 0, elementNames: [] };
+          sb.targets.set(dstHex, tb);
+        }
+        tb.pixels += pxCount;
+        tb.palIdxs.add(pIdx);
+        if (!tb.elementNames.includes(item.name)) {
+          tb.elementNames.push(item.name);
+        }
+
+        let db = dstMap.get(dstHex);
+        if (!db) {
+          db = {
+            dstHex,
+            totalPixels: 0,
+            palIdxs: new Set(),
+            fromSrcHexes: new Set(),
+            elementUids: new Set(),
+          };
+          dstMap.set(dstHex, db);
+        }
+        db.totalPixels += pxCount;
+        db.palIdxs.add(pIdx);
+        db.fromSrcHexes.add(srcHex);
+        db.elementUids.add(item.uid);
+      }
+    }
+
+    const sortByLuma = (aHex: string, bHex: string) =>
+      rgbLuma(nesHexToRgbTuple(aHex)) - rgbLuma(nesHexToRgbTuple(bHex));
+
+    const srcEntries = Array.from(srcMap.values())
+      .map((sb) => {
+        const targets = Array.from(sb.targets.values())
+          .map((tb) => ({
+            dstHex: tb.dstHex,
+            palIdxs: Array.from(tb.palIdxs).sort((a, b) => a - b),
+            pixels: tb.pixels,
+            elementNames: tb.elementNames,
+            isExact: tb.dstHex === sb.srcHex,
+          }))
+          .sort((a, b) => b.pixels - a.pixels);
+        return {
+          srcHex: sb.srcHex,
+          totalPixels: sb.totalPixels,
+          elementUids: sb.elementUids,
+          elementNames: sb.elementNames,
+          targets,
+          allExact: targets.length === 1 && targets[0].isExact,
+        };
+      })
+      .sort((a, b) => sortByLuma(a.srcHex, b.srcHex));
+
+    const globalColors = Array.from(dstMap.values())
+      .map((db) => ({
+        dstHex: db.dstHex,
+        totalPixels: db.totalPixels,
+        palIdxs: Array.from(db.palIdxs).sort((a, b) => a - b),
+        fromSrcHexes: Array.from(db.fromSrcHexes).sort(sortByLuma),
+        elementUids: db.elementUids,
+      }))
+      .sort((a, b) => sortByLuma(a.dstHex, b.dstHex));
+
+    return {
+      palElemCounts,
+      palUsedColors,
+      srcEntries,
+      globalColors,
+      activePaletteCount: palElemCounts.filter((c) => c > 0).length,
+      sourceColorCount: srcEntries.length,
+      mergedColorCount: globalColors.length,
+    };
+  }, [keptElementsWithFinalPixels, sky]);
 
   const chrBudget = useMemo(() => {
     return countUniqueChrTiles(
@@ -2642,16 +2815,16 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                       NES Hardware Background Palette (1 Shared Sky + 4 Subpalettes × 3 Colors)
                     </div>
                     <div style={{ fontSize: 11, color: '#94a3b8' }}>
-                      Click any color slot to edit from the 54-color NES 2C02 palette — all elements below preview live!
+                      Click any color slot to edit from the 54-color NES 2C02 palette — all elements &amp; color overview below update live!
                     </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <button
-                      className="btn-mini"
-                      onClick={() => goToGlobalPaletteStep(items, true)}
-                      title="Re-cluster all kept elements' Step-2 colors into 4 optimal NES subpalettes"
+                      className="btn-mini active"
+                      onClick={() => runMinimizePalettes()}
+                      title="Minimize total unique NES colors and active subpalettes across all kept elements"
                     >
-                      ✨ Auto-Fit 4 Subpalettes
+                      🗜️ Minimize Colors &amp; Palettes
                     </button>
                     <span
                       className="badge"
@@ -2662,6 +2835,83 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                       }}
                     >
                       CHR Budget: {chrBudget.uniqueCount} / {chrBudget.maxSlots} unique 8×8 tiles
+                    </span>
+                  </div>
+                </div>
+
+                {/* Minimization Algorithm Controls */}
+                <div
+                  style={{
+                    background: '#020617',
+                    border: '1px solid #1e293b',
+                    borderRadius: 5,
+                    padding: '7px 10px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: 10,
+                    fontSize: 11,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                    <span style={{ color: '#94a3b8', fontWeight: 600 }}>Max Palettes:</span>
+                    {([
+                      [1, '1'],
+                      [2, '2'],
+                      [3, '3'],
+                      [4, '≤4 (Auto)'],
+                    ] as Array<[1 | 2 | 3 | 4, string]>).map(([val, lbl]) => (
+                      <button
+                        key={val}
+                        className={`btn-mini ${minMaxPalettes === val ? 'active' : ''}`}
+                        style={{ padding: '2px 7px', fontSize: 10 }}
+                        onClick={() => {
+                          setMinMaxPalettes(val);
+                          runMinimizePalettes(val, minMergeStrength);
+                        }}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span style={{ color: '#94a3b8', fontWeight: 600 }}>Color Merge:</span>
+                    {([
+                      [0, 'Exact'],
+                      [25, 'Tight'],
+                      [45, 'Balanced'],
+                      [75, 'Minimal'],
+                    ] as Array<[number, string]>).map(([sVal, sLbl]) => (
+                      <button
+                        key={sLbl}
+                        className={`btn-mini ${minMergeStrength === sVal ? 'active' : ''}`}
+                        style={{ padding: '2px 7px', fontSize: 10 }}
+                        onClick={() => {
+                          setMinMergeStrength(sVal);
+                          runMinimizePalettes(minMaxPalettes, sVal);
+                        }}
+                      >
+                        {sLbl}
+                      </button>
+                    ))}
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={minMergeStrength}
+                      onChange={(e) => {
+                        const next = Number(e.target.value);
+                        setMinMergeStrength(next);
+                        runMinimizePalettes(minMaxPalettes, next);
+                      }}
+                      title={`Color merge aggressiveness: ${minMergeStrength}%`}
+                      style={{ width: 84, accentColor: '#facc15', cursor: 'pointer' }}
+                    />
+                    <span style={{ color: '#fde047', fontSize: 10, minWidth: 28, textAlign: 'right' }}>
+                      {minMergeStrength}%
                     </span>
                   </div>
                 </div>
@@ -2693,43 +2943,70 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                     </button>
                   </div>
 
-                  {palettes.map((pal, pIdx) => (
-                    <div key={pIdx} style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 5, padding: 8 }}>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: '#e2e8f0', marginBottom: 4 }}>
-                        Subpalette P{pIdx}
+                  {palettes.map((pal, pIdx) => {
+                    const elCount = colorOverview.palElemCounts[pIdx] ?? 0;
+                    const isUsed = elCount > 0;
+                    return (
+                      <div
+                        key={pIdx}
+                        style={{
+                          background: '#1e293b',
+                          border: isUsed ? '1px solid #475569' : '1px dashed #334155',
+                          borderRadius: 5,
+                          padding: 8,
+                          opacity: isUsed ? 1 : 0.62,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                          <span style={{ fontSize: 11, fontWeight: 700, color: '#e2e8f0' }}>
+                            Subpalette P{pIdx}
+                          </span>
+                          <span
+                            style={{
+                              fontSize: 9,
+                              fontWeight: 700,
+                              padding: '1px 5px',
+                              borderRadius: 3,
+                              background: isUsed ? '#14532d' : '#0f172a',
+                              color: isUsed ? '#86efac' : '#64748b',
+                            }}
+                          >
+                            {isUsed ? `${elCount} el` : 'Unused'}
+                          </span>
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
+                          {pal.map((hx, cIdx) => {
+                            const isLockedSky = cIdx === 0;
+                            const isEd = editingGlobalSlot?.pal === pIdx && editingGlobalSlot?.idx === cIdx;
+                            return (
+                              <button
+                                key={cIdx}
+                                disabled={isLockedSky}
+                                onClick={() => {
+                                  setEditingSkyPicker(false);
+                                  setEditingGlobalSlot(isEd ? null : { pal: pIdx, idx: cIdx });
+                                }}
+                                style={{
+                                  height: 32,
+                                  background: nesHexToRgb(hx),
+                                  border: isEd ? '2px solid #facc15' : '1px solid #64748b',
+                                  borderRadius: 4,
+                                  cursor: isLockedSky ? 'not-allowed' : 'pointer',
+                                  opacity: isLockedSky ? 0.7 : 1,
+                                  color: '#fff',
+                                  textShadow: '0 1px 2px #000',
+                                  fontSize: 9,
+                                  fontWeight: 700,
+                                }}
+                              >
+                                {isLockedSky ? 'SKY' : hx}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
-                        {pal.map((hx, cIdx) => {
-                          const isLockedSky = cIdx === 0;
-                          const isEd = editingGlobalSlot?.pal === pIdx && editingGlobalSlot?.idx === cIdx;
-                          return (
-                            <button
-                              key={cIdx}
-                              disabled={isLockedSky}
-                              onClick={() => {
-                                setEditingSkyPicker(false);
-                                setEditingGlobalSlot(isEd ? null : { pal: pIdx, idx: cIdx });
-                              }}
-                              style={{
-                                height: 32,
-                                background: nesHexToRgb(hx),
-                                border: isEd ? '2px solid #facc15' : '1px solid #64748b',
-                                borderRadius: 4,
-                                cursor: isLockedSky ? 'not-allowed' : 'pointer',
-                                opacity: isLockedSky ? 0.7 : 1,
-                                color: '#fff',
-                                textShadow: '0 1px 2px #000',
-                                fontSize: 9,
-                                fontWeight: 700,
-                              }}
-                            >
-                              {isLockedSky ? 'SKY' : hx}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {(editingSkyPicker || editingGlobalSlot) && (
@@ -2789,6 +3066,238 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                 )}
               </div>
 
+              {/* Simple Overview of Step-2 Chosen Colors -> Merged Global Colors */}
+              <div
+                style={{
+                  background: '#0f172a',
+                  border: '1px solid #334155',
+                  borderRadius: 6,
+                  padding: '10px 12px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: '#f8fafc' }}>
+                      🎨 Color Merge Overview (Step 2 → Global)
+                    </span>
+                    <span className="badge" style={{ background: '#1e293b', color: '#cbd5e1', fontSize: 10 }}>
+                      Step 2: {colorOverview.sourceColorCount} color{colorOverview.sourceColorCount === 1 ? '' : 's'}
+                    </span>
+                    <span style={{ color: '#64748b', fontSize: 11 }}>→</span>
+                    <span className="badge" style={{ background: '#1e293b', color: '#7dd3fc', fontSize: 10 }}>
+                      Global: {colorOverview.mergedColorCount} color{colorOverview.mergedColorCount === 1 ? '' : 's'} in{' '}
+                      {colorOverview.activePaletteCount}/4 palette{colorOverview.activePaletteCount === 1 ? '' : 's'}
+                    </span>
+                    {colorOverview.sourceColorCount > colorOverview.mergedColorCount && (
+                      <span className="badge" style={{ background: '#14532d', color: '#86efac', fontSize: 10 }}>
+                        −{colorOverview.sourceColorCount - colorOverview.mergedColorCount} reduced
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    {overviewFilterHex && (
+                      <button
+                        className="btn-mini active"
+                        style={{ fontSize: 10, padding: '2px 7px' }}
+                        onClick={() => setOverviewFilterHex(null)}
+                      >
+                        Filter: {overviewFilterHex} ✕
+                      </button>
+                    )}
+                    <button
+                      className="btn-mini"
+                      style={{ fontSize: 10, padding: '2px 8px' }}
+                      onClick={() => setShowColorOverview((v) => !v)}
+                    >
+                      {showColorOverview ? '▾ Hide' : '▸ Show'}
+                    </button>
+                  </div>
+                </div>
+
+                {showColorOverview && (
+                  <>
+                    {colorOverview.srcEntries.length === 0 ? (
+                      <div style={{ fontSize: 11, color: '#64748b' }}>
+                        No foreground colors drawn in kept elements yet.
+                      </div>
+                    ) : (
+                      <>
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(auto-fill, minmax(265px, 1fr))',
+                            gap: 6,
+                            maxHeight: 220,
+                            overflowY: 'auto',
+                            paddingRight: 2,
+                          }}
+                        >
+                          {colorOverview.srcEntries.map((entry) => {
+                            const isSelected = overviewFilterHex === entry.srcHex;
+                            return (
+                              <div
+                                key={entry.srcHex}
+                                onClick={() =>
+                                  setOverviewFilterHex((prev) => (prev === entry.srcHex ? null : entry.srcHex))
+                                }
+                                title={`Click to filter elements using ${entry.srcHex} (${entry.elementNames.join(', ')})`}
+                                style={{
+                                  background: isSelected ? '#1e293b' : '#020617',
+                                  border: isSelected ? '1px solid #facc15' : '1px solid #1e293b',
+                                  borderRadius: 5,
+                                  padding: '5px 8px',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: 8,
+                                  cursor: 'pointer',
+                                  fontSize: 10,
+                                }}
+                              >
+                                {/* Chosen Step-2 color */}
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 94 }}>
+                                  <span
+                                    style={{
+                                      width: 16,
+                                      height: 16,
+                                      borderRadius: 3,
+                                      background: nesHexToRgb(entry.srcHex),
+                                      border: '1px solid #64748b',
+                                      flexShrink: 0,
+                                    }}
+                                  />
+                                  <div style={{ lineHeight: 1.15 }}>
+                                    <div style={{ fontWeight: 700, color: '#f8fafc' }}>{entry.srcHex}</div>
+                                    <div style={{ fontSize: 9, color: '#94a3b8' }}>
+                                      {entry.elementUids.size} el · {entry.totalPixels}px
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <span style={{ color: '#64748b', fontWeight: 700, flexShrink: 0 }}>→</span>
+
+                                {/* Merged target color(s) */}
+                                <div
+                                  style={{
+                                    display: 'flex',
+                                    flexWrap: 'wrap',
+                                    alignItems: 'center',
+                                    justifyContent: 'flex-end',
+                                    gap: 4,
+                                    flex: 1,
+                                  }}
+                                >
+                                  {entry.targets.map((t) => (
+                                    <span
+                                      key={t.dstHex}
+                                      title={`${t.elementNames.join(', ')} (${t.pixels}px)`}
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 4,
+                                        background: '#0f172a',
+                                        border: t.isExact ? '1px solid #166534' : '1px solid #475569',
+                                        borderRadius: 4,
+                                        padding: '2px 5px',
+                                      }}
+                                    >
+                                      <span
+                                        style={{
+                                          width: 11,
+                                          height: 11,
+                                          borderRadius: 2,
+                                          background: nesHexToRgb(t.dstHex),
+                                          border: '1px solid #64748b',
+                                        }}
+                                      />
+                                      <span style={{ fontWeight: 700, color: t.isExact ? '#86efac' : '#fde047' }}>
+                                        {t.dstHex}
+                                      </span>
+                                      <span style={{ color: '#94a3b8', fontSize: 9 }}>
+                                        {t.palIdxs.map((p) => `P${p}`).join(',')}
+                                      </span>
+                                      {t.isExact && (
+                                        <span style={{ color: '#4ade80', fontSize: 9 }} title="Exact match">
+                                          ✓
+                                        </span>
+                                      )}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {/* Surviving global colors summary */}
+                        <div
+                          style={{
+                            borderTop: '1px solid #1e293b',
+                            paddingTop: 6,
+                            display: 'flex',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: 5,
+                            fontSize: 10,
+                          }}
+                        >
+                          <span style={{ color: '#94a3b8', fontWeight: 600, marginRight: 2 }}>
+                            Global colors ({colorOverview.mergedColorCount}):
+                          </span>
+                          {colorOverview.globalColors.map((gc) => {
+                            const isSel = overviewFilterHex === gc.dstHex;
+                            const mergedOther = gc.fromSrcHexes.filter((h) => h !== gc.dstHex);
+                            return (
+                              <button
+                                key={gc.dstHex}
+                                onClick={() =>
+                                  setOverviewFilterHex((prev) => (prev === gc.dstHex ? null : gc.dstHex))
+                                }
+                                title={`Used in ${gc.palIdxs.map((p) => `P${p}`).join(', ')} · from Step-2: ${gc.fromSrcHexes.join(', ')}`}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                  background: isSel ? '#1e293b' : '#020617',
+                                  border: isSel ? '1px solid #facc15' : '1px solid #334155',
+                                  borderRadius: 4,
+                                  padding: '2px 6px',
+                                  color: '#e2e8f0',
+                                  cursor: 'pointer',
+                                  fontSize: 10,
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    width: 10,
+                                    height: 10,
+                                    borderRadius: 2,
+                                    background: nesHexToRgb(gc.dstHex),
+                                    border: '1px solid #64748b',
+                                  }}
+                                />
+                                <strong>{gc.dstHex}</strong>
+                                <span style={{ color: '#7dd3fc', fontSize: 9 }}>
+                                  {gc.palIdxs.map((p) => `P${p}`).join(',')}
+                                </span>
+                                {mergedOther.length > 0 && (
+                                  <span style={{ color: '#94a3b8', fontSize: 9 }}>
+                                    ← {mergedOther.join(',')}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </>
+                )}
+              </div>
+
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                   <span style={{ fontSize: 12, fontWeight: 700, color: '#cbd5e1' }}>
@@ -2809,7 +3318,21 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))', gap: 8 }}>
-                  {keptElementsWithFinalPixels.map(({ item, targetPal, finalPixels }) => {
+                  {keptElementsWithFinalPixels
+                    .filter(({ item, targetPal }) => {
+                      if (!overviewFilterHex) return true;
+                      const counts = countPixelIndices(item.pixels);
+                      const map = item.useAutoRemap
+                        ? computeIndexRemap(item.localPal, targetPal, counts)
+                        : ([0, 1, 2, 3] as [number, number, number, number]);
+                      for (let c = 1; c <= 3; c++) {
+                        if (counts[c] <= 0) continue;
+                        if (normalizeNesHex(item.localPal[c] ?? '') === overviewFilterHex) return true;
+                        if (normalizeNesHex(targetPal[map[c]] ?? '') === overviewFilterHex) return true;
+                      }
+                      return false;
+                    })
+                    .map(({ item, targetPal, finalPixels }) => {
                     const realIdx = items.findIndex((x) => x.uid === item.uid);
                     const roleInfo = ROLE_OPTIONS.find((r) => r.value === item.role);
                     return (

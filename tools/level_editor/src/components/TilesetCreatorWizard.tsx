@@ -57,7 +57,30 @@ interface TilesetCreatorWizardProps {
 }
 
 type ItemStatus = 'pending' | 'kept' | 'skipped';
-type PaintTool = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'role';
+type PaintTool = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'role' | 'stamp';
+
+interface TileStampClipboard {
+  name: string;
+  tilesW: number;
+  tilesH: number;
+  pixels: number[][];
+  localPal: string[];
+  cellRoles?: TileRole[][];
+}
+
+const STAMP_CLIPBOARD_KEY = 'bowkai_tileset_stamp_v1';
+
+function readStoredStamp(): TileStampClipboard | null {
+  try {
+    const raw = window.localStorage.getItem(STAMP_CLIPBOARD_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.pixels) || parsed.pixels.length === 0) return null;
+    return parsed as TileStampClipboard;
+  } catch {
+    return null;
+  }
+}
 
 interface SourceSheet {
   id: string;
@@ -299,6 +322,17 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
   >([]);
   const isPaintingRef = useRef<boolean>(false);
   const paintButtonRef = useRef<number>(0);
+
+  // Step 2 tile/group stamp clipboard & compositing state
+  const [clipboardStamp, setClipboardStamp] = useState<TileStampClipboard | null>(() => readStoredStamp());
+  const [stampSnapGrid, setStampSnapGrid] = useState<boolean>(true);
+  const [stampSkipBg, setStampSkipBg] = useState<boolean>(true);
+  const [stampRemapPal, setStampRemapPal] = useState<boolean>(true);
+  const [stampAutoExpand, setStampAutoExpand] = useState<boolean>(true);
+  const [hoverPixel, setHoverPixel] = useState<{ px: number; py: number } | null>(null);
+  const [externalStampThemeId, setExternalStampThemeId] = useState<string>('');
+  const [externalStampItems, setExternalStampItems] = useState<TileStampClipboard[]>([]);
+  const [loadingExternalStamps, setLoadingExternalStamps] = useState<boolean>(false);
 
   // Step 3 global palette slot picker, minimization & overview state
   const [editingGlobalSlot, setEditingGlobalSlot] = useState<{ pal: number; idx: number } | null>(null);
@@ -839,7 +873,51 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
       }
       ctx.restore();
     }
-  }, [step, curItem, pixelZoom, showPixelGrid, paintTool]);
+
+    // Live translucent Stamp ghost preview on hover
+    if (paintTool === 'stamp' && clipboardStamp && hoverPixel && clipboardStamp.pixels.length > 0) {
+      const sh = clipboardStamp.pixels.length;
+      const sw = clipboardStamp.pixels[0]?.length || 8;
+      const ox = stampSnapGrid ? Math.floor(hoverPixel.px / 8) * 8 : hoverPixel.px;
+      const oy = stampSnapGrid ? Math.floor(hoverPixel.py / 8) * 8 : hoverPixel.py;
+      const previewPixels = stampRemapPal
+        ? remapPixels(clipboardStamp.pixels, clipboardStamp.localPal, curItem.localPal)
+        : clipboardStamp.pixels;
+
+      ctx.save();
+      ctx.globalAlpha = 0.7;
+      for (let sy = 0; sy < sh; sy++) {
+        const py = oy + sy;
+        if (py < 0 || py >= ph) continue;
+        const row = previewPixels[sy];
+        for (let sx = 0; sx < sw; sx++) {
+          const px = ox + sx;
+          if (px < 0 || px >= pw) continue;
+          const v = row[sx] & 3;
+          if (v === 0 && stampSkipBg) continue;
+          ctx.fillStyle = palRgbs[v];
+          ctx.fillRect(px * z, py * z, z, z);
+        }
+      }
+      ctx.globalAlpha = 0.95;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(ox * z + 1, oy * z + 1, sw * z - 2, sh * z - 2);
+      ctx.restore();
+    }
+  }, [
+    step,
+    curItem,
+    pixelZoom,
+    showPixelGrid,
+    paintTool,
+    clipboardStamp,
+    hoverPixel,
+    stampSnapGrid,
+    stampSkipBg,
+    stampRemapPal,
+  ]);
 
   const applyPixelAt = useCallback(
     (px: number, py: number, button: number, isClickStart: boolean) => {
@@ -847,6 +925,88 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
       const ph = curItem.pixels.length;
       const pw = curItem.pixels[0]?.length || 0;
       if (px < 0 || py < 0 || px >= pw || py >= ph) return;
+
+      if (paintTool === 'stamp' && button === 0) {
+        if (!isClickStart || !clipboardStamp || clipboardStamp.pixels.length === 0) return;
+        const sh = clipboardStamp.pixels.length;
+        const sw = clipboardStamp.pixels[0]?.length || 8;
+        const ox = stampSnapGrid ? Math.floor(px / 8) * 8 : px;
+        const oy = stampSnapGrid ? Math.floor(py / 8) * 8 : py;
+
+        const targetW = stampAutoExpand
+          ? Math.min(8, Math.max(curItem.tilesW, Math.ceil((ox + sw) / 8)))
+          : curItem.tilesW;
+        const targetH = stampAutoExpand
+          ? Math.min(8, Math.max(curItem.tilesH, Math.ceil((oy + sh) / 8)))
+          : curItem.tilesH;
+        const newPw = targetW * 8;
+        const newPh = targetH * 8;
+
+        const nextPixels = Array.from({ length: newPh }, (_, y) =>
+          Array.from({ length: newPw }, (_, x) => curItem.pixels[y]?.[x] ?? 0)
+        );
+        const srcPixels = stampRemapPal
+          ? remapPixels(clipboardStamp.pixels, clipboardStamp.localPal, curItem.localPal)
+          : clipboardStamp.pixels;
+
+        for (let sy = 0; sy < sh; sy++) {
+          const dy = oy + sy;
+          if (dy < 0 || dy >= newPh) continue;
+          const srow = srcPixels[sy];
+          for (let sx = 0; sx < sw; sx++) {
+            const dx = ox + sx;
+            if (dx < 0 || dx >= newPw) continue;
+            const v = srow[sx] & 3;
+            if (v === 0 && stampSkipBg) continue;
+            nextPixels[dy][dx] = v;
+          }
+        }
+
+        let nextCellRoles = curItem.cellRoles
+          ? Array.from({ length: targetH }, (_, ty) =>
+              Array.from({ length: targetW }, (_, tx) => curItem.cellRoles?.[ty]?.[tx] ?? 'decor')
+            )
+          : undefined;
+        if (ox % 8 === 0 && oy % 8 === 0 && clipboardStamp.cellRoles) {
+          const baseRoles =
+            nextCellRoles ?? buildDefaultCellRoles(curItem.role, targetW, targetH);
+          const btx = Math.floor(ox / 8);
+          const bty = Math.floor(oy / 8);
+          for (let sty = 0; sty < clipboardStamp.tilesH; sty++) {
+            const dty = bty + sty;
+            if (dty < 0 || dty >= targetH) continue;
+            for (let stx = 0; stx < clipboardStamp.tilesW; stx++) {
+              const dtx = btx + stx;
+              if (dtx < 0 || dtx >= targetW) continue;
+              const sr = clipboardStamp.cellRoles[sty]?.[stx];
+              if (sr && sr !== 'decor') baseRoles[dty][dtx] = sr;
+            }
+          }
+          nextCellRoles = baseRoles;
+        }
+
+        setUndoStack((prev) => [
+          ...prev.slice(-19),
+          {
+            pixels: curItem.pixels.map((r) => [...r]),
+            tilesW: curItem.tilesW,
+            tilesH: curItem.tilesH,
+            cellRoles: curItem.cellRoles?.map((r) => [...r]),
+          },
+        ]);
+        updateCurrentItem((it) => ({
+          ...it,
+          tilesW: targetW,
+          tilesH: targetH,
+          pixels: nextPixels,
+          cellRoles: nextCellRoles,
+          edited: true,
+        }));
+        setDraftStatus(
+          `Stamped '${clipboardStamp.name}' (${clipboardStamp.tilesW}×${clipboardStamp.tilesH}) at (${ox}, ${oy}) — ↩ Undo available`
+        );
+        return;
+      }
 
       if (paintTool === 'role') {
         const tx = Math.floor(px / 8);
@@ -916,7 +1076,18 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
         return { ...it, pixels: next, edited: true };
       });
     },
-    [curItem, paintTool, activeTileRoleBrush, activeColorIdx, updateCurrentItem]
+    [
+      curItem,
+      paintTool,
+      activeTileRoleBrush,
+      activeColorIdx,
+      updateCurrentItem,
+      clipboardStamp,
+      stampSnapGrid,
+      stampAutoExpand,
+      stampRemapPal,
+      stampSkipBg,
+    ]
   );
 
   const getPixelCoords = (e: React.MouseEvent<HTMLCanvasElement>): { px: number; py: number } | null => {
@@ -932,15 +1103,16 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     e.preventDefault();
     const pt = getPixelCoords(e);
     if (!pt) return;
+    setHoverPixel(pt);
     isPaintingRef.current = true;
     paintButtonRef.current = e.button;
     applyPixelAt(pt.px, pt.py, e.button, true);
   };
 
   const handlePixelMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!isPaintingRef.current) return;
     const pt = getPixelCoords(e);
-    if (!pt) return;
+    setHoverPixel(pt);
+    if (!isPaintingRef.current || !pt) return;
     applyPixelAt(pt.px, pt.py, paintButtonRef.current, false);
   };
 
@@ -1155,6 +1327,126 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     setCurrentIdx(insertIdx);
     setUndoStack([]);
     setDraftStatus(`Copied '${curItem.name}' → '${copyName}' (#${insertIdx + 1})`);
+  };
+
+  const activateClipboardStamp = (st: TileStampClipboard) => {
+    setClipboardStamp(st);
+    try {
+      window.localStorage.setItem(STAMP_CLIPBOARD_KEY, JSON.stringify(st));
+    } catch {
+      // ignore storage quota errors
+    }
+    setPaintTool('stamp');
+    setDraftStatus(
+      `Stamp ready: '${st.name}' (${st.tilesW}×${st.tilesH}) — open any larger group and click on the pixel canvas to paste!`
+    );
+  };
+
+  const handleCopyItemAsStamp = (srcItem?: WalkthroughItem) => {
+    let target = srcItem ?? curItem;
+    if (!target) return;
+    if (target.pixels.length === 0 && target.sheetId) {
+      const sh = sheetById.get(target.sheetId);
+      if (sh) target = sampleItemFromImage(target, sh.img, { reExtractPalette: true });
+    }
+    if (target.pixels.length === 0) return;
+    activateClipboardStamp({
+      name: target.name,
+      tilesW: target.tilesW,
+      tilesH: target.tilesH,
+      pixels: target.pixels.map((r) => [...r]),
+      localPal: [...target.localPal],
+      cellRoles: target.cellRoles ? target.cellRoles.map((r) => [...r]) : undefined,
+    });
+  };
+
+  const handleFlipStamp = (axis: 'h' | 'v') => {
+    if (!clipboardStamp) return;
+    const next: TileStampClipboard = {
+      ...clipboardStamp,
+      pixels:
+        axis === 'h'
+          ? clipboardStamp.pixels.map((r) => [...r].reverse())
+          : [...clipboardStamp.pixels].reverse(),
+      cellRoles: clipboardStamp.cellRoles
+        ? axis === 'h'
+          ? clipboardStamp.cellRoles.map((r) => [...r].reverse())
+          : [...clipboardStamp.cellRoles].reverse()
+        : undefined,
+    };
+    activateClipboardStamp(next);
+  };
+
+  const handleLoadExternalStampTheme = async (tid: string) => {
+    setExternalStampThemeId(tid);
+    if (!tid) {
+      setExternalStampItems([]);
+      return;
+    }
+    setLoadingExternalStamps(true);
+    try {
+      const res = await fetchTilesetDraft(tid);
+      if (!res.success || !res.draft) throw new Error(res.error || `Failed to load '${tid}'`);
+      const d = res.draft;
+      const dSky = d.sky || '0x21';
+      const loaded: TileStampClipboard[] = (d.items || [])
+        .filter((it: any) => Array.isArray(it.pixels) && it.pixels.length > 0 && it.status !== 'skipped')
+        .map((it: any, idx: number) => ({
+          name: it.name || `el_${idx + 1}`,
+          tilesW: it.tilesW || Math.max(1, Math.round((it.pixels[0]?.length || 8) / 8)),
+          tilesH: it.tilesH || Math.max(1, Math.round(it.pixels.length / 8)),
+          pixels: it.pixels,
+          localPal: it.localPal || [dSky, '0x0F', '0x10', '0x30'],
+          cellRoles: Array.isArray(it.cellRoles) ? it.cellRoles : undefined,
+        }));
+      setExternalStampItems(loaded);
+      if (loaded.length > 0) {
+        activateClipboardStamp(loaded[0]);
+      }
+    } catch (err: any) {
+      setError(err.message || `Failed to load stamps from '${tid}'`);
+    } finally {
+      setLoadingExternalStamps(false);
+    }
+  };
+
+  const handleCreateBlankElement = () => {
+    const usedNames = new Set(items.map((it) => it.name.toLowerCase()));
+    let blankName = 'composite_group';
+    let n = 2;
+    while (usedNames.has(blankName.toLowerCase())) {
+      blankName = `composite_group_${n++}`;
+    }
+    const basePal = (curItem?.localPal ? [...curItem.localPal] : [...(palettes[0] ?? [sky, '0x0F', '0x10', '0x30'])]) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    const blank: WalkthroughItem = {
+      uid: `blank_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      sheetId: '',
+      name: blankName,
+      crop: { x: 0, y: 0, w: 32, h: 32 },
+      tilesW: 4,
+      tilesH: 4,
+      role: 'decor',
+      coreTarget: '',
+      status: 'kept',
+      localPal: basePal,
+      globalPalIdx: curItem?.globalPalIdx ?? 0,
+      useAutoRemap: true,
+      method: 'rgb',
+      stripGrid: true,
+      pixels: Array.from({ length: 32 }, () => Array(32).fill(0)),
+      initialized: true,
+      edited: true,
+    };
+    const insertIdx = items.length;
+    setItems((prev) => [...prev, blank]);
+    setCurrentIdx(insertIdx);
+    setUndoStack([]);
+    setDraftStatus(`Created blank 4×4 group '${blankName}' — resize up to 8×8 or stamp tiles into it!`);
   };
 
   const applyMinimization = useCallback(
@@ -2337,6 +2629,22 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   <button
                     className="btn-mini"
+                    style={{ borderColor: '#22d3ee', color: '#67e8f9' }}
+                    onClick={() => handleCopyItemAsStamp()}
+                    title="Copy this element into the Stamp brush so you can paste/composite it into any larger element group (works across tilesets too!)"
+                  >
+                    📌 Use as Stamp
+                  </button>
+                  <button
+                    className="btn-mini"
+                    style={{ borderColor: '#a855f7', color: '#e9d5ff' }}
+                    onClick={handleCreateBlankElement}
+                    title="Create a new blank 4×4 (resizable up to 8×8) element group to stamp tiles/groups into"
+                  >
+                    ➕ New Blank Group
+                  </button>
+                  <button
+                    className="btn-mini"
                     style={{ borderColor: '#38bdf8', color: '#7dd3fc' }}
                     onClick={handleDuplicateCurrentItem}
                     title="Duplicate this element right after it so you can create a variant (e.g. different palette or edit)"
@@ -2934,6 +3242,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                       ['eraser', '🧹 Eraser'],
                       ['fill', '🪣 Fill'],
                       ['eyedropper', '💉 Pick'],
+                      ['stamp', '🖼️ Stamp'],
                       ['role', '🎯 Tile Roles'],
                     ] as Array<[PaintTool, string]>).map(([t, lbl]) => (
                       <button
@@ -2942,11 +3251,15 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                         style={
                           t === 'role'
                             ? { borderColor: paintTool === 'role' ? '#f59e0b' : '#475569', color: '#fde68a' }
+                            : t === 'stamp'
+                            ? { borderColor: paintTool === 'stamp' ? '#22d3ee' : '#475569', color: '#67e8f9' }
                             : undefined
                         }
                         title={
                           t === 'role'
                             ? 'Paint collision/physics role per 8×8 tile (e.g. Bridge: top row BG railings + bottom row 1-Way deck)'
+                            : t === 'stamp'
+                            ? 'Stamp a copied tile or grouped element onto this element canvas'
                             : undefined
                         }
                         onClick={() => setPaintTool(t)}
@@ -3147,6 +3460,163 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                     </button>
                   </div>
 
+                  {paintTool === 'stamp' && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                        background: '#082f49',
+                        border: '1px solid #0284c7',
+                        borderRadius: 5,
+                        padding: '7px 9px',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 11, fontWeight: 700, color: '#67e8f9' }}>
+                          🖼️ Tile / Group Stamp:
+                        </span>
+                        {clipboardStamp ? (
+                          <>
+                            <span
+                              className="badge"
+                              style={{ background: '#0c4a6e', color: '#e0f2fe', border: '1px solid #38bdf8' }}
+                            >
+                              {clipboardStamp.name} ({clipboardStamp.tilesW}×{clipboardStamp.tilesH})
+                            </span>
+                            <button
+                              type="button"
+                              className="btn-mini"
+                              onClick={() => handleFlipStamp('h')}
+                              title="Flip active stamp horizontally before stamping"
+                            >
+                              ↔ Flip
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-mini"
+                              onClick={() => handleFlipStamp('v')}
+                              title="Flip active stamp vertically before stamping"
+                            >
+                              ↕ Flip
+                            </button>
+                          </>
+                        ) : (
+                          <span style={{ fontSize: 11, color: '#bae6fd' }}>
+                            Pick an element below or click <strong>📌 Use as Stamp</strong> on any element
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          className="btn-mini"
+                          style={{ marginLeft: 'auto', borderColor: '#38bdf8', color: '#7dd3fc' }}
+                          onClick={() => handleCopyItemAsStamp(curItem)}
+                          title="Copy currently edited element as the active stamp"
+                        >
+                          📌 Stamp = Current
+                        </button>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 11 }}>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#cbd5e1' }}>
+                          <span>From this tileset:</span>
+                          <select
+                            className="select-input"
+                            style={{ maxWidth: 165, fontSize: 11 }}
+                            value=""
+                            onChange={(e) => {
+                              const picked = items.find((it) => it.uid === e.target.value);
+                              if (picked) handleCopyItemAsStamp(picked);
+                            }}
+                          >
+                            <option value="">-- pick element --</option>
+                            {items.map((it, idx) => (
+                              <option key={it.uid} value={it.uid}>
+                                #{idx + 1} {it.name} ({it.tilesW}×{it.tilesH})
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#cbd5e1' }}>
+                          <span>Or tileset:</span>
+                          <select
+                            className="select-input"
+                            style={{ maxWidth: 150, fontSize: 11 }}
+                            value={externalStampThemeId}
+                            onChange={(e) => handleLoadExternalStampTheme(e.target.value)}
+                          >
+                            <option value="">-- other tileset --</option>
+                            {themesList
+                              .filter((t) => t.custom && t.id !== tsId)
+                              .map((t) => (
+                                <option key={t.id} value={t.id}>
+                                  {t.name} ({t.elements?.length ?? 0})
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+
+                        {externalStampThemeId && (
+                          <select
+                            className="select-input"
+                            style={{ maxWidth: 160, fontSize: 11 }}
+                            disabled={loadingExternalStamps || externalStampItems.length === 0}
+                            value=""
+                            onChange={(e) => {
+                              const found = externalStampItems[Number(e.target.value)];
+                              if (found) activateClipboardStamp(found);
+                            }}
+                          >
+                            <option value="">
+                              {loadingExternalStamps ? 'Loading…' : '-- pick external el --'}
+                            </option>
+                            {externalStampItems.map((el, idx) => (
+                              <option key={`${el.name}_${idx}`} value={idx}>
+                                {el.name} ({el.tilesW}×{el.tilesH})
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 10, color: '#e0f2fe' }}>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 3, cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={stampSnapGrid}
+                            onChange={(e) => setStampSnapGrid(e.target.checked)}
+                          />
+                          Snap 8×8 Tile Grid
+                        </label>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 3, cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={stampSkipBg}
+                            onChange={(e) => setStampSkipBg(e.target.checked)}
+                          />
+                          Transparent Sky (0)
+                        </label>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 3, cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={stampRemapPal}
+                            onChange={(e) => setStampRemapPal(e.target.checked)}
+                          />
+                          Remap Colors to Target
+                        </label>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 3, cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={stampAutoExpand}
+                            onChange={(e) => setStampAutoExpand(e.target.checked)}
+                          />
+                          Auto-Grow Group ≤8×8
+                        </label>
+                      </div>
+                    </div>
+                  )}
+
                   {paintTool === 'role' && (
                     <div
                       style={{
@@ -3213,7 +3683,10 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                       onMouseDown={handlePixelMouseDown}
                       onMouseMove={handlePixelMouseMove}
                       onMouseUp={handlePixelMouseUp}
-                      onMouseLeave={handlePixelMouseUp}
+                      onMouseLeave={() => {
+                        setHoverPixel(null);
+                        handlePixelMouseUp();
+                      }}
                     />
                     <div style={{ marginTop: 8, fontSize: 11, color: '#94a3b8' }}>
                       Grouped Element: <strong>{curItem.tilesW}×{curItem.tilesH} tiles</strong> ({curItem.tilesW * 8}×

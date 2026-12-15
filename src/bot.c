@@ -313,10 +313,9 @@ static unsigned char __fastcall__ n_col_rc_b6(unsigned char r) {
    Picks a safe vantage perch on the opposite web quadrant from the player, arcs
    above/below the player if they block the direct path, sprints away when approached,
    and fires immediately (boss_tmr = 0) once safely perched in shooting position. */
-static signed char __fastcall__ tsuchi_dir_b6(signed char d) {
-    if (d > 3) return 1;
-    if (d < -3) return -1;
-    return 0;
+static signed char __fastcall__ tsuchi_dir_b6(unsigned char tgt) {
+    if (n_c < tgt) return ((unsigned char)(tgt - n_c) > 3) ? 1 : 0;
+    return ((unsigned char)(n_c - tgt) > 3) ? -1 : 0;
 }
 
 static void adv_steer_tsuchi_b6(void) {
@@ -336,8 +335,8 @@ static void adv_steer_tsuchi_b6(void) {
     } else {
         adv.boss_dir = 0;
     }
-    adv.boss_vx = tsuchi_dir_b6((signed char)(tx - bx));
-    adv.boss_vy = tsuchi_dir_b6((signed char)(ty - by));
+    n_c = bx; adv.boss_vx = tsuchi_dir_b6(tx);
+    n_c = by; adv.boss_vy = tsuchi_dir_b6(ty);
     if (!adv.boss_vx && !adv.boss_vy && !adv.boss_dir) adv.boss_tmr = 0;
 }
 

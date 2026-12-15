@@ -818,10 +818,10 @@ void adv_step_enemies_boss_b5(void) {
                     sp_d = (fast || (frame_cnt & 1) || (sp_k && adv.boss_dir)) ? 2 : 1;
                     if (adv.boss_vx > 0) {
                         adv.boss_x += sp_d;
-                        if (adv.boss_x >= max_bx) adv.boss_vx = -1;
+                        if (adv.boss_x >= max_bx) { adv.boss_x = max_bx; adv.boss_vx = -1; }
                     } else if (adv.boss_vx < 0) {
                         adv.boss_x -= sp_d;
-                        if (adv.boss_x <= min_bx) adv.boss_vx = 1;
+                        if (adv.boss_x <= min_bx) { adv.boss_x = min_bx; adv.boss_vx = 1; }
                     }
                     if ((frame_cnt & 1) == 0 || sp_k) {
                         if (adv.boss_vy > 0) {

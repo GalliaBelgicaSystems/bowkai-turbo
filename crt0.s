@@ -2807,7 +2807,7 @@ _fast_boss_proj_oam:
 	bne @oam_spin
 
 @oam_tsuchi:
-	lda #$A0            ; SPR_SPIDER_WEB
+	lda #$FA            ; SPR_SPIDER_WEB (CHR1 bank 3 R5, safe from R4 48x48 poses)
 	sta OAM_BUF+1,x
 	lda #$01            ; pal 1
 @oam_spin:

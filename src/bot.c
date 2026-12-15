@@ -309,10 +309,47 @@ static unsigned char __fastcall__ n_col_rc_b6(unsigned char r) {
     return adv_tile_col_fast(!n_tall ? n_flat_rows[r][n_c] : arena_map[((unsigned int)r << n_sh) | n_c]);
 }
 
+/* Intelligent player-evading web-kiting steering for Boss #3 (Tsuchigumo) in PRG6.
+   Picks a safe vantage perch on the opposite web quadrant from the player, arcs
+   above/below the player if they block the direct path, sprints away when approached,
+   and fires immediately (boss_tmr = 0) once safely perched in shooting position. */
+static signed char __fastcall__ tsuchi_dir_b6(signed char d) {
+    if (d > 3) return 1;
+    if (d < -3) return -1;
+    return 0;
+}
+
+static void adv_steer_tsuchi_b6(void) {
+    unsigned char bx, by, tx, ty, dx, dy;
+    if (!adv.boss_active || adv.boss_phase) return;
+    bx = (unsigned char)(adv.boss_x - adv.boss_cam_x);
+    by = (unsigned char)(adv.boss_y - adv.cam_y);
+    tx = (p_px[0] < 120) ? 136 : 36;
+    if (adv.boss_drop & 1) tx += 32;
+    ty = (p_py[0] > 116) ? 54 : 100;
+    if (adv.boss_drop & 2) ty += 26;
+    dx = (unsigned char)(bx + 96 - p_px[0]);
+    dy = (unsigned char)(by + 84 - p_py[0]);
+    if (dx < 152 && dy < 128) {
+        adv.boss_dir = 1;
+        if (dy >= 20 && dy < 108) ty = (p_py[0] > 108) ? 50 : 128;
+    } else {
+        adv.boss_dir = 0;
+    }
+    adv.boss_vx = tsuchi_dir_b6((signed char)(tx - bx));
+    adv.boss_vy = tsuchi_dir_b6((signed char)(ty - by));
+    if (!adv.boss_vx && !adv.boss_vy && !adv.boss_dir) adv.boss_tmr = 0;
+}
+
 void adv_step_ninjas_b6(void) {
     unsigned char i, t, t2, k, n, n_ord, r, c2, gnd, sl_r, sl_t;
     unsigned int ex, ey, nx, wx_lead, cam0, max_x, pxr, py0, pyb;
     signed char st, vx, ny_vy;
+
+    if (adv.boss_lock) {
+        adv_steer_tsuchi_b6();
+        return;
+    }
 
     /* Fast exit if no EN_NINJA is scheduled on this frame (~55 cycles!) */
     n_ord = 0;

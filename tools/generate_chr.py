@@ -1779,17 +1779,20 @@ def build_chr():
     tsuchigumo_32x32(0x70, "tsuchigumo_walk1.png")
     tsuchigumo_32x32(0x80, "tsuchigumo_walk2.png")
     tsuchigumo_32x32(0x90, "tsuchigumo_atk.png")
-    # 0xA0: Circular white spider web projectile (Pal 1: White + pale silk blue)
-    pt1_tsuchi[0xA0] = encode_tile(parse_8x8([
-        "...33...",
-        ".3.22.3.",
-        "..3..3..",
-        "32.33.23",
-        "32.33.23",
-        "..3..3..",
-        ".3.22.3.",
-        "...33...",
+    # 0xFA (R5, safe from MMC3 R4 48x48 boss pose swaps) & 0xA0 (preview):
+    # Bold dark-outlined spinning spider-web projectile (Pal 1: 1=black, 2=cobalt blue, 3=white)
+    _web_proj = encode_tile(parse_8x8([
+        "..1331..",
+        ".132231.",
+        "13233231",
+        "32311323",
+        "32311323",
+        "13233231",
+        ".132231.",
+        "..1331..",
     ]))
+    pt1_tsuchi[0xA0] = _web_proj
+    pt1_tsuchi[0xFA] = _web_proj
     # 0xA1..0xA2: Vertical dangling spider silk string (2 alternating organic strands)
     pt1_tsuchi[0xA1] = encode_tile(parse_8x8([
         "...3....",

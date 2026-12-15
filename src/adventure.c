@@ -1074,7 +1074,11 @@ void adv_step_b1(unsigned char *vbuf) {
     } else {
         bank_adv_actors();
     }
-    if (!adv.boss_lock && (tall || (unsigned char)(adv.cam_x >> 3) == adv.last_cam_col)) bank_step_ninjas_b6();
+    if (adv.boss_lock) {
+        if (adv.boss_type == BOSS_TSUCHIGUMO) bank_step_ninjas_b6();
+    } else if (tall || (unsigned char)(adv.cam_x >> 3) == adv.last_cam_col) {
+        bank_step_ninjas_b6();
+    }
 
     if (adv.boss_lock && adv.cam_x == adv.boss_cam_x) {
         fast_step_particles();

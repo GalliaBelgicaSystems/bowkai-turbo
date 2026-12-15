@@ -247,7 +247,7 @@
 #define SPR_BOSS_TSUCHI_W1  0x70  /* CHR1 bank 3: Tsuchigumo walk frame 1 */
 #define SPR_BOSS_TSUCHI_W2  0x80  /* CHR1 bank 3: Tsuchigumo walk frame 2 */
 #define SPR_BOSS_TSUCHI_ATK 0x90  /* CHR1 bank 3: Tsuchigumo web-spit attack pose */
-#define SPR_SPIDER_WEB      0xA0  /* CHR1 bank 3: Spider web projectile */
+#define SPR_SPIDER_WEB      0xFA  /* CHR1 bank 3 R5: Spider web projectile (safe from R4 boss poses) */
 #define SPR_WEB_STR0        0xA1  /* CHR1 bank 3: Vertical dangling silk thread A */
 #define SPR_WEB_STR1        0xA2  /* CHR1 bank 3: Vertical dangling silk thread B */
 #define SPR_BOSS_ONI_IDLE   0x60  /* CHR1 bank 4: Oni 8 poses (0x60..0xDF step 0x10) */

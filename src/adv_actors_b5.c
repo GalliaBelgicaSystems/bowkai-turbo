@@ -809,25 +809,25 @@ void adv_step_enemies_boss_b5(void) {
                     }
                 }
             } else {
-                /* Tsuchigumo (crawling across its giant web) & Yuki-Onna (floating ice spirit):
-                   share 2D arena patrol in phase 0, then diverge into web volley / ice bursts in phase 1. */
+                /* Tsuchigumo (intelligent web-kiting spider, steered via BANK11 fn=2) &
+                   Yuki-Onna (floating ice spirit): share 2D movement in phase 0. */
                 sp_k = (adv.boss_type == BOSS_TSUCHIGUMO) ? 1 : 0;
                 adv.boss_gnd = 0;
                 adv_step_boss_proj(sp_k);
                 if (adv.boss_phase == 0) {
-                    sp_d = (fast || (frame_cnt & 1)) ? 2 : 1;
+                    sp_d = (fast || (frame_cnt & 1) || (sp_k && adv.boss_dir)) ? 2 : 1;
                     if (adv.boss_vx > 0) {
                         adv.boss_x += sp_d;
                         if (adv.boss_x >= max_bx) adv.boss_vx = -1;
-                    } else {
+                    } else if (adv.boss_vx < 0) {
                         adv.boss_x -= sp_d;
                         if (adv.boss_x <= min_bx) adv.boss_vx = 1;
                     }
-                    if ((frame_cnt & 1) == 0 || (sp_k && fast)) {
+                    if ((frame_cnt & 1) == 0 || sp_k) {
                         if (adv.boss_vy > 0) {
                             adv.boss_y++;
                             if (adv.boss_y >= band_bot) adv.boss_vy = -1;
-                        } else {
+                        } else if (adv.boss_vy < 0) {
                             adv.boss_y--;
                             if (adv.boss_y <= band_top) adv.boss_vy = 1;
                         }
@@ -835,7 +835,7 @@ void adv_step_enemies_boss_b5(void) {
                     if (adv.boss_tmr > 0) adv.boss_tmr--;
                     else {
                         adv.boss_phase = 1;
-                        adv.boss_tmr = sp_k ? 34 : 56;
+                        adv.boss_tmr = sp_k ? 32 : 56;
                     }
                 } else if (sp_k) {
                     if (adv.boss_x >= adv.boss_cam_x && adv.boss_y >= adv.boss_cam_y) {
@@ -849,9 +849,8 @@ void adv_step_enemies_boss_b5(void) {
                     if (adv.boss_tmr > 0) adv.boss_tmr--;
                     else {
                         adv.boss_phase = 0;
-                        adv.boss_tmr = fast ? 46 : 62;
-                        adv.boss_vy = (adv.boss_vy >= 0) ? -1 : 1;
-                        if ((++adv.boss_drop & 1) == 0) adv.boss_vx = (adv.boss_vx > 0) ? -1 : 1;
+                        adv.boss_tmr = fast ? 52 : 70;
+                        adv.boss_drop++;
                     }
                 } else {
                     sp_d = adv.boss_drop;

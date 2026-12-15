@@ -1701,7 +1701,7 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
                 end
                 local wo = 0
                 for e = 0, 63 do
-                    if memory.readbyte(ADDR_OAM_BUF + e * 4 + 1) == 0xA0 then wo = wo + 1 end
+                    if memory.readbyte(ADDR_OAM_BUF + e * 4 + 1) == 0xFA then wo = wo + 1 end
                 end
                 if wo > web_oam then web_oam = wo end
             end

@@ -76,66 +76,6 @@
       "pal": 3
     },
     {
-      "stamp": "el:huge_fuji",
-      "x": 212,
-      "y": 14,
-      "pal": 0
-    },
-    {
-      "stamp": "el:big_mountain_left",
-      "x": 211,
-      "y": 20,
-      "pal": 0
-    },
-    {
-      "stamp": "el:big_mountain_left",
-      "x": 210,
-      "y": 21,
-      "pal": 0
-    },
-    {
-      "stamp": "el:mountain_filling",
-      "x": 211,
-      "y": 21,
-      "pal": 0
-    },
-    {
-      "stamp": "el:big_mountain_right",
-      "x": 220,
-      "y": 20,
-      "pal": 0
-    },
-    {
-      "stamp": "el:big_mountain_right",
-      "x": 221,
-      "y": 21,
-      "pal": 0
-    },
-    {
-      "stamp": "el:mountain_filling",
-      "x": 220,
-      "y": 21,
-      "pal": 0
-    },
-    {
-      "stamp": "el:pagoda",
-      "x": 224,
-      "y": 21,
-      "pal": 2
-    },
-    {
-      "stamp": "el:small_cherry_tree",
-      "x": 226,
-      "y": 21,
-      "pal": 3
-    },
-    {
-      "stamp": "el:small_cherry_tree",
-      "x": 206,
-      "y": 21,
-      "pal": 3
-    },
-    {
       "stamp": "el:cloud_1_way_05",
       "x": 204,
       "y": 5,
@@ -253,6 +193,18 @@
       "stamp": "el:cloud_1_way_08",
       "x": 224,
       "y": 18,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_1_way_05",
+      "x": 134,
+      "y": 5,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_1_way_08",
+      "x": 136,
+      "y": 5,
       "pal": 0
     },
     {
@@ -484,9 +436,15 @@
       "pal": 2
     },
     {
-      "stamp": "el:ground_2",
+      "stamp": "el:ground_2x1",
       "x": 18,
       "y": 22,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 18,
+      "y": 23,
       "pal": 2
     },
     {
@@ -1144,9 +1102,15 @@
       "pal": 2
     },
     {
-      "stamp": "el:ground_2",
+      "stamp": "el:ground_2x1",
       "x": 64,
       "y": 12,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 64,
+      "y": 13,
       "pal": 2
     },
     {
@@ -1294,9 +1258,15 @@
       "pal": 2
     },
     {
-      "stamp": "el:ground_2",
+      "stamp": "el:ground_2x1",
       "x": 70,
       "y": 10,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 70,
+      "y": 11,
       "pal": 2
     },
     {
@@ -1642,9 +1612,15 @@
       "pal": 2
     },
     {
-      "stamp": "el:ground_2",
+      "stamp": "el:ground_2x1",
       "x": 82,
       "y": 10,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 82,
+      "y": 11,
       "pal": 2
     },
     {
@@ -2884,9 +2860,15 @@
       "pal": 2
     },
     {
-      "stamp": "el:ground_2",
+      "stamp": "el:ground_2x1",
       "x": 126,
       "y": 8,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 126,
+      "y": 9,
       "pal": 2
     },
     {
@@ -3056,11 +3038,17 @@
       "x": 130,
       "y": 25,
       "pal": 2
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 132,
+      "y": 10,
+      "pal": 1
     },
     {
       "stamp": "el:ground_2",
       "x": 132,
-      "y": 10,
+      "y": 11,
       "pal": 2
     },
     {
@@ -4649,8 +4637,8 @@
     },
     {
       "stamp": "el:clouds_06",
-      "x": 134,
-      "y": 4,
+      "x": 148,
+      "y": 3,
       "pal": 0
     },
     {
@@ -4723,8 +4711,8 @@
     {
       "kind": 3,
       "label": "Skeleton Archer",
-      "x": 712,
-      "y": 72,
+      "x": 744,
+      "y": 88,
       "vx": 0,
       "minx": 0,
       "maxx": 0,
@@ -4753,7 +4741,7 @@
     {
       "kind": 3,
       "label": "Skeleton Archer",
-      "x": 1056,
+      "x": 1080,
       "y": 56,
       "vx": 0,
       "minx": 0,

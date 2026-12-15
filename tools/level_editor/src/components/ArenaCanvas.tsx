@@ -902,14 +902,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             ctx.lineTo(en.maxx * zoom + cellPx * 0.5, ey + cellPx * 0.5);
             ctx.stroke();
           }
-          ctx.fillStyle = en.kind === 2 ? '#e040fb' : en.kind === 3 ? '#ff9800' : '#f85149';
+          ctx.fillStyle = en.kind === 2 ? '#e040fb' : en.kind === 3 ? '#ff9800' : en.kind === 4 ? '#ff1744' : '#f85149';
           ctx.fillRect(ex, ey, cellPx * 1.2, cellPx * 1.2);
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 1;
           ctx.strokeRect(ex, ey, cellPx * 1.2, cellPx * 1.2);
           ctx.fillStyle = '#ffffff';
           ctx.font = 'bold 8px monospace';
-          const tag = en.kind === 2 ? 'T' : en.kind === 3 ? 'A' : 'W';
+          const tag = en.kind === 2 ? 'T' : en.kind === 3 ? 'A' : en.kind === 4 ? 'N' : 'W';
           ctx.fillText(`${tag}${i + 1}`, ex + 2, ey - 2);
           ctx.restore();
         });

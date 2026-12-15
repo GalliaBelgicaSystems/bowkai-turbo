@@ -4767,11 +4767,155 @@ def build_chr():
     #   4KB Bank 46 (1KB 184..187):     Level 2 Normal Japan (Bamboo Hills & Village Outskirts)
     #   4KB Bank 47 (1KB 188..191):     Level 3 Normal Japan (Mountain Shrine & Temple Grounds)
     #   1KB Banks 192..255 (64 KB):     64 spare 1KB CHR banks for future expansion
+    # Build Adventure Traversal R4 1KB banks (1KB 179 & 1KB 182) containing the 5-pose
+    # Running Ninja enemy (0x80..0x93) + 3-frame spinning Shuriken (0x94..0x96) + split
+    # Powerup Pickup Labels (0x98..0xB5: labels 1..5 in Bank 179, labels 6..9 in Bank 182)
+    # + Drill/Bramble/Brick Chunk (0xB6..0xBF, copied verbatim from pt1_adv_enemies).
+    _nj_en_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "ninja-enemy.png")).convert("RGBA")
+    _nj_en_px = _nj_en_im.load()
+    _nj_en_boxes = [
+        (56, 579, 428, 950),    # 0x80..0x83: run_1 (facing right)
+        (492, 580, 864, 950),   # 0x84..0x87: run_2
+        (928, 580, 1299, 949),  # 0x88..0x8B: throw_windup
+        (1364, 579, 1738, 949), # 0x8C..0x8F: throw_release
+        (1799, 580, 2172, 950), # 0x90..0x93: throw_follow
+    ]
+    _nj_eye_slits = [(5, 13), (5, 13), (5, 11), (5, 10), (5, 11)]
+    _nj_shur_boxes = [
+        (2233, 714, 2344, 816), # 0x94: shuriken_1
+        (2396, 714, 2509, 816), # 0x95: shuriken_2
+        (2561, 714, 2674, 816), # 0x96: shuriken_3
+    ]
+
+    def _nj_cls_body(r, g, b, a):
+        if a < 128 or (r > 238 and g > 238 and b > 238):
+            return 0
+        if r > 130 and r > g * 1.45 and r > b * 1.55:
+            return 2  # crimson flowing scarf
+        lum = 0.299 * r + 0.587 * g + 0.114 * b
+        if lum >= 145 or (r > 180 and g > 130 and b > 95):
+            return 3  # peach skin, eyes, shin-guard / shuriken highlights
+        return 1      # dark shinobi outfit & outline
+
+    def _nj_extract_16x16(box, eye_rc):
+        x0, y0, x1, y1 = box
+        bw, bh = x1 - x0, y1 - y0
+        cx_lines = {x for x in range(x0, x1)
+                    if sum(1 for y in range(y0, y1) if _nj_en_px[x, y][0] < 70 and _nj_en_px[x, y][1] < 70 and _nj_en_px[x, y][2] < 70) > bh * 0.85}
+        cy_lines = {y for y in range(y0, y1)
+                    if sum(1 for x in range(x0, x1) if _nj_en_px[x, y][0] < 70 and _nj_en_px[x, y][1] < 70 and _nj_en_px[x, y][2] < 70) > bw * 0.85}
+        xs, ys = [], []
+        for y in range(y0, y1):
+            if y in cy_lines: continue
+            for x in range(x0, x1):
+                if x in cx_lines: continue
+                if _nj_cls_body(*_nj_en_px[x, y]) != 0:
+                    xs.append(x); ys.append(y)
+        ax0, ay0, ax1, ay1 = min(xs), min(ys), max(xs) + 1, max(ys) + 1
+        aw, ah = ax1 - ax0, ay1 - ay0
+        sc = min(16.0 / aw, 16.0 / ah)
+        nw = max(1, min(16, int(round(aw * sc))))
+        nh = max(1, min(16, int(round(ah * sc))))
+        ox = (16 - nw) // 2
+        oy = 16 - nh
+        grid = [[0] * 16 for _ in range(16)]
+        for ty in range(nh):
+            sy0 = ay0 + int(ty * ah / nh)
+            sy1 = max(sy0 + 1, ay0 + int((ty + 1) * ah / nh))
+            for tx in range(nw):
+                sx0 = ax0 + int(tx * aw / nw)
+                sx1 = max(sx0 + 1, ax0 + int((tx + 1) * aw / nw))
+                cnt = [0, 0, 0, 0]
+                for sy in range(sy0, min(ay1, sy1)):
+                    if sy in cy_lines: continue
+                    for sx in range(sx0, min(ax1, sx1)):
+                        if sx in cx_lines: continue
+                        cnt[_nj_cls_body(*_nj_en_px[sx, sy])] += 1
+                fg = cnt[1] + cnt[2] + cnt[3]
+                tot = fg + cnt[0]
+                if tot == 0 or fg * 3 < tot:
+                    continue
+                if cnt[2] * 3 >= fg:
+                    grid[oy + ty][ox + tx] = 2
+                elif cnt[3] * 3 >= fg:
+                    grid[oy + ty][ox + tx] = 3
+                else:
+                    grid[oy + ty][ox + tx] = 1
+        grid[eye_rc[0]][eye_rc[1]] = 3
+        return grid
+
+    def _nj_extract_shur_8x8(box, idx):
+        x0, y0, x1, y1 = box
+        def cls(r, g, b, a):
+            if a < 128 or (r > 240 and g > 240 and b > 240):
+                return 0
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            if lum < 85: return 1
+            if lum >= 152: return 3
+            return 2
+        xs, ys = [], []
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                if cls(*_nj_en_px[x, y]) != 0:
+                    xs.append(x); ys.append(y)
+        ax0, ay0, ax1, ay1 = min(xs), min(ys), max(xs) + 1, max(ys) + 1
+        aw, ah = ax1 - ax0, ay1 - ay0
+        grid = [[0] * 8 for _ in range(8)]
+        for ty in range(8):
+            sy0 = ay0 + int(ty * ah / 8)
+            sy1 = max(sy0 + 1, ay0 + int((ty + 1) * ah / 8))
+            for tx in range(8):
+                sx0 = ax0 + int(tx * aw / 8)
+                sx1 = max(sx0 + 1, ax0 + int((tx + 1) * aw / 8))
+                cnt = [0, 0, 0, 0]
+                for sy in range(sy0, min(ay1, sy1)):
+                    for sx in range(sx0, min(ax1, sx1)):
+                        cnt[cls(*_nj_en_px[sx, sy])] += 1
+                fg = cnt[1] + cnt[2] + cnt[3]
+                tot = fg + cnt[0]
+                if tot == 0 or fg * 3 < tot:
+                    continue
+                if cnt[3] * 2 >= fg: grid[ty][tx] = 3
+                elif cnt[1] >= cnt[2]: grid[ty][tx] = 1
+                else: grid[ty][tx] = 2
+        if idx < 2:
+            grid[4][4] = 1  # crisp center axle hole on crisp shuriken frames
+        return grid
+
+    r4_ninja_lo = [bytes(16)] * 64
+    r4_ninja_hi = [bytes(16)] * 64
+    # Labels 1..5 at 0x80..0x9D (local 0x00..0x1D) in Bank 179; Labels 6..9 at 0x80..0x97 in Bank 182
+    # Keeps MIRROR SHIELD at exact 0x80..0x85 matching Arcade Bank 19 & verify_rom.lua!
+    for lbl_i, lbl_tiles in enumerate(pup_lbl_tiles_all):
+        if lbl_i < 5:
+            base = lbl_i * 6               # 0x80..0x9D in Bank 179
+            for t_off, tb in enumerate(lbl_tiles):
+                r4_ninja_lo[base + t_off] = tb
+        else:
+            base = (lbl_i - 5) * 6         # 0x80..0x97 in Bank 182
+            for t_off, tb in enumerate(lbl_tiles):
+                r4_ninja_hi[base + t_off] = tb
+    # Running Ninja 5 poses at 0x9E..0xB1 (local 0x1E..0x31), identical in both Bank 179 & 182
+    for p_idx, (p_box, eye_rc) in enumerate(zip(_nj_en_boxes, _nj_eye_slits)):
+        g16 = _nj_extract_16x16(p_box, eye_rc)
+        put_16x16_grid(r4_ninja_lo, 0x1E + p_idx * 4, g16)
+        put_16x16_grid(r4_ninja_hi, 0x1E + p_idx * 4, g16)
+    # 3-frame spinning Shuriken at 0xB2..0xB4 (local 0x32..0x34), identical in both Bank 179 & 182
+    for s_idx, s_box in enumerate(_nj_shur_boxes):
+        tb = encode_tile(_nj_extract_shur_8x8(s_box, s_idx))
+        r4_ninja_lo[0x32 + s_idx] = tb
+        r4_ninja_hi[0x32 + s_idx] = tb
+    # Preserve shared Drill rubble, Bramble bush, and Brick debris chunk (0xB6..0xBF -> local 0x36..0x3F)
+    for loc in range(0x36, 0x40):
+        r4_ninja_lo[loc] = pt1_adv_enemies[0x80 + loc]
+        r4_ninja_hi[loc] = pt1_adv_enemies[0x80 + loc]
+
     assert len(pose_banks_1k) == 67, f"Expected 67 pose_banks_1k, got {len(pose_banks_1k)}"
     nj_extra_1k = (
-        bytes(1024)                      # 1KB 179 pad
+        b"".join(r4_ninja_lo)            # 1KB 179: Ninja enemy + Shuriken + Labels 1..5 + B6..BF
         + b"".join(nj_lv1_w2_lo2k)       # 1KB 180..181 (2KB Level 1 water_02)
-        + bytes(2048)                    # 1KB 182..183 pad
+        + b"".join(r4_ninja_hi)          # 1KB 182: Ninja enemy + Shuriken + Labels 6..9 + B6..BF
+        + bytes(1024)                    # 1KB 183 pad
         + b"".join(pt0_nj_lv2)           # 1KB 184..187 (4KB Bank 46: Level 2)
         + b"".join(pt0_nj_lv3)           # 1KB 188..191 (4KB Bank 47: Level 3)
     )

@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 EN_SLIME = 1
 EN_BAT = 2
 EN_ARCHER = 3
+EN_NINJA = 4
 
 PUP_SHIELD = 1
 PUP_WINGS = 2

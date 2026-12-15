@@ -162,7 +162,11 @@ unsigned char adv_fire_arrow_b1(unsigned char owner, unsigned int wx, unsigned i
     a_py[best] = adv_clip_sy(wy, adv.cam_y);
     a_subx[best] = 0;
     a_suby[best] = 0;
-    if (kind == ARR_BOLT || kind == ARR_LASER) {
+    if (owner == 5) {
+        /* Running Ninja shuriken: steady horizontal flight faster than the ninja, jumpable */
+        a_vx[best] = (dir == DIR_W) ? -48 : 48;
+        a_vy[best] = 0;
+    } else if (kind == ARR_BOLT || kind == ARR_LASER) {
         a_vx[best] = adv_dir_vx_b[dir];
         a_vy[best] = adv_dir_vy_b[dir];
     } else if (turbo_mode) {
@@ -184,27 +188,30 @@ unsigned char adv_fire_arrow_b1(unsigned char owner, unsigned int wx, unsigned i
 /* Tall sprite HUD lives in BANK1 asm (_adv_draw_hud_b1 in crt0.s). */
 
 static unsigned char adv_append_hud(unsigned char *vbuf, unsigned char pos) {
-    unsigned char i;
+    unsigned char i, hp, am;
+    (void)vbuf;
     /* Tall stages draw the HUD as sprites; nothing to append to VRAM. */
     if (adv.rows > 26) return pos;
-    vbuf[pos++] = 0x20 | NT_UPD_HORZ;
-    vbuf[pos++] = 0x22;
-    vbuf[pos++] = (unsigned char)(1 + ADV_MAX_HP + MAX_AMMO);
-    for (i = 0; i < ADV_MAX_HP; i++) {
-        vbuf[pos++] = (i < adv.hp) ? TILE_HEART_FULL : TILE_HEART_NONE;
-    }
-    vbuf[pos++] = TILE_EMPTY;
-    for (i = 0; i < MAX_AMMO; i++) {
-        vbuf[pos++] = (i < p_ammo[0]) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
-    }
+    hp = adv.hp;
+    am = p_ammo[0];
+    vram_buf[pos++] = 0x20 | NT_UPD_HORZ;
+    vram_buf[pos++] = 0x22;
+    vram_buf[pos++] = (unsigned char)(1 + ADV_MAX_HP + MAX_AMMO);
+    vram_buf[pos++] = (hp > 0) ? TILE_HEART_FULL : TILE_HEART_NONE;
+    vram_buf[pos++] = (hp > 1) ? TILE_HEART_FULL : TILE_HEART_NONE;
+    vram_buf[pos++] = (hp > 2) ? TILE_HEART_FULL : TILE_HEART_NONE;
+    vram_buf[pos++] = TILE_EMPTY;
+    vram_buf[pos++] = (am > 0) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
+    vram_buf[pos++] = (am > 1) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
+    vram_buf[pos++] = (am > 2) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
     if (adv.boss_lock) {
-        vbuf[pos++] = 0x20 | NT_UPD_HORZ;
-        vbuf[pos++] = 0x34;
-        vbuf[pos++] = (unsigned char)(2 + adv.boss_max_hp);
-        vbuf[pos++] = 'B';
-        vbuf[pos++] = ':';
+        vram_buf[pos++] = 0x20 | NT_UPD_HORZ;
+        vram_buf[pos++] = 0x34;
+        vram_buf[pos++] = (unsigned char)(2 + adv.boss_max_hp);
+        vram_buf[pos++] = 'B';
+        vram_buf[pos++] = ':';
         for (i = 0; i < adv.boss_max_hp; i++) {
-            vbuf[pos++] = (i < adv.boss_hp) ? TILE_HEART_FULL : TILE_HEART_NONE;
+            vram_buf[pos++] = (i < adv.boss_hp) ? TILE_HEART_FULL : TILE_HEART_NONE;
         }
     }
     return pos;
@@ -513,9 +520,10 @@ static void adv_step_player(void) {
 
 static void adv_area_hit(unsigned int bx, unsigned int by, unsigned char is_bomb) {
     unsigned char k;
+    unsigned int bx24 = bx + 24;
     for (k = 0; k < MAX_ADV_ENEMIES; k++) {
         if (adv.en_type[k] == EN_NONE) continue;
-        if ((unsigned int)(bx + 24 - adv.en_x[k]) <= 48 && ABS_DIFF16_LT(by, adv.en_y[k] + 4, 24)) {
+        if ((unsigned int)(bx24 - adv.en_x[k]) <= 48 && ABS_DIFF16_LT(by, adv.en_y[k] + 4, 24)) {
             adv.en_type[k] = EN_NONE;
             adv_spawn_particle(adv.en_x[k], adv.en_y[k], is_bomb ? SPR_PUFF_L : SPR_SPARK, is_bomb ? 2 : 3);
         }
@@ -530,17 +538,17 @@ static void adv_area_hit(unsigned int bx, unsigned int by, unsigned char is_bomb
 }
 
 static unsigned char adv_emit_tile_clear(unsigned char *vbuf, unsigned char vpos, unsigned char cc, unsigned char cr) {
-    unsigned int cadr;
+    unsigned char r;
+    (void)vbuf;
     if (adv.rows > 26) {
         /* Tall maps: world row cr lives at NT row (cr+3)%30. */
-        unsigned char R = (unsigned char)((cr + ARENA_ROW_OFF) % 30);
-        cadr = ((cc & 32) ? NAMETABLE_B : NAMETABLE_A) + (((unsigned int)R) << 5) + (cc & 31);
+        r = (unsigned char)((cr + ARENA_ROW_OFF) % 30);
     } else {
-        cadr = ((cc & 32) ? NAMETABLE_B : NAMETABLE_A) + (((unsigned int)(cr + ARENA_ROW_OFF)) << 5) + (cc & 31);
+        r = (unsigned char)(cr + ARENA_ROW_OFF);
     }
-    vbuf[vpos++] = (unsigned char)(cadr >> 8);
-    vbuf[vpos++] = (unsigned char)(cadr & 0xFF);
-    vbuf[vpos++] = TILE_EMPTY;
+    vram_buf[vpos++] = (unsigned char)(((cc & 32) ? 0x24 : 0x20) | (r >> 3));
+    vram_buf[vpos++] = (unsigned char)(((r & 7) << 5) | (cc & 31));
+    vram_buf[vpos++] = TILE_EMPTY;
     return vpos;
 }
 
@@ -553,7 +561,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
     /* Flush any deferred cracked-tile nametable clears from earlier high-traffic frames.
        When the previous vram unit is still unapplied (!can_emit), leave the
        queue alone: popping here would overwrite the pending unit. */
-    while (can_emit && adv.crack_q_cnt > 0 && vpos <= 12) {
+    while (can_emit && adv.crack_q_cnt > 0 && vpos <= 9) {
         unsigned char qi = --adv.crack_q_cnt;
         unsigned char qc = adv.crack_q_c[qi];
         if ((unsigned int)((((unsigned int)qc << 3) + 7) - cam0) < 279) {
@@ -1066,6 +1074,7 @@ void adv_step_b1(unsigned char *vbuf) {
     } else {
         bank_adv_actors();
     }
+    if (!adv.boss_lock && (frame_cnt & 1)) bank_step_ninjas_b6();
 
     if (adv_custom_chr) bank_call_b11(3);
 

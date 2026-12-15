@@ -3337,6 +3337,26 @@
       "maxx": 1680,
       "tmr": 0,
       "label": "Wanyudo / Slime"
+    },
+    {
+      "kind": 4,
+      "x": 336,
+      "y": 184,
+      "vx": -1,
+      "minx": 0,
+      "maxx": 184,
+      "tmr": 18,
+      "label": "Running Ninja"
+    },
+    {
+      "kind": 4,
+      "x": 960,
+      "y": 184,
+      "vx": -1,
+      "minx": 0,
+      "maxx": 184,
+      "tmr": 18,
+      "label": "Running Ninja"
     }
   ],
   "adv_hazards": [],

@@ -193,7 +193,7 @@ export const Inspector: React.FC<InspectorProps> = ({
                   {advEnemies.map((en, i) => (
                     <div key={`en${i}`} className="bg-stamp-row">
                       <span>
-                        #{i + 1} {en.label || (en.kind === 2 ? 'Tengu / Bat' : en.kind === 3 ? 'Skeleton Archer' : 'Wanyudo / Slime')}
+                        #{i + 1} {en.label || (en.kind === 2 ? 'Tengu / Bat' : en.kind === 3 ? 'Skeleton Archer' : en.kind === 4 ? 'Running Ninja' : 'Wanyudo / Slime')}
                       </span>
                       <span className="muted">
                         ({en.x}, {en.y})

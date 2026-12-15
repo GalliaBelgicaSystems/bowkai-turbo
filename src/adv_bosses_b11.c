@@ -579,8 +579,10 @@ static void adv_step_new_bosses_b11(void) {
 
 unsigned int  adv_brk_bx;
 unsigned int  adv_brk_by;
-unsigned int  brk_x[MAX_BRK_DEBRIS];
-unsigned int  brk_y[MAX_BRK_DEBRIS];
+unsigned char brk_xl[MAX_BRK_DEBRIS];
+unsigned char brk_xh[MAX_BRK_DEBRIS];
+unsigned char brk_yl[MAX_BRK_DEBRIS];
+unsigned char brk_yh[MAX_BRK_DEBRIS];
 signed char   brk_vy[MAX_BRK_DEBRIS];
 unsigned char brk_active;
 
@@ -589,6 +591,7 @@ unsigned char brk_active;
    Reuses b11_* static scratch vars (0 new ADV_BSS bytes). */
 static void adv_custom_slope_ladder_b11(void) {
     if (!p_alive[0] || adv.clear) return;
+    if (adv.rows <= 26 && !fast_adv_slope_probe_b11()) return;
     b11_c = (adv.rows > 26) ? ((adv.cols > 64) ? 7 : 6) : 8;
     b11_u1 = adv.px + (PLR_W >> 1);
     b11_px = (unsigned char)(b11_u1 >> 3);
@@ -742,88 +745,71 @@ static void adv_step_custom_chk_b11(void) {
 }
 
 /* Animated 1-way cloud platforms (cycles cloud_1_way_06 <-> cloud_1_way_07).
-   Yields whenever adv_step_custom_chk_b11 or adv_step_b1 already queued VRAM. */
+   Yields whenever adv_step_custom_chk_b11, adv_step_b1, or bomb break already queued work.
+   Uses ASM flat-map tile probe + cell emitter (~80 cycles/tile). */
 static void adv_step_custom_cld_b11(void) {
-    unsigned char end_i, cam_c;
-    const unsigned char *frm;
-    if (adv.rows > 26 || !adv_cld_ncells || (frame_cnt & 3)) return;
+    if (adv.rows > 26 || !adv_cld_ncells || (frame_cnt & 7) || shake_tmr || adv.crack_q_cnt) return;
     if (adv_vram_ack != adv_vram_seq) return;
     b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
     b11_c = adv_cld_cnt[b11_a];
     if (!b11_c) return;
     b11_i = adv_cld_off[b11_a];
-    end_i = (unsigned char)(b11_i + b11_c);
+    b11_sp_tmr = (unsigned char)(b11_i + b11_c);
     b11_b = (unsigned char)((frame_cnt >> 4) & 1);
-    frm = b11_b ? adv_cld_frm[1] : adv_cld_frm[0];
-    cam_c = (unsigned char)(adv.cam_x >> 3);
-    b11_sp_tmr = 0;
-    for (; b11_i < end_i; b11_i++) {
+    b11_sp_sx = b11_b ? adv_cld_frm[1][0] : adv_cld_frm[0][0];
+    zp_sx = (unsigned char)(adv.cam_x >> 3);
+    zp_tmp = 0;
+    for (; b11_i < b11_sp_tmr; b11_i++) {
         b11_px = adv_cld_col[b11_i];
-        /* 8-bit unsigned range check covers [cam_c - 3 .. cam_c + 34) */
-        if ((unsigned char)(b11_px + 3 - cam_c) >= 38) continue;
+        if ((unsigned char)(b11_px + 3 - zp_sx) >= 38) continue;
         b11_py = adv_cld_row[b11_i];
-        if (arena_map[((unsigned int)(b11_py + adv_cld_dy[0]) << 8) | (b11_px + adv_cld_dx[0])] == frm[0]) continue;
+        zp_py = (unsigned char)(b11_py + adv_cld_dy[0]);
+        if (fast_flat_tile_b11((unsigned char)(b11_px + adv_cld_dx[0])) == b11_sp_sx) continue;
         for (b11_c = 0; b11_c < adv_cld_ncells; b11_c++) {
-            b11_sp_sx = (unsigned char)(b11_px + adv_cld_dx[b11_c]);
-            b11_sp_sy = (unsigned char)(b11_py + adv_cld_dy[b11_c]);
-            b11_a = frm[b11_c];
-            arena_map[((unsigned int)b11_sp_sy << 8) | b11_sp_sx] = b11_a;
-            b11_u1 = (unsigned int)b11_sp_sx << 3;
-            if (b11_u1 >= adv.cam_x && b11_u1 < adv.cam_x + 256 && b11_sp_tmr < 93) {
-                b11_u2 = ((b11_sp_sx & 32) ? NAMETABLE_B : NAMETABLE_A) +
-                         (((unsigned int)(b11_sp_sy + ARENA_ROW_OFF)) << 5) + (b11_sp_sx & 31);
-                vram_buf[b11_sp_tmr++] = MSB(b11_u2);
-                vram_buf[b11_sp_tmr++] = LSB(b11_u2);
-                vram_buf[b11_sp_tmr++] = b11_a;
-            }
+            zp_px = (unsigned char)(b11_px + adv_cld_dx[b11_c]);
+            zp_py = (unsigned char)(b11_py + adv_cld_dy[b11_c]);
+            zp_st = b11_b ? adv_cld_frm[1][b11_c] : adv_cld_frm[0][b11_c];
+            fast_adv_put_cell_b11();
         }
+        break;
     }
-    if (b11_sp_tmr) {
-        vram_buf[b11_sp_tmr] = NT_UPD_EOF;
+    if (zp_tmp) {
+        vram_buf[zp_tmp] = NT_UPD_EOF;
         set_vram_update(vram_buf);
         adv_vram_seq++;
     }
 }
 
-/* Slow animated water (top_water_1 <-> top_water_3) for custom tileset stages. */
+/* Slow animated water (top_water_1 <-> top_water_3) for custom tileset stages.
+   Uses ASM flat-map probe + cell emitter (~1500 cycles vs ~21800 in C). */
 static void adv_step_custom_wtr_b11(void) {
-    unsigned char end_i, cam_c;
-    const unsigned char *frm;
-    if (adv.rows > 26 || !adv_wtr_ncells || (frame_cnt & 3) != 2) return;
+    if (adv.rows > 26 || !adv_wtr_ncells || (frame_cnt & 7) != 2 || shake_tmr || adv.crack_q_cnt) return;
     if (adv_vram_ack != adv_vram_seq) return;
     b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
     b11_c = adv_wtr_cnt[b11_a];
     if (!b11_c) return;
     b11_i = adv_wtr_off[b11_a];
-    end_i = (unsigned char)(b11_i + b11_c);
+    b11_sp_tmr = (unsigned char)(b11_i + b11_c);
     b11_b = (unsigned char)((frame_cnt >> 5) & 1);
-    frm = b11_b ? adv_wtr_frm[1] : adv_wtr_frm[0];
-    cam_c = (unsigned char)(adv.cam_x >> 3);
-    b11_sp_tmr = 0;
-    for (; b11_i < end_i; b11_i++) {
+    b11_sp_sx = b11_b ? adv_wtr_frm[1][0] : adv_wtr_frm[0][0];
+    zp_sx = (unsigned char)(adv.cam_x >> 3);
+    zp_tmp = 0;
+    for (; b11_i < b11_sp_tmr; b11_i++) {
         b11_px = adv_wtr_col[b11_i];
-        /* 8-bit unsigned range check covers [cam_c - 4 .. cam_c + 34) */
-        if ((unsigned char)(b11_px + 4 - cam_c) >= 39) continue;
+        if ((unsigned char)(b11_px + 4 - zp_sx) >= 39) continue;
         b11_py = adv_wtr_row[b11_i];
-        if (arena_map[((unsigned int)(b11_py + adv_wtr_dy[0]) << 8) | (b11_px + adv_wtr_dx[0])] == frm[0]) continue;
-        if (b11_sp_tmr > 69) break;
+        zp_py = (unsigned char)(b11_py + adv_wtr_dy[0]);
+        if (fast_flat_tile_b11((unsigned char)(b11_px + adv_wtr_dx[0])) == b11_sp_sx) continue;
         for (b11_c = 0; b11_c < adv_wtr_ncells; b11_c++) {
-            b11_sp_sx = (unsigned char)(b11_px + adv_wtr_dx[b11_c]);
-            b11_sp_sy = (unsigned char)(b11_py + adv_wtr_dy[b11_c]);
-            b11_a = frm[b11_c];
-            arena_map[((unsigned int)b11_sp_sy << 8) | b11_sp_sx] = b11_a;
-            b11_u1 = (unsigned int)b11_sp_sx << 3;
-            if (b11_u1 >= adv.cam_x && b11_u1 < adv.cam_x + 256) {
-                b11_u2 = ((b11_sp_sx & 32) ? NAMETABLE_B : NAMETABLE_A) +
-                         (((unsigned int)(b11_sp_sy + ARENA_ROW_OFF)) << 5) + (b11_sp_sx & 31);
-                vram_buf[b11_sp_tmr++] = MSB(b11_u2);
-                vram_buf[b11_sp_tmr++] = LSB(b11_u2);
-                vram_buf[b11_sp_tmr++] = b11_a;
-            }
+            zp_px = (unsigned char)(b11_px + adv_wtr_dx[b11_c]);
+            zp_py = (unsigned char)(b11_py + adv_wtr_dy[b11_c]);
+            zp_st = b11_b ? adv_wtr_frm[1][b11_c] : adv_wtr_frm[0][b11_c];
+            fast_adv_put_cell_b11();
         }
+        break;
     }
-    if (b11_sp_tmr) {
-        vram_buf[b11_sp_tmr] = NT_UPD_EOF;
+    if (zp_tmp) {
+        vram_buf[zp_tmp] = NT_UPD_EOF;
         set_vram_update(vram_buf);
         adv_vram_seq++;
     }
@@ -843,130 +829,103 @@ static void adv_custom_clouds_b11(void) {
     fast_adv_pcloud_oam_b11();
 }
 
-/* Break 2x2 breakable blocks hit by a detonating Bomb Arrow into 4 falling SMB-style chunks. */
-static void adv_spawn_brk_4_b11(unsigned char c0, unsigned char r0) {
-    unsigned char base, k;
-    unsigned int wx0 = (unsigned int)c0 << 3;
-    unsigned int wy0 = ((unsigned int)r0 << 3) + ARENA_Y_TOP;
-    base = (brk_vy[0] == 127 && brk_vy[1] == 127 && brk_vy[2] == 127 && brk_vy[3] == 127) ? 0 : 4;
-    for (k = 0; k < 4; k++) {
-        brk_x[base + k] = wx0 + ((k & 1) ? 8 : 0);
-        brk_y[base + k] = wy0 + ((k & 2) ? 8 : 0);
-        brk_vy[base + k] = (k & 2) ? -5 : -8;
+/* Break 2x2 breakable blocks hit by a detonating Bomb Arrow into 4 falling SMB-style chunks.
+   Uses only static/ZP scratch (0 software-stack locals). */
+static void adv_spawn_brk_4_b11(void) {
+    /* Inputs: zp_subx = c0, zp_suby = r0 */
+    b11_u1 = (unsigned int)zp_subx << 3;
+    b11_u2 = ((unsigned int)zp_suby << 3) + ARENA_Y_TOP;
+    zp_tmp = (brk_vy[0] == 127 && brk_vy[1] == 127 && brk_vy[2] == 127 && brk_vy[3] == 127) ? 0 : 4;
+    for (zp_i = 0; zp_i < 4; zp_i++) {
+        b11_minx = b11_u1 + ((zp_i & 1) ? 8 : 0);
+        b11_maxx = b11_u2 + ((zp_i & 2) ? 8 : 0);
+        b11_sp_tmr = (unsigned char)(zp_tmp + zp_i);
+        brk_xl[b11_sp_tmr] = (unsigned char)b11_minx;
+        brk_xh[b11_sp_tmr] = (unsigned char)(b11_minx >> 8);
+        brk_yl[b11_sp_tmr] = (unsigned char)b11_maxx;
+        brk_yh[b11_sp_tmr] = (unsigned char)(b11_maxx >> 8);
+        brk_vy[b11_sp_tmr] = (zp_i & 2) ? -5 : -8;
     }
     brk_active = 1;
 }
 
 static void adv_bomb_brk_b11(void) {
-    unsigned char slot, lo, hi, sh, cx, cy, dx, dy, qc, qr, t, broke = 0;
-    signed char dc, dr;
-    slot = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
-    lo = adv_brk_lo_ov[slot];
-    hi = adv_brk_hi_ov[slot];
-    if (lo >= hi || adv_brk_by < ARENA_Y_TOP) return;
-    sh = (adv.rows > 26) ? ((adv.cols > 64) ? 7 : 6) : 8;
-    cx = (unsigned char)(adv_brk_bx >> 3);
-    cy = (unsigned char)((adv_brk_by - ARENA_Y_TOP) >> 3);
-    for (dr = -1; dr <= 1; dr++) {
-        signed int rr = (signed int)cy + dr;
-        if (rr < 0 || rr >= (signed int)adv.rows) continue;
-        for (dc = -1; dc <= 1; dc++) {
-            signed int cc = (signed int)cx + dc;
-            unsigned char c0, r0, quad;
-            if (cc < 0 || cc >= (signed int)adv.cols) continue;
-            t = arena_map[((unsigned int)rr << sh) | (unsigned char)cc];
-            if (t < lo || t >= hi) continue;
+    /* Zero stack locals: b11_a=lo, b11_b=hi, b11_c=sh, b11_px=cx, b11_py=cy,
+       b11_sp_sx=r_min..r_max, b11_sp_sy=c_min..c_max, zp_sx=rr, zp_sy=cc,
+       zp_st=broke, zp_subx=c0, zp_suby=r0, zp_px=qc, zp_py=qr */
+    b11_i = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
+    b11_a = adv_brk_lo_ov[b11_i];
+    b11_b = adv_brk_hi_ov[b11_i];
+    if (b11_a >= b11_b || adv_brk_by < ARENA_Y_TOP) return;
+    if (adv.rows <= 26) {
+        zp_st = b11_a;
+        zp_sa = b11_b;
+        fast_adv_bomb_brk_b11();
+        return;
+    }
+    b11_c = (adv.rows > 26) ? ((adv.cols > 64) ? 7 : 6) : 8;
+    b11_px = (unsigned char)(adv_brk_bx >> 3);
+    b11_py = (unsigned char)((adv_brk_by - ARENA_Y_TOP) >> 3);
+    b11_sp_sx = (b11_py > 0) ? (unsigned char)(b11_py - 1) : 0;
+    zp_sa = (unsigned char)(b11_py + 1);
+    if (zp_sa >= adv.rows) zp_sa = (unsigned char)(adv.rows - 1);
+    b11_sp_sy = (b11_px > 0) ? (unsigned char)(b11_px - 1) : 0;
+    b11_sp_vx = (signed char)((b11_px + 1 < adv.cols) ? (b11_px + 1) : (adv.cols - 1));
+    zp_st = 0;
+
+    for (zp_sx = b11_sp_sx; zp_sx <= zp_sa; zp_sx++) {
+        for (zp_sy = b11_sp_sy; zp_sy <= (unsigned char)b11_sp_vx; zp_sy++) {
+            b11_u1 = (b11_c == 8) ? (((unsigned int)zp_sx << 8) | zp_sy)
+                                  : (((unsigned int)zp_sx << b11_c) | zp_sy);
+            b11_i = arena_map[b11_u1];
+            if (b11_i < b11_a || b11_i >= b11_b) continue;
             if (adv.crack_q_cnt > 4) break;
-            quad = (unsigned char)((t - lo) & 3);
-            c0 = (unsigned char)cc;
-            if ((quad & 1) && c0 > 0) c0--;
-            r0 = (unsigned char)rr;
-            if ((quad & 2) && r0 > 0) r0--;
-            for (dy = 0; dy < 2; dy++) {
-                qr = (unsigned char)(r0 + dy);
-                if (qr >= adv.rows) continue;
-                for (dx = 0; dx < 2; dx++) {
-                    qc = (unsigned char)(c0 + dx);
-                    if (qc >= adv.cols) continue;
-                    t = arena_map[((unsigned int)qr << sh) | qc];
-                    if (t >= lo && t < hi) {
-                        arena_map[((unsigned int)qr << sh) | qc] = TILE_EMPTY;
+            b11_i = (unsigned char)((b11_i - b11_a) & 3);
+            zp_subx = zp_sy;
+            if ((b11_i & 1) && zp_subx > 0) zp_subx--;
+            zp_suby = zp_sx;
+            if ((b11_i & 2) && zp_suby > 0) zp_suby--;
+            for (zp_py = zp_suby; zp_py < (unsigned char)(zp_suby + 2) && zp_py < adv.rows; zp_py++) {
+                for (zp_px = zp_subx; zp_px < (unsigned char)(zp_subx + 2) && zp_px < adv.cols; zp_px++) {
+                    b11_u1 = (b11_c == 8) ? (((unsigned int)zp_py << 8) | zp_px)
+                                          : (((unsigned int)zp_py << b11_c) | zp_px);
+                    b11_i = arena_map[b11_u1];
+                    if (b11_i >= b11_a && b11_i < b11_b) {
+                        arena_map[b11_u1] = TILE_EMPTY;
                         if (adv.crack_q_cnt < 8) {
-                            adv.crack_q_c[adv.crack_q_cnt] = qc;
-                            adv.crack_q_r[adv.crack_q_cnt] = qr;
+                            adv.crack_q_c[adv.crack_q_cnt] = zp_px;
+                            adv.crack_q_r[adv.crack_q_cnt] = zp_py;
                             adv.crack_q_cnt++;
                         }
                     }
                 }
             }
-            adv_spawn_brk_4_b11(c0, r0);
-            broke = 1;
+            adv_spawn_brk_4_b11();
+            zp_st = 1;
         }
     }
-    if (broke && shake_tmr < 6) shake_tmr = 6;
-}
-
-static void adv_step_brk_debris_b11(void) {
-    unsigned char i, any = 0;
-    signed char dy, vy;
-    for (i = 0; i < MAX_BRK_DEBRIS; i++) {
-        vy = brk_vy[i];
-        if (vy == 127) continue;
-        if (i & 1) brk_x[i]++;
-        else if (brk_x[i] > 0) brk_x[i]--;
-        dy = (vy >= 0) ? (signed char)(vy >> 1) : (signed char)(-((-vy) >> 1));
-        if ((signed int)brk_y[i] + dy < 0) { brk_vy[i] = 127; continue; }
-        brk_y[i] = (unsigned int)((signed int)brk_y[i] + dy);
-        if (vy < 16) brk_vy[i] = (signed char)(vy + 1);
-        if (brk_y[i] >= adv.cam_y + 240) { brk_vy[i] = 127; continue; }
-        any = 1;
-    }
-    if (!any) brk_active = 0;
+    if (zp_st && shake_tmr < 6) shake_tmr = 6;
 }
 
 /* Push any 8x8 player OAM sprite (from zp_sx..spr_idx) overlapping a Torii right-leg
    tile behind BG so the hero walks in front of the left leg and behind the right leg.
-   Uses a fast 2-row pre-check + X-overlap test (~150 cycles, 0 lag). */
+   Uses only ZP/static scratch (0 stack locals, ~350 cycles). */
 static void adv_torii_behind_b11(void) {
-    unsigned char r, c, hit = 0, leg_c = 0;
-    unsigned char t0, t1, t2;
-    signed int leg_sx, spx;
     b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
     if (!adv_torii_has[b11_a]) return;
-    t0 = adv_torii_rleg[0];
-    t1 = adv_torii_rleg[1];
-    t2 = adv_torii_rleg[2];
+    zp_st = adv_torii_rleg[0];
+    zp_sa = adv_torii_rleg[1];
+    zp_sy = adv_torii_rleg[2];
 
     if (adv.rows <= 26) {
-        b11_sp_sy = (adv.py >= ARENA_Y_TOP) ? (unsigned char)((adv.py - ARENA_Y_TOP) >> 3) : 0;
-        b11_sp_tmr = (adv.py + 13 >= ARENA_Y_TOP) ? (unsigned char)((adv.py + 13 - ARENA_Y_TOP) >> 3) : 0;
-        if (b11_sp_tmr >= adv.rows) b11_sp_tmr = (unsigned char)(adv.rows - 1);
-        b11_px = (adv.px >= 4) ? (unsigned char)((adv.px - 4) >> 3) : 0;
-        b11_sp_sx = (unsigned char)((adv.px + 17) >> 3);
-        if (b11_sp_sx >= adv.cols) b11_sp_sx = (unsigned char)(adv.cols - 1);
+        if (!fast_adv_torii_behind_b11()) return;
 
-        r = b11_sp_sy;
-        for (;;) {
-            const unsigned char *rowp = &arena_map[(unsigned int)r << 8];
-            for (c = b11_px; c <= b11_sp_sx; c++) {
-                b11_a = rowp[c];
-                if (b11_a == t0 || b11_a == t1 || b11_a == t2) {
-                    hit = 1;
-                    leg_c = c;
-                    break;
-                }
-            }
-            if (hit || r == b11_sp_tmr) break;
-            r = b11_sp_tmr;
-        }
-        if (!hit) return;
-
-        leg_sx = (signed int)(((unsigned int)leg_c << 3) - adv.cam_x);
+        b11_u2 = ((unsigned int)zp_subx << 3) - adv.cam_x;
         b11_c = spr_idx;
         for (b11_i = zp_sx; b11_i < b11_c; b11_i += 4) {
             if (OAM_BUF[b11_i] >= 239) continue;
-            spx = (signed int)OAM_BUF[b11_i + 3];
-            if (spx + 7 >= leg_sx && spx <= leg_sx + 7) {
+            b11_u1 = (unsigned int)OAM_BUF[b11_i + 3];
+            if ((signed int)(b11_u1 + 7) >= (signed int)b11_u2 && (signed int)b11_u1 <= (signed int)(b11_u2 + 7)) {
                 OAM_BUF[b11_i + 2] |= OAM_BEHIND;
             }
         }
@@ -987,12 +946,12 @@ static void adv_torii_behind_b11(void) {
         b11_px = (unsigned char)(b11_u2 >> 3);
         b11_sp_sx = (unsigned char)((b11_u2 + 7) >> 3);
         if (b11_sp_sx >= adv.cols) b11_sp_sx = (unsigned char)(adv.cols - 1);
-        for (r = b11_sp_sy; r <= b11_sp_tmr; r++) {
-            for (c = b11_px; c <= b11_sp_sx; c++) {
-                b11_a = arena_map[((unsigned int)r << b11_b) | c];
-                if (b11_a == t0 || b11_a == t1 || b11_a == t2) {
+        for (zp_py = b11_sp_sy; zp_py <= b11_sp_tmr; zp_py++) {
+            for (zp_px = b11_px; zp_px <= b11_sp_sx; zp_px++) {
+                b11_a = arena_map[((unsigned int)zp_py << b11_b) | zp_px];
+                if (b11_a == zp_st || b11_a == zp_sa || b11_a == zp_sy) {
                     OAM_BUF[b11_i + 2] |= OAM_BEHIND;
-                    r = b11_sp_tmr;
+                    zp_py = b11_sp_tmr;
                     break;
                 }
             }
@@ -1007,5 +966,9 @@ void __fastcall__ adv_b11_dispatch(unsigned char fn) {
     else if (fn == 5) adv_bomb_brk_b11();
     else if (fn == 6) adv_torii_behind_b11();
     else if (fn == 7) adv_custom_clouds_b11();
-    else              { adv_custom_slope_ladder_b11(); if (brk_active) adv_step_brk_debris_b11(); }
+    else              {
+        adv_custom_slope_ladder_b11();
+        if (brk_active == 1) fast_adv_step_brk_b11();
+        else if (brk_active) brk_active = 1;
+    }
 }

@@ -768,7 +768,7 @@ void adv_decode_zone0_b6(unsigned char stage) {
         adv.en_type[c] = e->type;
         adv.en_x[c] = e->x; adv.en_y[c] = e->y;
         adv.en_vx[c] = e->vx;
-        adv.en_vy[c] = (e->type == EN_BAT && e->vx == 0 && e->tmr) ? -1 : 1;
+        adv.en_vy[c] = (e->type == EN_NINJA) ? 0 : ((e->type == EN_BAT && e->vx == 0 && e->tmr) ? -1 : 1);
         adv.en_hp[c] = 1;
         adv.en_minx[c] = e->minx; adv.en_maxx[c] = e->maxx;
         adv.en_tmr[c] = e->tmr;

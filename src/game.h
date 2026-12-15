@@ -167,6 +167,16 @@
 #define SPR_TENGU_EN_0   0x70   /* CHR1 bank 13: 16x16 Flying Tengu enemy (4 frames: 0x70..0x7C) */
 #define SPR_SENTRY16_IDLE 0xC0  /* CHR1 bank 13: 16x16 Hooded Shadow Archer sentry (idle) */
 #define SPR_SENTRY16_DRAW 0xC4  /* CHR1 bank 13: 16x16 Hooded Shadow Archer sentry (drawing bow) */
+#define SPR_NINJA_RUN1    0x9E  /* R4 bank 179/182: 16x16 Running Ninja run_1 (facing right) */
+#define SPR_NINJA_RUN2    0xA2  /* R4 bank 179/182: 16x16 Running Ninja run_2 */
+#define SPR_NINJA_WINDUP  0xA6  /* R4 bank 179/182: 16x16 Running Ninja throw_windup */
+#define SPR_NINJA_RELEASE 0xAA  /* R4 bank 179/182: 16x16 Running Ninja throw_release */
+#define SPR_NINJA_FOLLOW  0xAE  /* R4 bank 179/182: 16x16 Running Ninja throw_follow */
+#define SPR_NINJA_SHUR0   0xB2  /* R4 bank 179/182: 8x8 Shuriken frame 0 */
+#define SPR_NINJA_SHUR1   0xB3  /* R4 bank 179/182: 8x8 Shuriken frame 1 */
+#define SPR_NINJA_SHUR2   0xB4  /* R4 bank 179/182: 8x8 Shuriken frame 2 */
+#define R4_ADV_NINJA_LO   179   /* 1KB R4 bank: Ninja + Shuriken + Pickup labels 1..5 + B6..BF */
+#define R4_ADV_NINJA_HI   182   /* 1KB R4 bank: Ninja + Shuriken + Pickup labels 6..9 + B6..BF */
 #define SPR_TELE_F0      0xC8   /* CHR1 bank 13: Zone teleport beam F0 (16x8 H-mirrored) */
 #define SPR_TELE_F1      0xC9   /* CHR1 bank 13: Zone teleport beam F1 (16x40 H-mirrored) */
 #define SPR_TELE_F2_BASE 0xCE   /* CHR1 bank 13: Zone teleport beam F2 base (32x16 H-mirrored) */
@@ -465,6 +475,7 @@ void __fastcall__ fast_arrow_save(void);
 #define EN_SLIME        1
 #define EN_BAT          2
 #define EN_ARCHER       3
+#define EN_NINJA        4
 
 /* Adventure hazard kinds; ah_active holds the type, so a firebar is exactly
    HZ_FIREBAR (every bar renders and collides as one tip ball). */
@@ -745,10 +756,22 @@ extern unsigned int adv_pwy[MAX_PARTICLES];
 #define MAX_BRK_DEBRIS 8
 extern unsigned int  adv_brk_bx;
 extern unsigned int  adv_brk_by;
-extern unsigned int  brk_x[MAX_BRK_DEBRIS];
-extern unsigned int  brk_y[MAX_BRK_DEBRIS];
+extern unsigned char brk_xl[MAX_BRK_DEBRIS];
+extern unsigned char brk_xh[MAX_BRK_DEBRIS];
+extern unsigned char brk_yl[MAX_BRK_DEBRIS];
+extern unsigned char brk_yh[MAX_BRK_DEBRIS];
 extern signed char   brk_vy[MAX_BRK_DEBRIS];
 extern unsigned char brk_active;
+void fast_adv_step_brk_b11(void);
+void fast_adv_draw_brk_b2(void);
+void fast_adv_pt_oam_b2(void);
+void fast_adv_en_oam_b2(void);
+void fast_adv_pup_oam_b2(void);
+unsigned char __fastcall__ fast_flat_tile_b11(unsigned char col);
+void fast_adv_put_cell_b11(void);
+unsigned char fast_adv_slope_probe_b11(void);
+unsigned char fast_adv_torii_behind_b11(void);
+void fast_adv_bomb_brk_b11(void);
 extern unsigned char adv_stage_opt;
 extern unsigned char adv_hero;      /* 0=Bowkai, 1=Samurai, 2=Ninja, 3=Ashigaru */
 extern unsigned char adv_godmode;  /* 1=GODMODE (player can't die), 0=normal */
@@ -820,6 +843,8 @@ void bank_hurt_player(unsigned char is_pit);
 unsigned char bank_fire_arrow(unsigned char owner, unsigned int wx, unsigned int wy,
                               unsigned char dir, unsigned char kind);
 void bank_sfx(unsigned char id);
+void bank_step_ninjas_b6(void);
+void adv_step_ninjas_b6(void);
 void bank_bot_update(void);
 void bank_arena_load(unsigned char idx);
 void bank_arena_restore(unsigned char idx);

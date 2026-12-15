@@ -313,7 +313,7 @@ void adv_step_enemies_boss_b5(void) {
        Render stays 60Hz (smooth), player/arrows stay 60Hz (tight). */
     for (i = 0; i < MAX_ADV_ENEMIES; i++) {
         unsigned char et = adv.en_type[i];
-        if (et == EN_NONE) continue;
+        if (et == EN_NONE || et == EN_NINJA) continue;
         if (((i ^ frame_cnt) & 1) != 0) continue;
         ex = adv.en_x[i];
         if ((unsigned int)(ex + 24 - cam0) >= 304) continue;

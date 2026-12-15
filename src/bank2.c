@@ -463,11 +463,23 @@ static void draw_pup_msg_b2(void) {
     if (d_py >= 240) return;
     d_sx = (d_px >= 20) ? ((d_px <= 224) ? (unsigned char)(d_px - 18) : 206) : 2;
     d_sy = (d_py >= 22) ? (unsigned char)(d_py - 14) : 8;
-    d_d = (unsigned char)(pup_msg_id - 1);
-    d_d <<= 1;
+    if (game_mode == MODE_ADVENTURE && !adv.boss_lock) {
+        if (pup_msg_id <= 5) {
+            mmc3_set_r4(R4_ADV_NINJA_LO);
+            d_d = (unsigned char)(pup_msg_id - 1);
+        } else {
+            mmc3_set_r4(R4_ADV_NINJA_HI);
+            d_d = (unsigned char)(pup_msg_id - 6);
+        }
+        d_d <<= 1;
+        zp_st = (unsigned char)(SPR_PUP_LBL_BASE + d_d + (d_d << 1));
+    } else {
+        d_d = (unsigned char)(pup_msg_id - 1);
+        d_d <<= 1;
+        zp_st = (unsigned char)(SPR_PUP_LBL_BASE + d_d + (d_d << 1));
+    }
     zp_sx = d_sx;
     zp_sy = d_sy;
-    zp_st = (unsigned char)(SPR_PUP_LBL_BASE + d_d + (d_d << 1));
     zp_sa = (pup_msg_id <= 8) ? pup_pals2[pup_msg_id] : 0;
     fast_pup_banner_b2();
 }
@@ -649,8 +661,16 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
                     continue;
                 }
             }
-            zp_st = SPR_FIREBALL;
-            zp_sa = (frame_cnt & 2) ? 0 : 3;
+            if (a_owner[i] == 5) {
+                static const unsigned char shur_f[4] = {
+                    SPR_NINJA_SHUR0, SPR_NINJA_SHUR1, SPR_NINJA_SHUR2, SPR_NINJA_SHUR1
+                };
+                zp_st = shur_f[(frame_cnt >> 1) & 3];
+                zp_sa = 1;
+            } else {
+                zp_st = SPR_FIREBALL;
+                zp_sa = (frame_cnt & 2) ? 0 : 3;
+            }
         } else if (!adv.boss_lock && a_kind[i] != ARR_NORMAL &&
                    (a_state[i] == ARROW_FLYING || a_kind[i] == ARR_BOMB)) {
             zp_tmp++;
@@ -676,21 +696,7 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
         zp_sy = (unsigned char)(a_py[i] - 4);
         fast_spr();
     }
-    if (brk_active) {
-        for (i = 0; i < MAX_BRK_DEBRIS; i++) {
-            unsigned int ddx, ddy;
-            if (brk_vy[i] == 127) continue;
-            ddx = brk_x[i] - cam0;
-            if (ddx >= 248) continue;
-            ddy = brk_y[i] - adv.cam_y;
-            if (ddy >= 232) continue;
-            zp_sx = (unsigned char)ddx;
-            zp_sy = (unsigned char)ddy;
-            zp_st = SPR_BRICK_CHUNK;
-            zp_sa = (unsigned char)((((frame_cnt >> 2) + i) & 3) << 6);
-            fast_spr();
-        }
-    }
+    if (brk_active) fast_adv_draw_brk_b2();
     if (adv.boss_lock) {
         if (adv.boss_active && adv.boss_hp > 0 && adv.boss_type == BOSS_GASHADOKURO) {
             /* Render up to 3 long 48x16 spiky lance-tipped femur bones (6x2 sprites each, Pal 3) */
@@ -719,17 +725,7 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
         fast_particles_oam();
         return;
     }
-    for (i = 0; i < MAX_PARTICLES; i++) {
-        if (pt_tmr[i] == 0) continue;
-        if (pt_y[i] >= 232) continue;
-        /* pt_x cached in adv_step_b1; avoids a 16-bit subtract per particle. */
-        if (pt_x[i] >= 248) continue;
-        zp_sx = pt_x[i];
-        zp_sy = pt_y[i];
-        zp_st = pt_tile[i];
-        zp_sa = pt_pal[i];
-        fast_spr();
-    }
+    fast_adv_pt_oam_b2();
 }
 
 /* Draw Adventure P1 and dispatch to BANK11 for Torii right-leg OAM_BEHIND occlusion. */
@@ -814,60 +810,9 @@ static void adv_render_sprites_b2(void) {
         }
     }
 
-    /* Enemies (cull X before Y so offscreen enemies skip Y math completely) */
-    d_base = (unsigned char)(frame_cnt & 12); /* 0, 4, 8, 12: 4-frame 16x16 tile offset */
-    for (i = 0; i < MAX_ADV_ENEMIES; i++) {
-        unsigned char et = adv.en_type[i];
-        if (et == EN_NONE) continue;
-        dx = adv.en_x[i] - cam0;
-        if (dx >= 248) continue;
-        if (tall) {
-            unsigned int esy = adv.en_y[i] - cam1;
-            if (esy >= 224) continue;
-            zp_sy = (unsigned char)esy;
-        } else {
-            zp_sy = (unsigned char)adv.en_y[i];
-        }
-        /* All standard Adventure enemies are 16x16 hero-sized (CHR1 bank 13):
-           Wanyudo (0x60..0x6C), Flying Tengu (0x70..0x7C), Shadow Archer Sentry (0xC0/0xC4). */
-        zp_sx = (unsigned char)((unsigned char)dx - 4);
-        if (zp_sx < 240 && spr_idx < 240) {
-            zp_sy -= (et == EN_BAT) ? 4 : 8;
-            if (et <= EN_BAT) {
-                zp_st = (unsigned char)(((et == EN_SLIME) ? SPR_WANYUDO_0 : SPR_TENGU_EN_0) + d_base);
-                zp_sa = (adv.en_vx[i] >= 0) ? OAM_FLIP_H : 0;
-            } else {
-                zp_st = (adv.en_tmr[i] < 24) ? SPR_SENTRY16_DRAW : SPR_SENTRY16_IDLE;
-                zp_sa = (adv.px > adv.en_x[i]) ? (1 | OAM_FLIP_H) : 1;
-            }
-            fast_archer_oam();
-        }
-    }
-
-    /* Pickups (cull X first) */
-    d_d = (frame_cnt & 8) ? 1 : 0;
-    for (i = 0; i < MAX_ADV_PUPS; i++) {
-        unsigned char pt = adv.ap_type[i];
-        if (pt == PUP_NONE) continue;
-        dx = adv.ap_x[i] - cam0;
-        if (dx >= 248) continue;
-        if (tall) {
-            unsigned int psy = adv.ap_y[i] - cam1;
-            if (psy >= 224) continue;
-            zp_sy = (unsigned char)(psy - d_d);
-        } else {
-            zp_sy = (unsigned char)(adv.ap_y[i] - d_d);
-        }
-        if (pt == PUP_HEART) {
-            st = SPR_HEART;
-            sa = 0;
-        } else {
-            st = pup_tiles2[pt];
-            sa = pup_pals2[pt];
-        }
-        zp_sx = (unsigned char)dx; zp_st = st; zp_sa = sa;
-        fast_spr();
-    }
+    /* Enemies & Pickups via fast BANK2 ASM emitters */
+    fast_adv_en_oam_b2();
+    fast_adv_pup_oam_b2();
 
     /* Moving Sawblades (1) & rotating single-ball Firebars (tip ball only;
        reuses dx/ph, no new locals) */

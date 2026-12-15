@@ -325,7 +325,7 @@ def all_zone0(history=None):
 
 
 def _emit_entity_tables(lines, prefix, objs, proof_stage=None):
-    en_names = {0: "0", 1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER"}
+    en_names = {0: "0", 1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER", 4: "EN_NINJA"}
     pup_names = {
         0: "PUP_NONE", 1: "PUP_SHIELD", 2: "PUP_WINGS",
         3: "PUP_BOMB", 4: "PUP_DRILL", 5: "PUP_BOLT", 9: "PUP_HEART",
@@ -1003,7 +1003,7 @@ def main():
         "        adv.en_type[c] = e->type;",
         "        adv.en_x[c] = e->x; adv.en_y[c] = e->y;",
         "        adv.en_vx[c] = e->vx;",
-        "        adv.en_vy[c] = (e->type == EN_BAT && e->vx == 0 && e->tmr) ? -1 : 1;",
+        "        adv.en_vy[c] = (e->type == EN_NINJA) ? 0 : ((e->type == EN_BAT && e->vx == 0 && e->tmr) ? -1 : 1);",
         "        adv.en_hp[c] = 1;",
         "        adv.en_minx[c] = e->minx; adv.en_maxx[c] = e->maxx;",
         "        adv.en_tmr[c] = e->tmr;",

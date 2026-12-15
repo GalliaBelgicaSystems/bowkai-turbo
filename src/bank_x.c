@@ -115,3 +115,11 @@ void bank_arena_label(unsigned char idx, char *out, unsigned char max) {
     arena_menu_label_b3(idx, out, max);
     mmc1_set_bank(back);
 }
+
+/* BANK6 Running Ninja enemy AI (12KB free in BANK6, saves BANK5 space). */
+void bank_step_ninjas_b6(void) {
+    unsigned char back = mmc1_bank;
+    mmc1_set_bank(6);
+    adv_step_ninjas_b6();
+    mmc1_set_bank(back);
+}

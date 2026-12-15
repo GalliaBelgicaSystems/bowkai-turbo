@@ -4774,17 +4774,17 @@ def build_chr():
     _nj_en_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "ninja-enemy.png")).convert("RGBA")
     _nj_en_px = _nj_en_im.load()
     _nj_en_boxes = [
-        (56, 579, 428, 950),    # 0x80..0x83: run_1 (facing right)
-        (492, 580, 864, 950),   # 0x84..0x87: run_2
-        (928, 580, 1299, 949),  # 0x88..0x8B: throw_windup
-        (1364, 579, 1738, 949), # 0x8C..0x8F: throw_release
-        (1799, 580, 2172, 950), # 0x90..0x93: throw_follow
+        (60, 586, 424, 946),    # 0x9E..0xA1: run_1 (facing right, full 16px height)
+        (496, 586, 860, 946),   # 0xA2..0xA5: run_2
+        (932, 586, 1295, 945),  # 0xA6..0xA9: throw_windup
+        (1368, 586, 1734, 945), # 0xAA..0xAD: throw_release
+        (1803, 586, 2168, 946), # 0xAE..0xB1: throw_follow
     ]
-    _nj_eye_slits = [(5, 13), (5, 13), (5, 11), (5, 10), (5, 11)]
+    _nj_eye_slits = [(2, 13), (2, 12), (4, 12), (2, 11), (2, 12)]
     _nj_shur_boxes = [
-        (2233, 714, 2344, 816), # 0x94: shuriken_1
-        (2396, 714, 2509, 816), # 0x95: shuriken_2
-        (2561, 714, 2674, 816), # 0x96: shuriken_3
+        (2233, 714, 2344, 816), # 0xB2: shuriken_1
+        (2396, 714, 2509, 816), # 0xB3: shuriken_2
+        (2561, 714, 2674, 816), # 0xB4: shuriken_3
     ]
 
     def _nj_cls_body(r, g, b, a):
@@ -4800,10 +4800,12 @@ def build_chr():
     def _nj_extract_16x16(box, eye_rc):
         x0, y0, x1, y1 = box
         bw, bh = x1 - x0, y1 - y0
-        cx_lines = {x for x in range(x0, x1)
-                    if sum(1 for y in range(y0, y1) if _nj_en_px[x, y][0] < 70 and _nj_en_px[x, y][1] < 70 and _nj_en_px[x, y][2] < 70) > bh * 0.85}
-        cy_lines = {y for y in range(y0, y1)
-                    if sum(1 for x in range(x0, x1) if _nj_en_px[x, y][0] < 70 and _nj_en_px[x, y][1] < 70 and _nj_en_px[x, y][2] < 70) > bw * 0.85}
+        cx_raw = [x for x in range(x0, x1)
+                  if sum(1 for y in range(y0, y1) if _nj_en_px[x, y][0] < 90 and _nj_en_px[x, y][1] < 90 and _nj_en_px[x, y][2] < 90) > bh * 0.75]
+        cy_raw = [y for y in range(y0, y1)
+                  if sum(1 for x in range(x0, x1) if _nj_en_px[x, y][0] < 90 and _nj_en_px[x, y][1] < 90 and _nj_en_px[x, y][2] < 90) > bw * 0.75]
+        cx_lines = {x + d for x in cx_raw for d in (-2, -1, 0, 1, 2)}
+        cy_lines = {y + d for y in cy_raw for d in (-2, -1, 0, 1, 2)}
         xs, ys = [], []
         for y in range(y0, y1):
             if y in cy_lines: continue
@@ -4813,18 +4815,14 @@ def build_chr():
                     xs.append(x); ys.append(y)
         ax0, ay0, ax1, ay1 = min(xs), min(ys), max(xs) + 1, max(ys) + 1
         aw, ah = ax1 - ax0, ay1 - ay0
-        sc = min(16.0 / aw, 16.0 / ah)
-        nw = max(1, min(16, int(round(aw * sc))))
-        nh = max(1, min(16, int(round(ah * sc))))
-        ox = (16 - nw) // 2
-        oy = 16 - nh
+        # Fill full 16x16 sprite box so Ninja matches the Shadow Archer Sentry's full 16px height!
         grid = [[0] * 16 for _ in range(16)]
-        for ty in range(nh):
-            sy0 = ay0 + int(ty * ah / nh)
-            sy1 = max(sy0 + 1, ay0 + int((ty + 1) * ah / nh))
-            for tx in range(nw):
-                sx0 = ax0 + int(tx * aw / nw)
-                sx1 = max(sx0 + 1, ax0 + int((tx + 1) * aw / nw))
+        for ty in range(16):
+            sy0 = ay0 + int(ty * ah / 16)
+            sy1 = max(sy0 + 1, ay0 + int((ty + 1) * ah / 16))
+            for tx in range(16):
+                sx0 = ax0 + int(tx * aw / 16)
+                sx1 = max(sx0 + 1, ax0 + int((tx + 1) * aw / 16))
                 cnt = [0, 0, 0, 0]
                 for sy in range(sy0, min(ay1, sy1)):
                     if sy in cy_lines: continue
@@ -4836,11 +4834,11 @@ def build_chr():
                 if tot == 0 or fg * 3 < tot:
                     continue
                 if cnt[2] * 3 >= fg:
-                    grid[oy + ty][ox + tx] = 2
+                    grid[ty][tx] = 2
                 elif cnt[3] * 3 >= fg:
-                    grid[oy + ty][ox + tx] = 3
+                    grid[ty][tx] = 3
                 else:
-                    grid[oy + ty][ox + tx] = 1
+                    grid[ty][tx] = 1
         grid[eye_rc[0]][eye_rc[1]] = 3
         return grid
 

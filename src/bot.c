@@ -272,17 +272,26 @@ void bot_update_all_b6(void) {
  *   - Exits off-screen left (or right), pauses briefly, then loops back from behind
  *     until the player kills it (1 arrow or headstomp).
  * ============================================================================ */
-/* Fast zero-bank-switch flat-map collision for BANK6 (precomputed tile row/col). */
-static unsigned char ninja_tile_col_b6(unsigned char r, unsigned char c) {
-    if (r >= adv.rows) return COL_EMPTY;
-    if (c >= adv.cols) return COL_SOLID;
-    return adv_tile_col_fast(arena_map[((unsigned int)r << 8) | c]);
+/* Fast zero-bank-switch WRAM arena_map ($6000) tile & slope helpers for BANK6 Running Ninja.
+   Unified for flat (stride 256) and tall (stride 64/128) maps with 0 software-stack pushes. */
+static unsigned char n_rows, n_cols, n_b2, n_b3, n_b4, n_has_sl, n_tall, n_sh, n_c;
+
+static unsigned char __fastcall__ n_tile_rc_b6(unsigned char r) {
+    if (r >= n_rows || n_c >= n_cols) return 0;
+    if (!n_tall) return arena_map[((unsigned int)r << 8) | n_c];
+    return arena_map[((unsigned int)r << n_sh) | n_c];
+}
+
+static unsigned char __fastcall__ n_col_rc_b6(unsigned char r) {
+    if (r >= n_rows) return COL_EMPTY;
+    if (n_c >= n_cols) return COL_SOLID;
+    return adv_tile_col_fast(n_tile_rc_b6(r));
 }
 
 void adv_step_ninjas_b6(void) {
-    unsigned char i, t, k, n, tall, r, c, ca;
-    unsigned int ex, ey, cam0, max_x, pxr, py0, pyb;
-    signed char st;
+    unsigned char i, t, t2, k, n, r, c2, gnd, sl_r, sl_t;
+    unsigned int ex, ey, nx, wx_lead, cam0, max_x, pxr, py0, pyb;
+    signed char st, vx, ny_vy;
 
     /* Fast exit if no EN_NINJA is alive in this stage (~55 cycles!) */
     n = 0;
@@ -292,8 +301,15 @@ void adv_step_ninjas_b6(void) {
     if (!n) return;
 
     cam0 = adv.cam_x;
-    max_x = ((unsigned int)adv.cols << 3) - 16;
-    tall = (adv.rows > 26);
+    n_rows = adv.rows;
+    n_cols = adv.cols;
+    max_x = ((unsigned int)n_cols << 3) - 16;
+    n_tall = (n_rows > 26);
+    n_sh = (n_cols > 64) ? 7 : 6;
+    n_b2 = adv_rbounds[2];
+    n_b3 = adv_rbounds[3];
+    n_b4 = adv_rbounds[4];
+    n_has_sl = (adv_custom_chr && n_b2 < n_b4);
     pxr = adv.px + PLR_W;
     py0 = adv.py;
     pyb = py0 + PLR_H;
@@ -307,10 +323,11 @@ void adv_step_ninjas_b6(void) {
         /* State 0: sleeping at spawn until visible on screen */
         if (st == 0) {
             if ((unsigned int)(ex + 8 - cam0) >= 264) continue;
-            if (tall && (ey < adv.cam_y || ey + 16 >= adv.cam_y + 248)) continue;
+            if (n_tall && (ey < adv.cam_y || ey + 16 >= adv.cam_y + 248)) continue;
             adv.en_vy[i] = 1;
             adv.en_vx[i] = (adv.px < ex) ? -1 : 1;
             adv.en_tmr[i] = 18;
+            adv.en_minx[i] = 0x0100; /* grounded=1, ny_vy=0 */
             if (adv.en_maxx[i] == 0) adv.en_maxx[i] = ey;
             continue;
         }
@@ -327,32 +344,38 @@ void adv_step_ninjas_b6(void) {
                 if (ex > max_x) ex = max_x;
             }
             ey = (py0 >= ARENA_Y_TOP) ? py0 : ARENA_Y_TOP;
-            c = (unsigned char)((ex + 6) >> 3);
+            n_c = (unsigned char)((ex + 6) >> 3);
+            r = (unsigned char)((ey + 9 - ARENA_Y_TOP) >> 3);
             for (k = 0; k < 8; k++) {
-                t = tall ? bank_adv_col(ex + 6, ey + 9, 1)
-                         : ninja_tile_col_b6((unsigned char)((ey + 9 - ARENA_Y_TOP) >> 3), c);
-                if (t >= COL_ONEWAY) {
-                    ey = (unsigned int)(((ey + 9 - ARENA_Y_TOP) & (unsigned int)~7) + ARENA_Y_TOP - 8);
+                if (n_col_rc_b6(r) >= COL_ONEWAY) {
+                    ey = ((unsigned int)r << 3) + (ARENA_Y_TOP - 8);
                     break;
                 }
-                ey += 8;
+                r++;
             }
             if (k == 8) ey = adv.en_maxx[i] ? adv.en_maxx[i] : py0;
             adv.en_x[i] = ex;
             adv.en_y[i] = ey;
+            adv.en_minx[i] = 0x0100;
             adv.en_tmr[i] = 22;
             continue;
         }
 
-        /* State 1: actively sprinting & throwing shurikens */
-        if (adv.en_vx[i] < 0) {
+        /* State 1: unpack vertical velocity & grounded flag from en_minx */
+        vx    = adv.en_vx[i];
+        ny_vy = (signed char)(adv.en_minx[i] & 0xFF);
+        gnd   = (unsigned char)(adv.en_minx[i] >> 8);
+
+        /* Horizontal movement + screen exit checks */
+        if (vx < 0) {
             if (ex <= 6 || ex + 10 <= cam0) {
                 adv.en_vx[i] = 1;
                 adv.en_vy[i] = 15;
                 adv.en_x[i] = (cam0 >= 28) ? (cam0 - 28) : 0;
                 continue;
             }
-            ex -= 3;
+            nx = ex - 3;
+            wx_lead = nx + 1;
         } else {
             if (ex >= cam0 + 258 || ex >= max_x) {
                 adv.en_vx[i] = -1;
@@ -360,60 +383,169 @@ void adv_step_ninjas_b6(void) {
                 adv.en_x[i] = cam0 + 272;
                 continue;
             }
-            ex += 3;
+            nx = ex + 3;
+            wx_lead = nx + 11;
         }
 
-        /* Fast terrain following: 1-tile step-up, ledge drop, vault over pits */
-        if (!tall) {
-            c = (unsigned char)((ex + 6) >> 3);
-            ca = (unsigned char)((ex + ((adv.en_vx[i] > 0) ? 10 : 2)) >> 3);
-            r = (ey >= ARENA_Y_TOP) ? (unsigned char)((ey - ARENA_Y_TOP) >> 3) : 0;
-            if (ninja_tile_col_b6(r, ca) >= COL_SOLID && r > 0 && ninja_tile_col_b6((unsigned char)(r - 1), ca) < COL_SOLID) {
-                ey -= 8;
-            } else if (ninja_tile_col_b6((unsigned char)(r + 1), c) < COL_ONEWAY) {
-                if (ninja_tile_col_b6((unsigned char)(r + 2), c) >= COL_ONEWAY ||
-                    ninja_tile_col_b6((unsigned char)(r + 3), c) >= COL_ONEWAY) {
-                    ey += 4;
+        /* 1. Respect solid walls (jump over 1-2 tile obstacles, rebound off tall walls) */
+        n_c = (unsigned char)(wx_lead >> 3);
+        r = (ey + 2 >= ARENA_Y_TOP) ? (unsigned char)((ey + 2 - ARENA_Y_TOP) >> 3) : 255;
+        if (n_col_rc_b6(r) >= COL_SOLID) {
+            if (gnd) {
+                if (r >= 2 && (n_col_rc_b6((unsigned char)(r - 1)) < COL_SOLID ||
+                               n_col_rc_b6((unsigned char)(r - 2)) < COL_SOLID)) {
+                    ny_vy = -8;
+                    gnd = 0;
+                } else {
+                    vx = (signed char)(-vx);
                 }
-            } else if (((ey + 7 - ARENA_Y_TOP) & 7) < 4 && ninja_tile_col_b6(r, c) >= COL_SOLID && ey >= ARENA_Y_TOP + 2) {
-                ey -= 2;
+            } else if (ny_vy >= 2) {
+                vx = (signed char)(-vx);
             }
         } else {
-            if (bank_adv_col(ex + ((adv.en_vx[i] > 0) ? 10 : 2), ey + 4, 1) >= COL_SOLID &&
-                ey >= ARENA_Y_TOP + 8 &&
-                bank_adv_col(ex + ((adv.en_vx[i] > 0) ? 10 : 2), ey - 4, 1) < COL_SOLID) {
-                ey -= 8;
-            } else if (bank_adv_col(ex + 6, ey + 9, 1) < COL_ONEWAY &&
-                       bank_adv_col(ex + 6, ey + 21, 1) >= COL_ONEWAY) {
-                ey += 4;
+            ex = nx;
+        }
+
+        /* 2. Grounded: snap pixel-smoothly to 45-deg slopes, follow floors, jump over holes! */
+        if (gnd) {
+            n_c = (unsigned char)((ex + 6) >> 3);
+            r = (ey + 8 >= ARENA_Y_TOP) ? (unsigned char)((ey + 8 - ARENA_Y_TOP) >> 3) : 255;
+            t = n_tile_rc_b6(r);
+            sl_r = 255;
+            if (n_has_sl) {
+                if (t >= n_b2 && t < n_b4) { sl_r = r; sl_t = t; }
+                else if (r > 0) {
+                    t2 = n_tile_rc_b6((unsigned char)(r - 1));
+                    if (t2 >= n_b2 && t2 < n_b4) { sl_r = (unsigned char)(r - 1); sl_t = t2; }
+                }
+            }
+            if (sl_r == 255 && adv_tile_col_fast(t) < COL_ONEWAY) {
+                t2 = n_tile_rc_b6((unsigned char)(r + 1));
+                if (n_has_sl && t2 >= n_b2 && t2 < n_b4) {
+                    sl_r = (unsigned char)(r + 1);
+                    sl_t = t2;
+                } else if ((unsigned char)((ey + 9 - ARENA_Y_TOP) >> 3) != r &&
+                           adv_tile_col_fast(t2) >= COL_ONEWAY) {
+                    r++;
+                    t = t2;
+                }
+            }
+            if (sl_r != 255) {
+                k = (unsigned char)((ex + 6) & 7);
+                k = (sl_t < n_b3) ? (unsigned char)(7 - k) : k;
+                ey = ((unsigned int)sl_r << 3) + (ARENA_Y_TOP - 8) + k;
+                ny_vy = 0;
+            } else if (adv_tile_col_fast(t) >= COL_ONEWAY) {
+                ey = ((unsigned int)r << 3) + (ARENA_Y_TOP - 8);
+                ny_vy = 0;
+                /* Hole/pit lookahead: only probe when leading edge enters a different column */
+                c2 = (unsigned char)(((vx > 0) ? (ex + 12) : ex) >> 3);
+                if (c2 != n_c) {
+                    n_c = c2;
+                    t = n_tile_rc_b6(r);
+                    if (!(n_has_sl && t >= n_b2 && t < n_b4) && adv_tile_col_fast(t) < COL_ONEWAY) {
+                        t2 = n_tile_rc_b6((unsigned char)(r + 1));
+                        if (!(n_has_sl && t2 >= n_b2 && t2 < n_b4) && adv_tile_col_fast(t2) < COL_ONEWAY) {
+                            ny_vy = -7;
+                            gnd = 0;
+                        }
+                    }
+                }
+            } else {
+                gnd = 0;
+                ny_vy = 1;
+            }
+        }
+
+        /* 3. Airborne: real parabolic jump & gravity + slope/floor landing */
+        if (!gnd) {
+            if (ny_vy < 0) {
+                k = (unsigned char)(-ny_vy);
+                ey = (ey > ARENA_Y_TOP + k) ? (ey - k) : ARENA_Y_TOP;
+                if (ey >= ARENA_Y_TOP + 6) {
+                    n_c = (unsigned char)((ex + 6) >> 3);
+                    if (n_col_rc_b6((unsigned char)((ey - 6 - ARENA_Y_TOP) >> 3)) >= COL_SOLID) ny_vy = 0;
+                }
+            } else {
+                ey += (unsigned char)ny_vy;
+            }
+            if (ny_vy < 6) ny_vy++;
+
+            if (ny_vy >= 0 && ey + 8 >= ARENA_Y_TOP) {
+                n_c = (unsigned char)((ex + 6) >> 3);
+                r = (unsigned char)((ey + 8 - ARENA_Y_TOP) >> 3);
+                t = n_tile_rc_b6(r);
+                if (n_has_sl && t >= n_b2 && t < n_b4) {
+                    k = (unsigned char)((ex + 6) & 7);
+                    k = (t < n_b3) ? (unsigned char)(7 - k) : k;
+                    nx = ((unsigned int)r << 3) + ARENA_Y_TOP + k;
+                    if (ey + 8 >= nx) {
+                        ey = nx - 8;
+                        ny_vy = 0;
+                        gnd = 1;
+                    }
+                } else if (adv_tile_col_fast(t) >= COL_ONEWAY) {
+                    ey = ((unsigned int)r << 3) + (ARENA_Y_TOP - 8);
+                    ny_vy = 0;
+                    gnd = 1;
+                }
+            }
+            if (ey >= ((unsigned int)n_rows << 3) + 16) {
+                adv.en_vx[i] = 1;
+                adv.en_vy[i] = 15;
+                adv.en_x[i] = (cam0 >= 28) ? (cam0 - 28) : 0;
+                adv.en_minx[i] = 0x0100;
+                continue;
             }
         }
 
         adv.en_x[i] = ex;
         adv.en_y[i] = ey;
+        adv.en_vx[i] = vx;
+        adv.en_minx[i] = ((unsigned int)gnd << 8) | (unsigned char)ny_vy;
 
         /* Shuriken throw rhythm while running (~32 frames between throws -> 3-4 per pass).
-           Defer firing by 1 tick if a bomb burst or column-stream is active on this frame. */
+           Spawn shuriken directly in-place (0 bank-switches) on t==10 and trigger SFX on t==8
+           so the throw frame stays well under the NTSC frame budget. */
         t = adv.en_tmr[i];
         if (t >= 2) t -= 2;
         else t = 0;
         if (t == 10) {
             if (shake_tmr || adv.crack_q_cnt || (unsigned char)(cam0 >> 3) != adv.last_cam_col) {
                 t = 12;
-            } else if ((unsigned int)(ex - cam0) < 244) {
+            } else if ((unsigned int)(ex - cam0) < 244 && (!n_tall || (unsigned int)(ey - adv.cam_y) < 232)) {
                 n = 0;
+                sl_r = 255; /* reuse as free arrow slot index */
                 for (k = 0; k < MAX_ARROWS; k++) {
-                    if (a_state[k] == ARROW_FLYING && a_owner[k] != 0) n++;
+                    t2 = a_state[k];
+                    if (t2 == ARROW_FREE) {
+                        if (sl_r == 255) sl_r = k;
+                    } else if (t2 == ARROW_FLYING && a_owner[k] != 0) {
+                        n++;
+                    }
                 }
-                if (n < 4) {
-                    bank_fire_arrow(5,
-                        (adv.en_vx[i] < 0) ? ((ex >= 2) ? (ex - 2) : 0) : (ex + 10),
-                        ey + 1,
-                        (adv.en_vx[i] < 0) ? DIR_W : DIR_E,
-                        ARR_BOLT);
-                    bank_sfx(SFX_SHOOT);
+                if (n < 4 && sl_r != 255) {
+                    if (vx < 0) { wx_lead = (ex >= 2) ? (ex - 2) : 0; k = DIR_W; st = -48; }
+                    else        { wx_lead = ex + 10;                  k = DIR_E; st =  48; }
+                    a_state[sl_r] = ARROW_FLYING;
+                    adv_ax[sl_r] = wx_lead;
+                    adv_ay[sl_r] = ey + 1;
+                    a_px[sl_r] = (unsigned char)(wx_lead - cam0);
+                    a_py[sl_r] = (unsigned char)(ey + 1 - adv.cam_y);
+                    a_subx[sl_r] = 0;
+                    a_suby[sl_r] = 0;
+                    a_vx[sl_r] = st;
+                    a_vy[sl_r] = 0;
+                    a_owner[sl_r] = 5;
+                    a_grace[sl_r] = ARROW_GRACE;
+                    a_dir[sl_r] = k;
+                    a_age[sl_r] = 0;
+                    a_kind[sl_r] = ARR_BOLT;
+                    a_bounce[sl_r] = 0;
                 }
             }
+        } else if (t == 8 && (unsigned int)(ex - cam0) < 244) {
+            bank_sfx(SFX_SHOOT);
         }
         if (t == 0) t = 32;
         adv.en_tmr[i] = t;

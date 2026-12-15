@@ -519,14 +519,19 @@ export const App: React.FC = () => {
         const nextTheme = prev.theme && prev.theme !== 'classic' ? prev.theme : 'japan';
         const nextSky = prev.sky ?? (nextTheme === 'japan' ? '0x21' : undefined);
         const cur = [...(prev.bg_stamps ?? [])];
+        const isAdvStage = editorMode === 'adventure' || prev.mode === 'adventure';
         const nextRows = cellCols.length > 0 ? prev.rows.map((r) => r.split('')) : null;
+        let placedAny = false;
         const addOne = (px: number, py: number) => {
-          if (cur.length >= MAX_BG_STAMPS) return;
           const dup = cur.findIndex((s) => s.stamp === stampId && s.x === px && s.y === py);
           if (dup >= 0) {
             cur[dup] = { stamp: stampId, x: px, y: py, pal };
-          } else {
+            placedAny = true;
+          } else if (isAdvStage || cur.length < MAX_BG_STAMPS) {
             cur.push({ stamp: stampId, x: px, y: py, pal });
+            placedAny = true;
+          } else {
+            return;
           }
           if (nextRows) {
             for (const [dx, dy, ch] of cellCols) {
@@ -539,12 +544,13 @@ export const App: React.FC = () => {
           }
         };
         addOne(x, y);
-        if (symmetryX && editorMode !== 'adventure') {
+        if (symmetryX && !isAdvStage) {
           const mx = gridCols - sdef.w - x;
           if (mx !== x && mx >= 0 && mx + sdef.w <= gridCols) {
             addOne(mx, y);
           }
         }
+        if (!placedAny) return prev;
         return {
           ...prev,
           ...(nextRows ? { rows: nextRows.map((r) => r.join('')) } : {}),
@@ -553,7 +559,16 @@ export const App: React.FC = () => {
           bg_stamps: cur,
         };
       });
-      setStatusMsg(`Placed ${sdef.name} (${sdef.w}×${sdef.h}) at (${x}, ${y})`);
+      if (
+        editorMode !== 'adventure' &&
+        arena.mode !== 'adventure' &&
+        (arena.bg_stamps ?? []).length >= MAX_BG_STAMPS &&
+        !(arena.bg_stamps ?? []).some((s) => s.stamp === stampId && s.x === x && s.y === y)
+      ) {
+        setStatusMsg(`⚠️ Limit reached: max ${MAX_BG_STAMPS} background stamps in Multiplayer/Trials arenas`);
+      } else {
+        setStatusMsg(`Placed ${sdef.name} (${sdef.w}×${sdef.h}) at (${x}, ${y})`);
+      }
     },
     [arena, pushHistoryImmediate, symmetryX, editorMode]
   );

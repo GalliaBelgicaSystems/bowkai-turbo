@@ -83,7 +83,7 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({
         >
           <span>🏞️ Background Scenery</span>
           <span className="badge">
-            {bgStampCount}/{MAX_BG_STAMPS}
+            {isAdv ? bgStampCount : `${bgStampCount}/${MAX_BG_STAMPS}`}
           </span>
         </button>
 

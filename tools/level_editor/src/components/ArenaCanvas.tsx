@@ -103,6 +103,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   const [images, setImages] = useState<Map<string, HTMLImageElement>>(new Map());
   const [romPreviewImg, setRomPreviewImg] = useState<HTMLImageElement | null>(null);
   const renderedRowsRef = useRef<string[] | null>(null);
+  const renderedStampsRef = useRef<ArenaData['bg_stamps'] | null>(null);
   const romObjUrlRef = useRef<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [rectStart, setRectStart] = useState<{ x: number; y: number } | null>(null);
@@ -208,6 +209,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       if (!cancelled) {
         setRomPreviewImg(img);
         renderedRowsRef.current = arena.rows;
+        renderedStampsRef.current = arena.bg_stamps ?? null;
       }
     };
     img.src = `/rom_previews/${prefix}_${arena.id}.png${q}`;
@@ -244,6 +246,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           if (romObjUrlRef.current) URL.revokeObjectURL(romObjUrlRef.current);
           romObjUrlRef.current = objUrl;
           renderedRowsRef.current = arena.rows;
+          renderedStampsRef.current = arena.bg_stamps ?? null;
           setRomPreviewImg(img);
         };
         img.onerror = () => URL.revokeObjectURL(objUrl);
@@ -342,6 +345,47 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               const img = images.get(`tile:${ch}`);
               if (img) ctx.drawImage(img, px, py, cellPx, cellPx);
             }
+          }
+        }
+      }
+
+      // Instant 0ms local diff overlay for newly placed/edited bg_stamps while debounced ROM render runs
+      const baseStamps = renderedStampsRef.current;
+      if (baseStamps && baseStamps !== bgStamps) {
+        const oldSet = new Set(baseStamps.map((s) => `${s.stamp}:${s.x}:${s.y}:${s.pal}`));
+        for (const st of bgStamps) {
+          const sig = `${st.stamp}:${st.x}:${st.y}:${st.pal}`;
+          if (oldSet.has(sig)) continue;
+          const sdef = getStampOrElement(st.stamp, effectiveTheme);
+          if (!sdef) continue;
+          const fIdx = sdef.parallax ? parallaxFrame : 0;
+          const imgKey = sdef.isCustomElement
+            ? `el:${sdef.id}:${st.pal}:0`
+            : `stamp:${sdef.id}:${st.pal}:${fIdx}`;
+          const img = images.get(imgKey);
+          if (!img) continue;
+          const cellList: Array<[number, number, number]> =
+            sdef.isCustomElement && sdef.cellSlots
+              ? sdef.cellSlots
+              : sdef.cells.map(([dx, dy]) => [dx, dy, 0]);
+          const bLadder = sdef.roleBounds?.[5] ?? 0xc8;
+          for (const [dx, dy, slot] of cellList) {
+            const isFgCell = sdef.isCustomElement && slot >= 0x60 && slot < bLadder;
+            const cx = st.x + dx;
+            const cy = st.y + dy;
+            if (cx < 0 || cx >= gridCols || cy < 0 || cy >= gridRows) continue;
+            if (!isFgCell && (arena.rows[cy]?.[cx] ?? '.') !== '.') continue;
+            ctx.drawImage(
+              img,
+              dx * 8,
+              dy * 8,
+              8,
+              8,
+              cx * cellPx,
+              (cy + ARENA_ROW_OFF) * cellPx,
+              cellPx,
+              cellPx
+            );
           }
         }
       }

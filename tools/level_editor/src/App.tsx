@@ -498,21 +498,88 @@ export const App: React.FC = () => {
     setIsDirty(true);
   }, []);
 
+  const getStampCollisionCells = (sdef: ReturnType<typeof getStampOrElement>): Array<[number, number, string]> => {
+    if (!sdef) return [];
+    const cellCols: Array<[number, number, string]> = [];
+    if (sdef.isCustomElement && sdef.cellSlots) {
+      for (const [dx, dy, slot] of sdef.cellSlots) {
+        const ch = roleToCollisionChar(slotToRole(slot, sdef.roleBounds));
+        if (ch) cellCols.push([dx, dy, ch]);
+      }
+    } else if (sdef.isCustomElement) {
+      const ch = roleToCollisionChar(sdef.role);
+      if (ch) for (const [dx, dy] of sdef.cells) cellCols.push([dx, dy, ch]);
+    }
+    return cellCols;
+  };
+
+  const findStampHitIndex = (
+    cur: BgStampPlacement[],
+    x: number,
+    y: number,
+    effTheme: string,
+    preferForeground: boolean
+  ): number => {
+    const isHit = (st: BgStampPlacement, exactOnly: boolean): boolean => {
+      const sdef = getStampOrElement(st.stamp, effTheme);
+      if (!sdef) return st.x === x && st.y === y;
+      if (sdef.cells.length > 0 && exactOnly) {
+        return sdef.cells.some(([dx, dy]) => st.x + dx === x && st.y + dy === y);
+      }
+      return x >= st.x && x < st.x + sdef.w && y >= st.y && y < st.y + sdef.h;
+    };
+    const isFgStamp = (st: BgStampPlacement): boolean => {
+      const sdef = getStampOrElement(st.stamp, effTheme);
+      return Boolean(sdef && sdef.isCustomElement && sdef.role !== 'decor');
+    };
+    if (preferForeground) {
+      for (let i = cur.length - 1; i >= 0; i--) {
+        if (isFgStamp(cur[i]) && isHit(cur[i], true)) return i;
+      }
+    }
+    for (let i = cur.length - 1; i >= 0; i--) {
+      if (isHit(cur[i], true)) return i;
+    }
+    if (!preferForeground) {
+      for (let i = cur.length - 1; i >= 0; i--) {
+        if (isHit(cur[i], false)) return i;
+      }
+    }
+    return -1;
+  };
+
+  const removeStampAtIndex = (prev: ArenaData, hitIdx: number): { next: ArenaData; label: string } => {
+    const effTheme = getEffectiveTheme(prev);
+    const cur = prev.bg_stamps ?? [];
+    const hit = cur[hitIdx];
+    const hitDef = getStampOrElement(hit.stamp, effTheme);
+    const cellCols = getStampCollisionCells(hitDef);
+    const nextStamps = cur.filter((_, idx) => idx !== hitIdx);
+    if (cellCols.length === 0) {
+      return { next: { ...prev, bg_stamps: nextStamps }, label: hitDef?.name ?? hit.stamp };
+    }
+    const gridCols = prev.rows[0]?.length || ARENA_COLS;
+    const gridRows = prev.rows.length;
+    const nextRows = prev.rows.map((r) => r.split(''));
+    for (const [dx, dy, ch] of cellCols) {
+      const cx = hit.x + dx;
+      const cy = hit.y + dy;
+      if (cx >= 0 && cx < gridCols && cy >= 0 && cy < gridRows && nextRows[cy][cx] === ch) {
+        nextRows[cy][cx] = '.';
+      }
+    }
+    return {
+      next: { ...prev, rows: nextRows.map((r) => r.join('')), bg_stamps: nextStamps },
+      label: hitDef?.name ?? hit.stamp,
+    };
+  };
+
   const handlePlaceBgStamp = useCallback(
     (stampId: string, x: number, y: number, pal: 0 | 1 | 2 | 3) => {
       const effTheme = getEffectiveTheme(arena);
       const sdef = getStampOrElement(stampId, effTheme);
       if (!sdef) return;
-      const cellCols: Array<[number, number, string]> = [];
-      if (sdef.isCustomElement && sdef.cellSlots) {
-        for (const [dx, dy, slot] of sdef.cellSlots) {
-          const ch = roleToCollisionChar(slotToRole(slot, sdef.roleBounds));
-          if (ch) cellCols.push([dx, dy, ch]);
-        }
-      } else if (sdef.isCustomElement) {
-        const ch = roleToCollisionChar(sdef.role);
-        if (ch) for (const [dx, dy] of sdef.cells) cellCols.push([dx, dy, ch]);
-      }
+      const cellCols = getStampCollisionCells(sdef);
       pushHistoryImmediate((prev) => {
         const gridCols = prev.rows[0]?.length || ARENA_COLS;
         const gridRows = prev.rows.length;
@@ -575,51 +642,70 @@ export const App: React.FC = () => {
 
   const handleRemoveBgStampAt = useCallback(
     (x: number, y: number) => {
-      const effTheme = getEffectiveTheme(arena);
-      const cur = arena.bg_stamps ?? [];
-      let hitIdx = -1;
-      for (let i = cur.length - 1; i >= 0; i--) {
-        const st = cur[i];
-        const sdef = getStampOrElement(st.stamp, effTheme);
-        if (!sdef) continue;
-        if (x >= st.x && x < st.x + sdef.w && y >= st.y && y < st.y + sdef.h) {
-          hitIdx = i;
-          break;
-        }
-      }
-      if (hitIdx < 0) return;
-      const hit = cur[hitIdx];
-      const hitDef = getStampOrElement(hit.stamp, effTheme);
-      const cellCols: Array<[number, number, string]> = [];
-      if (hitDef?.isCustomElement && hitDef.cellSlots) {
-        for (const [dx, dy, slot] of hitDef.cellSlots) {
-          const ch = roleToCollisionChar(slotToRole(slot, hitDef.roleBounds));
-          if (ch) cellCols.push([dx, dy, ch]);
-        }
-      } else if (hitDef?.isCustomElement) {
-        const ch = roleToCollisionChar(hitDef.role);
-        if (ch) for (const [dx, dy] of hitDef.cells) cellCols.push([dx, dy, ch]);
-      }
+      let removedName: string | null = null;
       pushHistoryImmediate((prev) => {
-        const nextStamps = (prev.bg_stamps ?? []).filter((_, idx) => idx !== hitIdx);
-        if (cellCols.length === 0) {
-          return { ...prev, bg_stamps: nextStamps };
-        }
-        const gridCols = prev.rows[0]?.length || ARENA_COLS;
-        const gridRows = prev.rows.length;
-        const nextRows = prev.rows.map((r) => r.split(''));
-        for (const [dx, dy, ch] of cellCols) {
-          const cx = hit.x + dx;
-          const cy = hit.y + dy;
-          if (cx >= 0 && cx < gridCols && cy >= 0 && cy < gridRows && nextRows[cy][cx] === ch) {
-            nextRows[cy][cx] = '.';
+        const cur = prev.bg_stamps ?? [];
+        const hitIdx = findStampHitIndex(cur, x, y, getEffectiveTheme(prev), false);
+        if (hitIdx < 0) return prev;
+        const res = removeStampAtIndex(prev, hitIdx);
+        removedName = res.label;
+        return res.next;
+      });
+      if (removedName) setStatusMsg(`Removed ${removedName}`);
+    },
+    [pushHistoryImmediate]
+  );
+
+  const handleEraseCell = useCallback(
+    (x: number, y: number, layer: EditLayer) => {
+      let erased = false;
+      setArena((prev) => {
+        const effTheme = getEffectiveTheme(prev);
+        const curStamps = prev.bg_stamps ?? [];
+        const row = prev.rows[y];
+        const hasTerrainChar = Boolean(row && x >= 0 && x < row.length && row[x] !== '.');
+
+        if (layer === 'background') {
+          const hitIdx = findStampHitIndex(curStamps, x, y, effTheme, false);
+          if (hitIdx >= 0) {
+            erased = true;
+            return removeStampAtIndex(prev, hitIdx).next;
+          }
+          if (!hasTerrainChar) return prev;
+        } else {
+          // Prefer removing any foreground custom element covering (x, y); only remove decor if terrain is already empty
+          const fgHitIdx = findStampHitIndex(curStamps, x, y, effTheme, true);
+          const fgDef = fgHitIdx >= 0 ? getStampOrElement(curStamps[fgHitIdx].stamp, effTheme) : null;
+          if (fgHitIdx >= 0 && fgDef && fgDef.role !== 'decor') {
+            erased = true;
+            let next = removeStampAtIndex(prev, fgHitIdx).next;
+            const r2 = next.rows[y];
+            if (r2 && x >= 0 && x < r2.length && r2[x] !== '.') {
+              const nr = [...next.rows];
+              nr[y] = r2.slice(0, x) + '.' + r2.slice(x + 1);
+              next = { ...next, rows: nr };
+            }
+            return next;
+          }
+          if (!hasTerrainChar) {
+            const bgHitIdx = findStampHitIndex(curStamps, x, y, effTheme, false);
+            if (bgHitIdx >= 0) {
+              erased = true;
+              return removeStampAtIndex(prev, bgHitIdx).next;
+            }
+            return prev;
           }
         }
-        return { ...prev, rows: nextRows.map((r) => r.join('')), bg_stamps: nextStamps };
+
+        if (!hasTerrainChar || !row) return prev;
+        erased = true;
+        const nextRows = [...prev.rows];
+        nextRows[y] = row.slice(0, x) + '.' + row.slice(x + 1);
+        return { ...prev, rows: nextRows };
       });
-      setStatusMsg(`Removed ${hitDef?.name ?? hit.stamp}`);
+      if (erased) setIsDirty(true);
     },
-    [arena, pushHistoryImmediate]
+    []
   );
 
   // Keyboard shortcuts (Level Editor tab only)
@@ -950,6 +1036,7 @@ export const App: React.FC = () => {
             }}
             onPlaceBgStamp={handlePlaceBgStamp}
             onRemoveBgStampAt={handleRemoveBgStampAt}
+            onEraseCell={handleEraseCell}
             onMoveSpawn={moveSpawn}
             onMovePowerup={movePowerup}
             onMoveHazard={moveHazard}

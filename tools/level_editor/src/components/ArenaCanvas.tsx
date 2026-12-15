@@ -45,6 +45,7 @@ interface ArenaCanvasProps {
   onPickTile: (ch: string) => void;
   onPlaceBgStamp: (stampId: string, x: number, y: number, pal: 0 | 1 | 2 | 3) => void;
   onRemoveBgStampAt: (x: number, y: number) => void;
+  onEraseCell: (x: number, y: number, layer: EditLayer) => void;
   onMoveSpawn: (slot: number, x: number, y: number) => void;
   onMovePowerup: (slot: number, x: number, y: number) => void;
   onMoveHazard: (slot: number, px: number, py: number) => void;
@@ -93,6 +94,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   onPickTile,
   onPlaceBgStamp,
   onRemoveBgStampAt,
+  onEraseCell,
   onMoveSpawn,
   onMovePowerup,
   onMoveHazard,
@@ -349,10 +351,32 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
       }
 
-      // Instant 0ms local diff overlay for newly placed/edited bg_stamps while debounced ROM render runs
+      // Instant 0ms local diff overlay for added/removed bg_stamps while debounced ROM render runs
       const baseStamps = renderedStampsRef.current;
       if (baseStamps && baseStamps !== bgStamps) {
+        const curSet = new Set(bgStamps.map((s) => `${s.stamp}:${s.x}:${s.y}:${s.pal}`));
         const oldSet = new Set(baseStamps.map((s) => `${s.stamp}:${s.x}:${s.y}:${s.pal}`));
+        for (const st of baseStamps) {
+          const sig = `${st.stamp}:${st.x}:${st.y}:${st.pal}`;
+          if (curSet.has(sig)) continue;
+          const sdef = getStampOrElement(st.stamp, effectiveTheme);
+          if (!sdef) continue;
+          const cells = sdef.cells.length > 0 ? sdef.cells : [[0, 0] as [number, number]];
+          for (const [dx, dy] of cells) {
+            const cx = st.x + dx;
+            const cy = st.y + dy;
+            if (cx < 0 || cx >= gridCols || cy < 0 || cy >= gridRows) continue;
+            const px = cx * cellPx;
+            const py = (cy + ARENA_ROW_OFF) * cellPx;
+            ctx.fillStyle = skyRgb;
+            ctx.fillRect(px, py, cellPx, cellPx);
+            const ch = arena.rows[cy]?.[cx] ?? '.';
+            if (ch !== '.') {
+              const tImg = images.get(`tile:${ch}`);
+              if (tImg) ctx.drawImage(tImg, px, py, cellPx, cellPx);
+            }
+          }
+        }
         for (const st of bgStamps) {
           const sig = `${st.stamp}:${st.x}:${st.y}:${st.pal}`;
           if (oldSet.has(sig)) continue;
@@ -1058,6 +1082,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   };
 
   const applyAtCell = (x: number, y: number, ch: string) => {
+    if (ch === '.') {
+      onEraseCell(x, y, activeLayer);
+      if (symmetryX && !isAdv) {
+        const mx = gridCols - 1 - x;
+        if (mx !== x) onEraseCell(mx, y, activeLayer);
+      }
+      return;
+    }
     onPaintCell(x, y, ch);
     if (symmetryX && !isAdv) {
       const mx = gridCols - 1 - x;
@@ -1081,7 +1113,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
     if (activeLayer === 'background') {
       if (activeTool === 'eraser') {
-        onRemoveBgStampAt(cell.x, cell.y);
+        onBeginStroke();
+        applyAtCell(cell.x, cell.y, '.');
+        setDragging(true);
       } else {
         onPlaceBgStamp(selectedStampId, cell.x, cell.y, selectedStampPal);
       }
@@ -1150,6 +1184,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     }
     if (activeLayer === 'hazards') {
       onMoveHazard(selectedSlot, cell.x * 8, cell.y * 8);
+      return;
+    }
+    if (activeLayer === 'background' && activeTool === 'eraser') {
+      applyAtCell(cell.x, cell.y, '.');
       return;
     }
     if (activeLayer === 'terrain' && (activeTool === 'brush' || activeTool === 'eraser')) {

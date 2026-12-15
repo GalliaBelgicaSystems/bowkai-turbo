@@ -730,6 +730,7 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
 
 /* Draw Adventure P1 and dispatch to BANK11 for Torii right-leg OAM_BEHIND occlusion. */
 static void adv_draw_player_torii_b2(void) {
+    d_idx = 0;
     d_px = spr_idx;
     draw_archer_oam_b2();
     if (adv_custom_chr && spr_idx > d_px) {
@@ -757,7 +758,6 @@ static void adv_render_sprites_b2(void) {
     if (!tall) PUT_SPR2(8, 15, SPR_S0_HIT, 0x23);
     else bank_adv_hud();
 
-    d_idx = 0;
     /* Rotate OAM priority across Player/Boss/Arrows (4-phase) for 8-sprites/scanline fairness */
     ph = frame_cnt & 3;
     if (ph == 0) {

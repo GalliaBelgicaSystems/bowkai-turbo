@@ -193,7 +193,7 @@ export const Inspector: React.FC<InspectorProps> = ({
                   {advEnemies.map((en, i) => (
                     <div key={`en${i}`} className="bg-stamp-row">
                       <span>
-                        #{i + 1} {en.label}
+                        #{i + 1} {en.label || (en.kind === 2 ? 'Tengu / Bat' : en.kind === 3 ? 'Skeleton Archer' : 'Wanyudo / Slime')}
                       </span>
                       <span className="muted">
                         ({en.x}, {en.y})
@@ -207,7 +207,7 @@ export const Inspector: React.FC<InspectorProps> = ({
                   {advHazards.map((hz, i) => (
                     <div key={`hz${i}`} className="bg-stamp-row">
                       <span>
-                        {hz.label} #{i + 1}
+                        {hz.label || (hz.kind === 2 ? 'Firebar' : 'Saw')} #{i + 1}
                       </span>
                       <span className="muted">
                         ({hz.kind === 2 ? hz.minx : hz.x}, {hz.y})
@@ -220,7 +220,14 @@ export const Inspector: React.FC<InspectorProps> = ({
                 <div className="adv-entity-list" style={{ marginTop: 6 }}>
                   {advPickups.map((pu, i) => (
                     <div key={`pu${i}`} className="bg-stamp-row">
-                      <span>{pu.label}</span>
+                      <span>
+                        {pu.label ||
+                          ({ 1: 'Shield', 2: 'Wings', 3: 'Bomb Arrow', 4: 'Drill Arrow', 5: 'Bolt Arrow', 9: 'Heart' } as Record<
+                            number,
+                            string
+                          >)[pu.kind] ||
+                          `Pickup ${pu.kind}`}
+                      </span>
                       <span className="muted">
                         ({pu.x}, {pu.y})
                       </span>

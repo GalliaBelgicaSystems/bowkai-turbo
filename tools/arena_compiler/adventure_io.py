@@ -247,6 +247,22 @@ def get_level(sid: str):
         with open(ov_path, "r", encoding="utf-8") as f:
             data = json.load(f)
         data["has_override"] = True
+        data.setdefault("spawns", [])
+        data.setdefault("powerups", [])
+        data.setdefault("hazards", [])
+        data.setdefault("bg_stamps", [])
+        for en in data.get("adv_enemies") or []:
+            if not en.get("label"):
+                kind = int(en.get("kind", 0))
+                en["label"] = EN_ID_TO_LABEL.get(kind, f"Enemy {kind}")
+        for hz in data.get("adv_hazards") or []:
+            if not hz.get("label"):
+                kind = int(hz.get("kind", 0))
+                hz["label"] = "Firebar" if kind == 2 else "Saw"
+        for pu in data.get("adv_pickups") or []:
+            if not pu.get("label"):
+                kind = int(pu.get("kind", 0))
+                pu["label"] = PUP_ID_TO_LABEL.get(kind, f"Pickup {kind}")
         return data
 
     compiled = _load_all_compiled()

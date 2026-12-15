@@ -672,7 +672,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     // 6. Entities overlay: Mode-specific!
     if (showEntities) {
       const visibleSpawns =
-        editorMode === 'multiplayer' ? arena.spawns : arena.spawns.slice(0, 1);
+        editorMode === 'multiplayer' ? (arena.spawns ?? []) : (arena.spawns ?? []).slice(0, 1);
       visibleSpawns.forEach((sp, i) => {
         const sx = sp.x * cellPx;
         const sy = (sp.y + ARENA_ROW_OFF) * cellPx;
@@ -870,6 +870,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         (arena.adv_pickups ?? []).forEach((pu) => {
           const px = pu.x * zoom;
           const py = pu.y * zoom;
+          const fallbackTag =
+            ({ 1: 'SHD', 2: 'WNG', 3: 'BMB', 4: 'DRL', 5: 'BLT' } as Record<number, string>)[pu.kind] ||
+            `P${pu.kind ?? '?'}`;
+          const puTag = pu.kind === 9 ? '♥' : (pu.label || fallbackTag).slice(0, 3).toUpperCase();
           ctx.save();
           ctx.fillStyle = pu.kind === 9 ? '#ff3366' : '#3fb950';
           ctx.fillRect(px, py, cellPx, cellPx);
@@ -878,7 +882,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.strokeRect(px, py, cellPx, cellPx);
           ctx.fillStyle = '#ffffff';
           ctx.font = 'bold 8px monospace';
-          ctx.fillText(pu.kind === 9 ? '♥' : pu.label.slice(0, 3).toUpperCase(), px + 2, py - 2);
+          ctx.fillText(puTag, px + 2, py - 2);
           ctx.restore();
         });
       }

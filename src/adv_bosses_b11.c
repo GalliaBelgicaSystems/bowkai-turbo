@@ -817,9 +817,11 @@ static void adv_step_custom_wtr_b11(void) {
 
 extern void __fastcall__ fast_adv_pcloud_oam_b11(void);
 
-/* Smooth 1px multi-layer OAM_BEHIND parallax clouds via ASM helper in BANK11. */
+/* Smooth 1px multi-layer OAM_BEHIND parallax clouds via ASM helper in BANK11.
+   Only Bank 1 (Daitengu, stage 0) carries the R5 parallax cloud slice during boss lock;
+   all stages carry it during normal traversal (!boss_lock). */
 static void adv_custom_clouds_b11(void) {
-    if (adv.rows > 26) return;
+    if (adv.rows > 26 || (adv.boss_lock && adv.stage != 0)) return;
     b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
     b11_c = adv_pcloud_cnt[b11_a];
     if (!b11_c) return;

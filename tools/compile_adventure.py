@@ -573,8 +573,12 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                 pal16 = []
                 for p in tinfo["palettes"]:
                     pal16.extend([sky_hex, int(p[1]), int(p[2]), int(p[3])])
-                pal_idx_ov[slot] = len(pal_tbl)
-                pal_tbl.append((f"STG {sidx + 1} Z{zone} ({req_theme}, sky={req_sky})", pal16))
+                match_idx = next((idx for idx, (_, p16) in enumerate(pal_tbl) if p16 == pal16), None)
+                if match_idx is not None:
+                    pal_idx_ov[slot] = match_idx
+                else:
+                    pal_idx_ov[slot] = len(pal_tbl)
+                    pal_tbl.append((f"STG {sidx + 1} Z{zone} ({req_theme}, sky={req_sky})", pal16))
 
             if zone == 1:
                 ncols, nrows = stages[sidx][1], len(stages[sidx][3])
@@ -863,6 +867,27 @@ def main():
                     for p in ov["adv_pickups"]
                 ]
             print(f"[override] Applied adventure/stage_{sidx + 1}_z0.json ({zst.cols}x{len(zst.rows)})")
+
+    # Introduce Running Ninjas (EN_NINJA = 4) starting from Stage 2 onward:
+    # Stage 2 (Z0 & Z1) places them via adventure/stage_2_z*.json; for procedural flat stages
+    # Stage 3+ without a hand override, promote up to 2 non-leading EN_SLIME slots to EN_NINJA.
+    def _promote_ninjas(enemies, max_count=2):
+        promoted = 0
+        for idx, e in enumerate(enemies):
+            if idx == 0 or promoted >= max_count:
+                continue
+            if int(e.kind) == 1 and int(e.x) >= 200:
+                enemies[idx] = SimpleNamespace(
+                    kind=4, x=int(e.x), y=int(e.y), vx=-1, minx=0, maxx=int(e.y), tmr=18
+                )
+                promoted += 1
+
+    for sidx in range(2, len(gen_objs)):
+        if (sidx, 1) not in ov_map and len(stages[sidx][3]) <= 26:
+            _promote_ninjas(gen_objs[sidx].enemies, 2)
+    for sidx, (_zname, zst) in z0_map.items():
+        if sidx >= 2 and (sidx, 0) not in ov_map and len(zst.rows) <= 26:
+            _promote_ninjas(zst.enemies, 2)
 
     _emit_adv_overrides(ov_map, stages, z0_map)
 

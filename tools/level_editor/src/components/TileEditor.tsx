@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BG_THEMES } from '../model/Arena';
+import { BG_THEMES, BgThemeDef } from '../model/Arena';
 import {
   ChrBankCatalogItem,
   ChrBankData,
@@ -7,8 +7,11 @@ import {
   fetchChrBank,
   fetchChrBanks,
   fetchRepoAssets,
+  fetchTilesets,
   revertChrSlots,
   saveChrTile,
+  setTilesetElementPalette,
+  transferTilesetElements,
 } from '../io/api';
 import { PngImportWizard } from './PngImportWizard';
 import { ShiftFillMode, shiftPixelGrid } from '../utils/nesColor';
@@ -262,6 +265,11 @@ export const TileEditor: React.FC<TileEditorProps> = ({
     [tileSize]
   );
 
+  const [customThemes, setCustomThemes] = useState<BgThemeDef[]>(() => BG_THEMES.filter((t) => t.custom));
+  const [transferTarget, setTransferTarget] = useState<string>('');
+  const [transferName, setTransferName] = useState<string>('');
+  const [transferring, setTransferring] = useState<boolean>(false);
+
   useEffect(() => {
     fetchChrBanks()
       .then((banks) => {
@@ -271,7 +279,63 @@ export const TileEditor: React.FC<TileEditorProps> = ({
     fetchRepoAssets()
       .then((assets) => setRepoAssets(assets))
       .catch(() => {});
+    fetchTilesets()
+      .then((res) => setCustomThemes(res.themes.filter((t) => t.custom)))
+      .catch(() => {});
   }, [assetRev]);
+
+  const otherCustomTargets = customThemes.filter((t) => t.id !== theme);
+  const effTransferTarget = otherCustomTargets.some((t) => t.id === transferTarget)
+    ? transferTarget
+    : otherCustomTargets[0]?.id ?? '';
+
+  const matchingCustomSourceEl = useMemo(() => {
+    const srcTs = customThemes.find((t) => t.id === theme);
+    if (!srcTs?.elements) return null;
+    return srcTs.elements.find((el) => el.cells.some((c) => c[2] === selectedSlot)) ?? null;
+  }, [customThemes, theme, selectedSlot]);
+
+  const handleSendTileToTileset = async (mode: 'move' | 'copy') => {
+    if (!effTransferTarget) return;
+    setTransferring(true);
+    try {
+      const slotTag = `tile_${selectedSlot.toString(16).toLowerCase().padStart(2, '0')}`;
+      const elName =
+        transferName.trim() ||
+        selectedNamedTile?.name ||
+        (mode === 'move' && matchingCustomSourceEl ? matchingCustomSourceEl.name : slotTag);
+      const canMoveSource = mode === 'move' && Boolean(matchingCustomSourceEl);
+      const tw = tileSize / 8;
+      const res = await transferTilesetElements({
+        targetTilesetId: effTransferTarget,
+        sourceTilesetId: canMoveSource ? theme : undefined,
+        sourceElementIds: canMoveSource && matchingCustomSourceEl ? [matchingCustomSourceEl.id] : undefined,
+        mode: canMoveSource ? 'move' : 'copy',
+        remapPalette: true,
+        elements: [
+          {
+            name: elName,
+            w: tw,
+            h: tw,
+            pal: 'auto',
+            localPal: activePaletteNes,
+            role: matchingCustomSourceEl?.role ?? 'decor',
+            pixels,
+          },
+        ],
+      });
+      if (!res.success) throw new Error(res.error || 'Transfer failed');
+      const msg = `${canMoveSource ? 'Moved' : 'Copied'} '${elName}' (${tileSize}×${tileSize}) → custom tileset '${effTransferTarget}'`;
+      setStatusMsg(msg);
+      setTransferName('');
+      await loadBank(theme, selectedSlot, tileSize);
+      onAssetsUpdated(msg);
+    } catch (err: any) {
+      setStatusMsg(`Transfer error: ${err.message}`);
+    } finally {
+      setTransferring(false);
+    }
+  };
 
   useEffect(() => {
     if (initialTheme) setTheme(initialTheme);
@@ -1016,6 +1080,34 @@ export const TileEditor: React.FC<TileEditorProps> = ({
                 </span>
               </button>
             ))}
+            {matchingCustomSourceEl && (
+              <button
+                className="btn btn-sm"
+                style={{ borderColor: '#22c55e', color: '#86efac', fontWeight: 700, marginLeft: 4 }}
+                disabled={transferring}
+                onClick={async () => {
+                  setTransferring(true);
+                  try {
+                    const res = await setTilesetElementPalette({
+                      tilesetId: theme,
+                      elementId: matchingCustomSourceEl.id,
+                      pal: activePal,
+                    });
+                    if (!res.success) throw new Error(res.error || 'Failed to update element palette');
+                    const msg = `Set '${matchingCustomSourceEl.name}' global palette to P${activePal}`;
+                    setStatusMsg(msg);
+                    onAssetsUpdated(msg);
+                  } catch (err: any) {
+                    setStatusMsg(`Palette update error: ${err.message}`);
+                  } finally {
+                    setTransferring(false);
+                  }
+                }}
+                title={`Assign Global Palette P${activePal} as the default palette for '${matchingCustomSourceEl.name}'`}
+              >
+                ✓ Set '{matchingCustomSourceEl.name}' = P{activePal}
+              </button>
+            )}
           </div>
         </div>
 
@@ -1329,6 +1421,63 @@ export const TileEditor: React.FC<TileEditorProps> = ({
                 </button>
               )}
             </section>
+
+            {otherCustomTargets.length > 0 && (
+              <section className="insp-section">
+                <h4>📦 Send / Move to Custom Tileset</h4>
+                <label className="field">
+                  <span>Destination Tileset</span>
+                  <select
+                    className="select-input"
+                    value={effTransferTarget}
+                    onChange={(e) => setTransferTarget(e.target.value)}
+                    disabled={transferring}
+                  >
+                    {otherCustomTargets.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} ({t.id})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>Element Name (optional)</span>
+                  <input
+                    className="text-input"
+                    placeholder={
+                      selectedNamedTile?.name ||
+                      matchingCustomSourceEl?.name ||
+                      `tile_${selectedSlot.toString(16).padStart(2, '0')}`
+                    }
+                    value={transferName}
+                    onChange={(e) => setTransferName(e.target.value)}
+                    maxLength={32}
+                  />
+                </label>
+                <div className="btn-row">
+                  {matchingCustomSourceEl && (
+                    <button
+                      className="btn btn-sm"
+                      style={{ flex: 1, borderColor: '#f59e0b', color: '#fde68a', fontWeight: 700 }}
+                      disabled={transferring || !effTransferTarget}
+                      onClick={() => handleSendTileToTileset('move')}
+                      title={`Move grouped element '${matchingCustomSourceEl.name}' out of '${theme}' into '${effTransferTarget}'`}
+                    >
+                      {transferring ? '…' : '📦 Move →'}
+                    </button>
+                  )}
+                  <button
+                    className="btn btn-sm"
+                    style={{ flex: 1 }}
+                    disabled={transferring || !effTransferTarget}
+                    onClick={() => handleSendTileToTileset('copy')}
+                    title={`Copy this ${tileSize}×${tileSize} tile to '${effTransferTarget}'`}
+                  >
+                    {transferring ? '…' : '📋 Copy →'}
+                  </button>
+                </div>
+              </section>
+            )}
           </div>
         </div>
       </aside>

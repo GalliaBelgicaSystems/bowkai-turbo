@@ -300,6 +300,53 @@ export async function deleteTilesetRemote(
   return await res.json();
 }
 
+export async function transferTilesetElements(payload: {
+  targetTilesetId: string;
+  sourceTilesetId?: string;
+  sourceElementIds?: string[];
+  mode?: 'move' | 'copy';
+  remapPalette?: boolean;
+  elements?: Array<{
+    id?: string;
+    name: string;
+    w: number;
+    h: number;
+    pal: number | 'auto';
+    localPal?: string[];
+    role: string;
+    cellRoles?: string[][];
+    coreTarget?: string;
+    pixels: number[][];
+  }>;
+}): Promise<{
+  success: boolean;
+  targetTilesetId?: string;
+  sourceTilesetId?: string;
+  movedIds?: string[];
+  themes?: BgThemeDef[];
+  error?: string;
+}> {
+  const res = await fetch('/api/tilesets/transfer-element', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return await res.json();
+}
+
+export async function setTilesetElementPalette(payload: {
+  tilesetId: string;
+  elementId: string;
+  pal: number;
+}): Promise<{ success: boolean; pal?: number; themes?: BgThemeDef[]; error?: string }> {
+  const res = await fetch('/api/tilesets/set-element-pal', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return await res.json();
+}
+
 export async function fetchChrBanks(): Promise<ChrBankCatalogItem[]> {
   const res = await fetch('/api/chr/banks');
   const body = await res.json();

@@ -19,6 +19,7 @@ import {
   fetchTilesetDrafts,
   fetchTilesets,
   saveTilesetDraft,
+  transferTilesetElements,
   uploadReferenceAsset,
 } from '../io/api';
 import {
@@ -84,6 +85,8 @@ interface WalkthroughItem {
   localPal: string[];
   /** Assigned global subpalette index (0..3) in Step 3 */
   globalPalIdx: 0 | 1 | 2 | 3;
+  /** True when user explicitly assigned/locked a global subpalette in Step 2 */
+  pinnedGlobalPal?: boolean;
   /** Whether Step 3 remaps localPal -> globalPal non-destructively */
   useAutoRemap: boolean;
   method: QuantMethod;
@@ -290,6 +293,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
   const [shiftAmount, setShiftAmount] = useState<number>(1);
   const [shiftFill, setShiftFill] = useState<ShiftFillMode>(0);
   const [editingLocalSlot, setEditingLocalSlot] = useState<number | null>(null);
+  const [remapOnGlobalPick, setRemapOnGlobalPick] = useState<boolean>(false);
   const [undoStack, setUndoStack] = useState<
     Array<{ pixels: number[][]; tilesW: number; tilesH: number; cellRoles?: TileRole[][] }>
   >([]);
@@ -304,8 +308,10 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
   const [showColorOverview, setShowColorOverview] = useState<boolean>(true);
   const [overviewFilterHex, setOverviewFilterHex] = useState<string | null>(null);
 
-  // Save/draft status
+  // Save/draft & cross-tileset transfer status
   const [saving, setSaving] = useState<boolean>(false);
+  const [transferTargetId, setTransferTargetId] = useState<string>('');
+  const [transferring, setTransferring] = useState<boolean>(false);
   const [draftStatus, setDraftStatus] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
 
@@ -1148,6 +1154,69 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     setDraftStatus(`Copied '${curItem.name}' → '${copyName}' (#${insertIdx + 1})`);
   };
 
+  const applyMinimization = useCallback(
+    (list: WalkthroughItem[], maxPal: 1 | 2 | 3 | 4, strength: number) => {
+      const kept = list.filter((it) => it.status === 'kept' && it.pixels.length > 0);
+      if (kept.length === 0) return { nextList: list, nextPals: palettes, summary: '' };
+      const pinnedItems = kept.filter((it) => it.pinnedGlobalPal);
+      const unpinnedItems = kept.filter((it) => !it.pinnedGlobalPal);
+
+      const nextPals = palettes.map((p) => [sky, p[1], p[2], p[3]]);
+      if (unpinnedItems.length === 0) {
+        return {
+          nextList: list,
+          nextPals,
+          summary: `All ${pinnedItems.length} element(s) use locked Global Palettes (P0–P3 kept as-is).`,
+        };
+      }
+
+      if (pinnedItems.length === 0) {
+        const res = minimizeGlobalPalettes(kept, sky, { maxPalettes: maxPal, mergeStrength: strength });
+        const nextList = list.map((it) =>
+          res.assignments[it.uid] !== undefined ? { ...it, globalPalIdx: res.assignments[it.uid] } : it
+        );
+        return {
+          nextList,
+          nextPals: res.palettes,
+          summary: `Minimized ${res.sourceColorCount} Step-2 color(s) → ${res.uniqueColorCount} global color(s) in ${res.activePaletteCount}/4 subpalette(s)`,
+        };
+      }
+
+      // Keep pinned palettes fixed and pack remaining unpinned elements into the free subpalette slots first
+      const lockedSlots = new Set<number>(pinnedItems.map((it) => it.globalPalIdx));
+      const freeSlots = ([0, 1, 2, 3] as const).filter((i) => !lockedSlots.has(i));
+      const unpinnedBudget = Math.max(1, Math.min(4, freeSlots.length || maxPal)) as 1 | 2 | 3 | 4;
+      const res = minimizeGlobalPalettes(unpinnedItems, sky, { maxPalettes: unpinnedBudget, mergeStrength: strength });
+      const slotMap = new Map<number, 0 | 1 | 2 | 3>();
+      let cursor = 0;
+      for (const pIdx of [0, 1, 2, 3] as const) {
+        const usedByCluster = unpinnedItems.some((it) => res.assignments[it.uid] === pIdx);
+        if (!usedByCluster) continue;
+        if (cursor < freeSlots.length) {
+          const dst = freeSlots[cursor++];
+          nextPals[dst] = [...res.palettes[pIdx]];
+          slotMap.set(pIdx, dst);
+        } else {
+          // Fallback: attach to an existing palette slot closest in first non-sky color
+          const dst = (Array.from(lockedSlots)[0] ?? 0) as 0 | 1 | 2 | 3;
+          slotMap.set(pIdx, dst);
+        }
+      }
+      const nextList = list.map((it) => {
+        if (it.pinnedGlobalPal) return it;
+        const c = res.assignments[it.uid];
+        if (c === undefined) return it;
+        return { ...it, globalPalIdx: slotMap.get(c) ?? it.globalPalIdx };
+      });
+      return {
+        nextList,
+        nextPals,
+        summary: `Preserved ${pinnedItems.length} locked element(s); minimized ${unpinnedItems.length} other(s) into free subpalettes.`,
+      };
+    },
+    [palettes, sky]
+  );
+
   const goToGlobalPaletteStep = useCallback(
     (latestItems?: WalkthroughItem[], forceRecluster = false) => {
       const list = latestItems ?? items;
@@ -1160,48 +1229,29 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
       });
       const kept = finalized.filter((it) => it.status === 'kept' && it.pixels.length > 0);
       if (kept.length > 0 && (!globalConsolidated || forceRecluster)) {
-        const res = minimizeGlobalPalettes(kept, sky, {
-          maxPalettes: minMaxPalettes,
-          mergeStrength: minMergeStrength,
-        });
-        setPalettes(res.palettes);
-        finalized = finalized.map((it) =>
-          res.assignments[it.uid] !== undefined
-            ? { ...it, globalPalIdx: res.assignments[it.uid] }
-            : it
-        );
+        const out = applyMinimization(finalized, minMaxPalettes, minMergeStrength);
+        setPalettes(out.nextPals);
+        finalized = out.nextList;
         setGlobalConsolidated(true);
       }
       setItems(finalized);
       setStep(3);
     },
-    [items, sheetById, sampleItemFromImage, globalConsolidated, sky, minMaxPalettes, minMergeStrength]
+    [items, sheetById, sampleItemFromImage, globalConsolidated, applyMinimization, minMaxPalettes, minMergeStrength]
   );
 
   const runMinimizePalettes = useCallback(
     (overrideMaxP?: 1 | 2 | 3 | 4, overrideStrength?: number) => {
       const maxPal = overrideMaxP ?? minMaxPalettes;
       const strength = overrideStrength ?? minMergeStrength;
-      const kept = items.filter((it) => it.status === 'kept' && it.pixels.length > 0);
-      if (kept.length === 0) return;
-      const res = minimizeGlobalPalettes(kept, sky, {
-        maxPalettes: maxPal,
-        mergeStrength: strength,
-      });
-      setPalettes(res.palettes);
-      setItems((prev) =>
-        prev.map((it) =>
-          res.assignments[it.uid] !== undefined
-            ? { ...it, globalPalIdx: res.assignments[it.uid] }
-            : it
-        )
-      );
+      const out = applyMinimization(items, maxPal, strength);
+      if (!out.summary) return;
+      setPalettes(out.nextPals);
+      setItems(out.nextList);
       setGlobalConsolidated(true);
-      setDraftStatus(
-        `Minimized ${res.sourceColorCount} Step-2 color(s) → ${res.uniqueColorCount} global color(s) in ${res.activePaletteCount}/4 subpalette(s)`
-      );
+      setDraftStatus(out.summary);
     },
-    [items, sky, minMaxPalettes, minMergeStrength]
+    [items, minMaxPalettes, minMergeStrength, applyMinimization]
   );
 
   const keptElementsWithFinalPixels = useMemo(() => {
@@ -1471,6 +1521,7 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
             status: (mode === 'merge' ? 'kept' : it.status || 'pending') as ItemStatus,
             localPal: it.localPal || [dSky, '0x0F', '0x10', '0x30'],
             globalPalIdx: (it.globalPalIdx ?? 0) as 0 | 1 | 2 | 3,
+            pinnedGlobalPal: Boolean(it.pinnedGlobalPal ?? (res.fromSavedTileset && mode === 'open')),
             useAutoRemap: mode === 'merge' ? true : it.useAutoRemap ?? true,
             method: it.method || 'rgb',
             stripGrid: it.stripGrid ?? true,
@@ -1630,6 +1681,74 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
   };
 
   const customThemes = themesList.filter((t) => t.custom);
+  const currentSavedId = slugify(tsId, '');
+  const otherCustomThemes = customThemes.filter((t) => t.id !== currentSavedId);
+  const effectiveTransferTarget =
+    otherCustomThemes.some((t) => t.id === transferTargetId)
+      ? transferTargetId
+      : otherCustomThemes[0]?.id ?? '';
+
+  const handleTransferCurrentItem = async (mode: 'move' | 'copy') => {
+    if (!curItem || !effectiveTransferTarget) return;
+    setError(null);
+    setTransferring(true);
+    try {
+      const targetPalList = palettes[curItem.globalPalIdx] ?? palettes[0];
+      const finalPixels = curItem.useAutoRemap
+        ? remapPixels(curItem.pixels, curItem.localPal, targetPalList)
+        : curItem.pixels;
+      const isSourceSaved = customThemes.some((t) => t.id === currentSavedId);
+      const srcElId = slugify(curItem.name, curItem.uid);
+      const res = await transferTilesetElements({
+        targetTilesetId: effectiveTransferTarget,
+        sourceTilesetId: mode === 'move' && isSourceSaved ? currentSavedId : undefined,
+        sourceElementIds: mode === 'move' && isSourceSaved ? [srcElId] : undefined,
+        mode,
+        remapPalette: true,
+        elements: [
+          {
+            id: srcElId,
+            name: curItem.name,
+            w: curItem.tilesW,
+            h: curItem.tilesH,
+            pal: 'auto',
+            localPal: curItem.useAutoRemap ? targetPalList : curItem.localPal,
+            role: curItem.role,
+            cellRoles: curItem.cellRoles,
+            coreTarget: curItem.coreTarget || undefined,
+            pixels: finalPixels,
+          },
+        ],
+      });
+      if (!res.success) throw new Error(res.error || `Failed to ${mode} element`);
+      if (res.themes) {
+        setThemesList(res.themes);
+        onThemesChanged(res.themes);
+      }
+      const targetLabel =
+        otherCustomThemes.find((t) => t.id === effectiveTransferTarget)?.name || effectiveTransferTarget;
+      if (mode === 'move') {
+        const remaining = items.filter((it) => it.uid !== curItem.uid);
+        if (remaining.length > 0) {
+          setItems(remaining);
+          setCurrentIdx((idx) => Math.min(idx, remaining.length - 1));
+        } else {
+          setItems((prev) =>
+            prev.map((it) => (it.uid === curItem.uid ? { ...it, status: 'skipped' } : it))
+          );
+        }
+        setUndoStack([]);
+      }
+      setDraftStatus(
+        `${mode === 'move' ? 'Moved' : 'Copied'} '${curItem.name}' → '${targetLabel}'`
+      );
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setTransferring(false);
+    }
+  };
+
   const includedCount = items.filter((it) => it.status !== 'skipped').length;
   const keptCount = items.filter((it) => it.status === 'kept').length;
 
@@ -2357,13 +2476,53 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                         ))}
                       </select>
                     </label>
+
+                    {otherCustomThemes.length > 0 && (
+                      <div style={{ borderTop: '1px solid #1e293b', paddingTop: 6 }}>
+                        <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 4 }}>
+                          Move / Copy to Another Tileset
+                        </div>
+                        <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                          <select
+                            className="select-input"
+                            style={{ flex: 1, minWidth: 0, fontSize: 11 }}
+                            value={effectiveTransferTarget}
+                            onChange={(e) => setTransferTargetId(e.target.value)}
+                            disabled={transferring}
+                          >
+                            {otherCustomThemes.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.name} ({t.id})
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            className="btn-mini"
+                            style={{ borderColor: '#f59e0b', color: '#fde68a', fontWeight: 700 }}
+                            disabled={transferring || !effectiveTransferTarget}
+                            onClick={() => handleTransferCurrentItem('move')}
+                            title="Move this tile / tile group to the selected tileset and remove it from here"
+                          >
+                            {transferring ? '…' : 'Move →'}
+                          </button>
+                          <button
+                            className="btn-mini"
+                            disabled={transferring || !effectiveTransferTarget}
+                            onClick={() => handleTransferCurrentItem('copy')}
+                            title="Copy this tile / tile group into the selected tileset (keep it here too)"
+                          >
+                            Copy →
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Per-Element Closest 4 NES Colors */}
+                  {/* Per-Element Closest 4 NES Colors + Quick Global Palette Assignment */}
                   <div style={{ borderTop: '1px solid #1e293b', paddingTop: 8 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                       <span style={{ fontSize: 11, fontWeight: 700, color: '#facc15' }}>
-                        Closest NES Colors (This Element)
+                        Colors (This Element)
                       </span>
                       {curImg && (
                         <button
@@ -2458,6 +2617,138 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
                         </div>
                       </div>
                     )}
+
+                    {/* Direct Global Subpalette Picker & Push Right in Step 2 */}
+                    <div
+                      style={{
+                        marginTop: 8,
+                        paddingTop: 8,
+                        borderTop: '1px solid #1e293b',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 5,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 10, fontWeight: 700, color: '#7dd3fc' }}>
+                          Global Palette: P{curItem.globalPalIdx}
+                          {curItem.pinnedGlobalPal ? ' 🔒' : ''}
+                        </span>
+                        <label
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10, color: '#94a3b8', cursor: 'pointer' }}
+                          title="When checked, clicking P0–P3 nearest-remaps existing pixel indices to match the chosen global palette's colors"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={remapOnGlobalPick}
+                            onChange={(e) => setRemapOnGlobalPick(e.target.checked)}
+                          />
+                          Remap px
+                        </label>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 4 }}>
+                        {palettes.map((gp, pIdx) => {
+                          const isActive = curItem.globalPalIdx === pIdx;
+                          return (
+                            <button
+                              key={pIdx}
+                              type="button"
+                              onClick={() => {
+                                const targetPal = [sky, gp[1], gp[2], gp[3]];
+                                updateCurrentItem((it) => ({
+                                  ...it,
+                                  globalPalIdx: pIdx as 0 | 1 | 2 | 3,
+                                  pinnedGlobalPal: true,
+                                  useAutoRemap: false,
+                                  pixels: remapOnGlobalPick
+                                    ? remapPixels(it.pixels, it.localPal, targetPal)
+                                    : it.pixels,
+                                  localPal: [...targetPal],
+                                }));
+                                setDraftStatus(
+                                  `Set '${curItem.name}' to Global P${pIdx} (locked against auto-merge)`
+                                );
+                              }}
+                              title={`Use Global P${pIdx} (${gp.join(', ')}) for this element`}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 4,
+                                padding: '3px 6px',
+                                borderRadius: 4,
+                                background: isActive ? '#0c4a6e' : '#020617',
+                                border: isActive ? '1px solid #38bdf8' : '1px solid #334155',
+                                color: isActive ? '#f0f9ff' : '#cbd5e1',
+                                fontSize: 10,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <span>P{pIdx}{isActive && curItem.pinnedGlobalPal ? '✓' : ''}</span>
+                              <span style={{ display: 'inline-flex', gap: 2 }}>
+                                {gp.map((hx, ci) => (
+                                  <span
+                                    key={ci}
+                                    style={{
+                                      width: 9,
+                                      height: 9,
+                                      borderRadius: 2,
+                                      background: nesHexToRgb(hx),
+                                      border: '1px solid rgba(255,255,255,0.35)',
+                                    }}
+                                  />
+                                ))}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn-mini"
+                          style={{ flex: 1, borderColor: '#22c55e', color: '#86efac', fontWeight: 700 }}
+                          onClick={() => {
+                            const nextSky = curItem.localPal[0] || sky;
+                            const updated = curItem.localPal.map((c, idx) => (idx === 0 ? nextSky : c));
+                            setSky(nextSky);
+                            setPalettes((prev) =>
+                              prev.map((p, idx) =>
+                                idx === curItem.globalPalIdx ? updated : [nextSky, p[1], p[2], p[3]]
+                              )
+                            );
+                            updateCurrentItem((it) => ({
+                              ...it,
+                              pinnedGlobalPal: true,
+                              useAutoRemap: false,
+                            }));
+                            setGlobalConsolidated(true);
+                            setDraftStatus(
+                              `Updated Global P${curItem.globalPalIdx} to match '${curItem.name}' colors & locked it!`
+                            );
+                          }}
+                          title={`Save this element's 4 colors into Global P${curItem.globalPalIdx}`}
+                        >
+                          ✓ Set P{curItem.globalPalIdx} = This
+                        </button>
+                        {curItem.pinnedGlobalPal && (
+                          <button
+                            type="button"
+                            className="btn-mini"
+                            onClick={() => {
+                              updateCurrentItem((it) => ({ ...it, pinnedGlobalPal: false }));
+                              setDraftStatus(`Unlocked '${curItem.name}' for auto-minimization`);
+                            }}
+                            title="Allow Step 3 palette minimizer to reassign this element automatically"
+                          >
+                            🔓 Unlock
+                          </button>
+                        )}
+                      </div>
+                    </div>
 
                     {curImg && (
                       <div style={{ display: 'flex', gap: 4, marginTop: 8, alignItems: 'center' }}>

@@ -6,6 +6,7 @@ import {
   deleteTilesetRemote,
   fetchTilesetDrafts,
   fetchTilesets,
+  transferTilesetElements,
 } from '../io/api';
 
 interface TilesetGalleryProps {
@@ -44,8 +45,12 @@ export const TilesetGallery: React.FC<TilesetGalleryProps> = ({
   const [drafts, setDrafts] = useState<TilesetDraftSummary[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [search, setSearch] = useState<string>('');
   const [showBuiltins, setShowBuiltins] = useState<boolean>(false);
+  const [selectedByTs, setSelectedByTs] = useState<Record<string, string[]>>({});
+  const [moveTargetByTs, setMoveTargetByTs] = useState<Record<string, string>>({});
+  const [transferringTs, setTransferringTs] = useState<string | null>(null);
 
   const q = assetRev > 0 ? `?v=${assetRev}` : '';
 
@@ -126,6 +131,49 @@ export const TilesetGallery: React.FC<TilesetGalleryProps> = ({
     }
   };
 
+  const allCustomThemes = useMemo(() => themes.filter((t) => t.custom), [themes]);
+
+  const toggleSelectElement = (tid: string, elId: string) => {
+    setSelectedByTs((prev) => {
+      const cur = prev[tid] ?? [];
+      const next = cur.includes(elId) ? cur.filter((x) => x !== elId) : [...cur, elId];
+      return { ...prev, [tid]: next };
+    });
+  };
+
+  const handleTransferSelected = async (sourceTs: BgThemeDef, mode: 'move' | 'copy') => {
+    const sel = selectedByTs[sourceTs.id] ?? [];
+    if (sel.length === 0) return;
+    const others = allCustomThemes.filter((t) => t.id !== sourceTs.id);
+    const targetId = moveTargetByTs[sourceTs.id] && others.some((t) => t.id === moveTargetByTs[sourceTs.id])
+      ? moveTargetByTs[sourceTs.id]
+      : others[0]?.id;
+    if (!targetId) return;
+    setError(null);
+    setStatusMsg(null);
+    setTransferringTs(sourceTs.id);
+    try {
+      const res = await transferTilesetElements({
+        targetTilesetId: targetId,
+        sourceTilesetId: sourceTs.id,
+        sourceElementIds: sel,
+        mode,
+        remapPalette: true,
+      });
+      if (!res.success) throw new Error(res.error || `Failed to ${mode} elements`);
+      setSelectedByTs((prev) => ({ ...prev, [sourceTs.id]: [] }));
+      const dstName = others.find((t) => t.id === targetId)?.name || targetId;
+      setStatusMsg(
+        `${mode === 'move' ? 'Moved' : 'Copied'} ${res.movedIds?.length ?? sel.length} element(s) from '${sourceTs.name}' → '${dstName}'`
+      );
+      await refreshAll();
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setTransferringTs(null);
+    }
+  };
+
   return (
     <div
       style={{
@@ -186,6 +234,26 @@ export const TilesetGallery: React.FC<TilesetGalleryProps> = ({
           </button>
         </div>
       </div>
+
+      {statusMsg && (
+        <div
+          style={{
+            padding: '8px 12px',
+            background: '#064e3b',
+            border: '1px solid #10b981',
+            borderRadius: 6,
+            color: '#a7f3d0',
+            fontSize: 12,
+            display: 'flex',
+            justifyContent: 'space-between',
+          }}
+        >
+          <span>✓ {statusMsg}</span>
+          <button className="btn-mini" onClick={() => setStatusMsg(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="check-item err" style={{ padding: '8px 12px', borderRadius: 6 }}>
@@ -347,7 +415,72 @@ export const TilesetGallery: React.FC<TilesetGalleryProps> = ({
                     </div>
                   )}
 
-                  {/* Grouped Elements Thumbnail Grid (click any tile to re-edit it directly!) */}
+                  {/* Cross-Tileset Move / Copy Bar (appears when 2+ custom tilesets exist & >=1 tile/group selected) */}
+                  {(() => {
+                    const others = allCustomThemes.filter((t) => t.id !== ts.id);
+                    const sel = selectedByTs[ts.id] ?? [];
+                    const effTarget =
+                      moveTargetByTs[ts.id] && others.some((t) => t.id === moveTargetByTs[ts.id])
+                        ? moveTargetByTs[ts.id]
+                        : others[0]?.id ?? '';
+                    if (others.length === 0 || sel.length === 0) return null;
+                    const busy = transferringTs === ts.id;
+                    return (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          flexWrap: 'wrap',
+                          padding: '6px 8px',
+                          background: '#172554',
+                          border: '1px solid #38bdf8',
+                          borderRadius: 5,
+                          fontSize: 11,
+                        }}
+                      >
+                        <strong style={{ color: '#bae6fd' }}>{sel.length} selected</strong>
+                        <span style={{ color: '#94a3b8' }}>→ Target:</span>
+                        <select
+                          className="select-input"
+                          style={{ fontSize: 11 }}
+                          value={effTarget}
+                          onChange={(e) => setMoveTargetByTs((prev) => ({ ...prev, [ts.id]: e.target.value }))}
+                          disabled={busy}
+                        >
+                          {others.map((o) => (
+                            <option key={o.id} value={o.id}>
+                              {o.name} ({o.id})
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          className="btn-mini active"
+                          style={{ background: '#b45309', borderColor: '#f59e0b', color: '#fff', fontWeight: 700 }}
+                          disabled={busy || !effTarget}
+                          onClick={() => handleTransferSelected(ts, 'move')}
+                        >
+                          {busy ? 'Moving…' : '📦 Move →'}
+                        </button>
+                        <button
+                          className="btn-mini"
+                          disabled={busy || !effTarget}
+                          onClick={() => handleTransferSelected(ts, 'copy')}
+                        >
+                          📋 Copy →
+                        </button>
+                        <button
+                          className="btn-mini"
+                          style={{ marginLeft: 'auto' }}
+                          onClick={() => setSelectedByTs((prev) => ({ ...prev, [ts.id]: [] }))}
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Grouped Elements Thumbnail Grid (click thumbnail to edit; check box to move/copy to another tileset) */}
                   {matchingElements.length > 0 && (
                     <div
                       style={{
@@ -364,18 +497,17 @@ export const TilesetGallery: React.FC<TilesetGalleryProps> = ({
                     >
                       {matchingElements.map((el) => {
                         const rmeta = ROLE_COLORS[el.role] ?? ROLE_COLORS.decor;
+                        const canTransfer = allCustomThemes.length > 1;
+                        const isChecked = (selectedByTs[ts.id] ?? []).includes(el.id);
                         return (
-                          <button
+                          <div
                             key={el.id}
-                            type="button"
-                            onClick={() => onEditTileset(ts.id, el.id)}
-                            title={`Click to edit '${el.name}' (${el.w}×${el.h} · ${rmeta.label} · P${el.defaultPal})`}
                             style={{
-                              background: '#0f172a',
-                              border: '1px solid #1e293b',
+                              position: 'relative',
+                              background: isChecked ? '#172554' : '#0f172a',
+                              border: isChecked ? '1px solid #38bdf8' : '1px solid #1e293b',
                               borderRadius: 5,
                               padding: 5,
-                              cursor: 'pointer',
                               display: 'flex',
                               flexDirection: 'column',
                               alignItems: 'center',
@@ -384,45 +516,81 @@ export const TilesetGallery: React.FC<TilesetGalleryProps> = ({
                               textAlign: 'center',
                             }}
                           >
-                            <div
-                              style={{
-                                width: '100%',
-                                height: 48,
-                                background: skyRgb,
-                                borderRadius: 3,
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                overflow: 'hidden',
-                              }}
-                            >
-                              <img
-                                src={`/themes/${ts.id}/elements/${el.id}_p${el.defaultPal}.png${q}`}
-                                alt={el.name}
+                            {canTransfer && (
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => toggleSelectElement(ts.id, el.id)}
+                                title={`Select '${el.name}' to move or copy to another tileset`}
                                 style={{
-                                  imageRendering: 'pixelated',
-                                  maxWidth: '92%',
-                                  maxHeight: '92%',
-                                  objectFit: 'contain',
+                                  position: 'absolute',
+                                  top: 4,
+                                  left: 4,
+                                  margin: 0,
+                                  cursor: 'pointer',
+                                  accentColor: '#38bdf8',
+                                  zIndex: 2,
                                 }}
                               />
-                            </div>
-                            <span
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onEditTileset(ts.id, el.id)}
+                              title={`Click to edit '${el.name}' (${el.w}×${el.h} · ${rmeta.label} · P${el.defaultPal})`}
                               style={{
-                                fontSize: 10,
-                                fontWeight: 600,
-                                maxWidth: '100%',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
+                                width: '100%',
+                                background: 'transparent',
+                                border: 'none',
+                                padding: 0,
+                                cursor: 'pointer',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'center',
+                                gap: 4,
+                                color: 'inherit',
+                                textAlign: 'center',
                               }}
                             >
-                              {el.name}
-                            </span>
-                            <span style={{ fontSize: 9, color: rmeta.color }}>
-                              {el.w}×{el.h} · {rmeta.label} · P{el.defaultPal}
-                            </span>
-                          </button>
+                              <div
+                                style={{
+                                  width: '100%',
+                                  height: 48,
+                                  background: skyRgb,
+                                  borderRadius: 3,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  overflow: 'hidden',
+                                }}
+                              >
+                                <img
+                                  src={`/themes/${ts.id}/elements/${el.id}_p${el.defaultPal}.png${q}`}
+                                  alt={el.name}
+                                  style={{
+                                    imageRendering: 'pixelated',
+                                    maxWidth: '92%',
+                                    maxHeight: '92%',
+                                    objectFit: 'contain',
+                                  }}
+                                />
+                              </div>
+                              <span
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: 600,
+                                  maxWidth: '100%',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {el.name}
+                              </span>
+                              <span style={{ fontSize: 9, color: rmeta.color }}>
+                                {el.w}×{el.h} · {rmeta.label} · P{el.defaultPal}
+                              </span>
+                            </button>
+                          </div>
                         );
                       })}
                     </div>

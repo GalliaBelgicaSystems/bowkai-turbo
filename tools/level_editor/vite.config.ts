@@ -488,15 +488,15 @@ function bowkaiEditorApiPlugin(): Plugin {
           return;
         }
 
-        if (req.method === 'POST' && req.url === '/api/tilesets/create') {
+        const postJsonTilesetCmd = (flag: string) => {
           readBody((payload) => {
             let tmpDir: string | null = null;
             try {
               tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bowkai-ts-'));
-              const tmpFile = path.join(tmpDir, 'tileset.json');
+              const tmpFile = path.join(tmpDir, 'payload.json');
               fs.writeFileSync(tmpFile, JSON.stringify(payload, null, 2));
               runInToolchain(
-                `python3 tools/arena_compiler/tileset_io.py --create ${JSON.stringify(tmpFile)}`,
+                `python3 tools/arena_compiler/tileset_io.py ${flag} ${JSON.stringify(tmpFile)}`,
                 (err, stdout, stderr) => {
                   if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
                   if (err) {
@@ -515,6 +515,20 @@ function bowkaiEditorApiPlugin(): Plugin {
               sendJson({ success: false, error: err.message }, 500);
             }
           });
+        };
+
+        if (req.method === 'POST' && req.url === '/api/tilesets/create') {
+          postJsonTilesetCmd('--create');
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/tilesets/transfer-element') {
+          postJsonTilesetCmd('--transfer-element');
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/tilesets/set-element-pal') {
+          postJsonTilesetCmd('--set-element-pal');
           return;
         }
 

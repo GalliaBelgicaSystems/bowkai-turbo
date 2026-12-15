@@ -192,6 +192,11 @@ def _sanitize_slug(s: str, fallback: str = "element") -> str:
 def cmd_create(payload_path: str) -> dict:
     with open(payload_path, "r", encoding="utf-8") as f:
         req = json.load(f)
+    return _create_from_dict(req)
+
+
+def _create_from_dict(req: dict) -> dict:
+    """Validate, pack CHR slots by role, and persist a custom tileset payload."""
 
     tid = (req.get("id") or "").strip().lower()
     if not re.match(r"^[a-z][a-z0-9_]{0,23}$", tid):
@@ -507,35 +512,28 @@ def cmd_list_drafts() -> dict:
     return {"success": True, "drafts": drafts}
 
 
-def cmd_get_draft(did: str) -> dict:
-    p = _draft_path(did)
-    if os.path.exists(p):
-        with open(p, "r", encoding="utf-8") as f:
-            draft = json.load(f)
-        return {"success": True, "draft": draft, "fromSavedTileset": False}
-
-    # Fallback: reconstruct an editable draft from an already-saved custom tileset's .chr + elements!
-    doc = _load_custom_doc()
-    ts = next((t for t in doc.get("tilesets", []) if t["id"] == did), None)
-    if not ts:
-        raise ValueError(f"Draft or custom tileset '{did}' not found")
-    chr_file = os.path.join(CUSTOM_TS_DIR, f"{did}.chr")
+def _read_custom_bank(ts: dict) -> bytes:
+    """Load the 4KB CHR bank bytes for a saved custom tileset."""
+    chr_file = os.path.join(CUSTOM_TS_DIR, f"{ts['id']}.chr")
     if os.path.exists(chr_file):
         with open(chr_file, "rb") as f:
-            bank_buf = f.read()
-    else:
-        with open(CHR_PATH, "rb") as f:
-            full = f.read()
-        b = int(ts["chr0"])
-        bank_buf = full[b * 4096 : (b + 1) * 4096]
+            return f.read()
+    with open(CHR_PATH, "rb") as f:
+        full = f.read()
+    b = int(ts["chr0"])
+    return full[b * 4096 : (b + 1) * 4096]
 
+
+def _reconstruct_saved_elements(ts: dict) -> list:
+    """Reconstruct editable element dicts with decoded pixel grids from a saved custom tileset."""
+    bank_buf = _read_custom_bank(ts)
     pals = ts.get("palettes") or [
         ["0x21", "0x07", "0x16", "0x37"],
         ["0x21", "0x0A", "0x19", "0x20"],
         ["0x21", "0x01", "0x11", "0x30"],
         ["0x21", "0x0F", "0x27", "0x30"],
     ]
-    items = []
+    out = []
     for idx, el in enumerate(ts.get("elements") or []):
         tw = int(el.get("w", 1))
         th = int(el.get("h", 1))
@@ -551,22 +549,59 @@ def cmd_get_draft(did: str) -> dict:
                     if py < th * 8 and px < tw * 8:
                         pixels[py][px] = sub[y][x]
         ep = int(el.get("defaultPal", 0)) & 3
-        items.append({
-            "uid": f"saved_{idx}",
+        out.append({
+            "id": el.get("id") or _sanitize_slug(el.get("name") or f"el_{idx + 1}", f"el_{idx + 1}"),
             "name": el.get("name") or el.get("id") or f"Element {idx + 1}",
-            "crop": {"x": 0, "y": 0, "w": tw * 8, "h": th * 8},
-            "tilesW": tw,
-            "tilesH": th,
+            "w": tw,
+            "h": th,
+            "pal": ep,
+            "localPal": list(pals[ep]),
             "role": el.get("role") or "decor",
             "cellRoles": cell_roles,
             "coreTarget": el.get("coreTarget") or "",
+            "pixels": pixels,
+        })
+    return out
+
+
+def cmd_get_draft(did: str) -> dict:
+    p = _draft_path(did)
+    if os.path.exists(p):
+        with open(p, "r", encoding="utf-8") as f:
+            draft = json.load(f)
+        return {"success": True, "draft": draft, "fromSavedTileset": False}
+
+    # Fallback: reconstruct an editable draft from an already-saved custom tileset's .chr + elements!
+    doc = _load_custom_doc()
+    ts = next((t for t in doc.get("tilesets", []) if t["id"] == did), None)
+    if not ts:
+        raise ValueError(f"Draft or custom tileset '{did}' not found")
+
+    pals = ts.get("palettes") or [
+        ["0x21", "0x07", "0x16", "0x37"],
+        ["0x21", "0x0A", "0x19", "0x20"],
+        ["0x21", "0x01", "0x11", "0x30"],
+        ["0x21", "0x0F", "0x27", "0x30"],
+    ]
+    items = []
+    for idx, el in enumerate(_reconstruct_saved_elements(ts)):
+        tw, th, ep = el["w"], el["h"], el["pal"]
+        items.append({
+            "uid": f"saved_{idx}",
+            "name": el["name"],
+            "crop": {"x": 0, "y": 0, "w": tw * 8, "h": th * 8},
+            "tilesW": tw,
+            "tilesH": th,
+            "role": el["role"],
+            "cellRoles": el["cellRoles"],
+            "coreTarget": el["coreTarget"],
             "status": "kept",
             "localPal": list(pals[ep]),
             "globalPalIdx": ep,
             "useAutoRemap": False,
             "method": "rgb",
             "stripGrid": False,
-            "pixels": pixels,
+            "pixels": el["pixels"],
             "edited": True,
         })
     draft = {
@@ -649,10 +684,319 @@ def cmd_delete(tid: str) -> dict:
     return {"success": True, "deleted": tid, "freedBank": bank, "themes": _fmt_theme_list()["themes"]}
 
 
+def _parse_nes_hex(val) -> int:
+    return (int(val, 0) if isinstance(val, str) else int(val)) & 0x3F
+
+
+def _rgb_dist_sq(a: tuple, b: tuple) -> int:
+    return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2
+
+
+def _remap_pixels_to_pal(pixels: list, src_pal: list, dst_pal: list) -> list:
+    """Remap 2-bit pixel indices (1..3) from src_pal NES colors to nearest slots in dst_pal."""
+    src_ints = [_parse_nes_hex(c) for c in src_pal[:4]]
+    dst_ints = [_parse_nes_hex(c) for c in dst_pal[:4]]
+    if src_ints[1:4] == dst_ints[1:4]:
+        return pixels
+    lut = [0, 1, 2, 3]
+    for i in (1, 2, 3):
+        s_rgb = tiles_mod.NES_RGB.get(src_ints[i], (128, 128, 128))
+        best_j = i
+        best_d = 10**12
+        for j in (1, 2, 3):
+            d_rgb = tiles_mod.NES_RGB.get(dst_ints[j], (128, 128, 128))
+            d = _rgb_dist_sq(s_rgb, d_rgb)
+            if d < best_d:
+                best_d = d
+                best_j = j
+        lut[i] = best_j
+    return [[lut[v & 3] for v in row] for row in pixels]
+
+
+def _pick_best_target_pal(src_pal: list, pixels: list, dst_pals: list) -> int:
+    """Pick the subpalette (0..3) in dst_pals whose colors best match src_pal across used pixels."""
+    counts = [0, 0, 0, 0]
+    for row in pixels:
+        for v in row:
+            counts[v & 3] += 1
+    src_ints = [_parse_nes_hex(c) for c in src_pal[:4]]
+    best_p, best_err = 0, 10**15
+    for p_idx, dpal in enumerate(dst_pals[:4]):
+        dst_ints = [_parse_nes_hex(c) for c in dpal[:4]]
+        err = 0
+        for i in (1, 2, 3):
+            if counts[i] == 0:
+                continue
+            s_rgb = tiles_mod.NES_RGB.get(src_ints[i], (128, 128, 128))
+            min_d = min(
+                _rgb_dist_sq(s_rgb, tiles_mod.NES_RGB.get(dst_ints[j], (128, 128, 128)))
+                for j in (1, 2, 3)
+            )
+            err += counts[i] * min_d
+        if err < best_err:
+            best_err = err
+            best_p = p_idx
+    return best_p
+
+
+def _sync_transfer_draft(tid: str, add_els: list, remove_ids: set, target_pals: list) -> None:
+    """Keep an existing saved draft JSON consistent when elements move between tilesets."""
+    dp = _draft_path(tid)
+    if not os.path.exists(dp):
+        return
+    with open(dp, "r", encoding="utf-8") as f:
+        draft = json.load(f)
+    items = draft.get("items") or []
+    if remove_ids:
+        items = [
+            it for it in items
+            if _sanitize_slug(it.get("name") or it.get("uid") or "", "") not in remove_ids
+            and (it.get("name") or "").lower() not in remove_ids
+        ]
+    for idx, el in enumerate(add_els):
+        tw, th, ep = int(el["w"]), int(el["h"]), int(el["pal"]) & 3
+        pal_hex = target_pals[ep] if ep < len(target_pals) else target_pals[0]
+        items.append({
+            "uid": f"xfer_{int(datetime.datetime.now().timestamp())}_{idx}",
+            "name": el["name"],
+            "crop": {"x": 0, "y": 0, "w": tw * 8, "h": th * 8},
+            "tilesW": tw,
+            "tilesH": th,
+            "role": el.get("role") or "decor",
+            "cellRoles": el.get("cellRoles"),
+            "coreTarget": el.get("coreTarget") or "",
+            "status": "kept",
+            "localPal": list(pal_hex),
+            "globalPalIdx": ep,
+            "useAutoRemap": False,
+            "method": "rgb",
+            "stripGrid": False,
+            "pixels": el["pixels"],
+            "edited": True,
+        })
+    draft["items"] = items
+    draft["currentIndex"] = min(int(draft.get("currentIndex") or 0), max(0, len(items) - 1))
+    tmp = dp + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(draft, f, separators=(",", ":"))
+    os.replace(tmp, dp)
+
+
+def cmd_transfer_element(payload_path: str) -> dict:
+    """Move or copy one or more individual tiles or tile groups into another custom tileset."""
+    with open(payload_path, "r", encoding="utf-8") as f:
+        req = json.load(f)
+
+    target_tid = (req.get("targetTilesetId") or "").strip().lower()
+    source_tid = (req.get("sourceTilesetId") or "").strip().lower() or None
+    mode = "copy" if req.get("mode") == "copy" else "move"
+    remap_pal = req.get("remapPalette", True)
+
+    if not target_tid:
+        raise ValueError("targetTilesetId is required")
+    if source_tid and target_tid == source_tid:
+        raise ValueError("Source and destination tilesets must be different")
+
+    doc = _load_custom_doc()
+    target_ts = next((t for t in doc.get("tilesets", []) if t["id"] == target_tid), None)
+    if not target_ts:
+        raise ValueError(f"Destination custom tileset '{target_tid}' not found")
+
+    source_ts = None
+    source_elements = []
+    if source_tid:
+        source_ts = next((t for t in doc.get("tilesets", []) if t["id"] == source_tid), None)
+        if not source_ts:
+            raise ValueError(f"Source custom tileset '{source_tid}' not found")
+        source_elements = _reconstruct_saved_elements(source_ts)
+
+    src_ids_raw = list(req.get("sourceElementIds") or [])
+    if req.get("sourceElementId"):
+        src_ids_raw.append(req["sourceElementId"])
+    src_id_set = {str(x).strip().lower() for x in src_ids_raw if str(x).strip()}
+
+    provided_els = list(req.get("elements") or [])
+    if req.get("element"):
+        provided_els.append(req["element"])
+
+    if not provided_els and src_id_set and source_elements:
+        by_id = {e["id"].lower(): e for e in source_elements}
+        by_name = {e["name"].lower(): e for e in source_elements}
+        for sid in src_ids_raw:
+            k = str(sid).strip().lower()
+            found = by_id.get(k) or by_name.get(k)
+            if not found:
+                raise ValueError(f"Element '{sid}' not found in tileset '{source_tid}'")
+            provided_els.append(found)
+
+    if not provided_els:
+        raise ValueError("No element(s) specified to transfer")
+
+    # Validate before mutating either tileset that moving will not leave source empty
+    remaining_source = []
+    if source_ts and mode == "move":
+        remaining_source = [
+            e for e in source_elements
+            if e["id"].lower() not in src_id_set and e["name"].lower() not in src_id_set
+        ]
+        if not remaining_source:
+            raise ValueError(
+                f"Cannot move the last remaining element from '{source_tid}' (delete the tileset instead)"
+            )
+
+    target_elements = _reconstruct_saved_elements(target_ts)
+    target_pals = target_ts.get("palettes") or [
+        ["0x21", "0x07", "0x16", "0x37"],
+        ["0x21", "0x0A", "0x19", "0x20"],
+        ["0x21", "0x01", "0x11", "0x30"],
+        ["0x21", "0x0F", "0x27", "0x30"],
+    ]
+    used_ids = {e["id"].lower() for e in target_elements}
+    added_els = []
+    for i, raw in enumerate(provided_els):
+        pixels = raw.get("pixels")
+        if not isinstance(pixels, list) or not pixels:
+            continue
+        base_name = (raw.get("name") or raw.get("id") or f"element_{i + 1}").strip()[:36]
+        base_id = _sanitize_slug(raw.get("id") or base_name, f"el_{i + 1}")
+        new_id = base_id
+        new_name = base_name
+        suffix = 2
+        while new_id.lower() in used_ids:
+            new_id = f"{base_id}_{suffix}"
+            new_name = f"{base_name[:30]} {suffix}"
+            suffix += 1
+        used_ids.add(new_id.lower())
+
+        src_pal = raw.get("localPal")
+        if not isinstance(src_pal, list) or len(src_pal) != 4:
+            sp_idx = int(raw.get("pal", 0)) & 3
+            src_pal = (
+                source_ts["palettes"][sp_idx]
+                if (source_ts and isinstance(source_ts.get("palettes"), list) and sp_idx < len(source_ts["palettes"]))
+                else target_pals[sp_idx]
+            )
+
+        req_pal = raw.get("targetPal", raw.get("pal"))
+        if req_pal == "auto" or req_pal is None:
+            dst_pal_idx = _pick_best_target_pal(src_pal, pixels, target_pals)
+        else:
+            dst_pal_idx = int(req_pal) & 3
+
+        final_pixels = (
+            _remap_pixels_to_pal(pixels, src_pal, target_pals[dst_pal_idx])
+            if remap_pal
+            else pixels
+        )
+        added_els.append({
+            "id": new_id,
+            "name": new_name,
+            "w": int(raw.get("w") or max(1, len(pixels[0]) // 8)),
+            "h": int(raw.get("h") or max(1, len(pixels) // 8)),
+            "pal": dst_pal_idx,
+            "role": raw.get("role") or "decor",
+            "cellRoles": raw.get("cellRoles"),
+            "coreTarget": raw.get("coreTarget") or "",
+            "pixels": final_pixels,
+        })
+
+    if not added_els:
+        raise ValueError("Selected element(s) contain no valid pixel data")
+
+    target_res = _create_from_dict({
+        "id": target_tid,
+        "name": target_ts["name"],
+        "baseTheme": target_ts.get("baseTheme") or "japan",
+        "sky": target_ts.get("defaultSky") or target_pals[0][0],
+        "palettes": target_pals,
+        "elements": target_elements + added_els,
+    })
+    _sync_transfer_draft(target_tid, added_els, set(), target_pals)
+
+    source_res = None
+    if source_ts and mode == "move":
+        src_pals = source_ts.get("palettes") or target_pals
+        source_res = _create_from_dict({
+            "id": source_tid,
+            "name": source_ts["name"],
+            "baseTheme": source_ts.get("baseTheme") or "japan",
+            "sky": source_ts.get("defaultSky") or src_pals[0][0],
+            "palettes": src_pals,
+            "elements": remaining_source,
+        })
+        _sync_transfer_draft(source_tid, [], src_id_set, src_pals)
+
+    return {
+        "success": True,
+        "targetTilesetId": target_tid,
+        "sourceTilesetId": source_tid,
+        "mode": mode,
+        "movedIds": [e["id"] for e in added_els],
+        "targetTileset": target_res["tileset"],
+        "sourceTileset": source_res["tileset"] if source_res else None,
+        "themes": _fmt_theme_list()["themes"],
+    }
+
+
+def cmd_set_element_pal(payload_path: str) -> dict:
+    """Update a saved custom element's default global subpalette (0..3) and refresh previews."""
+    with open(payload_path, "r", encoding="utf-8") as f:
+        req = json.load(f)
+    tid = (req.get("tilesetId") or "").strip().lower()
+    el_id = (req.get("elementId") or "").strip().lower()
+    pal_idx = int(req.get("pal", 0)) & 3
+    doc = _load_custom_doc()
+    ts = next((t for t in doc.get("tilesets", []) if t["id"] == tid), None)
+    if not ts:
+        raise ValueError(f"Custom tileset '{tid}' not found")
+    elements = _reconstruct_saved_elements(ts)
+    matched = False
+    for el in elements:
+        if el["id"].lower() == el_id or el["name"].lower() == el_id:
+            el["pal"] = pal_idx
+            matched = True
+            break
+    if not matched:
+        raise ValueError(f"Element '{el_id}' not found in tileset '{tid}'")
+    pals = ts.get("palettes") or [
+        ["0x21", "0x07", "0x16", "0x37"],
+        ["0x21", "0x0A", "0x19", "0x20"],
+        ["0x21", "0x01", "0x11", "0x30"],
+        ["0x21", "0x0F", "0x27", "0x30"],
+    ]
+    _create_from_dict({
+        "id": tid,
+        "name": ts["name"],
+        "baseTheme": ts.get("baseTheme") or "japan",
+        "sky": ts.get("defaultSky") or pals[0][0],
+        "palettes": pals,
+        "elements": elements,
+    })
+    _sync_transfer_draft(tid, [], set(), pals)
+    dp = _draft_path(tid)
+    if os.path.exists(dp):
+        with open(dp, "r", encoding="utf-8") as f:
+            draft = json.load(f)
+        for it in draft.get("items") or []:
+            nm = (it.get("name") or "").lower()
+            if _sanitize_slug(nm, "") == el_id or nm == el_id:
+                it["globalPalIdx"] = pal_idx
+                it["localPal"] = list(pals[pal_idx])
+                it["pinnedGlobalPal"] = True
+                it["useAutoRemap"] = False
+        tmp = dp + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(draft, f, separators=(",", ":"))
+        os.replace(tmp, dp)
+    return {"success": True, "tilesetId": tid, "elementId": el_id, "pal": pal_idx, "themes": _fmt_theme_list()["themes"]}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--create", metavar="JSON_PATH")
+    ap.add_argument("--transfer-element", metavar="JSON_PATH")
+    ap.add_argument("--set-element-pal", metavar="JSON_PATH")
     ap.add_argument("--delete", metavar="ID")
     ap.add_argument("--list-drafts", action="store_true")
     ap.add_argument("--get-draft", metavar="ID")
@@ -664,6 +1008,10 @@ def main():
         print(json.dumps(_fmt_theme_list()))
     elif args.create:
         print(json.dumps(cmd_create(args.create)))
+    elif args.transfer_element:
+        print(json.dumps(cmd_transfer_element(args.transfer_element)))
+    elif args.set_element_pal:
+        print(json.dumps(cmd_set_element_pal(args.set_element_pal)))
     elif args.delete:
         print(json.dumps(cmd_delete(args.delete)))
     elif args.list_drafts:

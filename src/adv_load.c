@@ -304,6 +304,15 @@ void adv_load_stage_b2(unsigned char stage) {
             if (ovc) c = ovc;
         }
         set_chr0_b2(c);
+        if (adv_custom_chr && adv.rows <= 26) {
+            if (!adv_boss_rush || adv.has_portal) {
+                *(volatile unsigned char *)0x8000 = 5;
+                *(volatile unsigned char *)0x8001 = 252;
+            } else if (c1 == 1) {
+                *(volatile unsigned char *)0x8000 = 5;
+                *(volatile unsigned char *)0x8001 = 253;
+            }
+        }
     }
 
     if (!adv.has_portal) {

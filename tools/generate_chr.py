@@ -4811,6 +4811,30 @@ def build_chr():
                     _chr_mut[_b * 4096 : (_b + 1) * 4096] = _raw_bank
                     _ct_cnt += 1
         if _ct_cnt:
+            # Build custom parallax cloud sprite R5 slices (bank 63 chunks 252=hero, 253=Daitengu boss)
+            # at unused flat-stage HUD slots 0xE0..0xE9 so OAM_BEHIND renders clouds_02 & clouds_06 at 1px parallax.
+            _c02 = _c06 = None
+            _ct_bank = 49
+            for _ts in _ct_doc.get("tilesets", []):
+                _els = {e["id"]: e for e in _ts.get("elements", []) if isinstance(e, dict)} if isinstance(_ts.get("elements"), list) else (_ts.get("elements") or {})
+                if "clouds_02" in _els and "clouds_06" in _els:
+                    _ct_bank = int(_ts.get("chr0", 49))
+                    _c02 = [int(c[2]) & 0xFF for c in sorted(_els["clouds_02"].get("cells", []), key=lambda x: (x[1], x[0]))]
+                    _c06 = [int(c[2]) & 0xFF for c in sorted(_els["clouds_06"].get("cells", []), key=lambda x: (x[1], x[0]))]
+                    break
+            if _c02 and _c06 and len(_c02) == 6 and len(_c06) == 4:
+                for _ck_idx, _src_b in ((252, 13), (253, 1)):
+                    _dst_off = _ck_idx * 1024
+                    _src_off = _src_b * 4096 + 0xC0 * 16
+                    _chr_mut[_dst_off : _dst_off + 1024] = _chr_mut[_src_off : _src_off + 1024]
+                    for _k, _ti in enumerate(_c02):
+                        _s = _ct_bank * 4096 + _ti * 16
+                        _d = _dst_off + (0x20 + _k) * 16
+                        _chr_mut[_d : _d + 16] = _chr_mut[_s : _s + 16]
+                    for _k, _ti in enumerate(_c06):
+                        _s = _ct_bank * 4096 + _ti * 16
+                        _d = _dst_off + (0x26 + _k) * 16
+                        _chr_mut[_d : _d + 16] = _chr_mut[_s : _s + 16]
             chr_data = bytes(_chr_mut)
             print(f"Applied {_ct_cnt} custom tileset bank(s) from assets/custom_tilesets/")
 

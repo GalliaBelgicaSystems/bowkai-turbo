@@ -785,6 +785,7 @@ static void adv_render_sprites_b2(void) {
 
     if (adv.boss_lock) {
         if (!adv_custom_chr) bank_adv_clouds();
+        else bank_call_b11(7);
         return;
     }
 
@@ -903,6 +904,7 @@ static void adv_render_sprites_b2(void) {
     }
 
     if (!adv_custom_chr) bank_adv_clouds();
+    else bank_call_b11(7);
 }
 
 void render_sprites_b2(void) {

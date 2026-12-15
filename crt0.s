@@ -4,7 +4,7 @@
 	USE_NESLIB_EXTRAS = 1
 
 	.export _exit,__STARTUP__:absolute=1
-	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_fast_adv_boss48_oam_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2
+	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_fast_adv_boss48_oam_b11,_fast_adv_pcloud_oam_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2
 	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run,_fast_boss_proj_oam,_fast_boss_proj_step,_adv_draw_hud_b1,_fast_adv_arrow_step,_fast_adv_arrow_en_hit,_fast_adv_sync_screen
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.exportzp _mmc1_bank,_adv_sp_idx,_adv_sp_x,_adv_sp_c,_nmi_cnt
@@ -16,6 +16,7 @@
 	.export _adv_tile_col_fast
 	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol,_adv_c_rows,_adv_custom_chr,_adv_rbounds
 	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy,_smoke_step_oam_b3,_tall_store_scroll_b5,_adv_step_enemies_boss_b5,_bot_update_all_b6,_adv_b11_dispatch,_puff_tmr,_puff_x,_puff_y,_puff_pal,_game_mode,_game_state,_br_active_cnt,_br_tmr,_br_x,_br_y
+	.import _adv_pcloud_xl,_adv_pcloud_xh,_adv_pcloud_y,_adv_pcloud_kind
 
 	; Linker generated symbols
 	.import __RAM_START__   ,__RAM_SIZE__
@@ -4158,6 +4159,123 @@ _fast_adv_boss48_oam_b11:
 @b48_done:
 	stx <_spr_idx
 	rts
+
+; ============================================================================
+; BANK11: Fast 1px OAM_BEHIND custom parallax clouds (clouds_02 @ 0.50x, clouds_06 @ 0.25x)
+;   Inputs: zp_px = start cloud index, zp_py = end index (exclusive)
+;   Uses R5 $1C00-$1FFF slots $E0..$E5 (clouds_02) and $E6..$E9 (clouds_06)
+; ============================================================================
+_fast_adv_pcloud_oam_b11:
+	lda ADV_CAM_X+1
+	lsr a
+	sta <TEMP+3
+	lda ADV_CAM_X
+	ror a
+	sta <TEMP+0		; sh0_lo = (cam_x >> 1) & $FF
+	ldy <TEMP+3
+	tya
+	and #$01
+	sta <TEMP+1		; sh0_hi
+	tya
+	lsr a
+	lda <TEMP+0
+	ror a
+	sta <TEMP+2		; sh1_lo = (cam_x >> 2) & $FF
+	tya
+	lsr a
+	and #$01
+	sta <TEMP+3		; sh1_hi
+
+	ldx <_spr_idx
+	ldy <_zp_px
+@pc_lp:
+	cpy <_zp_py
+	bcc @pc_body
+@pc_done:
+	stx <_spr_idx
+	rts
+@pc_body:
+	lda _adv_pcloud_kind,y
+	bne @pc_k1
+	; kind 0: clouds_02 (width 3, tile base $E0, shift 0.50x)
+	lda #3
+	sta <TEMP+4
+	lda #$E0
+	sta <_zp_st
+	sec
+	lda _adv_pcloud_xl,y
+	sbc <TEMP+0
+	sta <_zp_sx
+	lda _adv_pcloud_xh,y
+	sbc <TEMP+1
+	jmp @pc_xchk
+@pc_k1:
+	; kind 1: clouds_06 (width 2, tile base $E6, shift 0.25x)
+	lda #2
+	sta <TEMP+4
+	lda #$E6
+	sta <_zp_st
+	sec
+	lda _adv_pcloud_xl,y
+	sbc <TEMP+2
+	sta <_zp_sx
+	lda _adv_pcloud_xh,y
+	sbc <TEMP+3
+@pc_xchk:
+	and #$01
+	sta <_zp_subx		; 9-bit wrap high bit (0 or 1)
+	beq @pc_vis
+	lda <_zp_sx
+	cmp #232
+	bcc @pc_next		; 256..487 -> completely off-screen
+@pc_vis:
+	lda _adv_pcloud_y,y
+	sta <TEMP+5		; top row Y
+	clc
+	adc #8
+	sta <TEMP+6		; bottom row Y
+	lda <TEMP+4
+	sta <_zp_tmp		; column countdown
+@pc_col:
+	lda <_zp_subx
+	bne @pc_skipcol
+	cpx #248
+	bcs @pc_done
+	lda <TEMP+5
+	sta OAM_BUF+0,x
+	lda <TEMP+6
+	sta OAM_BUF+4,x
+	lda <_zp_st
+	sta OAM_BUF+1,x
+	clc
+	adc <TEMP+4
+	sta OAM_BUF+5,x
+	lda #$21		; OAM_BEHIND | 1
+	sta OAM_BUF+2,x
+	sta OAM_BUF+6,x
+	lda <_zp_sx
+	sta OAM_BUF+3,x
+	sta OAM_BUF+7,x
+	txa
+	clc
+	adc #8
+	tax
+@pc_skipcol:
+	lda <_zp_sx
+	clc
+	adc #8
+	sta <_zp_sx
+	bcc @pc_nohi
+	lda <_zp_subx
+	eor #$01
+	sta <_zp_subx
+@pc_nohi:
+	inc <_zp_st
+	dec <_zp_tmp
+	bne @pc_col
+@pc_next:
+	iny
+	jmp @pc_lp
 
 .segment "CHARS"
 	.incbin "assets/tiles.chr"

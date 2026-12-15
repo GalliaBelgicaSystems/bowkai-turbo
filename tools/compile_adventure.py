@@ -503,19 +503,19 @@ def _extract_torii_rleg(req_theme: str):
     return rleg if any(rleg) else None
 
 
-def _extract_cld_anim(req_theme: str):
-    """Extract up to 9 differing (dx, dy) tiles between cloud_1_way_06 & cloud_1_way_07."""
-    defs = [get_stamp_def(f"el:{n}", req_theme) for n in ("cloud_1_way_06", "cloud_1_way_07")]
+def _extract_2f_anim(req_theme: str, names, max_cells: int):
+    """Extract up to `max_cells` differing (dx, dy) tiles between two element frames."""
+    defs = [get_stamp_def(f"el:{n}", req_theme) for n in names]
     if any(d is None for d in defs):
         return None
     maps = [{(int(dx), int(dy)): int(ti) & 0xFF for dx, dy, ti in (d.get("cells") or [])} for d in defs]
     all_coords = sorted(set().union(*[m.keys() for m in maps]), key=lambda xy: (xy[1], xy[0]))
     diff_coords = [xy for xy in all_coords if len({m.get(xy, 0) for m in maps}) > 1]
-    if not diff_coords or len(diff_coords) > 9:
+    if not diff_coords or len(diff_coords) > max_cells:
         return None
-    dx_arr = [0] * 9
-    dy_arr = [0] * 9
-    frm = [[0] * 9 for _ in range(2)]
+    dx_arr = [0] * max_cells
+    dy_arr = [0] * max_cells
+    frm = [[0] * max_cells for _ in range(2)]
     for k, (dx, dy) in enumerate(diff_coords):
         dx_arr[k] = dx
         dy_arr[k] = dy
@@ -525,7 +525,7 @@ def _extract_cld_anim(req_theme: str):
 
 
 def _emit_adv_overrides(ov_map, stages, z0_map):
-    """Emit src/adv_overrides.h for Adventure custom CHR0 banks, dynamic role bounds, NES palettes, stamps/elements, and animated BG checkpoints/clouds."""
+    """Emit src/adv_overrides.h for Adventure custom CHR0 banks, dynamic role bounds, NES palettes, stamps/elements, and animated BG/OAM elements."""
     chr0_ov = [0] * (TOTAL_STAGES * 2)
     rb_ov = [[0x60, 0x60, 0x60, 0x60, 0x60, 0x60] for _ in range(TOTAL_STAGES * 2)]
     brk_lo_ov = [0] * (TOTAL_STAGES * 2)
@@ -543,6 +543,13 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
     cld_cnt = [0] * (TOTAL_STAGES * 2)
     cld_coords = []
     cld_anim_data = None
+    wtr_off = [0] * (TOTAL_STAGES * 2)
+    wtr_cnt = [0] * (TOTAL_STAGES * 2)
+    wtr_coords = []
+    wtr_anim_data = None
+    pcloud_off = [0] * (TOTAL_STAGES * 2)
+    pcloud_cnt = [0] * (TOTAL_STAGES * 2)
+    pclouds = []
 
     for sidx in range(TOTAL_STAGES):
         meta = ADV_STAGE_META[sidx] if sidx < len(ADV_STAGE_META) else {"theme": "japan", "sky": "0x21"}
@@ -584,6 +591,8 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
             stamps = ov.get("bg_stamps") or []
             if stamps and ncols > 0 and nrows > 0:
                 slot_clds = []
+                slot_wtrs = []
+                slot_pclouds = []
                 grid = [[None] * ncols for _ in range(nrows)]
                 for st in stamps:
                     sid = st.get("stamp", "")
@@ -592,6 +601,11 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                         continue
                     sx0 = int(st.get("x", 0))
                     sy0 = int(st.get("y", 0))
+                    if sid in ("el:clouds_02", "el:clouds_06"):
+                        oy = max(24, sy0 * 8 + 23)
+                        if oy < 224:
+                            slot_pclouds.append(((sx0 * 8) & 511, oy & 0xFF, 0 if sid == "el:clouds_02" else 1))
+                        continue
                     sp = int(st.get("pal", sdef.get("defaultPal", 0))) & 3
                     is_custom_el = sid.startswith("el:") or ("role" in sdef)
                     if sid == "el:big_torii":
@@ -616,15 +630,21 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                             chk_anim_data = anim
                     if sid == "el:cloud_1_way_06":
                         if cld_anim_data is None:
-                            cld_anim_data = _extract_cld_anim(req_theme)
+                            cld_anim_data = _extract_2f_anim(req_theme, ("cloud_1_way_06", "cloud_1_way_07"), 9)
                         if cld_anim_data is not None and 0 <= sx0 < ncols and 0 <= sy0 < nrows:
                             slot_clds.append((sx0 & 0xFF, sy0 & 0xFF))
+                    if sid == "el:top_water_1":
+                        if wtr_anim_data is None:
+                            wtr_anim_data = _extract_2f_anim(req_theme, ("top_water_1", "top_water_3"), 8)
+                        if wtr_anim_data is not None and 0 <= sx0 < ncols and 0 <= sy0 < nrows:
+                            slot_wtrs.append((sx0 & 0xFF, sy0 & 0xFF))
+                    is_bg_decor = is_custom_el and sdef.get("role") == "decor"
                     for dx, dy, tidx in sdef.get("cells") or []:
                         cx, cy = sx0 + int(dx), sy0 + int(dy)
                         if 0 <= cx < ncols and 0 <= cy < nrows:
                             ti = int(tidx) & 0xFF
-                            fg_bit = 0x80 if (is_custom_el and 0x60 <= ti < b_ladder) else 0
-                            # Background decor does not overwrite already-placed foreground solid/hazard/slope/ladder cells
+                            fg_bit = 0 if is_bg_decor else (0x80 if (is_custom_el and ti >= 0x60) else 0)
+                            # Background decor does not overwrite already-placed foreground solid/oneway/hazard/slope/ladder cells
                             prev = grid[cy][cx]
                             if not fg_bit and prev is not None and (prev[1] & 0x80):
                                 continue
@@ -633,6 +653,14 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                     cld_off[slot] = len(cld_coords)
                     cld_cnt[slot] = len(slot_clds)
                     cld_coords.extend(slot_clds)
+                if slot_wtrs:
+                    wtr_off[slot] = len(wtr_coords)
+                    wtr_cnt[slot] = len(slot_wtrs)
+                    wtr_coords.extend(slot_wtrs)
+                if slot_pclouds:
+                    pcloud_off[slot] = len(pclouds)
+                    pcloud_cnt[slot] = len(slot_pclouds)
+                    pclouds.extend(slot_pclouds)
                 enc = _encode_cst_grid(grid, ncols, nrows)
                 if len(enc) > 1:
                     cst_off[slot] = len(cst_stream)
@@ -705,29 +733,47 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
             comma = "," if f < 4 else ""
             out.append("    { " + ", ".join(f"0x{b:02X}" for b in frm_a[f]) + f" }}{comma}")
         out.append("};")
-    out.append(f"static const unsigned char adv_cld_off[{TOTAL_STAGES * 2}] = {{ " + ", ".join(str(x) for x in cld_off) + " };")
-    out.append(f"static const unsigned char adv_cld_cnt[{TOTAL_STAGES * 2}] = {{ " + ", ".join(str(x) for x in cld_cnt) + " };")
-    if not cld_coords or cld_anim_data is None:
+    def _emit_2f_anim(prefix, off_arr, cnt_arr, coords, anim_data, max_cells):
+        out.append(f"static const unsigned char {prefix}_off[{TOTAL_STAGES * 2}] = {{ " + ", ".join(str(x) for x in off_arr) + " };")
+        out.append(f"static const unsigned char {prefix}_cnt[{TOTAL_STAGES * 2}] = {{ " + ", ".join(str(x) for x in cnt_arr) + " };")
+        if not coords or anim_data is None:
+            out.extend([
+                f"static const unsigned char {prefix}_ncells = 0;",
+                f"static const unsigned char {prefix}_col[1] = {{ 0 }};",
+                f"static const unsigned char {prefix}_row[1] = {{ 0 }};",
+                f"static const unsigned char {prefix}_dx[{max_cells}] = {{ 0 }};",
+                f"static const unsigned char {prefix}_dy[{max_cells}] = {{ 0 }};",
+                f"static const unsigned char {prefix}_frm[2][{max_cells}] = {{ {{ 0 }} }};",
+            ])
+        else:
+            nc, dx_a, dy_a, frm_a = anim_data
+            out.append(f"static const unsigned char {prefix}_ncells = {nc};")
+            out.append(f"static const unsigned char {prefix}_col[{len(coords)}] = {{ " + ", ".join(str(c[0]) for c in coords) + " };")
+            out.append(f"static const unsigned char {prefix}_row[{len(coords)}] = {{ " + ", ".join(str(c[1]) for c in coords) + " };")
+            out.append(f"static const unsigned char {prefix}_dx[{max_cells}] = {{ " + ", ".join(str(x) for x in dx_a) + " };")
+            out.append(f"static const unsigned char {prefix}_dy[{max_cells}] = {{ " + ", ".join(str(x) for x in dy_a) + " };")
+            out.append(f"static const unsigned char {prefix}_frm[2][{max_cells}] = {{")
+            for f in range(2):
+                comma = "," if f < 1 else ""
+                out.append("    { " + ", ".join(f"0x{b:02X}" for b in frm_a[f]) + f" }}{comma}")
+            out.append("};")
+
+    _emit_2f_anim("adv_cld", cld_off, cld_cnt, cld_coords, cld_anim_data, 9)
+    _emit_2f_anim("adv_wtr", wtr_off, wtr_cnt, wtr_coords, wtr_anim_data, 8)
+    out.append(f"static const unsigned char adv_pcloud_off[{TOTAL_STAGES * 2}] = {{ " + ", ".join(str(x) for x in pcloud_off) + " };")
+    out.append(f"static const unsigned char adv_pcloud_cnt[{TOTAL_STAGES * 2}] = {{ " + ", ".join(str(x) for x in pcloud_cnt) + " };")
+    if not pclouds:
         out.extend([
-            "static const unsigned char adv_cld_ncells = 0;",
-            "static const unsigned char adv_cld_col[1] = { 0 };",
-            "static const unsigned char adv_cld_row[1] = { 0 };",
-            "static const unsigned char adv_cld_dx[9] = { 0 };",
-            "static const unsigned char adv_cld_dy[9] = { 0 };",
-            "static const unsigned char adv_cld_frm[2][9] = { { 0 } };",
+            "const unsigned char adv_pcloud_xl[1] = { 0 };",
+            "const unsigned char adv_pcloud_xh[1] = { 0 };",
+            "const unsigned char adv_pcloud_y[1] = { 0 };",
+            "const unsigned char adv_pcloud_kind[1] = { 0 };",
         ])
     else:
-        nc, dx_a, dy_a, frm_a = cld_anim_data
-        out.append(f"static const unsigned char adv_cld_ncells = {nc};")
-        out.append(f"static const unsigned char adv_cld_col[{len(cld_coords)}] = {{ " + ", ".join(str(c[0]) for c in cld_coords) + " };")
-        out.append(f"static const unsigned char adv_cld_row[{len(cld_coords)}] = {{ " + ", ".join(str(c[1]) for c in cld_coords) + " };")
-        out.append("static const unsigned char adv_cld_dx[9] = { " + ", ".join(str(x) for x in dx_a) + " };")
-        out.append("static const unsigned char adv_cld_dy[9] = { " + ", ".join(str(x) for x in dy_a) + " };")
-        out.append("static const unsigned char adv_cld_frm[2][9] = {")
-        for f in range(2):
-            comma = "," if f < 1 else ""
-            out.append("    { " + ", ".join(f"0x{b:02X}" for b in frm_a[f]) + f" }}{comma}")
-        out.append("};")
+        out.append(f"const unsigned char adv_pcloud_xl[{len(pclouds)}] = {{ " + ", ".join(str(c[0] & 0xFF) for c in pclouds) + " };")
+        out.append(f"const unsigned char adv_pcloud_xh[{len(pclouds)}] = {{ " + ", ".join(str((c[0] >> 8) & 1) for c in pclouds) + " };")
+        out.append(f"const unsigned char adv_pcloud_y[{len(pclouds)}] = {{ " + ", ".join(str(c[1]) for c in pclouds) + " };")
+        out.append(f"const unsigned char adv_pcloud_kind[{len(pclouds)}] = {{ " + ", ".join(str(c[2]) for c in pclouds) + " };")
     out.extend([
         "#endif",
         "",

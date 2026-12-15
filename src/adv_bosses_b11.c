@@ -603,9 +603,9 @@ static void adv_custom_slope_ladder_b11(void) {
         b11_py = (unsigned char)((b11_u2 - ARENA_Y_TOP) >> 3);
         if (b11_py < adv.rows) {
             b11_a = 0;
-            /* 1a. Upward slope '/' — probe right-side leading edge (adv.px + PLR_W - 2) */
+            /* 1a. Upward slope '/' — probe right-side leading edge (adv.px + PLR_W - 1) */
             if (adv_rbounds[2] < adv_rbounds[3]) {
-                b11_u1 = adv.px + (PLR_W - 2);
+                b11_u1 = adv.px + (PLR_W - 1);
                 b11_px = (unsigned char)(b11_u1 >> 3);
                 if (b11_px < adv.cols) {
                     b11_b = arena_map[((unsigned int)b11_py << b11_c) | b11_px];
@@ -617,7 +617,7 @@ static void adv_custom_slope_ladder_b11(void) {
                     if (b11_b >= adv_rbounds[2] && b11_b < adv_rbounds[3]) {
                         b11_a = (unsigned char)(b11_u1 & 7);
                         b11_maxx = (unsigned int)ARENA_Y_TOP + ((unsigned int)b11_i << 3) +
-                                   ((b11_a >= 6) ? 0 : (unsigned char)(7 - b11_a));
+                                   ((b11_a >= 5) ? 0 : (unsigned char)(7 - b11_a));
                         if (b11_u2 + 4 >= b11_maxx) {
                             adv.py = b11_maxx - PLR_H;
                             p_suby[0] = 0; p_vy[0] = 0; p_ground[0] = 1;
@@ -744,27 +744,29 @@ static void adv_step_custom_chk_b11(void) {
 /* Animated 1-way cloud platforms (cycles cloud_1_way_06 <-> cloud_1_way_07).
    Yields whenever adv_step_custom_chk_b11 or adv_step_b1 already queued VRAM. */
 static void adv_step_custom_cld_b11(void) {
-    unsigned char k, off, cnt;
-    unsigned int cx;
-    if (adv.rows > 26 || !adv_cld_ncells) return;
+    unsigned char end_i, cam_c;
+    const unsigned char *frm;
+    if (adv.rows > 26 || !adv_cld_ncells || (frame_cnt & 3)) return;
     if (adv_vram_ack != adv_vram_seq) return;
     b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
-    off = adv_cld_off[b11_a];
-    cnt = adv_cld_cnt[b11_a];
-    if (!cnt) return;
+    b11_c = adv_cld_cnt[b11_a];
+    if (!b11_c) return;
+    b11_i = adv_cld_off[b11_a];
+    end_i = (unsigned char)(b11_i + b11_c);
     b11_b = (unsigned char)((frame_cnt >> 4) & 1);
+    frm = b11_b ? adv_cld_frm[1] : adv_cld_frm[0];
+    cam_c = (unsigned char)(adv.cam_x >> 3);
     b11_sp_tmr = 0;
-    for (k = 0; k < cnt; k++) {
-        b11_px = adv_cld_col[off + k];
-        cx = (unsigned int)b11_px << 3;
-        /* Skip clouds outside [cam_x - 24, cam_x + 272) so off-screen boss clouds cost ~0 CPU while staying synced ahead of col_stream */
-        if (cx + 24 <= adv.cam_x || cx >= adv.cam_x + 272) continue;
-        b11_py = adv_cld_row[off + k];
-        if (arena_map[((unsigned int)(b11_py + adv_cld_dy[0]) << 8) | (b11_px + adv_cld_dx[0])] == adv_cld_frm[b11_b][0]) continue;
-        for (b11_i = 0; b11_i < adv_cld_ncells; b11_i++) {
-            b11_sp_sx = (unsigned char)(b11_px + adv_cld_dx[b11_i]);
-            b11_sp_sy = (unsigned char)(b11_py + adv_cld_dy[b11_i]);
-            b11_a = adv_cld_frm[b11_b][b11_i];
+    for (; b11_i < end_i; b11_i++) {
+        b11_px = adv_cld_col[b11_i];
+        /* 8-bit unsigned range check covers [cam_c - 3 .. cam_c + 34) */
+        if ((unsigned char)(b11_px + 3 - cam_c) >= 38) continue;
+        b11_py = adv_cld_row[b11_i];
+        if (arena_map[((unsigned int)(b11_py + adv_cld_dy[0]) << 8) | (b11_px + adv_cld_dx[0])] == frm[0]) continue;
+        for (b11_c = 0; b11_c < adv_cld_ncells; b11_c++) {
+            b11_sp_sx = (unsigned char)(b11_px + adv_cld_dx[b11_c]);
+            b11_sp_sy = (unsigned char)(b11_py + adv_cld_dy[b11_c]);
+            b11_a = frm[b11_c];
             arena_map[((unsigned int)b11_sp_sy << 8) | b11_sp_sx] = b11_a;
             b11_u1 = (unsigned int)b11_sp_sx << 3;
             if (b11_u1 >= adv.cam_x && b11_u1 < adv.cam_x + 256 && b11_sp_tmr < 93) {
@@ -781,6 +783,64 @@ static void adv_step_custom_cld_b11(void) {
         set_vram_update(vram_buf);
         adv_vram_seq++;
     }
+}
+
+/* Slow animated water (top_water_1 <-> top_water_3) for custom tileset stages. */
+static void adv_step_custom_wtr_b11(void) {
+    unsigned char end_i, cam_c;
+    const unsigned char *frm;
+    if (adv.rows > 26 || !adv_wtr_ncells || (frame_cnt & 3) != 2) return;
+    if (adv_vram_ack != adv_vram_seq) return;
+    b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
+    b11_c = adv_wtr_cnt[b11_a];
+    if (!b11_c) return;
+    b11_i = adv_wtr_off[b11_a];
+    end_i = (unsigned char)(b11_i + b11_c);
+    b11_b = (unsigned char)((frame_cnt >> 5) & 1);
+    frm = b11_b ? adv_wtr_frm[1] : adv_wtr_frm[0];
+    cam_c = (unsigned char)(adv.cam_x >> 3);
+    b11_sp_tmr = 0;
+    for (; b11_i < end_i; b11_i++) {
+        b11_px = adv_wtr_col[b11_i];
+        /* 8-bit unsigned range check covers [cam_c - 4 .. cam_c + 34) */
+        if ((unsigned char)(b11_px + 4 - cam_c) >= 39) continue;
+        b11_py = adv_wtr_row[b11_i];
+        if (arena_map[((unsigned int)(b11_py + adv_wtr_dy[0]) << 8) | (b11_px + adv_wtr_dx[0])] == frm[0]) continue;
+        if (b11_sp_tmr > 69) break;
+        for (b11_c = 0; b11_c < adv_wtr_ncells; b11_c++) {
+            b11_sp_sx = (unsigned char)(b11_px + adv_wtr_dx[b11_c]);
+            b11_sp_sy = (unsigned char)(b11_py + adv_wtr_dy[b11_c]);
+            b11_a = frm[b11_c];
+            arena_map[((unsigned int)b11_sp_sy << 8) | b11_sp_sx] = b11_a;
+            b11_u1 = (unsigned int)b11_sp_sx << 3;
+            if (b11_u1 >= adv.cam_x && b11_u1 < adv.cam_x + 256) {
+                b11_u2 = ((b11_sp_sx & 32) ? NAMETABLE_B : NAMETABLE_A) +
+                         (((unsigned int)(b11_sp_sy + ARENA_ROW_OFF)) << 5) + (b11_sp_sx & 31);
+                vram_buf[b11_sp_tmr++] = MSB(b11_u2);
+                vram_buf[b11_sp_tmr++] = LSB(b11_u2);
+                vram_buf[b11_sp_tmr++] = b11_a;
+            }
+        }
+    }
+    if (b11_sp_tmr) {
+        vram_buf[b11_sp_tmr] = NT_UPD_EOF;
+        set_vram_update(vram_buf);
+        adv_vram_seq++;
+    }
+}
+
+extern void __fastcall__ fast_adv_pcloud_oam_b11(void);
+
+/* Smooth 1px multi-layer OAM_BEHIND parallax clouds via ASM helper in BANK11. */
+static void adv_custom_clouds_b11(void) {
+    if (adv.rows > 26) return;
+    b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
+    b11_c = adv_pcloud_cnt[b11_a];
+    if (!b11_c) return;
+    b11_px = adv_pcloud_off[b11_a];
+    zp_px = b11_px;
+    zp_py = (unsigned char)(b11_px + b11_c);
+    fast_adv_pcloud_oam_b11();
 }
 
 /* Break 2x2 breakable blocks hit by a detonating Bomb Arrow into 4 falling SMB-style chunks. */
@@ -943,8 +1003,9 @@ static void adv_torii_behind_b11(void) {
 void __fastcall__ adv_b11_dispatch(unsigned char fn) {
     if (fn == 0)      adv_draw_boss48_b11();
     else if (fn == 1) adv_step_new_bosses_b11();
-    else if (fn == 4) { adv_step_custom_chk_b11(); adv_step_custom_cld_b11(); }
+    else if (fn == 4) { adv_step_custom_chk_b11(); adv_step_custom_cld_b11(); adv_step_custom_wtr_b11(); }
     else if (fn == 5) adv_bomb_brk_b11();
     else if (fn == 6) adv_torii_behind_b11();
+    else if (fn == 7) adv_custom_clouds_b11();
     else              { adv_custom_slope_ladder_b11(); if (brk_active) adv_step_brk_debris_b11(); }
 }

@@ -1003,6 +1003,10 @@ void adv_step_b1(unsigned char *vbuf) {
                 unsigned char c1 = (adv.boss_type < 18) ? b1_boss_chr1[adv.boss_type] : 1;
                 mmc1_set_chr1(c1);
                 mmc3_set_r2(b1_hero_r2[adv_hero & 3]);
+                if (adv_custom_chr && adv.rows <= 26 && c1 == 1) {
+                    *(volatile unsigned char *)0x8000 = 5;
+                    *(volatile unsigned char *)0x8001 = 253;
+                }
             }
             if (adv.boss_type >= BOSS_YUKIONNA) {
                 for (i = 0; i < MAX_ADV_ENEMIES; i++) adv.en_type[i] = EN_NONE;

@@ -27,13 +27,13 @@
       "stamp": "el:ground_2",
       "x": 0,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 0,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -51,13 +51,13 @@
       "stamp": "el:ground_2",
       "x": 2,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 2,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -75,13 +75,13 @@
       "stamp": "el:ground_2",
       "x": 4,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 4,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -99,13 +99,13 @@
       "stamp": "el:ground_2",
       "x": 6,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 6,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -123,13 +123,13 @@
       "stamp": "el:ground_2",
       "x": 8,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 8,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -147,13 +147,13 @@
       "stamp": "el:ground_2",
       "x": 10,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 10,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -171,13 +171,13 @@
       "stamp": "el:ground_2",
       "x": 12,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 12,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -195,13 +195,13 @@
       "stamp": "el:ground_2",
       "x": 14,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 14,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -219,13 +219,13 @@
       "stamp": "el:ground_2",
       "x": 16,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 16,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -243,31 +243,31 @@
       "stamp": "el:ground_2",
       "x": 18,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 18,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:big_cherry_tree",
       "x": 4,
       "y": 17,
-      "pal": 2
+      "pal": 3
     },
     {
       "stamp": "el:small_cherry_tree",
       "x": 10,
       "y": 17,
-      "pal": 2
+      "pal": 3
     },
     {
-      "stamp": "el:big_torry",
+      "stamp": "el:big_torii",
       "x": 14,
-      "y": 19,
-      "pal": 3
+      "y": 18,
+      "pal": 2
     },
     {
       "stamp": "el:top_water",
@@ -291,13 +291,13 @@
       "stamp": "el:ground_2",
       "x": 24,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 24,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -315,13 +315,13 @@
       "stamp": "el:ground_2",
       "x": 26,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 26,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -339,13 +339,13 @@
       "stamp": "el:ground_2",
       "x": 28,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 28,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -363,13 +363,13 @@
       "stamp": "el:ground_2",
       "x": 30,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 30,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -387,13 +387,13 @@
       "stamp": "el:ground_2",
       "x": 32,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 32,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:big_bonsai_tree",
@@ -411,19 +411,19 @@
       "stamp": "el:ground_2",
       "x": 34,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 34,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 34,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -441,19 +441,19 @@
       "stamp": "el:ground_2",
       "x": 36,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 36,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 36,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -471,19 +471,19 @@
       "stamp": "el:ground_2",
       "x": 38,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 38,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 38,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -501,25 +501,25 @@
       "stamp": "el:ground_2",
       "x": 40,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 40,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 40,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:big_cherry_tree",
       "x": 36,
       "y": 15,
-      "pal": 2
+      "pal": 3
     },
     {
       "stamp": "el:spikes_2_halves",
@@ -537,13 +537,13 @@
       "stamp": "el:ground_2",
       "x": 42,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 42,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -561,19 +561,19 @@
       "stamp": "el:ground_2",
       "x": 44,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 44,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 44,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -591,19 +591,19 @@
       "stamp": "el:ground_2",
       "x": 46,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 46,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 46,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -621,25 +621,25 @@
       "stamp": "el:ground_2",
       "x": 48,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 48,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 48,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:small_cherry_tree",
       "x": 46,
       "y": 15,
-      "pal": 2
+      "pal": 3
     },
     {
       "stamp": "el:downward_slope",
@@ -651,19 +651,19 @@
       "stamp": "el:ground_2",
       "x": 50,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 50,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 50,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -681,13 +681,13 @@
       "stamp": "el:ground_2",
       "x": 52,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 52,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -705,13 +705,13 @@
       "stamp": "el:ground_2",
       "x": 54,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 54,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:upward_slope",
@@ -723,19 +723,19 @@
       "stamp": "el:ground_2",
       "x": 56,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 56,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 56,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:upward_slope",
@@ -747,25 +747,25 @@
       "stamp": "el:ground_2",
       "x": 58,
       "y": 19,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 58,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 58,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 58,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -783,25 +783,25 @@
       "stamp": "el:ground_2",
       "x": 60,
       "y": 19,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 60,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 60,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 60,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -819,25 +819,25 @@
       "stamp": "el:ground_2",
       "x": 62,
       "y": 19,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 62,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 62,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 62,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -855,25 +855,25 @@
       "stamp": "el:ground_2",
       "x": 64,
       "y": 19,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 64,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 64,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 64,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -891,25 +891,25 @@
       "stamp": "el:ground_2",
       "x": 66,
       "y": 19,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 66,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 66,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 66,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:big_bonsai_tree",
@@ -927,25 +927,25 @@
       "stamp": "el:ground_2",
       "x": 68,
       "y": 19,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 68,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 68,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 68,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:downward_slope",
@@ -957,19 +957,19 @@
       "stamp": "el:ground_2",
       "x": 70,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 70,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 70,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -987,13 +987,13 @@
       "stamp": "el:ground_2",
       "x": 72,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 72,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1005,61 +1005,61 @@
       "stamp": "el:brick_wall",
       "x": 74,
       "y": 1,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 74,
       "y": 3,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 74,
       "y": 5,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 74,
       "y": 7,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 74,
       "y": 9,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 74,
       "y": 11,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 74,
       "y": 13,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 74,
       "y": 15,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 74,
       "y": 17,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 74,
       "y": 19,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1077,13 +1077,13 @@
       "stamp": "el:ground_2",
       "x": 74,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 74,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:top_water",
@@ -1107,13 +1107,13 @@
       "stamp": "el:brick_wall",
       "x": 80,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 84,
       "y": 19,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1131,13 +1131,13 @@
       "stamp": "el:ground_2",
       "x": 88,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 88,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1155,13 +1155,13 @@
       "stamp": "el:ground_2",
       "x": 90,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 90,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1179,13 +1179,13 @@
       "stamp": "el:ground_2",
       "x": 92,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 92,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1203,13 +1203,13 @@
       "stamp": "el:ground_2",
       "x": 94,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 94,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1227,73 +1227,73 @@
       "stamp": "el:ground_2",
       "x": 96,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 96,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:small_cherry_tree",
       "x": 90,
+      "y": 17,
+      "pal": 3
+    },
+    {
+      "stamp": "el:ladder",
+      "x": 94,
+      "y": 19,
+      "pal": 2
+    },
+    {
+      "stamp": "el:ladder",
+      "x": 94,
       "y": 17,
       "pal": 2
     },
     {
       "stamp": "el:ladder",
       "x": 94,
-      "y": 19,
-      "pal": 3
-    },
-    {
-      "stamp": "el:ladder",
-      "x": 94,
-      "y": 17,
-      "pal": 3
-    },
-    {
-      "stamp": "el:ladder",
-      "x": 94,
       "y": 15,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 96,
       "y": 15,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 98,
       "y": 15,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 100,
       "y": 15,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 102,
       "y": 15,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 102,
       "y": 17,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 102,
       "y": 19,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:spikes_2_halves",
@@ -1311,7 +1311,7 @@
       "stamp": "el:ground_2",
       "x": 98,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1329,13 +1329,13 @@
       "stamp": "el:ground_2",
       "x": 100,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 100,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1353,13 +1353,13 @@
       "stamp": "el:ground_2",
       "x": 102,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 102,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1377,13 +1377,13 @@
       "stamp": "el:ground_2",
       "x": 104,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 104,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1401,13 +1401,13 @@
       "stamp": "el:ground_2",
       "x": 106,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 106,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1425,13 +1425,13 @@
       "stamp": "el:ground_2",
       "x": 108,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 108,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1449,13 +1449,13 @@
       "stamp": "el:ground_2",
       "x": 110,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 110,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1473,13 +1473,13 @@
       "stamp": "el:ground_2",
       "x": 112,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 112,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1497,13 +1497,13 @@
       "stamp": "el:ground_2",
       "x": 114,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 114,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1521,13 +1521,13 @@
       "stamp": "el:ground_2",
       "x": 116,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 116,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1545,13 +1545,13 @@
       "stamp": "el:ground_2",
       "x": 118,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 118,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1569,13 +1569,13 @@
       "stamp": "el:ground_2",
       "x": 120,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 120,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1593,13 +1593,13 @@
       "stamp": "el:ground_2",
       "x": 122,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 122,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1617,31 +1617,25 @@
       "stamp": "el:ground_2",
       "x": 124,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 124,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
-      "stamp": "el:big_torry",
+      "stamp": "el:big_torii",
       "x": 108,
-      "y": 19,
-      "pal": 3
+      "y": 18,
+      "pal": 2
     },
     {
       "stamp": "el:small_cherry_tree",
       "x": 112,
       "y": 17,
-      "pal": 2
-    },
-    {
-      "stamp": "el:checkpoint_not_active",
-      "x": 116,
-      "y": 17,
-      "pal": 0
+      "pal": 3
     },
     {
       "stamp": "el:big_bonsai_tree",
@@ -1659,19 +1653,19 @@
       "stamp": "el:ground_2",
       "x": 126,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 126,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 126,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1689,19 +1683,19 @@
       "stamp": "el:ground_2",
       "x": 128,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 128,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 128,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1719,19 +1713,19 @@
       "stamp": "el:ground_2",
       "x": 130,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 130,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 130,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:spikes_2_halves",
@@ -1749,13 +1743,13 @@
       "stamp": "el:ground_2",
       "x": 132,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 132,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1773,19 +1767,19 @@
       "stamp": "el:ground_2",
       "x": 134,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 134,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 134,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1803,19 +1797,19 @@
       "stamp": "el:ground_2",
       "x": 136,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 136,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 136,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:upward_slope",
@@ -1827,25 +1821,25 @@
       "stamp": "el:ground_2",
       "x": 138,
       "y": 19,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 138,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 138,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 138,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1863,25 +1857,25 @@
       "stamp": "el:ground_2",
       "x": 140,
       "y": 19,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 140,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 140,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 140,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1899,25 +1893,25 @@
       "stamp": "el:ground_2",
       "x": 142,
       "y": 19,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 142,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 142,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 142,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1935,25 +1929,25 @@
       "stamp": "el:ground_2",
       "x": 144,
       "y": 19,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 144,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 144,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 144,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -1971,31 +1965,31 @@
       "stamp": "el:ground_2",
       "x": 146,
       "y": 19,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 146,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 146,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 146,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:big_cherry_tree",
       "x": 142,
       "y": 13,
-      "pal": 2
+      "pal": 3
     },
     {
       "stamp": "el:top_water",
@@ -2067,19 +2061,19 @@
       "stamp": "el:ground_2",
       "x": 160,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 160,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 160,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:downward_slope",
@@ -2091,19 +2085,19 @@
       "stamp": "el:ground_2",
       "x": 162,
       "y": 21,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 162,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 162,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2121,13 +2115,13 @@
       "stamp": "el:ground_2",
       "x": 164,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 164,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2145,13 +2139,13 @@
       "stamp": "el:ground_2",
       "x": 166,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 166,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2169,13 +2163,13 @@
       "stamp": "el:ground_2",
       "x": 168,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 168,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2193,67 +2187,67 @@
       "stamp": "el:ground_2",
       "x": 170,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 170,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ladder",
       "x": 168,
       "y": 19,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ladder",
       "x": 168,
       "y": 17,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 170,
       "y": 17,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 170,
       "y": 19,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 174,
       "y": 15,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 176,
       "y": 15,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 178,
       "y": 15,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 180,
       "y": 17,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 180,
       "y": 19,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:spikes_2_halves",
@@ -2307,25 +2301,25 @@
       "stamp": "el:ground_2",
       "x": 172,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 174,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 176,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 178,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2343,13 +2337,13 @@
       "stamp": "el:ground_2",
       "x": 180,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 180,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2367,13 +2361,13 @@
       "stamp": "el:ground_2",
       "x": 182,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 182,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:top_water",
@@ -2391,13 +2385,13 @@
       "stamp": "el:brick_wall",
       "x": 186,
       "y": 19,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:brick_wall",
       "x": 188,
       "y": 19,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2415,13 +2409,13 @@
       "stamp": "el:ground_2",
       "x": 192,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 192,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2439,13 +2433,13 @@
       "stamp": "el:ground_2",
       "x": 194,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 194,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2463,13 +2457,13 @@
       "stamp": "el:ground_2",
       "x": 196,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 196,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2487,13 +2481,13 @@
       "stamp": "el:ground_2",
       "x": 198,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 198,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2511,13 +2505,13 @@
       "stamp": "el:ground_2",
       "x": 200,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 200,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2535,13 +2529,13 @@
       "stamp": "el:ground_2",
       "x": 202,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 202,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2559,13 +2553,13 @@
       "stamp": "el:ground_2",
       "x": 204,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 204,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2583,13 +2577,13 @@
       "stamp": "el:ground_2",
       "x": 206,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 206,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2607,13 +2601,13 @@
       "stamp": "el:ground_2",
       "x": 208,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 208,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2631,13 +2625,13 @@
       "stamp": "el:ground_2",
       "x": 210,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 210,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2655,13 +2649,13 @@
       "stamp": "el:ground_2",
       "x": 212,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 212,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2679,25 +2673,25 @@
       "stamp": "el:ground_2",
       "x": 214,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 214,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:big_cherry_tree",
       "x": 194,
       "y": 17,
-      "pal": 2
+      "pal": 3
     },
     {
       "stamp": "el:small_cherry_tree",
       "x": 200,
       "y": 17,
-      "pal": 2
+      "pal": 3
     },
     {
       "stamp": "el:big_bonsai_tree",
@@ -2706,10 +2700,10 @@
       "pal": 0
     },
     {
-      "stamp": "el:big_torry",
+      "stamp": "el:big_torii",
       "x": 212,
-      "y": 19,
-      "pal": 3
+      "y": 18,
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2727,13 +2721,13 @@
       "stamp": "el:ground_2",
       "x": 216,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 216,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2751,13 +2745,13 @@
       "stamp": "el:ground_2",
       "x": 218,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 218,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2775,13 +2769,13 @@
       "stamp": "el:ground_2",
       "x": 220,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 220,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2799,13 +2793,13 @@
       "stamp": "el:ground_2",
       "x": 222,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 222,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2823,13 +2817,13 @@
       "stamp": "el:ground_2",
       "x": 224,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 224,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2847,13 +2841,13 @@
       "stamp": "el:ground_2",
       "x": 226,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 226,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2871,13 +2865,13 @@
       "stamp": "el:ground_2",
       "x": 228,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 228,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2895,13 +2889,13 @@
       "stamp": "el:ground_2",
       "x": 230,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 230,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2919,13 +2913,13 @@
       "stamp": "el:ground_2",
       "x": 232,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 232,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2943,13 +2937,13 @@
       "stamp": "el:ground_2",
       "x": 234,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 234,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2967,13 +2961,13 @@
       "stamp": "el:ground_2",
       "x": 236,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 236,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -2991,13 +2985,13 @@
       "stamp": "el:ground_2",
       "x": 238,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 238,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -3015,13 +3009,13 @@
       "stamp": "el:ground_2",
       "x": 240,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 240,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -3039,13 +3033,13 @@
       "stamp": "el:ground_2",
       "x": 242,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 242,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -3063,13 +3057,13 @@
       "stamp": "el:ground_2",
       "x": 244,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 244,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground",
@@ -3087,13 +3081,13 @@
       "stamp": "el:ground_2",
       "x": 246,
       "y": 23,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:ground_2",
       "x": 246,
       "y": 25,
-      "pal": 3
+      "pal": 2
     },
     {
       "stamp": "el:cloud_1_way_05",
@@ -3114,10 +3108,10 @@
       "pal": 1
     },
     {
-      "stamp": "el:big_torry",
+      "stamp": "el:big_torii",
       "x": 230,
-      "y": 19,
-      "pal": 3
+      "y": 18,
+      "pal": 2
     },
     {
       "stamp": "el:cloud_1_way_05",
@@ -3141,7 +3135,7 @@
       "stamp": "el:small_cherry_tree",
       "x": 245,
       "y": 17,
-      "pal": 2
+      "pal": 3
     }
   ],
   "rows": [
@@ -3178,7 +3172,7 @@
   "boss_col": 216,
   "has_portal": false,
   "checkpoint": [
-    936,
+    872,
     178
   ],
   "checkpoint2": [

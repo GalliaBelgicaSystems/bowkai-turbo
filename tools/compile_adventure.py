@@ -465,11 +465,16 @@ def _encode_cst_grid(grid, ncols: int, nrows: int):
 
 
 def _extract_chk_anim(req_theme: str):
-    """Extract up to 4 differing (dx, dy) tiles across checkpoint_not_active & checkpoint_active_1..3."""
-    names = ["checkpoint_not_active", "checkpoint_active_1", "checkpoint_active_2", "checkpoint_active_3"]
-    defs = [get_stamp_def(f"el:{n}", req_theme) for n in names]
+    """Extract up to 4 differing (dx, dy) tiles across Torii checkpoint frames (0=unlit, 1..4=flame 1..4)
+    or legacy checkpoint_not_active & checkpoint_active_1..3."""
+    torii_names = ["big_torii", "big_torii_flame_1", "big_torii_flame_2", "big_torii_flame_3", "big_torii_flame_4"]
+    defs = [get_stamp_def(f"el:{n}", req_theme) for n in torii_names]
     if any(d is None for d in defs):
-        return None
+        legacy_names = ["checkpoint_not_active", "checkpoint_active_1", "checkpoint_active_2", "checkpoint_active_3"]
+        defs = [get_stamp_def(f"el:{n}", req_theme) for n in legacy_names]
+        if any(d is None for d in defs):
+            return None
+        defs.append(defs[-1])  # 5th frame duplicates frame 3 for legacy 4-frame checkpoints
     maps = [{(int(dx), int(dy)): int(ti) & 0xFF for dx, dy, ti in (d.get("cells") or [])} for d in defs]
     all_coords = sorted(set().union(*[m.keys() for m in maps]), key=lambda xy: (xy[1], xy[0]))
     diff_coords = [xy for xy in all_coords if len({m.get(xy, 0) for m in maps}) > 1]
@@ -477,13 +482,25 @@ def _extract_chk_anim(req_theme: str):
         return None
     dx_arr = [0] * 4
     dy_arr = [0] * 4
-    frm = [[0] * 4 for _ in range(4)]
+    frm = [[0] * 4 for _ in range(5)]
     for k, (dx, dy) in enumerate(diff_coords):
         dx_arr[k] = dx
         dy_arr[k] = dy
-        for f in range(4):
+        for f in range(5):
             frm[f][k] = maps[f].get((dx, dy), 0)
     return (len(diff_coords), dx_arr, dy_arr, frm)
+
+
+def _extract_torii_rleg(req_theme: str):
+    """Extract the 3 CHR tile IDs for the right leg (dx == 2) of big_torii."""
+    sdef = get_stamp_def("el:big_torii", req_theme)
+    if not sdef:
+        return None
+    rleg = [0, 0, 0]
+    for dx, dy, tidx in sdef.get("cells") or []:
+        if int(dx) == 2 and 0 <= int(dy) <= 2:
+            rleg[int(dy)] = int(tidx) & 0xFF
+    return rleg if any(rleg) else None
 
 
 def _extract_cld_anim(req_theme: str):
@@ -520,6 +537,8 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
     chk_col_ov = [0xFF] * (TOTAL_STAGES * 2)
     chk_row_ov = [0] * (TOTAL_STAGES * 2)
     chk_anim_data = None
+    torii_has = [0] * (TOTAL_STAGES * 2)
+    torii_rleg = [0, 0, 0]
     cld_off = [0] * (TOTAL_STAGES * 2)
     cld_cnt = [0] * (TOTAL_STAGES * 2)
     cld_coords = []
@@ -559,6 +578,9 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                 ncols, nrows = 0, 0
 
             b_ladder = rb_ov[slot][5] if (tinfo and tinfo.get("custom")) else 0xC8
+            ov_chk = ov.get("checkpoint")
+            chk_tcol = (int(ov_chk[0]) // 8) if isinstance(ov_chk, list) and len(ov_chk) >= 2 and int(ov_chk[0]) > 0 else -1
+            chk_trow = ((int(ov_chk[1]) - 24) // 8) if chk_tcol >= 0 else -1
             stamps = ov.get("bg_stamps") or []
             if stamps and ncols > 0 and nrows > 0:
                 slot_clds = []
@@ -572,6 +594,20 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                     sy0 = int(st.get("y", 0))
                     sp = int(st.get("pal", sdef.get("defaultPal", 0))) & 3
                     is_custom_el = sid.startswith("el:") or ("role" in sdef)
+                    if sid == "el:big_torii":
+                        rl = _extract_torii_rleg(req_theme)
+                        if rl is not None:
+                            torii_has[slot] = 1
+                            torii_rleg = rl
+                        if chk_col_ov[slot] == 0xFF and chk_tcol >= 0:
+                            sw = int(sdef.get("w", 3))
+                            sh = int(sdef.get("h", 3))
+                            if sx0 - 1 <= chk_tcol <= sx0 + sw and sy0 - 1 <= chk_trow <= sy0 + sh:
+                                anim = _extract_chk_anim(req_theme)
+                                if anim is not None:
+                                    chk_col_ov[slot] = sx0 & 0xFF
+                                    chk_row_ov[slot] = sy0 & 0xFF
+                                    chk_anim_data = anim
                     if sid == "el:checkpoint_not_active" and chk_col_ov[slot] == 0xFF:
                         anim = _extract_chk_anim(req_theme)
                         if anim is not None:
@@ -646,6 +682,8 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
         "#endif",
         "",
         "#ifdef ADV_OV_CHK",
+        f"static const unsigned char adv_torii_has[{TOTAL_STAGES * 2}] = {{ " + ", ".join(str(x) for x in torii_has) + " };",
+        "static const unsigned char adv_torii_rleg[3] = { " + ", ".join(f"0x{x:02X}" for x in torii_rleg) + " };",
         f"static const unsigned char adv_brk_lo_ov[{TOTAL_STAGES * 2}] = {{ " + ", ".join(f"0x{x:02X}" for x in brk_lo_ov) + " };",
         f"static const unsigned char adv_brk_hi_ov[{TOTAL_STAGES * 2}] = {{ " + ", ".join(f"0x{x:02X}" for x in brk_hi_ov) + " };",
         f"static const unsigned char adv_chk_row_ov[{TOTAL_STAGES * 2}] = {{ " + ", ".join(f"0x{x:02X}" for x in chk_row_ov) + " };",
@@ -655,16 +693,16 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
             "static const unsigned char adv_chk_ncells = 0;",
             "static const unsigned char adv_chk_dx[4] = { 0, 0, 0, 0 };",
             "static const unsigned char adv_chk_dy[4] = { 0, 0, 0, 0 };",
-            "static const unsigned char adv_chk_frm[4][4] = { { 0 } };",
+            "static const unsigned char adv_chk_frm[5][4] = { { 0 } };",
         ])
     else:
         nc, dx_a, dy_a, frm_a = chk_anim_data
         out.append(f"static const unsigned char adv_chk_ncells = {nc};")
         out.append("static const unsigned char adv_chk_dx[4] = { " + ", ".join(str(x) for x in dx_a) + " };")
         out.append("static const unsigned char adv_chk_dy[4] = { " + ", ".join(str(x) for x in dy_a) + " };")
-        out.append("static const unsigned char adv_chk_frm[4][4] = {")
-        for f in range(4):
-            comma = "," if f < 3 else ""
+        out.append("static const unsigned char adv_chk_frm[5][4] = {")
+        for f in range(5):
+            comma = "," if f < 4 else ""
             out.append("    { " + ", ".join(f"0x{b:02X}" for b in frm_a[f]) + f" }}{comma}")
         out.append("};")
     out.append(f"static const unsigned char adv_cld_off[{TOTAL_STAGES * 2}] = {{ " + ", ".join(str(x) for x in cld_off) + " };")

@@ -905,7 +905,7 @@ void adv_step_b1(unsigned char *vbuf) {
                         adv.py + PLR_H >= fy - 8 && adv.py <= fy + 16)
                      : (adv.px + PLR_W >= fx)) {
                 adv.chk_hit |= 1;
-                adv.chk_anim = 14;
+                adv.chk_anim = adv_custom_chr ? 32 : 14;
                 adv_cp_active = 1;
                 adv_cp_stage = adv.stage;
                 adv_cp_zone = adv.zone;

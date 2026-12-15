@@ -732,6 +732,16 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
     }
 }
 
+/* Draw Adventure P1 and dispatch to BANK11 for Torii right-leg OAM_BEHIND occlusion. */
+static void adv_draw_player_torii_b2(void) {
+    d_px = spr_idx;
+    draw_archer_oam_b2();
+    if (adv_custom_chr && spr_idx > d_px) {
+        zp_sx = d_px;
+        bank_call_b11(6);
+    }
+}
+
 static void adv_render_sprites_b2(void) {
     unsigned char i, st, sa, ph;
     unsigned int cam0 = adv.cam_x, cam1 = adv.cam_y, dx;
@@ -755,20 +765,20 @@ static void adv_render_sprites_b2(void) {
     /* Rotate OAM priority across Player/Boss/Arrows (4-phase) for 8-sprites/scanline fairness */
     ph = frame_cnt & 3;
     if (ph == 0) {
-        if (p_active[0]) draw_archer_oam_b2();
+        if (p_active[0]) adv_draw_player_torii_b2();
         adv_draw_boss_spr_b2(cam0);
         adv_draw_arrows_part_b2(cam0);
     } else if (ph == 1) {
-        if (p_active[0]) draw_archer_oam_b2();
+        if (p_active[0]) adv_draw_player_torii_b2();
         adv_draw_arrows_part_b2(cam0);
         adv_draw_boss_spr_b2(cam0);
     } else if (ph == 2) {
         adv_draw_boss_spr_b2(cam0);
-        if (p_active[0]) draw_archer_oam_b2();
+        if (p_active[0]) adv_draw_player_torii_b2();
         adv_draw_arrows_part_b2(cam0);
     } else {
         adv_draw_arrows_part_b2(cam0);
-        if (p_active[0]) draw_archer_oam_b2();
+        if (p_active[0]) adv_draw_player_torii_b2();
         adv_draw_boss_spr_b2(cam0);
     }
     if ((!adv.boss_lock && (zp_tmp | br_active_cnt)) || (puff_tmr[0] | puff_tmr[1] | puff_tmr[2] | puff_tmr[3])) bank_smoke_oam();

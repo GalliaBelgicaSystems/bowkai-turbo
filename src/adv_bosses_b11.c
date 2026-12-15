@@ -693,10 +693,8 @@ static void adv_custom_slope_ladder_b11(void) {
     }
 }
 
-static const unsigned char b11_chk_seq[6] = { 1, 2, 3, 3, 2, 1 };
-
-/* Animated BG stone-lantern checkpoint: stays on checkpoint_not_active until
-   player passes through it, then cycles active 1 -> 2 -> 3 -> 3 -> 2 -> 1 ...
+/* Animated BG Torii checkpoint: stays unlit until player passes through,
+   ignites flame 1 -> 2 -> 3 -> 4 (8 frames each), then pulses slowly between frames 3 and 4.
    Reuses existing b11_* scratch vars (0 new ADV_BSS bytes). */
 static void adv_step_custom_chk_b11(void) {
     if (adv.rows > 26 || !(adv.chk_hit & 1) || adv.boss_lock || !adv_chk_ncells) return;
@@ -705,9 +703,12 @@ static void adv_step_custom_chk_b11(void) {
     b11_px = adv_chk_col_ov[b11_a];
     if (b11_px == 0xFF) return;
     b11_py = adv_chk_row_ov[b11_a];
-    b11_b = (unsigned char)(frame_cnt >> 3);
-    while (b11_b >= 6) b11_b -= 6;
-    b11_b = b11_chk_seq[b11_b];
+    if (adv.chk_anim > 0) {
+        b11_b = (unsigned char)(1 + ((32 - adv.chk_anim) >> 3));
+        if (b11_b > 4) b11_b = 4;
+    } else {
+        b11_b = (unsigned char)(3 + ((frame_cnt >> 5) & 1));
+    }
     b11_c = 0;
     for (b11_i = 0; b11_i < adv_chk_ncells; b11_i++) {
         b11_sp_sx = (unsigned char)(b11_px + adv_chk_dx[b11_i]);
@@ -863,10 +864,87 @@ static void adv_step_brk_debris_b11(void) {
     if (!any) brk_active = 0;
 }
 
+/* Push any 8x8 player OAM sprite (from zp_sx..spr_idx) overlapping a Torii right-leg
+   tile behind BG so the hero walks in front of the left leg and behind the right leg.
+   Uses a fast 2-row pre-check + X-overlap test (~150 cycles, 0 lag). */
+static void adv_torii_behind_b11(void) {
+    unsigned char r, c, hit = 0, leg_c = 0;
+    unsigned char t0, t1, t2;
+    signed int leg_sx, spx;
+    b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
+    if (!adv_torii_has[b11_a]) return;
+    t0 = adv_torii_rleg[0];
+    t1 = adv_torii_rleg[1];
+    t2 = adv_torii_rleg[2];
+
+    if (adv.rows <= 26) {
+        b11_sp_sy = (adv.py >= ARENA_Y_TOP) ? (unsigned char)((adv.py - ARENA_Y_TOP) >> 3) : 0;
+        b11_sp_tmr = (adv.py + 13 >= ARENA_Y_TOP) ? (unsigned char)((adv.py + 13 - ARENA_Y_TOP) >> 3) : 0;
+        if (b11_sp_tmr >= adv.rows) b11_sp_tmr = (unsigned char)(adv.rows - 1);
+        b11_px = (adv.px >= 4) ? (unsigned char)((adv.px - 4) >> 3) : 0;
+        b11_sp_sx = (unsigned char)((adv.px + 17) >> 3);
+        if (b11_sp_sx >= adv.cols) b11_sp_sx = (unsigned char)(adv.cols - 1);
+
+        r = b11_sp_sy;
+        for (;;) {
+            const unsigned char *rowp = &arena_map[(unsigned int)r << 8];
+            for (c = b11_px; c <= b11_sp_sx; c++) {
+                b11_a = rowp[c];
+                if (b11_a == t0 || b11_a == t1 || b11_a == t2) {
+                    hit = 1;
+                    leg_c = c;
+                    break;
+                }
+            }
+            if (hit || r == b11_sp_tmr) break;
+            r = b11_sp_tmr;
+        }
+        if (!hit) return;
+
+        leg_sx = (signed int)(((unsigned int)leg_c << 3) - adv.cam_x);
+        b11_c = spr_idx;
+        for (b11_i = zp_sx; b11_i < b11_c; b11_i += 4) {
+            if (OAM_BUF[b11_i] >= 239) continue;
+            spx = (signed int)OAM_BUF[b11_i + 3];
+            if (spx + 7 >= leg_sx && spx <= leg_sx + 7) {
+                OAM_BUF[b11_i + 2] |= OAM_BEHIND;
+            }
+        }
+        return;
+    }
+
+    b11_b = (adv.cols > 64) ? 7 : 6;
+    b11_c = spr_idx;
+    for (b11_i = zp_sx; b11_i < b11_c; b11_i += 4) {
+        b11_py = OAM_BUF[b11_i];
+        if (b11_py >= 239) continue;
+        b11_u1 = (unsigned int)(b11_py + 1) + adv.cam_y;
+        if (b11_u1 + 7 < ARENA_Y_TOP) continue;
+        b11_sp_sy = (b11_u1 >= ARENA_Y_TOP) ? (unsigned char)((b11_u1 - ARENA_Y_TOP) >> 3) : 0;
+        b11_sp_tmr = (unsigned char)((b11_u1 + 7 - ARENA_Y_TOP) >> 3);
+        if (b11_sp_tmr >= adv.rows) b11_sp_tmr = (unsigned char)(adv.rows - 1);
+        b11_u2 = adv.cam_x + OAM_BUF[b11_i + 3];
+        b11_px = (unsigned char)(b11_u2 >> 3);
+        b11_sp_sx = (unsigned char)((b11_u2 + 7) >> 3);
+        if (b11_sp_sx >= adv.cols) b11_sp_sx = (unsigned char)(adv.cols - 1);
+        for (r = b11_sp_sy; r <= b11_sp_tmr; r++) {
+            for (c = b11_px; c <= b11_sp_sx; c++) {
+                b11_a = arena_map[((unsigned int)r << b11_b) | c];
+                if (b11_a == t0 || b11_a == t1 || b11_a == t2) {
+                    OAM_BUF[b11_i + 2] |= OAM_BEHIND;
+                    r = b11_sp_tmr;
+                    break;
+                }
+            }
+        }
+    }
+}
+
 void __fastcall__ adv_b11_dispatch(unsigned char fn) {
     if (fn == 0)      adv_draw_boss48_b11();
     else if (fn == 1) adv_step_new_bosses_b11();
     else if (fn == 4) { adv_step_custom_chk_b11(); adv_step_custom_cld_b11(); }
     else if (fn == 5) adv_bomb_brk_b11();
+    else if (fn == 6) adv_torii_behind_b11();
     else              { adv_custom_slope_ladder_b11(); if (brk_active) adv_step_brk_debris_b11(); }
 }

@@ -12,7 +12,7 @@ import sys
 
 sys.path.insert(0, ".")
 
-from tools.adv_gen.v3 import generate_flat_world, generate_tall_world
+from tools.adv_gen.v4 import generate_flat_world, generate_tall_world
 
 
 def signature(st) -> tuple:

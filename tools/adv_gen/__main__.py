@@ -8,7 +8,7 @@ from collections import Counter
 from tools.compile_adventure import all_stages
 from .exporter import export_json, format_stage_c_snippet, rle_encode
 from .fingerprint import extract_fingerprint
-from .v3 import generate_flat_world, generate_tall_world
+from .v4 import generate_flat_world, generate_tall_world
 from .physics import TileGrid
 from .scorer import score_trajectory
 from .similarity import nearest, pairwise_report

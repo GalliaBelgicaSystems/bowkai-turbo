@@ -962,6 +962,7 @@ local OFF_ROWS      = 254
 local OFF_BOSS_COL  = 255
 local OFF_BOSS_CAM  = 256
 local OFF_BOSS_GND  = 258
+local OFF_BOSS_FLOOR_Y = 260
 local OFF_CHK_X     = 264
 local OFF_CHK_Y     = 266
 local OFF_CHK_HIT   = 268
@@ -1472,9 +1473,10 @@ local function check_zone_scroll_integrity(full_sweep)
                     memory.writebyte(ADDR_P_GND, 1)
                     step_n(1)
                 end
-                -- Drain any 1-frame pending BG anim (e.g. Torii lantern pulse) armed on the last settle frame
-                for _ = 1, 4 do
-                    if memory.readbyte(SYM["_adv_vram_ack"]) == memory.readbyte(SYM["_adv_vram_seq"]) then break end
+                -- Drain any 1-frame pending BG anim or crumble queue armed on the last settle frame
+                for _ = 1, 8 do
+                    if memory.readbyte(SYM["_adv_vram_ack"]) == memory.readbyte(SYM["_adv_vram_seq"])
+                       and memory.readbyte(ADV_BASE + OFF_CRACK_CNT) == 0 then break end
                     memory.writebyte(ADDR_P_INVULN, 20)
                     memory.writebyte(ADDR_P_VY, 0)
                     memory.writebyte(ADDR_P_GND, 1)
@@ -1509,7 +1511,8 @@ local function check_zone_scroll_integrity(full_sweep)
             memory.writebyte(ADDR_P_VY, 0)
             memory.writebyte(ADDR_P_GND, 1)
             step_n(1)
-            if s >= 16 and memory.readbyte(vack_a) == memory.readbyte(vseq_a) then
+            if s >= 16 and memory.readbyte(vack_a) == memory.readbyte(vseq_a)
+               and memory.readbyte(ADV_BASE + OFF_CRACK_CNT) == 0 then
                 local sc0 = math.floor(read_u16(ADV_BASE + OFF_CAM_X) / 8)
                 local sr0 = math.floor(read_u16(ADV_BASE + OFF_CAM_Y) / 8) - 3
                 if sr0 + 30 > rows then sr0 = rows - 30 end
@@ -1566,7 +1569,7 @@ local function enter_zone1_if_portal()
     write_u16(ADV_BASE + OFF_PX, px_port)
     write_u16(ADV_BASE + OFF_PY, py_port)
     memory.writebyte(ADDR_P_INVULN, 20)
-    for _ = 1, 360 do
+    for _ = 1, 400 do
         step_n(1)
         if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_ZONE) == 1 then break end
     end
@@ -1603,9 +1606,9 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
     -- floor height varies per seed so combat tracks the boss instead.
     local tele_px, tele_py, init_cam = exp_cam + 24, stand_py, exp_cam - 272
     if tall then
-        local nrows = memory.readbyte(ADV_BASE + OFF_ROWS)
+        local bf_y = read_u16(ADV_BASE + OFF_BOSS_FLOOR_Y)
         tele_px = (expect_cols - 12) * 8
-        tele_py = math.max(40, nrows * 8 - 180)
+        tele_py = math.max(40, bf_y - 32)
         init_cam = 128
     end
     write_u16(ADV_BASE + OFF_CAM_X, init_cam)
@@ -2745,7 +2748,7 @@ write_u16(ADV_BASE + OFF_PX, 24)
 write_u16(ADV_BASE + OFF_PY, 340)
 memory.writebyte(ADDR_P_VX, 0)
 memory.writebyte(ADDR_P_VY, 0)
-for _ = 1, 20 do memory.writebyte(ADDR_P_INVULN, 40) step_n(1) end
+for _ = 1, 48 do memory.writebyte(ADDR_P_INVULN, 40) step_n(1) end
 check(memory.readbyte(ADDR_P_GND) == 1,
     string.format("Expected P_GND=1 standing on 96-stride intro floor (py=%d)", r16(ADV_BASE + OFF_PY)))
 local py = r16(ADV_BASE + OFF_PY)

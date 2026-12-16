@@ -230,7 +230,7 @@ static void adv_skin_ice_b12(void) {
     b12_lim = (cols > 6) ? (unsigned char)(cols - 6) : 0;
     if (adv.has_portal) {
         if (cols > 16) b12_lim = (unsigned char)(cols - 16);
-    } else if (!b12_tall && adv.boss_col > 6 && (unsigned char)(adv.boss_col - 2) < b12_lim) {
+    } else if (adv.boss_col > 6 && (unsigned char)(adv.boss_col - 2) < b12_lim) {
         b12_lim = (unsigned char)(adv.boss_col - 2);
     }
     if (r_top_min <= r_top_max) {

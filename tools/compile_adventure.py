@@ -26,7 +26,7 @@ from tools.adv_gen.challenges import HZ_FIREBAR, PUP_CRYSTAL, PUP_HEART
 from tools.adv_gen.common import BOSS_CHAMBERS, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS
 from tools.adv_gen.fingerprint import extract_fingerprint
 from tools.adv_gen.physics import COL_ONEWAY, COL_SOLID, COL_SPIKE, TileGrid
-from tools.adv_gen.v3 import generate_flat_world, generate_tall_world
+from tools.adv_gen.v4 import generate_flat_world, generate_tall_world
 from tools.adv_gen.validator import validate_level
 
 # Campaign ramp: stages 1-3 use hand-authored JSON overrides; stages 4-12 escalate
@@ -815,7 +815,7 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
 
 def main():
     stages, gen_objs = all_stages()
-    z0_map = all_zone0([extract_fingerprint(st) for st in gen_objs])
+    z0_map = all_zone0([extract_fingerprint(st) for st in gen_objs[3:]])
     # Full pairwise zone-by-zone similarity check across ALL 18 procedural zones (Stages 4..12 Z0 & Z1)
     from tools.adv_gen.similarity import pairwise_report
     all_proc_labels, all_proc_fps = [], []

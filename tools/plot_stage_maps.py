@@ -208,7 +208,7 @@ def main():
     assert len(stages) == TOTAL_STAGES
     from tools.adv_gen.fingerprint import extract_fingerprint
     from tools.compile_adventure import all_zone0
-    z0_map = all_zone0([extract_fingerprint(st) for st in gen_objs])
+    z0_map = all_zone0([extract_fingerprint(st) for st in gen_objs[3:]])
     gen_iter = iter(gen_objs)
     os.makedirs(OUT_DIR, exist_ok=True)
     for i, (name, cols, chk, rows, _boss_col) in enumerate(stages):
@@ -226,7 +226,7 @@ def main():
         else:
             st = next(gen_iter)
             nrows = len(rows)
-            sp_r = next((rr for rr in range(2, nrows) if rows[rr][3] in "#%=|CI"), nrows - 26) if nrows > 26 else 22
+            sp_r = next((rr for rr in range(2, nrows) if rows[rr][3] in "#%=|CI" and rows[rr - 1][3] not in "#%=|CI"), nrows - 26) if nrows > 26 else 22
             sp_y = (24 + (sp_r << 3) - 14) if nrows > 26 else 186
             hops = sum(1 for t in st.validation.path_edges if getattr(t, "move_class", "") != "WALK")
             subtitle = (f"seed {st.seed} | {nrows}x{st.cols} | {st.archetype} | hops={hops} | "
@@ -242,7 +242,7 @@ def main():
             if i in z0_map:
                 _zn, zst = z0_map[i]
                 znrows = len(zst.rows)
-                zsp_r = next((rr for rr in range(2, znrows) if zst.rows[rr][3] in "#%=|CI"), znrows - 26) if znrows > 26 else 22
+                zsp_r = next((rr for rr in range(2, znrows) if zst.rows[rr][3] in "#%=|CI" and zst.rows[rr - 1][3] not in "#%=|CI"), znrows - 26) if znrows > 26 else 22
                 zsp_y = (24 + (zsp_r << 3) - 14) if znrows > 26 else 186
                 zhops = sum(1 for t in zst.validation.path_edges if getattr(t, "move_class", "") != "WALK")
                 zsub = (f"ZONE 1 (PORTAL) | seed {zst.seed} | {znrows}x{zst.cols} | {zst.archetype} | "

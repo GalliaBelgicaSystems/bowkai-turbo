@@ -1248,8 +1248,10 @@ void main(void) {
             if (game_mode == MODE_ADVENTURE) {
                 mmc1_set_bank(1);
                 adv_step_b1(vram_buf);
-                mmc1_set_bank(10);
-                adv_step_brambles_b10();
+                if (br_active_cnt || adv_br_pend) {
+                    mmc1_set_bank(10);
+                    adv_step_brambles_b10();
+                }
                 if (adv.clear || !p_alive[0]) {
                     trade_tmr++;
                     if (trade_tmr >= ((adv.clear == 1) ? 64 : 40)) {

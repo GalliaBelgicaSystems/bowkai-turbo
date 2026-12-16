@@ -18,15 +18,8 @@
    fit together in one frame (76 + 1 EOF = 77 <= 96). */
 #define TALL_VBUF_SIZE 96
 
-/* Precomputed (w + ARENA_ROW_OFF) % 30 for world rows 0..95. */
-static const unsigned char tall_nt_row[96] = {
-     3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
-    19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29,  0,  1,  2,  3,  4,
-     5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
-    21, 22, 23, 24, 25, 26, 27, 28, 29,  0,  1,  2,  3,  4,  5,  6,
-     7,  8,  9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
-    23, 24, 25, 26, 27, 28, 29,  0,  1,  2,  3,  4,  5,  6,  7,  8
-};
+extern unsigned char __fastcall__ fast_tall_stream_col_b5(unsigned char pos);
+extern unsigned char __fastcall__ fast_tall_stream_row_b5(unsigned char pos);
 
 /* First world row of the resident window. */
 static unsigned char tall_win_row(void) {
@@ -40,102 +33,20 @@ static unsigned char tall_win_col(void) {
     return (unsigned char)(adv.cam_x >> 3);
 }
 
-/* Column emitter with internal budget check: returns `pos` unchanged when the
-   packet does not fit (caller leaves last_* untouched and retries). */
-static unsigned int tall_row_off_b5(unsigned char r) {
-    if (adv.cols > 96) return (unsigned int)r << 7;
-    if (adv.cols > 64) return ((unsigned int)r << 6) + ((unsigned int)r << 5);
-    return (unsigned int)r << 6;
-}
-
-static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, unsigned char c, unsigned char r0) {
-    unsigned char nt, R, n1, size;
-    unsigned int base, prow;
-    nt = (c & 32) ? 1 : 0;
-    base = nt ? NAMETABLE_B : NAMETABLE_A;
-    R = tall_nt_row[r0];
-    n1 = (unsigned char)(30 - R);
-    size = (R == 0) ? 33 : 36;
-    if (adv.cols > 64 && ((c & 3) == 0 || (c & 3) == 3)) size += 24;
-    if ((unsigned int)pos + size + 1 > TALL_VBUF_SIZE) return pos;
-    prow = tall_row_off_b5(r0) + c;
-    vbuf[pos++] = (unsigned char)((base >> 8) | ((unsigned int)R >> 3) | NT_UPD_VERT);
-    vbuf[pos++] = (unsigned char)(((R & 7) << 5) + (c & 31));
-    vbuf[pos++] = n1;
-    {
-        const unsigned char *s = &arena_map[prow];
-        zp_sx = (unsigned char)(((unsigned int)s) & 0xFF);
-        zp_sy = (unsigned char)(((unsigned int)s) >> 8);
-        zp_st = (unsigned char)(((unsigned int)vbuf + pos) & 0xFF);
-        zp_sa = (unsigned char)(((unsigned int)vbuf + pos) >> 8);
-        fast_adv_col_run(n1);
-        pos = (unsigned char)(pos + n1);
-        if (n1 < TALL_WIN_ROWS) {
-            unsigned char n2 = (unsigned char)(TALL_WIN_ROWS - n1);
-            const unsigned char *s2 = &arena_map[tall_row_off_b5((unsigned char)(r0 + n1)) + c];
-            vbuf[pos++] = (unsigned char)((base >> 8) | NT_UPD_VERT);
-            vbuf[pos++] = (unsigned char)(c & 31);
-            vbuf[pos++] = n2;
-            zp_sx = (unsigned char)(((unsigned int)s2) & 0xFF);
-            zp_sy = (unsigned char)(((unsigned int)s2) >> 8);
-            zp_st = (unsigned char)(((unsigned int)vbuf + pos) & 0xFF);
-            zp_sa = (unsigned char)(((unsigned int)vbuf + pos) >> 8);
-            fast_adv_col_run(n2);
-            pos = (unsigned char)(pos + n2);
-        }
-    }
-    if (adv.cols > 64 && ((c & 3) == 0 || (c & 3) == 3)) {
-        unsigned char acol = (c & 31) >> 2;
-        unsigned int aadr = (nt ? 0x27C0 : 0x23C0) + acol;
-        unsigned char ar;
-        for (ar = 0; ar < 8; ar++) {
-            unsigned int aa = aadr + ((unsigned int)ar << 3);
-            vbuf[pos++] = (unsigned char)(aa >> 8);
-            vbuf[pos++] = (unsigned char)(aa & 0xFF);
-            vbuf[pos++] = adv_attrs[((unsigned int)ar << 6) + (c >> 2)];
-        }
-    }
-    return pos;
-}
-
-/* Row emitter with internal budget check (see column emitter). */
-static unsigned char tall_stream_row(unsigned char *vbuf, unsigned char pos, unsigned char w, unsigned char c0) {
-    unsigned char R, n, win_cols;
-    unsigned int rowoff;
-    R = tall_nt_row[w];
-    rowoff = tall_row_off_b5(w);
-    win_cols = (c0 < adv.cols) ? (unsigned char)(adv.cols - c0) : 0;
-    if (win_cols == 0) return pos;
-    if (win_cols > TALL_WIN_COLS) win_cols = TALL_WIN_COLS;
-    /* Up to 3 NT chunks when c0%32==31 (1 + 32 + 1 = 34 cols -> 9 + 34 = 43B). */
-    if ((unsigned int)pos + (unsigned int)win_cols + 10 > TALL_VBUF_SIZE) return pos;
-    while (win_cols > 0) {
-        n = (unsigned char)(32 - (c0 & 31));
-        if (n > win_cols) n = win_cols;
-        vbuf[pos++] = (unsigned char)((((c0 & 32) ? NAMETABLE_B : NAMETABLE_A) >> 8) | ((unsigned int)R >> 3) | NT_UPD_HORZ);
-        vbuf[pos++] = (unsigned char)(((R & 7) << 5) + (c0 & 31));
-        vbuf[pos++] = n;
-        zp_sx = (unsigned char)(((unsigned int)&arena_map[rowoff + c0]) & 0xFF);
-        zp_sy = (unsigned char)(((unsigned int)&arena_map[rowoff + c0]) >> 8);
-        zp_st = (unsigned char)(((unsigned int)vbuf + pos) & 0xFF);
-        zp_sa = (unsigned char)(((unsigned int)vbuf + pos) >> 8);
-        fast_adv_copy_run(n);
-        pos = (unsigned char)(pos + n);
-        c0 = (unsigned char)(c0 + n);
-        win_cols = (unsigned char)(win_cols - n);
-    }
-    return pos;
-}
-
-/* Stream pending column and/or row per call (both fit in vram_buf together
-   since attribute tables are static). Bounds-checked inside each emitter;
-   skipped packets leave last_* untouched and retry next frame. */
+/* Stream at most ONE pending axis (column OR row) per frame so diagonal
+   movement never spikes both CPU and NMI VRAM upload in the same frame.
+   When both are pending, alternate even/odd frames; camera moves <= 4px/f
+   (1 tile / 2 frames) so alternating keeps up seamlessly with zero stall. */
 unsigned char __fastcall__ tall_stream_b5(unsigned char *vbuf, unsigned char pos) {
     unsigned char cam_col = tall_win_col();
     unsigned char cam_row = tall_win_row();
+    unsigned char need_c = (cam_col != adv.last_cam_col);
+    unsigned char need_r = (cam_row != adv.last_cam_row);
     unsigned char nc, col, npos;
     unsigned char nr, w;
-    if (cam_col != adv.last_cam_col) {
+    (void)vbuf;
+    if (!need_c && !need_r) return pos;
+    if (need_c && (!need_r || (frame_cnt & 1) == 0)) {
         if (cam_col > adv.last_cam_col) {
             nc = (unsigned char)(adv.last_cam_col + 1);
             col = (unsigned char)(nc + TALL_WIN_COLS - 1);
@@ -144,13 +55,16 @@ unsigned char __fastcall__ tall_stream_b5(unsigned char *vbuf, unsigned char pos
             nc = (unsigned char)(adv.last_cam_col - 1);
             col = nc;
         }
-        npos = tall_stream_col(vbuf, pos, col, adv.last_cam_row);
+        zp_px = col;
+        zp_py = adv.last_cam_row;
+        npos = fast_tall_stream_col_b5(pos);
         if (npos != pos) {
             adv.last_cam_col = nc;
             pos = npos;
         }
+        return pos;
     }
-    if (cam_row != adv.last_cam_row) {
+    if (need_r) {
         if (cam_row > adv.last_cam_row) {
             nr = (unsigned char)(adv.last_cam_row + 1);
             w = (unsigned char)(nr + TALL_WIN_ROWS - 1);
@@ -159,7 +73,9 @@ unsigned char __fastcall__ tall_stream_b5(unsigned char *vbuf, unsigned char pos
             nr = (unsigned char)(adv.last_cam_row - 1);
             w = nr;
         }
-        npos = tall_stream_row(vbuf, pos, w, adv.last_cam_col);
+        zp_px = adv.last_cam_col;
+        zp_py = w;
+        npos = fast_tall_stream_row_b5(pos);
         if (npos != pos) {
             adv.last_cam_row = nr;
             pos = npos;

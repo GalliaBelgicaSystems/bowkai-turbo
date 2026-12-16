@@ -510,28 +510,29 @@ static void adv_step_player(void) {
     p_anim[0]++;
 
     /* Save safe ledge checkpoint & pit check only outside locked boss chamber */
-    c1 = adv_col_at(adv.px + 3, py + PLR_H - 2);
-    if (!adv.boss_lock) {
-        if (gnd && adv_col_at(adv.px + 6, py + PLR_H + 1) >= COL_SOLID &&
-            c1 != COL_SPIKE &&
-            adv_col_at(adv.px + 9, py + PLR_H - 2) != COL_SPIKE) {
-            adv.safe_x = adv.px;
-            adv.safe_y = py;
-        }
-        if (py >= (unsigned int)adv.rows * 8 + 8 &&
-            adv_col_at(adv.px + 6, (unsigned int)adv.rows * 8 + 20) == COL_EMPTY) {
+    {
+        unsigned int world_h = (unsigned int)adv.rows << 3;
+        if (!adv.boss_lock && py >= world_h + 8 &&
+            adv_col_at(adv.px + 6, world_h + 20) == COL_EMPTY) {
             adv_hurt_player_b1(1);
             return;
         }
-    }
-
-    /* Spike check (3 HP; late stages >= 3 reset to safe ledge to prevent damage-boost cheese) */
-    if (p_invuln[0] == 0) {
-        if (c1 == COL_SPIKE ||
-            adv_col_at(adv.px + PLR_W - 4, py + PLR_H - 2) == COL_SPIKE ||
-            adv_col_at(adv.px + (PLR_W >> 1), py + 3) == COL_SPIKE) {
-            adv_hurt_player_b1((adv.stage >= 3 && !adv.boss_lock) ? 2 : 0);
-            return;
+        if (p_invuln[0] == 0 || (gnd && !adv.boss_lock && (frame_cnt & 3) == 0)) {
+            c1 = adv_col_at(adv.px + 3, py + PLR_H - 2);
+            c2 = adv_col_at(adv.px + PLR_W - 4, py + PLR_H - 2);
+            if (gnd && !adv.boss_lock && (frame_cnt & 3) == 0 &&
+                c1 != COL_SPIKE && c2 != COL_SPIKE &&
+                adv_col_at(adv.px + 6, py + PLR_H + 1) >= COL_SOLID) {
+                adv.safe_x = adv.px;
+                adv.safe_y = py;
+            }
+            if (p_invuln[0] == 0) {
+                if (c1 == COL_SPIKE || c2 == COL_SPIKE ||
+                    adv_col_at(adv.px + (PLR_W >> 1), py + 3) == COL_SPIKE) {
+                    adv_hurt_player_b1((adv.stage >= 3 && !adv.boss_lock) ? 2 : 0);
+                    return;
+                }
+            }
         }
     }
 }
@@ -617,23 +618,25 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                 }
                 continue;
             }
-            if ((unsigned int)(ax + 8 - cam0) >= 272 || ay < cam1 || ay >= cam1 + 240 || a_age[i] >= 240) {
-                a_state[i] = ARROW_FREE;
-                if (p_ammo[0] < MAX_AMMO) {
-                    p_ammo[0]++;
-                    hud_dirty |= 1;
-                }
-                continue;
-            }
             any_stuck_onscreen = 1;
-            if (p_alive[0] && p_ammo[0] < MAX_AMMO &&
-                (unsigned int)(ax + 10 - px0) <= 30 &&
-                ABS_DIFF16_LT(ay, py0 + 7, 12)) {
-                p_ammo[0]++;
-                a_state[i] = ARROW_FREE;
-                hud_dirty |= 1;
-                adv_spawn_particle(ax, ay - 3, SPR_SPARK, 0);
-                play_sfx_b1(SFX_PICKUP);
+            if (((i ^ frame_cnt) & 1) == 0) {
+                if ((unsigned int)(ax + 8 - cam0) >= 272 || ay < cam1 || ay >= cam1 + 240 || a_age[i] >= 240) {
+                    a_state[i] = ARROW_FREE;
+                    if (p_ammo[0] < MAX_AMMO) {
+                        p_ammo[0]++;
+                        hud_dirty |= 1;
+                    }
+                    continue;
+                }
+                if (p_alive[0] && p_ammo[0] < MAX_AMMO &&
+                    (unsigned int)(ax + 10 - px0) <= 30 &&
+                    ABS_DIFF16_LT(ay, py0 + 7, 12)) {
+                    p_ammo[0]++;
+                    a_state[i] = ARROW_FREE;
+                    hud_dirty |= 1;
+                    adv_spawn_particle(ax, ay - 3, SPR_SPARK, 0);
+                    play_sfx_b1(SFX_PICKUP);
+                }
             }
             continue;
         }
@@ -934,8 +937,9 @@ void adv_step_b1(unsigned char *vbuf) {
     /* Checkpoints (chk1, chk2, chk3) are ticked in BANK13 (adv_celeste_step_b13). */
     if (adv.chk_anim > 0) adv.chk_anim--;
 
-    /* Zone 0 exit portal -> Area 2 transition (clear = 2) */
-    if (adv.has_portal && !adv.clear && p_alive[0]) {
+    /* Zone 0 exit portal -> Area 2 transition (clear = 2). Portal is always in the final 32 cols. */
+    if (adv.has_portal && !adv.clear && p_alive[0] &&
+        adv.px + 256 >= ((unsigned int)adv.cols << 3)) {
         unsigned int pxm = adv.px + (PLR_W >> 1);
         unsigned int pym = adv.py + (PLR_H >> 1);
         if (adv_col_at(pxm, pym) == COL_PORTAL ||
@@ -962,25 +966,10 @@ void adv_step_b1(unsigned char *vbuf) {
        tile crossings and the scroll gate clamps to the resident window,
        so sub-tile offsets stay correct. The target stays tile-aligned so
        the camera settles exactly on the grid (no permanent offset). */
-    max_camy = ((signed int)adv.rows * 8 - 216) & ~7;
-    /* Flat stages are shorter than the 216px view: no vertical scroll range.
-       Without this the negative max drags target_camy below 0 (cam_y=-8). */
-    if (max_camy < 0) max_camy = 0;
     if (!adv.boss_lock) {
+        unsigned int max_cx = ((unsigned int)adv.cols << 3) - 256;
         target_cam = (adv.px > 104) ? (adv.px - 104) : 0;
-        if (target_cam > (unsigned int)adv.cols * 8 - 256) target_cam = (unsigned int)adv.cols * 8 - 256;
-        target_camy = (adv.py > 120) ? (signed int)(adv.py - 120) : 0;
-        /* Flat view never scrolls vertically (sprite-0 split); tall view never
-           shows above world row 0. */
-        if (target_camy < (tall ? (signed int)ARENA_Y_TOP : 0))
-            target_camy = tall ? (signed int)ARENA_Y_TOP : 0;
-        if (!tall) target_camy &= ~7;
-        if (target_camy > max_camy) target_camy = max_camy;
-        /* Tall boss_cam_x is 0, so the x test always passes there: also
-           require the player to have reached the arena (past the lock band)
-           so shaft platforms below the arena cannot trigger the lock (which
-           would embed the player, as every column < boss_col then reads
-           solid). */
+        if (target_cam > max_cx) target_cam = max_cx;
         if (!adv.has_portal && target_cam >= adv.boss_cam_x &&
             (!tall || (adv.px >= (unsigned int)adv.boss_col * 8 + 8 &&
                         adv.py >= adv.boss_floor_y - 214 &&
@@ -1018,12 +1007,11 @@ void adv_step_b1(unsigned char *vbuf) {
         if (target_cam > adv.cam_x + 4) adv.cam_x += 4;
         else if (target_cam + 4 < adv.cam_x) adv.cam_x -= 4;
         else adv.cam_x = target_cam;
-        /* Tall Y eases at most 4px/frame (never quantized: the streamer and
-           the scroll gate below work on tile crossings, so fine offsets
-           stay correct). 4px beats MAX_FALL_VY (3.4px) so long falls stay
-           framed; the target itself stays tile-aligned so the camera
-           settles exactly on the grid (no permanent sub-tile offset). */
         if (tall) {
+            max_camy = ((signed int)adv.rows * 8 - 216) & ~7;
+            target_camy = (adv.py > 120) ? (signed int)(adv.py - 120) : (signed int)ARENA_Y_TOP;
+            if (target_camy < (signed int)ARENA_Y_TOP) target_camy = (signed int)ARENA_Y_TOP;
+            if (target_camy > max_camy) target_camy = max_camy;
             if (target_camy > (signed int)adv.cam_y) {
                 unsigned int d = (unsigned int)(target_camy - (signed int)adv.cam_y);
                 adv.cam_y += (d > 4) ? 4 : d;
@@ -1031,13 +1019,7 @@ void adv_step_b1(unsigned char *vbuf) {
                 unsigned int d = (unsigned int)((signed int)adv.cam_y - target_camy);
                 adv.cam_y -= (d > 4) ? 4 : d;
             }
-        } else if (target_camy > (signed int)adv.cam_y) {
-            adv.cam_y += 8;
-            if ((signed int)adv.cam_y > target_camy) adv.cam_y = (unsigned int)target_camy;
-        } else if ((signed int)adv.cam_y > target_camy + 8) {
-            adv.cam_y -= 8;
-            if ((signed int)adv.cam_y < target_camy) adv.cam_y = (unsigned int)target_camy;
-        } else adv.cam_y = (unsigned int)target_camy;
+        }
     } else {
         if (adv.cam_x < adv.boss_cam_x) {
             adv.cam_x += 4;
@@ -1069,7 +1051,8 @@ void adv_step_b1(unsigned char *vbuf) {
     }
     if (adv.boss_lock) {
         if (adv.boss_type == BOSS_TSUCHIGUMO) bank_step_ninjas_b6();
-    } else if (tall || (unsigned char)(adv.cam_x >> 3) == adv.last_cam_col) {
+    } else if ((adv_b13_mask & 0x20) && (unsigned char)(adv.cam_x >> 3) == adv.last_cam_col &&
+               (!tall || (unsigned char)((adv.cam_y >> 3) - ARENA_ROW_OFF) == adv.last_cam_row)) {
         bank_step_ninjas_b6();
     }
 
@@ -1116,8 +1099,13 @@ void adv_step_b1(unsigned char *vbuf) {
         bank_call_b13(1);
     }
 
-    /* Slopes, ladders, falling debris, custom checkpoint/cloud/water anims in ONE BANK11 switch. */
-    if (adv_custom_chr) bank_call_b11(3);
+    /* Slopes, ladders, falling debris, custom checkpoint/cloud/water anims in ONE BANK11 switch.
+       Skip switch on stages with no slopes/ladders (Hell biome 7-9) when no anim/debris is due. */
+    if (adv_custom_chr &&
+        (adv_rbounds[2] < adv_rbounds[5] || brk_active ||
+         ((frame_cnt & 7) == 5) || ((frame_cnt & 7) == 1) || ((frame_cnt & 7) == 3))) {
+        bank_call_b11(3);
+    }
 
     /* While unconfirmed, vbuf is left untouched and stays armed (the loop
        top deliberately does not clear it), so the NMI still picks up the

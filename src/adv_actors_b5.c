@@ -53,9 +53,9 @@ static void adv_boss_aim_bolt(unsigned char kind) {
 
 /* Shared terrain-aware platformer physics (walls, gravity, jumps, one-way drops) for on-foot bosses */
 static unsigned char adv_enemy_bolts_full(void) {
-    unsigned char k, n = 0;
+    unsigned char k, n = 0, lim = (adv.rows > 26) ? 3 : 4;
     for (k = 0; k < MAX_ARROWS; k++) {
-        if (a_state[k] == ARROW_FLYING && a_owner[k] != 0 && ++n >= 4) return 1;
+        if (a_state[k] == ARROW_FLYING && a_owner[k] != 0 && ++n >= lim) return 1;
     }
     return 0;
 }
@@ -311,10 +311,9 @@ void adv_step_enemies_boss_b5(void) {
        cost. Movement doubles to preserve speed; fire timers decrement by 2
        to preserve rate; headstomp windows (23px) tolerate 2-frame gaps.
        Render stays 60Hz (smooth), player/arrows stay 60Hz (tight). */
-    for (i = 0; i < MAX_ADV_ENEMIES; i++) {
+    for (i = (unsigned char)(frame_cnt & 1); i < MAX_ADV_ENEMIES; i += 2) {
         unsigned char et = adv.en_type[i];
         if (et == EN_NONE || et == EN_NINJA) continue;
-        if (((i ^ frame_cnt) & 1) != 0) continue;
         ex = adv.en_x[i];
         if ((unsigned int)(ex + 24 - cam0) >= 304) continue;
         ey = adv.en_y[i];
@@ -430,10 +429,9 @@ void adv_step_enemies_boss_b5(void) {
 
     /* Pickups (Heart / Shield / Wings / Special Arrows): static, pickup check
        at 30Hz is imperceptible (1-frame delay max). */
-    for (i = 0; i < MAX_ADV_PUPS; i++) {
+    for (i = (unsigned char)(frame_cnt & 1); i < MAX_ADV_PUPS; i += 2) {
         unsigned char pt = adv.ap_type[i];
         if (pt == PUP_NONE || pt == PUP_CRYSTAL) continue;
-        if (((i ^ frame_cnt) & 1) != 0) continue;
         ex = adv.ap_x[i];
         if (p_alive[0] &&
             (unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 10) &&

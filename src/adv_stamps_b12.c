@@ -117,6 +117,8 @@ static const unsigned char b12_cls[32] = {
     1, 2, 2, 3, 5, 6, 2, 8,  4, 1, 2, 1, 2, 1, 2, 6  /* 0x10..0x1F: top(1), fill(2), bridge(3), crack(4), spkU(5), spkD/icicle(6), portal(8) */
 };
 
+static void b12_stamp_torii_chk(unsigned int cx_px, unsigned int cy_px, unsigned char rows, unsigned char cols);
+
 /* Procedural Custom-Biome Auto-Skinner (Bank 51 Ice Stages 4-6 & Bank 52 Hell Stages 7-9):
    Fast row-pointer pass skinning RLE terrain with custom ground/masonry/one-way platforms/
    breakable blocks/spikes, auto-placing 45-deg slopes (0x8D '/' & 0x8E '\'), and stamping
@@ -295,8 +297,12 @@ static void adv_skin_ice_b12(void) {
                     if (kind == 0 && b12_rect_clear((unsigned char)(b12_rw - 4), c2, 4, 4)) {
                         b12_stamp_tbl(b12_tree_cells, (unsigned char)(b12_rw - 4), c2, 3);
                         break;
-                    } else if (kind == 1 && b12_rect_clear((unsigned char)(b12_rw - 3), c2, 4, 3)) {
-                        b12_stamp_tbl(b12_torii_cells, (unsigned char)(b12_rw - 3), c2, 3);
+                    } else if (kind == 1 && b12_rect_clear((unsigned char)(b12_rw - 2), c2, 4, 2)) {
+                        /* Distant pagoda + torii silhouette (reserve big_torii strictly for checkpoints!) */
+                        b12_fl = 3;
+                        b12_px = c2; b12_py = (unsigned char)(b12_rw - 1); adv_cst_put_b12(0xEE);
+                        b12_px++; adv_cst_put_b12(0xEB);
+                        b12_px++; adv_cst_put_b12(0xED);
                         break;
                     } else if (kind == 2 && b12_rect_clear((unsigned char)(b12_rw - 2), c2, 4, 2)) {
                         /* Distant pagoda + snow tree + cabin vignette */
@@ -317,6 +323,38 @@ static void adv_skin_ice_b12(void) {
                 b12_rp += (b12_stride << 1);
             }
         }
+    }
+
+    /* Pass 4: Stamp Torii Checkpoint gates at chk1, chk2, chk3 (with blinking lantern cell at center-base) */
+    b12_stamp_torii_chk(adv.chk_x, adv.chk_y, rows, cols);
+    b12_stamp_torii_chk(adv.chk2_x, adv.chk2_y, rows, cols);
+    b12_stamp_torii_chk(adv_chk3_x, adv_chk3_y, rows, cols);
+}
+
+static void b12_stamp_torii_chk(unsigned int cx_px, unsigned int cy_px, unsigned char rows, unsigned char cols) {
+    unsigned char cc, fr, r0, c0;
+    const unsigned char *tbl = b12_torii_cells;
+    if (!cx_px || cy_px < 34) return;
+    cc = (unsigned char)(cx_px >> 3);
+    fr = (unsigned char)((cy_px - 10) >> 3); /* floor_row = (cy + 14 - 24) >> 3 */
+    if (cc < 1 || cc + 1 >= cols || fr < 3 || fr >= rows) return;
+    c0 = (unsigned char)(cc - 1);
+    r0 = (unsigned char)(fr - 3);
+    b12_fl = 3;
+    while (*tbl != 255) {
+        b12_px = (unsigned char)(c0 + tbl[0]);
+        b12_py = (unsigned char)(r0 + tbl[1]);
+        /* Only stamp over empty air so terrain/spikes/springs are never overwritten */
+        if (arena_map[ADV_ROW_OFF(b12_py, rows, cols) + b12_px] == TILE_EMPTY) {
+            adv_cst_put_b12(tbl[2]);
+        }
+        tbl += 3;
+    }
+    /* Ensure center flame cell (cc, fr-1) gets Pal 3 attribute for bright lantern glow */
+    b12_px = cc;
+    b12_py = (unsigned char)(fr - 1);
+    if (arena_map[ADV_ROW_OFF(b12_py, rows, cols) + b12_px] == TILE_EMPTY) {
+        adv_cst_put_b12(TILE_EMPTY);
     }
 }
 

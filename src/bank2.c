@@ -1,7 +1,5 @@
 #include "game.h"
 #include "sfx.h"
-#define ADV_OV_CHK_COL
-#include "adv_overrides.h"
 
 /* Bank 2: Powerups, Brambles, Overtime Ghosts, OAM Sprite Builder, Stats/Awards */
 
@@ -606,9 +604,18 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
     }
 }
 
+extern void __fastcall__ fast_adv_arr_oam_b2(void);
+
 static void adv_draw_arrows_part_b2(unsigned int cam0) {
-    unsigned char i = (unsigned char)(frame_cnt & 7), k, sx8;
+    unsigned char i, k, sx8;
     (void)cam0;
+    if (!adv.boss_lock) {
+        fast_adv_arr_oam_b2();
+        if (brk_active) fast_adv_draw_brk_b2();
+        fast_adv_pt_oam_b2();
+        return;
+    }
+    i = (unsigned char)(frame_cnt & 7);
     zp_tmp = 0;
     for (k = 0; k < MAX_ARROWS; k++, i = (unsigned char)((i + 1) & 7)) {
         if (a_state[i] == ARROW_FREE) continue;
@@ -789,11 +796,11 @@ static void adv_render_sprites_b2(void) {
 
     draw_pup_msg_b2();
 
-    /* Mid-level Checkpoint Flagpoles (chk1 + optional chk2; skip chk1 when stage uses custom BG lantern) */
+    /* Mid-level Checkpoint Flagpoles (legacy stages 10-12 only; custom tileset stages 1-9 use BG Torii lanterns!) */
+    if (!adv_custom_chr) {
     for (i = 0; i < 2; i++) {
         unsigned int ckx = i ? adv.chk2_x : adv.chk_x;
         if (!ckx) continue;
-        if (i == 0 && adv_chk_col_ov[(adv.stage << 1) | (adv.zone ? 1 : 0)] != 0xFF) continue;
         dx = ckx - cam0;
         if (dx < 248) {
             unsigned int sy = tall ? ((i ? adv.chk2_y : adv.chk_y) - cam1) : (i ? adv.chk2_y : adv.chk_y);
@@ -811,44 +818,12 @@ static void adv_render_sprites_b2(void) {
             }
         }
     }
+    }
 
-    /* Enemies & Pickups via fast BANK2 ASM emitters */
+    /* Enemies & Pickups via fast BANK2 ASM emitters; all hazards (slots 0..7),
+       Dash Crystals & 3rd Checkpoint via fast BANK13 ASM emitter. */
     fast_adv_en_oam_b2();
     fast_adv_pup_oam_b2();
-
-    /* Moving Sawblades (1) & rotating single-ball Firebars (tip ball only;
-       reuses dx/ph, no new locals) */
-    st = (frame_cnt & 4) ? SPR_SHURIKEN1 : SPR_SHURIKEN2;
-    for (i = 0; i < MAX_ADV_HAZARDS; i++) {
-        if (!adv.ah_active[i] || adv.ah_active[i] == HZ_VSAW) continue;
-        if (adv.ah_active[i] == HZ_SAW) {
-            dx = adv.ah_x[i] - cam0;
-            if (dx >= 248) continue;
-            if (tall) {
-                unsigned int hsy = adv.ah_y[i] - cam1;
-                if (hsy >= 224) continue;
-                zp_sy = (unsigned char)hsy;
-            } else {
-                zp_sy = (unsigned char)adv.ah_y[i];
-            }
-            zp_sx = (unsigned char)dx; zp_st = st; zp_sa = 0;
-            fast_spr();
-        } else {
-            /* Rotating fireball: cull offscreen pivot X before fb_off Y math */
-            if ((unsigned int)(adv.ah_minx[i] + 32 - cam0) >= 312) continue;
-            ph = (unsigned char)((adv.ah_maxx[i] + (fb_tick[i] >> 3)) & 31);
-            dx = adv.ah_minx[i] - cam0 + (unsigned int)fb_off[ph] - 4;
-            if (dx >= 244) continue;
-            { unsigned int fsy = (unsigned int)((int)adv.ah_y[i] + fb_off[(unsigned char)((ph + 8) & 31)] - 4) - cam1;
-            if (fsy < 232) {
-                zp_sx = (unsigned char)dx;
-                zp_sy = (unsigned char)fsy;
-                zp_st = SPR_FIREBALL;
-                zp_sa = 0;
-                fast_spr();
-            } }
-        }
-    }
 
     if (adv_b13_mask & 0x1E) bank_call_b13(3);
 

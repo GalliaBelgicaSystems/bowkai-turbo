@@ -664,13 +664,14 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                     cst_off[slot] = len(cst_stream)
                     cst_stream.extend(enc)
 
-    # Stages 4, 5, 6 (sidx 3, 4, 5; slots 6..11): Ice Biome using Bank 48 (japan_base_front_element)
-    # tiles + ice palettes from adv_bg_pals[3..5] + procedural Bank 12 ice-skinner & 45-deg slopes.
-    _ice_t = THEME_BY_ID.get("japan_base_front_element")
+    # Stages 4, 5, 6 (sidx 3, 4, 5; slots 6..11): Dedicated Bank 51 Ice Biome (japan_ice_biome)
+    # combining dedicated ice map tiles with Bank 48 checkpoints, trees, pagodas & distant mountains.
+    _ice_t = THEME_BY_ID.get("japan_ice_biome") or THEME_BY_ID.get("japan_base_front_element")
     if _ice_t and _ice_t.get("chr0", 0) >= 48:
-        _ice_rb = get_theme_role_bounds("japan_base_front_element")
-        _ice_blo, _ice_bhi = get_theme_breakable_bounds("japan_base_front_element")
-        _ice_rl = _extract_torii_rleg("japan_base_front_element")
+        _ice_id = _ice_t["id"]
+        _ice_rb = get_theme_role_bounds(_ice_id)
+        _ice_blo, _ice_bhi = get_theme_breakable_bounds(_ice_id)
+        _ice_rl = _extract_torii_rleg(_ice_id)
         for _sidx in (3, 4, 5):
             for _z in (0, 1):
                 _sl = _sidx * 2 + _z

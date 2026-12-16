@@ -137,10 +137,15 @@ static void adv_skin_ice_b12(void) {
             if (t < 32) {
                 cls = b12_cls[t];
                 if (cls == 2) {
-                    b12_rp[b12_c] = (b12_rw & 1) ? 0x66 : ((b12_c & 1) ? 0x65 : 0x64);
+                    /* Alternate crisp Ice Bricks (0x64/0x65) & Frosted Cobblestone (0x66) */
+                    b12_rp[b12_c] = ((b12_rw & 3) == 3) ? 0x66 : (((b12_rw ^ b12_c) & 1) ? 0x65 : 0x64);
                     pal = 8;
                 } else if (cls == 1) {
-                    b12_rp[b12_c] = (b12_c & 1) ? 0x61 : 0x60;
+                    lt = (b12_c > 0) ? b12_rp[b12_c - 1] : TILE_STONE;
+                    rt = (b12_c + 1 < cols) ? b12_rp[b12_c + 1] : TILE_STONE;
+                    if (!lt && rt)      b12_rp[b12_c] = 0x62;
+                    else if (!rt && lt) b12_rp[b12_c] = 0x63;
+                    else                b12_rp[b12_c] = (b12_c & 1) ? 0x61 : 0x60;
                     pal = 4;
                 } else if (cls == 3) {
                     lt = (b12_c > 0) ? b12_rp[b12_c - 1] : 0;
@@ -223,14 +228,23 @@ static void adv_skin_ice_b12(void) {
         }
     }
 
-    /* Pass 3: 2x2 attribute-aligned Bank 48 frosted scenery (grounded Fuji, snow trees, torii;
-       sky clouds are rendered as multi-layer OAM_BEHIND parallax sprites!) */
+    /* Pass 3: 2x2 attribute-aligned frosted scenery (grounded Fuji, distant mountains,
+       pagodas, snow trees, snow cabins, frosted Torii; sky clouds are OAM parallax!) */
     if (!b12_tall) {
         unsigned char c_end = (b12_lim > 12) ? (unsigned char)(b12_lim - 12) : 0;
         if (c_end > 230) c_end = 230;
         for (b12_c = 10; b12_c < c_end; b12_c = (unsigned char)(b12_c + 16)) {
             if (((b12_c >> 4) & 3) == 1 && b12_rect_clear(14, b12_c, 8, 8)) {
                 b12_stamp_tbl(b12_fuji_cells, 14, b12_c, 0);
+            } else if (b12_rect_clear(20, b12_c, 4, 2)) {
+                /* Distant snowy mountain range along horizon (0xF0/0xF1 peaks + 0xE1 fill) */
+                b12_fl = 2;
+                b12_px = b12_c; b12_py = 20; adv_cst_put_b12(0xF0);
+                b12_px++; adv_cst_put_b12(0xF1);
+                b12_px++; adv_cst_put_b12(0xEF);
+                b12_px = b12_c; b12_py = 21; adv_cst_put_b12(0xE1);
+                b12_px++; adv_cst_put_b12(0xE1);
+                b12_px++; adv_cst_put_b12(0xE1);
             }
         }
     }
@@ -240,17 +254,32 @@ static void adv_skin_ice_b12(void) {
         if (c_end > 236) c_end = 236;
         for (b12_c = 12; b12_c < c_end; b12_c = (unsigned char)(b12_c + 14)) {
             unsigned char c2 = (unsigned char)(b12_c & 0xFE);
+            unsigned char kind = (unsigned char)((c2 >> 3) & 3);
             b12_rp = arena_map + (b12_stride << 3) - b12_stride;
             for (b12_rw = 7; b12_rw < r_end; b12_rw = (unsigned char)(b12_rw + 2)) {
                 if (B12_IS_ICE_GND(b12_rp[c2]) &&
                     B12_IS_ICE_GND(b12_rp[c2 + 1]) &&
                     B12_IS_ICE_GND(b12_rp[c2 + 2]) &&
                     B12_IS_ICE_GND(b12_rp[c2 + 3])) {
-                    if (((c2 >> 3) & 1) == 0 && b12_rect_clear((unsigned char)(b12_rw - 4), c2, 4, 4)) {
+                    if (kind == 0 && b12_rect_clear((unsigned char)(b12_rw - 4), c2, 4, 4)) {
                         b12_stamp_tbl(b12_tree_cells, (unsigned char)(b12_rw - 4), c2, 3);
                         break;
-                    } else if (b12_rect_clear((unsigned char)(b12_rw - 3), c2, 4, 3)) {
-                        b12_stamp_tbl(b12_torii_cells, (unsigned char)(b12_rw - 3), c2, 2);
+                    } else if (kind == 1 && b12_rect_clear((unsigned char)(b12_rw - 3), c2, 4, 3)) {
+                        b12_stamp_tbl(b12_torii_cells, (unsigned char)(b12_rw - 3), c2, 3);
+                        break;
+                    } else if (kind == 2 && b12_rect_clear((unsigned char)(b12_rw - 2), c2, 4, 2)) {
+                        /* Distant pagoda + snow tree + cabin vignette */
+                        b12_fl = 3;
+                        b12_px = c2; b12_py = (unsigned char)(b12_rw - 1); adv_cst_put_b12(0xED);
+                        b12_px++; adv_cst_put_b12(0xEE); /* pagoda */
+                        b12_px++; adv_cst_put_b12(0xEC); /* snow cabin */
+                        break;
+                    } else if (b12_rect_clear((unsigned char)(b12_rw - 2), c2, 4, 2)) {
+                        /* Distant snow mountain peak + torii silhouette */
+                        b12_fl = 2;
+                        b12_px = c2; b12_py = (unsigned char)(b12_rw - 1); adv_cst_put_b12(0xF0);
+                        b12_px++; adv_cst_put_b12(0xF1);
+                        b12_px++; b12_fl = 3; adv_cst_put_b12(0xEB);
                         break;
                     }
                 }

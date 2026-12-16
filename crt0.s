@@ -4564,7 +4564,7 @@ _fast_puffs_oam_b3:
 .segment "BANK10"
 
 cl_attr_b10:
-	.byte $21, $21, $21, $21, $21, $21, $20, $20, $20, $20, $21, $23
+	.byte $21, $21, $21, $21, $21, $21, $20, $20, $20, $21, $21, $21
 
 ; void __fastcall__ adv_clouds_oam_b10(void);
 ; Emits 4 disjoint-Y twin-wrapped parallax clouds (0.25x far, 0.50x mid) behind BG.

@@ -2077,7 +2077,7 @@ TALL_PLANS: dict[str, dict] = {
     },
     "ember_approach": {
         "n_floors": 3,
-        "pool": ["icicle_gauntlet", "saw_catwalk", "onoff_archery_room", "moving_lift_chasm", "wall_bounce_abyss", "firebar_crossing", "crumble_sky_run", "air_breach_dash"],
+        "pool": ["icicle_gauntlet", "saw_catwalk", "moving_lift_chasm", "wall_bounce_abyss", "firebar_crossing", "crumble_sky_run", "air_breach_dash", "bumper_pinball_chasm"],
         "plunge": False,
         "climb_label": "cavern_chimney",
         "drop_label": "cavern_chute",
@@ -2086,7 +2086,7 @@ TALL_PLANS: dict[str, dict] = {
     },
     "depths_plunge": {
         "n_floors": 4,
-        "pool": ["icicle_gauntlet", "saw_catwalk", "onoff_archery_room", "moving_lift_chasm", "firebar_crossing", "wall_bounce_abyss", "crumble_sky_run", "bumper_pinball_chasm"],
+        "pool": ["icicle_gauntlet", "saw_catwalk", "moving_lift_chasm", "firebar_crossing", "wall_bounce_abyss", "crumble_sky_run", "bumper_pinball_chasm", "crystal_dash_chain"],
         "plunge": True,
         "climb_label": "cavern_chimney",
         "drop_label": "cavern_chute",
@@ -2095,7 +2095,7 @@ TALL_PLANS: dict[str, dict] = {
     },
     "winter_approach": {
         "n_floors": 3,
-        "pool": ["saw_catwalk", "onoff_archery_room", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "ice_momentum_run", "strawberry_alcove"],
+        "pool": ["saw_catwalk", "icicle_gauntlet", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "ice_momentum_run", "strawberry_alcove"],
         "plunge": False,
         "climb_label": "palace_belfry",
         "drop_label": "palace_chute",
@@ -2104,7 +2104,7 @@ TALL_PLANS: dict[str, dict] = {
     },
     "twin_palace": {
         "n_floors": 4,
-        "pool": ["saw_catwalk", "onoff_archery_room", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "firebar_crossing", "ice_momentum_run", "wall_bounce_abyss"],
+        "pool": ["saw_catwalk", "icicle_gauntlet", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "firebar_crossing", "ice_momentum_run", "wall_bounce_abyss"],
         "plunge": False,
         "climb_label": "palace_belfry",
         "drop_label": "palace_chute",
@@ -2113,7 +2113,7 @@ TALL_PLANS: dict[str, dict] = {
     },
     "summit_approach": {
         "n_floors": 3,
-        "pool": ["saw_catwalk", "onoff_archery_room", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "wall_bounce_abyss", "icicle_gauntlet"],
+        "pool": ["saw_catwalk", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "wall_bounce_abyss", "icicle_gauntlet", "air_breach_dash"],
         "plunge": False,
         "climb_label": "summit_chimney",
         "drop_label": "summit_chute",
@@ -2122,7 +2122,7 @@ TALL_PLANS: dict[str, dict] = {
     },
     "celeste_summit": {
         "n_floors": 4,
-        "pool": ["saw_catwalk", "onoff_archery_room", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "wall_bounce_abyss", "firebar_crossing", "icicle_gauntlet"],
+        "pool": ["saw_catwalk", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "wall_bounce_abyss", "firebar_crossing", "icicle_gauntlet", "air_breach_dash"],
         "plunge": False,
         "climb_label": "summit_chimney",
         "drop_label": "summit_chute",

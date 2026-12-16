@@ -666,9 +666,11 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
 
     # Stages 4-6 (slots 6..11): Bank 51 Ice Biome (japan_ice_biome)
     # Stages 7-9 (slots 12..17): Bank 52 Hell Biome (japan_hell_biome)
+    # Stages 10-12 (slots 18..23): Bank 53 Celestial Paradise Biome (japan_paradise_biome)
     for _theme_key, _sidx_tuple, _flat_pcloud_stages in (
-        ("japan_ice_biome",  (3, 4, 5), (4,)),
-        ("japan_hell_biome", (6, 7, 8), (6, 7)),
+        ("japan_ice_biome",      (3, 4, 5), (4,)),
+        ("japan_hell_biome",     (6, 7, 8), (6, 7)),
+        ("japan_paradise_biome", (9, 10, 11), ()),
     ):
         _bt = THEME_BY_ID.get(_theme_key) or THEME_BY_ID.get("japan_base_front_element")
         if _bt and _bt.get("chr0", 0) >= 48:

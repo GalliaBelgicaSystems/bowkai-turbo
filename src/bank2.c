@@ -783,7 +783,7 @@ static void adv_render_sprites_b2(void) {
 
     if (adv.boss_lock) {
         if (!adv_custom_chr || tall) bank_adv_clouds();
-        else bank_call_b11(7);
+        else { zp_sa = (adv.stage >= 6) ? 0x20 : 0x21; bank_call_b11(7); }
         return;
     }
 
@@ -853,7 +853,7 @@ static void adv_render_sprites_b2(void) {
     if (adv_b13_mask & 0x1E) bank_call_b13(3);
 
     if (!adv_custom_chr || tall) bank_adv_clouds();
-    else bank_call_b11(7);
+    else { zp_sa = (adv.stage >= 6) ? 0x20 : 0x21; bank_call_b11(7); }
 }
 
 void render_sprites_b2(void) {

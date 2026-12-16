@@ -4009,7 +4009,7 @@ _fast_puffs_oam_b3:
 .segment "BANK10"
 
 cl_attr_b10:
-	.byte $21, $21, $21, $21, $21, $21, $21, $20, $21, $20, $21, $23
+	.byte $21, $21, $21, $21, $21, $21, $20, $20, $20, $20, $21, $23
 
 ; void __fastcall__ adv_clouds_oam_b10(void);
 ; Emits 4 disjoint-Y twin-wrapped parallax clouds (0.25x far, 0.50x mid) behind BG.
@@ -4691,7 +4691,7 @@ _fast_adv_pcloud_oam_b11:
 	sta OAM_BUF+4,x
 	sta OAM_BUF+12,x
 	sta OAM_BUF+20,x
-	lda #$21
+	lda <_zp_sa
 	sta OAM_BUF+2,x
 	sta OAM_BUF+6,x
 	sta OAM_BUF+10,x
@@ -4736,7 +4736,7 @@ _fast_adv_pcloud_oam_b11:
 	adc #8
 	sta OAM_BUF+4,x
 	sta OAM_BUF+12,x
-	lda #$21
+	lda <_zp_sa
 	sta OAM_BUF+2,x
 	sta OAM_BUF+6,x
 	sta OAM_BUF+10,x
@@ -4789,7 +4789,7 @@ _fast_adv_pcloud_oam_b11:
 	clc
 	adc <TEMP+4
 	sta OAM_BUF+5,x
-	lda #$21		; OAM_BEHIND | 1
+	lda <_zp_sa		; OAM_BEHIND | biome cloud pal
 	sta OAM_BUF+2,x
 	sta OAM_BUF+6,x
 	lda <_zp_sx

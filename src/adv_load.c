@@ -125,9 +125,10 @@ void adv_load_stage_b2(unsigned char stage) {
     adv.zone = (adv_boss_rush || !adv_has_zone0[stage]) ? 1 : adv_zone_cur;
     adv.hp = ADV_MAX_HP;
 
-    /* Detect custom CHR0 tileset bank (>= 48) & load dynamic role bounds before decode (reuses c, sh) */
+    /* Detect custom CHR0 tileset bank (>= 48) & load dynamic role bounds before decode (reuses c, sh).
+       In Boss Rush on giant-BG boss stages (7=Gashadokuro, 8=Orochi), keep legacy BG CHR bank active. */
     c = (unsigned char)((stage << 1) | (adv.zone ? 1 : 0));
-    adv_custom_chr = (adv_chr0_ov[c] >= 48) ? 1 : 0;
+    adv_custom_chr = (adv_chr0_ov[c] >= 48 && !(adv_boss_rush && adv.zone && (stage == 6 || stage == 7))) ? 1 : 0;
     for (sh = 0; sh < 6; sh++) {
         adv_rbounds[sh] = adv_custom_chr ? adv_rb_ov[c][sh] : 0x60;
     }
@@ -293,7 +294,7 @@ void adv_load_stage_b2(unsigned char stage) {
         static const unsigned char hero_trav_b2[4] = { 13, 21, 22, 23 };
         static const unsigned char hero_r2_b2[4]   = { 52, 84, 88, 92 };
         static const unsigned char stage_chr0_tbl[ADV_STAGE_COUNT] = {
-            14, 46, 47, 51, 51, 51, 17, 16, 17, 16, 15, 18
+            14, 46, 47, 51, 51, 51, 52, 52, 52, 16, 15, 18
         };
         unsigned char bt = adv_boss_tbl[stage].type;
         unsigned char h = adv_hero & 3;
@@ -306,7 +307,7 @@ void adv_load_stage_b2(unsigned char stage) {
             if (bt == BOSS_GASHADOKURO) c = 6;
             else if (bt == BOSS_OROCHI_FULL) c = 9;
         }
-        {
+        if (adv_custom_chr) {
             unsigned char ovc = adv_chr0_ov[(unsigned char)((stage << 1) | (adv.has_portal ? 0 : 1))];
             if (ovc) c = ovc;
         }

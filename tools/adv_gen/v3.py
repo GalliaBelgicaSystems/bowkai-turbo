@@ -1339,7 +1339,7 @@ FLAT_THEMES: dict[str, dict] = {
             "low_ceil_hyper",
             "crumble_sprint",
             "air_breach_dash",
-            "target_switch_gate",
+            "stepped_ridge",
             "vsaw_chimney",
             "firebar_crossing",
             "strawberry_alcove",
@@ -1380,7 +1380,7 @@ FLAT_THEMES: dict[str, dict] = {
             "vsaw_chimney",
             "low_ceil_hyper",
             "spring_vault",
-            "target_switch_gate",
+            "stepped_ridge",
             "strawberry_alcove",
         ],
     },
@@ -1454,11 +1454,11 @@ def generate_flat_world_v3(
         elif recipe == "frost_outer":
             forced.extend(["ice_momentum_run", "spring_vault", "overhang_lip_climb", "strawberry_alcove"])
         elif recipe == "lair_outer":
-            forced.extend(["spike_pillar_gauntlet", "low_ceil_hyper", "target_switch_gate", "vsaw_chimney"])
+            forced.extend(["spike_pillar_gauntlet", "low_ceil_hyper", "stepped_ridge", "vsaw_chimney"])
         elif recipe == "lair":
             forced.extend(["stalactite_cavern", "wall_bounce_abyss", "crystal_dash_chain", "firebar_crossing"])
         elif recipe == "keep_outer":
-            forced.extend(["crumble_sprint", "crystal_dash_chain", "vsaw_chimney", "target_switch_gate"])
+            forced.extend(["crumble_sprint", "crystal_dash_chain", "vsaw_chimney", "stepped_ridge"])
         elif recipe == "keep":
             forced.extend(["wall_bounce_abyss", "low_ceil_hyper", "crystal_dash_chain", "firebar_crossing", "vsaw_chimney"])
 
@@ -1746,7 +1746,7 @@ TALL_PLANS: dict[str, dict] = {
     },
     "pagoda_outer": {
         "n_floors": 3,
-        "pool": ["spike_pillar_gauntlet", "crumble_sprint", "target_switch_gate", "vsaw_chimney", "low_ceil_hyper", "spring_vault"],
+        "pool": ["spike_pillar_gauntlet", "crumble_sprint", "stepped_ridge", "vsaw_chimney", "low_ceil_hyper", "spring_vault"],
         "plunge": False,
         "climb_label": "pagoda_stairs",
         "drop_label": "pagoda_drop",
@@ -1754,7 +1754,7 @@ TALL_PLANS: dict[str, dict] = {
     },
     "pagoda": {
         "n_floors": 4,
-        "pool": ["spike_pillar_gauntlet", "firebar_crossing", "dash_to_wall_climb", "vsaw_chimney", "crumble_sprint", "target_switch_gate", "overhang_lip_climb"],
+        "pool": ["spike_pillar_gauntlet", "firebar_crossing", "dash_to_wall_climb", "vsaw_chimney", "crumble_sprint", "stepped_ridge", "overhang_lip_climb"],
         "plunge": False,
         "climb_label": "pagoda_stairs",
         "drop_label": "pagoda_drop",

@@ -112,7 +112,7 @@ static void b13_trigger_crumble(unsigned char cc, unsigned char cr) {
 
 /* fn = 0: Stage load init (PPU off) — scan Celeste tiles/entities and set adv_b13_mask. */
 static void adv_celeste_init_b13(void) {
-    unsigned char c, mask = 0;
+    unsigned char c, mask = adv_custom_chr ? (unsigned char)(adv_b13_mask & B13_TILES) : 0;
     adv_on_ice = 0;
     sw_tmr = 0;
     sw_cnt = 0;
@@ -130,11 +130,10 @@ static void adv_celeste_init_b13(void) {
         if (ah2_active[c]) mask |= B13_EX_HZ;
     }
     if (adv_chk3_x) mask |= B13_CHK3;
-    if (!adv_custom_chr || adv.stage >= 3) {
+    if (!adv_custom_chr) {
         unsigned int stride = (adv.rows <= 26) ? 256U : ((adv.cols > 96) ? 128U : ((adv.cols > 64) ? 96U : 64U));
         unsigned char cols = adv.cols;
         unsigned char rows = adv.rows;
-        unsigned char cust = adv_custom_chr;
         b13_rp = arena_map;
         for (b13_r = 0; b13_r < rows; b13_r++) {
             for (b13_c = 0; b13_c < cols; b13_c++) {
@@ -142,8 +141,7 @@ static void adv_celeste_init_b13(void) {
                 if (!t) continue;
                 if (t == TILE_CRUMBLE || t == TILE_ICE || t == TILE_SPRING) {
                     mask |= B13_TILES;
-                    if (cust) { b13_r = rows; break; }
-                } else if (!cust && t == TILE_GATE) {
+                } else if (t == TILE_GATE) {
                     mask |= B13_TILES;
                     if (sw_cnt < MAX_SW_GATES) {
                         sw_c[sw_cnt] = b13_c;

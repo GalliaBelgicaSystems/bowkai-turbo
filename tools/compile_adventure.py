@@ -36,9 +36,9 @@ TOTAL_STAGES = 12
 # (name, seed, stage_idx, cols, rows, boss_chamber_idx, layout, recipe)
 # Zone 1 (Boss Area) presets: ALL 12 stages (0..11)
 GENERATED_PRESETS = [
-    ("adv_stage_0",  101,  0, 248, 26, 0, "flat", "bamboo_grove"),   # 1: Sakura Countryside (hand override)
-    ("adv_stage_1",  112,  1, 232, 26, 1, "flat", "citadel"),        # 2: Bamboo Hills (hand override)
-    ("adv_stage_2",  202,  2, 232, 26, 2, "flat", "valley"),         # 3: Mountain Shrine (hand override)
+    ("adv_stage_0",  101,  0, 248, 26, 0, "flat", "bamboo_grove"),   # 1: Tengu Sakura Vale (hand override)
+    ("adv_stage_1",  112,  1, 232, 26, 1, "flat", "citadel"),        # 2: Oni Bamboo Hills (hand override)
+    ("adv_stage_2",  202,  2, 232, 26, 2, "flat", "valley"),         # 3: Tsuchigumo Shrine (hand override)
     ("adv_stage_3",  301,  3, 128, 52, 3, "tall", "spire_tower"),    # 4: Demon Spire (4x2.2-screen tall+wide)
     ("adv_stage_4",  402,  4, 252, 26, 4, "flat", "market"),         # 5: Frost Temple (max-width Ice/Crumble/Spring)
     ("adv_stage_5",  503,  5, 128, 52, 5, "tall", "sky_shrine"),     # 6: Sky Shrine (4x2.2-screen tall+wide)

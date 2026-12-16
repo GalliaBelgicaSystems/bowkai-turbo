@@ -676,9 +676,9 @@ static const unsigned char adv_bg_pals[ADV_STAGE_COUNT][16] = {
 /* Stage names live in BANK0 with the other menu/banner strings: BANK2's
    rodata is full, and start_round reads the name after mapping bank 0. */
 static const char * const adv_stage_names[ADV_STAGE_COUNT] = {
-    "BAMBOO GAUNTLET",
-    "ONI CITADEL",
-    "MIST TEMPLE",
+    "TENGU SAKURA VALE",
+    "ONI BAMBOO HILLS",
+    "TSUCHIGUMO SHRINE",
     "DEMON SPIRE",
     "FROST TEMPLE",
     "SKY SHRINE",

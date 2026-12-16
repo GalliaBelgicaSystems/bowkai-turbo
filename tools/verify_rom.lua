@@ -1356,7 +1356,7 @@ for _ = 1, 240 do
 end
 check(boss1_cleared, "Expected Boss 1 (Daitengu) defeated (adv.clear=1)")
 
--- Wait for Stage 1 Clear -> verify clean banner (OAM cleared & NAMETABLE_A arena cleared), then Stage 2 (ONI CITADEL)
+-- Wait for Stage 1 Clear -> verify clean banner (OAM cleared & NAMETABLE_A arena cleared), then Stage 2 (ONI BAMBOO HILLS)
 local saw_stage_clear_banner = false
 for _ = 1, 360 do
     if memory.readbyte(ADDR_STATE) == STATE_ROUND_END and not saw_stage_clear_banner then
@@ -1373,7 +1373,7 @@ for _ = 1, 360 do
 end
 check(saw_stage_clear_banner, "Expected STATE_ROUND_END STAGE CLEAR banner after Boss 1 defeat")
 check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 1 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
-    string.format("Expected transition to Adventure Stage 2 (ONI CITADEL) with HP=3 (st=%d stg=%d z=%d hp=%d)",
+    string.format("Expected transition to Adventure Stage 2 (ONI BAMBOO HILLS) with HP=3 (st=%d stg=%d z=%d hp=%d)",
         memory.readbyte(ADDR_STATE), memory.readbyte(ADV_BASE + OFF_STAGE),
         memory.readbyte(ADV_BASE + OFF_ZONE), memory.readbyte(ADV_BASE + OFF_HP)))
 
@@ -2024,13 +2024,13 @@ local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory,
     return done
 end
 
-check(run_boss_defeat(186, 10, 232, false, false), "Expected Boss 2 (Oni in Oni Citadel) defeated -> Stage 3")
+check(run_boss_defeat(186, 10, 232, false, false), "Expected Boss 2 (Oni in Oni Bamboo Hills) defeated -> Stage 3")
 for _ = 1, 360 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 2 then break end
     step_n(1)
 end
 check(memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 2 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
-    "Expected transition to procedural Stage 3 (MIST TEMPLE) with HP=3")
+    "Expected transition to Stage 3 (TSUCHIGUMO SHRINE) with HP=3")
 
 -- Smoke-test sidescrolling on procedural Stage 3 with 0 lag frames.
 -- The bot jumps gaps like a player: it taps JUMP when the map column ahead
@@ -2441,7 +2441,7 @@ test_firebar()
 -- Boss 9 (Shingen, 12 HP) -> Stage 10 (EMBER DUNES, Nobunaga rematch) ->
 -- Boss 10 (Nobunaga, 12 HP) -> Stage 11 (WINTER PALACE, Yuki-Onna finale) ->
 -- Boss 11 (Yuki-Onna, 12 HP) -> ADVENTURE CLEAR! (11-stage campaign)
-check(run_boss_defeat(186, 9, 232, false, true), "Expected Boss 3 (Tsuchigumo in Mist Temple) defeated -> Stage 4")
+check(run_boss_defeat(186, 9, 232, false, true), "Expected Boss 3 (Tsuchigumo in Tsuchigumo Shrine) defeated -> Stage 4")
 for _ = 1, 420 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 3 then break end
     step_n(1)

@@ -163,8 +163,8 @@ void adv_load_stage_b2(unsigned char stage) {
        bottom (the arena sits on the ground line); tall stages scan down from
        the top, because the arena is the summit the player climbed to. */
     {
-        unsigned char bc = (adv.boss_col + ((ncols <= 32) ? 8 : 4) < ncols) ?
-            (unsigned char)(adv.boss_col + ((ncols <= 32) ? 8 : 4)) : (unsigned char)(ncols - 1);
+        unsigned char bc = (adv.boss_col + ((ncols <= 32) ? 8 : ((nrows > 26) ? 2 : 4)) < ncols) ?
+            (unsigned char)(adv.boss_col + ((ncols <= 32) ? 8 : ((nrows > 26) ? 2 : 4))) : (unsigned char)(ncols - 1);
         signed char r;
         adv.boss_floor_y = (unsigned int)nrows * 8 + 16;
         if (ncols <= 32) {
@@ -178,9 +178,29 @@ void adv_load_stage_b2(unsigned char stage) {
                     break;
                 }
             }
+        } else if (nrows > 26) {
+            /* Tall/wide stages: boss chambers can sit at Summit (r=25), Mid-Sky (r=30..33),
+               or Bottom Abyss (r=nrows-5), with full-width gameplay tiers running above OR
+               below the chamber! Every BOSS_CHAMBERS template has 21 empty rows above its
+               floor at dx=2, whereas multi-tier tunnels are <=13 rows tall. */
+            for (r = 18; r < (signed char)nrows; r++) {
+                unsigned char rr = (unsigned char)r;
+                if (adv_tile_solid_b2(arena_map[adv_row_off_b2(rr) + bc])) {
+                    unsigned char k, ok = 1;
+                    for (k = 1; k <= 14; k++) {
+                        if (adv_tile_solid_b2(arena_map[adv_row_off_b2((unsigned char)(rr - k)) + bc])) {
+                            ok = 0;
+                            break;
+                        }
+                    }
+                    if (ok) {
+                        adv.boss_floor_y = (unsigned int)ARENA_Y_TOP + ((unsigned int)rr << 3);
+                        break;
+                    }
+                }
+            }
         } else {
-            /* All wide stages (flat and tall bottom-arena chambers) place the
-               boss floor at the bottom: scan up for the first solid top. */
+            /* Flat stages place the boss floor at the bottom: scan up for first solid top. */
             for (r = (signed char)(nrows - 1); r >= 0; r--) {
                 unsigned char rr = (unsigned char)r;
                 unsigned char t = arena_map[adv_row_off_b2(rr) + bc];

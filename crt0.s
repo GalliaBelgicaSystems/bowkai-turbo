@@ -1312,12 +1312,17 @@ adv_c_hi:
 	lda _adv_custom_chr
 	beq adv_c_celeste
 	cpx _adv_rbounds+0
-	bcc adv_c_solid
+	bcc adv_c_chk_crk
 	cpx _adv_rbounds+1
 	bcc adv_c_oneway
 	cpx _adv_rbounds+2
 	bcs adv_c_empty
 	lda #3
+	bne adv_c_ret_a
+adv_c_chk_crk:
+	cpx #$69
+	bcc adv_c_solid
+	lda #5
 	bne adv_c_ret_a
 adv_c_celeste:
 	cpx #$8C

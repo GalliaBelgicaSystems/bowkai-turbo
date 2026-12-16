@@ -192,11 +192,14 @@ class WorldV4:
             self.enemies.append(EnemySpec(EN_NINJA, c * 8, 24 + r * 8 - 14, -1, 0, 0, tmr=18))
 
     def archer(self, c: int, r: int, perch: int = 2) -> None:
-        pr = r - perch
-        if pr < 4 or not (2 <= c < self.cols - 2):
+        if not (2 <= c < self.cols - 2) or r < 5:
             return
-        self.put(pr, c, "#")
-        self.enemies.append(EnemySpec(EN_ARCHER, c * 8, _py(pr), 0, 0, 0, tmr=46))
+        pr = r - perch
+        if perch > 0 and pr >= 5 and all(self.get(pr - dr, c) == "." for dr in (0, 1, 2, 3)):
+            self.put(pr, c, "-")
+            self.enemies.append(EnemySpec(EN_ARCHER, c * 8, _py(pr), 0, 0, 0, tmr=46))
+        elif self.get(r - 1, c) == "." and self.get(r - 2, c) == ".":
+            self.enemies.append(EnemySpec(EN_ARCHER, c * 8, _py(r), 0, 0, 0, tmr=46))
 
     def bat(self, ca: int, cb: int, row: int) -> None:
         a, b = min(ca, cb), max(ca, cb)
@@ -306,9 +309,15 @@ class CtxV4:
         self.w.clear_rect(a, b, r0, r1)
 
     def pit_spikes(self, dx0: int, dx1: int) -> None:
-        if self.w.flat and self.allow_spikes:
+        if not self.allow_spikes:
+            return
+        if self.w.flat:
             for dx in range(min(dx0, dx1), max(dx0, dx1) + 1):
                 self.put(self.w.rows - 1, dx, "^")
+        elif self.r >= self.w.rows - 9:
+            for dx in range(min(dx0, dx1), max(dx0, dx1) + 1):
+                self.put(self.w.rows - 2, dx, "^")
+                self.put(self.w.rows - 1, dx, "%")
 
     def wall_spk_inward(self, r: int, dx: int, face_sign: int) -> None:
         """Place wall spike pointing toward the player (`face_sign=-1` -> towards entry, `+1` -> towards exit)."""
@@ -712,21 +721,21 @@ def _v4_crumble_stair_ascent(ctx: CtxV4) -> int:
 
 
 def _v4_breach_tunnel_sprint(ctx: CtxV4) -> int:
-    """Crumbling bridge directly in front of a cracked '*' wall — shoot mid-sprint before falling!"""
+    """Crumble sprint to a firing foothold in front of a cracked '*' bulkhead — shoot through & charge!"""
     r = ctx.r
     w = ctx.width
     ctx.floor(0, 3, r)
     ctx.pit_spikes(4, w - 5)
-    wall_dx = max(9, w // 2 + 1)
-    # Crumble runway leading up to the sealed '*' bulkhead
-    for dx in range(5, wall_dx, 4):
-        ctx.crumble(dx, min(wall_dx - 1, dx + 2), r)
+    wall_dx = max(11, w // 2 + 2)
+    # Crumble runway leading up to a 3-tile solid firing foothold right in front of the '*' bulkhead
+    for dx in range(5, wall_dx - 3, 4):
+        ctx.crumble(dx, min(wall_dx - 4, dx + 2), r)
+    ctx.floor(wall_dx - 3, w - 1, r)
     for dr in range(1, 4):
         ctx.put(r - dr, wall_dx, "*")
     for dr in range(4, 6):
         if r - dr >= ctx.r_min - 2:
             ctx.put(r - dr, wall_dx, "%")
-    ctx.floor(wall_dx, w - 1, r)
     if ctx.allow_ninjas and w - wall_dx >= 6:
         ctx.ninja(w - 2, r)
     return r
@@ -736,16 +745,17 @@ def _v4_air_breach_chasm(ctx: CtxV4) -> int:
     """Mid-chasm hanging '*' curtain over void: shoot at jump apex and dash through the blast hole!"""
     r = ctx.r
     w = ctx.width
-    gap = 7
+    gap = 6
     t0 = max(4, (w - gap) // 2)
     wall_dx = t0 + gap // 2
     ctx.floor(0, t0 - 1, r)
     ctx.pit_spikes(t0, t0 + gap - 1)
-    for dr in range(0, 4):
-        ctx.put(r - dr, wall_dx, "*")
-    for dr in range(4, 7):
-        if r - dr >= 3:
-            ctx.put(r - dr, wall_dx, "%")
+    top_cap = max(3, ctx.r_min - 1)
+    for dr in range(0, 6):
+        if r - dr > top_cap:
+            ctx.put(r - dr, wall_dx, "*")
+    if r - 6 >= top_cap:
+        ctx.put(r - 6, wall_dx, "%")
     ctx.floor(t0 + gap, w - 1, r)
     ctx.archer(w - 2, r, perch=2)
     return r
@@ -772,22 +782,22 @@ def _v4_archery_sniper_pillars(ctx: CtxV4) -> int:
 
 
 def _v4_crossfire_battlement(ctx: CtxV4) -> int:
-    """2-story fortress: high sniper roof OR lower '*' destructible breach tunnel past a ninja!"""
+    """2-story fortress: high one-way sniper roof OR lower '*' destructible breach tunnel past a ninja!"""
     r = ctx.r
     w = ctx.width
-    if r - 5 < ctx.r_min:
+    if r - 8 < ctx.r_min:
         return _v4_archery_sniper_pillars(ctx)
     r_exit = ctx.clamp_r(r + 2 if (ctx.target_r is not None and ctx.target_r > r) else r)
     r_roof = r - 5
     ctx.floor(0, w - 1, r)
     b0, b1 = 5, max(10, w - 6)
-    ctx.deck(b0, b1, r_roof, thick=1, top="#", fill="%")
-    # Sealed '*' lower gate into the undercroft + spring up to the sniper roof
+    ctx.oneway(b0, b1, r_roof)
+    # Sealed '*' lower gate into the undercroft + spring up to the one-way sniper roof
     ctx.spring(3, r)
     for dr in range(1, 4):
         if r - dr > r_roof:
             ctx.put(r - dr, b0, "*")
-    ctx.archer(min(w - 3, (b0 + b1) // 2), r_roof, perch=2)
+    ctx.archer(min(w - 3, (b0 + b1) // 2), r_roof, perch=0)
     if ctx.allow_ninjas:
         ctx.ninja(b1 - 1, r)
     ctx.pickup(ctx.rng.choice((PUP_BOMB, PUP_DRILL, PUP_WINGS)), (b0 + b1) // 2, r)
@@ -835,17 +845,20 @@ def _v4_firebar_stair_descent(ctx: CtxV4) -> int:
 
 
 def _v4_saw_catwalk_gauntlet(ctx: CtxV4) -> int:
-    """Split-tier narrow catwalks swept by opposing horizontal buzzsaws!"""
+    """Dual-route catwalks: easy safe lower bridge (NO reward) vs hard fast-saw upper catwalk (Bomb/Bolt reward)!"""
     r = ctx.r
     w = ctx.width
     ctx.floor(0, 3, r)
     ctx.pit_spikes(4, w - 5)
+    # Easy lower bypass bridge — ZERO reward!
     ctx.oneway(5, w - 6, r - 1)
-    ctx.saw(5, w - 6, r - 1, speed=1)
     if r - 5 >= ctx.r_min:
+        # Hard upper peril catwalk: narrow bridge swept by a fast buzzsaw -> high-value reward!
         ctx.oneway(7, w - 7, r - 5)
-        ctx.saw(7, w - 7, r - 5, speed=-1)
-        ctx.pickup(ctx.rng.choice((PUP_BOLT, PUP_SHIELD)), w // 2, r - 5)
+        ctx.saw(7, w - 7, r - 5, speed=-2)
+        ctx.pickup(ctx.rng.choice((PUP_BOMB, PUP_BOMB, PUP_BOLT, PUP_SHIELD)), w // 2, r - 5)
+    else:
+        ctx.saw(5, w - 6, r - 1, speed=1)
     ctx.floor(w - 4, w - 1, r)
     return r
 
@@ -872,10 +885,11 @@ def _v4_ceiling_stalactite_ambush(ctx: CtxV4) -> int:
     """Low cavern/eave roof armed with falling stalactites/golden eaves ('v') over a dash-sprint floor!"""
     r = ctx.r
     w = ctx.width
-    r_ceil = max(3, r - 6)
-    ctx.deck(3, w - 4, r_ceil, thick=1, top="%", fill="%")
-    for dx in range(5, w - 4, 3):
-        ctx.put(r_ceil + 1, dx, "v")
+    r_ceil = max(3, ctx.r_min - 1, r - 5)
+    if r - r_ceil >= 4:
+        ctx.deck(3, w - 4, r_ceil, thick=1, top="%", fill="%")
+        for dx in range(5, w - 4, 3):
+            ctx.put(r_ceil + 1, dx, "v")
     fl_ch = "I" if ctx.ice_theme else "#"
     mid = w // 2
     ctx.floor(0, mid - 2, r, ch=fl_ch)
@@ -888,16 +902,22 @@ def _v4_ceiling_stalactite_ambush(ctx: CtxV4) -> int:
 
 
 def _v4_ninja_rooftop_chase(ctx: CtxV4) -> int:
-    """Multi-tiered pagoda rooftops patrolled by charging Running Ninjas + lower alley saw!"""
+    """Dual-route pagoda: easy high one-way roof (NO reward) vs hard lower saw+ninja alley (Bomb/Drill reward)!"""
     r = ctx.r
     w = ctx.width
     ctx.floor(0, w - 1, r)
     if r - 4 >= ctx.r_min:
+        # Easy upper rooftop bypass — ZERO reward!
         ctx.oneway(4, w - 5, r - 4)
-        ctx.ninja(w // 2, r - 4)
-    if ctx.allow_ninjas and w >= 18:
-        ctx.ninja(w - 4, r)
-    ctx.saw(5, w - 5, r, speed=1)
+        # Hard lower gauntlet: fast buzzsaw + charging Running Ninja guarding Bomb/Drill Arrows!
+        if ctx.allow_ninjas and w >= 18:
+            ctx.ninja(w - 4, r)
+        ctx.saw(5, w - 5, r, speed=2)
+        ctx.pickup(ctx.rng.choice((PUP_BOMB, PUP_BOMB, PUP_DRILL, PUP_BOLT)), w // 2, r)
+    else:
+        if ctx.allow_ninjas and w >= 18:
+            ctx.ninja(w - 4, r)
+        ctx.saw(5, w - 5, r, speed=1)
     return r
 
 
@@ -913,13 +933,91 @@ def _v4_celeste_final_exam(ctx: CtxV4) -> int:
     mid = w // 2
     ctx.crystal(mid - 2, r - 3)
     wall_dx = mid + 2
+    top_cap = max(3, ctx.r_min - 1)
     for dr in range(0, 4):
-        ctx.put(r_hi - dr, wall_dx, "*")
-    if r_hi - 4 >= 3:
+        if r_hi - dr > top_cap:
+            ctx.put(r_hi - dr, wall_dx, "*")
+    if r_hi - 4 >= top_cap:
         ctx.put(r_hi - 4, wall_dx, "%")
     ctx.vsaw(mid, max(4, r_hi - 4), min(ctx.w.rows - 3, r + 2), speed=1)
     ctx.floor(w - 4, w - 1, r_hi)
     return r_hi
+
+
+def _v4_split_bomb_vault(ctx: CtxV4) -> int:
+    """Explicit Risk/Reward Split I:
+    - Easy Low Path: clean stone walkway straight across (NOTHING).
+    - Hard High Path: spiked wall-kick chimney onto crumbling sky-perch under a Tengu bat -> BOMB ARROWS!"""
+    r = ctx.r
+    w = ctx.width
+    if r - 7 < ctx.r_min or w < 16:
+        return _v4_breach_tunnel_sprint(ctx)
+    r_hi = r - 5
+    # Easy low walkway — ZERO pickups!
+    ctx.floor(0, w - 1, r)
+    ctx.slime(4, w - 4, r)
+    # Hard upper spiked wall-kick chimney (`dx=3..7`, archway `r-3..r-1` below so easy walkers pass right under!)
+    for rr in range(r_hi, r - 3):
+        ctx.put(rr, 3, "%")
+        ctx.put(rr, 7, "%")
+    if ctx.allow_spikes:
+        ctx.wall_spk_inward(r_hi + 1, 6, -1)
+    mid = max(9, (8 + w - 4) // 2)
+    ctx.crumble(8, min(w - 5, mid - 1), r_hi)
+    ctx.deck(mid, min(w - 4, mid + 2), r_hi, thick=1, top="#", fill="%")
+    if ctx.allow_spikes and mid + 2 < w - 4:
+        ctx.put(r_hi, mid + 3, "^")
+        ctx.put(r_hi + 1, mid + 3, "%")
+    if ctx.allow_bats:
+        ctx.bat(7, w - 4, max(4, r_hi - 2))
+    # Hard-path exclusive treasure: Bomb Arrows (75%) or Drill Arrows (25%)!
+    ctx.pickup(PUP_BOMB if ctx.rng.random() < 0.75 else PUP_DRILL, mid + 1, r_hi)
+    return r
+
+
+def _v4_split_saw_undercroft(ctx: CtxV4) -> int:
+    """Explicit Risk/Reward Split II:
+    - Easy High Path: safe upper one-way promenade (NOTHING).
+    - Hard Low Path: crumbling floor over spikes swept by a fast buzzsaw -> BOMB / BOLT ARROWS + spring exit!"""
+    r = ctx.r
+    w = ctx.width
+    if r - 5 < ctx.r_min or w < 16:
+        return _v4_saw_catwalk_gauntlet(ctx)
+    ctx.floor(0, 3, r)
+    # Easy high promenade — ZERO pickups!
+    ctx.oneway(3, w - 4, r - 3)
+    # Hard lower undercroft: crumble pads over spikes + fast buzzsaw + Bomb Arrows + exit spring!
+    ctx.pit_spikes(4, w - 5)
+    mid = w // 2
+    ctx.crumble(5, max(6, mid - 2), r)
+    ctx.deck(mid - 1, mid + 1, r, thick=2, top="#", fill="%")
+    ctx.crumble(min(w - 6, mid + 2), w - 6, r)
+    ctx.spring(w - 5, r)
+    ctx.deck(w - 5, w - 5, r, thick=2, top="#", fill="%")
+    ctx.saw(5, w - 6, r, speed=2)
+    ctx.pickup(PUP_BOMB if ctx.rng.random() < 0.70 else PUP_BOLT, mid, r)
+    ctx.floor(w - 4, w - 1, r)
+    return r
+
+
+def _v4_split_firebar_alcove(ctx: CtxV4) -> int:
+    """Explicit Risk/Reward Split III:
+    - Easy Low Path: open lower bridge (NOTHING).
+    - Hard High Path: twin 2-tile islands inside a rotating firebar sweep -> BOMB ARROWS / MIRROR SHIELD!"""
+    r = ctx.r
+    w = ctx.width
+    if r - 7 < ctx.r_min or w < 16:
+        return _v4_pendulum_firebar_vault(ctx)
+    # Easy low bridge — ZERO pickups!
+    ctx.floor(0, w - 1, r)
+    r_hi = r - 5
+    mid = w // 2
+    ctx.spring(3, r)
+    ctx.oneway(5, max(6, mid - 2), r_hi)
+    ctx.deck(mid, mid + 2, r_hi, thick=1, top="#", fill="%")
+    ctx.firebar(mid + 1, r_hi, tame=False)
+    ctx.pickup(ctx.rng.choice((PUP_BOMB, PUP_BOMB, PUP_SHIELD, PUP_WINGS)), mid + 1, r_hi)
+    return r
 
 
 # ---------------------------------------------------------------------------
@@ -933,39 +1031,44 @@ class SetpieceMeta:
     role: str        # precision, vertical, traversal, combat
     dz_pref: int     # -1 = climbs, 0 = flat/rolling, +1 = descends
     base_diff: float # 0.2..0.95 intrinsic intensity
-    min_w: int = 16
-    ideal_w: int = 22
+    min_w: int = 15
+    ideal_w: int = 19
+    crystals: int = 0
+    plats: int = 0
 
 
 SETPIECES_V4: dict[str, SetpieceMeta] = {
-    "ice_hyper_hurdles":         SetpieceMeta(_v4_ice_hyper_hurdles,         "ICE",        "traversal",  0, 0.45, 16, 22),
-    "glacial_slope_launch":      SetpieceMeta(_v4_glacial_slope_launch,      "ICE",        "vertical",  -1, 0.50, 18, 22),
-    "ricochet_wall_funnel":      SetpieceMeta(_v4_ricochet_wall_funnel,      "WALL",       "vertical",  -1, 0.65, 16, 20),
-    "inverted_T_overhang":       SetpieceMeta(_v4_inverted_T_overhang,       "WALL",       "vertical",  -1, 0.70, 18, 22),
-    "sunken_spike_well":         SetpieceMeta(_v4_sunken_spike_well,         "WALL",       "precision",  0, 0.60, 18, 22),
-    "dash_crystal_slalom":       SetpieceMeta(_v4_dash_crystal_slalom,       "DASH",       "precision", -1, 0.72, 18, 24),
-    "abyss_double_dash":         SetpieceMeta(_v4_abyss_double_dash,         "DASH",       "precision",  0, 0.65, 16, 22),
-    "low_ceil_hyper_tunnel":     SetpieceMeta(_v4_low_ceil_hyper_tunnel,     "DASH",       "precision",  0, 0.68, 18, 24),
-    "twin_spring_catapult":      SetpieceMeta(_v4_twin_spring_catapult,      "SPRING",     "vertical",  -1, 0.52, 16, 22),
-    "pinball_saw_alley":         SetpieceMeta(_v4_pinball_saw_alley,         "SPRING",     "precision",  0, 0.62, 18, 24),
-    "saw_sync_gondola":          SetpieceMeta(_v4_saw_sync_gondola,          "GONDOLA",    "traversal",  0, 0.58, 18, 24),
-    "counter_gondola_transfer":  SetpieceMeta(_v4_counter_gondola_transfer,  "GONDOLA",    "vertical",  -1, 0.64, 20, 26),
-    "committed_vplat_shaft":     SetpieceMeta(_v4_committed_vplat_shaft,     "ELEVATOR",   "vertical",  -1, 0.55, 18, 22),
-    "dual_vplat_relay":          SetpieceMeta(_v4_dual_vplat_relay,          "ELEVATOR",   "vertical",  -1, 0.72, 20, 24),
-    "crumble_elevator_handoff":  SetpieceMeta(_v4_crumble_elevator_handoff,  "ELEVATOR",   "precision", -1, 0.68, 20, 24),
-    "crumble_sky_sprint":        SetpieceMeta(_v4_crumble_sky_sprint,        "CRUMBLE",    "precision",  0, 0.54, 16, 22),
-    "crumble_stair_ascent":      SetpieceMeta(_v4_crumble_stair_ascent,      "CRUMBLE",    "vertical",  -1, 0.60, 18, 22),
-    "breach_tunnel_sprint":      SetpieceMeta(_v4_breach_tunnel_sprint,      "ARCHERY",    "combat",     0, 0.66, 18, 24),
-    "air_breach_chasm":          SetpieceMeta(_v4_air_breach_chasm,          "ARCHERY",    "combat",     0, 0.62, 18, 22),
-    "archery_sniper_pillars":    SetpieceMeta(_v4_archery_sniper_pillars,    "ARCHERY",    "combat",     0, 0.56, 18, 24),
-    "crossfire_battlement":      SetpieceMeta(_v4_crossfire_battlement,      "ARCHERY",    "combat",    +1, 0.58, 18, 24),
-    "pendulum_firebar_vault":    SetpieceMeta(_v4_pendulum_firebar_vault,    "FIREBAR",    "precision",  0, 0.70, 18, 24),
-    "firebar_stair_descent":     SetpieceMeta(_v4_firebar_stair_descent,     "FIREBAR",    "precision", +1, 0.64, 18, 24),
-    "saw_catwalk_gauntlet":      SetpieceMeta(_v4_saw_catwalk_gauntlet,      "SAW",        "precision",  0, 0.58, 16, 22),
-    "vsaw_chimney_weave":        SetpieceMeta(_v4_vsaw_chimney_weave,        "SAW",        "vertical",  -1, 0.66, 18, 22),
-    "ceiling_stalactite_ambush": SetpieceMeta(_v4_ceiling_stalactite_ambush, "STALACTITE", "precision",  0, 0.60, 18, 24),
-    "ninja_rooftop_chase":       SetpieceMeta(_v4_ninja_rooftop_chase,       "NINJA",      "combat",     0, 0.56, 18, 24),
-    "celeste_final_exam":        SetpieceMeta(_v4_celeste_final_exam,        "DASH",       "precision", -1, 0.85, 20, 26),
+    "ice_hyper_hurdles":         SetpieceMeta(_v4_ice_hyper_hurdles,         "ICE",        "traversal",  0, 0.45, 15, 19, 0, 0),
+    "glacial_slope_launch":      SetpieceMeta(_v4_glacial_slope_launch,      "ICE",        "vertical",  -1, 0.50, 16, 20, 0, 0),
+    "ricochet_wall_funnel":      SetpieceMeta(_v4_ricochet_wall_funnel,      "WALL",       "vertical",  -1, 0.65, 16, 19, 0, 0),
+    "inverted_T_overhang":       SetpieceMeta(_v4_inverted_T_overhang,       "WALL",       "vertical",  -1, 0.70, 17, 20, 1, 0),
+    "sunken_spike_well":         SetpieceMeta(_v4_sunken_spike_well,         "WALL",       "precision",  0, 0.60, 17, 20, 1, 0),
+    "split_bomb_vault":          SetpieceMeta(_v4_split_bomb_vault,          "WALL",       "precision",  0, 0.68, 16, 20, 0, 0),
+    "dash_crystal_slalom":       SetpieceMeta(_v4_dash_crystal_slalom,       "DASH",       "precision", -1, 0.72, 17, 21, 2, 0),
+    "abyss_double_dash":         SetpieceMeta(_v4_abyss_double_dash,         "DASH",       "precision",  0, 0.65, 16, 20, 1, 0),
+    "low_ceil_hyper_tunnel":     SetpieceMeta(_v4_low_ceil_hyper_tunnel,     "DASH",       "precision",  0, 0.68, 16, 20, 0, 0),
+    "twin_spring_catapult":      SetpieceMeta(_v4_twin_spring_catapult,      "SPRING",     "vertical",  -1, 0.52, 15, 19, 0, 0),
+    "pinball_saw_alley":         SetpieceMeta(_v4_pinball_saw_alley,         "SPRING",     "precision",  0, 0.62, 16, 20, 0, 0),
+    "saw_sync_gondola":          SetpieceMeta(_v4_saw_sync_gondola,          "GONDOLA",    "traversal",  0, 0.58, 17, 21, 0, 1),
+    "counter_gondola_transfer":  SetpieceMeta(_v4_counter_gondola_transfer,  "GONDOLA",    "vertical",  -1, 0.64, 18, 22, 0, 2),
+    "committed_vplat_shaft":     SetpieceMeta(_v4_committed_vplat_shaft,     "ELEVATOR",   "vertical",  -1, 0.55, 16, 20, 0, 1),
+    "dual_vplat_relay":          SetpieceMeta(_v4_dual_vplat_relay,          "ELEVATOR",   "vertical",  -1, 0.72, 18, 22, 1, 2),
+    "crumble_elevator_handoff":  SetpieceMeta(_v4_crumble_elevator_handoff,  "ELEVATOR",   "precision", -1, 0.68, 18, 22, 0, 1),
+    "crumble_sky_sprint":        SetpieceMeta(_v4_crumble_sky_sprint,        "CRUMBLE",    "precision",  0, 0.54, 15, 19, 0, 0),
+    "crumble_stair_ascent":      SetpieceMeta(_v4_crumble_stair_ascent,      "CRUMBLE",    "vertical",  -1, 0.60, 16, 20, 0, 0),
+    "breach_tunnel_sprint":      SetpieceMeta(_v4_breach_tunnel_sprint,      "ARCHERY",    "combat",     0, 0.66, 17, 21, 0, 0),
+    "air_breach_chasm":          SetpieceMeta(_v4_air_breach_chasm,          "ARCHERY",    "combat",     0, 0.62, 16, 20, 0, 0),
+    "archery_sniper_pillars":    SetpieceMeta(_v4_archery_sniper_pillars,    "ARCHERY",    "combat",     0, 0.56, 16, 20, 0, 0),
+    "crossfire_battlement":      SetpieceMeta(_v4_crossfire_battlement,      "ARCHERY",    "combat",    +1, 0.58, 17, 21, 0, 0),
+    "pendulum_firebar_vault":    SetpieceMeta(_v4_pendulum_firebar_vault,    "FIREBAR",    "precision",  0, 0.70, 16, 21, 0, 0),
+    "firebar_stair_descent":     SetpieceMeta(_v4_firebar_stair_descent,     "FIREBAR",    "precision", +1, 0.64, 16, 21, 0, 0),
+    "split_firebar_alcove":      SetpieceMeta(_v4_split_firebar_alcove,      "FIREBAR",    "precision",  0, 0.70, 16, 20, 0, 0),
+    "saw_catwalk_gauntlet":      SetpieceMeta(_v4_saw_catwalk_gauntlet,      "SAW",        "precision",  0, 0.58, 15, 19, 0, 0),
+    "split_saw_undercroft":      SetpieceMeta(_v4_split_saw_undercroft,      "SAW",        "precision",  0, 0.66, 16, 20, 0, 0),
+    "vsaw_chimney_weave":        SetpieceMeta(_v4_vsaw_chimney_weave,        "SAW",        "vertical",  -1, 0.66, 16, 20, 0, 0),
+    "ceiling_stalactite_ambush": SetpieceMeta(_v4_ceiling_stalactite_ambush, "STALACTITE", "precision",  0, 0.60, 16, 20, 0, 0),
+    "ninja_rooftop_chase":       SetpieceMeta(_v4_ninja_rooftop_chase,       "NINJA",      "combat",     0, 0.56, 16, 20, 0, 0),
+    "celeste_final_exam":        SetpieceMeta(_v4_celeste_final_exam,        "DASH",       "precision", -1, 0.85, 20, 23, 1, 0),
 }
 
 SETPIECE_ROLES_V4: dict[str, str] = {k: m.role for k, m in SETPIECES_V4.items()}
@@ -1051,10 +1154,24 @@ class SmartDirector:
             wave = 0.88  # pre-boss / pre-portal climax!
         return min(0.95, 0.35 * camp_d + 0.65 * wave)
 
-    def pick(self, width_avail: int, progress: float, camp_d: float, want_dz: int = 0) -> str:
+    def pick(
+        self,
+        width_avail: int,
+        progress: float,
+        camp_d: float,
+        want_dz: int = 0,
+        crystals_left: int = 99,
+        plats_left: int = 99,
+    ) -> str:
         # Guarantee firebar when required by late-stage rule
         if self.need_firebar and not self.firebar_placed and progress >= 0.35:
-            fb_cands = [p for p in self.pool if SETPIECES_V4[p].mech == "FIREBAR" and SETPIECES_V4[p].min_w <= width_avail]
+            fb_cands = [
+                p for p in self.pool
+                if SETPIECES_V4[p].mech == "FIREBAR"
+                and SETPIECES_V4[p].min_w <= width_avail
+                and SETPIECES_V4[p].crystals <= crystals_left
+                and SETPIECES_V4[p].plats <= plats_left
+            ]
             if fb_cands:
                 choice = self.rng.choice(fb_cands)
                 self._record(choice)
@@ -1064,7 +1181,7 @@ class SmartDirector:
         scored: list[tuple[float, str]] = []
         for name in self.pool:
             meta = SETPIECES_V4[name]
-            if meta.min_w > width_avail:
+            if meta.min_w > width_avail or meta.crystals > crystals_left or meta.plats > plats_left:
                 continue
             if name == self.prev_name:
                 continue
@@ -1077,12 +1194,14 @@ class SmartDirector:
                 score -= 4.2
             elif (self.prev_mech, meta.mech) in _SYNERGY_PAIRS:
                 score += 1.8
-            # 3. Local repetition penalty (prefer at most 1 of each setpiece per zone!)
+            # 3. Local repetition penalty (scaled gently for marathon multi-tier zones)
             loc = self.local_counts.get(name, 0)
-            if loc >= 2:
-                score -= 9.0
+            if loc >= 3:
+                score -= 9.5
+            elif loc == 2:
+                score -= 5.2
             elif loc == 1:
-                score -= 3.8
+                score -= 2.6
             # 4. Global CampaignMemory novelty bonus & forbidden bigram guard!
             score -= 0.85 * self.memory.chunk_uses.get(name, 0.0)
             if self.prev_name and f"{self.prev_name}>{name}" in self.memory.seen_bigrams:
@@ -1101,7 +1220,13 @@ class SmartDirector:
             scored.append((score, name))
 
         if not scored:
-            fallback = [p for p in self.pool if p != self.prev_name] or self.pool
+            fallback = [
+                p for p in self.pool
+                if SETPIECES_V4[p].crystals <= crystals_left and SETPIECES_V4[p].plats <= plats_left and p != self.prev_name
+            ] or [
+                p for p in ("crumble_sky_sprint", "twin_spring_catapult", "pinball_saw_alley", "breach_tunnel_sprint")
+                if p != self.prev_name
+            ]
             choice = self.rng.choice(fallback)
         else:
             scored.sort(reverse=True)
@@ -1137,43 +1262,40 @@ def _stamp_v4_tall_endpoint(
     boss_chamber_idx: int,
 ) -> int:
     """Stamp either a 32-col Boss Chamber OR a 14-col Zone-0 Portal Shrine at ANY
-    target `floor_row` (`25` Summit, `32..38` Mid-Sky, or `rows-5` Abyss!).
-
-    Guarantees `src/adv_load.c`'s upward scan at `boss_col + 4` locks onto
-    `floor_row` by filling solid `%` foundation from `floor_row + 1` down to
-    `rows - 1` underneath the boss chamber!
+    target `floor_row` (`25` Summit, `28..33` Mid-Sky, or `rows-5` Abyss!), leaving
+    rows outside the chamber box (`< r_top - 1` or `> floor_row + 3`) intact so
+    full-width multi-tier gameplay tunnels can run above OR below the chamber!
     """
     cols, rows = w.cols, w.rows
     if not portal:
         floor_row = max(25, min(rows - 5, floor_row))
         r_top = floor_row - 22  # dr=22 of 26-row BOSS_CHAMBERS is the main floor
-        for r in range(1, rows):
+        box_lo = max(1, r_top - 1)
+        box_hi = min(rows - 1, floor_row + 2)
+        for r in range(box_lo, box_hi + 1):
             for c in range(arena_c0, cols):
-                w.put(r, c, "." if r < floor_row else "%")
+                w.put(r, c, "%" if (r <= r_top or r >= floor_row) else ".")
         tmpl = BOSS_CHAMBERS[boss_chamber_idx]
         for dr in range(ARENA_ROWS):
             rr = r_top + dr
             if 1 <= rr < rows:
                 for dx, ch in enumerate(tmpl[dr]):
                     if arena_c0 + dx < cols:
-                        # Keep foundation below floor_row solid '%' so adv_load.c scans cleanly to floor_row
                         if dr > 22 and ch == ".":
                             w.put(rr, arena_c0 + dx, "%")
                         else:
                             w.put(rr, arena_c0 + dx, ch)
-        for r in range(1, max(2, r_top)):
-            w.put(r, arena_c0, "%")
-            w.put(r, cols - 1, "%")
         for c in range(arena_c0, cols):
             w.put(1, c, "%")
             w.put(rows - 1, c, "%")
+        w.wall(cols - 1, 1, rows - 1, ch="%")
         # Generous 6-tile entrance doorway on the left wall directly above floor_row
         w.clear_rect(arena_c0 - 1, arena_c0 + 1, max(2, floor_row - 6), floor_row - 1)
         return floor_row
 
-    # Zone 0 Portal Shrine at ANY altitude (Summit r=14..18, Mid-Sky r=24..34, Valley r=40..44)
+    # Zone 0 Portal Shrine at ANY altitude (Summit r=14..18, Mid-Sky r=24..34, Valley r=44..47)
     floor_row = max(13, min(rows - 6, floor_row))
-    w.clear_rect(arena_c0 - 2, cols - 2, max(2, floor_row - 9), floor_row - 1)
+    w.clear_rect(arena_c0 - 2, cols - 2, max(2, floor_row - 8), floor_row - 1)
     w.deck(arena_c0 - 2, cols - 2, floor_row, thick=3, top="#", fill="%")
     w.wall(cols - 1, 1, rows - 1, ch="%")
     pc = cols - 7
@@ -1249,11 +1371,239 @@ def _prune(lst: list, cap: int) -> list:
 def _prune_hazards(lst: list[HazardSpec], cap: int) -> list[HazardSpec]:
     if len(lst) <= cap:
         return lst
-    essential = [h for h in lst if h.kind in (HZ_PLAT, HZ_VPLAT, HZ_FIREBAR)]
+    # Moving platforms (HZ_PLAT / HZ_VPLAT) are reachability-critical; preserve ALL of them first!
+    plats = [h for h in lst if h.kind in (HZ_PLAT, HZ_VPLAT)]
+    fbs = [h for h in lst if h.kind == HZ_FIREBAR]
     other = [h for h in lst if h.kind not in (HZ_PLAT, HZ_VPLAT, HZ_FIREBAR)]
-    if len(essential) >= cap:
-        return _prune(essential, cap)
-    return essential + _prune(other, cap - len(essential))
+    if len(plats) >= cap:
+        return plats[:cap]
+    rem = cap - len(plats)
+    if len(fbs) >= rem:
+        return plats + _prune(fbs, rem)
+    return plats + fbs + _prune(other, rem - len(fbs))
+
+
+def _pick_checkpoint_v4(
+    grid: TileGrid,
+    val: object,
+    boss_col: int,
+    hazards: list[HazardSpec],
+    enemies: list[EnemySpec],
+    target_prog: float = 0.78,
+) -> tuple[int, int] | None:
+    """Place the single Zone-1 checkpoint strictly along the validated main route
+    near `target_prog` (~20s before the boss), never on an early lower-tier side ledge!"""
+    from .physics import COL_SOLID, COL_SPIKE
+    from .common import _hz_near_cx
+    spine_pos: dict[tuple[int, int, int], float] = {}
+    n_edges = max(1, len(val.path_edges))
+    for idx, edge in enumerate(val.path_edges):
+        k = (edge.dst.row, edge.dst.c_start, edge.dst.c_end)
+        if k not in spine_pos:
+            spine_pos[k] = (idx + 1) / float(n_edges)
+
+    cand_chk: list[tuple[int, int, float, int, int]] = []
+    for li in val.visited_indices:
+        ld = val.ledges[li]
+        if ld.c_end < 12 or ld.c_start > boss_col - 6 or ld.row < 6:
+            continue
+        k = (ld.row, ld.c_start, ld.c_end)
+        on_spine_pen = 0 if k in spine_pos else 1
+        prog = spine_pos.get(k, min(0.92, max(0.08, ld.c_start / max(1, boss_col))))
+        for c in range(max(10, ld.c_start + 1), min(boss_col - 4, ld.c_end - 1) + 1):
+            if grid.tile_at_rc(ld.row, c) in ("C", "S"):
+                continue
+            if any(grid.col_at_rc(ld.row - dr, c) >= COL_SPIKE for dr in range(1, 5)):
+                continue
+            cx = c * 8
+            cy = 24 + ld.row * 8 - 14
+            if any(_hz_near_cx(h, cx, cy) for h in hazards):
+                continue
+            if any(abs(e.x - cx) <= 24 and abs(e.y - cy) <= 20 for e in enemies):
+                continue
+            kind_pen = 0 if ld.kind == COL_SOLID else 1
+            cand_chk.append((on_spine_pen, kind_pen, abs(prog - target_prog), cx, cy))
+    if not cand_chk:
+        return None
+    cand_chk.sort()
+    return cand_chk[0][3], cand_chk[0][4]
+
+
+def _enforce_hard_path_rewards(
+    pickups: list[PickupSpec],
+    grid: TileGrid,
+    val: object,
+    boss_col: int,
+    hazards: list[HazardSpec],
+    enemies: list[EnemySpec],
+    camp_d: float,
+    need_heart: bool,
+    rng: random.Random,
+) -> tuple[list[PickupSpec], str | None]:
+    """Enforce the Risk/Reward Dual-Path Contract:
+    1. Whenever two parallel reachable routes exist in the same column/room band (`4 <= |dr| <= 9`),
+       the EASY route gets NOTHING and the HARD route gets a nice reward (e.g. Bomb Arrows!).
+    2. Guaranteed Zone-1 Heart & bonus special arrows are placed on optional off-spine branches
+       or high-danger narrow perches rather than safe flat walkways."""
+    from .physics import COL_ONEWAY, COL_SOLID, COL_SPIKE
+
+    crystals = [p for p in pickups if p.kind == PUP_CRYSTAL]
+    rewards = [p for p in pickups if p.kind != PUP_CRYSTAL]
+
+    spine_keys = {(t.dst.row, t.dst.c_start, t.dst.c_end) for t in val.path_edges}
+    if val.path_edges:
+        s0 = val.path_edges[0].src
+        spine_keys.add((s0.row, s0.c_start, s0.c_end))
+
+    reach_ledges = [
+        val.ledges[li]
+        for li in val.visited_indices
+        if val.ledges[li].c_end >= 10 and val.ledges[li].c_start < max(18, boss_col - 4) and val.ledges[li].row >= 4
+    ]
+
+    def _ledge_danger(ld) -> float:
+        k = (ld.row, ld.c_start, ld.c_end)
+        sc = 3.6 if k not in spine_keys else 0.0
+        w_ld = ld.c_end - ld.c_start + 1
+        if w_ld <= 4:
+            sc += 1.8
+        elif w_ld <= 7:
+            sc += 0.9
+        elif w_ld >= 14:
+            sc -= 1.0
+        lx = ((ld.c_start + ld.c_end) * 4)
+        ly = 24 + ld.row * 8 - 8
+        if any(h.kind in (HZ_SAW, HZ_VSAW, HZ_FIREBAR) and abs(h.x - lx) <= 56 and abs(h.y - ly) <= 40 for h in hazards):
+            sc += 2.4
+        if any(e.kind in (EN_NINJA, EN_ARCHER, EN_BAT) and abs(e.x - lx) <= 56 and abs(e.y - ly) <= 36 for e in enemies):
+            sc += 1.4
+        for cc in range(max(1, ld.c_start - 1), min(grid.cols - 1, ld.c_end + 2)):
+            if grid.tile_at_rc(ld.row, cc) in ("C", "I"):
+                sc += 1.2
+                break
+        for rr in range(max(1, ld.row - 3), min(grid.nrows - 1, ld.row + 3)):
+            for cc in range(max(1, ld.c_start - 2), min(grid.cols - 1, ld.c_end + 3)):
+                if grid.tile_at_rc(rr, cc) in ("^", "v", "<", ">"):
+                    sc += 1.5
+                    return sc
+        return sc
+
+    def _spot_on_ledge(ld, used_x: set[int]) -> tuple[int, int] | None:
+        pr = ld.row - 2
+        if pr < 2:
+            return None
+        mid = (ld.c_start + ld.c_end) // 2
+        cols_order = sorted(range(max(2, ld.c_start), min(grid.cols - 3, ld.c_end) + 1), key=lambda c: abs(c - mid))
+        for cc in cols_order:
+            px = cc * 8
+            if any(abs(px - ux) < 16 for ux in used_x):
+                continue
+            if grid.col_at_rc(pr, cc) >= COL_SPIKE or grid.col_at_rc(pr + 1, cc) >= COL_SPIKE:
+                continue
+            if any(grid.col_at_rc(pr + dr, cc) in (COL_SOLID, COL_ONEWAY) for dr in range(1, 6)):
+                return px, 24 + pr * 8
+        return None
+
+    dangers = {id(ld): _ledge_danger(ld) for ld in reach_ledges}
+    harder_twin: dict[int, object] = {}
+    for ld in reach_ledges:
+        best_other = None
+        best_d = dangers[id(ld)] + 1.4
+        for other in reach_ledges:
+            if other is ld:
+                continue
+            if not (3 <= abs(ld.row - other.row) <= 9):
+                continue
+            ov = min(ld.c_end, other.c_end) - max(ld.c_start, other.c_start)
+            if ov >= -2 and dangers[id(other)] >= best_d:
+                best_d = dangers[id(other)]
+                best_other = other
+        if best_other is not None:
+            harder_twin[id(ld)] = best_other
+
+    # 1. Strip any reward accidentally sitting on the easy side of a 2-path split & move to hard twin!
+    used_x = {p.x for p in crystals}
+    kept_rewards: list[PickupSpec] = []
+    for p in rewards:
+        pc = p.x >> 3
+        pr = (p.y - 24) >> 3
+        host = next(
+            (ld for ld in reach_ledges if ld.c_start - 1 <= pc <= ld.c_end + 1 and 1 <= ld.row - pr <= 5),
+            None,
+        )
+        if host is not None and id(host) in harder_twin:
+            twin = harder_twin[id(host)]
+            sp = _spot_on_ledge(twin, used_x)
+            if sp is not None:
+                kind = p.kind if p.kind == PUP_HEART else PUP_BOMB
+                kept_rewards.append(PickupSpec(kind, sp[0], sp[1]))
+                used_x.add(sp[0])
+            # Easy path gets NOTHING!
+            continue
+        if grid.col_at_rc(pr, pc) < COL_SPIKE and any(
+            grid.col_at_rc(pr + dr, pc) in (COL_SOLID, COL_ONEWAY) for dr in range(1, 6)
+        ):
+            kept_rewards.append(p)
+            used_x.add(p.x)
+
+    # Rank all non-easy-bypass reachable ledges from HARDEST to easiest for guaranteed/bonus rewards
+    hard_cands = sorted(
+        [ld for ld in reach_ledges if id(ld) not in harder_twin],
+        key=lambda ld: dangers[id(ld)],
+        reverse=True,
+    )
+    all_cands = hard_cands + [ld for ld in reach_ledges if id(ld) in harder_twin]
+
+    def _pick_hard_spot(cands) -> tuple[int, int] | None:
+        for ld in cands:
+            sp = _spot_on_ledge(ld, used_x)
+            if sp is not None:
+                return sp
+        return None
+
+    # 2. Reward unrewarded hard parallel branches with Bomb/Drill/Bolt Arrows when pickup budget allows!
+    hard_twins_unique = []
+    seen_tw = set()
+    for tw in harder_twin.values():
+        if id(tw) not in seen_tw:
+            seen_tw.add(id(tw))
+            hard_twins_unique.append(tw)
+    hard_twins_unique.sort(key=lambda ld: dangers[id(ld)], reverse=True)
+    for tw in hard_twins_unique:
+        if len(crystals) + len(kept_rewards) >= MAX_PICKUPS - (1 if (need_heart and not any(r.kind == PUP_HEART for r in kept_rewards)) else 0):
+            break
+        sp = _spot_on_ledge(tw, used_x)
+        if sp is not None:
+            kept_rewards.append(PickupSpec(rng.choice((PUP_BOMB, PUP_BOMB, PUP_DRILL, PUP_BOLT)), sp[0], sp[1]))
+            used_x.add(sp[0])
+
+    # 3. Guarantee Heart on Zone 1 (placed on a hard branch / high-skill perch!)
+    if need_heart and not any(r.kind == PUP_HEART for r in kept_rewards):
+        sp = _pick_hard_spot(hard_cands) or _pick_hard_spot(all_cands)
+        if sp is not None and len(crystals) + len(kept_rewards) < MAX_PICKUPS:
+            kept_rewards.append(PickupSpec(PUP_HEART, sp[0], sp[1]))
+            used_x.add(sp[0])
+        elif kept_rewards:
+            kept_rewards[-1] = PickupSpec(PUP_HEART, kept_rewards[-1].x, kept_rewards[-1].y)
+        else:
+            return pickups, "No standable ledge found for guaranteed heart pickup"
+
+    # 4. Ensure late Zone-1 stages have >= 2 total pickups (rewarding hardest remaining branch with Bomb/Bolt!)
+    while need_heart and camp_d >= 0.40 and len(crystals) + len(kept_rewards) < 2:
+        sp = _pick_hard_spot(hard_cands) or _pick_hard_spot(all_cands)
+        if sp is None:
+            break
+        kept_rewards.append(PickupSpec(PUP_BOMB, sp[0], sp[1]))
+        used_x.add(sp[0])
+
+    out = (crystals + kept_rewards)[:MAX_PICKUPS]
+    for p in out:
+        pc, pr = p.x >> 3, (p.y - 24) >> 3
+        if grid.col_at_rc(pr, pc) >= COL_SPIKE:
+            return out, "Pickup embedded in solid/spike"
+        if p.kind != PUP_CRYSTAL and not any(grid.col_at_rc(pr + dr, pc) in (COL_SOLID, COL_ONEWAY) for dr in range(1, 6)):
+            return out, "Pickup missing standable ledge below"
+    return out, None
 
 
 def _prune_pickups(lst: list[PickupSpec], cap: int, grid: TileGrid | None = None) -> list[PickupSpec]:
@@ -1289,18 +1639,18 @@ def _pure_wall_spring_climb(w: WorldV4, rng: random.Random, c0: int, c1: int, r_
     w.clear_rect(c0, c1, max(2, r_to - 4), r_from - 1)
     w.run_floor(c0 - 1, c1, r_from)
     w.spring(c0 + 1, r_from)
-    r = r_from - 4
+    r = r_from - 3
     side = 1
-    while r > r_to + 1:
+    while r >= r_to + 2:
         if side % 2 == 0:
             w.oneway(c0, c0 + 2, r)
-            if spiked and c1 - c0 >= 5:
+            if spiked and c1 - c0 >= 5 and r - 1 > r_to:
                 w.put(r - 1, c1, "<")
         else:
             w.oneway(c1 - 2, c1, r)
-            if spiked and c1 - c0 >= 5:
+            if spiked and c1 - c0 >= 5 and r - 1 > r_to:
                 w.put(r - 1, c0, ">")
-        r -= 4
+        r -= 3
         side += 1
     w.oneway(c0, c1, r_to)
 
@@ -1355,13 +1705,13 @@ FLAT_PLANS_V4: dict[str, dict] = {
         "thesis": ("WALL", "ARCHERY"),
         "ice": False,
         "spikes": True,
-        "pool": ["ricochet_wall_funnel", "crossfire_battlement", "archery_sniper_pillars", "sunken_spike_well", "saw_catwalk_gauntlet", "ninja_rooftop_chase"],
+        "pool": ["ricochet_wall_funnel", "crossfire_battlement", "split_bomb_vault", "archery_sniper_pillars", "sunken_spike_well", "saw_catwalk_gauntlet", "ninja_rooftop_chase"],
     },
     "valley": {
         "thesis": ("FIREBAR", "DASH"),
         "ice": False,
         "spikes": True,
-        "pool": ["pendulum_firebar_vault", "abyss_double_dash", "twin_spring_catapult", "air_breach_chasm", "crumble_sky_sprint", "saw_sync_gondola"],
+        "pool": ["pendulum_firebar_vault", "split_firebar_alcove", "abyss_double_dash", "twin_spring_catapult", "air_breach_chasm", "crumble_sky_sprint", "saw_sync_gondola"],
     },
     # Stage 5 Z0 & Z1 (Bank 51 Ice Biome II)
     "frost_outer": {
@@ -1372,6 +1722,7 @@ FLAT_PLANS_V4: dict[str, dict] = {
             "ice_hyper_hurdles",
             "twin_spring_catapult",
             "pinball_saw_alley",
+            "split_saw_undercroft",
             "abyss_double_dash",
             "crumble_sky_sprint",
             "firebar_stair_descent",
@@ -1386,11 +1737,12 @@ FLAT_PLANS_V4: dict[str, dict] = {
             "crumble_elevator_handoff",
             "breach_tunnel_sprint",
             "crossfire_battlement",
+            "split_bomb_vault",
             "dash_crystal_slalom",
             "ice_hyper_hurdles",
         ],
     },
-    # Stage 7 Z0 & Z1 (Bank 52 Hell Biome I)
+    # Stage 7 Z1 (Bank 52 Hell Biome I — Z0 is now 128x52 tall!)
     "lair_outer": {
         "thesis": ("STALACTITE", "DASH"),
         "ice": False,
@@ -1400,9 +1752,9 @@ FLAT_PLANS_V4: dict[str, dict] = {
             "low_ceil_hyper_tunnel",
             "sunken_spike_well",
             "vsaw_chimney_weave",
+            "split_bomb_vault",
             "abyss_double_dash",
             "ricochet_wall_funnel",
-            "saw_catwalk_gauntlet",
         ],
     },
     "lair": {
@@ -1412,6 +1764,7 @@ FLAT_PLANS_V4: dict[str, dict] = {
         "pool": [
             "pendulum_firebar_vault",
             "firebar_stair_descent",
+            "split_firebar_alcove",
             "breach_tunnel_sprint",
             "air_breach_chasm",
             "crossfire_battlement",
@@ -1419,7 +1772,7 @@ FLAT_PLANS_V4: dict[str, dict] = {
             "inverted_T_overhang",
         ],
     },
-    # Stage 8 Z0 & Z1 (Bank 52 Hell Biome II)
+    # Stage 8 Z1 (Bank 52 Hell Biome II — Z0 is now 128x52 tall!)
     "keep_outer": {
         "thesis": ("ELEVATOR", "GONDOLA"),
         "ice": False,
@@ -1428,9 +1781,9 @@ FLAT_PLANS_V4: dict[str, dict] = {
             "dual_vplat_relay",
             "counter_gondola_transfer",
             "saw_sync_gondola",
+            "split_bomb_vault",
             "inverted_T_overhang",
             "ninja_rooftop_chase",
-            "archery_sniper_pillars",
         ],
     },
     "keep": {
@@ -1441,6 +1794,7 @@ FLAT_PLANS_V4: dict[str, dict] = {
             "ninja_rooftop_chase",
             "pinball_saw_alley",
             "saw_catwalk_gauntlet",
+            "split_saw_undercroft",
             "saw_sync_gondola",
             "celeste_final_exam",
             "dash_crystal_slalom",
@@ -1470,6 +1824,8 @@ def generate_flat_world_v4(
     last_err = ""
     best: tuple[float, GeneratedStage] | None = None
     valid_cnt = 0
+    max_crys = 4 if portal_exit else 3
+    max_plats = 4
 
     for attempt in range(max_attempts):
         sub_seed = seed + attempt * 10007
@@ -1484,31 +1840,41 @@ def generate_flat_world_v4(
         director = SmartDirector(rng, cfg["thesis"], cfg["pool"], memory)
         c = 7
         r = 22
-        limit = boss_col - 8
+        limit = boss_col - 6
+        crys_used = 0
+        plats_used = 0
 
-        while limit - c >= 16:
+        while limit - c >= 15:
             rem = limit - c
             progress = (c - 7) / max(1, limit - 7)
-            # Steer gently up in mid-level and back down toward boss_row near the end
-            if limit - c <= 26 and r < 18:
+            if limit - c <= 24 and r < 18:
                 want_dz = +1
             elif r >= 21 and progress < 0.65:
                 want_dz = -1
             else:
                 want_dz = 0
 
-            sp_name = director.pick(min(rem, 25), progress, camp_d, want_dz=want_dz)
+            sp_name = director.pick(
+                min(rem, 22),
+                progress,
+                camp_d,
+                want_dz=want_dz,
+                crystals_left=max(0, max_crys - crys_used),
+                plats_left=max(0, max_plats - plats_used),
+            )
             meta = SETPIECES_V4[sp_name]
-            if rem <= 24:
+            crys_used += meta.crystals
+            plats_used += meta.plats
+            if rem <= 21:
                 sp_w = rem
-            elif rem < 34:
-                sp_w = min(22, rem - 4)
+            elif rem < 31:
+                sp_w = min(19, rem - 15) if rem >= 30 else (rem // 2)
             else:
-                hi_w = min(24, meta.ideal_w + 2, rem - 16)
+                hi_w = min(20, meta.ideal_w, rem - 15)
                 lo_w = min(meta.min_w, hi_w)
                 sp_w = rng.randint(lo_w, hi_w)
 
-            r_min_cur = 15 if (limit - (c + sp_w) < 18) else 8
+            r_min_cur = 15 if (limit - (c + sp_w) < 16) else 8
             ctx = CtxV4(
                 w=w,
                 rng=rng,
@@ -1540,7 +1906,7 @@ def generate_flat_world_v4(
             else:
                 w.ground(c, boss_col - 1, boss_row)
 
-        _top_up_enemies(w, boss_col, 3 if stage_idx >= 4 else 5)
+        _top_up_enemies(w, boss_col, 4 if stage_idx >= 4 else 5)
         rows_out = ["".join(row) for row in w.cv]
         grid = TileGrid(rows_out)
         enemies = _prune(w.enemies, MAX_ENEMIES)
@@ -1564,13 +1930,15 @@ def generate_flat_world_v4(
         if portal_exit:
             chk = (0, 0)
         else:
-            chk_one = _pick_checkpoint(grid, val, boss_col, hazards, enemies, target_prog=0.68)
+            chk_one = _pick_checkpoint_v4(grid, val, boss_col, hazards, enemies, target_prog=0.74)
             if chk_one is None:
                 last_err = "no checkpoint"
                 continue
             chk = chk_one
 
-        perr = _place_guaranteed_pickups(pickups, grid, val, boss_col, hazards, camp_d)
+        pickups, perr = _enforce_hard_path_rewards(
+            pickups, grid, val, boss_col, hazards, enemies, camp_d, need_heart=(not portal_exit), rng=rng
+        )
         if perr:
             last_err = perr
             continue
@@ -1620,11 +1988,11 @@ def generate_flat_world_v4(
 
 
 # ---------------------------------------------------------------------------
-# 12 Distinct Tall-World Topologies & Generator (v4)
+# 14 Distinct Marathon Multi-Tier Tall-World Topologies & Generator (v4)
 # ---------------------------------------------------------------------------
 
 TALL_PLANS_V4: dict[str, dict] = {
-    # Stage 4 Z0 & Z1 (128x52, Ice Biome I): Foothill Climb -> Sheer Spire Summit Arena (NO drop tower!)
+    # Stage 4 Z0 & Z1 (128x52, Ice Biome I): 3-Tier Glacial Foothills -> 3-Tier Sheer Spire Summit Arena!
     "spire_approach": {
         "topo": "foothill_ridge_climb",
         "thesis": ("ICE", "CRUMBLE"),
@@ -1635,6 +2003,7 @@ TALL_PLANS_V4: dict[str, dict] = {
             "crumble_stair_ascent",
             "archery_sniper_pillars",
             "sunken_spike_well",
+            "split_bomb_vault",
             "inverted_T_overhang",
         ],
     },
@@ -1646,23 +2015,24 @@ TALL_PLANS_V4: dict[str, dict] = {
             "ricochet_wall_funnel",
             "inverted_T_overhang",
             "saw_catwalk_gauntlet",
+            "split_saw_undercroft",
             "vsaw_chimney_weave",
             "glacial_slope_launch",
             "sunken_spike_well",
         ],
     },
-    # Stage 6 Z0 & Z1 (128x52, Ice Biome III): Floating Gondola Skyway -> Canyon V-Valley Mid-Sky Shrine!
+    # Stage 6 Z0 & Z1 (128x52, Ice Biome III): 3-Tier Cloud Archipelago -> 3-Pass Thunder Gorge Mid-Sky Shrine!
     "sky_approach": {
         "topo": "floating_gondola_skyway",
-        "thesis": ("GONDOLA", "SAW"),
+        "thesis": ("GONDOLA", "ICE"),
         "ice": True,
         "pool": [
-            "saw_sync_gondola",
             "counter_gondola_transfer",
-            "saw_catwalk_gauntlet",
-            "abyss_double_dash",
+            "saw_sync_gondola",
+            "ice_hyper_hurdles",
             "crumble_sky_sprint",
-            "glacial_slope_launch",
+            "abyss_double_dash",
+            "archery_sniper_pillars",
         ],
     },
     "sky_shrine": {
@@ -1672,14 +2042,45 @@ TALL_PLANS_V4: dict[str, dict] = {
         "pool": [
             "firebar_stair_descent",
             "pendulum_firebar_vault",
+            "split_firebar_alcove",
             "sunken_spike_well",
             "dash_crystal_slalom",
             "twin_spring_catapult",
             "air_breach_chasm",
         ],
     },
+    # Stage 7 Z0 (128x52, Hell Biome I): 3-Pass Volcanic Caldera U-Bowl (High Rim -> Deep Magma -> Mid-Caldera Portal)!
+    "lair_outer": {
+        "topo": "volcanic_cavern_descent",
+        "thesis": ("SAW", "WALL"),
+        "ice": False,
+        "pool": [
+            "vsaw_chimney_weave",
+            "split_bomb_vault",
+            "abyss_double_dash",
+            "ricochet_wall_funnel",
+            "ceiling_stalactite_ambush",
+            "committed_vplat_shaft",
+            "breach_tunnel_sprint",
+        ],
+    },
+    # Stage 8 Z0 (128x52, Hell Biome II): 6-Wing Twin-Citadel Sky-Bridge Fortress!
+    "keep_outer": {
+        "topo": "twin_citadel_skybridge",
+        "thesis": ("ELEVATOR", "GONDOLA"),
+        "ice": False,
+        "pool": [
+            "dual_vplat_relay",
+            "counter_gondola_transfer",
+            "saw_sync_gondola",
+            "split_bomb_vault",
+            "inverted_T_overhang",
+            "ninja_rooftop_chase",
+            "archery_sniper_pillars",
+        ],
+    },
     # Stage 9 Z0 (128x52) & Z1 (96x68, Hell Biome III):
-    # Z0 climbs exterior pagoda roofs to Peak Portal; Z1 is the ONLY 1 downward abyss descent boss level!
+    # Z0 climbs 3-tier pagoda roofs to Peak Portal; Z1 is the ONLY 1 downward abyss descent boss level (5 tiers)!
     "pagoda_outer": {
         "topo": "switchback_battlements_up",
         "thesis": ("NINJA", "ARCHERY"),
@@ -1688,6 +2089,7 @@ TALL_PLANS_V4: dict[str, dict] = {
             "ninja_rooftop_chase",
             "crossfire_battlement",
             "breach_tunnel_sprint",
+            "split_saw_undercroft",
             "low_ceil_hyper_tunnel",
             "ricochet_wall_funnel",
             "saw_catwalk_gauntlet",
@@ -1700,6 +2102,7 @@ TALL_PLANS_V4: dict[str, dict] = {
         "pool": [
             "ceiling_stalactite_ambush",
             "pendulum_firebar_vault",
+            "split_firebar_alcove",
             "firebar_stair_descent",
             "air_breach_chasm",
             "sunken_spike_well",
@@ -1714,6 +2117,7 @@ TALL_PLANS_V4: dict[str, dict] = {
         "pool": [
             "twin_spring_catapult",
             "pinball_saw_alley",
+            "split_firebar_alcove",
             "dash_crystal_slalom",
             "pendulum_firebar_vault",
             "firebar_stair_descent",
@@ -1730,30 +2134,33 @@ TALL_PLANS_V4: dict[str, dict] = {
             "ceiling_stalactite_ambush",
             "saw_sync_gondola",
             "crossfire_battlement",
+            "split_bomb_vault",
             "air_breach_chasm",
         ],
     },
     # Stage 11 Z0 (128x52) & Z1 (96x68, Paradise Biome II: CLOUD PALACE)
     "winter_approach": {
         "topo": "cloud_elevator_relay",
-        "thesis": ("ELEVATOR", "GONDOLA"),
+        "thesis": ("ELEVATOR", "CRUMBLE"),
         "ice": False,
         "pool": [
-            "dual_vplat_relay",
             "crumble_elevator_handoff",
             "committed_vplat_shaft",
-            "saw_sync_gondola",
-            "counter_gondola_transfer",
-            "celeste_final_exam",
+            "dual_vplat_relay",
+            "crumble_stair_ascent",
+            "twin_spring_catapult",
+            "air_breach_chasm",
+            "split_saw_undercroft",
         ],
     },
     "twin_palace": {
         "topo": "crystal_spire_summit",
-        "thesis": ("DASH", "FIREBAR"),
+        "thesis": ("DASH", "WALL"),
         "ice": False,
         "pool": [
             "dash_crystal_slalom",
             "abyss_double_dash",
+            "split_bomb_vault",
             "pendulum_firebar_vault",
             "ricochet_wall_funnel",
             "vsaw_chimney_weave",
@@ -1763,15 +2170,16 @@ TALL_PLANS_V4: dict[str, dict] = {
     # Stage 12 Z0 (128x52) & Z1 (96x68, Paradise Biome III: SKY ASCENT)
     "summit_approach": {
         "topo": "twin_crest_rollercoaster",
-        "thesis": ("DASH", "NINJA"),
+        "thesis": ("SPRING", "GONDOLA"),
         "ice": False,
         "pool": [
-            "low_ceil_hyper_tunnel",
-            "ninja_rooftop_chase",
-            "air_breach_chasm",
             "pinball_saw_alley",
+            "counter_gondola_transfer",
+            "vsaw_chimney_weave",
+            "split_firebar_alcove",
+            "ninja_rooftop_chase",
+            "crumble_sky_sprint",
             "sunken_spike_well",
-            "crumble_stair_ascent",
         ],
     },
     "celeste_summit": {
@@ -1782,6 +2190,7 @@ TALL_PLANS_V4: dict[str, dict] = {
             "celeste_final_exam",
             "dash_crystal_slalom",
             "pendulum_firebar_vault",
+            "split_firebar_alcove",
             "dual_vplat_relay",
             "breach_tunnel_sprint",
             "pinball_saw_alley",
@@ -1799,7 +2208,7 @@ def generate_tall_world_v4(
     total_stages: int = 12,
     need_firebar: bool = False,
     history: list | None = None,
-    max_attempts: int = 28,
+    max_attempts: int = 14,
     portal_exit: bool = False,
     boss_chamber_idx: int = 0,
 ) -> GeneratedStage:
@@ -1822,12 +2231,15 @@ def generate_tall_world_v4(
     last_err = ""
     best: tuple[float, GeneratedStage] | None = None
     valid_cnt = 0
+    max_crys = 4 if portal_exit else 3
+    max_sp_plats = 3
 
     for attempt in range(max_attempts):
         sub_seed = seed + attempt * 10007
         rng = random.Random(sub_seed)
         w = WorldV4(rng, cols, rows, flat=False, theme=1)
         director = SmartDirector(rng, cfg["thesis"], cfg["pool"], memory, need_firebar=need_firebar)
+        budget = {"crys": 0, "plats": 0}
 
         def _run_span(
             c_from: int,
@@ -1840,22 +2252,31 @@ def generate_tall_world_v4(
             r_min_cap: int = 8,
             r_max_cap: int | None = None,
         ) -> int:
-            rmax_eff = min(rows - 4, r_max_cap if r_max_cap is not None else rows - 4)
+            rmax_eff = min(rows - 3, r_max_cap if r_max_cap is not None else rows - 3)
             hor_len = abs(c_to - c_from) + 1
-            if hor_len < 16:
+            if hor_len < 15:
                 w.run_floor(c_from, c_to, start_r)
                 return start_r
-            n_segs = max(1, (hor_len + 11) // 21)
+            n_segs = max(1, (hor_len + 9) // 18)
             base_w = hor_len // n_segs
             widths = [base_w] * (n_segs - 1) + [hor_len - base_w * (n_segs - 1)]
             cur_c = c_from
             cur_r = start_r
             for si, sw in enumerate(widths):
                 t_prog = prog0 + (prog1 - prog0) * (si / max(1, len(widths)))
-                sp_name = director.pick(sw, t_prog, camp_d, want_dz=want_dz)
+                sp_name = director.pick(
+                    sw,
+                    t_prog,
+                    camp_d,
+                    want_dz=want_dz,
+                    crystals_left=max(0, max_crys - budget["crys"]),
+                    plats_left=max(0, max_sp_plats - budget["plats"]),
+                )
                 meta = SETPIECES_V4[sp_name]
-                rmin = max(r_min_cap, cur_r - 9)
-                rmax = min(rmax_eff, cur_r + 6)
+                budget["crys"] += meta.crystals
+                budget["plats"] += meta.plats
+                rmin = max(r_min_cap, cur_r - 8)
+                rmax = min(rmax_eff, cur_r + 5)
                 if rmin > rmax:
                     rmin = rmax = max(r_min_cap, min(rmax_eff, cur_r))
                 ctx = CtxV4(
@@ -1883,247 +2304,481 @@ def generate_tall_world_v4(
             return cur_r
 
         # ------------------------------------------------------------------
-        # Build 1 of 12 Distinct 2D Macro-Topologies!
+        # Build 1 of 14 Distinct Multi-Tier Marathon 2D Macro-Topologies!
         # ------------------------------------------------------------------
-        if topo == "foothill_ridge_climb":
-            # Continuous Open-Air Diagonal Climb from Low Valley -> High Cliff Portal (ZERO shafts or drops!)
-            start_r = rows - 10
-            _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=start_r)
-            w.run_floor(7, 8, start_r)
-            r_end = _run_span(8, arena_c0 - 3, start_r, +1, 0.05, 0.95, want_dz=-1, r_min_cap=14, r_max_cap=rows - 6)
-            end_floor = _stamp_v4_tall_endpoint(w, r_end, arena_c0, portal_exit, boss_chamber_idx)
-            w.run_floor(arena_c0 - 3, arena_c0 + 1, end_floor)
-
-        elif topo == "terrace_gardens_ascent":
-            # Stage 10 Z0 (128x52): Mid-Terrace Overlook -> Sunken Lotus Basin -> Lotus Spring Chimney -> High Canopy Portal (r=15)!
-            start_r = 24
-            _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=start_r)
-            w.run_floor(7, 8, start_r)
-            r_basin = _run_span(8, 72, start_r, +1, 0.05, 0.58, want_dz=+1, r_min_cap=20, r_max_cap=40)
-            w.wall(79, 15, rows - 1, ch="%")
-            _pure_wall_spring_climb(w, rng, 73, 78, r_basin, 15, spiked=True)
-            w.note("lotus_spring_terrace", 73, 78, r_basin, 15, diff=0.68)
-            w.run_floor(78, 81, 15)
-            r_canopy = _run_span(82, arena_c0 - 3, 15, +1, 0.64, 0.96, want_dz=0, r_min_cap=12, r_max_cap=20)
-            end_floor = _stamp_v4_tall_endpoint(w, r_canopy, arena_c0, portal_exit, boss_chamber_idx)
-            w.run_floor(arena_c0 - 3, arena_c0 + 1, end_floor)
-
-        elif topo == "sheer_spire_summit":
-            # Low Foothill -> Pure Wall/Spring Sheer West Cliff -> High Spire Skyway -> SUMMIT BOSS ARENA (floor=25, ZERO drop!)
-            start_r = rows - 8
-            _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=start_r)
-            w.run_floor(7, 8, start_r)
-            r0 = _run_span(8, 29, start_r, +1, 0.05, 0.25, want_dz=-1, r_min_cap=30)
-            w.wall(36, 25, rows - 1, ch="%")
-            _pure_wall_spring_climb(w, rng, 30, 35, r0, 25, spiked=True)
-            w.note("sheer_cliff_walljump", 30, 35, r0, 25, diff=0.65)
-            w.run_floor(35, 38, 25)
-            r_top = _run_span(39, arena_c0 - 3, 25, +1, 0.35, 0.95, want_dz=0, r_min_cap=16, r_max_cap=27)
-            end_floor = _stamp_v4_tall_endpoint(w, 25, arena_c0, portal_exit, boss_chamber_idx)
-            if abs(r_top - end_floor) >= 4:
-                w.oneway(arena_c0 - 4, arena_c0 - 2, (r_top + end_floor) // 2)
-            w.run_floor(arena_c0 - 2, arena_c0 + 1, end_floor)
-
-        elif topo == "floating_gondola_skyway":
-            # High Open-Air Floating Sky Archipelago (start r=28 -> drift across open sky -> Sky Portal r=18, ZERO walls!)
-            start_r = 28
-            _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=start_r)
-            w.run_floor(7, 8, start_r)
-            r_end = _run_span(8, arena_c0 - 3, start_r, +1, 0.05, 0.95, want_dz=-1, r_min_cap=14, r_max_cap=34)
-            end_floor = _stamp_v4_tall_endpoint(w, r_end, arena_c0, portal_exit, boss_chamber_idx)
-            w.run_floor(arena_c0 - 3, arena_c0 + 1, end_floor)
-
-        elif topo == "canyon_v_valley":
-            # V-Shaped Thunder Gorge: High Left Cliff (r=18) -> Descend into Deep Gorge (r=42) -> Rocket Up -> MID-SKY BOSS ARENA (r=30)!
-            start_r = 18
-            _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=start_r)
-            w.run_floor(7, 8, start_r)
-            mid_c = (8 + arena_c0) // 2
-            r_gorge = _run_span(8, mid_c - 4, start_r, +1, 0.05, 0.45, want_dz=+1, r_min_cap=16, r_max_cap=rows - 8)
-            r_climb_base = max(r_gorge, 38)
-            if r_climb_base > r_gorge + 2:
-                _stepped_canyon_drop(w, mid_c - 3, mid_c + 1, r_gorge, r_climb_base, spiked=True)
-            w.run_floor(mid_c - 2, mid_c + 2, r_climb_base)
-            r_out = _run_span(mid_c + 3, arena_c0 - 3, r_climb_base, +1, 0.50, 0.95, want_dz=-1, r_min_cap=24, r_max_cap=rows - 6)
-            target_arena = max(25, min(34, r_out))
-            end_floor = _stamp_v4_tall_endpoint(w, target_arena, arena_c0, portal_exit, boss_chamber_idx)
-            if r_out > end_floor + 3:
-                w.spring(arena_c0 - 3, r_out)
-            w.run_floor(arena_c0 - 2, arena_c0 + 1, end_floor)
-
-        elif topo == "switchback_battlements_up":
-            # 3-Tier Upward Pagoda Exterior Switchback: Bottom L->R -> Wall Climb -> Mid R->L -> Committed Vplat -> Top L->R -> Peak Portal!
+        if topo in ("foothill_ridge_climb", "switchback_battlements_up", "cloud_elevator_relay"):
+            # 3-Tier Full-Width 128x52 Upward Marathon (~330 cols!):
+            #   - spire_approach / pagoda_outer: Wall-Spring Chimneys + Mixed Lift
+            #   - winter_approach (cloud_elevator_relay): Pure Committed Cloud Elevators on BOTH shafts!
             start_r = rows - 6
             r_mid = 31
             r_top = 15
             _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=start_r)
             w.run_floor(7, 8, start_r)
-            e_c0 = arena_c0 - 10
-            r0 = _run_span(8, e_c0 - 1, start_r, +1, 0.05, 0.32, want_dz=0, r_min_cap=40, r_max_cap=start_r + 1)
+            e_c0 = cols - 10
+            r0 = _run_span(8, e_c0 - 1, start_r, +1, 0.04, 0.34, want_dz=0, r_min_cap=41, r_max_cap=start_r + 1)
             w.wall(e_c0 + 6, r_mid, rows - 1, ch="%")
-            _pure_wall_spring_climb(w, rng, e_c0, e_c0 + 5, r0, r_mid, spiked=True)
-            w.note("pagoda_east_chimney", e_c0, e_c0 + 5, r0, r_mid, diff=0.65)
+            if topo == "cloud_elevator_relay":
+                _pure_committed_elevator(w, e_c0, e_c0 + 5, r0, r_mid, stage_idx)
+                w.note("east_cloud_elevator", e_c0, e_c0 + 5, r0, r_mid, diff=0.68)
+            else:
+                _pure_wall_spring_climb(w, rng, e_c0, e_c0 + 5, r0, r_mid, spiked=True)
+                w.note("east_ridge_chimney", e_c0, e_c0 + 5, r0, r_mid, diff=0.65)
 
             w.oneway(e_c0 - 1, e_c0 + 5, r_mid)
-            r1 = _run_span(e_c0 - 2, 15, r_mid, -1, 0.36, 0.66, want_dz=0, r_min_cap=23, r_max_cap=r_mid + 1)
-            _seal_tier_deck(w, 1, e_c0 - 1, 22, 35, spike_c0=16)
-            _pure_committed_elevator(w, 8, 14, r1, r_top, stage_idx)
-            w.note("pagoda_west_elevator", 8, 14, r1, r_top, diff=0.70)
+            r1 = _run_span(e_c0 - 2, 15, r_mid, -1, 0.36, 0.67, want_dz=0, r_min_cap=25, r_max_cap=r_mid + 1)
+            _seal_tier_deck(w, 1, e_c0 - 1, 24, 35, spike_c0=16)
+            if topo in ("foothill_ridge_climb",):
+                _pure_wall_spring_climb(w, rng, 8, 14, r1, r_top, spiked=True)
+                w.note("west_glacier_chimney", 8, 14, r1, r_top, diff=0.72)
+            else:
+                _pure_committed_elevator(w, 8, 14, r1, r_top, stage_idx)
+                w.note("west_sky_elevator", 8, 14, r1, r_top, diff=0.72)
 
             w.run_floor(13, 16, r_top)
-            r2 = _run_span(16, arena_c0 - 3, r_top, +1, 0.70, 0.96, want_dz=0, r_min_cap=8, r_max_cap=r_top + 1)
-            _seal_tier_deck(w, 15, e_c0 + 5, 8, 19, spike_c0=17)
-            end_floor = _stamp_v4_tall_endpoint(w, r2, arena_c0, portal_exit, boss_chamber_idx)
+            r2 = _run_span(16, arena_c0 - 3, r_top, +1, 0.70, 0.96, want_dz=0, r_min_cap=7, r_max_cap=r_top + 1)
+            _seal_tier_deck(w, 15, e_c0 + 5, 7, 19, spike_c0=17)
+            end_floor = _stamp_v4_tall_endpoint(w, r_top, arena_c0, portal_exit, boss_chamber_idx)
+            w.run_floor(arena_c0 - 3, arena_c0 + 1, end_floor)
+
+        elif topo == "floating_gondola_skyway":
+            # Stage 6 Z0 (128x52): Non-Crossing Sky-Arch Gondola Marathon (~300 cols!):
+            # Low Cloudbank (r=46, L->R 8..82) -> Central Gondola Lift (83..89) -> Mid-Sky Gondolas (r=30, R->L 82..15)
+            # -> West Storm Lift (8..14) -> High Storm Canopy (r=14, L->R 16..104 OVER col-90 wall!)
+            # -> East Cloud Cascade (105..111) -> Mid-Sky Portal (r=29, ZERO crossings or shortcuts!)
+            r_low = 46
+            r_mid = 30
+            r_hi = 14
+            r_port = 29
+            _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=r_low)
+            w.run_floor(7, 8, r_low)
+            r0 = _run_span(8, 82, r_low, +1, 0.04, 0.31, want_dz=0, r_min_cap=40, r_max_cap=47)
+            w.wall(90, 19, rows - 1, ch="%")
+            _pure_committed_elevator(w, 83, 89, r0, r_mid, stage_idx)
+            w.note("sky_central_gondola_lift", 83, 89, r0, r_mid, diff=0.66)
+
+            w.oneway(82, 89, r_mid)
+            r1 = _run_span(81, 15, r_mid, -1, 0.33, 0.61, want_dz=0, r_min_cap=24, r_max_cap=31)
+            _seal_tier_deck(w, 1, 82, 23, 35, spike_c0=16)
+            _pure_committed_elevator(w, 8, 14, r1, r_hi, stage_idx)
+            w.note("west_storm_lift", 8, 14, r1, r_hi, diff=0.70)
+
+            w.oneway(8, 16, r_hi)
+            r2 = _run_span(16, 104, r_hi, +1, 0.63, 0.94, want_dz=0, r_min_cap=7, r_max_cap=15)
+            _seal_tier_deck(w, 15, 104, 7, 19, spike_c0=17)
+            w.wall(113, 1, 20, ch="%")
+            _stepped_canyon_drop(w, 105, 111, r2, r_port, spiked=False)
+            w.note("east_cloud_cascade", 105, 111, r2, r_port, diff=0.72)
+            w.run_floor(105, arena_c0 + 1, r_port)
+            _seal_tier_deck(w, 91, cols - 2, 20, r_port + 3)
+            end_floor = _stamp_v4_tall_endpoint(w, r_port, arena_c0, portal_exit, boss_chamber_idx)
+            w.run_floor(arena_c0 - 3, arena_c0 + 1, end_floor)
+
+        elif topo == "sheer_spire_summit":
+            # Stage 4 Z1 (128x52): 3-Tier Full-Width Demon Spire (~310 cols!) running UNDER the Summit Boss Arena (floor=25)!
+            start_r = 47
+            r_mid = 37
+            r_top = 25
+            e_c0 = cols - 9
+            _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=start_r)
+            w.run_floor(7, 8, start_r)
+            r0 = _run_span(8, e_c0 - 1, start_r, +1, 0.04, 0.36, want_dz=0, r_min_cap=45, r_max_cap=48)
+            w.wall(e_c0 + 6, 29, rows - 1, ch="%")
+            _pure_wall_spring_climb(w, rng, e_c0, e_c0 + 5, r0, r_mid, spiked=True)
+            w.note("spire_lower_east_climb", e_c0, e_c0 + 5, r0, r_mid, diff=0.68)
+
+            w.oneway(e_c0 - 1, e_c0 + 5, r_mid)
+            r1 = _run_span(e_c0 - 2, 15, r_mid, -1, 0.38, 0.72, want_dz=0, r_min_cap=34, r_max_cap=38)
+            _seal_tier_deck(w, 1, e_c0 - 1, 33, 40, spike_c0=16)
+            _pure_wall_spring_climb(w, rng, 8, 14, r1, r_top, spiked=True)
+            w.note("spire_west_sheer_cliff", 8, 14, r1, r_top, diff=0.75)
+
+            w.oneway(8, 15, r_top)
+            r2 = _run_span(16, arena_c0 - 3, r_top, +1, 0.74, 0.98, want_dz=0, r_min_cap=12, r_max_cap=r_top)
+            _seal_tier_deck(w, 15, arena_c0 - 1, 12, 28, spike_c0=16)
+            end_floor = _stamp_v4_tall_endpoint(w, r_top, arena_c0, portal_exit, boss_chamber_idx)
+            w.run_floor(arena_c0 - 3, arena_c0 + 1, end_floor)
+
+        elif topo == "canyon_v_valley":
+            # Stage 6 Z1 (128x52): 3-Pass Thunder Gorge (~250 cols!): High Storm Cliff (r=14) -> Plunge into Deep Gorge (r=47)
+            # -> Gorge Floor R->L -> West Storm-Geyser Ascent -> Mid-Sky Bridge -> MID-SKY BOSS ARENA (floor=28)!
+            start_r = 14
+            r_gorge = 47
+            r_boss = 28
+            e_c0 = arena_c0 - 8
+            _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=start_r)
+            w.run_floor(7, 8, start_r)
+            r0 = _run_span(8, e_c0 - 1, start_r, +1, 0.04, 0.35, want_dz=0, r_min_cap=7, r_max_cap=16)
+            _seal_tier_deck(w, 7, e_c0 - 1, 7, 20, spike_c0=9)
+            w.wall(arena_c0 - 1, 1, rows - 1, ch="%")
+            _stepped_canyon_drop(w, e_c0, arena_c0 - 2, r0, r_gorge, spiked=True)
+            w.note("thunder_gorge_plunge", e_c0, arena_c0 - 2, r0, r_gorge, diff=0.70)
+            w.run_floor(e_c0 - 2, arena_c0 - 2, r_gorge)
+
+            r1 = _run_span(e_c0 - 2, 15, r_gorge, -1, 0.38, 0.68, want_dz=0, r_min_cap=39, r_max_cap=48)
+            w.wall(7, 20, rows - 1, ch="%")
+            _pure_wall_spring_climb(w, rng, 8, 14, r1, r_boss, spiked=True)
+            w.note("storm_geyser_ascent", 8, 14, r1, r_boss, diff=0.74)
+
+            w.oneway(8, 15, r_boss)
+            r2 = _run_span(16, arena_c0 - 3, r_boss, +1, 0.70, 0.98, want_dz=0, r_min_cap=25, r_max_cap=r_boss + 1)
+            _seal_tier_deck(w, 15, e_c0 - 1, 24, 33, spike_c0=16)
+            end_floor = _stamp_v4_tall_endpoint(w, r_boss, arena_c0, portal_exit, boss_chamber_idx)
+            w.run_floor(arena_c0 - 3, arena_c0 + 1, end_floor)
+
+        elif topo == "volcanic_cavern_descent":
+            # Stage 7 Z0 (128x52): Non-Crossing Volcanic Caldera U-Bowl (~300 cols!):
+            # High Crater Rim (r=14, L->R 8..82) -> Central Lava Plunge (83..89) -> Mid-Cavern (r=30, R->L 82..15)
+            # -> West Caldera Drop (8..14) -> Deep Magma Floor (r=46, L->R 16..104 UNDER col-90 wall!)
+            # -> East Magma Geyser (105..111) -> Mid-Caldera Portal (r=28, ZERO crossings or shortcuts!)
+            start_r = 14
+            r_mid = 30
+            r_low = 46
+            r_port = 28
+            _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=start_r)
+            w.run_floor(7, 8, start_r)
+            r0 = _run_span(8, 82, start_r, +1, 0.04, 0.31, want_dz=0, r_min_cap=7, r_max_cap=16)
+            _seal_tier_deck(w, 7, 82, 7, 20, spike_c0=9)
+            w.wall(90, 1, 36, ch="%")
+            _stepped_canyon_drop(w, 83, 89, r0, r_mid, spiked=True)
+            w.note("lava_tube_plunge", 83, 89, r0, r_mid, diff=0.68)
+            w.run_floor(81, 89, r_mid)
+
+            r1 = _run_span(81, 15, r_mid, -1, 0.33, 0.61, want_dz=0, r_min_cap=25, r_max_cap=31)
+            _seal_tier_deck(w, 15, 90, 24, 35, spike_c0=16)
+            w.wall(7, 20, rows - 1, ch="%")
+            _stepped_canyon_drop(w, 8, 14, r1, r_low, spiked=True)
+            w.note("caldera_west_drop", 8, 14, r1, r_low, diff=0.72)
+            w.run_floor(8, 16, r_low)
+
+            r2 = _run_span(16, 104, r_low, +1, 0.63, 0.94, want_dz=0, r_min_cap=40, r_max_cap=47)
+            w.wall(113, r_port + 2, rows - 1, ch="%")
+            _pure_wall_spring_climb(w, rng, 105, 111, r2, r_port, spiked=True)
+            w.note("east_magma_geyser", 105, 111, r2, r_port, diff=0.74)
+            w.oneway(105, arena_c0, r_port)
+            end_floor = _stamp_v4_tall_endpoint(w, r_port, arena_c0, portal_exit, boss_chamber_idx)
+            w.run_floor(arena_c0 - 2, arena_c0 + 1, end_floor)
+
+        elif topo == "twin_citadel_skybridge":
+            # Stage 8 Z0 (128x52): 6-Wing Twin-Tower Sky-Bridge Fortress (~345 cols!):
+            # Climb 3-Story West Keep (cols 8..58) -> High Sky-Bridge (r=15) -> Descend 3-Story East Keep (cols 68..124) -> Keep Portal!
+            start_r = 46
+            r_mid = 31
+            r_top = 15
+            _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=start_r)
+            w.run_floor(7, 8, start_r)
+            # West Keep (cols 8..58)
+            r0 = _run_span(8, 51, start_r, +1, 0.03, 0.18, want_dz=0, r_min_cap=41, r_max_cap=47)
+            w.wall(59, 18, rows - 1, ch="%")
+            _pure_committed_elevator(w, 52, 57, r0, r_mid, stage_idx)
+            w.note("west_keep_lift", 52, 57, r0, r_mid, diff=0.68)
+            w.oneway(51, 58, r_mid)
+            r1 = _run_span(50, 15, r_mid, -1, 0.20, 0.35, want_dz=0, r_min_cap=25, r_max_cap=32)
+            _seal_tier_deck(w, 1, 51, 24, 35, spike_c0=16)
+            _pure_wall_spring_climb(w, rng, 8, 14, r1, r_top, spiked=True)
+            w.note("west_keep_turret", 8, 14, r1, r_top, diff=0.72)
+            w.run_floor(13, 16, r_top)
+            _run_span(16, 57, r_top, +1, 0.37, 0.52, want_dz=0, r_min_cap=7, r_max_cap=16)
+            _seal_tier_deck(w, 15, 58, 7, 19, spike_c0=17)
+
+            # High Battlement Sky-Bridge across the Central Spike Abyss (cols 58..68 at r=15)
+            w.run_floor(57, 69, r_top)
+            for rr in range(19, rows - 1):
+                for cc in range(60, 66):
+                    w.put(rr, cc, "." if rr < rows - 2 else "^")
+            w.wall(66, 18, rows - 1, ch="%")
+
+            # East Keep (cols 67..124)
+            re2 = _run_span(69, 116, r_top, +1, 0.55, 0.70, want_dz=0, r_min_cap=7, r_max_cap=16)
+            _seal_tier_deck(w, 67, 116, 7, 20, spike_c0=70)
+            w.wall(124, 1, 38, ch="%")
+            _stepped_canyon_drop(w, 117, 123, re2, r_mid, spiked=True)
+            w.note("east_keep_drop_hi", 117, 123, re2, r_mid, diff=0.74)
+            w.run_floor(115, 123, r_mid)
+            re1 = _run_span(115, 74, r_mid, -1, 0.72, 0.85, want_dz=0, r_min_cap=26, r_max_cap=32)
+            _seal_tier_deck(w, 74, 123, 25, 35, spike_c0=75)
+            _stepped_canyon_drop(w, 67, 73, re1, start_r, spiked=True)
+            w.note("east_keep_drop_lo", 67, 73, re1, start_r, diff=0.76)
+            w.run_floor(67, 75, start_r)
+            _run_span(75, arena_c0 - 3, start_r, +1, 0.86, 0.98, want_dz=0, r_min_cap=41, r_max_cap=47)
+            end_floor = _stamp_v4_tall_endpoint(w, start_r, arena_c0, portal_exit, boss_chamber_idx)
+            w.run_floor(arena_c0 - 3, arena_c0 + 1, end_floor)
+
+        elif topo == "terrace_gardens_ascent":
+            # Stage 10 Z0 (128x52): Inverse 6-Wing Twin-Garden Valley Bridge (~345 cols!):
+            # Descend 3-Story West Lotus Terraces (r=14->30->46) -> Koi-Pond Valley Bridge -> Climb 3-Story East Hanging Gardens -> High Portal (r=15)!
+            start_r = 14
+            r_mid = 30
+            r_low = 46
+            _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=start_r)
+            w.run_floor(7, 8, start_r)
+            # West Lotus Terraces (descend 14 -> 30 -> 46)
+            r0 = _run_span(8, 51, start_r, +1, 0.03, 0.18, want_dz=0, r_min_cap=7, r_max_cap=15)
+            _seal_tier_deck(w, 7, 51, 7, 19, spike_c0=9)
+            w.wall(59, 1, 41, ch="%")
+            _stepped_canyon_drop(w, 52, 58, r0, r_mid, spiked=True)
+            w.note("west_lotus_cascade_hi", 52, 58, r0, r_mid, diff=0.66)
+            w.run_floor(50, 58, r_mid)
+            r1 = _run_span(50, 15, r_mid, -1, 0.20, 0.35, want_dz=0, r_min_cap=25, r_max_cap=31)
+            _seal_tier_deck(w, 15, 58, 24, 34, spike_c0=16)
+            w.wall(7, 19, rows - 1, ch="%")
+            _stepped_canyon_drop(w, 8, 14, r1, r_low, spiked=True)
+            w.note("west_lotus_cascade_lo", 8, 14, r1, r_low, diff=0.70)
+            w.run_floor(8, 16, r_low)
+            _run_span(16, 58, r_low, +1, 0.37, 0.52, want_dz=0, r_min_cap=40, r_max_cap=47)
+
+            # Sunken Koi-Pond Valley Bridge (cols 58..68 at r=46)
+            w.run_floor(58, 69, r_low)
+            w.wall(66, 1, 41, ch="%")
+
+            # East Hanging Gardens (climb 46 -> 30 -> 15)
+            re0 = _run_span(69, 116, r_low, +1, 0.55, 0.70, want_dz=0, r_min_cap=40, r_max_cap=47)
+            w.wall(124, 15, rows - 1, ch="%")
+            _pure_wall_spring_climb(w, rng, 117, 123, re0, r_mid, spiked=True)
+            w.note("east_lotus_spring_lo", 117, 123, re0, r_mid, diff=0.72)
+            w.oneway(115, 123, r_mid)
+            re1 = _run_span(115, 74, r_mid, -1, 0.72, 0.85, want_dz=0, r_min_cap=25, r_max_cap=31)
+            _seal_tier_deck(w, 67, 116, 24, 34, spike_c0=75)
+            _pure_wall_spring_climb(w, rng, 67, 73, re1, 15, spiked=True)
+            w.note("east_lotus_spring_hi", 67, 73, re1, 15, diff=0.76)
+            w.oneway(67, 74, 15)
+            w.run_floor(74, 76, 15)
+            _run_span(75, arena_c0 - 3, 15, +1, 0.86, 0.98, want_dz=0, r_min_cap=7, r_max_cap=16)
+            _seal_tier_deck(w, 74, 123, 7, 19, spike_c0=75)
+            end_floor = _stamp_v4_tall_endpoint(w, 15, arena_c0, portal_exit, boss_chamber_idx)
+            w.run_floor(arena_c0 - 3, arena_c0 + 1, end_floor)
+
+        elif topo == "twin_crest_rollercoaster":
+            # Stage 12 Z0 (128x52): 6-Wing Twin-Crest Sawtooth Marathon (~350 cols, ZERO crossings or shortcuts!):
+            # Climb 3-Story West Sky-Spire (r=46->31->15) -> Plunge 31-Row Central Cloud Chasm (cols 59..65, r=15->46)
+            # -> Climb 3-Story East Sky-Spire (r=46->31->15) -> High Celestial Portal (r=15)!
+            start_r = 46
+            r_mid = 31
+            r_top = 15
+            _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=start_r)
+            w.run_floor(7, 8, start_r)
+            # West Sky-Spire (climb 46 -> 31 -> 15 across cols 8..57)
+            r0 = _run_span(8, 50, start_r, +1, 0.03, 0.18, want_dz=0, r_min_cap=40, r_max_cap=47)
+            w.wall(58, 19, rows - 1, ch="%")
+            _pure_wall_spring_climb(w, rng, 51, 57, r0, r_mid, spiked=True)
+            w.note("west_spire_climb_lo", 51, 57, r0, r_mid, diff=0.68)
+            w.oneway(50, 57, r_mid)
+            r1 = _run_span(49, 15, r_mid, -1, 0.20, 0.35, want_dz=0, r_min_cap=25, r_max_cap=32)
+            _seal_tier_deck(w, 1, 50, 24, 35, spike_c0=16)
+            _pure_committed_elevator(w, 8, 14, r1, r_top, stage_idx)
+            w.note("west_spire_lift_hi", 8, 14, r1, r_top, diff=0.72)
+            w.oneway(8, 16, r_top)
+            rw2 = _run_span(16, 57, r_top, +1, 0.37, 0.52, want_dz=0, r_min_cap=7, r_max_cap=16)
+            _seal_tier_deck(w, 15, 58, 7, 19, spike_c0=17)
+
+            # 31-Row Enclosed Central Cloud-Chasm Plunge (cols 59..65: r=15 -> r=46, blocked at top by col-66 wall r=1..40!)
+            w.wall(66, 1, 40, ch="%")
+            _stepped_canyon_drop(w, 59, 65, rw2, start_r, spiked=True)
+            w.note("central_cloud_chasm_plunge", 59, 65, rw2, start_r, diff=0.75)
+            w.run_floor(59, 69, start_r)
+
+            # East Sky-Spire (climb 46 -> 31 -> 15 across cols 67..124 -> High Sky Portal!)
+            re0 = _run_span(69, 116, start_r, +1, 0.55, 0.70, want_dz=0, r_min_cap=40, r_max_cap=47)
+            w.wall(124, 15, rows - 1, ch="%")
+            _pure_committed_elevator(w, 117, 123, re0, r_mid, stage_idx)
+            w.note("east_spire_lift_lo", 117, 123, re0, r_mid, diff=0.76)
+            w.oneway(115, 123, r_mid)
+            re1 = _run_span(115, 74, r_mid, -1, 0.72, 0.85, want_dz=0, r_min_cap=25, r_max_cap=32)
+            _seal_tier_deck(w, 67, 116, 24, 35, spike_c0=75)
+            _pure_wall_spring_climb(w, rng, 67, 73, re1, r_top, spiked=True)
+            w.note("east_spire_climb_hi", 67, 73, re1, r_top, diff=0.80)
+            w.oneway(67, 74, r_top)
+            w.run_floor(74, 76, r_top)
+            _run_span(75, arena_c0 - 3, r_top, +1, 0.86, 0.98, want_dz=0, r_min_cap=7, r_max_cap=16)
+            _seal_tier_deck(w, 74, 123, 7, 19, spike_c0=75)
+            end_floor = _stamp_v4_tall_endpoint(w, r_top, arena_c0, portal_exit, boss_chamber_idx)
             w.run_floor(arena_c0 - 3, arena_c0 + 1, end_floor)
 
         elif topo == "inferno_abyss_descent":
             # THE SINGLE 1 DOWNWARD DESCENT BOSS LEVEL IN THE ENTIRE CAMPAIGN (Stage 9 Z1: IRON PAGODA, 96x68)!
-            start_r = 14
-            r_mid = 37
-            r_low = rows - 5
+            # Now a 5-Tier Full-Width Descent (~330 cols!) using full 96-col tiers ABOVE the Bottom Magma Chamber (floor=63)!
+            start_r = 12
+            r_t1 = 25
+            r_t2 = 38
+            r_t3 = 51
+            r_low = rows - 5  # 63
+            fe_c0 = cols - 8  # 88 (full 96-col width on Tiers 0 & 1!)
+            ce_c0 = arena_c0 - 8  # 56 (left of Boss Chamber on Tiers 2..4!)
             _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=start_r)
             w.run_floor(7, 8, start_r)
-            e_c0 = arena_c0 - 7
-            r0 = _run_span(8, e_c0 - 1, start_r, +1, 0.05, 0.32, want_dz=0, r_min_cap=8, r_max_cap=start_r + 2)
-            _seal_tier_deck(w, 7, e_c0 - 1, 8, 21, spike_c0=9)
-            w.wall(arena_c0 - 1, 1, r_low - 6, ch="%")
-            _stepped_canyon_drop(w, e_c0, arena_c0 - 2, r0, r_mid, spiked=True)
-            w.note("inferno_east_plunge", e_c0, arena_c0 - 2, r0, r_mid, diff=0.68)
-            w.run_floor(e_c0 - 2, arena_c0 - 2, r_mid)
+            # Tier 0 (Full Width L->R: 8..87 at r=12)
+            r0 = _run_span(8, fe_c0 - 1, start_r, +1, 0.03, 0.26, want_dz=0, r_min_cap=6, r_max_cap=13)
+            _seal_tier_deck(w, 7, fe_c0 - 1, 6, 16, spike_c0=9)
+            w.wall(cols - 2, 1, 36, ch="%")
+            _stepped_canyon_drop(w, fe_c0, cols - 3, r0, r_t1, spiked=True)
+            w.note("inferno_plunge_1", fe_c0, cols - 3, r0, r_t1, diff=0.66)
+            w.run_floor(fe_c0 - 2, cols - 3, r_t1)
 
-            r1 = _run_span(e_c0 - 2, 15, r_mid, -1, 0.36, 0.66, want_dz=0, r_min_cap=25, r_max_cap=r_mid + 2)
-            _seal_tier_deck(w, 15, arena_c0 - 2, 24, 44, spike_c0=16)
-            w.wall(7, r1, r_low, ch="%")
-            _stepped_canyon_drop(w, 8, 14, r1, r_low, spiked=True)
-            w.note("inferno_west_plunge", 8, 14, r1, r_low, diff=0.74)
+            # Tier 1 (Full Width R->L: 86..15 at r=25)
+            r1 = _run_span(fe_c0 - 2, 15, r_t1, -1, 0.28, 0.52, want_dz=0, r_min_cap=22, r_max_cap=26)
+            _seal_tier_deck(w, 15, cols - 2, 21, 29, spike_c0=16)
+            w.wall(7, 16, rows - 1, ch="%")
+            _stepped_canyon_drop(w, 8, 14, r1, r_t2, spiked=True)
+            w.note("inferno_plunge_2", 8, 14, r1, r_t2, diff=0.70)
+            w.run_floor(8, 16, r_t2)
+
+            # Tier 2 (L->R: 16..55 at r=38)
+            r2 = _run_span(16, ce_c0 - 1, r_t2, +1, 0.54, 0.69, want_dz=0, r_min_cap=35, r_max_cap=39)
+            _seal_tier_deck(w, 8, ce_c0 - 1, 34, 42, spike_c0=17)
+            w.wall(arena_c0 - 1, 29, 57, ch="%")
+            _stepped_canyon_drop(w, ce_c0, arena_c0 - 2, r2, r_t3, spiked=True)
+            w.note("inferno_plunge_3", ce_c0, arena_c0 - 2, r2, r_t3, diff=0.74)
+            w.run_floor(ce_c0 - 2, arena_c0 - 2, r_t3)
+
+            # Tier 3 (R->L: 54..15 at r=51)
+            r3 = _run_span(ce_c0 - 2, 15, r_t3, -1, 0.71, 0.84, want_dz=0, r_min_cap=48, r_max_cap=52)
+            _seal_tier_deck(w, 15, arena_c0 - 2, 47, 55, spike_c0=16)
+            _stepped_canyon_drop(w, 8, 14, r3, r_low, spiked=True)
+            w.note("inferno_plunge_4", 8, 14, r3, r_low, diff=0.78)
             w.run_floor(8, 16, r_low)
 
-            r2 = _run_span(16, arena_c0 - 3, r_low, +1, 0.70, 0.96, want_dz=0, r_min_cap=48, r_max_cap=r_low)
+            # Tier 4 (Final Magma Approach L->R: 16..61 at r=63 -> Deep Magma Boss Arena!)
+            _run_span(16, arena_c0 - 3, r_low, +1, 0.86, 0.98, want_dz=0, r_min_cap=60, r_max_cap=r_low)
             end_floor = _stamp_v4_tall_endpoint(w, r_low, arena_c0, portal_exit, boss_chamber_idx)
             w.run_floor(arena_c0 - 3, arena_c0 + 1, end_floor)
 
         elif topo == "hanging_palace_mid":
-            # Stage 10 Z1 (96x68): 3-Tier Sealed Spiral -> Low Grotto (r=60) -> East Waterfall Lift -> Mid Gallery (r=45)
-            # -> West Lotus Chimney -> High Canopy (r=18) -> Hanging Terraces into MID-PALACE Boss Arena (floor=32)!
-            start_r = 60
-            r_mid = 45
-            r_high = 18
-            r_boss = 32
-            e_c0 = arena_c0 - 8
-            _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=start_r)
-            w.run_floor(7, 8, start_r)
-            r0 = _run_span(8, e_c0 - 1, start_r, +1, 0.05, 0.32, want_dz=0, r_min_cap=54, r_max_cap=62)
-            w.wall(arena_c0 - 1, r_boss + 2, rows - 1, ch="%")
-            _pure_committed_elevator(w, e_c0, arena_c0 - 2, r0, r_mid, stage_idx)
-            w.note("celestial_waterfall_lift", e_c0, arena_c0 - 2, r0, r_mid, diff=0.72)
+            # Stage 10 Z1 (96x68): 5-Tier Non-Crossing Full-Width Hanging Palace (~345 cols!):
+            # 4 full-width 96-col lower tiers (r=64 -> 55 -> 46 -> 37) BELOW the Mid-Palace Boss Chamber
+            # -> West Canopy Lift up to High Lotus Canopy (r=14) -> Hanging Cascade into MID-PALACE Boss Arena (floor=27)!
+            r_t0 = 64
+            r_t1 = 55
+            r_t2 = 46
+            r_t3 = 37
+            r_high = 14
+            r_boss = 27
+            fe_c0 = cols - 8  # 88 (full 96-col width on ALL FOUR lower tiers!)
+            _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=r_t0)
+            w.run_floor(7, 8, r_t0)
+            w.wall(cols - 2, r_boss + 2, rows - 1, ch="%")
 
-            w.oneway(e_c0 - 1, arena_c0 - 2, r_mid)
-            r1 = _run_span(e_c0 - 2, 15, r_mid, -1, 0.36, 0.65, want_dz=0, r_min_cap=40, r_max_cap=46)
-            _seal_tier_deck(w, 1, e_c0 - 1, 39, 49, spike_c0=16)
-            _pure_wall_spring_climb(w, rng, 8, 14, r1, r_high, spiked=True)
-            w.note("lotus_west_chimney", 8, 14, r1, r_high, diff=0.76)
+            # Tier 0 (Full Width L->R: 8..87 at r=64) -> Far-East Lift 1 (64 -> 55)
+            r0 = _run_span(8, fe_c0 - 1, r_t0, +1, 0.03, 0.22, want_dz=0, r_min_cap=62, r_max_cap=65)
+            _pure_committed_elevator(w, fe_c0, cols - 3, r0, r_t1, stage_idx)
+            w.note("palace_east_lift_1", fe_c0, cols - 3, r0, r_t1, diff=0.68)
 
-            w.oneway(8, 15, r_high)
-            r2 = _run_span(15, arena_c0 - 11, r_high, +1, 0.68, 0.94, want_dz=0, r_min_cap=11, r_max_cap=23)
-            _stepped_canyon_drop(w, arena_c0 - 10, arena_c0 - 4, r2, r_boss, spiked=False)
-            _seal_tier_deck(w, 15, arena_c0 - 2, 11, 36, spike_c0=16)
+            # Tier 1 (Full Width R->L: 86..15 at r=55) -> West Chimney 1 (55 -> 46)
+            w.oneway(fe_c0 - 1, cols - 3, r_t1)
+            r1 = _run_span(fe_c0 - 2, 15, r_t1, -1, 0.24, 0.43, want_dz=0, r_min_cap=53, r_max_cap=56)
+            _seal_tier_deck(w, 1, fe_c0 - 1, 52, 58, spike_c0=16)
+            _pure_wall_spring_climb(w, rng, 8, 14, r1, r_t2, spiked=True)
+            w.note("palace_west_chimney_1", 8, 14, r1, r_t2, diff=0.72)
+
+            # Tier 2 (Full Width L->R: 16..87 at r=46) -> Far-East Lift 2 (46 -> 37, isolated above r=49..50 deck!)
+            w.oneway(8, 16, r_t2)
+            r2 = _run_span(16, fe_c0 - 1, r_t2, +1, 0.45, 0.64, want_dz=0, r_min_cap=44, r_max_cap=47)
+            _seal_tier_deck(w, 15, cols - 2, 43, 49, spike_c0=17)
+            _pure_committed_elevator(w, fe_c0, cols - 3, r2, r_t3, stage_idx)
+            w.note("palace_east_lift_2", fe_c0, cols - 3, r2, r_t3, diff=0.76)
+
+            # Tier 3 (Full Width R->L: 86..15 at r=37, below Boss Chamber r=29!) -> West Canopy Lift (37 -> 14, isolated above r=40..41 deck!)
+            w.oneway(fe_c0 - 1, cols - 3, r_t3)
+            r3 = _run_span(fe_c0 - 2, 15, r_t3, -1, 0.66, 0.84, want_dz=0, r_min_cap=35, r_max_cap=38)
+            _seal_tier_deck(w, 1, fe_c0 - 1, 34, 40, spike_c0=16)
+            _pure_committed_elevator(w, 8, 14, r3, r_high, stage_idx)
+            w.note("canopy_west_skylift", 8, 14, r3, r_high, diff=0.78)
+
+            # Tier 4 (High Lotus Canopy Terrace Cascade L->R: 16..61 descending gently r=14 -> r=27 into Mid-Palace Boss Arena!)
+            w.oneway(8, 16, r_high)
+            r4 = _run_span(16, arena_c0 - 5, r_high, +1, 0.86, 0.98, want_dz=+1, r_min_cap=8, r_max_cap=r_boss)
+            _seal_tier_deck(w, 15, arena_c0 - 1, 8, r_boss + 2, spike_c0=17)
+            w.wall(15, r_high + 1, r_boss + 3, ch="%")
+            if r4 < r_boss - 2:
+                _stepped_canyon_drop(w, arena_c0 - 6, arena_c0 - 2, r4, r_boss, spiked=False)
             end_floor = _stamp_v4_tall_endpoint(w, r_boss, arena_c0, portal_exit, boss_chamber_idx)
             w.run_floor(arena_c0 - 4, arena_c0 + 1, end_floor)
 
-        elif topo == "cloud_elevator_relay":
-            # Stage 11 Z0 (128x52): Pure Committed Cloud Elevator Halls rising to Upper Cloud Portal (r=16, ZERO static bypass!)
-            start_r = rows - 8
-            r_mid = 28
-            r_top = 16
-            _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=start_r)
-            w.run_floor(7, 8, start_r)
-            r0 = _run_span(8, 44, start_r, +1, 0.05, 0.35, want_dz=-1, r_min_cap=34)
-            _pure_committed_elevator(w, 45, 50, r0, r_mid, stage_idx)
-            w.note("cloud_lift_alpha", 45, 50, r0, r_mid, diff=0.68)
-            w.run_floor(51, 53, r_mid)
-            r1 = _run_span(54, 86, r_mid, +1, 0.40, 0.72, want_dz=-1, r_min_cap=20, r_max_cap=31)
-            _pure_committed_elevator(w, 87, 92, r1, r_top, stage_idx)
-            w.note("cloud_lift_omega", 87, 92, r1, r_top, diff=0.75)
-            w.run_floor(93, 95, r_top)
-            r2 = _run_span(95, arena_c0 - 3, r_top, +1, 0.75, 0.96, want_dz=0, r_min_cap=13, r_max_cap=20)
-            end_floor = _stamp_v4_tall_endpoint(w, r2, arena_c0, portal_exit, boss_chamber_idx)
-            w.run_floor(arena_c0 - 3, arena_c0 + 1, end_floor)
-
-        elif topo == "twin_crest_rollercoaster":
-            # Stage 12 Z0 (128x52): True Dramatic Twin Sky-Crests!
-            # Mid Start (r=36) -> West Spring Chimney -> Crest I (r=16) -> Saddle Plunge (r=40) -> East Lift -> Crest II -> Sky Portal (r=16)!
-            start_r = 36
-            _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=start_r)
-            w.run_floor(7, 8, start_r)
-            r_pre = _run_span(8, 26, start_r, +1, 0.05, 0.22, want_dz=-1, r_min_cap=28, r_max_cap=38)
-            w.wall(33, 16, rows - 1, ch="%")
-            _pure_wall_spring_climb(w, rng, 27, 32, r_pre, 16, spiked=True)
-            w.note("west_crest_ascent", 27, 32, r_pre, 16, diff=0.72)
-            w.run_floor(32, 34, 16)
-            r_c1 = _run_span(35, 53, 16, +1, 0.25, 0.45, want_dz=0, r_min_cap=12, r_max_cap=20)
-            _stepped_canyon_drop(w, 54, 59, r_c1, 40, spiked=True)
-            w.note("saddle_sky_plunge", 54, 59, r_c1, 40, diff=0.74)
-            w.run_floor(59, 61, 40)
-            r_dip = _run_span(62, 82, 40, +1, 0.48, 0.72, want_dz=0, r_min_cap=32, r_max_cap=43)
-            _pure_committed_elevator(w, 83, 88, r_dip, 16, stage_idx)
-            w.note("east_crest_skylift", 83, 88, r_dip, 16, diff=0.78)
-            w.run_floor(89, 91, 16)
-            r_c2 = _run_span(91, arena_c0 - 3, 16, +1, 0.76, 0.96, want_dz=0, r_min_cap=12, r_max_cap=20)
-            end_floor = _stamp_v4_tall_endpoint(w, r_c2, arena_c0, portal_exit, boss_chamber_idx)
-            w.run_floor(arena_c0 - 3, arena_c0 + 1, end_floor)
-
         else:
             # `crystal_spire_summit` (Stage 11 Z1, 96x68) & `grand_celeste_summit` (Stage 12 Z1, 96x68):
-            # Epic 3-Tier Sealed Upward Pilgrimage culminating DIRECTLY at the SUMMIT BOSS ARENA (floor_row=25, ZERO drop tower!)
-            # Note: Stage 12 Z1 spawns on a gatehouse ledge at r=51 (py=418 < 430, cam_y=298 <= 340 for test 8b)
-            # and steps down at c=8..11 onto Tier 0 (r=59) so all 3 tiers have 11-13 rows of headroom!
-            intro_r = 51 if stage_idx == 11 else 60
-            tier0_r = 59 if stage_idx == 11 else 60
-            r_mid = 43
+            # Epic 5-Tier Non-Crossing Full-Width Pilgrimage (~345 cols!):
+            # 4 full-width 96-col lower tiers (r=65 -> 55 -> 45 -> 35) UNDER the Summit Boss Chamber (bottom slab r=27)
+            # -> West Summit Ascent (r=35 -> 24) -> Final Summit Skyway (cols 16..61) STRAIGHT INTO SUMMIT BOSS ARENA (floor=25)!
+            # Note: Stage 12 Z1 keeps intro gatehouse floor at r=55 (y=340 open air above, py=450? Wait: keep intro_r=51 so py=418 < 430 for test 8b!)
+            intro_r = 51 if stage_idx == 11 else 65
+            r_t0 = 65
+            r_t1 = 55
+            r_t2 = 45
+            r_t3 = 35
             r_top = 25
+            fe_c0 = cols - 8  # 88 (full 96-col width on ALL FOUR lower tiers!)
             _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=intro_r)
             if stage_idx == 11:
-                w.deck(7, 9, 55, thick=2, top="#", fill="%")
-                w.run_floor(10, 12, tier0_r)
-                t0_c0 = 12
+                _stepped_canyon_drop(w, 7, 12, intro_r, r_t0, spiked=False)
+                w.run_floor(11, 14, r_t0)
+                t0_c0 = 14
             else:
-                w.run_floor(7, 8, tier0_r)
+                w.run_floor(7, 8, r_t0)
                 t0_c0 = 8
-            e_c0 = arena_c0 - 8
-            # Tier 0 (Low Foothills, L->R: t0_c0 .. e_c0 - 1)
-            r0 = _run_span(t0_c0, e_c0 - 1, tier0_r, +1, 0.05, 0.32, want_dz=0, r_min_cap=53, r_max_cap=tier0_r + 2)
-            w.wall(arena_c0 - 1, r_top + 1, rows - 1, ch="%")
+            w.wall(cols - 2, r_top + 2, rows - 1, ch="%")
+
+            # Tier 0 (Full Width L->R: t0_c0..87 at r=65) -> Far-East Shaft 1 (65 -> 55)
+            r0 = _run_span(t0_c0, fe_c0 - 1, r_t0, +1, 0.03, 0.22, want_dz=0, r_min_cap=63, r_max_cap=65)
             if topo == "crystal_spire_summit":
-                _pure_wall_spring_climb(w, rng, e_c0, arena_c0 - 2, r0, r_mid, spiked=True)
-                w.note("crystal_east_ascent", e_c0, arena_c0 - 2, r0, r_mid, diff=0.74)
+                _pure_wall_spring_climb(w, rng, fe_c0, cols - 3, r0, r_t1, spiked=True)
+                w.note("crystal_east_ascent_1", fe_c0, cols - 3, r0, r_t1, diff=0.72)
             else:
-                _pure_committed_elevator(w, e_c0, arena_c0 - 2, r0, r_mid, stage_idx)
-                w.note("summit_east_lift", e_c0, arena_c0 - 2, r0, r_mid, diff=0.76)
+                _pure_committed_elevator(w, fe_c0, cols - 3, r0, r_t1, stage_idx)
+                w.note("summit_east_lift_1", fe_c0, cols - 3, r0, r_t1, diff=0.74)
 
-            # Tier 1 (Mid Cloud Gallery, R->L: e_c0 - 2 .. 15), 100% sealed above SPAWN (c=0..7) & over Tier 0!
-            w.oneway(e_c0 - 1, arena_c0 - 2, r_mid)
-            r1 = _run_span(e_c0 - 2, 15, r_mid, -1, 0.36, 0.66, want_dz=0, r_min_cap=34, r_max_cap=r_mid + 1)
+            # Tier 1 (Full Width R->L: 86..15/21 at r=55) -> West Shaft 1 (55 -> 45)
+            w.oneway(fe_c0 - 1, cols - 3, r_t1)
+            t1_w_stop = 21 if stage_idx == 11 else 15
+            wc_c0, wc_c1 = (14, 20) if stage_idx == 11 else (8, 14)
+            r1 = _run_span(fe_c0 - 2, t1_w_stop, r_t1, -1, 0.24, 0.43, want_dz=0, r_min_cap=53, r_max_cap=56)
             if stage_idx == 11:
-                # Seal SPAWN gatehouse roof at r=1..36 (keeping y=340 open air for test 8b!),
-                # Tier-0/1 deck (c=8..e_c0-1) at r=47..48, and connecting wall at c=7 (r=25..47)!
-                _seal_tier_deck(w, 1, 7, 25, 35)
-                _seal_tier_deck(w, 8, e_c0 - 1, 33, 47, spike_c0=16)
-                w.wall(7, 25, 47, ch="%")
+                # Seal SPAWN gatehouse roof at r=1..35 (keeping y=340 open air & py=418 < 430 for test 8b!),
+                # leave c=7 open at r=48..50 so player walks out of SPAWN into the c=7..12 drop shaft,
+                # seal drop-shaft ceiling at r=46..47, and run Tier-1 west climb cleanly at c=14..20!
+                _seal_tier_deck(w, 1, 7, 12, 35)
+                w.wall(7, 12, 47, ch="%")
+                _seal_tier_deck(w, 7, 13, 36, 46)
+                w.wall(13, 35, 59, ch="%")
+                _seal_tier_deck(w, 14, fe_c0 - 1, 52, 58, spike_c0=21)
             else:
-                _seal_tier_deck(w, 1, e_c0 - 1, 33, 47, spike_c0=16)
-            _pure_wall_spring_climb(w, rng, 8, 14, r1, r_top, spiked=True)
-            w.note("summit_west_wallclimb", 8, 14, r1, r_top, diff=0.82)
+                _seal_tier_deck(w, 1, fe_c0 - 1, 52, 58, spike_c0=16)
+            _pure_wall_spring_climb(w, rng, wc_c0, wc_c1, r1, r_t2, spiked=True)
+            w.note("summit_west_wallclimb_1", wc_c0, wc_c1, r1, r_t2, diff=0.76)
 
-            # Tier 2 (Final Summit Approach, L->R at r=25 STRAIGHT INTO SUMMIT BOSS ARENA — ZERO DROP TOWER!)
-            w.oneway(8, 15, r_top)
-            r2 = _run_span(15, arena_c0 - 3, r_top, +1, 0.70, 0.98, want_dz=0, r_min_cap=14, r_max_cap=r_top)
-            _seal_tier_deck(w, 15, arena_c0 - 2, 14, 29, spike_c0=16)
+            # Tier 2 (Full Width L->R: 16/22..87 at r=45) -> Far-East Shaft 2 (45 -> 35, isolated above r=48..49 deck!)
+            t2_c0 = 22 if stage_idx == 11 else 16
+            w.oneway(wc_c0, t2_c0, r_t2)
+            r2 = _run_span(t2_c0, fe_c0 - 1, r_t2, +1, 0.45, 0.64, want_dz=0, r_min_cap=43, r_max_cap=46)
+            _seal_tier_deck(w, t2_c0 - 1, cols - 2, 42, 48, spike_c0=t2_c0 + 1)
+            if topo == "crystal_spire_summit":
+                _pure_wall_spring_climb(w, rng, fe_c0, cols - 3, r2, r_t3, spiked=True)
+                w.note("crystal_east_ascent_2", fe_c0, cols - 3, r2, r_t3, diff=0.80)
+            else:
+                _pure_committed_elevator(w, fe_c0, cols - 3, r2, r_t3, stage_idx)
+                w.note("summit_east_lift_2", fe_c0, cols - 3, r2, r_t3, diff=0.82)
+
+            # Tier 3 (Full Width R->L: 86..15 at r=35, under Boss Chamber r=27!) -> West Shaft 2 (35 -> 25, isolated above r=38..39 deck!)
+            w.oneway(fe_c0 - 1, cols - 3, r_t3)
+            r3 = _run_span(fe_c0 - 2, 15, r_t3, -1, 0.66, 0.84, want_dz=0, r_min_cap=33, r_max_cap=36)
+            _seal_tier_deck(w, 8 if stage_idx == 11 else 1, fe_c0 - 1, 32, 38, spike_c0=16)
+            if stage_idx == 11:
+                w.wall(7, 12, 39, ch="%")
+            if topo == "crystal_spire_summit":
+                _pure_wall_spring_climb(w, rng, 8, 14, r3, r_top, spiked=True)
+                w.note("crystal_west_summit_climb", 8, 14, r3, r_top, diff=0.82)
+            else:
+                _pure_committed_elevator(w, 8, 14, r3, r_top, stage_idx)
+                w.note("summit_west_skylift", 8, 14, r3, r_top, diff=0.84)
+
+            # Tier 4 (Final Summit Skyway L->R: 16..61 at r=25 STRAIGHT INTO SUMMIT BOSS ARENA — ZERO DROP TOWER!)
+            w.oneway(8, 16, r_top)
+            r4 = _run_span(16, arena_c0 - 3, r_top, +1, 0.86, 0.98, want_dz=0, r_min_cap=14, r_max_cap=r_top)
+            _seal_tier_deck(w, 15, arena_c0 - 1, 13, 27, spike_c0=17)
             end_floor = _stamp_v4_tall_endpoint(w, r_top, arena_c0, portal_exit, boss_chamber_idx)
-            if abs(r2 - end_floor) >= 3:
-                w.oneway(arena_c0 - 4, arena_c0 - 2, (r2 + end_floor) // 2)
-            w.run_floor(arena_c0 - 2, arena_c0 + 1, end_floor)
+            if abs(r4 - end_floor) >= 3:
+                w.oneway(arena_c0 - 4, arena_c0 - 2, (r4 + end_floor) // 2)
+            w.run_floor(arena_c0 - 3, arena_c0 + 1, end_floor)
 
-        _top_up_enemies(w, arena_c0, 3 if stage_idx >= 4 else 5)
+        _top_up_enemies(w, cols - 8, 4 if stage_idx >= 4 else 5)
         rows_out = ["".join(row) for row in w.cv]
         grid = TileGrid(rows_out)
         enemies = _prune(w.enemies, MAX_ENEMIES)
@@ -2139,6 +2794,7 @@ def generate_tall_world_v4(
             enemies=tuple(enemies),
             hazards=tuple(hazards),
             pickups=tuple(pickups),
+            goal_rows=(max(2, end_floor - 5), min(rows - 1, end_floor + 2)),
         )
         if not val.passed:
             last_err = val.reason
@@ -2147,19 +2803,21 @@ def generate_tall_world_v4(
         if portal_exit:
             chk = (0, 0)
         else:
-            chk_one = _pick_checkpoint(grid, val, goal_col, hazards, enemies, target_prog=0.68)
+            chk_one = _pick_checkpoint_v4(grid, val, goal_col, hazards, enemies, target_prog=0.80)
             if chk_one is None:
                 last_err = "no checkpoint"
                 continue
             chk = chk_one
 
-        perr = _place_guaranteed_pickups(pickups, grid, val, goal_col, hazards, camp_d)
+        pickups, perr = _enforce_hard_path_rewards(
+            pickups, grid, val, goal_col, hazards, enemies, camp_d, need_heart=(not portal_exit), rng=rng
+        )
         if perr:
             last_err = perr
             continue
 
-        min_en = 1 if stage_idx >= 4 else 4
-        if not portal_exit and (len(enemies) < min_en or len(enemies) + len(hazards) < 3):
+        min_en = 2 if stage_idx >= 4 else 4
+        if not portal_exit and (len(enemies) < min_en or len(enemies) + len(hazards) < 4):
             last_err = f"too few enemies/hazards ({len(enemies)}/{len(hazards)})"
             continue
         if not portal_exit and stage_idx >= 3 and len(hazards) < 1:
@@ -2197,7 +2855,7 @@ def generate_tall_world_v4(
         nov = novelty(extract_fingerprint(stage), hist_fps)
         if best is None or nov > best[0]:
             best = (nov, stage)
-        if nov >= 0.50 or valid_cnt >= 7:
+        if nov >= 0.46 or valid_cnt >= 4:
             break
 
     if best is not None:

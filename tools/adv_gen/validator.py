@@ -736,10 +736,11 @@ def validate_level(
     enemies: tuple = (),
     hazards: tuple = (),
     pickups: tuple = (),
+    goal_rows: tuple[int, int] | None = None,
 ) -> ValidationResult:
     """Validate whole level end-to-end by building reachability graph & running BFS from start_col to goal_col."""
     bat_cnt = sum(1 for e in enemies if e.kind == 2)
-    hi_col = min(grid.cols - 2, max_col if max_col is not None else goal_col + 8)
+    hi_col = min(grid.cols - 2, max_col if max_col is not None else (grid.cols - 2 if goal_rows is not None else goal_col + 8))
 
     # Solver view: model moving track platforms (HZ_PLAT / HZ_VPLAT) as virtual one-way pads
     # along their rails and shootable ON/OFF switches ('G' + 'D'/'d') as toggleable bridges/gates!
@@ -810,10 +811,12 @@ def validate_level(
     is_tall = work_grid.nrows > 26
 
     # Pre-index candidate ledges (overlapping overhead ledges + tall switchbacks)
+    wrows = work_grid.rows
+    wcols = work_grid.cols
     while queue:
         u = queue.popleft()
         lu = ledges[u]
-        if lu.c_end >= goal_col:
+        if lu.c_end >= goal_col and (goal_rows is None or (goal_rows[0] <= lu.row <= goal_rows[1])):
             goal_idx = u
             break
 
@@ -832,6 +835,12 @@ def validate_level(
             if not (min_dy <= dy <= max_dy):
                 continue
             if overlap or (-4 <= dx_r <= max_dx) or (is_tall and -4 <= dx_l <= max_dx):
+                if is_tall and abs(dy) >= 4:
+                    r_lo, r_hi = (lv.row, lu.row - 1) if dy > 0 else (lu.row, lv.row - 1)
+                    c_lo = max(0, min(lu.c_start, lv.c_start) - 6)
+                    c_hi = min(wcols - 1, max(lu.c_end, lv.c_end) + 6)
+                    if any(all(wrows[rr][cc] in ("#", "%") for cc in range(c_lo, c_hi + 1)) for rr in range(r_lo, r_hi)):
+                        continue
                 candidates.append((v, dx_r, dx_l, abs(dy)))
 
         candidates.sort(key=lambda item: (min(max(0, item[1]), max(0, item[2])) if is_tall else max(0, item[1]), item[3]))

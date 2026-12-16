@@ -2229,6 +2229,73 @@ check(memory.readbyte(ADV_BASE + OFF_CRACK_CNT) == 0 and ppu.readbyte(q_addr) ==
         q_addr, memory.readbyte(ADV_BASE + OFF_CRACK_CNT), ppu.readbyte(q_addr),
         memory.readbyte(SYM["_adv_vram_seq"]), memory.readbyte(SYM["_adv_vram_ack"])))
 
+-- Verify normal starting arrows shatter custom-tileset '*' cracked blocks (0x69..0x6C -> COL_CRACKED)
+local function test_custom_cracked_normal_arrow()
+    local sv_px = read_u16(ADV_BASE + OFF_PX)
+    local sv_py = read_u16(ADV_BASE + OFF_PY)
+    local sv_camx = read_u16(ADV_BASE + OFF_CAM_X)
+    local sv_inv = memory.readbyte(ADDR_P_INVULN)
+    local sv_gnd = memory.readbyte(ADDR_P_GND)
+    local tc = math.floor(sv_px / 8) + 4
+    local tr = 16
+    local t_wram = 0x6000 + tr * 256 + tc
+    local t_nt = ((tc % 64) >= 32) and 0x2400 or 0x2000
+    local t_ppu = t_nt + (tr + 3) * 32 + (tc % 32)
+    local saved = memory.readbyte(t_wram)
+    -- Clear flight lane (tc-3..tc-1, tr) and place custom cracked block 0x69 at (tc, tr)
+    local saved_lane = {}
+    for lc = tc - 4, tc - 1 do
+        saved_lane[lc] = memory.readbyte(0x6000 + tr * 256 + lc)
+        memory.writebyte(0x6000 + tr * 256 + lc, 0)
+    end
+    memory.writebyte(t_wram, 0x69)
+    memory.writebyte(ADDR_P_ARRTYP, 0) -- ARR_NORMAL
+    memory.writebyte(ADDR_P_SPEC_CNT, 0)
+    memory.writebyte(ADDR_P_AMMO, 3)
+    memory.writebyte(SYM["_p_facing"], 0) -- face right
+    local h_px, h_py = sv_px, 24 + tr * 8 - 2
+    write_u16(ADV_BASE + OFF_PX, h_px); write_u16(ADV_BASE + OFF_PY, h_py)
+    write_u16(ADV_BASE + OFF_CAM_X, sv_camx)
+    memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0)
+    memory.writebyte(ADDR_P_INVULN, 20)
+    step_n(1) -- ensure PAD_B is unpressed before triggering draw
+    for _ = 1, 2 do
+        write_u16(ADV_BASE + OFF_PX, h_px); write_u16(ADV_BASE + OFF_PY, h_py)
+        write_u16(ADV_BASE + OFF_CAM_X, sv_camx)
+        memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0)
+        memory.writebyte(ADDR_P_INVULN, 20)
+        step_n(1, { right = true, B = true })
+    end
+    write_u16(ADV_BASE + OFF_PX, h_px); write_u16(ADV_BASE + OFF_PY, h_py)
+    write_u16(ADV_BASE + OFF_CAM_X, sv_camx)
+    step_n(1, { right = true }) -- release B to fire normal arrow into 0x69
+    for _ = 1, 12 do
+        write_u16(ADV_BASE + OFF_PX, h_px); write_u16(ADV_BASE + OFF_PY, h_py)
+        write_u16(ADV_BASE + OFF_CAM_X, sv_camx)
+        memory.writebyte(ADDR_P_VX, 0); memory.writebyte(ADDR_P_VY, 0)
+        memory.writebyte(ADDR_P_INVULN, 20)
+        step_n(1)
+        if memory.readbyte(t_wram) == 0 and ppu.readbyte(t_ppu) == 0 then break end
+    end
+    check(memory.readbyte(t_wram) == 0 and ppu.readbyte(t_ppu) == 0,
+        string.format("Expected normal arrow to shatter custom-CHR 0x69 cracked tile (wram=%02X ppu=%02X)",
+            memory.readbyte(t_wram), ppu.readbyte(t_ppu)))
+    memory.writebyte(t_wram, saved)
+    for lc = tc - 4, tc - 1 do
+        memory.writebyte(0x6000 + tr * 256 + lc, saved_lane[lc])
+    end
+    for a = 0, 7 do memory.writebyte(ADDR_A_STATE + a, 0) end
+    memory.writebyte(ADDR_P_AMMO, 3)
+    write_u16(ADV_BASE + OFF_PX, sv_px)
+    write_u16(ADV_BASE + OFF_PY, sv_py)
+    write_u16(ADV_BASE + OFF_CAM_X, sv_camx)
+    memory.writebyte(ADDR_P_VX, 0)
+    memory.writebyte(ADDR_P_VY, 0)
+    memory.writebyte(ADDR_P_GND, sv_gnd)
+    memory.writebyte(ADDR_P_INVULN, sv_inv)
+end
+test_custom_cracked_normal_arrow()
+
 -- 7e. Firebar golden vectors: tick/phase, tip sprite, hit/no-hit vs the baked table.
 -- Pokes hazard slot 0 as a kind-2 firebar and checks the ROM step, sprite draw,
 -- and validator model agree. Hazard slots only step while boss_lock == 0, so

@@ -641,6 +641,10 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                         cx, cy = sx0 + int(dx), sy0 + int(dy)
                         if 0 <= cx < ncols and 0 <= cy < nrows:
                             ti = int(tidx) & 0xFF
+                            if is_bg_decor and 0x0B <= ti <= 0x1F:
+                                raise ValueError(
+                                    f"Custom decor element {sid!r} in {req_theme!r} uses interactive tile 0x{ti:02X} (0x0B..0x1F); relocate to a safe decor slot!"
+                                )
                             fg_bit = 0 if is_bg_decor else (0x80 if (is_custom_el and ti >= 0x60) else 0)
                             # Background decor does not overwrite already-placed foreground solid/oneway/hazard/slope/ladder cells
                             prev = grid[cy][cx]
@@ -812,6 +816,21 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
 def main():
     stages, gen_objs = all_stages()
     z0_map = all_zone0([extract_fingerprint(st) for st in gen_objs])
+    # Full pairwise zone-by-zone similarity check across ALL 18 procedural zones (Stages 4..12 Z0 & Z1)
+    from tools.adv_gen.similarity import pairwise_report
+    all_proc_labels, all_proc_fps = [], []
+    for _si in range(3, TOTAL_STAGES):
+        _zst = z0_map[_si][1]
+        all_proc_labels.append(f"S{_si + 1:02d}_Z0")
+        all_proc_fps.append(extract_fingerprint(_zst))
+        all_proc_labels.append(f"S{_si + 1:02d}_Z1")
+        all_proc_fps.append(extract_fingerprint(gen_objs[_si]))
+    rep18 = pairwise_report(all_proc_fps)
+    top_named = [(d, all_proc_labels[i], all_proc_labels[j]) for d, i, j in rep18["pairs"][:6]]
+    print(f"all-zones similarity: n={rep18['n']} min_nn={rep18['min_nn']:.3f} mean_nn={rep18['mean_nn']:.3f} closest={top_named}")
+    assert rep18["min_nn"] >= 0.40, (
+        f"all-zones too similar: min_nn={rep18['min_nn']:.3f} < 0.40 closest={top_named}"
+    )
     ov_map = {}
 
     # Apply any hand-edited JSON overrides saved by the web Level Editor in adventure/stage_<N>_z<0|1>.json

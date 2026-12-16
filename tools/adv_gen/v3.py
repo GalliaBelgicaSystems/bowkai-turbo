@@ -1596,14 +1596,13 @@ FLAT_THEMES: dict[str, dict] = {
         "allow_ninjas": True,
         "ice_theme": True,
         "pool": [
-            "moving_lift_chasm",
             "elevator_fortress",
-            "bumper_pinball_chasm",
-            "crumble_sky_run",
-            "ice_momentum_run",
-            "crystal_dash_chain",
             "split_castle",
-            "strawberry_alcove",
+            "rooftop_lanes",
+            "switchback_gallery",
+            "crystal_dash_chain",
+            "crumble_sprint",
+            "saw_catwalk",
         ],
     },
     "frost_outer": {
@@ -1615,17 +1614,16 @@ FLAT_THEMES: dict[str, dict] = {
         "allow_ninjas": True,
         "ice_theme": True,
         "pool": [
-            "moving_lift_chasm",
-            "split_castle",
-            "bumper_pinball_chasm",
             "ice_momentum_run",
-            "crumble_sky_run",
             "spring_vault",
+            "floating_isles",
             "overhang_lip_climb",
             "strawberry_alcove",
+            "dash_chasm",
+            "bumper_pinball_chasm",
         ],
     },
-    # Stage 7: Tiger Lair (Z0 & Z1, Bank 52 Hell Biome) — Falling Stalactites, Track Lifts, Split Fortresses, Bumpers!
+    # Stage 7: Tiger Lair (Z0 & Z1, Bank 52 Hell Biome) — Z0 Spike/Stalactite Cavern vs Z1 Firebar/Breach Catacombs
     "lair_outer": {
         "allow_haz": True,
         "allow_archers": True,
@@ -1636,13 +1634,12 @@ FLAT_THEMES: dict[str, dict] = {
         "ice_theme": False,
         "pool": [
             "icicle_gauntlet",
-            "moving_lift_chasm",
-            "split_castle",
-            "bumper_pinball_chasm",
             "spike_pillar_gauntlet",
             "low_ceil_hyper",
-            "crumble_sky_run",
+            "stalactite_cavern",
             "vsaw_chimney",
+            "spike_hurdles",
+            "broken_viaduct",
         ],
     },
     "lair": {
@@ -1654,17 +1651,16 @@ FLAT_THEMES: dict[str, dict] = {
         "allow_ninjas": True,
         "ice_theme": False,
         "pool": [
-            "icicle_gauntlet",
-            "stalactite_cavern",
             "firebar_crossing",
-            "wall_bounce_abyss",
             "cracked_breach",
-            "low_ceil_hyper",
-            "spike_pillar_gauntlet",
-            "vsaw_chimney",
+            "wall_bounce_abyss",
+            "archer_bastion",
+            "gatehouse_gauntlet",
+            "air_breach_dash",
+            "courtyard_ambush",
         ],
     },
-    # Stage 8: Crimson Keep (Z0 & Z1, Bank 52 Hell Biome) — Sky-Fortress Lifts, Bumpers, Split Castles & Crumble Runs!
+    # Stage 8: Crimson Keep (Z0 & Z1, Bank 52 Hell Biome) — Z0 Moving-Lift Terraces vs Z1 Saw/Chimney Pinball Fortress
     "keep_outer": {
         "allow_haz": True,
         "allow_archers": True,
@@ -1674,14 +1670,13 @@ FLAT_THEMES: dict[str, dict] = {
         "allow_ninjas": True,
         "ice_theme": False,
         "pool": [
-            "split_castle",
             "moving_lift_chasm",
             "crumble_sky_run",
-            "bumper_pinball_chasm",
-            "elevator_fortress",
-            "crystal_dash_chain",
-            "saw_catwalk",
-            "strawberry_alcove",
+            "twin_piers",
+            "stepped_ridge",
+            "dash_to_wall_climb",
+            "ziggurat_keep",
+            "rolling_terraces",
         ],
     },
     "keep": {
@@ -1693,14 +1688,13 @@ FLAT_THEMES: dict[str, dict] = {
         "allow_ninjas": True,
         "ice_theme": False,
         "pool": [
-            "elevator_fortress",
-            "moving_lift_chasm",
-            "split_castle",
-            "bumper_pinball_chasm",
-            "crumble_sky_run",
-            "crystal_dash_chain",
-            "spring_vault",
             "saw_catwalk",
+            "wall_jump_chimney",
+            "bumper_pinball_chasm",
+            "crystal_dash_chain",
+            "crumble_sprint",
+            "air_breach_dash",
+            "vsaw_chimney",
         ],
     },
 }
@@ -1736,6 +1730,7 @@ def generate_flat_world_v3(
     hist_fps = [ensure_fingerprint(h) for h in history] if history else []
     last_err = ""
     best: tuple[float, GeneratedStage] | None = None
+    valid_cnt = 0
 
     for attempt in range(max_attempts):
         sub_seed = seed + attempt * 9973
@@ -1761,17 +1756,17 @@ def generate_flat_world_v3(
         elif recipe == "valley":
             forced.extend(["firebar_crossing", "dash_chasm", "twin_piers"])
         elif recipe == "market":
-            forced.extend(["elevator_fortress", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run"])
+            forced.extend(["elevator_fortress", "split_castle", "rooftop_lanes", "switchback_gallery"])
         elif recipe == "frost_outer":
-            forced.extend(["moving_lift_chasm", "split_castle", "bumper_pinball_chasm", "crumble_sky_run"])
+            forced.extend(["ice_momentum_run", "spring_vault", "floating_isles", "overhang_lip_climb"])
         elif recipe == "lair_outer":
-            forced.extend(["icicle_gauntlet", "moving_lift_chasm", "split_castle", "bumper_pinball_chasm"])
+            forced.extend(["icicle_gauntlet", "spike_pillar_gauntlet", "low_ceil_hyper", "stalactite_cavern"])
         elif recipe == "lair":
-            forced.extend(["icicle_gauntlet", "stalactite_cavern", "firebar_crossing", "wall_bounce_abyss", "cracked_breach"])
+            forced.extend(["firebar_crossing", "cracked_breach", "wall_bounce_abyss", "archer_bastion"])
         elif recipe == "keep_outer":
-            forced.extend(["split_castle", "moving_lift_chasm", "crumble_sky_run", "bumper_pinball_chasm"])
+            forced.extend(["moving_lift_chasm", "crumble_sky_run", "twin_piers", "ziggurat_keep"])
         elif recipe == "keep":
-            forced.extend(["elevator_fortress", "moving_lift_chasm", "split_castle", "bumper_pinball_chasm", "crumble_sky_run"])
+            forced.extend(["saw_catwalk", "wall_jump_chimney", "bumper_pinball_chasm", "crystal_dash_chain"])
 
         gate_used = False
         while limit - c >= 18:
@@ -1916,10 +1911,11 @@ def generate_flat_world_v3(
         )
         if not hist_fps:
             return stage
+        valid_cnt += 1
         nov = novelty(extract_fingerprint(stage), hist_fps)
         if best is None or nov > best[0]:
             best = (nov, stage)
-        if nov >= 0.35 or attempt >= max_attempts - 1:
+        if nov >= 0.45 or valid_cnt >= 6 or attempt >= max_attempts - 1:
             break
 
     if best is not None:
@@ -2023,7 +2019,7 @@ def _connect_drop(
 TALL_PLANS: dict[str, dict] = {
     "spire_approach": {
         "n_floors": 3,
-        "pool": ["saw_catwalk", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "floating_isles", "strawberry_alcove", "ice_momentum_run"],
+        "pool": ["floating_isles", "ice_momentum_run", "strawberry_alcove", "stepped_ridge", "spring_vault", "rolling_terraces"],
         "plunge": False,
         "climb_label": "spire_stairs",
         "drop_label": "spire_drop",
@@ -2032,7 +2028,7 @@ TALL_PLANS: dict[str, dict] = {
     },
     "spire_tower": {
         "n_floors": 3,
-        "pool": ["saw_catwalk", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "ice_momentum_run", "spring_vault", "strawberry_alcove"],
+        "pool": ["bumper_pinball_chasm", "overhang_lip_climb", "dash_to_wall_climb", "saw_catwalk", "switchback_gallery", "crumble_sprint"],
         "plunge": False,
         "climb_label": "spire_stairs",
         "drop_label": "spire_drop",
@@ -2041,16 +2037,16 @@ TALL_PLANS: dict[str, dict] = {
     },
     "sky_approach": {
         "n_floors": 3,
-        "pool": ["saw_catwalk", "moving_lift_chasm", "bumper_pinball_chasm", "crystal_dash_chain", "crumble_sky_run", "floating_isles", "ice_momentum_run"],
+        "pool": ["moving_lift_chasm", "twin_piers", "crystal_dash_chain", "dash_chasm", "rooftop_lanes", "elevator_fortress"],
         "plunge": False,
         "climb_label": "sky_ascent",
         "drop_label": "sky_drop",
         "ice_theme": True,
-        "tall_arch": "open_mountain",
+        "tall_arch": "twin_peak",
     },
     "sky_shrine": {
         "n_floors": 3,
-        "pool": ["icicle_gauntlet", "saw_catwalk", "split_castle", "firebar_crossing", "crumble_sky_run", "wall_bounce_abyss", "crystal_dash_chain"],
+        "pool": ["icicle_gauntlet", "split_castle", "firebar_crossing", "wall_bounce_abyss", "spike_hurdles", "broken_viaduct"],
         "plunge": True,
         "climb_label": "sky_ascent",
         "drop_label": "sky_drop",
@@ -2059,16 +2055,16 @@ TALL_PLANS: dict[str, dict] = {
     },
     "pagoda_outer": {
         "n_floors": 3,
-        "pool": ["icicle_gauntlet", "saw_catwalk", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "spike_pillar_gauntlet", "vsaw_chimney", "low_ceil_hyper"],
-        "plunge": True,
+        "pool": ["low_ceil_hyper", "spike_pillar_gauntlet", "vsaw_chimney", "stalactite_cavern", "gatehouse_gauntlet", "courtyard_ambush"],
+        "plunge": False,
         "climb_label": "pagoda_stairs",
         "drop_label": "pagoda_drop",
         "ice_theme": False,
-        "tall_arch": "abyss_descent",
+        "tall_arch": "z_dip",
     },
     "pagoda": {
         "n_floors": 4,
-        "pool": ["icicle_gauntlet", "saw_catwalk", "moving_lift_chasm", "split_castle", "firebar_crossing", "spike_pillar_gauntlet", "crumble_sky_run", "bumper_pinball_chasm"],
+        "pool": ["archer_bastion", "cracked_breach", "firebar_crossing", "ziggurat_keep", "wall_jump_chimney", "split_castle"],
         "plunge": False,
         "climb_label": "pagoda_stairs",
         "drop_label": "pagoda_drop",
@@ -2077,16 +2073,16 @@ TALL_PLANS: dict[str, dict] = {
     },
     "ember_approach": {
         "n_floors": 3,
-        "pool": ["icicle_gauntlet", "saw_catwalk", "moving_lift_chasm", "wall_bounce_abyss", "firebar_crossing", "crumble_sky_run", "air_breach_dash", "bumper_pinball_chasm"],
+        "pool": ["ziggurat_keep", "rooftop_lanes", "floating_isles", "spring_vault", "switchback_gallery", "rolling_terraces", "strawberry_alcove"],
         "plunge": False,
-        "climb_label": "cavern_chimney",
-        "drop_label": "cavern_chute",
+        "climb_label": "lotus_terrace",
+        "drop_label": "lotus_cascade",
         "ice_theme": False,
-        "tall_arch": "z_dip",
+        "tall_arch": "open_mountain",
     },
     "depths_plunge": {
         "n_floors": 4,
-        "pool": ["icicle_gauntlet", "saw_catwalk", "moving_lift_chasm", "firebar_crossing", "wall_bounce_abyss", "crumble_sky_run", "bumper_pinball_chasm", "crystal_dash_chain"],
+        "pool": ["icicle_gauntlet", "wall_bounce_abyss", "crumble_sky_run", "air_breach_dash", "broken_viaduct", "crystal_dash_chain"],
         "plunge": True,
         "climb_label": "cavern_chimney",
         "drop_label": "cavern_chute",
@@ -2095,7 +2091,7 @@ TALL_PLANS: dict[str, dict] = {
     },
     "winter_approach": {
         "n_floors": 3,
-        "pool": ["saw_catwalk", "icicle_gauntlet", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "ice_momentum_run", "strawberry_alcove"],
+        "pool": ["elevator_fortress", "bumper_pinball_chasm", "moving_lift_chasm", "overhang_lip_climb", "ice_momentum_run", "dash_chasm"],
         "plunge": False,
         "climb_label": "palace_belfry",
         "drop_label": "palace_chute",
@@ -2104,7 +2100,7 @@ TALL_PLANS: dict[str, dict] = {
     },
     "twin_palace": {
         "n_floors": 4,
-        "pool": ["saw_catwalk", "icicle_gauntlet", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "firebar_crossing", "ice_momentum_run", "wall_bounce_abyss"],
+        "pool": ["twin_piers", "firebar_crossing", "crumble_sprint", "spike_pillar_gauntlet", "dash_to_wall_climb", "crystal_dash_chain", "saw_catwalk"],
         "plunge": False,
         "climb_label": "palace_belfry",
         "drop_label": "palace_chute",
@@ -2113,16 +2109,16 @@ TALL_PLANS: dict[str, dict] = {
     },
     "summit_approach": {
         "n_floors": 3,
-        "pool": ["saw_catwalk", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "wall_bounce_abyss", "icicle_gauntlet", "air_breach_dash"],
+        "pool": ["low_ceil_hyper", "vsaw_chimney", "air_breach_dash", "cracked_breach", "wall_bounce_abyss", "spike_hurdles", "wall_jump_chimney"],
         "plunge": False,
         "climb_label": "summit_chimney",
         "drop_label": "summit_chute",
         "ice_theme": False,
-        "tall_arch": "twin_peak",
+        "tall_arch": "z_dip",
     },
     "celeste_summit": {
         "n_floors": 4,
-        "pool": ["saw_catwalk", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "wall_bounce_abyss", "firebar_crossing", "icicle_gauntlet", "air_breach_dash"],
+        "pool": ["crystal_dash_chain", "saw_catwalk", "firebar_crossing", "moving_lift_chasm", "bumper_pinball_chasm", "icicle_gauntlet", "crumble_sky_run"],
         "plunge": False,
         "climb_label": "summit_chimney",
         "drop_label": "summit_chute",
@@ -2159,6 +2155,7 @@ def generate_tall_world_v3(
     hist_fps = [ensure_fingerprint(h) for h in history] if history else []
     last_err = ""
     best: tuple[float, GeneratedStage] | None = None
+    valid_cnt = 0
     spiked_tall = stage_idx >= 5
     ice_theme = cfg.get("ice_theme", False)
     tall_arch = cfg.get("tall_arch", "z_dip" if (rows <= 52 and cols > 64) else "sealed_tower")
@@ -2349,8 +2346,8 @@ def generate_tall_world_v3(
             w.note(cfg["drop_label"], ch_c0, ch_c1, r_sky, usable_bot)
 
         elif tall_arch == "twin_peak":
-            # 128x52 Twin-Peak: West Climb -> High Central Sky Bridge -> Deep Mid-Canyon Plunge -> Low Valley Sprint!
-            w_c0 = 24
+            # Twin-Peak (adaptive to both 128x52 and 96x68): West Climb -> High Central Sky Bridge -> Deep Mid-Canyon Plunge -> Low Valley Sprint!
+            w_c0 = 20 if cols <= 96 else 24
             w_c1 = w_c0 + shaft_w - 1
             w_wall = w_c1 + 1
             peak_r = usable_top + 2
@@ -2365,7 +2362,7 @@ def generate_tall_world_v3(
             w.deck(w_c1, w_wall + 1, peak_r, thick=1, ch="=")
             w.run_floor(w_wall + 1, w_wall + 2, peak_r)
 
-            mid_drop_c0 = 62
+            mid_drop_c0 = 62 if cols > 96 else max(w_wall + 14, (w_wall + div_c) // 2)
             mid_drop_c1 = mid_drop_c0 + shaft_w - 1
             r1 = _place_span(
                 w_wall + 3, mid_drop_c0 - 1, peak_r, +1, 0.42,
@@ -2527,10 +2524,11 @@ def generate_tall_world_v3(
         )
         if not hist_fps:
             return stage
+        valid_cnt += 1
         nov = novelty(extract_fingerprint(stage), hist_fps)
         if best is None or nov > best[0]:
             best = (nov, stage)
-        if nov >= 0.35 or attempt >= max_attempts - 1:
+        if nov >= 0.45 or valid_cnt >= 6 or attempt >= max_attempts - 1:
             break
 
     if best is not None:

@@ -14,7 +14,7 @@ if REPO_ROOT not in sys.path:
 
 from PIL import Image, ImageDraw
 
-from tools.adv_gen.challenges import FIREBAR_ARM_PX, PUP_HEART
+from tools.adv_gen.challenges import FIREBAR_ARM_PX, HZ_FIREBAR, HZ_VSAW, PUP_CRYSTAL, PUP_HEART
 from tools.adv_gen.physics import ARENA_Y_TOP, TileGrid
 from tools.adv_gen.validator import find_jump_path, find_ledges, validate_level
 from tools.adv_gen.visualizer import TILE_COLORS
@@ -83,7 +83,8 @@ def proof_path_edges(rows):
 
 
 def render_stage(rows, edges, title, subtitle, out_path, enemies=(), hazards=(),
-                  pickups=(), spawn=None, checkpoint=None, checkpoint2=None, boss_col=None, scale=3):
+                  pickups=(), spawn=None, checkpoint=None, checkpoint2=None, checkpoint3=None,
+                  boss_col=None, scale=3):
     nrows, ncols = len(rows), len(rows[0])
     ppt = 4 * scale
     f = ppt / 8.0
@@ -104,6 +105,12 @@ def render_stage(rows, edges, title, subtitle, out_path, enemies=(), hazards=(),
                 d.rectangle([x0, y0, x1, y0 + max(2, ppt // 3)], fill=color)
             elif ch == "^":
                 d.polygon([(x0, y1), ((x0 + x1) // 2, y0 + 2), (x1, y1)], fill=color)
+            elif ch == "v":
+                d.polygon([(x0, y0), ((x0 + x1) // 2, y1 - 2), (x1, y0)], fill=color)
+            elif ch == "<":
+                d.polygon([(x1, y0), (x0 + 2, (y0 + y1) // 2), (x1, y1)], fill=color)
+            elif ch == ">":
+                d.polygon([(x0, y0), (x1 - 2, (y0 + y1) // 2), (x0, y1)], fill=color)
             else:
                 d.rectangle([x0, y0, x1, y1], fill=color)
     # Player trace: validated hop spine, colored by move class.
@@ -131,17 +138,33 @@ def render_stage(rows, edges, title, subtitle, out_path, enemies=(), hazards=(),
             d.rectangle([X, Y, X + int(12 * f), Y + int(14 * f)], fill=(255, 140, 40), outline=(255, 255, 255))
     for h in hazards:
         kind, hx, hy = h[0], h[1], h[2]
+        hmin = h[3] if len(h) >= 5 else None
+        hmax = h[4] if len(h) >= 5 else None
         X, Y = int(hx * f), header_h + int((hy - ARENA_Y_TOP) * f)
-        if kind == 2:
+        if kind == HZ_FIREBAR:
             rr = int(FIREBAR_ARM_PX * f)
             d.ellipse([X - rr, Y - rr, X + rr, Y + rr], outline=(255, 120, 40))
             d.ellipse([X - 4, Y - 4, X + 4, Y + 4], fill=(255, 120, 40), outline=(255, 255, 255))
+        elif kind == HZ_VSAW:
+            if hmin is not None and hmax is not None:
+                y0 = header_h + int((hmin - ARENA_Y_TOP) * f)
+                y1 = header_h + int((hmax - ARENA_Y_TOP) * f)
+                d.line([(X, y0), (X, y1)], fill=(255, 180, 60), width=2)
+            d.ellipse([X - 5, Y - 5, X + 5, Y + 5], fill=(255, 190, 60), outline=(240, 60, 40))
         else:
+            if hmin is not None and hmax is not None:
+                d.line([(int(hmin * f), Y), (int(hmax * f), Y)], fill=(240, 220, 60), width=2)
             d.ellipse([X - 4, Y - 4, X + 4, Y + 4], fill=(255, 240, 90), outline=(220, 60, 40))
     for p in pickups:
         kind, X, Y = p[0], int(p[1] * f), header_h + int((p[2] - ARENA_Y_TOP) * f)
-        col = (255, 70, 120) if kind == PUP_HEART else (90, 220, 255)
-        d.rectangle([X, Y, X + int(10 * f), Y + int(10 * f)], fill=col, outline=(255, 255, 255))
+        if kind == PUP_CRYSTAL:
+            cx, cy = X + int(5 * f), Y + int(5 * f)
+            r = max(4, int(5 * f))
+            d.polygon([(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)],
+                      fill=(64, 255, 190), outline=(255, 255, 255))
+        else:
+            col = (255, 70, 120) if kind == PUP_HEART else (90, 220, 255)
+            d.rectangle([X, Y, X + int(10 * f), Y + int(10 * f)], fill=col, outline=(255, 255, 255))
 
     def marker(px, py, col, label):
         X, Y = int(px * f), header_h + int((py - ARENA_Y_TOP) * f)
@@ -154,6 +177,8 @@ def render_stage(rows, edges, title, subtitle, out_path, enemies=(), hazards=(),
         marker(checkpoint[0], checkpoint[1], (250, 230, 90), "CHK1")
     if checkpoint2 is not None and checkpoint2[0] > 0:
         marker(checkpoint2[0], checkpoint2[1], (250, 180, 70), "CHK2")
+    if checkpoint3 is not None and checkpoint3[0] > 0:
+        marker(checkpoint3[0], checkpoint3[1], (250, 140, 60), "CHK3")
     if boss_col is not None and boss_col > 0:
         gx = boss_col * ppt
         d.line([(gx, header_h), (gx, header_h + nrows * ppt)], fill=(240, 70, 60), width=2)
@@ -174,7 +199,7 @@ def main():
         stg_no = i + 1
         title = f"STAGE {stg_no}: {STAGE_NAMES[i]}"
         out = os.path.join(OUT_DIR, f"stage_map_{stg_no:02d}.png")
-        if name == PROOF_STAGE["name"]:
+        if name == PROOF_STAGE["name"] and len(gen_objs) < TOTAL_STAGES:
             edges = proof_path_edges(rows)
             render_stage(rows, edges, title, "hand-authored vertical proof ascent",
                          out, enemies=[(e[0], e[1], e[2]) for e in PROOF_STAGE["enemies"]],
@@ -191,10 +216,11 @@ def main():
                         f"EN={len(st.enemies)} HAZ={len(st.hazards)} PUP={len(st.pickups)}")
             render_stage(rows, st.validation.path_edges, title, subtitle, out,
                          enemies=[(e.kind, e.x, e.y) for e in st.enemies],
-                         hazards=[(h.kind, h.x, h.y) for h in st.hazards],
+                         hazards=[(h.kind, h.x, h.y, h.minx, h.maxx) for h in st.hazards],
                          pickups=[(p.kind, p.x, p.y) for p in st.pickups],
                          spawn=(24, sp_y), checkpoint=st.checkpoint,
                          checkpoint2=getattr(st, "checkpoint2", (0, 0)),
+                         checkpoint3=getattr(st, "checkpoint3", (0, 0)),
                          boss_col=st.boss_col)
             if i in z0_map:
                 _zn, zst = z0_map[i]
@@ -206,10 +232,11 @@ def main():
                 zout = os.path.join(OUT_DIR, f"stage_map_{stg_no:02d}_z0.png")
                 render_stage(zst.rows, zst.validation.path_edges, title, zsub, zout,
                              enemies=[(e.kind, e.x, e.y) for e in zst.enemies],
-                             hazards=[(h.kind, h.x, h.y) for h in zst.hazards],
+                             hazards=[(h.kind, h.x, h.y, h.minx, h.maxx) for h in zst.hazards],
                              pickups=[(p.kind, p.x, p.y) for p in zst.pickups],
                              spawn=(24, zsp_y), checkpoint=zst.checkpoint,
                              checkpoint2=getattr(zst, "checkpoint2", (0, 0)),
+                             checkpoint3=getattr(zst, "checkpoint3", (0, 0)),
                              boss_col=None)
 
 

@@ -3,6 +3,16 @@
 #include "splash_logo_map.h"
 
 unsigned char adv_boss_rush;
+unsigned char adv_hero;
+
+static const unsigned char adv_hero_trav[4] = { 13, 21, 22, 23 };
+
+static const char *hero_label(unsigned char h) {
+    if (h == 1) return "SAMURAI ";
+    if (h == 2) return "NINJA   ";
+    if (h == 3) return "ASHIGARU";
+    return "BOWKAI  ";
+}
 
 static void put_str(unsigned char x, unsigned char y, const char *s) {
     vram_adr(NTADR_A(x, y));
@@ -108,10 +118,10 @@ static void draw_torii_header(void) {
 
 void draw_title_screen_b0(void) {
     unsigned char i;
-    unsigned char attr[64];
+    unsigned char *attr = adv_attrs;
 
     MMC1_SET_CHR0(0);
-    mmc1_set_chr1(1);
+    mmc1_set_chr1(19);
     draw_torii_header();
 
     /* Big beveled BOWKAI logo (20x2 tiles at cols 6..25, rows 5..6) */
@@ -128,7 +138,8 @@ void draw_title_screen_b0(void) {
     put_str(6, 12, "8-BIT ARCHERY COMBAT");
     put_str(9, 14, "ADVENTURE MODE");
     put_str(9, 16, "MULTIPLAYER");
-    vram_adr(NTADR_A(7, title_sel ? 16 : 14));
+    put_str(9, 18, "SHOOTING RANGE");
+    vram_adr(NTADR_A(7, (unsigned char)(14 + (title_sel << 1))));
     vram_put(TILE_CURSOR);
 
     /* Bottom scenic Torii & garden diorama (rows 19..23) */
@@ -176,20 +187,15 @@ void draw_title_screen_b0(void) {
 }
 
 void build_title_cur_b0(unsigned char *buf, unsigned char sel) {
-    unsigned int a0 = NTADR_A(7, 14);
-    unsigned int a1 = NTADR_A(7, 16);
-    buf[0] = (unsigned char)(a0 >> 8);
-    buf[1] = (unsigned char)(a0 & 0xFF);
-    buf[2] = sel ? TILE_EMPTY : TILE_CURSOR;
-    buf[3] = (unsigned char)(a1 >> 8);
-    buf[4] = (unsigned char)(a1 & 0xFF);
-    buf[5] = sel ? TILE_CURSOR : TILE_EMPTY;
-    buf[6] = NT_UPD_EOF;
+    /* NTADR_A(7,14)=$21C7, NTADR_A(7,16)=$2207, NTADR_A(7,18)=$2247 */
+    buf[0] = 0x21; buf[1] = 0xC7; buf[2] = (sel == 0) ? TILE_CURSOR : TILE_EMPTY;
+    buf[3] = 0x22; buf[4] = 0x07; buf[5] = (sel == 1) ? TILE_CURSOR : TILE_EMPTY;
+    buf[6] = 0x22; buf[7] = 0x47; buf[8] = (sel == 2) ? TILE_CURSOR : TILE_EMPTY;
+    buf[9] = NT_UPD_EOF;
 }
 
 void draw_menu_screen_b0(void) {
     unsigned char i;
-    unsigned char attr[64];
 
     MMC1_SET_CHR0(0);
     draw_torii_header();
@@ -202,7 +208,10 @@ void draw_menu_screen_b0(void) {
 
     if (game_mode == MODE_ADVENTURE) {
         char stg[13];
+        mmc1_set_chr1(adv_hero_trav[adv_hero & 3]);
         fmt_adv_stage(stg);
+        put_str(8, 9,  "HERO     :");
+        put_str(19, 9,  hero_label(adv_hero));
         put_str(8, 11, "STAGE    :");
         put_str(19, 11, stg);
         put_str(8, 13, "GODMODE  :");
@@ -255,18 +264,17 @@ void draw_menu_screen_b0(void) {
         for (i = 0; i < 4; i++) put_str(4, (unsigned char)(24 + i), ft[i]);
     }
 
-    /* Attributes: Pal 0 for Torii/Lantern/Title, Pal 3 gold for menu & controls */
-    for (i = 0; i < 64; i++) attr[i] = 0xFF; /* Pal 3 default */
-    /* Rows 0..7 (attr 0..15): Pal 0 warm vermilion/cream */
-    for (i = 0; i < 16; i++) attr[i] = 0x00;
+    /* Attributes: Pal 0 for Torii/Lantern/Title (rows 0..7), Pal 3 gold for menu & controls */
     vram_adr(0x23C0);
-    vram_write(attr, 64);
+    vram_fill(0x00, 16);
+    vram_fill(0xFF, 48);
 }
 
 static const unsigned char menu_cur_rows[12] = {9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22};
 
 static unsigned char menu_cur_row(unsigned char c) {
     if (game_mode == MODE_ADVENTURE) {
+        if (c == 8)  return 9;
         if (c == 5)  return 11;
         if (c == 6)  return 13;
         if (c == 7)  return 15;
@@ -369,8 +377,13 @@ void build_menu_vram_update_b0(unsigned char *buf, unsigned char old_cur, unsign
                 len = 6;
             }
         } else if (new_cur == 8) {
-            s = turbo_mode ? "TURBO " : "NORMAL";
-            len = 6;
+            if (game_mode == MODE_ADVENTURE) {
+                s = hero_label(adv_hero);
+                len = 8;
+            } else {
+                s = turbo_mode ? "TURBO " : "NORMAL";
+                len = 6;
+            }
         } else if (new_cur == 9) {
             s = variant_label(variant_mode);
             len = 9;
@@ -402,7 +415,8 @@ unsigned char handle_menu_b0(unsigned char *buf) {
 
     if (trig & PAD_UP) {
         if (game_mode == MODE_ADVENTURE) {
-            if (menu_cursor == 5) menu_cursor = 11;
+            if (menu_cursor == 8) menu_cursor = 11;
+            else if (menu_cursor == 5) menu_cursor = 8;
             else if (menu_cursor == 6) menu_cursor = 5;
             else if (menu_cursor == 7) menu_cursor = 6;
             else if (menu_cursor == 10) menu_cursor = 7;
@@ -415,11 +429,12 @@ unsigned char handle_menu_b0(unsigned char *buf) {
         sfx_trigger_b0(SFX_MENU);
     } else if (trig & PAD_DOWN) {
         if (game_mode == MODE_ADVENTURE) {
-            if (menu_cursor == 5) menu_cursor = 6;
+            if (menu_cursor == 8) menu_cursor = 5;
+            else if (menu_cursor == 5) menu_cursor = 6;
             else if (menu_cursor == 6) menu_cursor = 7;
             else if (menu_cursor == 7) menu_cursor = 10;
             else if (menu_cursor == 10) menu_cursor = 11;
-            else menu_cursor = 5;
+            else menu_cursor = 8;
         } else if (game_mode == MODE_TRIALS && menu_cursor == 0) {
             menu_cursor = 5;
         } else {
@@ -456,7 +471,12 @@ unsigned char handle_menu_b0(unsigned char *buf) {
                 bot_diff = (unsigned char)((bot_diff + 3 + d) % 3);
             }
         } else if (menu_cursor == 8) {
-            turbo_mode = !turbo_mode;
+            if (game_mode == MODE_ADVENTURE) {
+                adv_hero = (unsigned char)((adv_hero + 4 + d) & 3);
+                mmc1_set_chr1(adv_hero_trav[adv_hero]);
+            } else {
+                turbo_mode = !turbo_mode;
+            }
         } else if (menu_cursor == 9) {
             variant_mode = (unsigned char)((variant_mode + VAR_COUNT + d) % VAR_COUNT);
         } else {
@@ -512,6 +532,10 @@ void draw_hud_static_b0(void) {
         put_str(0, 1, "P1");
         vram_put(TILE_STAR_FULL);
         put_str(9, 1, "TRIALS  TGT:6  T:00");
+    } else if (game_mode == MODE_RANGE) {
+        put_str(0, 1, "P1");
+        vram_put(TILE_STAR_FULL);
+        put_str(8, 1, "RANGE:NORMAL  TGT:6");
     } else {
         for (i = 0; i < MAX_PLAYERS; i++) {
             unsigned char x = i << 3;
@@ -572,79 +596,80 @@ static unsigned char adv_tall_view_b0(void) {
     return (game_mode == MODE_ADVENTURE && adv.rows > 26);
 }
 
-/* Per-stage Adventure biome palettes: Japanese Village/Citadel/Temple, Desert, Alpine Ice */
+/* Per-stage Adventure biome palettes (Option 3A: balanced medium-bright skies per biome):
+   Pal 0 = Wood/Pagoda/Shrine/Sakura, Pal 1 = Ground/Forest/Snow, Pal 2 = Mt.Fuji/Clouds/Mountains, Pal 3 = HUD/Gold/Lanterns */
 static const unsigned char adv_bg_pals[ADV_STAGE_COUNT][16] = {
-    {   /* Stage 1: Bamboo Gauntlet (Japanese village & forest — earth/grass/torii) */
-        0x0F, 0x07, 0x16, 0x37,
-        0x0F, 0x07, 0x1A, 0x2A,
-        0x0F, 0x01, 0x11, 0x30,
-        0x0F, 0x08, 0x27, 0x30
+    {   /* Stage 1: Sakura Countryside (azure sky 0x21; Pal0 sakura/wood, Pal1 grass/dirt, Pal2 Fuji/water, Pal3 HUD/flowers) */
+        0x21, 0x07, 0x16, 0x35,
+        0x21, 0x07, 0x17, 0x2A,
+        0x21, 0x01, 0x11, 0x30,
+        0x21, 0x0F, 0x27, 0x30
     },
-    {   /* Stage 2: Oni Citadel (Japanese dark cobblestone fortress) */
-        0x0F, 0x06, 0x16, 0x27,
-        0x0F, 0x00, 0x10, 0x30,
-        0x0F, 0x02, 0x12, 0x30,
-        0x0F, 0x08, 0x27, 0x30
+    {   /* Stage 2: Bamboo Hills & Village Outskirts (highland sky 0x22; Pal0 wood/ladder/hut, Pal1 stone/iron, Pal2 bamboo/hills, Pal3 HUD) */
+        0x22, 0x07, 0x17, 0x27,
+        0x22, 0x00, 0x10, 0x20,
+        0x22, 0x09, 0x1A, 0x2A,
+        0x22, 0x0F, 0x27, 0x30
     },
-    {   /* Stage 3: Mist Temple (Japanese mossy mountain temple & shrine) */
-        0x0F, 0x07, 0x16, 0x37,
-        0x0F, 0x00, 0x1A, 0x30,
-        0x0F, 0x01, 0x11, 0x30,
-        0x0F, 0x08, 0x27, 0x30
+    {   /* Stage 3: Mountain Shrine & Temple Grounds (misty mountain sky 0x11; Pal0 torii/shoji, Pal1 stone, Pal2 Fuji/roof/trap, Pal3 HUD) */
+        0x11, 0x07, 0x16, 0x37,
+        0x11, 0x00, 0x10, 0x20,
+        0x11, 0x01, 0x1C, 0x30,
+        0x11, 0x0F, 0x27, 0x30
     },
-    {   /* Stage 4: Demon Spire (Hellish Volcanic Jigoku — basalt/lava/blood Torii) */
-        0x0F, 0x06, 0x16, 0x27,
-        0x0F, 0x00, 0x16, 0x27,
-        0x0F, 0x06, 0x16, 0x37,
-        0x0F, 0x08, 0x27, 0x30
+    {   /* Stage 4: Demon Spire (Hellish Volcanic Jigoku — blood-red sky 0x06) */
+        0x06, 0x0F, 0x16, 0x27,
+        0x06, 0x0F, 0x16, 0x27,
+        0x06, 0x0F, 0x16, 0x37,
+        0x06, 0x0F, 0x27, 0x30
     },
-    {   /* Stage 5: Frost Temple (Yuki-Onna Ice & Snow Level — crimson snow-draped Torii + glacier walls) */
-        0x0F, 0x07, 0x16, 0x30,
-        0x0F, 0x11, 0x21, 0x30,
-        0x0F, 0x02, 0x2C, 0x30,
-        0x0F, 0x08, 0x27, 0x30
+    {   /* Stage 5: Frost Temple (Yuki-Onna Winter Day — crisp arctic blue 0x11) */
+        0x11, 0x07, 0x16, 0x30,
+        0x11, 0x01, 0x21, 0x30,
+        0x11, 0x02, 0x2C, 0x30,
+        0x11, 0x0F, 0x27, 0x30
     },
-    {   /* Stage 6: Sky Shrine (Celestial Sky Palace — white marble, billowing clouds, imperial gold) */
-        0x0F, 0x08, 0x27, 0x30,
-        0x0F, 0x11, 0x2C, 0x30,
-        0x0F, 0x1C, 0x27, 0x30,
-        0x0F, 0x08, 0x27, 0x30
+    {   /* Stage 6: Sky Shrine (Celestial Sky Palace — radiant sky blue 0x21) */
+        0x21, 0x08, 0x27, 0x30,
+        0x21, 0x11, 0x2C, 0x30,
+        0x21, 0x1C, 0x27, 0x30,
+        0x21, 0x0F, 0x27, 0x30
     },
-    {   /* Stage 7: Tiger Lair (War-Torn Bone-Strewn Battlefield -> Gashadokuro BG uses Pal 3) */
+    {   /* Stage 7: Tiger Lair (War-Torn Night Battlefield -> Gashadokuro BG uses Pal 3 on 0x0F) */
         0x0F, 0x07, 0x16, 0x37,
         0x0F, 0x00, 0x10, 0x37,
         0x0F, 0x00, 0x10, 0x30,
         0x0F, 0x08, 0x27, 0x30
     },
-    {   /* Stage 8: Crimson Keep (Hellish Zone 0 + Yamata-no-Orochi BG uses Pal 2: emerald/crimson/gold) */
+    {   /* Stage 8: Crimson Keep (Hellish Zone 0 + Yamata-no-Orochi BG on 0x0F night sky) */
         0x0F, 0x06, 0x16, 0x27,
         0x0F, 0x00, 0x16, 0x27,
         0x0F, 0x1A, 0x16, 0x37,
         0x0F, 0x08, 0x27, 0x30
     },
-    {   /* Stage 9: Iron Pagoda (Besieged War-Torn Stone Pagoda — Nure-onna) */
-        0x0F, 0x06, 0x16, 0x37,
-        0x0F, 0x00, 0x10, 0x37,
-        0x0F, 0x02, 0x12, 0x30,
-        0x0F, 0x08, 0x27, 0x30
+    {   /* Stage 9: Iron Pagoda (Besieged War-Torn Pagoda — stormy midnight sky 0x02) */
+        0x02, 0x06, 0x16, 0x37,
+        0x02, 0x0F, 0x10, 0x37,
+        0x02, 0x01, 0x12, 0x30,
+        0x02, 0x0F, 0x27, 0x30
     },
-    {   /* Stage 10: Ember Dunes (Hellish Volcanic Inferno — Oni 12 HP rematch) */
-        0x0F, 0x06, 0x16, 0x27,
-        0x0F, 0x00, 0x16, 0x27,
-        0x0F, 0x06, 0x16, 0x37,
-        0x0F, 0x08, 0x27, 0x30
+    {   /* Stage 10: Ember Dunes (Hellish Volcanic Inferno — fiery crimson sky 0x06) */
+        0x06, 0x0F, 0x16, 0x27,
+        0x06, 0x0F, 0x16, 0x27,
+        0x06, 0x0F, 0x16, 0x37,
+        0x06, 0x0F, 0x27, 0x30
     },
-    {   /* Stage 11: Winter Palace (Yuki-Onna finale Snow & Ice Level) */
-        0x0F, 0x0C, 0x1C, 0x30,
-        0x0F, 0x11, 0x21, 0x30,
-        0x0F, 0x02, 0x2C, 0x30,
-        0x0F, 0x08, 0x27, 0x30
+    {   /* Stage 11: Winter Palace (Yuki-Onna Finale — deep arctic twilight 0x01) */
+        0x01, 0x0C, 0x1C, 0x30,
+        0x01, 0x11, 0x21, 0x30,
+        0x01, 0x02, 0x2C, 0x30,
+        0x01, 0x0F, 0x27, 0x30
     },
-    {   /* Stage 12: Sky Ascent (Tall Celestial Sky Palace climb) */
-        0x0F, 0x08, 0x27, 0x30,
-        0x0F, 0x11, 0x2C, 0x30,
-        0x0F, 0x1C, 0x27, 0x30,
-        0x0F, 0x08, 0x27, 0x30
+    {   /* Stage 12: Sky Ascent (Tall Celestial Sky Palace — radiant sky blue 0x21) */
+        0x21, 0x08, 0x27, 0x30,
+        0x21, 0x11, 0x2C, 0x30,
+        0x21, 0x1C, 0x27, 0x30,
+        0x21, 0x0F, 0x27, 0x30
     }
 };
 
@@ -675,14 +700,16 @@ const char *adv_stage_name_b0(unsigned char stage) {
    caller has mapped another bank (e.g. BANK2 for the view restore). Do NOT
    return the BANK0 table pointer directly: palettes would read from whatever
    bank happens to be mapped at NMI time. */
+#define ADV_OV_PALS
+#include "adv_overrides.h"
+
 static unsigned char adv_bg_pal_buf[16];
 const unsigned char *adv_bg_pal_b0(unsigned char stage) {
-    unsigned char i;
+    unsigned char i, st, ov;
     const unsigned char *s;
-    /* Direct index: every stage (including the proof ascent) has its own
-       palette row; the old & 7 alias sent stage 8 to stage 0's palette and
-       left the proof row all zero. */
-    s = adv_bg_pals[(stage >= ADV_STAGE_COUNT) ? 0 : stage];
+    st = (stage >= ADV_STAGE_COUNT) ? 0 : stage;
+    ov = adv_pal_ov_idx[(unsigned char)((st << 1) | (adv.has_portal ? 0 : 1))];
+    s = (ov != 0xFF) ? adv_pal_ov_tbl[ov] : adv_bg_pals[st];
     for (i = 0; i < 16; i++) adv_bg_pal_buf[i] = s[i];
     return adv_bg_pal_buf;
 }
@@ -732,6 +759,9 @@ void adv_draw_banner_b0(const char *line1, const char *line2) {
 
 /* HUD tile refresh: lives here (BANK0) so the fixed bank keeps room. */
 static const unsigned char hud_nt_lsb[4] = { 0x23, 0x2B, 0x33, 0x3B };
+static const char range_arr_lbl[6][6] = {
+    "NORMAL", "BOMB  ", "BOLT  ", "PRISM ", "DRILL ", "BRAMBL"
+};
 
 void refresh_hud_vram_b0(void) {
     static unsigned char r_i, r_pos, r_mask, r_am;
@@ -760,6 +790,39 @@ void refresh_hud_vram_b0(void) {
             vram_buf[r_pos++] = 2;
             vram_buf[r_pos++] = '0' + (trials_sec / 10);
             vram_buf[r_pos++] = '0' + (trials_sec % 10);
+        }
+    } else if (game_mode == MODE_RANGE) {
+        if (r_mask & 0x41) {
+            vram_buf[r_pos++] = 0x20 | NT_UPD_HORZ;
+            vram_buf[r_pos++] = 0x23;
+            vram_buf[r_pos++] = 4;
+            vram_buf[r_pos++] = '0' + trials_rem;
+            r_am = p_ammo[0];
+            vram_buf[r_pos++] = (r_am > 0) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
+            vram_buf[r_pos++] = (r_am > 1) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
+            vram_buf[r_pos++] = (r_am > 2) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
+
+            r_am = p_arrtype[0];
+            if (r_am > 5) r_am = 0;
+            vram_buf[r_pos++] = 0x20 | NT_UPD_HORZ;
+            vram_buf[r_pos++] = 0x2E; /* col 14, row 1: right after "RANGE:" */
+            vram_buf[r_pos++] = 6;
+            for (r_i = 0; r_i < 6; r_i++) vram_buf[r_pos++] = (unsigned char)range_arr_lbl[r_am][r_i];
+
+            vram_buf[r_pos++] = 0x20;
+            vram_buf[r_pos++] = 0x3A; /* col 26, row 1: TGT digit */
+            vram_buf[r_pos++] = '0' + trials_rem;
+        }
+        if (r_mask & 0x20) {
+            /* Restore the 4 destructible cracked blocks in Shooting Range */
+            static const unsigned int rc_adr[4] = {
+                NTADR_A(10, 17), NTADR_A(10, 18), NTADR_A(21, 17), NTADR_A(21, 18)
+            };
+            for (r_i = 0; r_i < 4; r_i++) {
+                vram_buf[r_pos++] = (unsigned char)(rc_adr[r_i] >> 8);
+                vram_buf[r_pos++] = (unsigned char)(rc_adr[r_i] & 0xFF);
+                vram_buf[r_pos++] = TILE_CRACKED;
+            }
         }
     } else {
         for (r_i = 0; r_i < MAX_PLAYERS; r_i++) {
@@ -794,6 +857,24 @@ void refresh_hud_vram_b0(void) {
         vram_buf[r_pos] = NT_UPD_EOF;
         set_vram_update(vram_buf);
     }
+}
+
+void draw_range_banner_b0(void) {
+    draw_banner_b0("SHOOTING RANGE", "PICK ARROWS & SHOOT!");
+}
+
+void draw_pause_banner_b0(void) {
+    if (game_mode == MODE_ADVENTURE) {
+        adv_draw_banner_b0("PAUSED", "START:GO   SELECT:MENU");
+    } else if (game_mode == MODE_RANGE) {
+        draw_banner_b0("PAUSED", "START:GO  SELECT:TITLE");
+    } else {
+        draw_banner_b0("PAUSED", "START:GO   SELECT:MENU");
+    }
+}
+
+void draw_trials_fail_b0(void) {
+    draw_banner_b0("TRY AGAIN!", "RETRYING TRIAL...");
 }
 
 void draw_banner_b0(const char *line1, const char *line2) {
@@ -859,3 +940,36 @@ void init_title_demo_b0(void) {
 
 unsigned char orochi_ox, orochi_oy, orochi_tx, orochi_ty, orochi_cx, orochi_cy;
 unsigned char pup_msg_id, pup_msg_tmr, pup_msg_p;
+
+void build_match_award_b0(char *out) {
+    unsigned char i, pid = 0, best_s = 0, best_c = 0, best_k = 0, best_sh = 0;
+    unsigned char si = 0, ci = 0, ki = 0, shi = 0;
+    const char *tag = "SURVIVOR";
+    char *p;
+    for (i = 0; i < MAX_PLAYERS; i++) {
+        if (!p_active[i]) continue;
+        if (stat_catches[i] > best_c) { best_c = stat_catches[i]; ci = i; }
+        if (stat_stomps[i] > best_s)  { best_s = stat_stomps[i];  si = i; }
+        if (stat_kills[i] > best_k)   { best_k = stat_kills[i];   ki = i; }
+        if (stat_shots[i] > best_sh)  { best_sh = stat_shots[i]; shi = i; }
+    }
+    if (best_s)       { pid = si; tag = "STOMPER"; }
+    else if (best_c)  { pid = ci; tag = "CATCH KING"; }
+    else if (best_k)  { pid = ki; tag = "SHARPSHOOTER"; }
+    else if (best_sh) { pid = shi; tag = "TRIGGER HAPPY"; }
+    out[0] = 'P'; out[1] = '1' + pid; out[2] = ':'; out[3] = ' ';
+    p = out + 4;
+    while (*tag) *p++ = *tag++;
+    *p = '\0';
+}
+
+void build_adv_award_b0(char *abuf, unsigned char hits, unsigned char s) {
+    abuf[0]='H'; abuf[1]='I'; abuf[2]='T'; abuf[3]='S'; abuf[4]=':';
+    abuf[5]='0' + (hits / 10);
+    abuf[6]='0' + (hits % 10);
+    abuf[7]=' '; abuf[8]=' '; abuf[9]='T'; abuf[10]='I'; abuf[11]='M'; abuf[12]='E'; abuf[13]=':';
+    abuf[14]='0' + (s / 100);
+    abuf[15]='0' + ((s / 10) % 10);
+    abuf[16]='0' + (s % 10);
+    abuf[17]='S'; abuf[18]='\0';
+}

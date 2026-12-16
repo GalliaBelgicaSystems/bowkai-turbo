@@ -38,24 +38,6 @@ unsigned char bank_adv_col(unsigned int wx, unsigned int wy, unsigned char tall)
     return c;
 }
 
-/* BANK5 gated scroll store (tall PLAY only; banners/menus use scroll()
-   directly from fixed code). Lives in BANK5 (free space); the fixed
-   caller only pays the switch pair on round-in/unpause transitions. */
-void bank_tall_scroll(void) {
-    unsigned char back = mmc1_bank;
-    mmc1_set_bank(5);
-    tall_store_scroll_b5();
-    mmc1_set_bank(back);
-}
-
-/* BANK5 adventure actors: enemies, hazards, pickups, boss AI. */
-void bank_adv_actors(void) {
-    unsigned char back = mmc1_bank;
-    mmc1_set_bank(5);
-    adv_step_enemies_boss_b5();
-    mmc1_set_bank(back);
-}
-
 /* BANK5 combined work: actors + optional tall streamer in one switch pair.
    adv_step_b1 calls actors every frame and the streamer when vram_ok; doing
    both under one BANK5 mapping saves a full switch pair (~200+ cycles) per
@@ -70,14 +52,6 @@ unsigned char bank_adv_work(unsigned char *vbuf, unsigned char pos, unsigned cha
     tall_store_scroll_b5();
     mmc1_set_bank(back);
     return pos;
-}
-
-/* BANK1 adventure sprite HUD (tall stages). */
-void bank_adv_hud(void) {
-    unsigned char back = mmc1_bank;
-    mmc1_set_bank(1);
-    adv_draw_hud_b1();
-    mmc1_set_bank(back);
 }
 
 /* BANK1 player damage (owned by the bank-1 adventure state machine). */
@@ -113,14 +87,6 @@ void bank_sfx(unsigned char id) {
     mmc1_set_bank(back);
 }
 
-/* BANK6 CPU bot. */
-void bank_bot_update(void) {
-    unsigned char back = mmc1_bank;
-    mmc1_set_bank(6);
-    bot_update_all_b6();
-    mmc1_set_bank(back);
-}
-
 /* BANK3 arenas (maps + labels); callers are in the fixed bank / BANK0. */
 void bank_arena_load(unsigned char idx) {
     unsigned char back = mmc1_bank;
@@ -147,5 +113,13 @@ void bank_arena_label(unsigned char idx, char *out, unsigned char max) {
     unsigned char back = mmc1_bank;
     mmc1_set_bank(3);
     arena_menu_label_b3(idx, out, max);
+    mmc1_set_bank(back);
+}
+
+/* BANK6 Running Ninja enemy AI (12KB free in BANK6, saves BANK5 space). */
+void bank_step_ninjas_b6(void) {
+    unsigned char back = mmc1_bank;
+    mmc1_set_bank(6);
+    adv_step_ninjas_b6();
     mmc1_set_bank(back);
 }

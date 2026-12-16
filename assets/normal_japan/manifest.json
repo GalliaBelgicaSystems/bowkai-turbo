@@ -1,0 +1,398 @@
+{
+  "source": "assets/reference/normal-japan.png",
+  "filter": "nearest",
+  "assets": {
+    "grass_01": {
+      "file": "assets/normal_japan/grass_01.png",
+      "width": 128,
+      "height": 69,
+      "layer": "solid",
+      "collision": "full"
+    },
+    "grass_02": {
+      "file": "assets/normal_japan/grass_02.png",
+      "width": 128,
+      "height": 69,
+      "layer": "solid",
+      "collision": "full"
+    },
+    "slope_l": {
+      "file": "assets/normal_japan/slope_l.png",
+      "width": 133,
+      "height": 137,
+      "layer": "slope",
+      "collision": "slope_l"
+    },
+    "slope_r": {
+      "file": "assets/normal_japan/slope_r.png",
+      "width": 134,
+      "height": 137,
+      "layer": "slope",
+      "collision": "slope_r"
+    },
+    "grass_ledge": {
+      "file": "assets/normal_japan/grass_ledge.png",
+      "width": 274,
+      "height": 137,
+      "layer": "solid",
+      "collision": "full"
+    },
+    "dirt_corner_l": {
+      "file": "assets/normal_japan/dirt_corner_l.png",
+      "width": 128,
+      "height": 137,
+      "layer": "solid",
+      "collision": "full"
+    },
+    "dirt_corner_r": {
+      "file": "assets/normal_japan/dirt_corner_r.png",
+      "width": 128,
+      "height": 137,
+      "layer": "solid",
+      "collision": "full"
+    },
+    "dirt_fill_01": {
+      "file": "assets/normal_japan/dirt_fill_01.png",
+      "width": 128,
+      "height": 137,
+      "layer": "solid",
+      "collision": "full"
+    },
+    "dirt_fill_02": {
+      "file": "assets/normal_japan/dirt_fill_02.png",
+      "width": 128,
+      "height": 137,
+      "layer": "solid",
+      "collision": "full"
+    },
+    "water_01": {
+      "file": "assets/normal_japan/water_01.png",
+      "width": 128,
+      "height": 96,
+      "layer": "hazard_water",
+      "collision": "hazard"
+    },
+    "water_02": {
+      "file": "assets/normal_japan/water_02.png",
+      "width": 128,
+      "height": 96,
+      "layer": "hazard_water",
+      "collision": "hazard"
+    },
+    "spike_wood": {
+      "file": "assets/normal_japan/spike_wood.png",
+      "width": 130,
+      "height": 117,
+      "layer": "hazard_spike",
+      "collision": "hazard"
+    },
+    "spike_iron": {
+      "file": "assets/normal_japan/spike_iron.png",
+      "width": 129,
+      "height": 101,
+      "layer": "hazard_spike",
+      "collision": "hazard"
+    },
+    "spike_ceiling": {
+      "file": "assets/normal_japan/spike_ceiling.png",
+      "width": 129,
+      "height": 102,
+      "layer": "hazard_spike",
+      "collision": "hazard"
+    },
+    "spike_trap": {
+      "file": "assets/normal_japan/spike_trap.png",
+      "width": 134,
+      "height": 137,
+      "layer": "hazard_spike",
+      "collision": "hazard"
+    },
+    "stone_block_01": {
+      "file": "assets/normal_japan/stone_block_01.png",
+      "width": 128,
+      "height": 137,
+      "layer": "solid",
+      "collision": "full"
+    },
+    "stone_block_02": {
+      "file": "assets/normal_japan/stone_block_02.png",
+      "width": 128,
+      "height": 137,
+      "layer": "solid",
+      "collision": "full"
+    },
+    "stone_stairs": {
+      "file": "assets/normal_japan/stone_stairs.png",
+      "width": 276,
+      "height": 137,
+      "layer": "solid",
+      "collision": "full"
+    },
+    "wood_plank_01": {
+      "file": "assets/normal_japan/wood_plank_01.png",
+      "width": 278,
+      "height": 69,
+      "layer": "oneway",
+      "collision": "oneway"
+    },
+    "wood_plank_02": {
+      "file": "assets/normal_japan/wood_plank_02.png",
+      "width": 274,
+      "height": 69,
+      "layer": "oneway",
+      "collision": "oneway"
+    },
+    "wood_bridge": {
+      "file": "assets/normal_japan/wood_bridge.png",
+      "width": 422,
+      "height": 136,
+      "layer": "oneway",
+      "collision": "oneway"
+    },
+    "ladder": {
+      "file": "assets/normal_japan/ladder.png",
+      "width": 96,
+      "height": 137,
+      "layer": "climbable",
+      "collision": "ladder"
+    },
+    "wood_fence": {
+      "file": "assets/normal_japan/wood_fence.png",
+      "width": 270,
+      "height": 122,
+      "layer": "decor_arch",
+      "collision": "none"
+    },
+    "bamboo_fence": {
+      "file": "assets/normal_japan/bamboo_fence.png",
+      "width": 272,
+      "height": 131,
+      "layer": "decor_arch",
+      "collision": "none"
+    },
+    "sakura_tree_lg": {
+      "file": "assets/normal_japan/sakura_tree_lg.png",
+      "width": 474,
+      "height": 251,
+      "layer": "decor_foliage",
+      "collision": "none"
+    },
+    "sakura_tree_md": {
+      "file": "assets/normal_japan/sakura_tree_md.png",
+      "width": 266,
+      "height": 222,
+      "layer": "decor_foliage",
+      "collision": "none"
+    },
+    "sakura_bush": {
+      "file": "assets/normal_japan/sakura_bush.png",
+      "width": 184,
+      "height": 113,
+      "layer": "decor_foliage",
+      "collision": "none"
+    },
+    "pine_tree": {
+      "file": "assets/normal_japan/pine_tree.png",
+      "width": 313,
+      "height": 235,
+      "layer": "decor_foliage",
+      "collision": "none"
+    },
+    "bamboo_stalks": {
+      "file": "assets/normal_japan/bamboo_stalks.png",
+      "width": 431,
+      "height": 207,
+      "layer": "decor_foliage",
+      "collision": "none"
+    },
+    "flower_yellow": {
+      "file": "assets/normal_japan/flower_yellow.png",
+      "width": 266,
+      "height": 90,
+      "layer": "decor_foliage",
+      "collision": "none"
+    },
+    "flower_pink": {
+      "file": "assets/normal_japan/flower_pink.png",
+      "width": 264,
+      "height": 79,
+      "layer": "decor_foliage",
+      "collision": "none"
+    },
+    "temple_roof": {
+      "file": "assets/normal_japan/temple_roof.png",
+      "width": 472,
+      "height": 201,
+      "layer": "decor_arch",
+      "collision": "none"
+    },
+    "shoji_wall_01": {
+      "file": "assets/normal_japan/shoji_wall_01.png",
+      "width": 326,
+      "height": 201,
+      "layer": "decor_arch",
+      "collision": "none"
+    },
+    "shoji_wall_02": {
+      "file": "assets/normal_japan/shoji_wall_02.png",
+      "width": 303,
+      "height": 201,
+      "layer": "decor_arch",
+      "collision": "none"
+    },
+    "torii_gate": {
+      "file": "assets/normal_japan/torii_gate.png",
+      "width": 297,
+      "height": 201,
+      "layer": "decor_arch",
+      "collision": "none"
+    },
+    "stone_lantern": {
+      "file": "assets/normal_japan/stone_lantern.png",
+      "width": 97,
+      "height": 201,
+      "layer": "decor_arch",
+      "collision": "none"
+    },
+    "paper_lantern": {
+      "file": "assets/normal_japan/paper_lantern.png",
+      "width": 68,
+      "height": 115,
+      "layer": "decor_arch",
+      "collision": "none"
+    },
+    "wood_fence_low": {
+      "file": "assets/normal_japan/wood_fence_low.png",
+      "width": 241,
+      "height": 201,
+      "layer": "decor_arch",
+      "collision": "none"
+    },
+    "bamboo_fence_low": {
+      "file": "assets/normal_japan/bamboo_fence_low.png",
+      "width": 261,
+      "height": 201,
+      "layer": "decor_arch",
+      "collision": "none"
+    },
+    "mt_fuji_imposing": {
+      "file": "assets/normal_japan/mt_fuji_imposing.png",
+      "width": 882,
+      "height": 180,
+      "layer": "parallax_far",
+      "collision": "none"
+    },
+    "clouds_puffy": {
+      "file": "assets/normal_japan/clouds_puffy.png",
+      "width": 758,
+      "height": 179,
+      "layer": "parallax_far",
+      "collision": "none"
+    },
+    "bg_pagoda": {
+      "file": "assets/normal_japan/bg_pagoda.png",
+      "width": 133,
+      "height": 170,
+      "layer": "parallax_far",
+      "collision": "none"
+    },
+    "signpost": {
+      "file": "assets/normal_japan/signpost.png",
+      "width": 102,
+      "height": 117,
+      "layer": "decor_arch",
+      "collision": "none"
+    },
+    "stone_marker": {
+      "file": "assets/normal_japan/stone_marker.png",
+      "width": 87,
+      "height": 107,
+      "layer": "decor_arch",
+      "collision": "none"
+    },
+    "bridge_post": {
+      "file": "assets/normal_japan/bridge_post.png",
+      "width": 124,
+      "height": 119,
+      "layer": "decor_arch",
+      "collision": "none"
+    },
+    "bg_rice_paddy": {
+      "file": "assets/normal_japan/bg_rice_paddy.png",
+      "width": 184,
+      "height": 64,
+      "layer": "parallax_mid",
+      "collision": "none"
+    },
+    "bg_rice_terrace_l": {
+      "file": "assets/normal_japan/bg_rice_terrace_l.png",
+      "width": 185,
+      "height": 113,
+      "layer": "parallax_mid",
+      "collision": "none"
+    },
+    "bg_rice_terrace_r": {
+      "file": "assets/normal_japan/bg_rice_terrace_r.png",
+      "width": 184,
+      "height": 112,
+      "layer": "parallax_mid",
+      "collision": "none"
+    },
+    "bg_crop_field": {
+      "file": "assets/normal_japan/bg_crop_field.png",
+      "width": 185,
+      "height": 89,
+      "layer": "parallax_mid",
+      "collision": "none"
+    },
+    "bg_field_hill": {
+      "file": "assets/normal_japan/bg_field_hill.png",
+      "width": 184,
+      "height": 100,
+      "layer": "parallax_mid",
+      "collision": "none"
+    },
+    "bg_farmhouse_minka": {
+      "file": "assets/normal_japan/bg_farmhouse_minka.png",
+      "width": 162,
+      "height": 97,
+      "layer": "parallax_mid",
+      "collision": "none"
+    },
+    "bg_village_hut": {
+      "file": "assets/normal_japan/bg_village_hut.png",
+      "width": 136,
+      "height": 86,
+      "layer": "parallax_mid",
+      "collision": "none"
+    },
+    "bg_rice_haza": {
+      "file": "assets/normal_japan/bg_rice_haza.png",
+      "width": 168,
+      "height": 85,
+      "layer": "parallax_mid",
+      "collision": "none"
+    },
+    "bg_hill_bamboo": {
+      "file": "assets/normal_japan/bg_hill_bamboo.png",
+      "width": 185,
+      "height": 117,
+      "layer": "parallax_mid",
+      "collision": "none"
+    },
+    "bg_hill_trees": {
+      "file": "assets/normal_japan/bg_hill_trees.png",
+      "width": 184,
+      "height": 99,
+      "layer": "parallax_mid",
+      "collision": "none"
+    },
+    "bg_distant_shrine": {
+      "file": "assets/normal_japan/bg_distant_shrine.png",
+      "width": 184,
+      "height": 103,
+      "layer": "parallax_far",
+      "collision": "none"
+    }
+  }
+}

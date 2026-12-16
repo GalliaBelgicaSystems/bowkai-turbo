@@ -11,6 +11,8 @@ unsigned int  adv_cp_x;
 unsigned int  adv_cp_y;
 
 #include "adventure_levels.h"
+#define ADV_OV_CHR0
+#include "adv_overrides.h"
 
 /* Boss init: type, HP, x offset from boss_cam_x, y, vx, vy, opening timer,
    grounded, y-from-floor. Tall stages (mixed snakes 8-10, proof ascent 11)
@@ -31,37 +33,39 @@ typedef struct {
 #define BOSS_F_YFLOOR 0x02
 
 static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
-    /* Stage 1 (Bamboo Gauntlet, Japanese village): Daitengu airborne opener */
-    { BOSS_TENGU,      6,  168, 84,  -1, 1, 50, 0 },
-    /* Stage 2 (Oni Citadel, Japanese stone castle): Oni club-smash & jump-slam */
-    { BOSS_ONI,        8,  176, 168, -1, 0, 38, BOSS_F_GND },
-    /* Stage 3 (Mist Temple, Japanese shrine): Tsuchigumo dangling center spider */
-    { BOSS_TSUCHIGUMO, 8,  112, 84,   0, 1, 44, 0 },
-    /* Stage 4 (Demon Spire, desert ruins): Tamamo-no-Mae 9-tailed fox */
-    { BOSS_TAMAMO,     10, 176, 168, -2, 0, 35, BOSS_F_GND | BOSS_F_YFLOOR },
-    /* Stage 5 (Frost Temple, snow & ice): Yuki-Onna floating bullet-hell ice spirit */
-    { BOSS_YUKIONNA,   10, 168, 84,  -1, 1, 44, 0 },
-    /* Stage 6 (Sky Shrine, Japanese shrine): Kenshin alpine duel (tall arena floor) */
-    { BOSS_KENSHIN,    8,  168, 84,  -2, 1, 44, BOSS_F_YFLOOR },
+    /* Stage 1 (Bamboo Gauntlet, Japanese village): Daitengu airborne opener (48x48) */
+    { BOSS_TENGU,      6,  160, 72,  -1, 1, 50, 0 },
+    /* Stage 2 (Oni Citadel, Japanese stone castle): Oni club-smash & jump-slam (48x48) */
+    { BOSS_ONI,        8,  168, 152, -1, 0, 38, BOSS_F_GND },
+    /* Stage 3 (Mist Temple, Japanese shrine): Tsuchigumo crawling web spider (48x48) */
+    { BOSS_TSUCHIGUMO, 8,  104, 72,  -1, 1, 44, 0 },
+    /* Stage 4 (Demon Spire, desert ruins): Tamamo-no-Mae 9-tailed fox (48x48) */
+    { BOSS_TAMAMO,     10, 168, 152, -2, 0, 35, BOSS_F_GND | BOSS_F_YFLOOR },
+    /* Stage 5 (Frost Temple, snow & ice): Yuki-Onna floating bullet-hell ice spirit (48x48) */
+    { BOSS_YUKIONNA,   10, 160, 72,  -1, 1, 44, 0 },
+    /* Stage 6 (Sky Shrine, celestial clouds): Raijin Thunder God (48x48) */
+    { BOSS_RAIJIN,     10, 160, 52,  -2, 0, 38, BOSS_F_YFLOOR },
     /* Stage 7 (Tiger Lair): Gashadokuro full-height Kraid-style giant skeleton */
     { BOSS_GASHADOKURO, 12, 160, 48,   0, 0, 18, 0 },
     /* Stage 8 (Crimson Keep): Yamata-no-Orochi full-screen 8-headed hydra in BG */
     { BOSS_OROCHI_FULL, 12,  22, 98,   0, 0, 44, 0 },
-    /* Stage 9 (Iron Pagoda, Japanese pagoda): Nure-onna flying hole-to-hole serpent */
-    { BOSS_NUREONNA,   12, 172, 84,   0, 0, 28, BOSS_F_YFLOOR },
-    /* Stage 10 (Ember Dunes, desert): Oni 12 HP rematch (tall arena floor) */
-    { BOSS_ONI,        12, 176, 168, -2, 0, 30, BOSS_F_GND | BOSS_F_YFLOOR },
-    /* Stage 11 (Winter Palace, snow & ice): Yuki-Onna 12 HP finale (tall arena floor) */
-    { BOSS_YUKIONNA,   12, 168, 84,  -2, 1, 34, BOSS_F_YFLOOR },
-    /* Stage 12 (Sky Ascent, tall Japanese climb): Kenshin over scanned summit floor */
-    { BOSS_KENSHIN,    8,  120, 0,   -2, 1, 44, BOSS_F_YFLOOR }
+    /* Stage 9 (Iron Pagoda, Japanese pagoda): Nure-onna flying hole-to-hole serpent (48x48) */
+    { BOSS_NUREONNA,   12, 164, 72,   0, 0, 28, BOSS_F_YFLOOR },
+    /* Stage 10 (Ember Dunes, volcanic cavern): Ushi-oni Armored Ox-Spider (48x48) */
+    { BOSS_USHIONI,    12, 168, 152, -1, 0, 36, BOSS_F_GND | BOSS_F_YFLOOR },
+    /* Stage 11 (Winter Palace, snow & ice): Kamaitachi Twin Sickle-Weasels (48x48) */
+    { BOSS_KAMAITACHI, 12, 160, 152, -2, 0, 30, BOSS_F_GND | BOSS_F_YFLOOR },
+    /* Stage 12 (Sky Ascent, summit finale): Otakemaru Demon Emperor (48x48 Final Boss!) */
+    { BOSS_OTAKEMARU,  14, 152, 48,  -2, 0, 30, BOSS_F_YFLOOR }
 };
 
 /* Tile mapping lives in the BANK4 unpacker (src/adv_unpack.c: u_char_to_tile /
    u_tile_pal / u_biome_*); the banked RLE decode is the single converter so
    the two copies cannot drift. Only the row-29 VRAM helper stays here. */
-/* Tile solidity uses the shared collision LUT (classes 4/5 are solid). */
+/* Tile solidity uses the shared collision LUT (classes 4/5 are solid), plus
+   custom CHR0 solid range [0x60 .. adv_rbounds[0]-1] for custom tileset stages. */
 static unsigned char adv_tile_solid_b2(unsigned char t) {
+    if (adv_custom_chr && t >= 0x60 && t < adv_rbounds[0]) return 1;
     if ((t & 0xF0) != 0x10) return 0;
     return adv_col_lut_class[t & 0x0F] >= COL_SOLID;
 }
@@ -95,10 +99,7 @@ static unsigned char adv_tile_at_sr(unsigned char sr, unsigned char c) {
 }
 
 static void set_chr0_b2(unsigned char b) {
-    for (zp_i = 0; zp_i < 5; zp_i++) {
-        *(volatile unsigned char *)0xA000 = b;
-        b >>= 1;
-    }
+    MMC1_SET_CHR0(b);
 }
 
 void adv_load_stage_b2(unsigned char stage) {
@@ -112,13 +113,20 @@ void adv_load_stage_b2(unsigned char stage) {
     for (off = 0; off < 512; off++) adv_attrs[off] = 0;
 
     (void)adv_stage_cols;
-    (void)adv_has_zone0;
     if (stage >= ADV_STAGE_COUNT) stage = 0;
     adv.stage = stage;
-    adv.zone = adv_boss_rush ? 1 : adv_zone_cur;
+    adv.zone = (adv_boss_rush || !adv_has_zone0[stage]) ? 1 : adv_zone_cur;
     adv.hp = ADV_MAX_HP;
 
-    /* Banked decode: maps BANK4 (Zone 1) or BANK6 (Zone 0), fills adv.* metadata/entities & unpacks RLE. */
+    /* Detect custom CHR0 tileset bank (>= 48) & load dynamic role bounds before decode (reuses c, sh) */
+    c = (unsigned char)((stage << 1) | (adv.zone ? 1 : 0));
+    adv_custom_chr = (adv_chr0_ov[c] >= 48) ? 1 : 0;
+    for (sh = 0; sh < 6; sh++) {
+        adv_rbounds[sh] = adv_custom_chr ? adv_rb_ov[c][sh] : 0x60;
+    }
+
+    /* Banked decode: maps BANK4 (Zone 1) or BANK6 (Zone 0), fills adv.* metadata/entities & unpacks RLE,
+       then applies custom stamps/horizon from BANK12 inside adv_decode_rle_fixed. */
     adv_decode_rle_fixed(stage, adv.zone);
     ncols = adv.cols;
     nrows = adv.rows;
@@ -129,11 +137,11 @@ void adv_load_stage_b2(unsigned char stage) {
     }
 
     /* Bottom row 29 border sits in top quadrant of attr row 7 matching row 25 solid floor (Pal 1).
-       Flat-only: tall rows map to VRAM directly, so the unpacker attrs are complete. */
-    if (nrows <= 26) {
+       Flat-only, legacy tilesets only: custom CHR stages already wrote row 25's exact palette there. */
+    if (nrows <= 26 && !adv_custom_chr) {
         off = 25U << 8;
         for (c = 0; c < ncols; c++) {
-            if (arena_map[off + c] != TILE_EMPTY) {
+            if (arena_map[off + c] != TILE_EMPTY && arena_map[off + c] != TILE_ICICLE_DN) {
                 sh = (unsigned char)(c & 2);
                 aidx = (7U << 6) | (c >> 2);
                 adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | (1 << sh));
@@ -145,27 +153,30 @@ void adv_load_stage_b2(unsigned char stage) {
        bottom (the arena sits on the ground line); tall stages scan down from
        the top, because the arena is the summit the player climbed to. */
     {
-        unsigned char bc = (adv.boss_col + 4 < ncols) ? (unsigned char)(adv.boss_col + 4) : (unsigned char)(ncols - 1);
+        unsigned char bc = (adv.boss_col + ((ncols <= 32) ? 8 : 4) < ncols) ?
+            (unsigned char)(adv.boss_col + ((ncols <= 32) ? 8 : 4)) : (unsigned char)(ncols - 1);
         signed char r;
         adv.boss_floor_y = (unsigned int)nrows * 8 + 16;
-        if (nrows > 26) {
-            /* Tall: skip the HUD/backdrop rows 0-2 (row 0 carries the "|"
-               pillar trim, which is solid and would stop the scan at the
-               top). The arena is the summit/depths floor far below. */
+        sh = (nrows <= 26) ? 8 : ((ncols > 64) ? 7 : 6);
+        if (ncols <= 32) {
+            /* Stage 12 proof summit sits above the shaft (cols 1..29); skip HUD
+               rows 0-2 and scan down at col 9 to find the solid summit floor. */
             for (r = 3; r < (signed char)nrows; r++) {
                 unsigned char rr = (unsigned char)r;
-                unsigned char t = arena_map[((unsigned int)rr << ((ncols > 64) ? 7 : 6)) + bc];
+                unsigned char t = arena_map[((unsigned int)rr << sh) + bc];
                 if (adv_tile_solid_b2(t)) {
                     adv.boss_floor_y = (unsigned int)ARENA_Y_TOP + ((unsigned int)rr << 3);
                     break;
                 }
             }
         } else {
+            /* All wide stages (flat and tall bottom-arena chambers) place the
+               boss floor at the bottom: scan up for the first solid top. */
             for (r = (signed char)(nrows - 1); r >= 0; r--) {
                 unsigned char rr = (unsigned char)r;
-                unsigned char t = arena_map[((unsigned int)rr << 8) + bc];
+                unsigned char t = arena_map[((unsigned int)rr << sh) + bc];
                 if (adv_tile_solid_b2(t)) {
-                    unsigned char above = (r == 0) ? TILE_EMPTY : arena_map[((unsigned int)(unsigned char)(r - 1) << 8) + bc];
+                    unsigned char above = (r == 0) ? TILE_EMPTY : arena_map[((unsigned int)(unsigned char)(r - 1) << sh) + bc];
                     if (!adv_tile_solid_b2(above)) {
                         adv.boss_floor_y = (unsigned int)ARENA_Y_TOP + ((unsigned int)rr << 3);
                         break;
@@ -174,14 +185,15 @@ void adv_load_stage_b2(unsigned char stage) {
             }
         }
     }
-    adv.boss_cam_y = (adv.boss_floor_y > 240) ? adv.boss_floor_y - 240 : 0;
+    /* Flat stages (nrows <= 26) never scroll vertically (PPU scroll_y is fixed at 0),
+       so boss_cam_y must stay 0 to keep sprite Y coordinates locked flush with the floor. */
+    adv.boss_cam_y = 0;
     if (nrows > 26) {
-        /* Tall: keep the locked camera inside [ARENA_Y_TOP, max_camy] (and
-           tile-aligned) so the 30-row nametable cycle stays exact; the flat
-           formula above can yield 0, which would show shaft rows at the top
-           of the boss screen. */
+        /* Tall: place the boss floor at screen y=200 (200px full open arena above),
+           clamped into [ARENA_Y_TOP, max_camy] and tile-aligned so the 30-row
+           nametable cycle stays exact. */
         signed int m = ((signed int)nrows * 8 - 216) & ~7;
-        signed int want = (signed int)adv.boss_floor_y - 240;
+        signed int want = (signed int)adv.boss_floor_y - 200;
         if (want < (signed int)ARENA_Y_TOP) want = ARENA_Y_TOP;
         if (want > m) want = m;
         adv.boss_cam_y = (unsigned int)(want & ~7);
@@ -212,6 +224,14 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.px = 24;
         adv.py = (stage == ADV_CAMPAIGN_COUNT) ? 394
             : (nrows > 26 ? (unsigned int)(24 + ((unsigned int)(nrows - 26) << 3) - 14) : 186);
+        if (adv_custom_chr && nrows <= 26) {
+            for (c = 0; c < nrows; c++) {
+                if (adv_tile_solid_b2(arena_map[((unsigned int)c << 8) + 3])) {
+                    adv.py = (unsigned int)ARENA_Y_TOP + ((unsigned int)c << 3) - PLR_H;
+                    break;
+                }
+            }
+        }
         adv_snap_cam_b2();
     }
     adv.safe_x = adv.px;
@@ -225,7 +245,7 @@ void adv_load_stage_b2(unsigned char stage) {
     p_facing[0] = 0; p_aim[0] = DIR_E;
     p_ground[0] = 1; p_wall[0] = 0;
     p_coyote[0] = 0; p_jbuf[0] = 0; p_drop[0] = 0;
-    p_draw[0] = 0; p_catch[0] = 0;
+    p_draw[0] = 0; p_aim_lock[0] = 0; p_catch[0] = 0;
     p_ammo[0] = MAX_AMMO;
     p_anim[0] = 0; p_invuln[0] = 30;
     p_shield[0] = 0; p_wings[0] = 0; p_airjump[0] = 1;
@@ -244,6 +264,7 @@ void adv_load_stage_b2(unsigned char stage) {
         if (c < MAX_HAZARDS) { gh_active[c] = 0; h_active[c] = 0; }
     }
     br_active_cnt = 0;
+    adv_br_pend = 0;
     pup_msg_tmr = 0;
 
     for (c = 0; c < MAX_ADV_ENEMIES; c++) {
@@ -260,20 +281,39 @@ void adv_load_stage_b2(unsigned char stage) {
        bank immediately in Boss Rush. Map PT0 bank 14 (generic Japanese tileset) on Japanese
        stages (1, 2, 3, 6, 9, 12), bank 6/9 on giant BG boss zones, or bank 0 on Ice/Desert. */
     {
-        static const unsigned char boss_chr1_tbl[14] = {
-            1, 1, 1, 8, 1, 1, 1, 8, 2, 3, 4, 5, 11, 12
+        static const unsigned char boss_chr1_tbl[18] = {
+            1, 1, 1, 8, 1, 1, 1, 8, 2, 3, 4, 5, 11, 12, 24, 25, 26, 27
         };
+        static const unsigned char hero_trav_b2[4] = { 13, 21, 22, 23 };
+        static const unsigned char hero_r2_b2[4]   = { 52, 84, 88, 92 };
         static const unsigned char stage_chr0_tbl[ADV_STAGE_COUNT] = {
-            14, 14, 14, 16, 15, 18, 17, 16, 17, 16, 15, 18
+            14, 46, 47, 16, 15, 18, 17, 16, 17, 16, 15, 18
         };
         unsigned char bt = adv_boss_tbl[stage].type;
-        mmc1_set_chr1((adv_boss_rush && !adv.has_portal) ? ((bt < 14) ? boss_chr1_tbl[bt] : 1) : 13);
+        unsigned char h = adv_hero & 3;
+        unsigned char c1 = (adv_boss_rush && !adv.has_portal) ? ((bt < 18) ? boss_chr1_tbl[bt] : 1) : hero_trav_b2[h];
+        mmc1_set_chr1(c1);
+        if (adv_boss_rush && !adv.has_portal) mmc3_set_r2(hero_r2_b2[h]);
+        else mmc3_set_r4(R4_ADV_NINJA_LO);
         c = stage_chr0_tbl[stage];
         if (!adv.has_portal) {
             if (bt == BOSS_GASHADOKURO) c = 6;
             else if (bt == BOSS_OROCHI_FULL) c = 9;
         }
+        {
+            unsigned char ovc = adv_chr0_ov[(unsigned char)((stage << 1) | (adv.has_portal ? 0 : 1))];
+            if (ovc) c = ovc;
+        }
         set_chr0_b2(c);
+        if (adv_custom_chr && adv.rows <= 26) {
+            if (!adv_boss_rush || adv.has_portal) {
+                *(volatile unsigned char *)0x8000 = 5;
+                *(volatile unsigned char *)0x8001 = 252;
+            } else if (c1 == 1) {
+                *(volatile unsigned char *)0x8000 = 5;
+                *(volatile unsigned char *)0x8001 = 253;
+            }
+        }
     }
 
     if (!adv.has_portal) {
@@ -293,8 +333,8 @@ void adv_load_stage_b2(unsigned char stage) {
             adv_c_lock = 1;
             adv.boss_active = 1;
             adv.boss_drop = 0;
-            if (nrows > 26 && adv.boss_x >= adv.px && adv.boss_x < adv.px + 48) {
-                adv.boss_x = adv.boss_cam_x + 212;
+            if (nrows > 26 && adv.boss_x >= adv.px && adv.boss_x < adv.px + 56) {
+                adv.boss_x = adv.boss_cam_x + 196;
             }
         }
     }

@@ -352,8 +352,36 @@ def _stamp_mixed_arena(
     ncols: int = 64,
     nrows: int = 52,
     portal: bool = False,
+    boss_chamber_idx: int = 0,
 ) -> int:
-    """Compact end arena (or Zone 0 portal shrine) for tall/hybrid stages."""
+    """Full-screen 32-col boss arena (or compact Zone 0 portal shrine) for tall/hybrid stages."""
+    if not portal and ncols - arena_c0 >= 32:
+        # Place boss floor at nrows - 5 (y=200px at boss_cam_y = nrows*8 - 216),
+        # matching flat stages with a full 256x200 open arena and 4 solid ground rows.
+        floor_row = nrows - 5
+        r_top = floor_row - 22  # nrows - 27: row 0 of 26-row BOSS_CHAMBERS (screen y=24)
+        top_clear = max(1, nrows - 30)
+        for r in range(top_clear, nrows):
+            for c in range(arena_c0, ncols):
+                canvas[r][c] = "." if r < floor_row else "%"
+        tmpl = BOSS_CHAMBERS[boss_chamber_idx]
+        for dr in range(ARENA_ROWS):
+            rr = r_top + dr
+            if not (1 <= rr < nrows):
+                continue
+            for dx, ch in enumerate(tmpl[dr]):
+                canvas[rr][arena_c0 + dx] = ch
+        # Fill top wall/columns up to ceiling & solid floor at very bottom row
+        for r in range(top_clear, r_top):
+            canvas[r][arena_c0] = "%"
+            canvas[r][ncols - 1] = "%"
+        for c in range(arena_c0, ncols):
+            canvas[nrows - 1][c] = "%"
+        # Carve generous 6-tile entrance doorway on the left arena wall above floor_row
+        for r in range(max(top_clear + 1, floor_row - 6), floor_row):
+            canvas[r][arena_c0] = "."
+        return floor_row
+
     floor_row = max(nrows - 20, min(nrows - 10, floor_row))
     for c in range(arena_c0 - 3, ncols):
         if c >= arena_c0:

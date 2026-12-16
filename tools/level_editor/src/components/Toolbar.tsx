@@ -13,6 +13,8 @@ interface ToolbarProps {
   onRedo: () => void;
   zoom: number;
   onZoomChange: (z: number) => void;
+  romView: boolean;
+  onToggleRomView: () => void;
   showGrid: boolean;
   onToggleGrid: () => void;
   showAttrGrid: boolean;
@@ -43,6 +45,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onRedo,
   zoom,
   onZoomChange,
+  romView,
+  onToggleRomView,
   showGrid,
   onToggleGrid,
   showAttrGrid,
@@ -148,6 +152,13 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       <div className="tool-divider" />
 
       <div className="tool-group">
+        <button
+          className={`btn ${romView ? 'active' : ''}`}
+          onClick={onToggleRomView}
+          title="Render exact NES ROM output (autotiled metatiles, runtime backdrop, per-stage palettes & 2x2 hardware attributes)"
+        >
+          📺 ROM View
+        </button>
         <button className={`btn ${showGrid ? 'active' : ''}`} onClick={onToggleGrid} title="8x8 Tile Grid">
           # Grid
         </button>
@@ -171,6 +182,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           onChange={(e) => onZoomChange(Number(e.target.value))}
           title="Canvas Zoom"
         >
+          <option value={1}>1× (Overview)</option>
           <option value={2}>2× (512px)</option>
           <option value={3}>3× (768px)</option>
           <option value={4}>4× (1024px)</option>

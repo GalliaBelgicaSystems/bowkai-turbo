@@ -1,14 +1,24 @@
 #!/usr/bin/env python3
 """Compile Adventure Mode variable-width (26xN) stages into compact RLE C tables."""
+import json
 import os
 import sys
+from types import SimpleNamespace
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
+ADV_OVERRIDE_DIR = os.path.join(REPO_ROOT, "adventure")
 OUT_H = os.path.join(REPO_ROOT, "src", "adventure_levels.h")
 OUT_RLE = os.path.join(REPO_ROOT, "src", "adv_rle.c")
 OUT_ZONE0 = os.path.join(REPO_ROOT, "src", "adv_zone0_b6.c")
+OUT_OVERRIDES = os.path.join(REPO_ROOT, "src", "adv_overrides.h")
+
+_AC_DIR = os.path.join(REPO_ROOT, "tools", "arena_compiler")
+if _AC_DIR not in sys.path:
+    sys.path.insert(0, _AC_DIR)
+from tiles import SKY_BY_ID, THEME_BY_ID, get_stamp_def, get_theme_breakable_bounds, get_theme_role_bounds
+from adventure_io import STAGE_META as ADV_STAGE_META
 
 from tools.adv_gen.challenges import HZ_FIREBAR, PUP_HEART
 from tools.adv_gen.common import BOSS_CHAMBERS, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS
@@ -86,9 +96,11 @@ def rle_encode(rows, cols, nrows):
 # the same open shaft is the way back down: fall off the arena edge and the
 # 2D camera chases you past each platform until you land, or miss them all and
 # drop to the floor.
+# Stage 12 (PROOF_STAGE): tall zigzag climb leading to full-screen summit arena at row 25
+# (screen y=200px at boss_cam_y=24: full 240px wide x 200px tall Otakemaru arena!).
 PROOF_COLS = 32
 PROOF_ROWS = 52
-PROOF_ARENA_ROW = 13
+PROOF_ARENA_ROW = 25
 PROOF_FLOOR_ROW = 48
 PROOF_STEP = 3
 PROOF_SPAN_LEFT = (2, 7)
@@ -101,21 +113,32 @@ def _build_proof_rows():
     for r in range(nrows):
         g[r][0] = "#"
         g[r][cols - 1] = "#"
-    # Arena: solid plateau on the right half, entering from the shaft at col 8.
+    # Ceiling border across summit top
+    for c in range(1, cols - 1):
+        g[0][c] = "="
+    # Full-width summit floor at row 25 (screen y=200px) with 1-way shaft entry at cols 3..6
+    for c in range(1, cols - 1):
+        g[PROOF_ARENA_ROW][c] = "-" if 3 <= c <= 6 else "#"
     for c in range(8, cols - 1):
-        g[PROOF_ARENA_ROW][c] = "#"
-        g[PROOF_ARENA_ROW + 1][c] = "%"
-    # Shrine dressing above the arena (decor tiles are non-solid).
-    for c, t in enumerate("TMMMMR", start=19):
-        g[9][c] = t
-    g[10][19] = "P"
-    g[10][24] = "P"
-    g[11][19] = "W"
-    g[11][21] = "L"
-    g[11][22] = "L"
-    g[11][24] = "W"
-    g[7][11] = "L"
-    # Zigzag ladder in the shaft: rows 15..45, one platform every 3 rows.
+        for r in range(PROOF_ARENA_ROW + 1, PROOF_ARENA_ROW + 4):
+            g[r][c] = "%"
+    # Summit shrine archway & floating sky fighting platforms across the full screen
+    for c, t in enumerate("TMMMMMMR", start=12):
+        g[7][c] = t
+    for r in (8, 9):
+        g[r][12] = "P"
+        g[r][19] = "P"
+    for c in range(4, 10):
+        g[18][c] = "-"
+    for c in range(22, 28):
+        g[18][c] = "-"
+    for c in range(12, 20):
+        g[14][c] = "-"
+    g[PROOF_ARENA_ROW - 1][2] = "L"
+    g[PROOF_ARENA_ROW - 1][29] = "L"
+    g[17][6] = "L"
+    g[17][25] = "L"
+    # Zigzag ladder in the shaft: rows 27..45, one platform every 3 rows
     r = PROOF_FLOOR_ROW - PROOF_STEP
     left = True
     while r > PROOF_ARENA_ROW + 1:
@@ -137,14 +160,14 @@ PROOF_STAGE = {
     "cols": PROOF_COLS,
     "spawn": (24, 394),
     "chk": (24, 250),
-    "boss_col": 8,
+    "boss_col": 1,
     "rows": _build_proof_rows(),
     # (type, x, y, vx, minx, maxx, tmr): 1=slime 2=bat 3=archer
     "enemies": [
         (1, 56, 400, 1, 40, 120, 0),
         (1, 32, 328, 1, 24, 48, 0),
         (2, 128, 280, 1, 96, 208, 0),
-        (3, 40, 184, 0, 0, 0, 45),
+        (3, 40, 272, 0, 0, 0, 45),
     ],
     # (type, x, y, vx, minx, maxx, tmr): 1=saw
     "hazards": [
@@ -154,7 +177,7 @@ PROOF_STAGE = {
     "pickups": [
         (1, 40, 392),
         (9, 40, 248),
-        (5, 40, 152),
+        (5, 48, 160),
     ],
 }
 
@@ -172,10 +195,10 @@ def validate_proof(rows):
     assert spawn_idx is not None, "proof: no spawn ledge covering col 2"
     goal_idx = None
     for idx, ld in enumerate(ledges):
-        if ld.row <= 13 and ld.c_end >= 8:
+        if ld.row == PROOF_ARENA_ROW and ld.c_end >= 8:
             goal_idx = idx
             break
-    assert goal_idx is not None, "proof: no arena ledge at row<=13 covering col>=8"
+    assert goal_idx is not None, f"proof: no arena ledge at row=={PROOF_ARENA_ROW} covering col>=8"
     visited = {spawn_idx}
     queue = deque([spawn_idx])
     while queue:
@@ -223,6 +246,7 @@ def all_stages():
                 seed=seed, stage_idx=sidx, cols=total_cols, rows=total_rows,
                 plan=recipe, total_stages=TOTAL_STAGES - 1,
                 need_firebar=(sidx in (8, 10)), history=history,
+                boss_chamber_idx=bc_idx,
             )
             assert len(st.rows) == total_rows and st.cols == total_cols and (st.cols <= 64 or (st.cols <= 128 and len(st.rows) <= 52)), \
                 f"{name} tall/hybrid layout must be {total_rows}x{total_cols} (got {len(st.rows)}x{st.cols})"
@@ -301,7 +325,7 @@ def all_zone0(history=None):
 
 
 def _emit_entity_tables(lines, prefix, objs, proof_stage=None):
-    en_names = {0: "0", 1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER"}
+    en_names = {0: "0", 1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER", 4: "EN_NINJA"}
     pup_names = {
         0: "PUP_NONE", 1: "PUP_SHIELD", 2: "PUP_WINGS",
         3: "PUP_BOMB", 4: "PUP_DRILL", 5: "PUP_BOLT", 9: "PUP_HEART",
@@ -377,9 +401,495 @@ def _emit_entity_tables(lines, prefix, objs, proof_stage=None):
     lines.append("")
 
 
+def _load_adv_override(stage_idx: int, zone: int):
+    path = os.path.join(ADV_OVERRIDE_DIR, f"stage_{stage_idx + 1}_z{zone}.json")
+    if not os.path.exists(path):
+        return None
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _encode_cst_grid(grid, ncols: int, nrows: int):
+    """Compress a 2D (tidx, fl) custom-stamp grid into a compact bytecode stream.
+    Commands:
+      0x00                                  -> end of stage stream
+      0x80 | pairs (1..127), cx, cy, fl, t0, t1 -> repeat 2-tile pair (t0, t1) `pairs` times horizontally
+      count (1..127), cx, cy, fl, t0..tN-1  -> literal horizontal span of `count` tiles with same `fl`
+    """
+    stream = []
+    for cy in range(nrows):
+        cx = 0
+        row = grid[cy]
+        while cx < ncols:
+            cell = row[cx]
+            if cell is None:
+                cx += 1
+                continue
+            fl = cell[1]
+            # Collect maximal contiguous run with the exact same flags `fl`
+            end = cx + 1
+            while end < ncols and row[end] is not None and row[end][1] == fl:
+                end += 1
+            # Encode [cx .. end) using 2-tile pattern runs whenever >= 3 pairs (6+ tiles) repeat
+            p = cx
+            while p < end:
+                # Check if a 2-tile pattern (t0, t1) repeats >= 3 times starting at p
+                if p + 5 < end:
+                    t0, t1 = row[p][0], row[p + 1][0]
+                    pairs = 1
+                    while p + (pairs + 1) * 2 <= end and pairs < 127:
+                        if row[p + pairs * 2][0] == t0 and row[p + pairs * 2 + 1][0] == t1:
+                            pairs += 1
+                        else:
+                            break
+                    if pairs >= 3:
+                        stream.extend([0x80 | pairs, p, cy, fl, t0, t1])
+                        p += pairs * 2
+                        continue
+                # Otherwise collect literal tiles until end or until a >=3-pair pattern starts
+                lit_start = p
+                lit = []
+                while p < end and len(lit) < 127:
+                    if p + 5 < end and len(lit) > 0:
+                        t0, t1 = row[p][0], row[p + 1][0]
+                        if (row[p + 2][0] == t0 and row[p + 3][0] == t1 and
+                                row[p + 4][0] == t0 and row[p + 5][0] == t1):
+                            break
+                    lit.append(row[p][0])
+                    p += 1
+                stream.extend([len(lit), lit_start, cy, fl])
+                stream.extend(lit)
+            cx = end
+    stream.append(0x00)
+    return stream
+
+
+def _extract_chk_anim(req_theme: str):
+    """Extract up to 4 differing (dx, dy) tiles across Torii checkpoint frames (0=unlit, 1..4=flame 1..4)
+    or legacy checkpoint_not_active & checkpoint_active_1..3."""
+    torii_names = ["big_torii", "big_torii_flame_1", "big_torii_flame_2", "big_torii_flame_3", "big_torii_flame_4"]
+    defs = [get_stamp_def(f"el:{n}", req_theme) for n in torii_names]
+    if any(d is None for d in defs):
+        legacy_names = ["checkpoint_not_active", "checkpoint_active_1", "checkpoint_active_2", "checkpoint_active_3"]
+        defs = [get_stamp_def(f"el:{n}", req_theme) for n in legacy_names]
+        if any(d is None for d in defs):
+            return None
+        defs.append(defs[-1])  # 5th frame duplicates frame 3 for legacy 4-frame checkpoints
+    maps = [{(int(dx), int(dy)): int(ti) & 0xFF for dx, dy, ti in (d.get("cells") or [])} for d in defs]
+    all_coords = sorted(set().union(*[m.keys() for m in maps]), key=lambda xy: (xy[1], xy[0]))
+    diff_coords = [xy for xy in all_coords if len({m.get(xy, 0) for m in maps}) > 1]
+    if not diff_coords or len(diff_coords) > 4:
+        return None
+    dx_arr = [0] * 4
+    dy_arr = [0] * 4
+    frm = [[0] * 4 for _ in range(5)]
+    for k, (dx, dy) in enumerate(diff_coords):
+        dx_arr[k] = dx
+        dy_arr[k] = dy
+        for f in range(5):
+            frm[f][k] = maps[f].get((dx, dy), 0)
+    return (len(diff_coords), dx_arr, dy_arr, frm)
+
+
+def _extract_torii_rleg(req_theme: str):
+    """Extract the 3 CHR tile IDs for the right leg (dx == 2) of big_torii."""
+    sdef = get_stamp_def("el:big_torii", req_theme)
+    if not sdef:
+        return None
+    rleg = [0, 0, 0]
+    for dx, dy, tidx in sdef.get("cells") or []:
+        if int(dx) == 2 and 0 <= int(dy) <= 2:
+            rleg[int(dy)] = int(tidx) & 0xFF
+    return rleg if any(rleg) else None
+
+
+def _extract_2f_anim(req_theme: str, names, max_cells: int):
+    """Extract up to `max_cells` differing (dx, dy) tiles between two element frames."""
+    defs = [get_stamp_def(f"el:{n}", req_theme) for n in names]
+    if any(d is None for d in defs):
+        return None
+    maps = [{(int(dx), int(dy)): int(ti) & 0xFF for dx, dy, ti in (d.get("cells") or [])} for d in defs]
+    all_coords = sorted(set().union(*[m.keys() for m in maps]), key=lambda xy: (xy[1], xy[0]))
+    diff_coords = [xy for xy in all_coords if len({m.get(xy, 0) for m in maps}) > 1]
+    if not diff_coords or len(diff_coords) > max_cells:
+        return None
+    dx_arr = [0] * max_cells
+    dy_arr = [0] * max_cells
+    frm = [[0] * max_cells for _ in range(2)]
+    for k, (dx, dy) in enumerate(diff_coords):
+        dx_arr[k] = dx
+        dy_arr[k] = dy
+        for f in range(2):
+            frm[f][k] = maps[f].get((dx, dy), 0)
+    return (len(diff_coords), dx_arr, dy_arr, frm)
+
+
+def _emit_adv_overrides(ov_map, stages, z0_map):
+    """Emit src/adv_overrides.h for Adventure custom CHR0 banks, dynamic role bounds, NES palettes, stamps/elements, and animated BG/OAM elements."""
+    chr0_ov = [0] * (TOTAL_STAGES * 2)
+    rb_ov = [[0x60, 0x60, 0x60, 0x60, 0x60, 0x60] for _ in range(TOTAL_STAGES * 2)]
+    brk_lo_ov = [0] * (TOTAL_STAGES * 2)
+    brk_hi_ov = [0] * (TOTAL_STAGES * 2)
+    pal_idx_ov = [0xFF] * (TOTAL_STAGES * 2)
+    pal_tbl = []
+    cst_off = [0] * (TOTAL_STAGES * 2)
+    cst_stream = [0x00]  # byte 0 = empty stream sentinel
+    chk_col_ov = [0xFF] * (TOTAL_STAGES * 2)
+    chk_row_ov = [0] * (TOTAL_STAGES * 2)
+    chk_anim_data = None
+    torii_has = [0] * (TOTAL_STAGES * 2)
+    torii_rleg = [0, 0, 0]
+    cld_off = [0] * (TOTAL_STAGES * 2)
+    cld_cnt = [0] * (TOTAL_STAGES * 2)
+    cld_coords = []
+    cld_anim_data = None
+    wtr_off = [0] * (TOTAL_STAGES * 2)
+    wtr_cnt = [0] * (TOTAL_STAGES * 2)
+    wtr_coords = []
+    wtr_anim_data = None
+    pcloud_off = [0] * (TOTAL_STAGES * 2)
+    pcloud_cnt = [0] * (TOTAL_STAGES * 2)
+    pclouds = []
+
+    for sidx in range(TOTAL_STAGES):
+        meta = ADV_STAGE_META[sidx] if sidx < len(ADV_STAGE_META) else {"theme": "japan", "sky": "0x21"}
+        for zone in (0, 1):
+            slot = sidx * 2 + zone
+            ov = ov_map.get((sidx, zone))
+            if not ov:
+                continue
+
+            req_theme = ov.get("theme") or meta["theme"]
+            req_sky = ov.get("sky") or meta["sky"]
+            tinfo = THEME_BY_ID.get(req_theme)
+            if tinfo and (req_theme != meta["theme"] or tinfo.get("custom")):
+                chr0_ov[slot] = int(tinfo["chr0"])
+            if tinfo and tinfo.get("custom"):
+                rb_ov[slot] = get_theme_role_bounds(req_theme)
+                brk_lo_ov[slot], brk_hi_ov[slot] = get_theme_breakable_bounds(req_theme)
+
+            if tinfo and (req_theme != meta["theme"] or req_sky != meta["sky"] or tinfo.get("custom")):
+                sky_hex = SKY_BY_ID.get(req_sky, {"hex": int(tinfo["palettes"][0][0])})["hex"]
+                pal16 = []
+                for p in tinfo["palettes"]:
+                    pal16.extend([sky_hex, int(p[1]), int(p[2]), int(p[3])])
+                match_idx = next((idx for idx, (_, p16) in enumerate(pal_tbl) if p16 == pal16), None)
+                if match_idx is not None:
+                    pal_idx_ov[slot] = match_idx
+                else:
+                    pal_idx_ov[slot] = len(pal_tbl)
+                    pal_tbl.append((f"STG {sidx + 1} Z{zone} ({req_theme}, sky={req_sky})", pal16))
+
+            if zone == 1:
+                ncols, nrows = stages[sidx][1], len(stages[sidx][3])
+            elif sidx in z0_map:
+                zst = z0_map[sidx][1]
+                ncols, nrows = zst.cols, len(zst.rows)
+            else:
+                ncols, nrows = 0, 0
+
+            b_ladder = rb_ov[slot][5] if (tinfo and tinfo.get("custom")) else 0xC8
+            ov_chk = ov.get("checkpoint")
+            chk_tcol = (int(ov_chk[0]) // 8) if isinstance(ov_chk, list) and len(ov_chk) >= 2 and int(ov_chk[0]) > 0 else -1
+            chk_trow = ((int(ov_chk[1]) - 24) // 8) if chk_tcol >= 0 else -1
+            stamps = ov.get("bg_stamps") or []
+            if stamps and ncols > 0 and nrows > 0:
+                slot_clds = []
+                slot_wtrs = []
+                slot_pclouds = []
+                grid = [[None] * ncols for _ in range(nrows)]
+                for st in stamps:
+                    sid = st.get("stamp", "")
+                    sdef = get_stamp_def(sid, req_theme)
+                    if not sdef:
+                        continue
+                    sx0 = int(st.get("x", 0))
+                    sy0 = int(st.get("y", 0))
+                    if sid in ("el:clouds_02", "el:clouds_06"):
+                        oy = max(24, sy0 * 8 + 23)
+                        if oy < 224:
+                            slot_pclouds.append(((sx0 * 8) & 511, oy & 0xFF, 0 if sid == "el:clouds_02" else 1))
+                        continue
+                    sp = int(st.get("pal", sdef.get("defaultPal", 0))) & 3
+                    is_custom_el = sid.startswith("el:") or ("role" in sdef)
+                    if sid == "el:big_torii":
+                        rl = _extract_torii_rleg(req_theme)
+                        if rl is not None:
+                            torii_has[slot] = 1
+                            torii_rleg = rl
+                        if chk_col_ov[slot] == 0xFF and chk_tcol >= 0:
+                            sw = int(sdef.get("w", 3))
+                            sh = int(sdef.get("h", 3))
+                            if sx0 - 1 <= chk_tcol <= sx0 + sw and sy0 - 1 <= chk_trow <= sy0 + sh:
+                                anim = _extract_chk_anim(req_theme)
+                                if anim is not None:
+                                    chk_col_ov[slot] = sx0 & 0xFF
+                                    chk_row_ov[slot] = sy0 & 0xFF
+                                    chk_anim_data = anim
+                    if sid == "el:checkpoint_not_active" and chk_col_ov[slot] == 0xFF:
+                        anim = _extract_chk_anim(req_theme)
+                        if anim is not None:
+                            chk_col_ov[slot] = sx0 & 0xFF
+                            chk_row_ov[slot] = sy0 & 0xFF
+                            chk_anim_data = anim
+                    if sid == "el:cloud_1_way_06":
+                        if cld_anim_data is None:
+                            cld_anim_data = _extract_2f_anim(req_theme, ("cloud_1_way_06", "cloud_1_way_07"), 9)
+                        if cld_anim_data is not None and 0 <= sx0 < ncols and 0 <= sy0 < nrows:
+                            slot_clds.append((sx0 & 0xFF, sy0 & 0xFF))
+                    if sid == "el:top_water_1":
+                        if wtr_anim_data is None:
+                            wtr_anim_data = _extract_2f_anim(req_theme, ("top_water_1", "top_water_3"), 8)
+                        if wtr_anim_data is not None and 0 <= sx0 < ncols and 0 <= sy0 < nrows:
+                            slot_wtrs.append((sx0 & 0xFF, sy0 & 0xFF))
+                    is_bg_decor = is_custom_el and sdef.get("role") == "decor"
+                    for dx, dy, tidx in sdef.get("cells") or []:
+                        cx, cy = sx0 + int(dx), sy0 + int(dy)
+                        if 0 <= cx < ncols and 0 <= cy < nrows:
+                            ti = int(tidx) & 0xFF
+                            fg_bit = 0 if is_bg_decor else (0x80 if (is_custom_el and ti >= 0x60) else 0)
+                            # Background decor does not overwrite already-placed foreground solid/oneway/hazard/slope/ladder cells
+                            prev = grid[cy][cx]
+                            if not fg_bit and prev is not None and (prev[1] & 0x80):
+                                continue
+                            grid[cy][cx] = (ti, sp | fg_bit)
+                if slot_clds:
+                    cld_off[slot] = len(cld_coords)
+                    cld_cnt[slot] = len(slot_clds)
+                    cld_coords.extend(slot_clds)
+                if slot_wtrs:
+                    wtr_off[slot] = len(wtr_coords)
+                    wtr_cnt[slot] = len(slot_wtrs)
+                    wtr_coords.extend(slot_wtrs)
+                if slot_pclouds:
+                    pcloud_off[slot] = len(pclouds)
+                    pcloud_cnt[slot] = len(slot_pclouds)
+                    pclouds.extend(slot_pclouds)
+                enc = _encode_cst_grid(grid, ncols, nrows)
+                if len(enc) > 1:
+                    cst_off[slot] = len(cst_stream)
+                    cst_stream.extend(enc)
+
+    out = [
+        "/* Auto-generated by tools/compile_adventure.py — Adventure JSON overrides (CHR0, role bounds, palettes, stamps/elements, checkpoint anim). */",
+        "",
+        "#ifdef ADV_OV_CHR0",
+        f"static const unsigned char adv_chr0_ov[{TOTAL_STAGES * 2}] = {{ " + ", ".join(str(x) for x in chr0_ov) + " };",
+        f"static const unsigned char adv_rb_ov[{TOTAL_STAGES * 2}][6] = {{",
+    ]
+    for i, rb in enumerate(rb_ov):
+        comma = "," if i < len(rb_ov) - 1 else ""
+        out.append("    { " + ", ".join(f"0x{b:02X}" for b in rb) + f" }}{comma}")
+    out.extend([
+        "};",
+        "#endif",
+        "",
+        "#ifdef ADV_OV_PALS",
+        f"static const unsigned char adv_pal_ov_idx[{TOTAL_STAGES * 2}] = {{ " + ", ".join(f"0x{x:02X}" for x in pal_idx_ov) + " };",
+    ])
+    if not pal_tbl:
+        out.append("static const unsigned char adv_pal_ov_tbl[1][16] = { { 0 } };")
+    else:
+        out.append(f"static const unsigned char adv_pal_ov_tbl[{len(pal_tbl)}][16] = {{")
+        for i, (label, pal16) in enumerate(pal_tbl):
+            comma = "," if i < len(pal_tbl) - 1 else ""
+            out.append(f"    /* {label} */ {{ " + ", ".join(f"0x{b:02X}" for b in pal16) + f" }}{comma}")
+        out.append("};")
+    out.extend([
+        "#endif",
+        "",
+        "#ifdef ADV_OV_STAMPS",
+        f"static const unsigned int  adv_cst_off[{TOTAL_STAGES * 2}] = {{ " + ", ".join(str(x) for x in cst_off) + " };",
+        f"static const unsigned char adv_cst_stream[{len(cst_stream)}] = {{",
+    ])
+    for off in range(0, len(cst_stream), 16):
+        chunk = ", ".join(f"0x{b:02X}" for b in cst_stream[off:off + 16])
+        out.append(f"    {chunk},")
+    out.extend([
+        "};",
+        "#endif",
+        "",
+        "#if defined(ADV_OV_CHK) || defined(ADV_OV_CHK_COL)",
+        f"static const unsigned char adv_chk_col_ov[{TOTAL_STAGES * 2}] = {{ " + ", ".join(f"0x{x:02X}" for x in chk_col_ov) + " };",
+        "#endif",
+        "",
+        "#ifdef ADV_OV_CHK",
+        f"static const unsigned char adv_torii_has[{TOTAL_STAGES * 2}] = {{ " + ", ".join(str(x) for x in torii_has) + " };",
+        "static const unsigned char adv_torii_rleg[3] = { " + ", ".join(f"0x{x:02X}" for x in torii_rleg) + " };",
+        f"static const unsigned char adv_brk_lo_ov[{TOTAL_STAGES * 2}] = {{ " + ", ".join(f"0x{x:02X}" for x in brk_lo_ov) + " };",
+        f"static const unsigned char adv_brk_hi_ov[{TOTAL_STAGES * 2}] = {{ " + ", ".join(f"0x{x:02X}" for x in brk_hi_ov) + " };",
+        f"static const unsigned char adv_chk_row_ov[{TOTAL_STAGES * 2}] = {{ " + ", ".join(f"0x{x:02X}" for x in chk_row_ov) + " };",
+    ])
+    if chk_anim_data is None:
+        out.extend([
+            "static const unsigned char adv_chk_ncells = 0;",
+            "static const unsigned char adv_chk_dx[4] = { 0, 0, 0, 0 };",
+            "static const unsigned char adv_chk_dy[4] = { 0, 0, 0, 0 };",
+            "static const unsigned char adv_chk_frm[5][4] = { { 0 } };",
+        ])
+    else:
+        nc, dx_a, dy_a, frm_a = chk_anim_data
+        out.append(f"static const unsigned char adv_chk_ncells = {nc};")
+        out.append("static const unsigned char adv_chk_dx[4] = { " + ", ".join(str(x) for x in dx_a) + " };")
+        out.append("static const unsigned char adv_chk_dy[4] = { " + ", ".join(str(x) for x in dy_a) + " };")
+        out.append("static const unsigned char adv_chk_frm[5][4] = {")
+        for f in range(5):
+            comma = "," if f < 4 else ""
+            out.append("    { " + ", ".join(f"0x{b:02X}" for b in frm_a[f]) + f" }}{comma}")
+        out.append("};")
+    def _emit_2f_anim(prefix, off_arr, cnt_arr, coords, anim_data, max_cells):
+        out.append(f"static const unsigned char {prefix}_off[{TOTAL_STAGES * 2}] = {{ " + ", ".join(str(x) for x in off_arr) + " };")
+        out.append(f"static const unsigned char {prefix}_cnt[{TOTAL_STAGES * 2}] = {{ " + ", ".join(str(x) for x in cnt_arr) + " };")
+        if not coords or anim_data is None:
+            out.extend([
+                f"static const unsigned char {prefix}_ncells = 0;",
+                f"static const unsigned char {prefix}_col[1] = {{ 0 }};",
+                f"static const unsigned char {prefix}_row[1] = {{ 0 }};",
+                f"static const unsigned char {prefix}_dx[{max_cells}] = {{ 0 }};",
+                f"static const unsigned char {prefix}_dy[{max_cells}] = {{ 0 }};",
+                f"static const unsigned char {prefix}_frm[2][{max_cells}] = {{ {{ 0 }} }};",
+            ])
+        else:
+            nc, dx_a, dy_a, frm_a = anim_data
+            out.append(f"static const unsigned char {prefix}_ncells = {nc};")
+            out.append(f"static const unsigned char {prefix}_col[{len(coords)}] = {{ " + ", ".join(str(c[0]) for c in coords) + " };")
+            out.append(f"static const unsigned char {prefix}_row[{len(coords)}] = {{ " + ", ".join(str(c[1]) for c in coords) + " };")
+            out.append(f"static const unsigned char {prefix}_dx[{max_cells}] = {{ " + ", ".join(str(x) for x in dx_a) + " };")
+            out.append(f"static const unsigned char {prefix}_dy[{max_cells}] = {{ " + ", ".join(str(x) for x in dy_a) + " };")
+            out.append(f"static const unsigned char {prefix}_frm[2][{max_cells}] = {{")
+            for f in range(2):
+                comma = "," if f < 1 else ""
+                out.append("    { " + ", ".join(f"0x{b:02X}" for b in frm_a[f]) + f" }}{comma}")
+            out.append("};")
+
+    _emit_2f_anim("adv_cld", cld_off, cld_cnt, cld_coords, cld_anim_data, 9)
+    _emit_2f_anim("adv_wtr", wtr_off, wtr_cnt, wtr_coords, wtr_anim_data, 8)
+    out.append(f"static const unsigned char adv_pcloud_off[{TOTAL_STAGES * 2}] = {{ " + ", ".join(str(x) for x in pcloud_off) + " };")
+    out.append(f"static const unsigned char adv_pcloud_cnt[{TOTAL_STAGES * 2}] = {{ " + ", ".join(str(x) for x in pcloud_cnt) + " };")
+    if not pclouds:
+        out.extend([
+            "const unsigned char adv_pcloud_xl[1] = { 0 };",
+            "const unsigned char adv_pcloud_xh[1] = { 0 };",
+            "const unsigned char adv_pcloud_y[1] = { 0 };",
+            "const unsigned char adv_pcloud_kind[1] = { 0 };",
+        ])
+    else:
+        out.append(f"const unsigned char adv_pcloud_xl[{len(pclouds)}] = {{ " + ", ".join(str(c[0] & 0xFF) for c in pclouds) + " };")
+        out.append(f"const unsigned char adv_pcloud_xh[{len(pclouds)}] = {{ " + ", ".join(str((c[0] >> 8) & 1) for c in pclouds) + " };")
+        out.append(f"const unsigned char adv_pcloud_y[{len(pclouds)}] = {{ " + ", ".join(str(c[1]) for c in pclouds) + " };")
+        out.append(f"const unsigned char adv_pcloud_kind[{len(pclouds)}] = {{ " + ", ".join(str(c[2]) for c in pclouds) + " };")
+    out.extend([
+        "#endif",
+        "",
+    ])
+    with open(OUT_OVERRIDES, "w", encoding="utf-8") as f:
+        f.write("\n".join(out))
+
+
 def main():
     stages, gen_objs = all_stages()
     z0_map = all_zone0([extract_fingerprint(st) for st in gen_objs])
+    ov_map = {}
+
+    # Apply any hand-edited JSON overrides saved by the web Level Editor in adventure/stage_<N>_z<0|1>.json
+    for sidx in range(len(stages)):
+        ov = _load_adv_override(sidx, 1)
+        if ov:
+            ov_map[(sidx, 1)] = ov
+        if ov and isinstance(ov.get("rows"), list):
+            name, cols, chk_xy, _rows, bcol = stages[sidx]
+            ov_rows = ov["rows"]
+            ov_cols = len(ov_rows[0])
+            ov_chk = tuple(ov["checkpoint"]) if isinstance(ov.get("checkpoint"), list) else chk_xy
+            ov_bcol = int(ov.get("boss_col", bcol))
+            stages[sidx] = (name, ov_cols, ov_chk, ov_rows, ov_bcol)
+            if sidx < len(gen_objs):
+                if isinstance(ov.get("checkpoint2"), list):
+                    gen_objs[sidx].checkpoint2 = tuple(ov["checkpoint2"])
+                if isinstance(ov.get("adv_enemies"), list):
+                    gen_objs[sidx].enemies = [
+                        SimpleNamespace(
+                            kind=int(e["kind"]), x=int(e["x"]), y=int(e["y"]),
+                            vx=int(e.get("vx", 0)), minx=int(e.get("minx", 0)),
+                            maxx=int(e.get("maxx", 0)), tmr=int(e.get("tmr", 0)),
+                        )
+                        for e in ov["adv_enemies"]
+                    ]
+                if isinstance(ov.get("adv_hazards"), list):
+                    gen_objs[sidx].hazards = [
+                        SimpleNamespace(
+                            kind=int(h["kind"]), x=int(h["x"]), y=int(h["y"]),
+                            vx=int(h.get("vx", 0)), minx=int(h.get("minx", 0)),
+                            maxx=int(h.get("maxx", 0)), phase=int(h.get("phase", h.get("maxx", 0))),
+                            tmr=int(h.get("tmr", 0)),
+                        )
+                        for h in ov["adv_hazards"]
+                    ]
+                if isinstance(ov.get("adv_pickups"), list):
+                    gen_objs[sidx].pickups = [
+                        SimpleNamespace(kind=int(p["kind"]), x=int(p["x"]), y=int(p["y"]))
+                        for p in ov["adv_pickups"]
+                    ]
+            print(f"[override] Applied adventure/stage_{sidx + 1}_z1.json ({ov_cols}x{len(ov_rows)})")
+    for sidx, (zname, zst) in list(z0_map.items()):
+        ov = _load_adv_override(sidx, 0)
+        if ov:
+            ov_map[(sidx, 0)] = ov
+        if ov and isinstance(ov.get("rows"), list):
+            zst.rows = ov["rows"]
+            zst.cols = len(zst.rows[0])
+            if isinstance(ov.get("checkpoint"), list):
+                zst.checkpoint = tuple(ov["checkpoint"])
+            if isinstance(ov.get("checkpoint2"), list):
+                zst.checkpoint2 = tuple(ov["checkpoint2"])
+            if isinstance(ov.get("adv_enemies"), list):
+                zst.enemies = [
+                    SimpleNamespace(
+                        kind=int(e["kind"]), x=int(e["x"]), y=int(e["y"]),
+                        vx=int(e.get("vx", 0)), minx=int(e.get("minx", 0)),
+                        maxx=int(e.get("maxx", 0)), tmr=int(e.get("tmr", 0)),
+                    )
+                    for e in ov["adv_enemies"]
+                ]
+            if isinstance(ov.get("adv_hazards"), list):
+                zst.hazards = [
+                    SimpleNamespace(
+                        kind=int(h["kind"]), x=int(h["x"]), y=int(h["y"]),
+                        vx=int(h.get("vx", 0)), minx=int(h.get("minx", 0)),
+                        maxx=int(h.get("maxx", 0)), phase=int(h.get("phase", h.get("maxx", 0))),
+                        tmr=int(h.get("tmr", 0)),
+                    )
+                    for h in ov["adv_hazards"]
+                ]
+            if isinstance(ov.get("adv_pickups"), list):
+                zst.pickups = [
+                    SimpleNamespace(kind=int(p["kind"]), x=int(p["x"]), y=int(p["y"]))
+                    for p in ov["adv_pickups"]
+                ]
+            print(f"[override] Applied adventure/stage_{sidx + 1}_z0.json ({zst.cols}x{len(zst.rows)})")
+
+    # Introduce Running Ninjas (EN_NINJA = 4) starting from Stage 2 onward:
+    # Stage 2 (Z0 & Z1) places them via adventure/stage_2_z*.json; for procedural flat stages
+    # Stage 3+ without a hand override, promote up to 2 non-leading EN_SLIME slots to EN_NINJA.
+    def _promote_ninjas(enemies, max_count=2):
+        promoted = 0
+        for idx, e in enumerate(enemies):
+            if idx == 0 or promoted >= max_count:
+                continue
+            if int(e.kind) == 1 and int(e.x) >= 200:
+                enemies[idx] = SimpleNamespace(
+                    kind=4, x=int(e.x), y=int(e.y), vx=-1, minx=0, maxx=int(e.y), tmr=18
+                )
+                promoted += 1
+
+    for sidx in range(2, len(gen_objs)):
+        if (sidx, 1) not in ov_map and len(stages[sidx][3]) <= 26:
+            _promote_ninjas(gen_objs[sidx].enemies, 2)
+    for sidx, (_zname, zst) in z0_map.items():
+        if sidx >= 2 and (sidx, 0) not in ov_map and len(zst.rows) <= 26:
+            _promote_ninjas(zst.enemies, 2)
+
+    _emit_adv_overrides(ov_map, stages, z0_map)
 
     # 1. BANK4: Zone 1 RLE + Zone 1 metadata & entity tables (src/adv_rle.c)
     rle_lines = [
@@ -518,7 +1028,7 @@ def main():
         "        adv.en_type[c] = e->type;",
         "        adv.en_x[c] = e->x; adv.en_y[c] = e->y;",
         "        adv.en_vx[c] = e->vx;",
-        "        adv.en_vy[c] = (e->type == EN_BAT && e->vx == 0 && e->tmr) ? -1 : 1;",
+        "        adv.en_vy[c] = (e->type == EN_NINJA) ? 0 : ((e->type == EN_BAT && e->vx == 0 && e->tmr) ? -1 : 1);",
         "        adv.en_hp[c] = 1;",
         "        adv.en_minx[c] = e->minx; adv.en_maxx[c] = e->maxx;",
         "        adv.en_tmr[c] = e->tmr;",

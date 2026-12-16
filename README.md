@@ -96,7 +96,7 @@ nix develop path:. --command make dist
 # Run automated headless FCEUX verification & 60.0 FPS lag check
 nix develop path:. --command make test
 
-# Launch the web-based NES Arena Editor (Vite + React, opens on http://localhost:3000)
+# Launch the web-based NES Level & Tile Editor (Vite + React, opens on http://localhost:4000)
 nix develop path:. --command make editor
 ```
 

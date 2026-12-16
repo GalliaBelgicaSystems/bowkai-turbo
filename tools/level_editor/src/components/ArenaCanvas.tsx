@@ -5,8 +5,15 @@ import {
   ARENA_ROWS,
   ArenaData,
   AttrClash,
+  BG_STAMPS,
+  BgThemeId,
+  EditorMode,
+  THEME_BY_ID,
   TILE_BY_CHAR,
   TILES,
+  getEffectiveSkyRgb,
+  getEffectiveTheme,
+  getStampOrElement,
   mirrorChar,
 } from '../model/Arena';
 import { EditLayer } from './LayerPanel';
@@ -14,21 +21,31 @@ import { ToolType } from './Toolbar';
 
 interface ArenaCanvasProps {
   arena: ArenaData;
+  editorMode: EditorMode;
+  assetRev?: number;
   activeTool: ToolType;
   activeLayer: EditLayer;
   selectedTileChar: string;
+  selectedStampId: string;
+  selectedStampPal: 0 | 1 | 2 | 3;
   selectedSlot: number;
   symmetryX: boolean;
   zoom: number;
+  romView?: boolean;
   showGrid: boolean;
   showAttrGrid: boolean;
   showCollision: boolean;
   showEntities: boolean;
+  showBg: boolean;
+  animateParallax: boolean;
   clashes: AttrClash[];
   onPaintCell: (x: number, y: number, ch: string) => void;
   onPaintRect: (x0: number, y0: number, x1: number, y1: number, ch: string) => void;
   onFillCell: (x: number, y: number, ch: string) => void;
   onPickTile: (ch: string) => void;
+  onPlaceBgStamp: (stampId: string, x: number, y: number, pal: 0 | 1 | 2 | 3) => void;
+  onRemoveBgStampAt: (x: number, y: number) => void;
+  onEraseCell: (x: number, y: number, layer: EditLayer) => void;
   onMoveSpawn: (slot: number, x: number, y: number) => void;
   onMovePowerup: (slot: number, x: number, y: number) => void;
   onMoveHazard: (slot: number, px: number, py: number) => void;
@@ -36,26 +53,48 @@ interface ArenaCanvasProps {
   onHoverChange: (pos: { x: number; y: number } | null) => void;
 }
 
-const TOTAL_NES_ROWS = 30;
 const PLAYER_COLORS = ['#e04030', '#4878ff', '#28c858', '#f0a820'];
+const RANGE_TARGETS: Array<[number, number]> = [
+  [128, 42], [216, 84], [180, 140], [176, 166], [72, 140], [224, 214],
+];
+const RANGE_CRACKED: Array<[number, number]> = [
+  [10, 14], [10, 15], [21, 14], [21, 15],
+];
+const RANGE_PEDESTALS: Array<{ x: number; y: number; label: string; spr: string }> = [
+  { x: 44,  y: 212, label: 'BOMB',    spr: 'spr:pup_bomb' },
+  { x: 76,  y: 188, label: 'BOLT',    spr: 'spr:pup_bolt' },
+  { x: 124, y: 212, label: 'PRISM',   spr: 'spr:pup_ricochet' },
+  { x: 172, y: 188, label: 'DRILL',   spr: 'spr:pup_drill' },
+  { x: 188, y: 212, label: 'BRAMBLE', spr: 'spr:pup_bramble' },
+];
 
 export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   arena,
+  editorMode,
+  assetRev = 0,
   activeTool,
   activeLayer,
   selectedTileChar,
+  selectedStampId,
+  selectedStampPal,
   selectedSlot,
   symmetryX,
   zoom,
+  romView = true,
   showGrid,
   showAttrGrid,
   showCollision,
   showEntities,
+  showBg,
+  animateParallax,
   clashes,
   onPaintCell,
   onPaintRect,
   onFillCell,
   onPickTile,
+  onPlaceBgStamp,
+  onRemoveBgStampAt,
+  onEraseCell,
   onMoveSpawn,
   onMovePowerup,
   onMoveHazard,
@@ -64,19 +103,46 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [images, setImages] = useState<Map<string, HTMLImageElement>>(new Map());
+  const [romPreviewImg, setRomPreviewImg] = useState<HTMLImageElement | null>(null);
+  const renderedRowsRef = useRef<string[] | null>(null);
+  const renderedStampsRef = useRef<ArenaData['bg_stamps'] | null>(null);
+  const romObjUrlRef = useRef<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [rectStart, setRectStart] = useState<{ x: number; y: number } | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
+  const [parallaxFrame, setParallaxFrame] = useState<number>(0);
+
+  const gridCols = arena.rows[0]?.length || arena.width || ARENA_COLS;
+  const gridRows = arena.rows.length || arena.height || ARENA_ROWS;
+  const isAdv = editorMode === 'adventure';
+  const totalNesRows = gridRows + ARENA_ROW_OFF + (isAdv ? 0 : 1);
 
   const cellPx = 8 * zoom;
-  const widthPx = ARENA_COLS * cellPx;
-  const heightPx = TOTAL_NES_ROWS * cellPx;
+  const widthPx = gridCols * cellPx;
+  const heightPx = totalNesRows * cellPx;
 
-  // Load NES tile and sprite PNG assets once
+  const effectiveTheme: BgThemeId = getEffectiveTheme(arena);
+  const stampTheme: BgThemeId = effectiveTheme === 'classic' ? 'japan' : effectiveTheme;
+  const skyRgb = getEffectiveSkyRgb(arena);
+
+  // Live 3-step NES CHR parallax ticker (matches frame_cnt >> 5 % 3 ≈ 533ms/phase)
   useEffect(() => {
+    if (!animateParallax) {
+      setParallaxFrame(0);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setParallaxFrame((f) => (f + 1) % 3);
+    }, 530);
+    return () => window.clearInterval(id);
+  }, [animateParallax]);
+
+  // Load NES themed tiles, scenic stamps (incl. 3 parallax frames), and sprite PNGs
+  useEffect(() => {
+    let cancelled = false;
     const map = new Map<string, HTMLImageElement>();
     const urls: Array<[string, string]> = [
-      ...TILES.map((t): [string, string] => [`tile:${t.char}`, `/tiles/${t.id}.png`]),
+      ...TILES.map((t): [string, string] => [`tile:${t.char}`, `/themes/${effectiveTheme}/tiles/${t.id}.png`]),
       ['extra:divider', '/tiles/divider.png'],
       ['extra:star_full', '/tiles/star_full.png'],
       ['extra:ammo_full', '/tiles/ammo_full.png'],
@@ -87,23 +153,117 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       ['spr:shuriken', '/sprites/shuriken.png'],
       ['spr:pup1', '/sprites/pup_shield.png'],
       ['spr:pup2', '/sprites/pup_wings.png'],
+      ['spr:pup_bomb', '/sprites/pup_bomb.png'],
+      ['spr:pup_bolt', '/sprites/pup_bolt.png'],
+      ['spr:pup_ricochet', '/sprites/pup_ricochet.png'],
+      ['spr:pup_drill', '/sprites/pup_drill.png'],
+      ['spr:pup_bramble', '/sprites/pup_bramble.png'],
     ];
 
+    for (const s of BG_STAMPS) {
+      for (let p = 0; p < 4; p++) {
+        if (s.parallax) {
+          for (let f = 0; f < 3; f++) {
+            urls.push([`stamp:${s.id}:${p}:${f}`, `/themes/${stampTheme}/stamps/${s.id}_p${p}_f${f}.png`]);
+          }
+        } else {
+          urls.push([`stamp:${s.id}:${p}:0`, `/themes/${stampTheme}/stamps/${s.id}_p${p}.png`]);
+        }
+      }
+    }
+
+    const customEls = THEME_BY_ID.get(effectiveTheme)?.elements ?? [];
+    for (const el of customEls) {
+      for (let p = 0; p < 4; p++) {
+        urls.push([`el:${el.id}:${p}:0`, `/themes/${effectiveTheme}/elements/${el.id}_p${p}.png`]);
+      }
+    }
+
+    const q = assetRev > 0 ? `?v=${assetRev}` : '';
     let remaining = urls.length;
     urls.forEach(([key, src]) => {
       const img = new Image();
       img.onload = () => {
-        map.set(key, img);
+        if (!cancelled) map.set(key, img);
         remaining--;
-        if (remaining === 0) setImages(new Map(map));
+        if (remaining === 0 && !cancelled) setImages(new Map(map));
       };
       img.onerror = () => {
         remaining--;
-        if (remaining === 0) setImages(new Map(map));
+        if (remaining === 0 && !cancelled) setImages(new Map(map));
       };
-      img.src = src;
+      img.src = src + q;
     });
-  }, []);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveTheme, stampTheme, assetRev]);
+
+  // Fast initial load of pre-prepared ROM-exact level preview PNG (prepared by export_editor_assets.py)
+  useEffect(() => {
+    if (!romView) return;
+    let cancelled = false;
+    const prefix = editorMode === 'adventure' ? 'adv' : editorMode === 'range' ? 'range' : 'mp';
+    const q = assetRev > 0 ? `?v=${assetRev}` : '';
+    const img = new Image();
+    img.onload = () => {
+      if (!cancelled) {
+        setRomPreviewImg(img);
+        renderedRowsRef.current = arena.rows;
+        renderedStampsRef.current = arena.bg_stamps ?? null;
+      }
+    };
+    img.src = `/rom_previews/${prefix}_${arena.id}.png${q}`;
+    return () => {
+      cancelled = true;
+    };
+    // Only run on level switch / mode switch / CHR asset update; live edits use the debounced POST below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arena.id, editorMode, assetRev, romView]);
+
+  // Live debounced ROM-exact render whenever terrain, theme, sky, or stamps are edited
+  useEffect(() => {
+    if (!romView) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch('/api/rom-preview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ editorMode, arena }),
+          signal: controller.signal,
+        });
+        if (!res.ok || cancelled) return;
+        const blob = await res.blob();
+        if (cancelled) return;
+        const objUrl = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          if (cancelled) {
+            URL.revokeObjectURL(objUrl);
+            return;
+          }
+          if (romObjUrlRef.current) URL.revokeObjectURL(romObjUrlRef.current);
+          romObjUrlRef.current = objUrl;
+          renderedRowsRef.current = arena.rows;
+          renderedStampsRef.current = arena.bg_stamps ?? null;
+          setRomPreviewImg(img);
+        };
+        img.onerror = () => URL.revokeObjectURL(objUrl);
+        img.src = objUrl;
+      } catch {
+        // Ignore aborted requests or offline fallback
+      }
+    }, 120);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [romView, editorMode, arena.id, arena.rows, arena.theme, arena.sky, arena.bg_stamps, assetRev]);
 
   // Main render pass
   useEffect(() => {
@@ -113,105 +273,376 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     if (!ctx) return;
 
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#0a0a0e';
+    ctx.fillStyle = skyRgb;
     ctx.fillRect(0, 0, widthPx, heightPx);
 
     // 1. HUD Preview (screen rows 0..2)
     ctx.save();
+    ctx.fillStyle = '#0a0a0e';
+    ctx.fillRect(0, 0, widthPx, 2 * cellPx);
     const divImg = images.get('extra:divider');
     const starImg = images.get('extra:star_full');
     const ammoImg = images.get('extra:ammo_full');
-    for (let c = 0; c < ARENA_COLS; c++) {
+    for (let c = 0; c < gridCols; c++) {
       if (divImg) ctx.drawImage(divImg, c * cellPx, 2 * cellPx, cellPx, cellPx);
     }
     ctx.font = `bold ${Math.max(10, Math.floor(cellPx * 0.65))}px monospace`;
     ctx.textBaseline = 'middle';
-    for (let p = 0; p < 4; p++) {
-      const baseCol = p * 8;
+    if (isAdv) {
       ctx.fillStyle = '#f0c858';
-      ctx.fillText(`P${p + 1}`, baseCol * cellPx + 2, 1.5 * cellPx);
-      if (starImg) ctx.drawImage(starImg, (baseCol + 2) * cellPx, 1 * cellPx, cellPx, cellPx);
-      if (ammoImg) {
-        for (let a = 0; a < 3; a++) {
-          ctx.drawImage(ammoImg, (baseCol + 4 + a) * cellPx, 1 * cellPx, cellPx, cellPx);
-        }
-      }
-    }
-    ctx.fillStyle = 'rgba(10, 10, 14, 0.45)';
-    ctx.fillRect(0, 0, widthPx, ARENA_ROW_OFF * cellPx);
-    ctx.restore();
-
-    // 2. Arena Grid (rows 3..28 => ar = 0..25)
-    for (let r = 0; r < ARENA_ROWS; r++) {
-      const row = arena.rows[r] || '.'.repeat(ARENA_COLS);
-      const py = (r + ARENA_ROW_OFF) * cellPx;
-      for (let c = 0; c < ARENA_COLS; c++) {
-        const ch = row[c] || '.';
-        const px = c * cellPx;
-        const img = images.get(`tile:${ch}`);
-        if (img) {
-          ctx.drawImage(img, px, py, cellPx, cellPx);
-        }
-        if (showCollision) {
-          const colType = TILE_BY_CHAR.get(ch)?.col;
-          if (colType === 'COL_SOLID') {
-            ctx.fillStyle = 'rgba(56, 139, 253, 0.35)';
-            ctx.fillRect(px, py, cellPx, cellPx);
-          } else if (colType === 'COL_CRACKED') {
-            ctx.fillStyle = 'rgba(121, 192, 255, 0.42)';
-            ctx.fillRect(px, py, cellPx, cellPx);
-          } else if (colType === 'COL_PORTAL') {
-            ctx.fillStyle = 'rgba(188, 140, 255, 0.45)';
-            ctx.fillRect(px, py, cellPx, cellPx);
-          } else if (colType === 'COL_ONEWAY') {
-            ctx.fillStyle = 'rgba(210, 153, 34, 0.42)';
-            ctx.fillRect(px, py, cellPx, cellPx * 0.35);
-          } else if (colType === 'COL_SPIKE') {
-            ctx.fillStyle = 'rgba(248, 81, 73, 0.45)';
-            ctx.fillRect(px, py, cellPx, cellPx);
+      ctx.fillText(
+        `P1  ♥♥♥  ↑↑↑   ${arena.name}  (${gridCols}×${gridRows})`,
+        cellPx * 0.5,
+        1.2 * cellPx
+      );
+    } else if (editorMode === 'trials') {
+      ctx.fillStyle = '#f0c858';
+      ctx.fillText('P1 ★     TRIALS   TGT:6   T:00', cellPx * 0.5, 1.2 * cellPx);
+    } else if (editorMode === 'range') {
+      ctx.fillStyle = '#f0c858';
+      ctx.fillText('P1 ★    RANGE:NORMAL   TGT:6', cellPx * 0.5, 1.2 * cellPx);
+    } else {
+      for (let p = 0; p < 4; p++) {
+        const baseCol = p * 8;
+        ctx.fillStyle = '#f0c858';
+        ctx.fillText(`P${p + 1}`, baseCol * cellPx + 2, 1.5 * cellPx);
+        if (starImg) ctx.drawImage(starImg, (baseCol + 2) * cellPx, 1 * cellPx, cellPx, cellPx);
+        if (ammoImg) {
+          for (let a = 0; a < 3; a++) {
+            ctx.drawImage(ammoImg, (baseCol + 4 + a) * cellPx, 1 * cellPx, cellPx, cellPx);
           }
         }
       }
     }
+    ctx.fillStyle = 'rgba(10, 10, 14, 0.35)';
+    ctx.fillRect(0, 0, widthPx, ARENA_ROW_OFF * cellPx);
+    ctx.restore();
 
-    // 3. Row 29 bottom wrap strip preview (matches load_arena_b0)
-    const botRow = arena.rows[ARENA_ROWS - 1] || '';
-    const stoneImg = images.get('tile:%');
-    for (let c = 0; c < ARENA_COLS; c++) {
-      if (botRow[c] !== '.' && stoneImg) {
-        ctx.drawImage(stoneImg, c * cellPx, 29 * cellPx, cellPx, cellPx);
+    // 1b & 2. ROM-Exact PPU Render (autotiled metatiles + runtime backdrop + exact 2x2 hardware attrs)
+    const useRomImg =
+      romView &&
+      romPreviewImg &&
+      romPreviewImg.naturalWidth === gridCols * 8 &&
+      romPreviewImg.naturalHeight === gridRows * 8;
+
+    const bgStamps = arena.bg_stamps ?? [];
+    if (useRomImg && romPreviewImg) {
+      ctx.drawImage(romPreviewImg, 0, ARENA_ROW_OFF * cellPx, gridCols * cellPx, gridRows * cellPx);
+
+      // Instant 0ms local diff overlay for cells just painted while debounced live ROM render runs
+      const baseRows = renderedRowsRef.current;
+      if (baseRows && baseRows !== arena.rows) {
+        for (let r = 0; r < gridRows; r++) {
+          const curRow = arena.rows[r] || '';
+          const oldRow = baseRows[r] || '';
+          if (curRow === oldRow) continue;
+          const py = (r + ARENA_ROW_OFF) * cellPx;
+          for (let c = 0; c < gridCols; c++) {
+            const ch = curRow[c] || '.';
+            if (ch === (oldRow[c] || '.')) continue;
+            const px = c * cellPx;
+            ctx.fillStyle = skyRgb;
+            ctx.fillRect(px, py, cellPx, cellPx);
+            if (ch !== '.') {
+              const img = images.get(`tile:${ch}`);
+              if (img) ctx.drawImage(img, px, py, cellPx, cellPx);
+            }
+          }
+        }
+      }
+
+      // Instant 0ms local diff overlay for added/removed bg_stamps while debounced ROM render runs
+      const baseStamps = renderedStampsRef.current;
+      if (baseStamps && baseStamps !== bgStamps) {
+        const curSet = new Set(bgStamps.map((s) => `${s.stamp}:${s.x}:${s.y}:${s.pal}`));
+        const oldSet = new Set(baseStamps.map((s) => `${s.stamp}:${s.x}:${s.y}:${s.pal}`));
+        for (const st of baseStamps) {
+          const sig = `${st.stamp}:${st.x}:${st.y}:${st.pal}`;
+          if (curSet.has(sig)) continue;
+          const sdef = getStampOrElement(st.stamp, effectiveTheme);
+          if (!sdef) continue;
+          const cells = sdef.cells.length > 0 ? sdef.cells : [[0, 0] as [number, number]];
+          for (const [dx, dy] of cells) {
+            const cx = st.x + dx;
+            const cy = st.y + dy;
+            if (cx < 0 || cx >= gridCols || cy < 0 || cy >= gridRows) continue;
+            const px = cx * cellPx;
+            const py = (cy + ARENA_ROW_OFF) * cellPx;
+            ctx.fillStyle = skyRgb;
+            ctx.fillRect(px, py, cellPx, cellPx);
+            const ch = arena.rows[cy]?.[cx] ?? '.';
+            if (ch !== '.') {
+              const tImg = images.get(`tile:${ch}`);
+              if (tImg) ctx.drawImage(tImg, px, py, cellPx, cellPx);
+            }
+          }
+        }
+        for (const st of bgStamps) {
+          const sig = `${st.stamp}:${st.x}:${st.y}:${st.pal}`;
+          if (oldSet.has(sig)) continue;
+          const sdef = getStampOrElement(st.stamp, effectiveTheme);
+          if (!sdef) continue;
+          const fIdx = sdef.parallax ? parallaxFrame : 0;
+          const imgKey = sdef.isCustomElement
+            ? `el:${sdef.id}:${st.pal}:0`
+            : `stamp:${sdef.id}:${st.pal}:${fIdx}`;
+          const img = images.get(imgKey);
+          if (!img) continue;
+          const cellList: Array<[number, number, number]> =
+            sdef.isCustomElement && sdef.cellSlots
+              ? sdef.cellSlots
+              : sdef.cells.map(([dx, dy]) => [dx, dy, 0]);
+          const bLadder = sdef.roleBounds?.[5] ?? 0xc8;
+          for (const [dx, dy, slot] of cellList) {
+            const isFgCell = sdef.isCustomElement && slot >= 0x60 && slot < bLadder;
+            const cx = st.x + dx;
+            const cy = st.y + dy;
+            if (cx < 0 || cx >= gridCols || cy < 0 || cy >= gridRows) continue;
+            if (!isFgCell && (arena.rows[cy]?.[cx] ?? '.') !== '.') continue;
+            ctx.drawImage(
+              img,
+              dx * 8,
+              dy * 8,
+              8,
+              8,
+              cx * cellPx,
+              (cy + ARENA_ROW_OFF) * cellPx,
+              cellPx,
+              cellPx
+            );
+          }
+        }
+      }
+
+      // Show blue outlines when editing Background / Element Stamp layer
+      if (showBg && activeLayer === 'background' && bgStamps.length > 0) {
+        for (const st of bgStamps) {
+          const sdef = getStampOrElement(st.stamp, effectiveTheme);
+          if (!sdef) continue;
+          ctx.strokeStyle = sdef.isCustomElement ? 'rgba(134, 239, 172, 0.7)' : 'rgba(120, 210, 255, 0.55)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(
+            st.x * cellPx + 0.5,
+            (st.y + ARENA_ROW_OFF) * cellPx + 0.5,
+            sdef.w * cellPx - 1,
+            sdef.h * cellPx - 1
+          );
+        }
+      }
+
+      // Collision highlight overlay
+      if (showCollision) {
+        for (let r = 0; r < gridRows; r++) {
+          const row = arena.rows[r] || '';
+          const py = (r + ARENA_ROW_OFF) * cellPx;
+          for (let c = 0; c < gridCols; c++) {
+            const ch = row[c] || '.';
+            const colType = TILE_BY_CHAR.get(ch)?.col;
+            if (!colType || colType === 'COL_EMPTY') continue;
+            const px = c * cellPx;
+            if (colType === 'COL_SOLID') {
+              ctx.fillStyle = 'rgba(56, 139, 253, 0.35)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            } else if (colType === 'COL_CRACKED') {
+              ctx.fillStyle = 'rgba(121, 192, 255, 0.42)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            } else if (colType === 'COL_PORTAL') {
+              ctx.fillStyle = 'rgba(188, 140, 255, 0.45)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            } else if (colType === 'COL_ONEWAY') {
+              ctx.fillStyle = 'rgba(210, 153, 34, 0.42)';
+              ctx.fillRect(px, py, cellPx, cellPx * 0.35);
+            } else if (colType === 'COL_SPIKE') {
+              ctx.fillStyle = 'rgba(248, 81, 73, 0.45)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            }
+          }
+        }
+      }
+    } else {
+      // Raw Grid fallback (when ROM View is toggled OFF)
+      if (showBg && bgStamps.length > 0) {
+        for (const st of bgStamps) {
+          const sdef = getStampOrElement(st.stamp, effectiveTheme);
+          if (!sdef) continue;
+          const fIdx = sdef.parallax ? parallaxFrame : 0;
+          const imgKey = sdef.isCustomElement
+            ? `el:${sdef.id}:${st.pal}:0`
+            : `stamp:${sdef.id}:${st.pal}:${fIdx}`;
+          const img = images.get(imgKey);
+          if (!img) continue;
+          const cellList: Array<[number, number, number]> =
+            sdef.isCustomElement && sdef.cellSlots
+              ? sdef.cellSlots
+              : sdef.cells.map(([dx, dy]) => [dx, dy, 0]);
+          const bLadder = sdef.roleBounds?.[5] ?? 0xc8;
+          for (const [dx, dy, slot] of cellList) {
+            if (sdef.isCustomElement && slot >= 0x60 && slot < bLadder) continue;
+            const cx = st.x + dx;
+            const cy = st.y + dy;
+            if (cx < 0 || cx >= gridCols || cy < 0 || cy >= gridRows) continue;
+            if ((arena.rows[cy]?.[cx] ?? '.') !== '.') continue;
+            ctx.drawImage(
+              img,
+              dx * 8,
+              dy * 8,
+              8,
+              8,
+              cx * cellPx,
+              (cy + ARENA_ROW_OFF) * cellPx,
+              cellPx,
+              cellPx
+            );
+          }
+          if (activeLayer === 'background' && sdef.role === 'decor') {
+            ctx.strokeStyle = sdef.isCustomElement ? 'rgba(134, 239, 172, 0.65)' : 'rgba(120, 210, 255, 0.45)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(
+              st.x * cellPx + 0.5,
+              (st.y + ARENA_ROW_OFF) * cellPx + 0.5,
+              sdef.w * cellPx - 1,
+              sdef.h * cellPx - 1
+            );
+          }
+        }
+      }
+
+      for (let r = 0; r < gridRows; r++) {
+        const row = arena.rows[r] || '.'.repeat(gridCols);
+        const py = (r + ARENA_ROW_OFF) * cellPx;
+        for (let c = 0; c < gridCols; c++) {
+          const ch = row[c] || '.';
+          const px = c * cellPx;
+          if (ch !== '.') {
+            const img = images.get(`tile:${ch}`);
+            if (img) {
+              ctx.drawImage(img, px, py, cellPx, cellPx);
+            }
+          }
+        }
+      }
+
+      // Foreground custom element cells (solid / oneway / hazard / slope / ladder) render exact WxH artwork over terrain
+      if (bgStamps.length > 0) {
+        for (const st of bgStamps) {
+          const sdef = getStampOrElement(st.stamp, effectiveTheme);
+          if (!sdef || !sdef.isCustomElement) continue;
+          const img = images.get(`el:${sdef.id}:${st.pal}:0`);
+          if (!img) continue;
+          const cellList: Array<[number, number, number]> =
+            sdef.cellSlots ?? sdef.cells.map(([dx, dy]) => [dx, dy, 0x60]);
+          const bLadder = sdef.roleBounds?.[5] ?? 0xc8;
+          let drewFg = false;
+          for (const [dx, dy, slot] of cellList) {
+            if (!(slot >= 0x60 && slot < bLadder)) continue;
+            drewFg = true;
+            const cx = st.x + dx;
+            const cy = st.y + dy;
+            if (cx < 0 || cx >= gridCols || cy < 0 || cy >= gridRows) continue;
+            ctx.fillStyle = skyRgb;
+            ctx.fillRect(cx * cellPx, (cy + ARENA_ROW_OFF) * cellPx, cellPx, cellPx);
+            ctx.drawImage(
+              img,
+              dx * 8,
+              dy * 8,
+              8,
+              8,
+              cx * cellPx,
+              (cy + ARENA_ROW_OFF) * cellPx,
+              cellPx,
+              cellPx
+            );
+          }
+          if (activeLayer === 'background' && (drewFg || sdef.role !== 'decor')) {
+            ctx.strokeStyle = 'rgba(134, 239, 172, 0.75)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(
+              st.x * cellPx + 0.5,
+              (st.y + ARENA_ROW_OFF) * cellPx + 0.5,
+              sdef.w * cellPx - 1,
+              sdef.h * cellPx - 1
+            );
+          }
+        }
+      }
+
+      if (showCollision) {
+        for (let r = 0; r < gridRows; r++) {
+          const row = arena.rows[r] || '.'.repeat(gridCols);
+          const py = (r + ARENA_ROW_OFF) * cellPx;
+          for (let c = 0; c < gridCols; c++) {
+            const ch = row[c] || '.';
+            const px = c * cellPx;
+            const colType = TILE_BY_CHAR.get(ch)?.col;
+            if (colType === 'COL_SOLID') {
+              ctx.fillStyle = 'rgba(56, 139, 253, 0.35)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            } else if (colType === 'COL_CRACKED') {
+              ctx.fillStyle = 'rgba(121, 192, 255, 0.42)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            } else if (colType === 'COL_PORTAL') {
+              ctx.fillStyle = 'rgba(188, 140, 255, 0.45)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            } else if (colType === 'COL_ONEWAY') {
+              ctx.fillStyle = 'rgba(210, 153, 34, 0.42)';
+              ctx.fillRect(px, py, cellPx, cellPx * 0.35);
+            } else if (colType === 'COL_SPIKE') {
+              ctx.fillStyle = 'rgba(248, 81, 73, 0.45)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            }
+          }
+        }
+      }
+
+      // Shooting Range: draw the 4 runtime-stamped destructible cracked blocks
+      if (editorMode === 'range') {
+        const crImg = images.get('tile:*');
+        for (const [cc, cr] of RANGE_CRACKED) {
+          if (crImg) ctx.drawImage(crImg, cc * cellPx, (cr + ARENA_ROW_OFF) * cellPx, cellPx, cellPx);
+        }
       }
     }
-    ctx.fillStyle = 'rgba(10, 10, 14, 0.45)';
-    ctx.fillRect(0, 29 * cellPx, widthPx, cellPx);
 
-    // 4. Vertical / Horizontal Wrap Indicators
-    ctx.fillStyle = 'rgba(88, 166, 255, 0.22)';
-    for (let c = 0; c < ARENA_COLS; c++) {
-      if (arena.rows[0]?.[c] === '.' && arena.rows[ARENA_ROWS - 1]?.[c] === '.') {
-        ctx.fillRect(c * cellPx, ARENA_ROW_OFF * cellPx, cellPx, 3);
-        ctx.fillRect(c * cellPx, (ARENA_ROW_OFF + ARENA_ROWS) * cellPx - 3, cellPx, 3);
+    // 3. Row 29 bottom wrap strip preview (multiplayer / trials / range only)
+    if (!isAdv) {
+      const botRow = arena.rows[gridRows - 1] || '';
+      const stoneImg = images.get('tile:%');
+      for (let c = 0; c < gridCols; c++) {
+        if (botRow[c] !== '.' && stoneImg) {
+          ctx.drawImage(stoneImg, c * cellPx, (gridRows + ARENA_ROW_OFF) * cellPx, cellPx, cellPx);
+        }
+      }
+      ctx.fillStyle = 'rgba(10, 10, 14, 0.45)';
+      ctx.fillRect(0, (gridRows + ARENA_ROW_OFF) * cellPx, widthPx, cellPx);
+
+      // 4. Vertical / Horizontal Wrap Indicators
+      ctx.fillStyle = 'rgba(88, 166, 255, 0.22)';
+      for (let c = 0; c < gridCols; c++) {
+        if (arena.rows[0]?.[c] === '.' && arena.rows[gridRows - 1]?.[c] === '.') {
+          ctx.fillRect(c * cellPx, ARENA_ROW_OFF * cellPx, cellPx, 3);
+          ctx.fillRect(c * cellPx, (ARENA_ROW_OFF + gridRows) * cellPx - 3, cellPx, 3);
+        }
+      }
+      for (let r = 0; r < gridRows; r++) {
+        if (arena.rows[r]?.[0] === '.' && arena.rows[r]?.[gridCols - 1] === '.') {
+          const y = (r + ARENA_ROW_OFF) * cellPx;
+          ctx.fillRect(0, y, 3, cellPx);
+          ctx.fillRect(widthPx - 3, y, 3, cellPx);
+        }
       }
     }
-    for (let r = 0; r < ARENA_ROWS; r++) {
-      if (arena.rows[r]?.[0] === '.' && arena.rows[r]?.[ARENA_COLS - 1] === '.') {
-        const y = (r + ARENA_ROW_OFF) * cellPx;
-        ctx.fillRect(0, y, 3, cellPx);
-        ctx.fillRect(widthPx - 3, y, 3, cellPx);
-      }
-    }
 
-    // 5. Grid lines (8x8 tile grid + optional 2x2 NES attribute grid)
+    // 5. Grid lines (8x8 tile grid + optional 2x2 NES attribute grid + 32-col NES screen markers)
     if (showGrid) {
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
       ctx.lineWidth = 1;
-      for (let c = 0; c <= ARENA_COLS; c++) {
+      for (let c = 0; c <= gridCols; c++) {
         ctx.beginPath();
         ctx.moveTo(c * cellPx + 0.5, ARENA_ROW_OFF * cellPx);
-        ctx.lineTo(c * cellPx + 0.5, (ARENA_ROW_OFF + ARENA_ROWS) * cellPx);
+        ctx.lineTo(c * cellPx + 0.5, (ARENA_ROW_OFF + gridRows) * cellPx);
         ctx.stroke();
       }
-      for (let r = 0; r <= ARENA_ROWS; r++) {
+      for (let r = 0; r <= gridRows; r++) {
         ctx.beginPath();
         ctx.moveTo(0, (r + ARENA_ROW_OFF) * cellPx + 0.5);
         ctx.lineTo(widthPx, (r + ARENA_ROW_OFF) * cellPx + 0.5);
@@ -219,17 +650,37 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       }
     }
 
-    if (showAttrGrid) {
-      ctx.strokeStyle = 'rgba(227, 179, 65, 0.25)';
+    if (isAdv) {
+      // Subtle NES screen boundaries every 32 cols & every 26 rows
+      ctx.save();
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = 'rgba(88, 166, 255, 0.32)';
       ctx.lineWidth = 1;
-      for (let c = 0; c <= ARENA_COLS; c += 2) {
+      for (let c = 32; c < gridCols; c += 32) {
         ctx.beginPath();
         ctx.moveTo(c * cellPx + 0.5, ARENA_ROW_OFF * cellPx);
-        ctx.lineTo(c * cellPx + 0.5, (ARENA_ROW_OFF + ARENA_ROWS) * cellPx);
+        ctx.lineTo(c * cellPx + 0.5, (ARENA_ROW_OFF + gridRows) * cellPx);
         ctx.stroke();
       }
-      for (let sr = ARENA_ROW_OFF; sr <= ARENA_ROW_OFF + ARENA_ROWS; sr += 2) {
-        // Screen rows 2..3 share attr row 0, 4..5 share attr row 1, etc.
+      for (let r = 26; r < gridRows; r += 26) {
+        ctx.beginPath();
+        ctx.moveTo(0, (r + ARENA_ROW_OFF) * cellPx + 0.5);
+        ctx.lineTo(widthPx, (r + ARENA_ROW_OFF) * cellPx + 0.5);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (showAttrGrid) {
+      ctx.strokeStyle = 'rgba(227, 179, 65, 0.22)';
+      ctx.lineWidth = 1;
+      for (let c = 0; c <= gridCols; c += 2) {
+        ctx.beginPath();
+        ctx.moveTo(c * cellPx + 0.5, ARENA_ROW_OFF * cellPx);
+        ctx.lineTo(c * cellPx + 0.5, (ARENA_ROW_OFF + gridRows) * cellPx);
+        ctx.stroke();
+      }
+      for (let sr = ARENA_ROW_OFF; sr <= ARENA_ROW_OFF + gridRows; sr += 2) {
         const drawY = (sr & ~1) * cellPx + 0.5;
         ctx.beginPath();
         ctx.moveTo(0, drawY);
@@ -250,22 +701,47 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     }
 
     // Symmetry center axis line when Symmetry X active
-    if (symmetryX) {
+    if (symmetryX && !isAdv) {
       ctx.save();
       ctx.setLineDash([4, 4]);
       ctx.strokeStyle = 'rgba(188, 140, 255, 0.65)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo((ARENA_COLS / 2) * cellPx, ARENA_ROW_OFF * cellPx);
-      ctx.lineTo((ARENA_COLS / 2) * cellPx, (ARENA_ROW_OFF + ARENA_ROWS) * cellPx);
+      ctx.moveTo((gridCols / 2) * cellPx, ARENA_ROW_OFF * cellPx);
+      ctx.lineTo((gridCols / 2) * cellPx, (ARENA_ROW_OFF + gridRows) * cellPx);
       ctx.stroke();
       ctx.restore();
     }
 
-    // 6. Entities overlay: Spawns, Powerups, Moving Hazards
+    const drawTarget = (pxX: number, pxY: number, label: string) => {
+      const cx = pxX * zoom;
+      const cy = pxY * zoom;
+      const r = Math.max(5, cellPx * 0.55);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#e03030';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.45, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.fillStyle = '#b01818';
+      ctx.fillRect(cx - 10, cy - r - 11, 20, 10);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 8px monospace';
+      ctx.fillText(label, cx - 7, cy - r - 3);
+      ctx.restore();
+    };
+
+    // 6. Entities overlay: Mode-specific!
     if (showEntities) {
-      // Spawns (16x16 sprite at tx*8, (ty+3)*8)
-      arena.spawns.forEach((sp, i) => {
+      const visibleSpawns =
+        editorMode === 'multiplayer' ? (arena.spawns ?? []) : (arena.spawns ?? []).slice(0, 1);
+      visibleSpawns.forEach((sp, i) => {
         const sx = sp.x * cellPx;
         const sy = (sp.y + ARENA_ROW_OFF) * cellPx;
         const sprImg = images.get(`spr:p${i + 1}`);
@@ -283,63 +759,245 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.fillText(`P${i + 1}`, sx + 3, sy - 2);
       });
 
-      // Powerup pedestals
-      arena.powerups.forEach((p, i) => {
-        const px = p.x * cellPx;
-        const py = (p.y + ARENA_ROW_OFF) * cellPx;
-        const pupImg = images.get(`spr:pup${i + 1}`);
-        if (pupImg) {
-          ctx.drawImage(pupImg, px, py, cellPx, cellPx);
+      if (editorMode === 'multiplayer') {
+        arena.powerups.forEach((p, i) => {
+          const px = p.x * cellPx;
+          const py = (p.y + ARENA_ROW_OFF) * cellPx;
+          const pupImg = images.get(`spr:pup${i + 1}`);
+          if (pupImg) ctx.drawImage(pupImg, px, py, cellPx, cellPx);
+          const selected = activeLayer === 'powerups' && selectedSlot === i;
+          ctx.strokeStyle = selected ? '#ffffff' : '#58a6ff';
+          ctx.lineWidth = selected ? 2 : 1.5;
+          ctx.strokeRect(px + 1, py + 1, cellPx - 2, cellPx - 2);
+          ctx.fillStyle = '#1f6feb';
+          ctx.fillRect(px, py - 10, 26, 10);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 8px monospace';
+          ctx.fillText(`PUP${i + 1}`, px + 2, py - 2);
+        });
+      }
+
+      if (editorMode === 'multiplayer' || editorMode === 'trials') {
+        arena.hazards.forEach((h, i) => {
+          const scale = zoom;
+          const minPxX = h.min_x * scale;
+          const maxPxX = h.max_x * scale;
+          const minPxY = (h.min_y + ARENA_ROW_OFF * 8) * scale;
+          const maxPxY = (h.max_y + ARENA_ROW_OFF * 8) * scale;
+          const hx = h.x * scale;
+          const hy = (h.y + ARENA_ROW_OFF * 8) * scale;
+
+          ctx.save();
+          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = activeLayer === 'hazards' && selectedSlot === i ? '#ffffff' : '#f0b840';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(minPxX + cellPx / 2, minPxY + cellPx / 2);
+          ctx.lineTo(maxPxX + cellPx / 2, maxPxY + cellPx / 2);
+          ctx.stroke();
+          ctx.restore();
+
+          const shImg = images.get('spr:shuriken');
+          if (shImg) ctx.drawImage(shImg, hx, hy, cellPx, cellPx);
+          ctx.strokeStyle = activeLayer === 'hazards' && selectedSlot === i ? '#ffffff' : '#f05040';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(hx + 0.5, hy + 0.5, cellPx - 1, cellPx - 1);
+          ctx.fillStyle = '#d35400';
+          ctx.fillRect(hx, hy - 10, 16, 10);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 8px monospace';
+          ctx.fillText(`H${i + 1}`, hx + 2, hy - 2);
+        });
+      }
+
+      // Trials overlay: 6 bullseye targets matching src/arenas.c:243-256
+      if (editorMode === 'trials') {
+        const tPts: Array<[number, number]> = [];
+        for (let i = 1; i <= 3; i++) {
+          const sp = arena.spawns[i];
+          if (sp) tPts.push([sp.x * 8 + 4, sp.y * 8 + ARENA_ROW_OFF * 8 + 4]);
         }
-        const selected = activeLayer === 'powerups' && selectedSlot === i;
-        ctx.strokeStyle = selected ? '#ffffff' : '#58a6ff';
-        ctx.lineWidth = selected ? 2 : 1.5;
-        ctx.strokeRect(px + 1, py + 1, cellPx - 2, cellPx - 2);
-        ctx.fillStyle = '#1f6feb';
-        ctx.fillRect(px, py - 10, 26, 10);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 8px monospace';
-        ctx.fillText(`PUP${i + 1}`, px + 2, py - 2);
-      });
-
-      // Hazards + patrol tracks
-      arena.hazards.forEach((h, i) => {
-        const scale = zoom;
-        const minPxX = h.min_x * scale;
-        const maxPxX = h.max_x * scale;
-        const minPxY = (h.min_y + ARENA_ROW_OFF * 8) * scale;
-        const maxPxY = (h.max_y + ARENA_ROW_OFF * 8) * scale;
-        const hx = h.x * scale;
-        const hy = (h.y + ARENA_ROW_OFF * 8) * scale;
-
-        ctx.save();
-        ctx.setLineDash([4, 3]);
-        ctx.strokeStyle = activeLayer === 'hazards' && selectedSlot === i ? '#ffffff' : '#f0b840';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(minPxX + cellPx / 2, minPxY + cellPx / 2);
-        ctx.lineTo(maxPxX + cellPx / 2, maxPxY + cellPx / 2);
-        ctx.stroke();
-        ctx.restore();
-
-        const shImg = images.get('spr:shuriken');
-        if (shImg) {
-          ctx.drawImage(shImg, hx, hy, cellPx, cellPx);
+        for (let i = 0; i < 2; i++) {
+          const pu = arena.powerups[i];
+          if (pu) tPts.push([pu.x * 8 + 4, pu.y * 8 + ARENA_ROW_OFF * 8 + 4]);
         }
-        ctx.strokeStyle = activeLayer === 'hazards' && selectedSlot === i ? '#ffffff' : '#f05040';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(hx + 0.5, hy + 0.5, cellPx - 1, cellPx - 1);
-        ctx.fillStyle = '#d35400';
-        ctx.fillRect(hx, hy - 10, 16, 10);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 8px monospace';
-        ctx.fillText(`H${i + 1}`, hx + 2, hy - 2);
-      });
+        let t6y = ARENA_ROW_OFF * 8 + 100;
+        for (let r = 10; r < 22; r++) {
+          if ((arena.rows[r]?.[16] ?? '.') === '.') {
+            t6y = r * 8 + ARENA_ROW_OFF * 8 + 4;
+            break;
+          }
+        }
+        tPts.push([128, t6y]);
+        tPts.forEach(([tx, ty], i) => drawTarget(tx, ty, `T${i + 1}`));
+      }
+
+      // Shooting Range overlay: 6 targets + 5 permanent arrow pedestals
+      if (editorMode === 'range') {
+        RANGE_TARGETS.forEach(([tx, ty], i) => drawTarget(tx, ty, `T${i + 1}`));
+        RANGE_PEDESTALS.forEach((ped) => {
+          const px = ped.x * zoom;
+          const py = ped.y * zoom;
+          const img = images.get(ped.spr);
+          if (img) ctx.drawImage(img, px, py, cellPx, cellPx);
+          ctx.strokeStyle = '#58a6ff';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(px, py, cellPx, cellPx);
+          ctx.fillStyle = '#1f6feb';
+          ctx.fillRect(px - 6, py - 10, ped.label.length * 5 + 6, 10);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 8px monospace';
+          ctx.fillText(ped.label, px - 3, py - 2);
+        });
+      }
+
+      // Adventure overlay: Boss Arena region, Checkpoints, Enemies, Hazards, Pickups
+      if (isAdv) {
+        if (!arena.has_portal && (arena.boss_col ?? 0) > 0) {
+          const bx = (arena.boss_col ?? 0) * cellPx;
+          const bw = (gridCols - (arena.boss_col ?? 0)) * cellPx;
+          ctx.save();
+          ctx.fillStyle = 'rgba(200, 60, 240, 0.10)';
+          ctx.fillRect(bx, ARENA_ROW_OFF * cellPx, bw, gridRows * cellPx);
+          ctx.setLineDash([6, 4]);
+          ctx.strokeStyle = '#d2a8ff';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(bx + 1, ARENA_ROW_OFF * cellPx + 1, bw - 2, gridRows * cellPx - 2);
+          ctx.fillStyle = '#6e40c9';
+          ctx.fillRect(bx + 4, ARENA_ROW_OFF * cellPx + 4, 155, 16);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 10px monospace';
+          ctx.fillText(`👹 BOSS: ${arena.boss_name ?? 'BOSS'}`, bx + 8, ARENA_ROW_OFF * cellPx + 15);
+          ctx.restore();
+        }
+
+        // Checkpoints
+        const drawChk = (pt: [number, number] | undefined, lbl: string) => {
+          if (!pt || pt[0] <= 0) return;
+          const cx = pt[0] * zoom;
+          const cy = pt[1] * zoom;
+          ctx.save();
+          ctx.fillStyle = '#2ea043';
+          ctx.fillRect(cx, cy - cellPx * 1.5, 3, cellPx * 2.5);
+          ctx.fillRect(cx + 3, cy - cellPx * 1.5, 28, 12);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 8px monospace';
+          ctx.fillText(lbl, cx + 6, cy - cellPx * 1.5 + 9);
+          ctx.restore();
+        };
+        drawChk(arena.checkpoint, 'CHK1');
+        drawChk(arena.checkpoint2, 'CHK2');
+
+        // Enemies
+        (arena.adv_enemies ?? []).forEach((en, i) => {
+          const ex = en.x * zoom;
+          const ey = en.y * zoom;
+          ctx.save();
+          if (en.maxx > en.minx) {
+            ctx.setLineDash([3, 3]);
+            ctx.strokeStyle = 'rgba(248, 81, 73, 0.55)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(en.minx * zoom + cellPx * 0.5, ey + cellPx * 0.5);
+            ctx.lineTo(en.maxx * zoom + cellPx * 0.5, ey + cellPx * 0.5);
+            ctx.stroke();
+          }
+          ctx.fillStyle = en.kind === 2 ? '#e040fb' : en.kind === 3 ? '#ff9800' : en.kind === 4 ? '#ff1744' : '#f85149';
+          ctx.fillRect(ex, ey, cellPx * 1.2, cellPx * 1.2);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(ex, ey, cellPx * 1.2, cellPx * 1.2);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 8px monospace';
+          const tag = en.kind === 2 ? 'T' : en.kind === 3 ? 'A' : en.kind === 4 ? 'N' : 'W';
+          ctx.fillText(`${tag}${i + 1}`, ex + 2, ey - 2);
+          ctx.restore();
+        });
+
+        // Adventure Hazards (Firebars & Saws)
+        (arena.adv_hazards ?? []).forEach((hz, i) => {
+          const hx = (hz.kind === 2 ? hz.minx : hz.x) * zoom;
+          const hy = hz.y * zoom;
+          ctx.save();
+          if (hz.kind === 2) {
+            ctx.beginPath();
+            ctx.arc(hx, hy, 22 * zoom, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(255, 140, 40, 0.75)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+          ctx.fillStyle = '#ff6d00';
+          ctx.fillRect(hx - 4, hy - 4, 8, 8);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 8px monospace';
+          ctx.fillText(hz.kind === 2 ? `FB${i + 1}` : `SAW${i + 1}`, hx - 8, hy - 8);
+          ctx.restore();
+        });
+
+        // Adventure Pickups
+        (arena.adv_pickups ?? []).forEach((pu) => {
+          const px = pu.x * zoom;
+          const py = pu.y * zoom;
+          const fallbackTag =
+            ({ 1: 'SHD', 2: 'WNG', 3: 'BMB', 4: 'DRL', 5: 'BLT' } as Record<number, string>)[pu.kind] ||
+            `P${pu.kind ?? '?'}`;
+          const puTag = pu.kind === 9 ? '♥' : (pu.label || fallbackTag).slice(0, 3).toUpperCase();
+          ctx.save();
+          ctx.fillStyle = pu.kind === 9 ? '#ff3366' : '#3fb950';
+          ctx.fillRect(px, py, cellPx, cellPx);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(px, py, cellPx, cellPx);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 8px monospace';
+          ctx.fillText(puTag, px + 2, py - 2);
+          ctx.restore();
+        });
+      }
     }
 
-    // 7. Hover & Rect preview cursor
+    // 7. Hover & Ghost Stamp / Rect preview cursor
     if (hover) {
-      if (activeLayer === 'terrain' && activeTool === 'rect' && rectStart) {
+      if (activeLayer === 'background' && activeTool !== 'eraser') {
+        const sdef = getStampOrElement(selectedStampId, effectiveTheme);
+        if (sdef) {
+          const fIdx = sdef.parallax ? parallaxFrame : 0;
+          const ghostKey = sdef.isCustomElement
+            ? `el:${sdef.id}:${selectedStampPal}:0`
+            : `stamp:${sdef.id}:${selectedStampPal}:${fIdx}`;
+          const ghostImg = images.get(ghostKey);
+          const drawGhost = (gx: number, gy: number, stroke: string) => {
+            ctx.save();
+            ctx.globalAlpha = 0.65;
+            if (ghostImg) {
+              ctx.drawImage(
+                ghostImg,
+                gx * cellPx,
+                (gy + ARENA_ROW_OFF) * cellPx,
+                sdef.w * cellPx,
+                sdef.h * cellPx
+              );
+            }
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(
+              gx * cellPx + 1,
+              (gy + ARENA_ROW_OFF) * cellPx + 1,
+              sdef.w * cellPx - 2,
+              sdef.h * cellPx - 2
+            );
+            ctx.restore();
+          };
+          drawGhost(hover.x, hover.y, '#79c0ff');
+          if (symmetryX && !isAdv) {
+            const mx = gridCols - sdef.w - hover.x;
+            if (mx !== hover.x && mx >= 0 && mx + sdef.w <= gridCols) {
+              drawGhost(mx, hover.y, 'rgba(188, 140, 255, 0.85)');
+            }
+          }
+        }
+      } else if (activeLayer === 'terrain' && activeTool === 'rect' && rectStart) {
         const x0 = Math.min(rectStart.x, hover.x);
         const x1 = Math.max(rectStart.x, hover.x);
         const y0 = Math.min(rectStart.y, hover.y);
@@ -352,9 +1010,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           (x1 - x0 + 1) * cellPx - 2,
           (y1 - y0 + 1) * cellPx - 2
         );
-        if (symmetryX) {
-          const mx0 = ARENA_COLS - 1 - x1;
-          const mx1 = ARENA_COLS - 1 - x0;
+        if (symmetryX && !isAdv) {
+          const mx0 = gridCols - 1 - x1;
+          const mx1 = gridCols - 1 - x0;
           ctx.strokeStyle = 'rgba(188, 140, 255, 0.85)';
           ctx.strokeRect(
             mx0 * cellPx + 1,
@@ -366,14 +1024,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       } else {
         const hx = hover.x * cellPx;
         const hy = (hover.y + ARENA_ROW_OFF) * cellPx;
-        ctx.strokeStyle = '#ffffff';
+        ctx.strokeStyle = activeLayer === 'background' && activeTool === 'eraser' ? '#f85149' : '#ffffff';
         ctx.lineWidth = 1.5;
         const w = activeLayer === 'spawns' ? cellPx * 2 : cellPx;
         const h = activeLayer === 'spawns' ? cellPx * 2 : cellPx;
         ctx.strokeRect(hx + 1, hy + 1, w - 2, h - 2);
 
-        if (activeLayer === 'terrain' && symmetryX) {
-          const mx = (ARENA_COLS - 1 - hover.x) * cellPx;
+        if (activeLayer === 'terrain' && symmetryX && !isAdv) {
+          const mx = (gridCols - 1 - hover.x) * cellPx;
           ctx.strokeStyle = 'rgba(188, 140, 255, 0.8)';
           ctx.strokeRect(mx + 1, hy + 1, cellPx - 2, cellPx - 2);
         }
@@ -381,17 +1039,28 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     }
   }, [
     arena,
+    editorMode,
+    gridCols,
+    gridRows,
+    isAdv,
     images,
+    romView,
+    romPreviewImg,
+    skyRgb,
     zoom,
     showGrid,
     showAttrGrid,
     showCollision,
     showEntities,
+    showBg,
+    parallaxFrame,
     clashes,
     hover,
     rectStart,
     activeLayer,
     activeTool,
+    selectedStampId,
+    selectedStampPal,
     selectedSlot,
     symmetryX,
     cellPx,
@@ -408,14 +1077,22 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const col = Math.floor(px / cellPx);
     const sr = Math.floor(py / cellPx);
     const ar = sr - ARENA_ROW_OFF;
-    if (col < 0 || col >= ARENA_COLS || ar < 0 || ar >= ARENA_ROWS) return null;
+    if (col < 0 || col >= gridCols || ar < 0 || ar >= gridRows) return null;
     return { x: col, y: ar };
   };
 
   const applyAtCell = (x: number, y: number, ch: string) => {
+    if (ch === '.') {
+      onEraseCell(x, y, activeLayer);
+      if (symmetryX && !isAdv) {
+        const mx = gridCols - 1 - x;
+        if (mx !== x) onEraseCell(mx, y, activeLayer);
+      }
+      return;
+    }
     onPaintCell(x, y, ch);
-    if (symmetryX) {
-      const mx = ARENA_COLS - 1 - x;
+    if (symmetryX && !isAdv) {
+      const mx = gridCols - 1 - x;
       if (mx !== x) onPaintCell(mx, y, mirrorChar(ch));
     }
   };
@@ -425,15 +1102,29 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     if (!cell) return;
 
     if (e.button === 2) {
-      // Right-click eyedropper
-      const picked = arena.rows[cell.y]?.[cell.x] ?? '.';
-      onPickTile(picked);
+      if (activeLayer === 'background') {
+        onRemoveBgStampAt(cell.x, cell.y);
+      } else {
+        const picked = arena.rows[cell.y]?.[cell.x] ?? '.';
+        onPickTile(picked);
+      }
+      return;
+    }
+
+    if (activeLayer === 'background') {
+      if (activeTool === 'eraser') {
+        onBeginStroke();
+        applyAtCell(cell.x, cell.y, '.');
+        setDragging(true);
+      } else {
+        onPlaceBgStamp(selectedStampId, cell.x, cell.y, selectedStampPal);
+      }
       return;
     }
 
     if (activeLayer === 'spawns') {
       onBeginStroke();
-      onMoveSpawn(selectedSlot, Math.min(ARENA_COLS - 2, cell.x), Math.min(ARENA_ROWS - 2, cell.y));
+      onMoveSpawn(selectedSlot, Math.min(gridCols - 2, cell.x), Math.min(gridRows - 2, cell.y));
       setDragging(true);
       return;
     }
@@ -460,8 +1151,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     if (activeTool === 'fill') {
       onBeginStroke();
       onFillCell(cell.x, cell.y, paintCh);
-      if (symmetryX) {
-        const mx = ARENA_COLS - 1 - cell.x;
+      if (symmetryX && !isAdv) {
+        const mx = gridCols - 1 - cell.x;
         if (mx !== cell.x) onFillCell(mx, cell.y, mirrorChar(paintCh));
       }
       return;
@@ -484,7 +1175,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     if (!dragging || !cell) return;
 
     if (activeLayer === 'spawns') {
-      onMoveSpawn(selectedSlot, Math.min(ARENA_COLS - 2, cell.x), Math.min(ARENA_ROWS - 2, cell.y));
+      onMoveSpawn(selectedSlot, Math.min(gridCols - 2, cell.x), Math.min(gridRows - 2, cell.y));
       return;
     }
     if (activeLayer === 'powerups') {
@@ -493,6 +1184,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     }
     if (activeLayer === 'hazards') {
       onMoveHazard(selectedSlot, cell.x * 8, cell.y * 8);
+      return;
+    }
+    if (activeLayer === 'background' && activeTool === 'eraser') {
+      applyAtCell(cell.x, cell.y, '.');
       return;
     }
     if (activeLayer === 'terrain' && (activeTool === 'brush' || activeTool === 'eraser')) {
@@ -506,8 +1201,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       const ch = selectedTileChar;
       onBeginStroke();
       onPaintRect(rectStart.x, rectStart.y, cell.x, cell.y, ch);
-      if (symmetryX) {
-        onPaintRect(ARENA_COLS - 1 - cell.x, rectStart.y, ARENA_COLS - 1 - rectStart.x, cell.y, mirrorChar(ch));
+      if (symmetryX && !isAdv) {
+        onPaintRect(gridCols - 1 - cell.x, rectStart.y, gridCols - 1 - rectStart.x, cell.y, mirrorChar(ch));
       }
     }
     setDragging(false);

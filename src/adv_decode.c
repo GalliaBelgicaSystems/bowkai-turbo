@@ -4,6 +4,9 @@
    adv_load_stage_b2 runs with rendering off. */
 #include "game.h"
 
+unsigned char adv_custom_chr;
+unsigned char adv_rbounds[6];
+
 void adv_decode_rle_fixed(unsigned char stage, unsigned char zone) {
     unsigned char back = mmc1_bank;
     if (zone == 0 && stage >= 1 && stage < 11) {
@@ -13,5 +16,11 @@ void adv_decode_rle_fixed(unsigned char stage, unsigned char zone) {
         mmc1_set_bank(4);
         adv_decode_bank4(stage);
     }
+    if (!adv_custom_chr) {
+        mmc1_set_bank(10);
+        adv_paint_backdrop_b10(stage);
+    }
+    mmc1_set_bank(12);
+    adv_apply_custom_stamps_b12();
     mmc1_set_bank(back);
 }

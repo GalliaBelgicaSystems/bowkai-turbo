@@ -1149,13 +1149,17 @@ def generate_tall_world_v3(
     history: list | None = None,
     max_attempts: int = 20,
     portal_exit: bool = False,
+    boss_chamber_idx: int = 0,
 ) -> GeneratedStage:
     assert (cols <= 64 and rows <= 96) or (cols <= 128 and rows <= 52), (
         f"tall/hybrid stage cap is 96x64 or 52x128, got {rows}x{cols}"
     )
     cfg = TALL_PLANS[plan]
     camp_d = campaign_difficulty(stage_idx, total_stages)
-    arena_c0, boss_col, goal_col = cols - 14, cols - 13, cols - 7
+    if portal_exit:
+        arena_c0, boss_col, goal_col = cols - 14, cols - 13, cols - 7
+    else:
+        arena_c0, boss_col, goal_col = cols - 32, cols - 32, cols - 28
     hist_fps = [ensure_fingerprint(h) for h in history] if history else []
     last_err = ""
     best: tuple[float, GeneratedStage] | None = None
@@ -1170,71 +1174,66 @@ def generate_tall_world_v3(
         n_floors = cfg["n_floors"]
         pool = list(cfg["pool"])
 
-        # Compute clean non-overlapping floor row sequence
+        # Compute clean non-overlapping floor row sequence ending at usable_bot (screen y=200!)
         usable_top = 12
-        usable_bot = rows - 10
+        usable_bot = (rows - 10) if portal_exit else (rows - 5)
         if cols > 64 and rows <= 52:
-            # Hybrid 2D (128x52): 3 full-width floors weaving across all 4x2 screens!
-            if plan == "sky_shrine":
-                floor_rows = [start_r, 12, usable_bot]
-            else:
-                floor_rows = [start_r, usable_bot, 12]
+            # Hybrid 2D (128x52): 3 full-width floors weaving across all 4x2 screens into full arena!
+            floor_rows = [start_r, 12, usable_bot]
         elif plan == "twin_palace":
-            # Ascend 4 floors (70 -> 50 -> 30 -> 14), then plunge down West chute to cellar (84) -> Boss!
+            # Ascend 4 floors (70 -> 50 -> 30 -> 14), then plunge down West chute to cellar -> Boss!
             floor_rows = [start_r, start_r - 18, start_r - 36, 14, usable_bot]
+        elif plan == "pagoda":
+            # Ascend 3 pagoda stories -> plunge down West chute to ground floor -> Boss!
+            floor_rows = [start_r, 34, 14, usable_bot]
         elif cfg["plunge"] and n_floors >= 4:
-            # Start at start_r, plunge down to usable_bot, then climb above start_r
-            floor_rows = [start_r, usable_bot]
-            above_n = n_floors - 2
-            hi_span = max(12, (start_r - 14) - usable_top)
-            step_hi = max(11, hi_span // max(1, above_n - 1)) if above_n > 1 else 12
-            cur = start_r - 14
-            while len(floor_rows) < n_floors:
-                floor_rows.append(max(usable_top, cur))
-                cur -= step_hi
+            # Start at start_r, plunge down, ascend to usable_top, then plunge down to arena floor!
+            floor_rows = [start_r, max(start_r + 12, usable_bot - 12), usable_top, usable_bot]
         else:
-            # Clean monotonic climb from start_r up to usable_top
+            # Clean climb up, ending at usable_bot into the full-screen boss chamber
             span = max(12, start_r - usable_top)
             step_r = max(11, span // max(1, n_floors - 1))
             floor_rows = [start_r - i * step_r for i in range(n_floors)]
             floor_rows = [max(usable_top, fr) for fr in floor_rows]
+            floor_rows[-1] = usable_bot
 
         # Travel directions alternate L->R (+1) and R->L (-1)
-        left_edge = 8
+        left_edge = 8 if cols > 64 else 3
         right_edge = arena_c0 - 2
-        shaft_w = 7
+        shaft_w = 7 if cols > 64 else 5
         prev_sp = ""
         floor_dir = 1
 
-        # Bridge intro col 6 -> left_edge (col 8) at start_r
-        w.run_floor(7, left_edge, start_r)
+        # Bridge intro col 6 -> start of floor 0
+        w.run_floor(7, max(left_edge, 8), start_r)
 
         for fi, fr in enumerate(floor_rows):
             is_last = fi == len(floor_rows) - 1
             has_next = not is_last
+            f_left = 8 if fi == 0 else left_edge
 
             # Determine horizontal traversal span [c_a .. c_b] for this floor
             if floor_dir == 1:
-                c_a = left_edge if fi == 0 else left_edge + shaft_w
+                c_a = f_left if fi == 0 else f_left + shaft_w
                 c_b = right_edge if is_last else right_edge - shaft_w
-                entry_c = left_edge
+                entry_c = f_left
                 exit_c = right_edge
             else:
                 c_a = right_edge - shaft_w
-                c_b = left_edge + shaft_w
+                c_b = f_left + shaft_w
                 entry_c = right_edge
-                exit_c = left_edge
+                exit_c = f_left
 
-            # On plunge/hybrid plans, keep the west shaft (left_edge..left_edge+shaft_w-1)
+            # On plunge/hybrid plans, keep the west shaft (f_left..f_left+shaft_w-1)
             # passable via a partial one-way + open drop gap so climbs/drops pass cleanly!
-            if (cfg["plunge"] or (cols > 64 and rows <= 52)) and fi < len(floor_rows) - 2 and floor_dir == 1:
-                c_a = max(c_a, left_edge + shaft_w)
-                w.clear_rect(left_edge, c_a - 1, fr, fr + 2)
-                w.oneway(left_edge, left_edge + 2, fr)
+            if (cfg["plunge"] or (cols > 64 and rows <= 52) or plan == "pagoda") and fi < len(floor_rows) - 2 and floor_dir == 1:
+                c_a = max(c_a, f_left + shaft_w)
+                w.clear_rect(f_left, c_a - 1, fr, fr + 2)
+                w.oneway(f_left, f_left + 2, fr)
             elif fi == 0:
-                w.run_floor(left_edge, c_a + 1, fr)
+                w.run_floor(f_left, c_a + 1, fr)
             elif floor_dir == 1:
-                w.oneway(left_edge, c_a, fr)
+                w.oneway(f_left, c_a, fr)
             else:
                 w.oneway(c_a, right_edge, fr)
 
@@ -1287,11 +1286,11 @@ def generate_tall_world_v3(
                     sh_c0, sh_c1 = right_edge - shaft_w + 1, right_edge
                     w.wall(right_edge + 1, min(cur_r, next_fr), max(cur_r, next_fr), ch="|")
                 else:
-                    sh_c0, sh_c1 = left_edge, left_edge + shaft_w - 1
+                    sh_c0, sh_c1 = f_left, f_left + shaft_w - 1
                     # Never wall over the intro exit at start_r
                     w_bot = min(max(cur_r, next_fr), start_r - 5) if max(cur_r, next_fr) >= start_r - 4 else max(cur_r, next_fr)
                     if min(cur_r, next_fr) <= w_bot:
-                        w.wall(left_edge - 1, min(cur_r, next_fr), w_bot, ch="|")
+                        w.wall(f_left - 1, min(cur_r, next_fr), w_bot, ch="|")
 
                 if next_fr < cur_r:
                     w.oneway(sh_c0, sh_c1, cur_r)
@@ -1306,7 +1305,7 @@ def generate_tall_world_v3(
                 # Final floor connects into the eastern boss arena!
                 if floor_dir == -1:
                     # We ended on the left; add a final bridge right across to arena
-                    w.oneway(left_edge, arena_c0 - 1, cur_r)
+                    w.oneway(f_left, arena_c0 - 1, cur_r)
                 else:
                     w.run_floor(min(cur_c, arena_c0 - 1), arena_c0 - 1, cur_r)
                 # Open a generous 6-tile doorway through the divider at cur_r
@@ -1316,7 +1315,7 @@ def generate_tall_world_v3(
 
             floor_dir *= -1
 
-        _stamp_mixed_arena(w.cv, arena_floor, arena_c0, cols, rows, portal=portal_exit)
+        _stamp_mixed_arena(w.cv, arena_floor, arena_c0, cols, rows, portal=portal_exit, boss_chamber_idx=boss_chamber_idx)
 
         enemies = _prune(w.enemies, MAX_ENEMIES)
         hazards = w.hazards[:MAX_HAZARDS]

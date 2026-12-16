@@ -78,6 +78,25 @@ function bowkaiEditorApiPlugin(): Plugin {
         exec(execCmd, { cwd: repoRoot, maxBuffer: 10 * 1024 * 1024 }, callback);
       }
 
+      // Auto-prepare NES tiles & ROM-exact previews on server startup if missing or stale
+      try {
+        const samplePreview = path.join(repoRoot, 'tools', 'level_editor', 'public', 'rom_previews', 'adv_stage_1_z1.png');
+        const chrFile = path.join(repoRoot, 'assets', 'tiles.chr');
+        const rleFile = path.join(repoRoot, 'src', 'adv_rle.c');
+        const needPrep =
+          !fs.existsSync(samplePreview) ||
+          (fs.existsSync(chrFile) && fs.statSync(chrFile).mtimeMs > fs.statSync(samplePreview).mtimeMs) ||
+          (fs.existsSync(rleFile) && fs.statSync(rleFile).mtimeMs > fs.statSync(samplePreview).mtimeMs);
+        if (needPrep) {
+          runInToolchain('python3 tools/arena_compiler/export_editor_assets.py', (err, stdout, stderr) => {
+            if (err) console.error('[bowkai-editor] Asset prepare failed:', stderr || err.message);
+            else if (stdout) console.log('[bowkai-editor]', stdout.trim());
+          });
+        }
+      } catch {
+        // Non-fatal; make editor also runs export_editor_assets.py
+      }
+
       server.middlewares.use((req, res, next) => {
         const sendJson = (obj: unknown, status = 200) => {
           res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -272,9 +291,107 @@ function bowkaiEditorApiPlugin(): Plugin {
           return;
         }
 
+        const isSafeAdvId = (id: unknown): id is string =>
+          typeof id === 'string' && /^stage_(?:[1-9]|1[0-2])_z[01]$/.test(id);
+
+        if (req.method === 'GET' && req.url === '/api/adventure/levels') {
+          runInToolchain('python3 tools/arena_compiler/adventure_io.py --list', (err, stdout, stderr) => {
+            if (err) {
+              sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+              return;
+            }
+            try {
+              sendJson(JSON.parse(stdout));
+            } catch (e: any) {
+              sendJson({ success: false, error: e.message }, 500);
+            }
+          });
+          return;
+        }
+
+        if (req.method === 'GET' && (req.url || '').startsWith('/api/adventure/level?')) {
+          const u = new URL(req.url || '', 'http://localhost');
+          const id = u.searchParams.get('id');
+          if (!isSafeAdvId(id)) {
+            sendJson({ success: false, error: 'Invalid adventure level id' }, 400);
+            return;
+          }
+          runInToolchain(`python3 tools/arena_compiler/adventure_io.py --get ${id}`, (err, stdout, stderr) => {
+            if (err) {
+              sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+              return;
+            }
+            try {
+              sendJson(JSON.parse(stdout));
+            } catch (e: any) {
+              sendJson({ success: false, error: e.message }, 500);
+            }
+          });
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/adventure/save') {
+          readBody(({ id, data }) => {
+            if (!isSafeAdvId(id)) {
+              sendJson({ success: false, error: `Invalid adventure level id '${id}'` }, 400);
+              return;
+            }
+            let tmpDir: string | null = null;
+            try {
+              tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bowkai-adv-'));
+              const tmpFile = path.join(tmpDir, `${id}.json`);
+              fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2));
+              runInToolchain(
+                `python3 tools/arena_compiler/adventure_io.py --save ${id} ${JSON.stringify(tmpFile)}`,
+                (err, stdout, stderr) => {
+                  if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+                  if (err) {
+                    sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+                    return;
+                  }
+                  try {
+                    sendJson(JSON.parse(stdout));
+                  } catch (e: any) {
+                    sendJson({ success: false, error: e.message }, 500);
+                  }
+                }
+              );
+            } catch (err: any) {
+              if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+              sendJson({ success: false, error: err.message }, 500);
+            }
+          });
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/adventure/reset') {
+          readBody(({ id }) => {
+            if (!isSafeAdvId(id)) {
+              sendJson({ success: false, error: `Invalid adventure level id '${id}'` }, 400);
+              return;
+            }
+            runInToolchain(
+              `python3 tools/arena_compiler/adventure_io.py --reset ${id}`,
+              (err, _stdout, stderr) => {
+                if (err) {
+                  sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+                } else {
+                  sendJson({ success: true, id });
+                }
+              }
+            );
+          });
+          return;
+        }
+
         if (req.method === 'POST' && req.url === '/api/compile-rom') {
+          const advDir = path.join(repoRoot, 'adventure');
+          const hasAdvOverrides =
+            (fs.existsSync(advDir) && fs.readdirSync(advDir).some((f) => f.endsWith('.json'))) ||
+            fs.existsSync(path.join(repoRoot, 'assets', 'custom_tilesets.json'));
+          const advStep = hasAdvOverrides ? 'python3 tools/compile_adventure.py && ' : '';
           const cmd =
-            'python3 tools/arena_compiler/compile.py && make && make dist && python3 tools/arena_compiler/export_editor_assets.py';
+            `python3 tools/arena_compiler/compile.py && ${advStep}make && make dist && python3 tools/arena_compiler/export_editor_assets.py`;
           runInToolchain(cmd, (err, stdout, stderr) => {
             if (err) {
               const combined = [stderr, stdout, err.message].filter(Boolean).join('\n\n');
@@ -288,14 +405,28 @@ function bowkaiEditorApiPlugin(): Plugin {
 
         if (req.method === 'POST' && req.url === '/api/run-game') {
           const romPath = path.join(repoRoot, 'build', 'Bowkai.nes');
-          const findStale = (): boolean => {
-            if (!fs.existsSync(romPath)) return true;
+          const advDir = path.join(repoRoot, 'adventure');
+          const findStale = (): { stale: boolean; advStale: boolean } => {
+            if (!fs.existsSync(romPath)) return { stale: true, advStale: false };
             const romMtime = fs.statSync(romPath).mtimeMs;
+            let stale = false;
+            let advStale = false;
             for (const f of fs.readdirSync(arenasDir)) {
               if (!f.endsWith('.json')) continue;
-              if (fs.statSync(path.join(arenasDir, f)).mtimeMs > romMtime) return true;
+              if (fs.statSync(path.join(arenasDir, f)).mtimeMs > romMtime) stale = true;
             }
-            return false;
+            const chrPath = path.join(repoRoot, 'assets', 'tiles.chr');
+            if (fs.existsSync(chrPath) && fs.statSync(chrPath).mtimeMs > romMtime) stale = true;
+            if (fs.existsSync(advDir)) {
+              for (const f of fs.readdirSync(advDir)) {
+                if (!f.endsWith('.json')) continue;
+                if (fs.statSync(path.join(advDir, f)).mtimeMs > romMtime) {
+                  stale = true;
+                  advStale = true;
+                }
+              }
+            }
+            return { stale, advStale };
           };
 
           const launch = () => {
@@ -323,10 +454,12 @@ function bowkaiEditorApiPlugin(): Plugin {
             });
           };
 
-          if (!findStale()) {
+          const { stale, advStale } = findStale();
+          if (!stale) {
             launch();
           } else {
-            runInToolchain('python3 tools/arena_compiler/compile.py && make && make dist', (err, stdout, stderr) => {
+            const advStep = advStale ? 'python3 tools/compile_adventure.py && ' : '';
+            runInToolchain(`python3 tools/arena_compiler/compile.py && ${advStep}make && make dist`, (err, stdout, stderr) => {
               if (err || !fs.existsSync(romPath)) {
                 sendJson({ success: false, error: [stderr, stdout, err && err.message].filter(Boolean).join('\n\n') });
                 return;
@@ -334,6 +467,394 @@ function bowkaiEditorApiPlugin(): Plugin {
               launch();
             });
           }
+          return;
+        }
+
+        const isSafeTheme = (t: unknown): t is string =>
+          typeof t === 'string' && /^[a-z0-9_]{1,24}$/.test(t);
+
+        if (req.method === 'GET' && req.url === '/api/tilesets') {
+          runInToolchain('python3 tools/arena_compiler/tileset_io.py --list', (err, stdout, stderr) => {
+            if (err) {
+              sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+              return;
+            }
+            try {
+              sendJson(JSON.parse(stdout));
+            } catch (e: any) {
+              sendJson({ success: false, error: e.message }, 500);
+            }
+          });
+          return;
+        }
+
+        const postJsonTilesetCmd = (flag: string) => {
+          readBody((payload) => {
+            let tmpDir: string | null = null;
+            try {
+              tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bowkai-ts-'));
+              const tmpFile = path.join(tmpDir, 'payload.json');
+              fs.writeFileSync(tmpFile, JSON.stringify(payload, null, 2));
+              runInToolchain(
+                `python3 tools/arena_compiler/tileset_io.py ${flag} ${JSON.stringify(tmpFile)}`,
+                (err, stdout, stderr) => {
+                  if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+                  if (err) {
+                    sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+                    return;
+                  }
+                  try {
+                    sendJson(JSON.parse(stdout));
+                  } catch (e: any) {
+                    sendJson({ success: false, error: e.message }, 500);
+                  }
+                }
+              );
+            } catch (err: any) {
+              if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+              sendJson({ success: false, error: err.message }, 500);
+            }
+          });
+        };
+
+        if (req.method === 'POST' && req.url === '/api/tilesets/create') {
+          postJsonTilesetCmd('--create');
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/tilesets/transfer-element') {
+          postJsonTilesetCmd('--transfer-element');
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/tilesets/set-element-pal') {
+          postJsonTilesetCmd('--set-element-pal');
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/tilesets/copy-palettes') {
+          postJsonTilesetCmd('--copy-palettes');
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/tilesets/delete') {
+          readBody(({ id }) => {
+            if (!isSafeTheme(id)) {
+              sendJson({ success: false, error: `Invalid tileset id '${id}'` }, 400);
+              return;
+            }
+            runInToolchain(`python3 tools/arena_compiler/tileset_io.py --delete ${id}`, (err, stdout, stderr) => {
+              if (err) {
+                sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+                return;
+              }
+              try {
+                sendJson(JSON.parse(stdout));
+              } catch (e: any) {
+                sendJson({ success: false, error: e.message }, 500);
+              }
+            });
+          });
+          return;
+        }
+
+        if (req.method === 'GET' && req.url === '/api/tilesets/drafts') {
+          runInToolchain('python3 tools/arena_compiler/tileset_io.py --list-drafts', (err, stdout, stderr) => {
+            if (err) {
+              sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+              return;
+            }
+            try {
+              sendJson(JSON.parse(stdout));
+            } catch (e: any) {
+              sendJson({ success: false, error: e.message }, 500);
+            }
+          });
+          return;
+        }
+
+        if (req.method === 'GET' && (req.url || '').startsWith('/api/tilesets/draft?')) {
+          const u = new URL(req.url || '', 'http://localhost');
+          const id = u.searchParams.get('id') || '';
+          if (!isSafeTheme(id)) {
+            sendJson({ success: false, error: `Invalid draft id '${id}'` }, 400);
+            return;
+          }
+          runInToolchain(`python3 tools/arena_compiler/tileset_io.py --get-draft ${id}`, (err, stdout, stderr) => {
+            if (err) {
+              sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+              return;
+            }
+            try {
+              sendJson(JSON.parse(stdout));
+            } catch (e: any) {
+              sendJson({ success: false, error: e.message }, 500);
+            }
+          });
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/tilesets/draft/save') {
+          readBody((payload) => {
+            let tmpDir: string | null = null;
+            try {
+              tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bowkai-draft-'));
+              const tmpFile = path.join(tmpDir, 'draft.json');
+              fs.writeFileSync(tmpFile, JSON.stringify(payload));
+              runInToolchain(
+                `python3 tools/arena_compiler/tileset_io.py --save-draft ${JSON.stringify(tmpFile)}`,
+                (err, stdout, stderr) => {
+                  if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+                  if (err) {
+                    sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+                    return;
+                  }
+                  try {
+                    sendJson(JSON.parse(stdout));
+                  } catch (e: any) {
+                    sendJson({ success: false, error: e.message }, 500);
+                  }
+                }
+              );
+            } catch (err: any) {
+              if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+              sendJson({ success: false, error: err.message }, 500);
+            }
+          });
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/tilesets/draft/delete') {
+          readBody(({ id }) => {
+            if (!isSafeTheme(id)) {
+              sendJson({ success: false, error: `Invalid draft id '${id}'` }, 400);
+              return;
+            }
+            runInToolchain(`python3 tools/arena_compiler/tileset_io.py --delete-draft ${id}`, (err, stdout, stderr) => {
+              if (err) {
+                sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+                return;
+              }
+              try {
+                sendJson(JSON.parse(stdout));
+              } catch (e: any) {
+                sendJson({ success: false, error: e.message }, 500);
+              }
+            });
+          });
+          return;
+        }
+
+        if (req.method === 'GET' && req.url === '/api/chr/banks') {
+          runInToolchain('python3 tools/arena_compiler/chr_io.py --list-banks', (err, stdout, stderr) => {
+            if (err) {
+              sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+              return;
+            }
+            try {
+              sendJson(JSON.parse(stdout));
+            } catch (e: any) {
+              sendJson({ success: false, error: e.message }, 500);
+            }
+          });
+          return;
+        }
+
+        const ALLOWED_ASSET_DIRS: Array<{ dir: string; group: string }> = [
+          { dir: 'assets/normal_japan_v2', group: 'Normal Japan v2 Sprites' },
+          { dir: 'assets/reference',       group: 'Reference Tilesets & Sheets' },
+          { dir: 'assets/sengoku_bosses',  group: 'Sengoku Bosses' },
+          { dir: 'assets/kenney',          group: 'Kenney Tileset' },
+          { dir: 'assets/custom_tiles',    group: 'Custom Saved Tiles' },
+        ];
+
+        if (req.method === 'GET' && req.url === '/api/assets/list') {
+          try {
+            const assets: Array<{ path: string; name: string; group: string }> = [];
+            for (const entry of ALLOWED_ASSET_DIRS) {
+              const absDir = path.join(repoRoot, entry.dir);
+              if (!fs.existsSync(absDir)) continue;
+              const files = fs
+                .readdirSync(absDir)
+                .filter((f) => f.toLowerCase().endsWith('.png') && !f.startsWith('preview_'))
+                .sort();
+              for (const f of files) {
+                assets.push({ path: `${entry.dir}/${f}`, name: f, group: entry.group });
+              }
+            }
+            sendJson({ success: true, assets });
+          } catch (err: any) {
+            sendJson({ success: false, error: err.message }, 500);
+          }
+          return;
+        }
+
+        if (req.method === 'GET' && (req.url || '').startsWith('/api/assets/file?')) {
+          try {
+            const u = new URL(req.url || '', 'http://localhost');
+            const rel = u.searchParams.get('path') || '';
+            const norm = rel.replace(/\\/g, '/');
+            const okPrefix = ALLOWED_ASSET_DIRS.some((e) => norm.startsWith(`${e.dir}/`));
+            if (!okPrefix || norm.includes('..') || !norm.toLowerCase().endsWith('.png')) {
+              sendJson({ success: false, error: 'Invalid asset path' }, 400);
+              return;
+            }
+            const abs = path.resolve(repoRoot, norm);
+            if (!abs.startsWith(path.join(repoRoot, 'assets') + path.sep) || !fs.existsSync(abs)) {
+              sendJson({ success: false, error: 'Asset not found' }, 404);
+              return;
+            }
+            const buf = fs.readFileSync(abs);
+            res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': buf.length });
+            res.end(buf);
+          } catch (err: any) {
+            sendJson({ success: false, error: err.message }, 500);
+          }
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/assets/upload') {
+          readBody(({ filename, dataUrl }) => {
+            try {
+              if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.includes(',')) {
+                sendJson({ success: false, error: 'Missing image dataUrl' }, 400);
+                return;
+              }
+              const rawBase = path.basename(String(filename || 'uploaded.png')).replace(/[^a-zA-Z0-9._-]+/g, '_');
+              const safeName = rawBase.toLowerCase().endsWith('.png') ? rawBase : `${rawBase}.png`;
+              const refDir = path.join(repoRoot, 'assets', 'reference');
+              fs.mkdirSync(refDir, { recursive: true });
+              const abs = path.join(refDir, safeName);
+              const b64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+              const buf = Buffer.from(b64, 'base64');
+              fs.writeFileSync(abs, buf);
+              sendJson({
+                success: true,
+                path: `assets/reference/${safeName}`,
+                name: safeName,
+                bytes: buf.length,
+              });
+            } catch (err: any) {
+              sendJson({ success: false, error: err.message }, 500);
+            }
+          });
+          return;
+        }
+
+        if (req.method === 'GET' && (req.url || '').startsWith('/api/chr/bank?')) {
+          const u = new URL(req.url || '', 'http://localhost');
+          const theme = u.searchParams.get('theme');
+          if (!isSafeTheme(theme)) {
+            sendJson({ success: false, error: `Invalid theme '${theme}'` }, 400);
+            return;
+          }
+          runInToolchain(`python3 tools/arena_compiler/chr_io.py --bank ${theme}`, (err, stdout, stderr) => {
+            if (err) {
+              sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+              return;
+            }
+            try {
+              sendJson(JSON.parse(stdout));
+            } catch (e: any) {
+              sendJson({ success: false, error: e.message }, 500);
+            }
+          });
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/chr/save') {
+          readBody((payload) => {
+            if (!isSafeTheme(payload?.theme)) {
+              sendJson({ success: false, error: `Invalid theme '${payload?.theme}'` }, 400);
+              return;
+            }
+            let tmpDir: string | null = null;
+            try {
+              tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bowkai-chr-'));
+              const tmpFile = path.join(tmpDir, 'tile.json');
+              fs.writeFileSync(tmpFile, JSON.stringify(payload, null, 2));
+              runInToolchain(`python3 tools/arena_compiler/chr_io.py --save ${JSON.stringify(tmpFile)}`, (err, stdout, stderr) => {
+                if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+                if (err) {
+                  sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+                  return;
+                }
+                try {
+                  sendJson(JSON.parse(stdout));
+                } catch (e: any) {
+                  sendJson({ success: false, error: e.message }, 500);
+                }
+              });
+            } catch (err: any) {
+              if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+              sendJson({ success: false, error: err.message }, 500);
+            }
+          });
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/chr/revert') {
+          readBody(({ theme, slots }) => {
+            if (!isSafeTheme(theme) || !Array.isArray(slots) || slots.length === 0) {
+              sendJson({ success: false, error: 'Invalid theme or slots' }, 400);
+              return;
+            }
+            const cleanSlots = slots.map((s: any) => Number(s)).filter((n: number) => Number.isInteger(n) && n >= 0 && n <= 255);
+            if (cleanSlots.length === 0) {
+              sendJson({ success: false, error: 'No valid slots' }, 400);
+              return;
+            }
+            runInToolchain(
+              `python3 tools/arena_compiler/chr_io.py --revert ${theme} ${cleanSlots.join(',')}`,
+              (err, stdout, stderr) => {
+                if (err) {
+                  sendJson({ success: false, error: (stderr || err.message).trim() }, 500);
+                  return;
+                }
+                try {
+                  sendJson(JSON.parse(stdout));
+                } catch (e: any) {
+                  sendJson({ success: false, error: e.message }, 500);
+                }
+              }
+            );
+          });
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/rom-preview') {
+          readBody((payload) => {
+            let tmpDir: string | null = null;
+            try {
+              tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bowkai-romprev-'));
+              const inJson = path.join(tmpDir, 'level.json');
+              const outPng = path.join(tmpDir, 'preview.png');
+              fs.writeFileSync(inJson, JSON.stringify(payload));
+              runInToolchain(
+                `python3 tools/arena_compiler/rom_render.py --render-json ${JSON.stringify(inJson)} --out ${JSON.stringify(outPng)}`,
+                (err, _stdout, stderr) => {
+                  try {
+                    if (err || !fs.existsSync(outPng)) {
+                      sendJson({ success: false, error: (stderr || (err && err.message) || 'Render failed').trim() }, 500);
+                    } else {
+                      const buf = fs.readFileSync(outPng);
+                      res.writeHead(200, {
+                        'Content-Type': 'image/png',
+                        'Content-Length': buf.length,
+                        'Cache-Control': 'no-store',
+                      });
+                      res.end(buf);
+                    }
+                  } finally {
+                    if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+                  }
+                }
+              );
+            } catch (err: any) {
+              if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+              sendJson({ success: false, error: err.message }, 500);
+            }
+          });
           return;
         }
 
@@ -362,6 +883,6 @@ function bowkaiEditorApiPlugin(): Plugin {
 export default defineConfig({
   plugins: [react(), bowkaiEditorApiPlugin()],
   server: {
-    port: 3000,
+    port: 4000,
   },
 });

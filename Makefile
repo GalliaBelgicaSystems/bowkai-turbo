@@ -9,11 +9,11 @@ OUT     = build/Bowkai.nes
 DIST    = dist/Bowkai.nes
 CHR     = assets/tiles.chr
 
-OBJ = src/main.o src/bank_x.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/adventure.o src/adv_load.o src/bank2.o src/firebar.o src/adv_rle.o src/adv_unpack.o src/adv_decode.o src/adv_tall_b5.o src/adv_actors_b5.o src/adv_zone0_b6.o src/music_b7.o src/music_b8.o src/music_b9.o crt0.o
+OBJ = src/main.o src/bank_x.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/adventure.o src/adv_load.o src/bank2.o src/firebar.o src/adv_rle.o src/adv_unpack.o src/adv_decode.o src/adv_tall_b5.o src/adv_actors_b5.o src/adv_zone0_b6.o src/music_b7.o src/music_b8.o src/music_b9.o src/adv_bg_b10.o src/adv_bosses_b11.o src/adv_stamps_b12.o crt0.o
 
 all: $(OUT)
 
-assets: tools/generate_chr.py assets/kenney/tilemap_packed.png assets/gallia_belgica_systems.png assets/hero_sprites.png assets/sengoku_bosses/*.png
+assets: tools/generate_chr.py assets/kenney/tilemap_packed.png assets/gallia_belgica_systems.png assets/hero_sprites.png assets/sengoku_bosses/*.png assets/reference/puff-smoke.png assets/reference/teleportation.png assets/reference/background-*.png assets/reference/special-arrows.png assets/reference/different-heroes.png
 	python3 tools/generate_chr.py
 
 arenas: arenas/registry.json arenas/*.json tools/arena_compiler/*.py
@@ -54,9 +54,9 @@ $(OBJ): | src/adv_col_lut.h src/music_defs.h
 # Fixed bank (PRG3) on purpose: the bank switch/restore must execute from a
 # page that is safe across the switch, and firebar's arm table is read from
 # both BANK1 and BANK2 without a bank switch. Neither uses static locals.
-src/bank_x.o:           CFLAGS = $(BASE)
+src/bank_x.o:           CFLAGS = $(CLOCAL)
 src/firebar.o:          CFLAGS = $(BASE)
-src/adv_decode.o:       CFLAGS = $(BASE)
+src/adv_decode.o:       CFLAGS = $(CLOCAL)
 src/adv_unpack.o:       CFLAGS = $(BASE) --code-name BANK4 --rodata-name RODATA4
 
 src/main.o:             CFLAGS = $(CLOCAL)
@@ -74,6 +74,9 @@ src/adv_actors_b5.o:    CFLAGS = $(CLOCAL) --code-name BANK5 --rodata-name RODAT
 src/music_b7.o:         CFLAGS = $(BASE) --code-name BANK7 --rodata-name RODATA7
 src/music_b8.o:         CFLAGS = $(BASE) --code-name BANK8 --rodata-name RODATA8
 src/music_b9.o:         CFLAGS = $(BASE) --code-name BANK9 --rodata-name RODATA9
+src/adv_bg_b10.o:       CFLAGS = $(BASE) --code-name BANK10 --rodata-name RODATA10 --bss-name ADV_BSS
+src/adv_bosses_b11.o:   CFLAGS = $(BASE) --code-name BANK11 --rodata-name RODATA11 --bss-name ADV_BSS
+src/adv_stamps_b12.o:   CFLAGS = $(CLOCAL) --code-name BANK12 --rodata-name RODATA12
 
 %.o: %.c
 	$(CC) -c $(CFLAGS) $< -o $@
@@ -124,7 +127,7 @@ clean:
 
 editor:
 	python3 tools/arena_compiler/export_editor_assets.py
-	cd tools/level_editor && npm run dev
+	cd tools/level_editor && npm install --no-audit --no-fund && npm run dev
 
 -include $(OBJ:.o=.o.d)
 

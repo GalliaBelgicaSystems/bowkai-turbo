@@ -64,5 +64,7 @@
       "y": 8
     }
   ],
-  "hazards": []
+  "hazards": [],
+  "theme": "japan",
+  "sky": "0x21"
 }

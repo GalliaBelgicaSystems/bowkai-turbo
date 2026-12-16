@@ -4,6 +4,276 @@ export const ARENA_ROW_OFF = 3;
 export const MAX_PLAYERS = 4;
 export const MAX_PUPS = 2;
 export const MAX_HAZARDS = 2;
+export const MAX_BG_STAMPS = 64;
+
+export type EditorMode = 'multiplayer' | 'adventure' | 'trials' | 'range';
+
+export interface EditorModeDef {
+  id: EditorMode;
+  label: string;
+  badge: string;
+}
+
+export const EDITOR_MODES: EditorModeDef[] = [
+  { id: 'multiplayer', label: '⚔️ Multiplayer',   badge: 'MP' },
+  { id: 'adventure',   label: '🗺️ Adventure (1P)', badge: 'ADV' },
+  { id: 'trials',      label: '🎯 Trials',         badge: 'TRIAL' },
+  { id: 'range',       label: '🏹 Shooting Range', badge: 'RANGE' },
+];
+
+export type BgThemeId = string;
+
+export interface NesColorEntry {
+  hex: string;
+  rgb: string;
+}
+
+// Complete 54-color NES 2C02 PPU master palette (grouped into 4 luminance rows)
+export const NES_MASTER_PALETTE: NesColorEntry[] = [
+  // Row 0: Dark ($00..$0C, $0F)
+  { hex: '0x00', rgb: '#666666' }, { hex: '0x01', rgb: '#142484' }, { hex: '0x02', rgb: '#241894' },
+  { hex: '0x03', rgb: '#44009c' }, { hex: '0x04', rgb: '#700078' }, { hex: '0x05', rgb: '#8c0038' },
+  { hex: '0x06', rgb: '#801008' }, { hex: '0x07', rgb: '#742408' }, { hex: '0x08', rgb: '#4c3800' },
+  { hex: '0x09', rgb: '#1c541c' }, { hex: '0x0A', rgb: '#085418' }, { hex: '0x0B', rgb: '#005030' },
+  { hex: '0x0C', rgb: '#004058' }, { hex: '0x0F', rgb: '#0a0a0e' },
+  // Row 1: Medium ($10..$1C)
+  { hex: '0x10', rgb: '#adadad' }, { hex: '0x11', rgb: '#205cd4' }, { hex: '0x12', rgb: '#3844e4' },
+  { hex: '0x13', rgb: '#7428e0' }, { hex: '0x14', rgb: '#a818b4' }, { hex: '0x15', rgb: '#c81860' },
+  { hex: '0x16', rgb: '#cc3024' }, { hex: '0x17', rgb: '#984c08' }, { hex: '0x18', rgb: '#887000' },
+  { hex: '0x19', rgb: '#44981c' }, { hex: '0x1A', rgb: '#1ca844' }, { hex: '0x1B', rgb: '#009c58' },
+  { hex: '0x1C', rgb: '#008088' }, { hex: '0x2D', rgb: '#4c4c4c' },
+  // Row 2: Bright ($20..$2C)
+  { hex: '0x20', rgb: '#eceeec' }, { hex: '0x21', rgb: '#40b0f8' }, { hex: '0x22', rgb: '#5c96fc' },
+  { hex: '0x23', rgb: '#a474fc' }, { hex: '0x24', rgb: '#e864f4' }, { hex: '0x25', rgb: '#f860a8' },
+  { hex: '0x26', rgb: '#f87460' }, { hex: '0x27', rgb: '#e09c18' }, { hex: '0x28', rgb: '#ccb818' },
+  { hex: '0x29', rgb: '#88d430' }, { hex: '0x2A', rgb: '#50d868' }, { hex: '0x2B', rgb: '#40d8a0' },
+  { hex: '0x2C', rgb: '#48d0d8' }, { hex: '0x3D', rgb: '#bcbcbc' },
+  // Row 3: Pastel ($30..$3C)
+  { hex: '0x30', rgb: '#fcfcfc' }, { hex: '0x31', rgb: '#a8dcfc' }, { hex: '0x32', rgb: '#bcccfc' },
+  { hex: '0x33', rgb: '#d8bcfc' }, { hex: '0x34', rgb: '#f8b4fc' }, { hex: '0x35', rgb: '#fca8d4' },
+  { hex: '0x36', rgb: '#fcbcb0' }, { hex: '0x37', rgb: '#f8e0b0' }, { hex: '0x38', rgb: '#f4eca0' },
+  { hex: '0x39', rgb: '#d0f4a8' }, { hex: '0x3A', rgb: '#b0f4c4' }, { hex: '0x3B', rgb: '#acf4e0' },
+  { hex: '0x3C', rgb: '#a8ecf8' },
+];
+
+export const NES_COLOR_BY_HEX = new Map<string, string>(
+  NES_MASTER_PALETTE.map((c) => [c.hex.toUpperCase(), c.rgb])
+);
+
+export function nesHexToRgb(hex: string): string {
+  return NES_COLOR_BY_HEX.get(hex.toUpperCase()) ?? '#0a0a0e';
+}
+
+export interface SkyPreset {
+  id: string;
+  name: string;
+  rgb: string;
+}
+
+export const SKY_PRESETS: SkyPreset[] = [
+  { id: '0x0F', name: 'Night Black',    rgb: '#0a0a0e' },
+  { id: '0x01', name: 'Dusk Indigo',    rgb: '#142484' },
+  { id: '0x02', name: 'Storm Twilight', rgb: '#241894' },
+  { id: '0x06', name: 'Volcanic Red',   rgb: '#801008' },
+  { id: '0x11', name: 'Winter / Mist',  rgb: '#205cd4' },
+  { id: '0x22', name: 'Highland Sky',   rgb: '#5c96fc' },
+  { id: '0x21', name: 'Spring / Sky',   rgb: '#40b0f8' },
+];
+export const SKY_BY_ID = new Map<string, SkyPreset>(SKY_PRESETS.map((s) => [s.id, s]));
+
+export type TileRole = 'decor' | 'solid' | 'breakable' | 'oneway' | 'hazard' | 'slope_l' | 'slope_r' | 'ladder';
+export type ElementRole = TileRole | 'bridge';
+
+export const DEFAULT_ROLE_BOUNDS = [0x90, 0xa0, 0xb0, 0xb8, 0xc0, 0xc8];
+
+export function slotToRole(slot: number, roleBounds?: number[]): TileRole {
+  const b = roleBounds && roleBounds.length >= 6 ? roleBounds : DEFAULT_ROLE_BOUNDS;
+  if (slot < 0x60) return 'decor';
+  if (slot < b[0]) {
+    if (b.length >= 7 && slot >= b[6]) return 'breakable';
+    return 'solid';
+  }
+  if (slot < b[1]) return 'oneway';
+  if (slot < b[2]) return 'hazard';
+  if (slot < b[3]) return 'slope_l';
+  if (slot < b[4]) return 'slope_r';
+  if (slot < b[5]) return 'ladder';
+  return 'decor';
+}
+
+export interface CustomElementDef {
+  id: string;
+  name: string;
+  w: number;
+  h: number;
+  defaultPal: 0 | 1 | 2 | 3;
+  role: ElementRole;
+  parallax?: boolean;
+  coreTarget?: string | null;
+  /** [dx, dy, chrTileIdx] triples inside the w x h bounding box */
+  cells: Array<[number, number, number]>;
+}
+
+export interface BgThemeDef {
+  id: BgThemeId;
+  name: string;
+  chr0: number;
+  defaultSky: string;
+  hasScenery: boolean;
+  custom?: boolean;
+  palettes?: string[][];
+  roleBounds?: number[];
+  elements?: CustomElementDef[];
+}
+
+export const BG_THEMES: BgThemeDef[] = [
+  { id: 'classic',    name: 'Classic Dojo (No Scenery)',     chr0: 0,  defaultSky: '0x0F', hasScenery: false },
+  { id: 'japan',      name: 'Japan Lv1 (Sakura Countryside)',chr0: 14, defaultSky: '0x21', hasScenery: true },
+  { id: 'lv2_bamboo', name: 'Japan Lv2 (Bamboo Hills)',      chr0: 46, defaultSky: '0x22', hasScenery: true },
+  { id: 'lv3_shrine', name: 'Japan Lv3 (Mountain Shrine)',   chr0: 47, defaultSky: '0x11', hasScenery: true },
+  { id: 'ice',        name: 'Ice (Frost Temple)',            chr0: 15, defaultSky: '0x11', hasScenery: true },
+  { id: 'hell',       name: 'Hell (Volcanic Jigoku)',        chr0: 16, defaultSky: '0x06', hasScenery: true },
+  { id: 'wartorn',    name: 'War-Torn (Iron Ruins)',         chr0: 17, defaultSky: '0x02', hasScenery: true },
+  { id: 'sky',        name: 'Sky (Celestial Shrine)',        chr0: 18, defaultSky: '0x21', hasScenery: true },
+];
+export const THEME_BY_ID = new Map<BgThemeId, BgThemeDef>(BG_THEMES.map((t) => [t.id, t]));
+
+export function syncBgThemes(nextThemes: BgThemeDef[]): void {
+  BG_THEMES.length = 0;
+  THEME_BY_ID.clear();
+  for (const t of nextThemes) {
+    BG_THEMES.push(t);
+    THEME_BY_ID.set(t.id, t);
+  }
+}
+
+export interface BgStampDef {
+  id: string;
+  name: string;
+  w: number;
+  h: number;
+  defaultPal: 0 | 1 | 2 | 3;
+  parallax: boolean;
+  /** Non-empty [dx, dy] tile cells inside the w x h bounding box */
+  cells: Array<[number, number]>;
+}
+
+const rectCells = (w: number, h: number): Array<[number, number]> => {
+  const out: Array<[number, number]> = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out.push([x, y]);
+  return out;
+};
+
+export const BG_STAMPS: BgStampDef[] = [
+  {
+    id: 'fuji', name: 'Giant Mt. Fuji / Volcano', w: 22, h: 10, defaultPal: 2, parallax: false,
+    cells: [
+      [8, 14], [7, 15], [5, 17], [4, 18], [2, 20],
+      [0, 22], [0, 22], [0, 22], [0, 22], [0, 22],
+    ].flatMap(([c0, c1], r) =>
+      Array.from({ length: c1 - c0 }, (_, i): [number, number] => [c0 + i, r])
+    ),
+  },
+  {
+    id: 'pagoda', name: '5-Story Pagoda', w: 4, h: 5, defaultPal: 0, parallax: false,
+    cells: [[1,0],[2,0], ...rectCells(4, 4).map(([x, y]): [number, number] => [x, y + 1])],
+  },
+  { id: 'shrine',       name: 'Grand Shrine',     w: 6, h: 3, defaultPal: 0, parallax: false, cells: rectCells(6, 3) },
+  {
+    id: 'tree', name: 'Large Tree', w: 4, h: 4, defaultPal: 0, parallax: false,
+    cells: [...rectCells(4, 3), [1,3], [2,3]],
+  },
+  { id: 'mountains',    name: 'Mountain Range',   w: 6, h: 2, defaultPal: 2, parallax: false, cells: rectCells(6, 2) },
+  { id: 'cloud_lg',     name: 'Large Cloud',      w: 4, h: 2, defaultPal: 2, parallax: true,  cells: rectCells(4, 2) },
+  { id: 'cloud_sm',     name: 'Small Cloud',      w: 2, h: 1, defaultPal: 2, parallax: true,  cells: [[0,0],[1,0]] },
+  { id: 'village',      name: 'Distant Village',  w: 3, h: 2, defaultPal: 2, parallax: false, cells: rectCells(3, 2) },
+  { id: 'bonsai',       name: 'Pine Bonsai',      w: 2, h: 2, defaultPal: 1, parallax: false, cells: rectCells(2, 2) },
+  { id: 'lantern_tall', name: 'Stone Lantern',    w: 1, h: 2, defaultPal: 3, parallax: false, cells: [[0,0],[0,1]] },
+  { id: 'fence',        name: 'Lattice Fence',    w: 2, h: 1, defaultPal: 3, parallax: false, cells: [[0,0],[1,0]] },
+  { id: 'mist',         name: 'Horizon Mist',     w: 2, h: 1, defaultPal: 2, parallax: true,  cells: [[0,0],[1,0]] },
+  { id: 'wisps',        name: 'Sky Wisps',        w: 2, h: 2, defaultPal: 2, parallax: true,  cells: [[0,0],[1,1]] },
+];
+export const STAMP_BY_ID = new Map<string, BgStampDef>(BG_STAMPS.map((s) => [s.id, s]));
+
+export interface ResolvedStampInfo {
+  id: string;
+  stampKey: string;
+  name: string;
+  w: number;
+  h: number;
+  defaultPal: 0 | 1 | 2 | 3;
+  parallax: boolean;
+  isCustomElement: boolean;
+  role: ElementRole;
+  cells: Array<[number, number]>;
+  /** For custom elements: [dx, dy, chrTileSlot] so per-tile collision/layering is exact */
+  cellSlots?: Array<[number, number, number]>;
+  roleBounds?: number[];
+}
+
+/** Look up either a built-in scenic stamp ('cloud_lg', 'tree', ...) or a custom tileset grouped element ('el:<id>'). */
+export function getStampOrElement(stampKey: string, themeId?: BgThemeId): ResolvedStampInfo | null {
+  if (!stampKey) return null;
+  const builtin = STAMP_BY_ID.get(stampKey);
+  if (builtin) {
+    return {
+      id: builtin.id,
+      stampKey: builtin.id,
+      name: builtin.name,
+      w: builtin.w,
+      h: builtin.h,
+      defaultPal: builtin.defaultPal,
+      parallax: builtin.parallax,
+      isCustomElement: false,
+      role: 'decor',
+      cells: builtin.cells,
+    };
+  }
+  const elId = stampKey.startsWith('el:') ? stampKey.slice(3) : stampKey;
+  const findInTheme = (t: BgThemeDef | undefined): { el: CustomElementDef; rb?: number[] } | undefined => {
+    const el = t?.elements?.find((e) => e.id === elId);
+    return el ? { el, rb: t?.roleBounds } : undefined;
+  };
+
+  let hit = themeId ? findInTheme(THEME_BY_ID.get(themeId)) : undefined;
+  if (!hit) {
+    for (const t of BG_THEMES) {
+      hit = findInTheme(t);
+      if (hit) break;
+    }
+  }
+  if (!hit) return null;
+  const { el: found, rb } = hit;
+  return {
+    id: found.id,
+    stampKey: `el:${found.id}`,
+    name: found.name,
+    w: found.w,
+    h: found.h,
+    defaultPal: found.defaultPal,
+    parallax: false,
+    isCustomElement: true,
+    role: found.role || 'decor',
+    cells: found.cells.map(([dx, dy]) => [dx, dy]),
+    cellSlots: found.cells,
+    roleBounds: rb,
+  };
+}
+
+export function roleToCollisionChar(role: ElementRole): string | null {
+  if (role === 'solid') return '#';
+  if (role === 'breakable') return '*';
+  if (role === 'oneway') return '-';
+  if (role === 'hazard') return '^';
+  return null;
+}
+
+export interface BgStampPlacement {
+  stamp: string;
+  x: number;
+  y: number;
+  pal: 0 | 1 | 2 | 3;
+}
 
 export type CollisionType = 'COL_EMPTY' | 'COL_SOLID' | 'COL_ONEWAY' | 'COL_SPIKE' | 'COL_PORTAL' | 'COL_CRACKED';
 export type TileGroup = 'empty' | 'solid' | 'oneway' | 'hazard' | 'torii' | 'deco';
@@ -76,16 +346,69 @@ export interface MovingHazard {
   max_y: number;
 }
 
+export interface AdvEnemy {
+  kind: number;
+  label: string;
+  x: number;
+  y: number;
+  vx: number;
+  minx: number;
+  maxx: number;
+  tmr: number;
+}
+
+export interface AdvHazard {
+  kind: number;
+  label: string;
+  x: number;
+  y: number;
+  vx: number;
+  minx: number;
+  maxx: number;
+}
+
+export interface AdvPickup {
+  kind: number;
+  label: string;
+  x: number;
+  y: number;
+}
+
 export interface ArenaData {
   schema_version: number;
   id: string;
   name: string;
   width: number;
   height: number;
+  mode?: EditorMode;
+  stage_idx?: number;
+  zone?: number;
+  boss_name?: string;
+  boss_col?: number;
+  has_portal?: boolean;
+  checkpoint?: [number, number];
+  checkpoint2?: [number, number];
+  adv_enemies?: AdvEnemy[];
+  adv_hazards?: AdvHazard[];
+  adv_pickups?: AdvPickup[];
+  has_override?: boolean;
+  theme?: BgThemeId;
+  sky?: string;
+  bg_stamps?: BgStampPlacement[];
   rows: string[];
   spawns: PlayerSpawn[];
   powerups: PowerupSpot[];
   hazards: MovingHazard[];
+}
+
+export function getEffectiveTheme(arena: ArenaData): BgThemeId {
+  return arena.theme ?? 'classic';
+}
+
+export function getEffectiveSkyRgb(arena: ArenaData): string {
+  const theme = THEME_BY_ID.get(getEffectiveTheme(arena)) ?? BG_THEMES[0];
+  const skyId = arena.sky ?? theme.defaultSky;
+  return SKY_BY_ID.get(skyId)?.rgb ?? nesHexToRgb(skyId);
 }
 
 export interface AttrClash {
@@ -95,22 +418,56 @@ export interface AttrClash {
   cells: Array<{ x: number; y: number; char: string; pal: number }>;
 }
 
-export function findAttrClashes(rows: string[]): AttrClash[] {
-  const blocks = new Map<string, Array<{ x: number; y: number; char: string; pal: number }>>();
-  for (let r = 0; r < rows.length; r++) {
-    const sr = r + ARENA_ROW_OFF;
+export function findAttrClashes(
+  rows: string[],
+  bgStamps?: BgStampPlacement[],
+  themeId?: BgThemeId
+): AttrClash[] {
+  const nrows = rows.length;
+  const ncols = rows[0]?.length ?? ARENA_COLS;
+  // Track effective cell palette per (c, r) so foreground custom elements override placeholder '#'/'-'/'^' palette accurately
+  const cellMap = new Map<string, { x: number; y: number; char: string; pal: number }>();
+
+  for (let r = 0; r < nrows; r++) {
     const row = rows[r];
     for (let c = 0; c < row.length; c++) {
       const ch = row[c];
       if (ch === '.') continue;
       const def = TILE_BY_CHAR.get(ch);
       if (!def) continue;
-      const bx = c >> 1;
-      const by = sr >> 1;
-      const key = `${bx},${by}`;
-      if (!blocks.has(key)) blocks.set(key, []);
-      blocks.get(key)!.push({ x: c, y: r, char: ch, pal: def.pal });
+      cellMap.set(`${c},${r}`, { x: c, y: r, char: ch, pal: def.pal });
     }
+  }
+
+  if (bgStamps) {
+    for (const st of bgStamps) {
+      const sdef = getStampOrElement(st.stamp, themeId);
+      if (!sdef) continue;
+      const bLadder = sdef.roleBounds?.[5] ?? 0xc8;
+      const entries: Array<[number, number, number]> =
+        sdef.isCustomElement && sdef.cellSlots
+          ? sdef.cellSlots
+          : sdef.cells.map(([dx, dy]) => [dx, dy, 0]);
+      for (const [dx, dy, slot] of entries) {
+        const c = st.x + dx;
+        const r = st.y + dy;
+        if (c < 0 || c >= ncols || r < 0 || r >= nrows) continue;
+        const isFgCell = sdef.isCustomElement && slot >= 0x60 && slot < bLadder;
+        const key = `${c},${r}`;
+        if (!isFgCell && cellMap.has(key)) continue;
+        cellMap.set(key, { x: c, y: r, char: sdef.isCustomElement ? `el:${sdef.id}` : `bg:${sdef.id}`, pal: st.pal });
+      }
+    }
+  }
+
+  const blocks = new Map<string, Array<{ x: number; y: number; char: string; pal: number }>>();
+  for (const cell of cellMap.values()) {
+    const sr = cell.y + ARENA_ROW_OFF;
+    const bx = cell.x >> 1;
+    const by = sr >> 1;
+    const key = `${bx},${by}`;
+    if (!blocks.has(key)) blocks.set(key, []);
+    blocks.get(key)!.push(cell);
   }
 
   const clashes: AttrClash[] = [];
@@ -140,6 +497,21 @@ export interface LocalValidation {
 export function validateArenaLocal(arena: ArenaData): LocalValidation {
   const errors: string[] = [];
   const warnings: string[] = [];
+  const cols = arena.rows[0]?.length ?? arena.width ?? ARENA_COLS;
+  const nrows = arena.rows.length;
+  const isAdv = arena.mode === 'adventure';
+
+  if (isAdv) {
+    if (nrows < 26 || arena.rows.some((r) => r.length !== cols)) {
+      errors.push(`Adventure grid rows must all match width ${cols}`);
+      return { ok: false, errors, warnings, clashes: [], wrapMismatches: 0 };
+    }
+    const clashes = findAttrClashes(arena.rows, arena.bg_stamps, arena.theme);
+    if (clashes.length > 0) {
+      warnings.push(`${clashes.length} NES 2x2 attribute block(s) mix palettes`);
+    }
+    return { ok: errors.length === 0, errors, warnings, clashes, wrapMismatches: 0 };
+  }
 
   if (!/^[a-z][a-z0-9_]{0,23}$/.test(arena.id)) {
     errors.push(`Invalid id '${arena.id}' (use lowercase letters, digits, underscores)`);
@@ -155,7 +527,15 @@ export function validateArenaLocal(arena: ArenaData): LocalValidation {
     return { ok: false, errors, warnings, clashes: [], wrapMismatches: 0 };
   }
 
-  const clashes = findAttrClashes(arena.rows);
+  const stamps = arena.bg_stamps ?? [];
+  if (stamps.length > MAX_BG_STAMPS) {
+    errors.push(`Maximum ${MAX_BG_STAMPS} background stamps allowed (found ${stamps.length})`);
+  }
+  if (stamps.length > 0 && (arena.theme ?? 'classic') === 'classic') {
+    warnings.push("Background stamps require a scenic theme (Japan/Ice/Hell/War-Torn/Sky); compiler will auto-use 'japan'");
+  }
+
+  const clashes = findAttrClashes(arena.rows, stamps, arena.theme);
   for (const cl of clashes) {
     warnings.push(
       `Attr block (${cl.attrBlockX},${cl.attrBlockY}) mixes ${cl.palettes.map((p) => `P${p}`).join(' + ')}`

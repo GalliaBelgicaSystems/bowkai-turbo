@@ -16,6 +16,7 @@ PUP_BOMB = 3
 PUP_DRILL = 4
 PUP_BOLT = 5
 PUP_HEART = 9
+PUP_CRYSTAL = 10  # respawning Celeste dash/airjump refresh crystal
 
 
 @dataclass
@@ -31,6 +32,7 @@ class EnemySpec:
 
 HZ_SAW = 1
 HZ_FIREBAR = 2  # rotating Mario-style firebar: pivot (x,y), vx=arm speed, phase=start angle
+HZ_VSAW = 3     # vertical patrolling saw: x=world x, y=start y, vx=vy speed, minx=min_y, maxx=max_y
 FIREBAR_STEPS = 32  # angular LUT steps shared with NES runtime + validator
 FIREBAR_ARM_PX = 24  # fixed arm length; src/firebar.c bakes it into fb_off
 

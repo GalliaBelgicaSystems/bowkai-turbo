@@ -607,6 +607,61 @@ def build_chr():
         "...11...",
         "........",
     ]))
+    # 0x0B: Left-Pointing Wall Spikes ('<', mounted on right wall)
+    pt0[0x0B] = encode_tile(parse_8x8([
+        "......12",
+        "...32212",
+        "33221112",
+        "...21112",
+        "......12",
+        "...32212",
+        "33221112",
+        "...21112",
+    ]))
+    # 0x0C: Right-Pointing Wall Spikes ('>', mounted on left wall)
+    pt0[0x0C] = encode_tile(parse_8x8([
+        "21......",
+        "21223...",
+        "21112233",
+        "21112...",
+        "21......",
+        "21223...",
+        "21112233",
+        "21112...",
+    ]))
+    # 0x0D: Fragile Crumble Block ('C', shakes then falls)
+    pt0[0x0D] = encode_tile(parse_8x8([
+        "333.3333",
+        "22.222.2",
+        "2.211.21",
+        ".211.11.",
+        "211.2112",
+        "2.111.12",
+        "11.1.111",
+        "111.1111",
+    ]))
+    # 0x0E: Slippery Ice Block ('I', glossy frost top)
+    pt0[0x0E] = encode_tile(parse_8x8([
+        "33333333",
+        "32332233",
+        "22322232",
+        "23222322",
+        "22223221",
+        "12232211",
+        "11222111",
+        "11111111",
+    ]))
+    # 0x0F: Bounce Spring Pad ('S', coiled launcher)
+    pt0[0x0F] = encode_tile(parse_8x8([
+        "........",
+        ".333333.",
+        "22222222",
+        "..1..1..",
+        ".111111.",
+        "..1..1..",
+        ".111111.",
+        "11111111",
+    ]))
 
     # --- PT0: Arena Tiles (0x10..0x1F) sourced from Kenney Platformer Art: Pixel Redux ---
     # 0x10: Solid Turf / Moss Top Block (Kenney grassy top: row 4, col 2)
@@ -808,6 +863,50 @@ def build_chr():
         lambda p, x, y: 0 if p[3] < 128 else (3 if p[1] >= 170 else 2),
         tight_bbox=True, align="bottom",
     ))
+    # 0x8C: Archery Target Switch Gong ('G', shoot to open 'D' gates)
+    pt0[0x8C] = encode_tile(parse_8x8([
+        ".222222.",
+        "23333332",
+        "23222232",
+        "23233232",
+        "23233232",
+        "23222232",
+        "23333332",
+        ".222222.",
+    ]))
+    # 0x8D: Closed Switch Gate ('D', solid iron bars)
+    pt0[0x8D] = encode_tile(parse_8x8([
+        "32222223",
+        "21322312",
+        "21322312",
+        "32233223",
+        "21322312",
+        "21322312",
+        "21322312",
+        "32222223",
+    ]))
+    # 0x8E: Open Switch Gate Outline (non-solid ghost frame)
+    pt0[0x8E] = encode_tile(parse_8x8([
+        "1.1..1.1",
+        "........",
+        "1......1",
+        "........",
+        "........",
+        "1......1",
+        "........",
+        "1.1..1.1",
+    ]))
+    # 0x8F: Shaking Crumble Block Warning Frame
+    pt0[0x8F] = encode_tile(parse_8x8([
+        "33.33.33",
+        "3.2.22.3",
+        ".22..22.",
+        "2..33..2",
+        "2..33..2",
+        ".22..22.",
+        "1.1..1.1",
+        "11.11.11",
+    ]))
 
     # --- PT0: Gallia Belgica Systems Boot Splash Logo (0x90..0xC6) ---
     splash_shades = {

@@ -575,7 +575,7 @@ static unsigned char b11_tile_rc(unsigned char r, unsigned char c) {
         zp_py = r;
         return fast_flat_tile_b11(c);
     }
-    return arena_map[((unsigned int)r << b11_c) | c];
+    return arena_map[ADV_ROW_OFF(r, adv.rows, adv.cols) + c];
 }
 
 /* Custom tileset 45-degree diagonal slopes (0xB0..0xB7 '/', 0xB8..0xBF '\')
@@ -871,8 +871,7 @@ static void adv_bomb_brk_b11(void) {
 
     for (zp_sx = b11_sp_sx; zp_sx <= zp_sa; zp_sx++) {
         for (zp_sy = b11_sp_sy; zp_sy <= (unsigned char)b11_sp_vx; zp_sy++) {
-            b11_u1 = (b11_c == 8) ? (((unsigned int)zp_sx << 8) | zp_sy)
-                                  : (((unsigned int)zp_sx << b11_c) | zp_sy);
+            b11_u1 = ADV_ROW_OFF(zp_sx, adv.rows, adv.cols) + zp_sy;
             b11_i = arena_map[b11_u1];
             if (b11_i < b11_a || b11_i >= b11_b) continue;
             if (adv.crack_q_cnt > 4) break;
@@ -883,8 +882,7 @@ static void adv_bomb_brk_b11(void) {
             if ((b11_i & 2) && zp_suby > 0) zp_suby--;
             for (zp_py = zp_suby; zp_py < (unsigned char)(zp_suby + 2) && zp_py < adv.rows; zp_py++) {
                 for (zp_px = zp_subx; zp_px < (unsigned char)(zp_subx + 2) && zp_px < adv.cols; zp_px++) {
-                    b11_u1 = (b11_c == 8) ? (((unsigned int)zp_py << 8) | zp_px)
-                                          : (((unsigned int)zp_py << b11_c) | zp_px);
+                    b11_u1 = ADV_ROW_OFF(zp_py, adv.rows, adv.cols) + zp_px;
                     b11_i = arena_map[b11_u1];
                     if (b11_i >= b11_a && b11_i < b11_b) {
                         arena_map[b11_u1] = TILE_EMPTY;
@@ -944,7 +942,7 @@ static void adv_torii_behind_b11(void) {
         if (b11_sp_sx >= adv.cols) b11_sp_sx = (unsigned char)(adv.cols - 1);
         for (zp_py = b11_sp_sy; zp_py <= b11_sp_tmr; zp_py++) {
             for (zp_px = b11_px; zp_px <= b11_sp_sx; zp_px++) {
-                b11_a = arena_map[((unsigned int)zp_py << b11_b) | zp_px];
+                b11_a = arena_map[ADV_ROW_OFF(zp_py, adv.rows, adv.cols) + zp_px];
                 if (b11_a == zp_st || b11_a == zp_sa || b11_a == zp_sy) {
                     OAM_BUF[b11_i + 2] |= OAM_BEHIND;
                     zp_py = b11_sp_tmr;

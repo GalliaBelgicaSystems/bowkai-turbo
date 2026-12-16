@@ -6,7 +6,9 @@ from dataclasses import dataclass
 from .challenges import (
     FIREBAR_ARM_PX,
     HZ_FIREBAR,
+    HZ_VSAW,
     PUP_BOLT,
+    PUP_CRYSTAL,
     PUP_HEART,
     EnemySpec,
     HazardSpec,
@@ -16,7 +18,7 @@ from .physics import ARENA_ROWS, COL_ONEWAY, COL_SOLID, COL_SPIKE, TileGrid
 from .validator import ValidationResult
 
 MAX_ENEMIES = 10
-MAX_HAZARDS = 4
+MAX_HAZARDS = 8
 MAX_PICKUPS = 6
 
 # Boss Chambers (26x32 each): adapted from multiplayer arenas with zero environmental hazards
@@ -292,6 +294,7 @@ class GeneratedStage:
     strict_passed: bool = True
     archetype: str = ""
     checkpoint2: tuple[int, int] = (0, 0)
+    checkpoint3: tuple[int, int] = (0, 0)
     has_portal: bool = False
 
 
@@ -453,6 +456,8 @@ def _hz_near_cx(h: HazardSpec, cx: int, cy: int) -> bool:
     if h.kind == HZ_FIREBAR:
         rr = FIREBAR_ARM_PX
         return h.x - rr - 16 <= cx <= h.x + rr + 16 and abs(h.y - (cy + 6)) <= rr + 16
+    if h.kind == HZ_VSAW:
+        return abs(h.x - cx) <= 24 and h.minx - 16 <= cy + 6 <= h.maxx + 16
     return h.minx - 16 <= cx <= h.maxx + 16 and abs(h.y - (cy + 6)) <= 24
 
 
@@ -460,7 +465,71 @@ def _hz_near_hx(h: HazardSpec, hx: int, hy: int) -> bool:
     if h.kind == HZ_FIREBAR:
         rr = FIREBAR_ARM_PX
         return h.x - rr - 8 <= hx <= h.x + rr + 8 and abs(h.y - hy) <= rr + 8
+    if h.kind == HZ_VSAW:
+        return abs(h.x - hx) <= 16 and h.minx - 8 <= hy <= h.maxx + 8
     return h.minx - 8 <= hx <= h.maxx + 8 and abs(h.y - hy) <= 16
+
+
+def _pick_three_checkpoints(
+    grid: TileGrid,
+    val: ValidationResult,
+    goal_col: int,
+    hazards: list[HazardSpec],
+    enemies: list[EnemySpec],
+) -> tuple[tuple[int, int], tuple[int, int], tuple[int, int]] | None:
+    """Pick up to three safe checkpoint ledges along the validated path (~25%, ~50%, ~75%)."""
+    spine_pos: dict[tuple[int, int, int], float] = {}
+    n_edges = max(1, len(val.path_edges))
+    for idx, edge in enumerate(val.path_edges):
+        k = (edge.dst.row, edge.dst.c_start, edge.dst.c_end)
+        if k not in spine_pos:
+            spine_pos[k] = (idx + 1) / float(n_edges)
+
+    cands: list[tuple[int, float, int, int]] = []
+    for li in val.visited_indices:
+        ld = val.ledges[li]
+        if ld.c_end < 12 or ld.c_start > goal_col - 10 or ld.row < 6:
+            continue
+        k = (ld.row, ld.c_start, ld.c_end)
+        prog = spine_pos.get(k, min(0.95, max(0.05, ld.c_start / max(1, goal_col))))
+        for c in range(max(10, ld.c_start + 1), min(goal_col - 8, ld.c_end - 1) + 1):
+            if grid.tile_at_rc(ld.row, c) in ("C", "S"):
+                continue
+            if any(grid.col_at_rc(ld.row - dr, c) >= COL_SPIKE for dr in range(1, 5)):
+                continue
+            cx = c * 8
+            cy = 24 + ld.row * 8 - 14
+            if any(_hz_near_cx(h, cx, cy) for h in hazards):
+                continue
+            if any(abs(e.x - cx) <= 24 and abs(e.y - cy) <= 20 for e in enemies):
+                continue
+            kind_pen = 0 if ld.kind == COL_SOLID else 1
+            cands.append((kind_pen, prog, cx, cy))
+    if not cands:
+        return None
+    c1 = min(cands, key=lambda item: (item[0], abs(item[1] - 0.27)))
+    chk1 = (c1[2], c1[3])
+    cands2 = [
+        item for item in cands
+        if abs(item[2] - chk1[0]) + abs(item[3] - chk1[1]) >= 80 and item[1] >= c1[1] - 0.05
+    ]
+    if not cands2:
+        cands2 = [item for item in cands if abs(item[2] - chk1[0]) + abs(item[3] - chk1[1]) >= 40]
+    if not cands2:
+        return chk1, (0, 0), (0, 0)
+    c2 = min(cands2, key=lambda item: (item[0], abs(item[1] - 0.54)))
+    chk2 = (c2[2], c2[3])
+    cands3 = [
+        item for item in cands
+        if abs(item[2] - chk1[0]) + abs(item[3] - chk1[1]) >= 80
+        and abs(item[2] - chk2[0]) + abs(item[3] - chk2[1]) >= 80
+        and item[1] >= c2[1] - 0.05
+    ]
+    if not cands3:
+        return chk1, chk2, (0, 0)
+    c3 = min(cands3, key=lambda item: (item[0], abs(item[1] - 0.78)))
+    chk3 = (c3[2], c3[3])
+    return chk1, chk2, chk3
 
 
 def _pick_two_checkpoints(
@@ -487,6 +556,8 @@ def _pick_two_checkpoints(
         k = (ld.row, ld.c_start, ld.c_end)
         prog = spine_pos.get(k, min(0.95, max(0.05, ld.c_start / max(1, goal_col))))
         for c in range(max(10, ld.c_start + 1), min(goal_col - 8, ld.c_end - 1) + 1):
+            if grid.tile_at_rc(ld.row, c) in ("C", "S"):
+                continue
             if any(grid.col_at_rc(ld.row - dr, c) >= COL_SPIKE for dr in range(1, 5)):
                 continue
             cx = c * 8
@@ -531,6 +602,8 @@ def _pick_checkpoint(
         if ld.c_end < 12 or ld.c_start > boss_col - 12 or ld.row < 6:
             continue
         for c in range(max(10, ld.c_start + 1), min(boss_col - 10, ld.c_end - 1) + 1):
+            if grid.tile_at_rc(ld.row, c) in ("C", "S"):
+                continue
             if any(grid.col_at_rc(ld.row - dr, c) >= COL_SPIKE for dr in range(1, 5)):
                 continue
             cx = c * 8
@@ -562,6 +635,8 @@ def _safe_ledge_spots(
             continue
         hr = ld.row - 2
         for c in range(max(7, ld.c_start), min(boss_col - 4, ld.c_end) + 1):
+            if grid.tile_at_rc(ld.row, c) in ("C", "S"):
+                continue
             if grid.col_at_rc(hr, c) >= COL_SPIKE or grid.col_at_rc(hr + 1, c) >= COL_SPIKE:
                 continue
             if grid.col_at_rc(ld.row, c) not in (COL_SOLID, COL_ONEWAY):
@@ -594,7 +669,7 @@ def _place_guaranteed_pickups(
             pickups.append(PickupSpec(PUP_HEART, hx, hy))
         else:
             pickups[0] = PickupSpec(PUP_HEART, hx, hy)
-    if camp_d >= 0.70 and len(pickups) < 2:
+    if camp_d >= 0.45 and len(pickups) < 2:
         cand_extra = [s for s in _safe_ledge_spots(grid, val, boss_col, hazards, mid_col) if s[2] not in used_px]
         if not cand_extra:
             return "No second safe standable ledge found for late-stage pickup"
@@ -604,6 +679,13 @@ def _place_guaranteed_pickups(
         pickups.append(PickupSpec(PUP_BOLT, ex, ey))
 
     for p in pickups:
+        if p.kind == PUP_CRYSTAL:
+            # Dash Crystals intentionally float mid-air over wide chasms!
+            pc = p.x >> 3
+            pr = (p.y - 24) >> 3
+            if grid.col_at_rc(pr, pc) >= COL_SPIKE:
+                return "Dash crystal placed inside solid/spike"
+            continue
         pc = p.x >> 3
         pr = (p.y - 24) >> 3
         if grid.col_at_rc(pr, pc) >= COL_SPIKE or not any(

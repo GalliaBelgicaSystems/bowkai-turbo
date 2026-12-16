@@ -20,7 +20,7 @@ static unsigned char adv_tall_col_lookup(unsigned int wx, unsigned int wy) {
     if (wy < ARENA_Y_TOP) return COL_EMPTY;
     r = (unsigned char)((wy - ARENA_Y_TOP) >> 3);
     if (r >= adv_c_rows) return COL_EMPTY;
-    t = arena_map[((unsigned int)r << 6) + c];
+    t = arena_map[ADV_ROW_OFF(r, adv_c_rows, adv_c_cols) + c];
     return adv_tile_col_fast(t);
 }
 

@@ -83,9 +83,9 @@ void adv_hurt_player_b1(unsigned char is_pit) {
         }
         return;
     }
-    if (!is_pit && p_invuln[0] > 0) return;
+    if (is_pit != 1 && p_invuln[0] > 0) return;
 
-    if (!is_pit && p_shield[0]) {
+    if (is_pit != 1 && p_shield[0]) {
         p_shield[0] = 0;
         p_invuln[0] = 45;
         p_vy[0] = -36;
@@ -222,7 +222,8 @@ static void adv_step_player(void) {
     unsigned char gnd = p_ground[0], wall = 0, draw = p_draw[0], dash = p_dash[0], duck;
     unsigned char subx = p_subx[0], suby = p_suby[0];
     signed char vx = p_vx[0], vy = p_vy[0];
-    signed char accel = turbo_mode ? 7 : MOVE_ACCEL;
+    signed char accel = adv_on_ice ? 1 : (turbo_mode ? 7 : MOVE_ACCEL);
+    signed char decel = adv_on_ice ? 1 : MOVE_DECEL;
     signed char maxvx = turbo_mode ? 32 : MAX_RUN_VX;
     signed char nmaxvx = turbo_mode ? -32 : -MAX_RUN_VX;
     unsigned char dash_len = turbo_mode ? 18 : 28;
@@ -268,25 +269,32 @@ static void adv_step_player(void) {
         else if (gnd && !draw) pad &= 0x0F;
     }
 
-    if (trig & (PAD_LEFT | PAD_RIGHT)) {
-        t = (trig & PAD_LEFT) ? 1 : 2;
-        if (p_tap_dir[0] == t && p_tap_tmr[0] > 0 && p_dash_cd[0] == 0) {
-            draw = 0;
-            p_aim_lock[0] = 0;
-            dash = DASH_FRAMES;
-            p_dash[0] = DASH_FRAMES;
-            p_catch[0] = CATCH_FRAMES;
-            p_dash_cd[0] = dash_len;
+    /* Single-tap SELECT Dash (when START not held) OR classic double-tap L/R */
+    t = 0;
+    if ((trig & PAD_SELECT) && !(pad & PAD_START) && p_dash_cd[0] == 0) {
+        t = p_facing[0] ? 1 : 2;
+    } else if (trig & (PAD_LEFT | PAD_RIGHT)) {
+        unsigned char td = (trig & PAD_LEFT) ? 1 : 2;
+        if (p_tap_dir[0] == td && p_tap_tmr[0] > 0 && p_dash_cd[0] == 0) {
+            t = td;
             p_tap_tmr[0] = 0;
-            vx = (t == 1) ? -DASH_VX : DASH_VX;
-            vy = 0;
-            p_facing[0] = (t == 1) ? 1 : 0;
-            adv_spawn_particle(adv.px + 2, py + 4, SPR_PUFF_S, 0);
-            play_sfx_b1(SFX_DASH);
         } else {
-            p_tap_dir[0] = t;
+            p_tap_dir[0] = td;
             p_tap_tmr[0] = DASH_TAP_WIN;
         }
+    }
+    if (t) {
+        draw = 0;
+        p_aim_lock[0] = 0;
+        dash = DASH_FRAMES;
+        p_dash[0] = DASH_FRAMES;
+        p_catch[0] = CATCH_FRAMES;
+        p_dash_cd[0] = dash_len;
+        vx = (t == 1) ? -DASH_VX : DASH_VX;
+        vy = 0;
+        p_facing[0] = (t == 1) ? 1 : 0;
+        adv_spawn_particle(adv.px + 2, py + 4, SPR_PUFF_S, 0);
+        play_sfx_b1(SFX_DASH);
     }
 
     duck = (gnd && (pad & PAD_DOWN) && dash == 0 && !draw) ? 1 : 0;
@@ -295,19 +303,27 @@ static void adv_step_player(void) {
     if (dash > 0) {
         vx = p_facing[0] ? -DASH_VX : DASH_VX;
     } else if ((draw && gnd) || duck) {
-        if (vx > MOVE_DECEL) vx -= MOVE_DECEL;
-        else if (vx < -MOVE_DECEL) vx += MOVE_DECEL;
+        if (vx > decel) vx -= decel;
+        else if (vx < -decel) vx += decel;
         else vx = 0;
     } else {
         if (pad & PAD_LEFT) {
-            vx -= accel;
-            if (vx < nmaxvx) vx = nmaxvx;
+            if (vx > nmaxvx) {
+                vx -= accel;
+                if (vx < nmaxvx) vx = nmaxvx;
+            } else if (vx < nmaxvx && (frame_cnt & 1)) {
+                vx++;
+            }
         } else if (pad & PAD_RIGHT) {
-            vx += accel;
-            if (vx > maxvx) vx = maxvx;
+            if (vx < maxvx) {
+                vx += accel;
+                if (vx > maxvx) vx = maxvx;
+            } else if (vx > maxvx && (frame_cnt & 1)) {
+                vx--;
+            }
         } else {
-            if (vx > MOVE_DECEL) vx -= MOVE_DECEL;
-            else if (vx < -MOVE_DECEL) vx += MOVE_DECEL;
+            if (vx > decel) vx -= decel;
+            else if (vx < -decel) vx += decel;
             else vx = 0;
         }
     }
@@ -371,6 +387,7 @@ static void adv_step_player(void) {
         p_jbuf[0]--;
     }
 
+    if (gnd && dash == 0 && p_dash_cd[0] > 6) p_dash_cd[0] = 6;
     if (gnd || wall != 0) p_airjump[0] = 1;
     if (p_jbuf[0] > 0) {
         if (p_coyote[0] > 0) {
@@ -392,8 +409,10 @@ static void adv_step_player(void) {
                 else if (adv_col_at(adv.px + PLR_W + 2, yt) >= COL_SOLID || adv_col_at(adv.px + PLR_W + 2, yb) >= COL_SOLID) wdir = 2;
             }
             if (wdir != 0) {
+                /* Celeste Wall-Bounce if jumping out of dash, + instant dash refresh! */
+                vy = (dash > 0) ? -66 : WALL_JUMP_VY;
                 dash = 0; p_dash[0] = 0;
-                vy = WALL_JUMP_VY;
+                p_dash_cd[0] = 0;
                 if ((wdir == 1 && ((pad & PAD_LEFT) || ((pad & PAD_UP) && !(pad & PAD_RIGHT)))) ||
                     (wdir == 2 && ((pad & PAD_RIGHT) || ((pad & PAD_UP) && !(pad & PAD_LEFT))))) {
                     vx = (wdir == 1) ? 10 : -10;
@@ -513,12 +532,12 @@ static void adv_step_player(void) {
         }
     }
 
-    /* Spike check (3 HP system, hurts 1 HP & bounces up) */
+    /* Spike check (3 HP; late stages >= 3 reset to safe ledge to prevent damage-boost cheese) */
     if (p_invuln[0] == 0) {
         if (c1 == COL_SPIKE ||
             adv_col_at(adv.px + PLR_W - 4, py + PLR_H - 2) == COL_SPIKE ||
             adv_col_at(adv.px + (PLR_W >> 1), py + 3) == COL_SPIKE) {
-            adv_hurt_player_b1(0);
+            adv_hurt_player_b1((adv.stage >= 3 && !adv.boss_lock) ? 2 : 0);
             return;
         }
     }
@@ -543,6 +562,13 @@ static void adv_area_hit(unsigned int bx, unsigned int by, unsigned char is_bomb
     if (is_bomb) play_sfx_b1(SFX_BOMB);
 }
 
+static unsigned int adv_row_off_b1(unsigned char r) {
+    if (adv.rows <= 26) return (unsigned int)r << 8;
+    if (adv.cols > 96)  return (unsigned int)r << 7;
+    if (adv.cols > 64)  return ((unsigned int)r << 6) + ((unsigned int)r << 5);
+    return (unsigned int)r << 6;
+}
+
 static unsigned char adv_emit_tile_clear(unsigned char *vbuf, unsigned char vpos, unsigned char cc, unsigned char cr) {
     unsigned char r;
     (void)vbuf;
@@ -554,7 +580,7 @@ static unsigned char adv_emit_tile_clear(unsigned char *vbuf, unsigned char vpos
     }
     vram_buf[vpos++] = (unsigned char)(((cc & 32) ? 0x24 : 0x20) | (r >> 3));
     vram_buf[vpos++] = (unsigned char)(((r & 7) << 5) | (cc & 31));
-    vram_buf[vpos++] = TILE_EMPTY;
+    vram_buf[vpos++] = arena_map[adv_row_off_b1(cr) + cc];
     return vpos;
 }
 
@@ -824,8 +850,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                 if (c1 == COL_CRACKED) {
                     unsigned char cc = (unsigned char)(ax >> 3);
                     unsigned char cr = (unsigned char)((ay - ARENA_Y_TOP) >> 3);
-                    if (adv.rows > 26) arena_map[((unsigned int)cr << ((adv.cols > 64) ? 7 : 6)) + cc] = TILE_EMPTY;
-                    else arena_map[((unsigned int)cr << 8) + cc] = TILE_EMPTY;
+                    arena_map[adv_row_off_b1(cr) + cc] = TILE_EMPTY;
                     if ((unsigned int)((ax + 7) - cam0) < 279) {
                         if (can_emit && vpos <= 12) {
                             vpos = adv_emit_tile_clear(vbuf, vpos, cc, cr);
@@ -836,6 +861,9 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                         }
                     }
                     play_sfx_b1(SFX_BREAK);
+                } else if (!adv_custom_chr && ay >= ARENA_Y_TOP &&
+                           arena_map[adv_row_off_b1((unsigned char)((ay - ARENA_Y_TOP) >> 3)) + (unsigned char)(ax >> 3)] == TILE_TARGET) {
+                    bank_call_b13(2);
                 }
                 if (kind == ARR_BOMB) {
                     /* Stick to wall & tick down 16 frames with sizzling fuse before detonating */
@@ -910,48 +938,8 @@ void adv_step_b1(unsigned char *vbuf) {
 
     adv_step_player();
 
-    /* Two Mario-style checkpoint flag triggers (chk_hit bit 0 = chk1, bit 1 = chk2). */
+    /* Checkpoints (chk1, chk2, chk3) are ticked in BANK13 (adv_celeste_step_b13). */
     if (adv.chk_anim > 0) adv.chk_anim--;
-    if (p_alive[0] && adv.chk_hit != 3) {
-        if (!(adv.chk_hit & 1) && adv.chk_x) {
-            unsigned int fx = adv.chk_x, fy = adv.chk_y;
-            if (tall ? (adv.px + PLR_W >= fx && adv.px <= fx + 16 &&
-                        adv.py + PLR_H >= fy - 8 && adv.py <= fy + 16)
-                     : (adv.px + PLR_W >= fx)) {
-                adv.chk_hit |= 1;
-                adv.chk_anim = adv_custom_chr ? 32 : 14;
-                adv_cp_active = 1;
-                adv_cp_stage = adv.stage;
-                adv_cp_zone = adv.zone;
-                adv_cp_x = fx;
-                adv_cp_y = fy;
-                adv.safe_x = fx;
-                adv.safe_y = fy;
-                adv_spawn_particle(fx + 4, fy - 6, SPR_SPARK, 3);
-                adv_spawn_particle(fx + 4, fy + 2, SPR_SPARK, 0);
-                play_sfx_b1(SFX_POWERUP);
-            }
-        }
-        if (!(adv.chk_hit & 2) && adv.chk2_x) {
-            unsigned int fx = adv.chk2_x, fy = adv.chk2_y;
-            if (tall ? (adv.px + PLR_W >= fx && adv.px <= fx + 16 &&
-                        adv.py + PLR_H >= fy - 8 && adv.py <= fy + 16)
-                     : (adv.px + PLR_W >= fx)) {
-                adv.chk_hit |= 2;
-                adv.chk_anim = 14;
-                adv_cp_active = 1;
-                adv_cp_stage = adv.stage;
-                adv_cp_zone = adv.zone;
-                adv_cp_x = fx;
-                adv_cp_y = fy;
-                adv.safe_x = fx;
-                adv.safe_y = fy;
-                adv_spawn_particle(fx + 4, fy - 6, SPR_SPARK, 3);
-                adv_spawn_particle(fx + 4, fy + 2, SPR_SPARK, 0);
-                play_sfx_b1(SFX_POWERUP);
-            }
-        }
-    }
 
     /* Zone 0 exit portal -> Area 2 transition (clear = 2) */
     if (adv.has_portal && !adv.clear && p_alive[0]) {
@@ -1119,6 +1107,14 @@ void adv_step_b1(unsigned char *vbuf) {
         vbuf[vpos] = NT_UPD_EOF;
         set_vram_update(vbuf);
         if (vram_ok) adv_vram_seq++;
+    }
+
+    /* Celeste/SMB mechanics (crumble, springs, ice, switches, vertical saws, extra hazards, crystals, chk1..3) */
+    if (!adv.boss_lock && ((adv_b13_mask & 0x0F) ||
+        (!(adv.chk_hit & 1) && adv.chk_x && adv.px + PLR_W >= adv.chk_x) ||
+        (!(adv.chk_hit & 2) && adv.chk2_x && adv.px + PLR_W >= adv.chk2_x) ||
+        (!adv_chk3_hit && adv_chk3_x && adv.px + PLR_W >= adv_chk3_x))) {
+        bank_call_b13(1);
     }
 
     /* Slopes, ladders, falling debris, custom checkpoint/cloud/water anims in ONE BANK11 switch. */

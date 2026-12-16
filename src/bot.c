@@ -299,20 +299,20 @@ static unsigned char __fastcall__ n_solid_rc_b6(unsigned char r) {
     unsigned char t;
     if (r >= n_rows) return 0;
     if (n_c >= n_cols) return 1;
-    t = !n_tall ? n_flat_rows[r][n_c] : arena_map[((unsigned int)r << n_sh) | n_c];
+    t = !n_tall ? n_flat_rows[r][n_c] : arena_map[ADV_ROW_OFF(r, n_rows, n_cols) + n_c];
     return n_cust ? (t >= 0x60 && t < n_b0) : (adv_tile_col_fast(t) >= COL_SOLID);
 }
 
 static unsigned char __fastcall__ n_tile_rc_b6(unsigned char r) {
     if (r >= n_rows || n_c >= n_cols) return 0;
     if (!n_tall) return n_flat_rows[r][n_c];
-    return arena_map[((unsigned int)r << n_sh) | n_c];
+    return arena_map[ADV_ROW_OFF(r, n_rows, n_cols) + n_c];
 }
 
 static unsigned char __fastcall__ n_col_rc_b6(unsigned char r) {
     if (r >= n_rows) return COL_EMPTY;
     if (n_c >= n_cols) return COL_SOLID;
-    return adv_tile_col_fast(!n_tall ? n_flat_rows[r][n_c] : arena_map[((unsigned int)r << n_sh) | n_c]);
+    return adv_tile_col_fast(!n_tall ? n_flat_rows[r][n_c] : arena_map[ADV_ROW_OFF(r, n_rows, n_cols) + n_c]);
 }
 
 /* Intelligent player-evading web-kiting steering for Boss #3 (Tsuchigumo) in PRG6.

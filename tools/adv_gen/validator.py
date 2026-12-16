@@ -3,7 +3,7 @@
 from collections import deque
 from dataclasses import dataclass, field
 
-from .challenges import FIREBAR_ARM_PX, HZ_FIREBAR
+from .challenges import FIREBAR_ARM_PX, HZ_FIREBAR, HZ_VSAW, PUP_CRYSTAL
 from .physics import (
     ADV_COLS,
     ARENA_ROWS,
@@ -126,9 +126,12 @@ def _firebar_balls(haz, frame: int, phase_frac: float = 0.0) -> list[tuple[int, 
 def _haz_near_span(haz, src: Ledge, dst: Ledge) -> bool:
     span_lo = min(src.x_left, dst.x_left) - 16
     span_hi = max(src.x_right, dst.x_right) + 16
-    if getattr(haz, "kind", 1) == HZ_FIREBAR:
+    kind = getattr(haz, "kind", 1)
+    if kind == HZ_FIREBAR:
         radius = FIREBAR_ARM_PX
         return span_lo <= haz.x + radius + 8 and haz.x - radius - 8 <= span_hi
+    if kind == HZ_VSAW:
+        return span_lo <= haz.x + 8 and haz.x <= span_hi
     return span_lo <= haz.maxx + 8 and haz.minx <= span_hi
 
 
@@ -179,7 +182,8 @@ def _hits_active_hazards(
                 if not (vy > 8 and py + PLR_H <= sl.y + 6):
                     return True
     for haz in hazards:
-        if getattr(haz, "kind", 1) == HZ_FIREBAR:
+        hkind = getattr(haz, "kind", 1)
+        if hkind == HZ_FIREBAR:
             if bat_mode == "SWEPT":
                 radius = FIREBAR_ARM_PX
                 # Conservative swept disc: pivot-centered square covering full rotation
@@ -187,11 +191,19 @@ def _hits_active_hazards(
                     return True
             else:
                 for bx, by in _firebar_balls(haz, frame, phase_frac):
-                    # Exact runtime box for the drawn 8x8 tip sprite at (bx-4, by-4):
-                    # px in [bx-16, bx+4] (same form as the sawblade test) and
-                    # py in [by-16, by+2] (|py+7-by| <= 9). bx/by is the tip center.
                     if px + PLR_W >= bx - 4 and px <= bx + 4 and py + PLR_H >= by - 2 and py <= by + 2:
                         return True
+            continue
+        if hkind == HZ_VSAW:
+            if bat_mode == "SWEPT":
+                if px + PLR_W >= haz.x and px <= haz.x + 8 and py + PLR_H >= haz.minx - 2 and py <= haz.maxx + 10:
+                    return True
+            else:
+                spd = max(1, abs(haz.vx))
+                period = max(4, 2 * max(1, (haz.maxx - haz.minx) // spd))
+                hy = _triangle_pos(haz.y, haz.vx or 1, haz.minx, haz.maxx, (frame * spd) + int(period * phase_frac))
+                if px + PLR_W >= haz.x and px <= haz.x + 8 and abs((py + 7) - (hy + 4)) < 10:
+                    return True
             continue
         if bat_mode == "SWEPT":
             if px + PLR_W >= haz.minx and px <= haz.maxx + 8 and py <= haz.y + 6 and py >= haz.y - 12:
@@ -272,12 +284,16 @@ def _simulate_script(
     max_wall_jumps: int = 4,
     dash_at: int = 0,
     dir_right: bool = True,
+    crystals: tuple = (),
 ) -> Trajectory | None:
     st = PlayerSimState(px=start_px, py=start_py, gnd=1, coyote=5)
     pts = [(st.px + 6, st.py + 7)]
     did_jump = False
     wall_jumps = 0
     wj_timer = 0
+    hit_spring = False
+    got_crystal = False
+    dash_after_wj = -1
     best_traj: Trajectory | None = None
 
     if _hits_active_hazards(st.px, st.py, st.vy, 0, bats, slimes, hazards, bat_mode, phase_frac):
@@ -292,6 +308,8 @@ def _simulate_script(
         down = False
 
         if mode == "DROP_R":
+            left = False
+            right = False
             if f == 0:
                 down = True
                 jump_trig = True
@@ -304,6 +322,33 @@ def _simulate_script(
                 left, right = True, False
             else:
                 left, right = False, False
+        elif mode == "SPRING":
+            if hit_spring:
+                target_cx = (dst.x_left + dst.x_right) >> 1
+                cx_now = st.px + 6
+                if st.py <= dst.stand_py + 4:
+                    dir_right = cx_now <= target_cx
+                left = not dir_right
+                right = dir_right
+                if dash_at > 0 and f >= dash_at and st.dash_cd == 0 and st.vy >= -8:
+                    dash_trig = True
+                if st.wall != 0 and wall_jumps < max_wall_jumps and wj_timer == 0:
+                    jump_trig = True
+                    jump_held = True
+                    wall_jumps += 1
+                    dir_right = (st.wall == 1)
+                    left = not dir_right
+                    right = dir_right
+                    wj_timer = 10
+        elif mode == "HYPER":
+            if f == takeoff_delay:
+                dash_trig = True
+            elif f == takeoff_delay + 2:
+                jump_trig = True
+                jump_held = True
+                did_jump = True
+            elif did_jump and f < takeoff_delay + 2 + hold_jump_frames:
+                jump_held = True
         elif mode == "RISE":
             # Vertical shaft climb: shuffle under the target, then jump
             # straight up with no steering (rises through one-ways).
@@ -327,7 +372,7 @@ def _simulate_script(
         elif mode != "WALK":
             if not did_jump:
                 if f == takeoff_delay or (st.coyote > 0 and not st.gnd and takeoff_delay == 99):
-                    if mode == "DASH" and dash_at == 0:
+                    if mode in ("DASH", "DASH_WALL", "CRYSTAL_DASH") and dash_at == 0:
                         dash_trig = True
                     jump_trig = True
                     jump_held = True
@@ -335,23 +380,31 @@ def _simulate_script(
             else:
                 if f < takeoff_delay + hold_jump_frames:
                     jump_held = True
-                if mode == "DASH" and dash_at > 0 and f == takeoff_delay + dash_at:
+                if mode in ("DASH", "DASH_WALL", "CRYSTAL_DASH") and dash_at > 0 and f == takeoff_delay + dash_at:
                     dash_trig = True
+                if mode == "CRYSTAL_DASH" and got_crystal and st.dash_cd == 0 and st.dash == 0 and st.vy >= -10:
+                    dash_trig = True
+                    got_crystal = False
 
-        # Wall-jump support if hitting wall while airborne
-        if mode == "WALLJUMP" and did_jump and st.wall != 0 and wall_jumps < max_wall_jumps and wj_timer == 0:
+        # Wall-jump support (also active in DASH_WALL / WALL_DASH compound modes!)
+        if mode in ("WALLJUMP", "DASH_WALL", "WALL_DASH") and did_jump and st.wall != 0 and wall_jumps < max_wall_jumps and wj_timer == 0:
             jump_trig = True
             jump_held = True
             wall_jumps += 1
-            dir_right = (st.wall == 1)  # Bounce away from wall
+            if mode == "DASH_WALL" and st.py > dst.stand_py + 12:
+                # Wall-climb / wall-bounce straight up if still well below target
+                dir_right = (st.wall == 2)
+            else:
+                dir_right = (st.wall == 1)  # Bounce away from wall
             left = not dir_right
             right = dir_right
             wj_timer = wj_hold_away
-        elif mode == "WALLCLIMB" and did_jump and st.wall != 0 and wall_jumps < 5 and wj_timer == 0:
+            if mode == "WALL_DASH" and dash_at > 0:
+                dash_after_wj = f + dash_at
+        elif mode == "WALLCLIMB" and did_jump and st.wall != 0 and wall_jumps < 6 and wj_timer == 0:
             jump_trig = True
             jump_held = True
             wall_jumps += 1
-            # Keep pressing into wall to jump straight up & scale single vertical wall
             dir_right = (st.wall == 2)
             left = not dir_right
             right = dir_right
@@ -359,13 +412,16 @@ def _simulate_script(
         elif wj_timer > 0:
             wj_timer -= 1
             jump_held = True
-            # In chimney ping-pong mode (wj_hold_away > 6), only steer toward dst once high enough to clear ledge
             if st.py <= dst.stand_py - 2 and wj_timer < wj_hold_away - 4:
                 target_cx = (dst.x_left + dst.x_right) >> 1
                 dir_right = (st.px + 6) <= target_cx
             elif wj_timer == 0 and st.wall == 0:
                 target_cx = (dst.x_left + dst.x_right) >> 1
                 dir_right = (st.px + 6) <= target_cx
+
+        if mode == "WALL_DASH" and dash_after_wj > 0 and f == dash_after_wj and st.dash_cd == 0:
+            dash_trig = True
+            dash_after_wj = -1
 
         st = step_player(
             grid,
@@ -377,7 +433,12 @@ def _simulate_script(
             jump_trig=jump_trig,
             dash_trig=dash_trig,
             shoot_break=True,
+            crystals=crystals,
         )
+        if st.hit_spring:
+            hit_spring = True
+        if st.hit_crystal:
+            got_crystal = True
         pts.append((st.px + 6, st.py + 7))
 
         if st.hurt_pit or st.hurt_spike:
@@ -387,11 +448,14 @@ def _simulate_script(
 
         on_dst, margin = _is_on_ledge(st, dst)
         if on_dst and f >= 1:
-            # Classify difficulty of move
             if mode == "WALK" or mode == "DROP_R":
                 mc = "WALK"
-            elif mode == "DASH":
+            elif mode in ("DASH_WALL", "WALL_DASH", "CRYSTAL_DASH"):
                 mc = "DASH"
+            elif mode in ("DASH", "HYPER"):
+                mc = "DASH"
+            elif mode == "SPRING":
+                mc = "PRECISION"
             elif mode in ("WALLJUMP", "WALLCLIMB") and wall_jumps > 0:
                 mc = "WALLJUMP"
             elif margin < 6 or dst.width_tiles <= 2:
@@ -412,8 +476,7 @@ def _simulate_script(
 
         # Abort early if fell well below target and below landing plane without upward momentum
         if st.gnd and f > takeoff_delay + 2 and (st.px >= dst.x_right or st.py > dst.stand_py + 8):
-            # Grounded somewhere else; unless trying walljump or passing intermediate ground, allow short run? Better stop.
-            if mode != "WALLJUMP":
+            if mode not in ("WALLJUMP", "DASH_WALL", "WALL_DASH", "SPRING"):
                 return None
 
     return None
@@ -430,6 +493,7 @@ def _find_jump_path_mode(
     hazards: tuple,
     bat_mode: str,
     dir_right: bool = True,
+    crystals: tuple = (),
 ) -> Trajectory:
     dx_gap = (dst.x_left - src.x_right) if dir_right else (src.x_left - dst.x_right)
     dy_up = src.row - dst.row  # positive = climbing up
@@ -458,16 +522,13 @@ def _find_jump_path_mode(
         max_wall_jumps: int = 4,
         dash_at: int = 0,
     ) -> Trajectory | None:
-        # Direction comes from the enclosing call: a per-call default used to
-        # silently send every attempt rightward.
         if bat_mode != "DYNAMIC":
             return _simulate_script(
                 grid, sx, start_py, dst, mode, hold, takeoff_delay=delay, max_frames=max_frames,
                 bats=bats, slimes=slimes, hazards=hazards, bat_mode=bat_mode, phase_frac=0.0,
                 wj_hold_away=wj_hold_away, max_wall_jumps=max_wall_jumps, dash_at=dash_at,
-                dir_right=dir_right,
+                dir_right=dir_right, crystals=crystals,
             )
-        # Dynamic patrol check: require at least 2 of 4 cycle phases to be collision-free
         passing_traj: Trajectory | None = None
         pass_cnt = 0
         for p_idx, p_frac in enumerate((0.0, 0.25, 0.50, 0.75)):
@@ -475,14 +536,14 @@ def _find_jump_path_mode(
                 grid, sx, start_py, dst, mode, hold, takeoff_delay=delay, max_frames=max_frames,
                 bats=bats, slimes=slimes, hazards=hazards, bat_mode="DYNAMIC", phase_frac=p_frac,
                 wj_hold_away=wj_hold_away, max_wall_jumps=max_wall_jumps, dash_at=dash_at,
-                dir_right=dir_right,
+                dir_right=dir_right, crystals=crystals,
             )
             if t is not None:
                 pass_cnt += 1
                 if passing_traj is None:
                     passing_traj = t
             elif p_idx == 2 and pass_cnt == 0:
-                return None  # Early exit if first 3 phases all failed
+                return None
         return passing_traj if pass_cnt >= 2 else None
 
     # 1. Simple walk / step off / one-way drop / steered chute drop
@@ -500,7 +561,7 @@ def _find_jump_path_mode(
                 return t
     if src.kind == COL_ONEWAY and dst.row > src.row and src.c_start <= dst.c_end and src.c_end >= dst.c_start:
         mid_x = max(src.x_left, min(src.x_right - PLR_W, ((max(src.c_start, dst.c_start) + min(src.c_end, dst.c_end)) * 4) - 6))
-        t = try_script(mid_x, "DROP_R", 0, max_frames=45)
+        t = try_script(mid_x, "DROP_R", 0, max_frames=65)
         if t:
             t.src = src
             return t
@@ -544,28 +605,68 @@ def _find_jump_path_mode(
     if best_prec is not None:
         return best_prec
 
-    # 3. Jump + Dash (dash-jump from takeoff OR mid-air jump-then-dash for wide chasms 7-10 tiles)
-    if allow_dash:
+    # 3. Spring bounce pad ('S' on src ledge!)
+    has_spring = any(
+        grid.tile_at_rc(src.row - 1, c) == "S"
+        for c in range(max(0, src.c_start), min(grid.cols, src.c_end + 1))
+    )
+    if has_spring:
+        for sx in (walk_sx, wall_sx, takeoff_x_edge):
+            for da in (0, 22):
+                t = try_script(sx, "SPRING", 0, delay=0, max_frames=120, max_wall_jumps=4, dash_at=da if allow_dash else 0)
+                if t:
+                    t.src = src
+                    return t
+
+    # 4. Jump + Dash / Hyper-Jump / Crystal-Dash-Chain (only when gap warrants dash!)
+    if allow_dash and (dx_gap >= 24 or dy_up <= -2):
         for dash_at in (0, 14, 18):
             for sx, dly in ((takeoff_x_edge, 0), (runup_x, est_delay), (takeoff_x_mid, 0)):
-                for hold in (26, 16):
+                for hold in (24, 14, 6):
                     t = try_script(sx, "DASH", hold, delay=dly, max_frames=85, dash_at=dash_at)
                     if t:
                         t.src = src
                         return t
+        # Ground Hyper-Jump (dash -> jump 2f later: flat, fast arc for low spiked ceilings!)
+        if dx_gap >= 32 and -2 <= dy_up <= 2:
+            for sx in (takeoff_x_mid, takeoff_x_edge):
+                for hold in (12, 6, 20):
+                    t = try_script(sx, "HYPER", hold, delay=0, max_frames=85)
+                    if t:
+                        t.src = src
+                        return t
+        # Crystal Double-Dash Chain across mega 9..14 tile chasms
+        if crystals and dx_gap >= 52:
+            for dash_at in (12, 16, 0):
+                for sx in (takeoff_x_edge, takeoff_x_mid):
+                    t = try_script(sx, "CRYSTAL_DASH", 22, delay=0, max_frames=105, dash_at=dash_at)
+                    if t:
+                        t.src = src
+                        return t
 
-    # 4. Wall-jump climb (cross-chimney bounce or single-wall straight-up scale)
-    if allow_walljump and (dy_up >= 3 or dx_gap <= 64 or dy_up <= -4):
+    # 5. Wall-jump climb / ping-pong chimney / compound DASH+WALL & WALL+DASH chains
+    if allow_walljump and (dy_up >= 3 or (dx_gap >= 24 and dx_gap <= 96 and dy_up >= -4)):
         for sx in (takeoff_x_edge, wall_sx):
             for wmode in ("WALLJUMP", "WALLCLIMB"):
                 t = try_script(sx, wmode, 22, delay=0, max_frames=110)
                 if t:
                     t.src = src
                     return t
-        # Precision ping-pong chimney across tight/spiked shafts (also supports wall-kick descents)
-        for sx in (takeoff_x_edge, wall_sx):
-            for w_hold in (22, 14, 6):
-                t = try_script(sx, "WALLJUMP", w_hold, delay=0, max_frames=150, wj_hold_away=18, max_wall_jumps=7)
+        if dy_up >= 4 or dx_gap >= 32:
+            for sx in (takeoff_x_edge, wall_sx):
+                for w_hold in (22, 12):
+                    t = try_script(sx, "WALLJUMP", w_hold, delay=0, max_frames=145, wj_hold_away=18, max_wall_jumps=7)
+                    if t:
+                        t.src = src
+                        return t
+        if allow_dash and (dx_gap >= 24 or dy_up >= 4):
+            for da in (12, 0):
+                t = try_script(takeoff_x_edge, "DASH_WALL", 20, delay=0, max_frames=135, wj_hold_away=14, max_wall_jumps=6, dash_at=da)
+                if t:
+                    t.src = src
+                    return t
+            for da in (8, 14):
+                t = try_script(takeoff_x_edge, "WALL_DASH", 20, delay=0, max_frames=135, wj_hold_away=14, max_wall_jumps=6, dash_at=da)
                 if t:
                     t.src = src
                     return t
@@ -582,35 +683,42 @@ def find_jump_path(
     enemies: tuple = (),
     hazards: tuple = (),
     direction: int = 1,
+    pickups: tuple = (),
 ) -> Trajectory:
     """Test whether dst_ledge is physically reachable from src_ledge under exact game physics."""
     dx_gap = (dst.x_left - src.x_right) if direction >= 0 else (src.x_left - dst.x_right)
     dy_up = src.row - dst.row  # positive = climbing up
-    if dx_gap > 112:
+    max_gap = 152 if (allow_dash and allow_walljump) else 112
+    if dx_gap > max_gap:
         return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
     if direction >= 0 and dst.x_right < src.x_left - 24 and not allow_walljump:
         return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
     if direction < 0 and src.x_right < dst.x_left - 24 and not allow_walljump:
         return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
-    if dy_up > 5 and not allow_walljump:
+    has_spring = any(
+        grid.tile_at_rc(src.row - 1, c) == "S"
+        for c in range(max(0, src.c_start), min(grid.cols, src.c_end + 1))
+    )
+    if dy_up > (9 if has_spring else 5) and not allow_walljump:
         return Trajectory(src=src, dst=dst, reachable=False, move_class="FAILED")
 
     local_bats = tuple(e for e in enemies if e.kind == 2 and _bat_near_span(e, src, dst))
     local_slimes = tuple(e for e in enemies if e.kind == 1 and _slime_near_span(e, src, dst))
     local_haz = tuple(h for h in hazards if _haz_near_span(h, src, dst))
+    span_lo = min(src.x_left, dst.x_left) - 16
+    span_hi = max(src.x_right, dst.x_right) + 16
+    local_crystals = tuple((p.x, p.y) for p in pickups if p.kind == PUP_CRYSTAL and span_lo <= p.x <= span_hi)
 
-    base = _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, (), (), (), "NONE", dir_right=(direction >= 0))
+    base = _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, (), (), (), "NONE", dir_right=(direction >= 0), crystals=local_crystals)
     if not local_bats and not local_slimes and not local_haz:
         return base
     if not base.reachable:
         return base
 
-    # Prefer a path that clears the full swept hazard envelope completely;
-    # fall back to dynamic patrol simulation (>= 50% cycle timing window clear).
-    swept = _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, local_bats, local_slimes, local_haz, "SWEPT", dir_right=(direction >= 0))
+    swept = _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, local_bats, local_slimes, local_haz, "SWEPT", dir_right=(direction >= 0), crystals=local_crystals)
     if swept.reachable:
         return swept
-    return _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, local_bats, local_slimes, local_haz, "DYNAMIC", dir_right=(direction >= 0))
+    return _find_jump_path_mode(grid, src, dst, allow_walljump, allow_dash, local_bats, local_slimes, local_haz, "DYNAMIC", dir_right=(direction >= 0), crystals=local_crystals)
 
 
 def validate_level(
@@ -623,6 +731,7 @@ def validate_level(
     max_col: int | None = None,
     enemies: tuple = (),
     hazards: tuple = (),
+    pickups: tuple = (),
 ) -> ValidationResult:
     """Validate whole level end-to-end by building reachability graph & running BFS from start_col to goal_col."""
     bat_cnt = sum(1 for e in enemies if e.kind == 2)
@@ -669,9 +778,11 @@ def validate_level(
             dy = lu.row - lv.row
             overlap = (lv.c_start <= lu.c_end and lv.c_end >= lu.c_start)
             min_dy = -70 if is_tall else -14
-            if not (min_dy <= dy <= 16):
+            max_dy = 16
+            max_dx = 14 if allow_dash else 12
+            if not (min_dy <= dy <= max_dy):
                 continue
-            if overlap or (-4 <= dx_r <= 12) or (is_tall and -4 <= dx_l <= 12):
+            if overlap or (-4 <= dx_r <= max_dx) or (is_tall and -4 <= dx_l <= max_dx):
                 candidates.append((v, dx_r, dx_l, abs(dy)))
 
         candidates.sort(key=lambda item: (min(max(0, item[1]), max(0, item[2])) if is_tall else max(0, item[1]), item[3]))
@@ -690,6 +801,7 @@ def validate_level(
                     enemies=enemies,
                     hazards=hazards,
                     direction=d,
+                    pickups=pickups,
                 )
                 if t.reachable:
                     traj = t

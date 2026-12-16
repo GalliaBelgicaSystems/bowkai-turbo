@@ -4,7 +4,7 @@
 	USE_NESLIB_EXTRAS = 1
 
 	.export _exit,__STARTUP__:absolute=1
-	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_fast_adv_boss48_oam_b11,_fast_adv_pcloud_oam_b11,_fast_adv_step_brk_b11,_fast_adv_draw_brk_b2,_fast_adv_pt_oam_b2,_fast_adv_en_oam_b2,_fast_adv_pup_oam_b2,_fast_flat_tile_b11,_fast_adv_put_cell_b11,_fast_adv_slope_probe_b11,_fast_adv_torii_behind_b11,_fast_adv_bomb_brk_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2
+	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_bank_call_b13,_fast_adv_boss48_oam_b11,_fast_adv_pcloud_oam_b11,_fast_adv_step_brk_b11,_fast_adv_draw_brk_b2,_fast_adv_pt_oam_b2,_fast_adv_en_oam_b2,_fast_adv_pup_oam_b2,_fast_flat_tile_b11,_fast_adv_put_cell_b11,_fast_adv_slope_probe_b11,_fast_adv_torii_behind_b11,_fast_adv_bomb_brk_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2
 	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_move_x,_fast_move_y,_fast_plr_save,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run,_fast_boss_proj_oam,_fast_boss_proj_step,_adv_draw_hud_b1,_fast_adv_arrow_step,_fast_adv_arrow_en_hit,_fast_adv_sync_screen
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.exportzp _mmc1_bank,_adv_sp_idx,_adv_sp_x,_adv_sp_c,_nmi_cnt
@@ -15,7 +15,7 @@
 	.import _pt_tmr,_pt_x,_pt_y,_pt_tile,_pt_pal
 	.export _adv_tile_col_fast
 	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol,_adv_c_rows,_adv_custom_chr,_adv_rbounds
-	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy,_smoke_step_oam_b3,_tall_store_scroll_b5,_adv_step_enemies_boss_b5,_bot_update_all_b6,_adv_b11_dispatch,_puff_tmr,_puff_x,_puff_y,_puff_pal,_game_mode,_game_state,_br_active_cnt,_br_tmr,_br_x,_br_y
+	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy,_smoke_step_oam_b3,_tall_store_scroll_b5,_adv_step_enemies_boss_b5,_bot_update_all_b6,_adv_b11_dispatch,_adv_b13_dispatch,_puff_tmr,_puff_x,_puff_y,_puff_pal,_game_mode,_game_state,_br_active_cnt,_br_tmr,_br_x,_br_y
 	.import _adv_pcloud_xl,_adv_pcloud_xh,_adv_pcloud_y,_adv_pcloud_kind
 	.import _brk_xl,_brk_xh,_brk_yl,_brk_yh,_brk_vy,_brk_active
 	.import _p_vy,_p_subx,_p_suby,_pad_trig,_vram_buf,_adv_brk_bx,_adv_brk_by,_shake_tmr
@@ -357,6 +357,16 @@ _bank_call_b11:
 	jsr _mmc1_set_bank
 	tya
 	jsr _adv_b11_dispatch
+	jmp _bank_tramp_ret
+
+_bank_call_b13:
+	tay
+	lda <_mmc1_bank
+	pha
+	lda #13
+	jsr _mmc1_set_bank
+	tya
+	jsr _adv_b13_dispatch
 	jmp _bank_tramp_ret
 
 _bank_adv_clouds:
@@ -1149,10 +1159,17 @@ _fast_adv_col_run:
 	sta (_zp_st),y
 	lda _adv_c_cols
 	cmp #65
-	lda #64
 	bcc @s64
+	cmp #97
+	bcc @s96
 	lda #128
+	bne @add_step
+@s96:
+	lda #96
+	bne @add_step
 @s64:
+	lda #64
+@add_step:
 	clc
 	adc <_zp_sx
 	sta <_zp_sx
@@ -1171,9 +1188,13 @@ _fast_adv_col_run:
 ; unsigned char __fastcall__ fast_adv_col_tall(unsigned int wx);
 ; Fast tall-map (64-stride) tile->col lookup in fixed CODE:
 ; A/X = wx, _zp_sy/_zp_st = wy. Shared by BANK1 and BANK5 without bank switch.
+adv_t_solid:
+	lda #4
+	ldx #0
+	rts
 _fast_adv_col_tall:
 	cpx #8
-	bcs adv_c_solid
+	bcs adv_t_solid
 	stx <_zp_tmp
 	lsr <_zp_tmp
 	ror a
@@ -1182,11 +1203,11 @@ _fast_adv_col_tall:
 	lsr <_zp_tmp
 	ror a
 	cmp _adv_c_cols
-	bcs adv_c_solid
+	bcs adv_t_solid
 	ldx _adv_c_lock
 	beq @chk_y
 	cmp _adv_c_bcol
-	bcc adv_c_solid
+	bcc adv_t_solid
 @chk_y:
 	tay
 	lda <_zp_sy
@@ -1209,7 +1230,27 @@ _fast_adv_col_tall:
 	bcs adv_c_empty
 	ldx _adv_c_cols
 	cpx #65
+	bcc @stride64
+	cpx #97
 	bcs @stride128
+	; stride 96: row*96 = (row*3)*32 (row <= 67 -> row*3 <= 201 fits in 8 bits)
+	sta <_zp_tmp
+	asl a
+	clc
+	adc <_zp_tmp
+	lsr a
+	ror <PTR
+	lsr a
+	ror <PTR
+	lsr a
+	ror <PTR
+	clc
+	adc #>(_arena_map)
+	sta <PTR+1
+	lda <PTR
+	and #$E0
+	jmp @do_read
+@stride64:
 	lsr a
 	ror <PTR
 	lsr a
@@ -1232,11 +1273,13 @@ _fast_adv_col_tall:
 	sta <PTR
 	lda (PTR),y
 _adv_tile_col_fast:
-	tax
-	and #$F0
+	beq adv_c_ret_a
+	cmp #$60
+	bcs adv_c_hi
+	cmp #$20
+	bcs adv_c_empty
 	cmp #$10
-	bne adv_c_custom
-	txa
+	bcc adv_c_lo
 	and #$0F
 	tax
 	lda adv_col_lut,x
@@ -1249,9 +1292,21 @@ adv_c_solid:
 adv_c_empty:
 	lda #0
 	beq adv_c_ret_a
-adv_c_custom:
-	cpx #$60
+adv_c_spike:
+	lda #3
+	bne adv_c_ret_a
+adv_c_lo:
+	cmp #$0B
 	bcc adv_c_empty
+	cmp #$0D
+	bcc adv_c_spike
+	cmp #$0F
+	bcc adv_c_solid
+	bcs adv_c_empty
+adv_c_hi:
+	tax
+	lda _adv_custom_chr
+	beq adv_c_celeste
 	cpx _adv_rbounds+0
 	bcc adv_c_solid
 	cpx _adv_rbounds+1
@@ -1260,6 +1315,14 @@ adv_c_custom:
 	bcs adv_c_empty
 	lda #3
 	bne adv_c_ret_a
+adv_c_celeste:
+	cpx #$8C
+	beq adv_c_solid
+	cpx #$8D
+	beq adv_c_solid
+	cpx #$8F
+	beq adv_c_solid
+	bne adv_c_empty
 adv_c_oneway:
 	lda #2
 	bne adv_c_ret_a
@@ -2256,6 +2319,8 @@ _fast_adv_pup_oam_b2:
 @ap_lp:
 	lda ADV_AP_TYPE,y
 	beq @ap_next
+	cmp #10
+	bcs @ap_next
 	sta <TEMP+1		; pt
 	tya
 	asl a

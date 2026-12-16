@@ -64,6 +64,13 @@ static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
    the two copies cannot drift. Only the row-29 VRAM helper stays here. */
 /* Tile solidity uses the shared collision LUT (classes 4/5 are solid), plus
    custom CHR0 solid range [0x60 .. adv_rbounds[0]-1] for custom tileset stages. */
+static unsigned int adv_row_off_b2(unsigned char r) {
+    if (adv.rows <= 26) return (unsigned int)r << 8;
+    if (adv.cols > 96)  return (unsigned int)r << 7;
+    if (adv.cols > 64)  return ((unsigned int)r << 6) + ((unsigned int)r << 5);
+    return (unsigned int)r << 6;
+}
+
 static unsigned char adv_tile_solid_b2(unsigned char t) {
     if (adv_custom_chr && t >= 0x60 && t < adv_rbounds[0]) return 1;
     if ((t & 0xF0) != 0x10) return 0;
@@ -128,6 +135,7 @@ void adv_load_stage_b2(unsigned char stage) {
     /* Banked decode: maps BANK4 (Zone 1) or BANK6 (Zone 0), fills adv.* metadata/entities & unpacks RLE,
        then applies custom stamps/horizon from BANK12 inside adv_decode_rle_fixed. */
     adv_decode_rle_fixed(stage, adv.zone);
+    bank_call_b13(0);
     ncols = adv.cols;
     nrows = adv.rows;
     if (!adv.has_portal) {
@@ -157,13 +165,12 @@ void adv_load_stage_b2(unsigned char stage) {
             (unsigned char)(adv.boss_col + ((ncols <= 32) ? 8 : 4)) : (unsigned char)(ncols - 1);
         signed char r;
         adv.boss_floor_y = (unsigned int)nrows * 8 + 16;
-        sh = (nrows <= 26) ? 8 : ((ncols > 64) ? 7 : 6);
         if (ncols <= 32) {
             /* Stage 12 proof summit sits above the shaft (cols 1..29); skip HUD
                rows 0-2 and scan down at col 9 to find the solid summit floor. */
             for (r = 3; r < (signed char)nrows; r++) {
                 unsigned char rr = (unsigned char)r;
-                unsigned char t = arena_map[((unsigned int)rr << sh) + bc];
+                unsigned char t = arena_map[adv_row_off_b2(rr) + bc];
                 if (adv_tile_solid_b2(t)) {
                     adv.boss_floor_y = (unsigned int)ARENA_Y_TOP + ((unsigned int)rr << 3);
                     break;
@@ -174,9 +181,9 @@ void adv_load_stage_b2(unsigned char stage) {
                boss floor at the bottom: scan up for the first solid top. */
             for (r = (signed char)(nrows - 1); r >= 0; r--) {
                 unsigned char rr = (unsigned char)r;
-                unsigned char t = arena_map[((unsigned int)rr << sh) + bc];
+                unsigned char t = arena_map[adv_row_off_b2(rr) + bc];
                 if (adv_tile_solid_b2(t)) {
-                    unsigned char above = (r == 0) ? TILE_EMPTY : arena_map[((unsigned int)(unsigned char)(r - 1) << sh) + bc];
+                    unsigned char above = (r == 0) ? TILE_EMPTY : arena_map[adv_row_off_b2((unsigned char)(r - 1)) + bc];
                     if (!adv_tile_solid_b2(above)) {
                         adv.boss_floor_y = (unsigned int)ARENA_Y_TOP + ((unsigned int)rr << 3);
                         break;
@@ -222,8 +229,7 @@ void adv_load_stage_b2(unsigned char stage) {
         adv.chk_hit = (adv.chk2_x > 0 && adv_cp_x == adv.chk2_x && adv_cp_y == adv.chk2_y) ? 3 : 1;
     } else {
         adv.px = 24;
-        adv.py = (stage == ADV_CAMPAIGN_COUNT) ? 394
-            : (nrows > 26 ? (unsigned int)(24 + ((unsigned int)(nrows - 26) << 3) - 14) : 186);
+        adv.py = (nrows > 26) ? (unsigned int)(24 + ((unsigned int)(nrows - 26) << 3) - 14) : 186;
         if (adv_custom_chr && nrows <= 26) {
             for (c = 0; c < nrows; c++) {
                 if (adv_tile_solid_b2(arena_map[((unsigned int)c << 8) + 3])) {
@@ -407,11 +413,12 @@ static void adv_draw_init_tall_b2(void) {
         vram_write(adv_attrs + 64, 64);
     }
     for (w = r0; (unsigned int)w < (unsigned int)r0 + 30; w++) {
+        unsigned int ro = adv_row_off_b2(w);
         R = (unsigned char)(((unsigned int)w + ARENA_ROW_OFF) % 30);
         for (c = c0; (unsigned int)c < (unsigned int)c0 + ncols && c < adv.cols; c++) {
             unsigned int base = (c & 32) ? NAMETABLE_B : NAMETABLE_A;
             vram_adr(base + ((unsigned int)R << 5) + (c & 31));
-            vram_put(arena_map[((unsigned int)w << ((adv.cols > 64) ? 7 : 6)) + c]);
+            vram_put(arena_map[ro + c]);
         }
     }
     adv.last_cam_col = c0;

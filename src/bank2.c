@@ -820,7 +820,7 @@ static void adv_render_sprites_b2(void) {
        reuses dx/ph, no new locals) */
     st = (frame_cnt & 4) ? SPR_SHURIKEN1 : SPR_SHURIKEN2;
     for (i = 0; i < MAX_ADV_HAZARDS; i++) {
-        if (!adv.ah_active[i]) continue;
+        if (!adv.ah_active[i] || adv.ah_active[i] == HZ_VSAW) continue;
         if (adv.ah_active[i] == HZ_SAW) {
             dx = adv.ah_x[i] - cam0;
             if (dx >= 248) continue;
@@ -849,6 +849,8 @@ static void adv_render_sprites_b2(void) {
             } }
         }
     }
+
+    if (adv_b13_mask & 0x1E) bank_call_b13(3);
 
     if (!adv_custom_chr) bank_adv_clouds();
     else bank_call_b11(7);

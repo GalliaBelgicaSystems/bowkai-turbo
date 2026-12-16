@@ -42,10 +42,15 @@ static unsigned char tall_win_col(void) {
 
 /* Column emitter with internal budget check: returns `pos` unchanged when the
    packet does not fit (caller leaves last_* untouched and retries). */
+static unsigned int tall_row_off_b5(unsigned char r) {
+    if (adv.cols > 96) return (unsigned int)r << 7;
+    if (adv.cols > 64) return ((unsigned int)r << 6) + ((unsigned int)r << 5);
+    return (unsigned int)r << 6;
+}
+
 static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, unsigned char c, unsigned char r0) {
-    unsigned char nt, R, n1, size, sh;
+    unsigned char nt, R, n1, size;
     unsigned int base, prow;
-    sh = (adv.cols > 64) ? 7 : 6;
     nt = (c & 32) ? 1 : 0;
     base = nt ? NAMETABLE_B : NAMETABLE_A;
     R = tall_nt_row[r0];
@@ -53,7 +58,7 @@ static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, uns
     size = (R == 0) ? 33 : 36;
     if (adv.cols > 64 && ((c & 3) == 0 || (c & 3) == 3)) size += 24;
     if ((unsigned int)pos + size + 1 > TALL_VBUF_SIZE) return pos;
-    prow = ((unsigned int)r0 << sh) + c;
+    prow = tall_row_off_b5(r0) + c;
     vbuf[pos++] = (unsigned char)((base >> 8) | ((unsigned int)R >> 3) | NT_UPD_VERT);
     vbuf[pos++] = (unsigned char)(((R & 7) << 5) + (c & 31));
     vbuf[pos++] = n1;
@@ -67,7 +72,7 @@ static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, uns
         pos = (unsigned char)(pos + n1);
         if (n1 < TALL_WIN_ROWS) {
             unsigned char n2 = (unsigned char)(TALL_WIN_ROWS - n1);
-            const unsigned char *s2 = &arena_map[prow + ((unsigned int)n1 << sh)];
+            const unsigned char *s2 = &arena_map[tall_row_off_b5((unsigned char)(r0 + n1)) + c];
             vbuf[pos++] = (unsigned char)((base >> 8) | NT_UPD_VERT);
             vbuf[pos++] = (unsigned char)(c & 31);
             vbuf[pos++] = n2;
@@ -95,43 +100,29 @@ static unsigned char tall_stream_col(unsigned char *vbuf, unsigned char pos, uns
 
 /* Row emitter with internal budget check (see column emitter). */
 static unsigned char tall_stream_row(unsigned char *vbuf, unsigned char pos, unsigned char w, unsigned char c0) {
-    unsigned char R, c1, n1, nt0, win_cols, n2, size;
+    unsigned char R, n, win_cols;
     unsigned int rowoff;
     R = tall_nt_row[w];
-    rowoff = (unsigned int)w << ((adv.cols > 64) ? 7 : 6);
+    rowoff = tall_row_off_b5(w);
     win_cols = (c0 < adv.cols) ? (unsigned char)(adv.cols - c0) : 0;
     if (win_cols == 0) return pos;
     if (win_cols > TALL_WIN_COLS) win_cols = TALL_WIN_COLS;
-    /* The window crosses at most one 32-col NT seam; split there. */
-    c1 = (unsigned char)((c0 & 0xE0) | 31);
-    n1 = (unsigned char)(c1 - c0 + 1);
-    if (n1 > win_cols) n1 = win_cols;
-    n2 = (unsigned char)(win_cols - n1);
-    nt0 = (c0 >> 5) & 1;
-    size = (n2 > 0) ? (unsigned char)(6 + win_cols) : (unsigned char)(3 + n1);
-    if ((unsigned int)pos + size + 1 > TALL_VBUF_SIZE) return pos;
-    /* Tiles, first NT chunk. The address must carry bit 8 of (R<<5):
-       NT rows 8..29 live at $21xx/$25xx. */
-    vbuf[pos++] = (unsigned char)(((nt0 ? NAMETABLE_B : NAMETABLE_A) >> 8) | ((unsigned int)R >> 3) | NT_UPD_HORZ);
-    vbuf[pos++] = (unsigned char)(((R & 7) << 5) + (c0 & 31));
-    vbuf[pos++] = n1;
-    zp_sx = (unsigned char)(((unsigned int)&arena_map[rowoff + c0]) & 0xFF);
-    zp_sy = (unsigned char)(((unsigned int)&arena_map[rowoff + c0]) >> 8);
-    zp_st = (unsigned char)(((unsigned int)vbuf + pos) & 0xFF);
-    zp_sa = (unsigned char)(((unsigned int)vbuf + pos) >> 8);
-    fast_adv_copy_run(n1);
-    pos = (unsigned char)(pos + n1);
-    if (n2 > 0) {
-        unsigned char c2 = (unsigned char)(c1 + 1);
-        vbuf[pos++] = (unsigned char)(((nt0 ? NAMETABLE_A : NAMETABLE_B) >> 8) | ((unsigned int)R >> 3) | NT_UPD_HORZ);
-        vbuf[pos++] = (unsigned char)((R & 7) << 5);
-        vbuf[pos++] = n2;
-        zp_sx = (unsigned char)(((unsigned int)&arena_map[rowoff + c2]) & 0xFF);
-        zp_sy = (unsigned char)(((unsigned int)&arena_map[rowoff + c2]) >> 8);
+    /* Up to 3 NT chunks when c0%32==31 (1 + 32 + 1 = 34 cols -> 9 + 34 = 43B). */
+    if ((unsigned int)pos + (unsigned int)win_cols + 10 > TALL_VBUF_SIZE) return pos;
+    while (win_cols > 0) {
+        n = (unsigned char)(32 - (c0 & 31));
+        if (n > win_cols) n = win_cols;
+        vbuf[pos++] = (unsigned char)((((c0 & 32) ? NAMETABLE_B : NAMETABLE_A) >> 8) | ((unsigned int)R >> 3) | NT_UPD_HORZ);
+        vbuf[pos++] = (unsigned char)(((R & 7) << 5) + (c0 & 31));
+        vbuf[pos++] = n;
+        zp_sx = (unsigned char)(((unsigned int)&arena_map[rowoff + c0]) & 0xFF);
+        zp_sy = (unsigned char)(((unsigned int)&arena_map[rowoff + c0]) >> 8);
         zp_st = (unsigned char)(((unsigned int)vbuf + pos) & 0xFF);
         zp_sa = (unsigned char)(((unsigned int)vbuf + pos) >> 8);
-        fast_adv_copy_run(n2);
-        pos = (unsigned char)(pos + n2);
+        fast_adv_copy_run(n);
+        pos = (unsigned char)(pos + n);
+        c0 = (unsigned char)(c0 + n);
+        win_cols = (unsigned char)(win_cols - n);
     }
     return pos;
 }

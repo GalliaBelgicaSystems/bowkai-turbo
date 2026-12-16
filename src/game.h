@@ -71,6 +71,11 @@
 #define TILE_SKULL     0x08
 #define TILE_HEART_FULL 0x09
 #define TILE_HEART_NONE 0x0A
+#define TILE_SPIKE_L    0x0B
+#define TILE_SPIKE_R    0x0C
+#define TILE_CRUMBLE    0x0D
+#define TILE_ICE        0x0E
+#define TILE_SPRING     0x0F
 
 #define TILE_STONE_TOP 0x10
 #define TILE_STONE     0x11
@@ -101,6 +106,10 @@
 #define TILE_ROOF_R    0x89
 #define TILE_MOUNT     0x8A
 #define TILE_CACTUS    0x8B
+#define TILE_TARGET    0x8C
+#define TILE_GATE      0x8D
+#define TILE_GATE_OPEN 0x8E
+#define TILE_CRUMBLE_SHK 0x8F
 
 /* Tile indices — PT1 (Sprites) */
 #define SPR_IDLE       0x00
@@ -444,6 +453,7 @@ void __fastcall__ fast_arrow_save(void);
 #define PUP_BRAMBLE    7
 #define PUP_CLOAK      8
 #define PUP_HEART      9
+#define PUP_CRYSTAL    10
 
 /* Special arrow types */
 #define ARR_NORMAL     0
@@ -472,7 +482,17 @@ void __fastcall__ fast_arrow_save(void);
 #define adv_attrs       ((unsigned char *)ADV_ATTRS_ADDR)
 #define MAX_ADV_ENEMIES 10
 #define MAX_ADV_HAZARDS 4
+#define MAX_ADV_HAZARDS_EX 4
+#define MAX_ADV_HAZARDS_ALL 8
 #define MAX_ADV_PUPS    6
+
+/* Row byte offset inside arena_map ($6000-$79FF):
+   flat (rows<=26): stride 256; tall cols<=64: stride 64; cols<=96: stride 96; cols>96: stride 128. */
+#define ADV_ROW_OFF(r, rows, cols) \
+    (((rows) <= 26) ? ((unsigned int)(r) << 8) : \
+     (((cols) > 96) ? ((unsigned int)(r) << 7) : \
+      (((cols) > 64) ? (((unsigned int)(r) << 6) + ((unsigned int)(r) << 5)) : \
+                       ((unsigned int)(r) << 6))))
 
 #define EN_NONE         0
 #define EN_SLIME        1
@@ -484,6 +504,7 @@ void __fastcall__ fast_arrow_save(void);
    HZ_FIREBAR (every bar renders and collides as one tip ball). */
 #define HZ_SAW          1
 #define HZ_FIREBAR      2
+#define HZ_VSAW         3
 
 #define BOSS_TENGU      0
 #define BOSS_SHOGUN     1
@@ -840,6 +861,21 @@ void bank_adv_actors(void);
 void __fastcall__ bank_call_b11(unsigned char fn);
 void __fastcall__ fast_adv_boss48_oam_b11(void);
 void __fastcall__ adv_b11_dispatch(unsigned char fn);
+void __fastcall__ bank_call_b13(unsigned char fn);
+void __fastcall__ adv_b13_dispatch(unsigned char fn);
+extern unsigned char adv_on_ice;
+extern unsigned char adv_b13_mask;
+extern unsigned char ah2_active[MAX_ADV_HAZARDS_EX];
+extern unsigned int  ah2_x[MAX_ADV_HAZARDS_EX];
+extern unsigned int  ah2_y[MAX_ADV_HAZARDS_EX];
+extern signed char   ah2_vx[MAX_ADV_HAZARDS_EX];
+extern unsigned int  ah2_minx[MAX_ADV_HAZARDS_EX];
+extern unsigned int  ah2_maxx[MAX_ADV_HAZARDS_EX];
+extern unsigned char fb_tick2[MAX_ADV_HAZARDS_EX];
+extern unsigned int  adv_chk3_x;
+extern unsigned int  adv_chk3_y;
+extern unsigned char adv_chk3_hit;
+extern unsigned char crys_tmr[MAX_ADV_PUPS];
 unsigned char bank_adv_work(unsigned char *vbuf, unsigned char pos, unsigned char do_stream);
 void bank_tall_scroll(void);
 void bank_adv_hud(void);
@@ -874,7 +910,9 @@ void adv_restore_view_vram_b2(void);
 /* Banked stage RLE + metadata (fixed-decode trampoline reads BANK4 or BANK6 while caller is BANK2) */
 void adv_decode_rle_fixed(unsigned char stage, unsigned char zone);
 void adv_decode_bank4(unsigned char stage);
+void adv_decode_bank9(unsigned char stage);
 void adv_decode_zone0_b6(unsigned char stage);
+void adv_decode_zone0_hi_b6(unsigned char stage);
 void adv_paint_backdrop_b10(unsigned char stage);
 void adv_apply_custom_stamps_b12(void);
 void spawn_bramble_b10(unsigned char bx, unsigned char by, unsigned char owner);

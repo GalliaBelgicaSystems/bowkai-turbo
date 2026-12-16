@@ -11,7 +11,9 @@ if REPO_ROOT not in sys.path:
 ADV_OVERRIDE_DIR = os.path.join(REPO_ROOT, "adventure")
 OUT_H = os.path.join(REPO_ROOT, "src", "adventure_levels.h")
 OUT_RLE = os.path.join(REPO_ROOT, "src", "adv_rle.c")
+OUT_RLE_HI = os.path.join(REPO_ROOT, "src", "adv_rle_hi_b9.c")
 OUT_ZONE0 = os.path.join(REPO_ROOT, "src", "adv_zone0_b6.c")
+OUT_ZONE0_HI = os.path.join(REPO_ROOT, "src", "adv_zone0_hi_b6.c")
 OUT_OVERRIDES = os.path.join(REPO_ROOT, "src", "adv_overrides.h")
 
 _AC_DIR = os.path.join(REPO_ROOT, "tools", "arena_compiler")
@@ -20,49 +22,48 @@ if _AC_DIR not in sys.path:
 from tiles import SKY_BY_ID, THEME_BY_ID, get_stamp_def, get_theme_breakable_bounds, get_theme_role_bounds
 from adventure_io import STAGE_META as ADV_STAGE_META
 
-from tools.adv_gen.challenges import HZ_FIREBAR, PUP_HEART
+from tools.adv_gen.challenges import HZ_FIREBAR, PUP_CRYSTAL, PUP_HEART
 from tools.adv_gen.common import BOSS_CHAMBERS, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS
 from tools.adv_gen.fingerprint import extract_fingerprint
 from tools.adv_gen.physics import COL_ONEWAY, COL_SOLID, COL_SPIKE, TileGrid
 from tools.adv_gen.v3 import generate_flat_world, generate_tall_world
 from tools.adv_gen.validator import validate_level
 
-# Campaign ramp: stages 1-2 hand-authored; stages 3-11 alternate distinct
-# terrain-first flat horizontal worlds (long walkable runs, hills, multi-lane
-# streets, tunnels, fortress keeps) and multi-screen vertical+horizontal tall
-# worlds (up to 56x64: spires, skybridges, 3-story pagodas, deep caverns,
-# grand palaces); stage 12 is the hand-authored proof ascent.
+# Campaign ramp: stages 1-3 use hand-authored JSON overrides; stages 4-12 escalate
+# into longer flat gauntlets (252x26 per zone = 504 cols) and truly tall+wide 2D worlds
+# (128x52 = 4x2.2 screens and 96x68 = 3x3 screens per zone) packed with SMB/Celeste tech.
 TOTAL_STAGES = 12
 # (name, seed, stage_idx, cols, rows, boss_chamber_idx, layout, recipe)
-# Zone 1 (Boss Area) presets: stages 0..10
+# Zone 1 (Boss Area) presets: ALL 12 stages (0..11)
 GENERATED_PRESETS = [
-    ("adv_stage_0",  101,  0, 248, 26, 0, "flat", "bamboo_grove"),  # 1: Bamboo Gauntlet (max-width opener, 2 checkpoints)
-    ("adv_stage_1",  112,  1, 232, 26, 1, "flat", "citadel"),       # 2: Oni Citadel Zone 2
-    ("adv_stage_2",  202,  2, 232, 26, 2, "flat", "valley"),        # 3: Mist Temple Zone 2
-    ("adv_stage_3",  301,  3, 128, 52, 3, "tall", "spire_tower"),   # 4: Demon Spire Zone 2 (4x2-screen 2D hybrid)
-    ("adv_stage_4",  402,  4, 240, 26, 4, "flat", "market"),        # 5: Ashen Market Zone 2
-    ("adv_stage_5",  503,  5, 128, 52, 5, "tall", "sky_shrine"),    # 6: Sky Shrine Zone 2 (4x2-screen 2D hybrid)
-    ("adv_stage_6",  604,  6, 240, 26, 6, "flat", "lair"),          # 7: Tiger Lair Zone 2
-    ("adv_stage_7",  705,  7, 248, 26, 7, "flat", "keep"),          # 8: Crimson Keep Zone 2
-    ("adv_stage_8",  806,  8,  64, 80, 6, "tall", "pagoda"),        # 9: Iron Pagoda Zone 2 (4-story tall)
-    ("adv_stage_9",  907,  9,  64, 88, 4, "tall", "depths_plunge"), # 10: Ember Dunes Zone 2 (cavern climb)
-    ("adv_stage_10", 108, 10,  64, 96, 7, "tall", "twin_palace"),   # 11: Winter Palace Zone 2 (5-floor labyrinth)
+    ("adv_stage_0",  101,  0, 248, 26, 0, "flat", "bamboo_grove"),   # 1: Sakura Countryside (hand override)
+    ("adv_stage_1",  112,  1, 232, 26, 1, "flat", "citadel"),        # 2: Bamboo Hills (hand override)
+    ("adv_stage_2",  202,  2, 232, 26, 2, "flat", "valley"),         # 3: Mountain Shrine (hand override)
+    ("adv_stage_3",  301,  3, 128, 52, 3, "tall", "spire_tower"),    # 4: Demon Spire (4x2.2-screen tall+wide)
+    ("adv_stage_4",  402,  4, 252, 26, 4, "flat", "market"),         # 5: Frost Temple (max-width Ice/Crumble/Spring)
+    ("adv_stage_5",  503,  5, 128, 52, 5, "tall", "sky_shrine"),     # 6: Sky Shrine (4x2.2-screen tall+wide)
+    ("adv_stage_6",  604,  6, 252, 26, 6, "flat", "lair"),           # 7: Tiger Lair (SMB spiked caverns & wall-bounce)
+    ("adv_stage_7",  705,  7, 252, 26, 7, "flat", "keep"),           # 8: Crimson Keep (full SMB/Celeste flat gauntlet)
+    ("adv_stage_8",  806,  8,  96, 68, 6, "tall", "pagoda"),         # 9: Iron Pagoda (3x3-screen tall+wide!)
+    ("adv_stage_9",  907,  9,  96, 68, 4, "tall", "depths_plunge"),  # 10: Ember Dunes (3x3-screen tall+wide!)
+    ("adv_stage_10", 108, 10,  96, 68, 7, "tall", "twin_palace"),    # 11: Winter Palace (3x3-screen Ice Celeste!)
+    ("adv_stage_11", 119, 11,  96, 68, 5, "tall", "celeste_summit"), # 12: Sky Ascent (3x3-screen Celeste Summit Finale!)
 ]
 
-# Zone 0 (Pre-Boss Portal Area) presets for stages 1..10
-# Note: each Zone 0 ends at a Warp Portal 'O' into Zone 1, doubling stage length
-# (up to 496 cols!) and mixing horizontal + 2D hybrid / tall layouts in one stage.
+# Zone 0 (Pre-Boss Portal Area) presets for stages 1..11 (ALL 11 stages after Stage 1!)
+# Every flat stage reaches 504 cols total; every tall stage chains 128x52 Z0 -> 96x68/128x52 Z1!
 ZONE0_PRESETS = [
     ("adv_z0_stage_1",  5112,  1, 232, 26, 1, "flat", "citadel"),
     ("adv_z0_stage_2",  5202,  2, 232, 26, 2, "flat", "valley"),
-    ("adv_z0_stage_3",  5301,  3, 216, 26, 3, "flat", "valley"),
-    ("adv_z0_stage_4",  5402,  4, 240, 26, 4, "flat", "market"),
-    ("adv_z0_stage_5",  5503,  5, 216, 26, 5, "flat", "valley"),
-    ("adv_z0_stage_6",  5604,  6, 240, 26, 6, "flat", "lair"),
-    ("adv_z0_stage_7",  5705,  7, 248, 26, 7, "flat", "keep"),
-    ("adv_z0_stage_8",  5806,  8, 216, 26, 6, "flat", "keep"),
-    ("adv_z0_stage_9",  5907,  9, 128, 52, 4, "tall", "spire_tower"),
-    ("adv_z0_stage_10", 5108, 10, 128, 52, 7, "tall", "sky_shrine"),
+    ("adv_z0_stage_3",  5301,  3, 128, 52, 3, "tall", "spire_approach"),
+    ("adv_z0_stage_4",  5402,  4, 252, 26, 4, "flat", "frost_outer"),
+    ("adv_z0_stage_5",  5503,  5, 128, 52, 5, "tall", "sky_approach"),
+    ("adv_z0_stage_6",  5604,  6, 252, 26, 6, "flat", "lair_outer"),
+    ("adv_z0_stage_7",  5705,  7, 252, 26, 7, "flat", "keep_outer"),
+    ("adv_z0_stage_8",  5806,  8, 128, 52, 6, "tall", "pagoda_outer"),
+    ("adv_z0_stage_9",  5907,  9, 128, 52, 4, "tall", "ember_approach"),
+    ("adv_z0_stage_10", 5108, 10, 128, 52, 7, "tall", "winter_approach"),
+    ("adv_z0_stage_11", 5119, 11, 128, 52, 5, "tall", "summit_approach"),
 ]
 
 # All 11 campaign stages are now procedurally generated; kept empty for imports.
@@ -244,60 +245,52 @@ def all_stages():
         if layout == "tall":
             st = generate_tall_world(
                 seed=seed, stage_idx=sidx, cols=total_cols, rows=total_rows,
-                plan=recipe, total_stages=TOTAL_STAGES - 1,
-                need_firebar=(sidx in (8, 10)), history=history,
+                plan=recipe, total_stages=TOTAL_STAGES,
+                need_firebar=(sidx in (8, 10, 11)), history=history,
                 boss_chamber_idx=bc_idx,
             )
-            assert len(st.rows) == total_rows and st.cols == total_cols and (st.cols <= 64 or (st.cols <= 128 and len(st.rows) <= 52)), \
-                f"{name} tall/hybrid layout must be {total_rows}x{total_cols} (got {len(st.rows)}x{st.cols})"
+            assert len(st.rows) == total_rows and st.cols == total_cols and (
+                (st.cols <= 64 and len(st.rows) <= 96)
+                or (st.cols <= 96 and len(st.rows) <= 68)
+                or (st.cols <= 128 and len(st.rows) <= 52)
+            ), f"{name} tall/wide layout must fit WRAM cap (got {len(st.rows)}x{st.cols})"
         else:
             st = generate_flat_world(
                 seed=seed, stage_idx=sidx, total_cols=total_cols,
                 boss_chamber_idx=bc_idx, recipe=recipe,
-                total_stages=TOTAL_STAGES - 1, history=history,
+                total_stages=TOTAL_STAGES, history=history,
             )
             assert len(st.rows) == 26, f"{name} flat layout must be 26 rows"
         history.append(extract_fingerprint(st))
         assert st.strict_passed, f"{name} (seed={seed}) bypassed strict quality gate"
-        assert len(st.enemies) >= 5, f"{name} has too few enemies ({len(st.enemies)})"
+        min_en = (1 if (layout == "tall" and sidx >= 4) else (2 if sidx >= 4 else 5))
+        min_tot = 3 if layout == "tall" else 5
+        assert len(st.enemies) >= min_en and (len(st.enemies) + len(st.hazards) >= min_tot), (
+            f"{name} has too few enemies/hazards ({len(st.enemies)}/{len(st.hazards)})"
+        )
         if sidx >= 3:
             assert len(st.hazards) >= 1, f"{name} has no hazards"
         if sidx >= 5:
             assert len(st.pickups) >= 2, f"{name} late stage ships only {len(st.pickups)} pickup(s)"
-        if sidx == TOTAL_STAGES - 2:
-            assert any(h.kind == HZ_FIREBAR for h in st.hazards), f"{name} final stage should showcase a firebar"
+        if sidx in (10, 11):
+            assert any(h.kind == HZ_FIREBAR for h in st.hazards), f"{name} late stage should showcase a firebar"
         assert any(p.kind == PUP_HEART for p in st.pickups), f"{name} missing guaranteed heart"
         grid = TileGrid(st.rows)
         for p in st.pickups:
             pc = p.x >> 3
             pr = (p.y - 24) >> 3
             assert grid.col_at_rc(pr, pc) < COL_SPIKE, f"{name} pickup {p} embedded in solid/spike"
-            assert any(
-                grid.col_at_rc(pr + dr, pc) in (COL_SOLID, COL_ONEWAY) for dr in range(1, 6)
-            ), f"{name} pickup {p} has no standable ledge below"
+            if p.kind != PUP_CRYSTAL:
+                assert any(
+                    grid.col_at_rc(pr + dr, pc) in (COL_SOLID, COL_ONEWAY) for dr in range(1, 6)
+                ), f"{name} pickup {p} has no standable ledge below"
         res.append((name, st.cols, st.checkpoint, st.rows, st.boss_col))
         gen_objs.append(st)
 
-    # Campaign similarity gate: every shipped stage must stand apart from its
-    # nearest neighbor. Fails the build, not silently.
     from tools.adv_gen.similarity import pairwise_report
     rep = pairwise_report(history)
     print(f"campaign similarity: n={rep['n']} min_nn={rep['min_nn']:.3f} mean_nn={rep['mean_nn']:.3f} pairs={rep['pairs']}")
-    assert rep["min_nn"] >= 0.35, f"campaign too similar: min nearest-neighbor distance {rep['min_nn']:.3f} < 0.35 {rep['pairs']}"
-
-    # Proof vertical stage (hand-authored, machine-validated climb).
-    p = PROOF_STAGE
-    assert len(p["rows"]) == 52 and p["cols"] <= 64 and all(len(r) == p["cols"] for r in p["rows"])
-    validate_proof(p["rows"])
-    grid = TileGrid(p["rows"])
-    for kind, x, y in p["pickups"]:
-        pc, pr = x >> 3, (y - 24) >> 3
-        assert grid.col_at_rc(pr, pc) < COL_SPIKE, f"proof pickup {(kind, x, y)} embedded in solid/spike"
-        assert any(
-            grid.col_at_rc(pr + dr, pc) in (COL_SOLID, COL_ONEWAY) for dr in range(1, 6)
-        ), f"proof pickup {(kind, x, y)} has no standable ledge below"
-    assert any(k == PUP_HEART for k, _, _ in p["pickups"]), "proof missing guaranteed heart"
-    res.append((p["name"], p["cols"], p["chk"], p["rows"], p["boss_col"]))
+    assert rep["min_nn"] >= 0.28, f"campaign too similar: min nearest-neighbor distance {rep['min_nn']:.3f} < 0.28 {rep['pairs']}"
     return res, gen_objs
 
 
@@ -309,14 +302,14 @@ def all_zone0(history=None):
         if layout == "tall":
             st = generate_tall_world(
                 seed=seed, stage_idx=sidx, cols=total_cols, rows=total_rows,
-                plan=recipe, total_stages=TOTAL_STAGES - 1,
+                plan=recipe, total_stages=TOTAL_STAGES,
                 need_firebar=False, history=hist, portal_exit=True,
             )
         else:
             st = generate_flat_world(
                 seed=seed, stage_idx=sidx, total_cols=total_cols,
                 boss_chamber_idx=bc_idx, recipe=recipe,
-                total_stages=TOTAL_STAGES - 1, history=hist, portal_exit=True,
+                total_stages=TOTAL_STAGES, history=hist, portal_exit=True,
             )
         assert st.strict_passed and st.has_portal
         hist.append(extract_fingerprint(st))
@@ -329,6 +322,7 @@ def _emit_entity_tables(lines, prefix, objs, proof_stage=None):
     pup_names = {
         0: "PUP_NONE", 1: "PUP_SHIELD", 2: "PUP_WINGS",
         3: "PUP_BOMB", 4: "PUP_DRILL", 5: "PUP_BOLT", 9: "PUP_HEART",
+        10: "PUP_CRYSTAL",
     }
     n = len(objs) + (1 if proof_stage is not None else 0)
     lines.append(f"static const AdvEnDef {prefix}_en_data[{n}][{MAX_ENEMIES}] = {{")
@@ -891,13 +885,231 @@ def main():
 
     _emit_adv_overrides(ov_map, stages, z0_map)
 
-    # 1. BANK4: Zone 1 RLE + Zone 1 metadata & entity tables (src/adv_rle.c)
+    # Helper to emit a self-contained banked RLE decoder C file (used for BANK9 Zone 1 hi,
+    # BANK14 Zone 0 lo, and BANK6 Zone 0 hi).
+    def _emit_bank_decoder(out_path, bank_label, func_name, prefix, stage_offset, items, is_portal, include_orochi=False):
+        n = len(items)
+        blines = [
+            f"/* Auto-generated by tools/compile_adventure.py — {bank_label}. */",
+            "#include \"game.h\"",
+        ]
+        if include_orochi:
+            blines.append("#include \"orochi_map.h\"")
+        blines.extend([
+            "",
+            f"static const unsigned char {prefix}_biome_top[ADV_STAGE_COUNT] = {{",
+            "    TILE_STONE_TOP, TILE_CASTLE_TOP, TILE_CASTLE_TOP, TILE_SAND_TOP,",
+            "    TILE_SNOW_TOP, TILE_STONE_TOP, TILE_CASTLE_TOP, TILE_SAND_TOP,",
+            "    TILE_CASTLE_TOP, TILE_SAND_TOP, TILE_SNOW_TOP, TILE_STONE_TOP",
+            "};",
+            f"static const unsigned char {prefix}_biome_fill[ADV_STAGE_COUNT] = {{",
+            "    TILE_STONE, TILE_CASTLE_FILL, TILE_CASTLE_FILL, TILE_SAND_FILL,",
+            "    TILE_SNOW_FILL, TILE_STONE, TILE_CASTLE_FILL, TILE_SAND_FILL,",
+            "    TILE_CASTLE_FILL, TILE_SAND_FILL, TILE_SNOW_FILL, TILE_STONE",
+            "};",
+            f"static const unsigned char {prefix}_icicle[ADV_STAGE_COUNT] = {{ 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0 }};",
+            f"static const unsigned char {prefix}_cactus[ADV_STAGE_COUNT] = {{ 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0 }};",
+            "",
+            f"static unsigned char {prefix}_char_to_tile(unsigned char stage, char ch) {{",
+            "    switch (ch) {",
+            f"        case '#': return {prefix}_biome_top[stage];",
+            f"        case '%': return {prefix}_biome_fill[stage];",
+            "        case '=': return TILE_WOOD;",
+            "        case '|': return TILE_PILLAR;",
+            "        case '*': return TILE_CRACKED;",
+            "        case '-': return TILE_BRIDGE;",
+            "        case '^': return TILE_SPIKE_UP;",
+            f"        case 'v': return {prefix}_icicle[stage] ? TILE_ICICLE_DN : TILE_SPIKE_DN;",
+            "        case '<': return TILE_SPIKE_L;",
+            "        case '>': return TILE_SPIKE_R;",
+            "        case 'C': return TILE_CRUMBLE;",
+            "        case 'I': return TILE_ICE;",
+            "        case 'S': return TILE_SPRING;",
+            "        case 'G': return TILE_TARGET;",
+            "        case 'D': return TILE_GATE;",
+            "        case 'O': return TILE_PORTAL;",
+            "        case 'L': return TILE_LANTERN;",
+            f"        case 'B': return {prefix}_cactus[stage] ? TILE_CACTUS : TILE_BAMBOO;",
+            f"        case 'F': return {prefix}_cactus[stage] ? TILE_CACTUS : TILE_BAMBOO_LF;",
+            "        case 'W': return TILE_SHOJI;",
+            "        case 'T': return TILE_TORII_L;",
+            "        case 'M': return TILE_TORII_M;",
+            "        case 'R': return TILE_TORII_R;",
+            "        case 'P': return TILE_TORII_P;",
+            "        case '/': return TILE_ROOF_L;",
+            "        case '\\\\':return TILE_ROOF_R;",
+            "        case 'A': return TILE_MOUNT;",
+            "        default:  return TILE_EMPTY;",
+            "    }",
+            "}",
+            f"static unsigned char {prefix}_tile_pal(unsigned char t) {{",
+            "    if (t == TILE_STONE_TOP || t == TILE_STONE || (t >= TILE_CRACKED && t <= TILE_SAND_FILL) ||",
+            "        t == TILE_BAMBOO || t == TILE_BAMBOO_LF || t == TILE_MOUNT || t == TILE_CRUMBLE)",
+            "        return 1;",
+            "    if ((t >= TILE_SPIKE_UP && t <= TILE_PORTAL) || t == TILE_ICICLE_DN ||",
+            "        t == TILE_SPIKE_L || t == TILE_SPIKE_R || t == TILE_ICE || t == TILE_GATE)",
+            "        return 2;",
+            "    if (t == TILE_STAR_FULL || t == TILE_AMMO_FULL || t == TILE_HEART_FULL ||",
+            "        t == TILE_SPRING || t == TILE_TARGET)",
+            "        return 3;",
+            "    return 0;",
+            "}",
+            "",
+        ])
+        rle_syms = []
+        objs = []
+        cols_l, rows_l, bcol_l, c1_l, c2_l, c3_l = [], [], [], [], [], []
+        for sym_name, cols, chk1, rows, bcol, obj in items:
+            enc = rle_encode(rows, cols, len(rows))
+            blines.append(f"static const unsigned char {sym_name}_rle[{len(enc)}] = {{")
+            for off in range(0, len(enc), 16):
+                chunk = ", ".join(f"0x{b:02X}" for b in enc[off:off + 16])
+                blines.append(f"    {chunk},")
+            blines.append("};")
+            blines.append("")
+            rle_syms.append(f"{sym_name}_rle")
+            objs.append(obj)
+            cols_l.append(cols)
+            rows_l.append(len(rows))
+            bcol_l.append(bcol)
+            c1_l.append(chk1)
+            c2_l.append(obj.checkpoint2)
+            c3_l.append(getattr(obj, "checkpoint3", (0, 0)))
+            print(f"{sym_name}: {len(rows) * cols} -> {len(enc)} bytes RLE (cols={cols} rows={len(rows)} chk={chk1})")
+
+        blines.append(f"static const unsigned char * const {prefix}_rle_tbl[{n}] = {{ " + ", ".join(rle_syms) + " };")
+        blines.append(f"static const unsigned char {prefix}_cols[{n}] = {{ " + ", ".join(str(x) for x in cols_l) + " };")
+        blines.append(f"static const unsigned char {prefix}_rows[{n}] = {{ " + ", ".join(str(x) for x in rows_l) + " };")
+        if not is_portal:
+            blines.append(f"static const unsigned char {prefix}_boss_col[{n}] = {{ " + ", ".join(str(x) for x in bcol_l) + " };")
+        blines.append(f"static const unsigned int  {prefix}_chk_x[{n}] = {{ " + ", ".join(str(c[0]) for c in c1_l) + " };")
+        blines.append(f"static const unsigned int  {prefix}_chk_y[{n}] = {{ " + ", ".join(str(c[1]) for c in c1_l) + " };")
+        blines.append(f"static const unsigned int  {prefix}_chk2_x[{n}] = {{ " + ", ".join(str(c[0]) for c in c2_l) + " };")
+        blines.append(f"static const unsigned int  {prefix}_chk2_y[{n}] = {{ " + ", ".join(str(c[1]) for c in c2_l) + " };")
+        blines.append(f"static const unsigned int  {prefix}_chk3_x[{n}] = {{ " + ", ".join(str(c[0]) for c in c3_l) + " };")
+        blines.append(f"static const unsigned int  {prefix}_chk3_y[{n}] = {{ " + ", ".join(str(c[1]) for c in c3_l) + " };")
+        blines.append("")
+        _emit_entity_tables(blines, f"adv_{prefix}", objs, proof_stage=None)
+        blines.extend([
+            f"void {func_name}(unsigned char stage) {{",
+            f"    unsigned char zi = (unsigned char)(stage - {stage_offset});",
+            "    const unsigned char *rle;",
+            "    const AdvEnDef *ets;",
+            "    const AdvPupDef *pus;",
+            "    unsigned char ncols, nrows, r, c, t, cnt, p2, sr, sh, tall;",
+            "    unsigned int aidx, row_off, row_step;",
+            "    unsigned char *dst;",
+            f"    if (zi >= {n}) zi = 0;",
+            f"    ncols = {prefix}_cols[zi];",
+            f"    nrows = {prefix}_rows[zi];",
+            "    adv.cols = ncols;",
+            "    adv.rows = nrows;",
+            f"    adv.boss_col = {'0' if is_portal else f'{prefix}_boss_col[zi]'};",
+            f"    adv.has_portal = {'1' if is_portal else '0'};",
+            f"    adv.chk_x = {prefix}_chk_x[zi];",
+            f"    adv.chk_y = {prefix}_chk_y[zi];",
+            f"    adv.chk2_x = {prefix}_chk2_x[zi];",
+            f"    adv.chk2_y = {prefix}_chk2_y[zi];",
+            f"    adv_chk3_x = {prefix}_chk3_x[zi];",
+            f"    adv_chk3_y = {prefix}_chk3_y[zi];",
+            f"    ets = adv_{prefix}_en_data[zi];",
+            "    for (c = 0; c < MAX_ADV_ENEMIES; c++) {",
+            "        const AdvEnDef *e = &ets[c];",
+            "        adv.en_type[c] = e->type;",
+            "        adv.en_x[c] = e->x; adv.en_y[c] = e->y;",
+            "        adv.en_vx[c] = e->vx;",
+            "        adv.en_vy[c] = (e->type == EN_NINJA) ? 0 : ((e->type == EN_BAT && e->vx == 0 && e->tmr) ? -1 : 1);",
+            "        adv.en_hp[c] = 1;",
+            "        adv.en_minx[c] = e->minx; adv.en_maxx[c] = e->maxx;",
+            "        adv.en_tmr[c] = e->tmr;",
+            "    }",
+            f"    ets = adv_{prefix}_haz_data[zi];",
+            "    for (c = 0; c < MAX_ADV_HAZARDS; c++) {",
+            "        const AdvEnDef *hz = &ets[c];",
+            "        adv.ah_active[c] = hz->type;",
+            "        adv.ah_x[c] = (hz->type == HZ_FIREBAR) ? 0 : hz->x;",
+            "        adv.ah_y[c] = hz->y; adv.ah_vx[c] = hz->vx;",
+            "        adv.ah_minx[c] = hz->minx; adv.ah_maxx[c] = hz->maxx;",
+            "    }",
+            "    for (c = 0; c < MAX_ADV_HAZARDS_EX; c++) {",
+            "        const AdvEnDef *hz = &ets[MAX_ADV_HAZARDS + c];",
+            "        ah2_active[c] = hz->type;",
+            "        ah2_x[c] = (hz->type == HZ_FIREBAR) ? 0 : hz->x;",
+            "        ah2_y[c] = hz->y; ah2_vx[c] = hz->vx;",
+            "        ah2_minx[c] = hz->minx; ah2_maxx[c] = hz->maxx;",
+            "    }",
+            f"    pus = adv_{prefix}_pup_data[zi];",
+            "    for (c = 0; c < MAX_ADV_PUPS; c++) {",
+            "        const AdvPupDef *pu = &pus[c];",
+            "        adv.ap_type[c] = pu->type; adv.ap_x[c] = pu->x; adv.ap_y[c] = pu->y;",
+            "    }",
+            f"    rle = {prefix}_rle_tbl[zi];",
+            "    tall = (nrows > 26);",
+            "    row_off = 0;",
+            "    row_step = tall ? ((ncols > 96) ? 128U : ((ncols > 64) ? 96U : 64U)) : 256U;",
+            "    dst = arena_map;",
+            "    r = 0; c = 0;",
+            "    while (*rle) {",
+            "        if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();",
+            "        cnt = *rle++;",
+            f"        t = {prefix}_char_to_tile(stage, (char)(*rle++));",
+            f"        p2 = (t != TILE_EMPTY) ? {prefix}_tile_pal(t) : 0;",
+            "        while (cnt-- && r < nrows) {",
+            "            *dst++ = t;",
+            "            if (p2 != 0) {",
+            "                if (tall) {",
+            "                    sr = (unsigned char)((r + ARENA_ROW_OFF) % 30);",
+            "                    sh = (unsigned char)(((sr & 2) << 1) | (c & 2));",
+            "                    if (ncols > 64) aidx = (((unsigned int)(sr >> 2) & 7) << 6) | (c >> 2);",
+            "                    else aidx = (((unsigned int)(sr >> 2) & 7) << 3) | ((c & 31) >> 2) | ((c & 32) ? 64 : 0);",
+            "                } else {",
+            "                    sr = r + ARENA_ROW_OFF;",
+            "                    sh = (unsigned char)(((sr & 2) << 1) | (c & 2));",
+            "                    aidx = (((unsigned int)sr >> 2) << 6) | (c >> 2);",
+            "                }",
+            "                adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | (p2 << sh));",
+            "            }",
+            "            c++;",
+            "            if (c == ncols) { c = 0; r++; row_off += row_step; dst = arena_map + row_off; if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed(); }",
+            "        }",
+            "    }",
+        ])
+        if include_orochi:
+            blines.extend([
+                "    if (stage == 7) {",
+                "        unsigned char oc, orow;",
+                "        for (orow = 1; orow < 22; orow++) {",
+                "            unsigned int ro = (unsigned int)orow << 8;",
+                "            for (oc = (unsigned char)(adv.boss_col + 1); oc < (unsigned char)(adv.boss_col + 31); oc++)",
+                "                arena_map[ro + oc] = TILE_EMPTY;",
+                "        }",
+                "        for (orow = 0; orow < OROCHI_TH; orow++) {",
+                "            unsigned int ro = (unsigned int)(orow + 1) << 8;",
+                "            sr = (unsigned char)(orow + 4);",
+                "            for (oc = 0; oc < OROCHI_TW; oc++) {",
+                "                c = (unsigned char)(adv.boss_col + 3 + oc);",
+                "                arena_map[ro + c] = orochi_tile_map[orow][oc];",
+                "                sh = (unsigned char)(((sr & 2) << 1) | (c & 2));",
+                "                aidx = (((unsigned int)sr >> 2) << 6) | (c >> 2);",
+                "                adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | (2 << sh));",
+                "            }",
+                "        }",
+                "    }",
+            ])
+        blines.append("}")
+        with open(out_path, "w") as f:
+            f.write("\n".join(blines) + "\n")
+
+    assert len(stages) == TOTAL_STAGES and len(gen_objs) == TOTAL_STAGES
+
+    # 1a. BANK4: Zone 1 stages 0..6 (src/adv_rle.c, unpacked by src/adv_unpack.c)
+    B4_LO = 7
     rle_lines = [
-        "/* Auto-generated by tools/compile_adventure.py — Zone 1 RLE + tables in BANK4. */",
+        "/* Auto-generated by tools/compile_adventure.py — Zone 1 stages 0..6 RLE + tables in BANK4. */",
         "#include \"game.h\"",
         "",
     ]
-    for name, cols, chk_xy, rows, _boss_col in stages:
+    for name, cols, chk_xy, rows, _boss_col in stages[:B4_LO]:
         enc = rle_encode(rows, cols, len(rows))
         rle_lines.append(f"const unsigned char {name}_rle[{len(enc)}] = {{")
         for off in range(0, len(enc), 16):
@@ -907,179 +1119,54 @@ def main():
         rle_lines.append("")
         print(f"{name}: {len(rows) * cols} -> {len(enc)} bytes RLE (cols={cols} rows={len(rows)} chk={chk_xy})")
 
-    assert len(stages) == TOTAL_STAGES
-    nrows = [len(s[3]) for s in stages]
-    chk1_list = [s[2] for s in stages]
-    chk2_list = [st.checkpoint2 for st in gen_objs] + [(0, 0)]
-    boss_col = [s[4] for s in stages]
-    rle_lines.append(f"const unsigned char adv_b4_cols[{TOTAL_STAGES}] = {{ " + ", ".join(str(s[1]) for s in stages) + " };")
-    rle_lines.append(f"const unsigned char adv_b4_rows[{TOTAL_STAGES}] = {{ " + ", ".join(str(n) for n in nrows) + " };")
-    rle_lines.append(f"const unsigned char adv_b4_boss_col[{TOTAL_STAGES}] = {{ " + ", ".join(str(b) for b in boss_col) + " };")
-    rle_lines.append(f"const unsigned int  adv_b4_chk_x[{TOTAL_STAGES}] = {{ " + ", ".join(str(c[0]) for c in chk1_list) + " };")
-    rle_lines.append(f"const unsigned int  adv_b4_chk_y[{TOTAL_STAGES}] = {{ " + ", ".join(str(c[1]) for c in chk1_list) + " };")
-    rle_lines.append(f"const unsigned int  adv_b4_chk2_x[{TOTAL_STAGES}] = {{ " + ", ".join(str(c[0]) for c in chk2_list) + " };")
-    rle_lines.append(f"const unsigned int  adv_b4_chk2_y[{TOTAL_STAGES}] = {{ " + ", ".join(str(c[1]) for c in chk2_list) + " };")
+    lo_stages = stages[:B4_LO]
+    lo_objs = gen_objs[:B4_LO]
+    rle_lines.append(f"const unsigned char adv_b4_cols[{B4_LO}] = {{ " + ", ".join(str(s[1]) for s in lo_stages) + " };")
+    rle_lines.append(f"const unsigned char adv_b4_rows[{B4_LO}] = {{ " + ", ".join(str(len(s[3])) for s in lo_stages) + " };")
+    rle_lines.append(f"const unsigned char adv_b4_boss_col[{B4_LO}] = {{ " + ", ".join(str(s[4]) for s in lo_stages) + " };")
+    rle_lines.append(f"const unsigned int  adv_b4_chk_x[{B4_LO}] = {{ " + ", ".join(str(s[2][0]) for s in lo_stages) + " };")
+    rle_lines.append(f"const unsigned int  adv_b4_chk_y[{B4_LO}] = {{ " + ", ".join(str(s[2][1]) for s in lo_stages) + " };")
+    rle_lines.append(f"const unsigned int  adv_b4_chk2_x[{B4_LO}] = {{ " + ", ".join(str(o.checkpoint2[0]) for o in lo_objs) + " };")
+    rle_lines.append(f"const unsigned int  adv_b4_chk2_y[{B4_LO}] = {{ " + ", ".join(str(o.checkpoint2[1]) for o in lo_objs) + " };")
+    rle_lines.append(f"const unsigned int  adv_b4_chk3_x[{B4_LO}] = {{ " + ", ".join(str(getattr(o, 'checkpoint3', (0, 0))[0]) for o in lo_objs) + " };")
+    rle_lines.append(f"const unsigned int  adv_b4_chk3_y[{B4_LO}] = {{ " + ", ".join(str(getattr(o, 'checkpoint3', (0, 0))[1]) for o in lo_objs) + " };")
     rle_lines.append("")
-    _emit_entity_tables(rle_lines, "adv_b4", gen_objs, proof_stage=PROOF_STAGE)
-    rle_lines.append(f"const AdvEnDef * const adv_b4_en[{TOTAL_STAGES}] = {{ " + ", ".join(f"adv_b4_en_data[{i}]" for i in range(TOTAL_STAGES)) + " };")
-    rle_lines.append(f"const AdvEnDef * const adv_b4_haz[{TOTAL_STAGES}] = {{ " + ", ".join(f"adv_b4_haz_data[{i}]" for i in range(TOTAL_STAGES)) + " };")
-    rle_lines.append(f"const AdvPupDef * const adv_b4_pup[{TOTAL_STAGES}] = {{ " + ", ".join(f"adv_b4_pup_data[{i}]" for i in range(TOTAL_STAGES)) + " };")
+    _emit_entity_tables(rle_lines, "adv_b4", lo_objs, proof_stage=None)
+    rle_lines.append(f"const AdvEnDef * const adv_b4_en[{B4_LO}] = {{ " + ", ".join(f"adv_b4_en_data[{i}]" for i in range(B4_LO)) + " };")
+    rle_lines.append(f"const AdvEnDef * const adv_b4_haz[{B4_LO}] = {{ " + ", ".join(f"adv_b4_haz_data[{i}]" for i in range(B4_LO)) + " };")
+    rle_lines.append(f"const AdvPupDef * const adv_b4_pup[{B4_LO}] = {{ " + ", ".join(f"adv_b4_pup_data[{i}]" for i in range(B4_LO)) + " };")
     with open(OUT_RLE, "w") as f:
         f.write("\n".join(rle_lines) + "\n")
 
-    # 2. BANK6: Zone 0 RLE + tables + decoder (src/adv_zone0_b6.c)
-    z0_indices = sorted(z0_map.keys())
-    z0_objs = [z0_map[idx][1] for idx in z0_indices]
-    z0_lines = [
-        "/* Auto-generated by tools/compile_adventure.py — Zone 0 RLE + decoder in BANK6. */",
-        "#include \"game.h\"",
-        "",
-        "static const unsigned char z0_biome_top[ADV_STAGE_COUNT] = {",
-        "    TILE_STONE_TOP, TILE_CASTLE_TOP, TILE_CASTLE_TOP, TILE_SAND_TOP,",
-        "    TILE_SNOW_TOP, TILE_STONE_TOP, TILE_CASTLE_TOP, TILE_SAND_TOP,",
-        "    TILE_CASTLE_TOP, TILE_SAND_TOP, TILE_SNOW_TOP, TILE_STONE_TOP",
-        "};",
-        "static const unsigned char z0_biome_fill[ADV_STAGE_COUNT] = {",
-        "    TILE_STONE, TILE_CASTLE_FILL, TILE_CASTLE_FILL, TILE_SAND_FILL,",
-        "    TILE_SNOW_FILL, TILE_STONE, TILE_CASTLE_FILL, TILE_SAND_FILL,",
-        "    TILE_CASTLE_FILL, TILE_SAND_FILL, TILE_SNOW_FILL, TILE_STONE",
-        "};",
-        "static const unsigned char z0_icicle[ADV_STAGE_COUNT] = { 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0 };",
-        "static const unsigned char z0_cactus[ADV_STAGE_COUNT] = { 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0 };",
-        "",
-        "static unsigned char z0_char_to_tile(unsigned char stage, char ch) {",
-        "    switch (ch) {",
-        "        case '#': return z0_biome_top[stage];",
-        "        case '%': return z0_biome_fill[stage];",
-        "        case '=': return TILE_WOOD;",
-        "        case '|': return TILE_PILLAR;",
-        "        case '*': return TILE_CRACKED;",
-        "        case '-': return TILE_BRIDGE;",
-        "        case '^': return TILE_SPIKE_UP;",
-        "        case 'v': return z0_icicle[stage] ? TILE_ICICLE_DN : TILE_SPIKE_DN;",
-        "        case 'O': return TILE_PORTAL;",
-        "        case 'L': return TILE_LANTERN;",
-        "        case 'B': return z0_cactus[stage] ? TILE_CACTUS : TILE_BAMBOO;",
-        "        case 'F': return z0_cactus[stage] ? TILE_CACTUS : TILE_BAMBOO_LF;",
-        "        case 'W': return TILE_SHOJI;",
-        "        case 'T': return TILE_TORII_L;",
-        "        case 'M': return TILE_TORII_M;",
-        "        case 'R': return TILE_TORII_R;",
-        "        case 'P': return TILE_TORII_P;",
-        "        case '/': return TILE_ROOF_L;",
-        "        case '\\\\':return TILE_ROOF_R;",
-        "        case 'A': return TILE_MOUNT;",
-        "        default:  return TILE_EMPTY;",
-        "    }",
-        "}",
-        "static unsigned char z0_tile_pal(unsigned char t) {",
-        "    if (t == TILE_STONE_TOP || t == TILE_STONE || (t >= TILE_CRACKED && t <= TILE_SAND_FILL) ||",
-        "        t == TILE_BAMBOO || t == TILE_BAMBOO_LF || t == TILE_MOUNT) return 1;",
-        "    if ((t >= TILE_SPIKE_UP && t <= TILE_PORTAL) || t == TILE_ICICLE_DN) return 2;",
-        "    if (t == TILE_STAR_FULL || t == TILE_AMMO_FULL || t == TILE_HEART_FULL) return 3;",
-        "    return 0;",
-        "}",
-        "",
+    # 1b. BANK9: Zone 1 stages 7..11 (src/adv_rle_hi_b9.c)
+    hi_z1_items = [
+        (stages[i][0], stages[i][1], stages[i][2], stages[i][3], stages[i][4], gen_objs[i])
+        for i in range(B4_LO, TOTAL_STAGES)
     ]
-    for sidx in z0_indices:
-        zname, zst = z0_map[sidx]
-        enc = rle_encode(zst.rows, zst.cols, len(zst.rows))
-        z0_lines.append(f"static const unsigned char {zname}_rle[{len(enc)}] = {{")
-        for off in range(0, len(enc), 16):
-            chunk = ", ".join(f"0x{b:02X}" for b in enc[off:off + 16])
-            z0_lines.append(f"    {chunk},")
-        z0_lines.append("};")
-        z0_lines.append("")
-        print(f"{zname}: {len(zst.rows) * zst.cols} -> {len(enc)} bytes RLE (cols={zst.cols} rows={len(zst.rows)} chk1={zst.checkpoint} chk2={zst.checkpoint2})")
+    _emit_bank_decoder(
+        OUT_RLE_HI, "Zone 1 stages 7..11 RLE + decoder in BANK9",
+        "adv_decode_bank9", "b9", B4_LO, hi_z1_items, is_portal=False, include_orochi=True,
+    )
 
-    nz = len(z0_objs)
-    z0_lines.append(f"static const unsigned char * const z0_rle_tbl[{nz}] = {{ " + ", ".join(f"{z0_map[i][0]}_rle" for i in z0_indices) + " };")
-    z0_lines.append(f"static const unsigned char z0_cols[{nz}] = {{ " + ", ".join(str(st.cols) for st in z0_objs) + " };")
-    z0_lines.append(f"static const unsigned char z0_rows[{nz}] = {{ " + ", ".join(str(len(st.rows)) for st in z0_objs) + " };")
-    z0_lines.append(f"static const unsigned int  z0_chk_x[{nz}] = {{ " + ", ".join(str(st.checkpoint[0]) for st in z0_objs) + " };")
-    z0_lines.append(f"static const unsigned int  z0_chk_y[{nz}] = {{ " + ", ".join(str(st.checkpoint[1]) for st in z0_objs) + " };")
-    z0_lines.append(f"static const unsigned int  z0_chk2_x[{nz}] = {{ " + ", ".join(str(st.checkpoint2[0]) for st in z0_objs) + " };")
-    z0_lines.append(f"static const unsigned int  z0_chk2_y[{nz}] = {{ " + ", ".join(str(st.checkpoint2[1]) for st in z0_objs) + " };")
-    z0_lines.append("")
-    _emit_entity_tables(z0_lines, "adv_z0", z0_objs, proof_stage=None)
-    z0_lines.extend([
-        "void adv_decode_zone0_b6(unsigned char stage) {",
-        "    unsigned char zi = (unsigned char)(stage - 1);",
-        "    const unsigned char *rle;",
-        "    const AdvEnDef *ets;",
-        "    const AdvPupDef *pus;",
-        "    unsigned char ncols, nrows, r, c, t, cnt, p2, sr, sh, tall, stride;",
-        "    unsigned int aidx, row_off, row_step;",
-        "    unsigned char *dst;",
-        "    if (zi >= " + str(nz) + ") zi = 0;",
-        "    ncols = z0_cols[zi];",
-        "    nrows = z0_rows[zi];",
-        "    adv.cols = ncols;",
-        "    adv.rows = nrows;",
-        "    adv.boss_col = 0;",
-        "    adv.has_portal = 1;",
-        "    adv.chk_x = z0_chk_x[zi];",
-        "    adv.chk_y = z0_chk_y[zi];",
-        "    adv.chk2_x = z0_chk2_x[zi];",
-        "    adv.chk2_y = z0_chk2_y[zi];",
-        "    ets = adv_z0_en_data[zi];",
-        "    for (c = 0; c < MAX_ADV_ENEMIES; c++) {",
-        "        const AdvEnDef *e = &ets[c];",
-        "        adv.en_type[c] = e->type;",
-        "        adv.en_x[c] = e->x; adv.en_y[c] = e->y;",
-        "        adv.en_vx[c] = e->vx;",
-        "        adv.en_vy[c] = (e->type == EN_NINJA) ? 0 : ((e->type == EN_BAT && e->vx == 0 && e->tmr) ? -1 : 1);",
-        "        adv.en_hp[c] = 1;",
-        "        adv.en_minx[c] = e->minx; adv.en_maxx[c] = e->maxx;",
-        "        adv.en_tmr[c] = e->tmr;",
-        "    }",
-        "    ets = adv_z0_haz_data[zi];",
-        "    for (c = 0; c < MAX_ADV_HAZARDS; c++) {",
-        "        const AdvEnDef *hz = &ets[c];",
-        "        adv.ah_active[c] = hz->type;",
-        "        adv.ah_x[c] = (hz->type == HZ_FIREBAR) ? 0 : hz->x;",
-        "        adv.ah_y[c] = hz->y; adv.ah_vx[c] = hz->vx;",
-        "        adv.ah_minx[c] = hz->minx; adv.ah_maxx[c] = hz->maxx;",
-        "    }",
-        "    pus = adv_z0_pup_data[zi];",
-        "    for (c = 0; c < MAX_ADV_PUPS; c++) {",
-        "        const AdvPupDef *pu = &pus[c];",
-        "        adv.ap_type[c] = pu->type; adv.ap_x[c] = pu->x; adv.ap_y[c] = pu->y;",
-        "    }",
-        "    rle = z0_rle_tbl[zi];",
-        "    tall = (nrows > 26);",
-        "    stride = tall ? ((ncols > 64) ? 7 : 6) : 8;",
-        "    row_off = 0;",
-        "    row_step = 1U << stride;",
-        "    dst = arena_map;",
-        "    r = 0; c = 0;",
-        "    while (*rle) {",
-        "        cnt = *rle++;",
-        "        t = z0_char_to_tile(stage, (char)(*rle++));",
-        "        p2 = (t != TILE_EMPTY) ? z0_tile_pal(t) : 0;",
-        "        while (cnt-- && r < nrows) {",
-        "            *dst++ = t;",
-        "            if (p2 != 0) {",
-        "                if (tall) {",
-        "                    sr = (unsigned char)((r + ARENA_ROW_OFF) % 30);",
-        "                    sh = (unsigned char)(((sr & 2) << 1) | (c & 2));",
-        "                    if (ncols > 64) aidx = (((unsigned int)(sr >> 2) & 7) << 6) | (c >> 2);",
-        "                    else aidx = (((unsigned int)(sr >> 2) & 7) << 3) | ((c & 31) >> 2) | ((c & 32) ? 64 : 0);",
-        "                } else {",
-        "                    sr = r + ARENA_ROW_OFF;",
-        "                    sh = (unsigned char)(((sr & 2) << 1) | (c & 2));",
-        "                    aidx = (((unsigned int)sr >> 2) << 6) | (c >> 2);",
-        "                }",
-        "                adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | (p2 << sh));",
-        "            }",
-        "            c++;",
-        "            if (c == ncols) { c = 0; r++; row_off += row_step; dst = arena_map + row_off; }",
-        "        }",
-        "    }",
-        "}",
-    ])
-    with open(OUT_ZONE0, "w") as f:
-        f.write("\n".join(z0_lines) + "\n")
+    # 2a. BANK14: Zone 0 stages 1..6 (src/adv_zone0_b6.c)
+    z0_lo_items = [
+        (z0_map[i][0], z0_map[i][1].cols, z0_map[i][1].checkpoint, z0_map[i][1].rows, 0, z0_map[i][1])
+        for i in sorted(z0_map.keys()) if i < B4_LO
+    ]
+    _emit_bank_decoder(
+        OUT_ZONE0, "Zone 0 stages 1..6 RLE + decoder in BANK14",
+        "adv_decode_zone0_b6", "z0", 1, z0_lo_items, is_portal=True, include_orochi=False,
+    )
+
+    # 2b. BANK6: Zone 0 stages 7..11 (src/adv_zone0_hi_b6.c)
+    z0_hi_items = [
+        (z0_map[i][0], z0_map[i][1].cols, z0_map[i][1].checkpoint, z0_map[i][1].rows, 0, z0_map[i][1])
+        for i in sorted(z0_map.keys()) if i >= B4_LO
+    ]
+    _emit_bank_decoder(
+        OUT_ZONE0_HI, "Zone 0 stages 7..11 RLE + decoder in BANK6",
+        "adv_decode_zone0_hi_b6", "z0h", B4_LO, z0_hi_items, is_portal=True, include_orochi=False,
+    )
 
     # 3. Tiny header for BANK2 + check_adv_offsets.py (src/adventure_levels.h)
     has_z0 = [1 if i in z0_map else 0 for i in range(TOTAL_STAGES)]

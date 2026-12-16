@@ -17,7 +17,7 @@ static unsigned int  b12_off, b12_cnt, b12_idx;
 
 static void __fastcall__ adv_cst_put_b12(unsigned char tid) {
     if (b12_px >= adv.cols || b12_py >= adv.rows) return;
-    b12_idx = ((unsigned int)b12_py << b12_sh) | b12_px;
+    b12_idx = ADV_ROW_OFF(b12_py, adv.rows, adv.cols) + b12_px;
     if (!(b12_fl & 0x80) && arena_map[b12_idx] != TILE_EMPTY) return;
     arena_map[b12_idx] = tid;
     if (b12_tall) {

@@ -33,7 +33,7 @@ COL_SPIKE = 3
 COL_SOLID = 4
 COL_CRACKED = 5
 
-SOLID_CHARS = {"#", "%", "=", "|", "*"}
+SOLID_CHARS = {"#", "%", "=", "|", "*", "C", "I", "G", "D"}
 
 CHAR_TO_COL = {
     "#": COL_SOLID,
@@ -41,9 +41,16 @@ CHAR_TO_COL = {
     "=": COL_SOLID,
     "|": COL_SOLID,
     "*": COL_CRACKED,
+    "C": COL_SOLID,
+    "I": COL_SOLID,
+    "G": COL_SOLID,
+    "D": COL_SOLID,
     "-": COL_ONEWAY,
     "^": COL_SPIKE,
     "v": COL_SPIKE,
+    "<": COL_SPIKE,
+    ">": COL_SPIKE,
+    "S": COL_EMPTY,
     "O": COL_PORTAL,
 }
 
@@ -77,6 +84,15 @@ class TileGrid:
             return COL_EMPTY
         return self.col_map[row][col]
 
+    def tile_at(self, wx: int, wy: int) -> str:
+        col = wx >> 3
+        if col < 0 or col >= self.cols or wy < ARENA_Y_TOP:
+            return "."
+        row = (wy - ARENA_Y_TOP) >> 3
+        if row < 0 or row >= self.nrows:
+            return "."
+        return self.rows[row][col]
+
     def tile_at_rc(self, r: int, c: int) -> str:
         return self.rows[r][c]
 
@@ -106,6 +122,9 @@ class PlayerSimState:
     airjump: int = 1
     hurt_pit: bool = False
     hurt_spike: bool = False
+    frame: int = 0
+    hit_spring: bool = False
+    hit_crystal: bool = False
 
     def copy(self) -> "PlayerSimState":
         return PlayerSimState(**self.__dict__)
@@ -130,15 +149,23 @@ def step_player(
     jump_trig: bool = False,
     dash_trig: bool = False,
     shoot_break: bool = False,
+    crystals: tuple = (),
 ) -> PlayerSimState:
-    """Advance player physics by 1 NTSC frame (exact port of adv_step_player).
+    """Advance player physics by 1 NTSC frame (exact port of adv_step_player + BANK13).
 
-    If shoot_break is True, COL_CRACKED tiles immediately ahead of the player are
+    If shoot_break is True, COL_CRACKED ('*') and switch-gate ('D') tiles are
     treated as passable (simulating shooting ahead with an arrow).
     """
     s = st.copy()
+    s.frame += 1
     s.hurt_pit = False
     s.hurt_spike = False
+    s.hit_spring = False
+    s.hit_crystal = False
+
+    on_ice = bool(s.gnd and grid.tile_at(s.px + (PLR_W >> 1), s.py + PLR_H + 1) == "I")
+    accel = 1 if on_ice else MOVE_ACCEL
+    decel = 1 if on_ice else MOVE_DECEL
 
     if s.drop > 0:
         s.drop -= 1
@@ -163,32 +190,38 @@ def step_player(
     if s.dash > 0:
         s.vx = -DASH_VX if s.facing else DASH_VX
     elif duck:
-        if s.vx > MOVE_DECEL:
-            s.vx -= MOVE_DECEL
-        elif s.vx < -MOVE_DECEL:
-            s.vx += MOVE_DECEL
+        if s.vx > decel:
+            s.vx -= decel
+        elif s.vx < -decel:
+            s.vx += decel
         else:
             s.vx = 0
     else:
         if left:
-            s.vx -= MOVE_ACCEL
-            if s.vx < -MAX_RUN_VX:
-                s.vx = -MAX_RUN_VX
+            if s.vx > -MAX_RUN_VX:
+                s.vx -= accel
+                if s.vx < -MAX_RUN_VX:
+                    s.vx = -MAX_RUN_VX
+            elif s.vx < -MAX_RUN_VX and (s.frame & 1):
+                s.vx += 1
         elif right:
-            s.vx += MOVE_ACCEL
-            if s.vx > MAX_RUN_VX:
-                s.vx = MAX_RUN_VX
+            if s.vx < MAX_RUN_VX:
+                s.vx += accel
+                if s.vx > MAX_RUN_VX:
+                    s.vx = MAX_RUN_VX
+            elif s.vx > MAX_RUN_VX and (s.frame & 1):
+                s.vx -= 1
         else:
-            if s.vx > MOVE_DECEL:
-                s.vx -= MOVE_DECEL
-            elif s.vx < -MOVE_DECEL:
-                s.vx += MOVE_DECEL
+            if s.vx > decel:
+                s.vx -= decel
+            elif s.vx < -decel:
+                s.vx += decel
             else:
                 s.vx = 0
 
     def is_solid(wx: int, wy: int) -> bool:
         c = grid.col_at(wx, wy)
-        if shoot_break and c == COL_CRACKED:
+        if shoot_break and (c == COL_CRACKED or grid.tile_at(wx, wy) == "D"):
             return False
         return c >= COL_SOLID
 
@@ -256,6 +289,8 @@ def step_player(
     elif s.jbuf > 0:
         s.jbuf -= 1
 
+    if s.gnd and s.dash == 0 and s.dash_cd > 6:
+        s.dash_cd = 6
     if s.gnd or s.wall != 0:
         s.airjump = 1
     if s.jbuf > 0:
@@ -275,8 +310,9 @@ def step_player(
                 elif is_solid(s.px + PLR_W + 2, yt) or is_solid(s.px + PLR_W + 2, yb):
                     wdir = 2
             if wdir != 0:
+                s.vy = -66 if s.dash > 0 else WALL_JUMP_VY
                 s.dash = 0
-                s.vy = WALL_JUMP_VY
+                s.dash_cd = 0
                 if (wdir == 1 and (left or (up and not right))) or (wdir == 2 and (right or (up and not left))):
                     s.vx = 10 if wdir == 1 else -10
                 else:
@@ -335,6 +371,27 @@ def step_player(
             s.suby = 0
             s.vy = 0
             s.gnd = 1
+
+    # Bounce Springs ('S') & Dash Crystals (PUP_CRYSTAL) — exact match to BANK13
+    if (
+        grid.tile_at(s.px + 3, s.py + PLR_H - 2) == "S"
+        or grid.tile_at(s.px + PLR_W - 4, s.py + PLR_H - 2) == "S"
+    ):
+        s.vy = -76
+        s.gnd = 0
+        s.coyote = 0
+        s.dash = 0
+        s.dash_cd = 0
+        s.airjump = 1
+        s.hit_spring = True
+
+    if crystals:
+        for cx, cy in crystals:
+            if (s.px + PLR_W >= cx and s.px <= cx + 10) and abs((s.py + 7) - (cy + 4)) < 12:
+                s.dash_cd = 0
+                s.airjump = 1
+                s.hit_crystal = True
+                break
 
     # Hazards
     if s.py >= grid.nrows * 8 + 8 and grid.col_at(s.px + 6, grid.nrows * 8 + 20) == COL_EMPTY:

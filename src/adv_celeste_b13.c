@@ -545,18 +545,18 @@ static void adv_celeste_step_b13(void) {
 }
 
 static void b13_draw_one_plat(unsigned int wx, unsigned int wy, unsigned char pal) {
-    unsigned char sy = b13_clip_sy(wy), k;
+    unsigned char sy = b13_clip_sy(wy), sx;
     if (sy >= 224) return;
     zp_sy = sy;
-    zp_st = SPR_CHEST;
-    zp_sa = pal;
-    for (k = 0; k < 24; k += 8) {
-        unsigned char sx = b13_clip_sx(wx + k);
-        if (sx < 248) {
-            zp_sx = sx;
-            fast_spr();
-        }
-    }
+    /* Left cap + pulley wheel (0x3A in pt1_adv_enemies) */
+    sx = b13_clip_sx(wx);
+    if (sx < 248) { zp_sx = sx; zp_st = SPR_CROWN; zp_sa = pal; fast_spr(); }
+    /* Center plank/truss girder (0x42 in pt1_adv_enemies) */
+    sx = b13_clip_sx(wx + 8U);
+    if (sx < 248) { zp_sx = sx; zp_st = SPR_CHEST; zp_sa = pal; fast_spr(); }
+    /* Mirrored right cap + pulley wheel (0x3A | OAM_FLIP_H) */
+    sx = b13_clip_sx(wx + 16U);
+    if (sx < 248) { zp_sx = sx; zp_st = SPR_CROWN; zp_sa = (unsigned char)(pal | 0x40); fast_spr(); }
 }
 
 static void adv_celeste_oam_extra(void) {
@@ -590,8 +590,8 @@ static void adv_celeste_oam_extra(void) {
                 if (sx < 248 && sy < 224) {
                     zp_sx = sx;
                     zp_sy = sy;
-                    zp_st = SPR_ARROW_U;
-                    zp_sa = 0x83;
+                    zp_st = SPR_GHOST; /* 0x44 in pt1_adv_enemies: crisp falling icicle/stalactite */
+                    zp_sa = 3;
                     fast_spr();
                 }
             }

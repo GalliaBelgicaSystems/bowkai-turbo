@@ -4811,6 +4811,84 @@ def build_chr():
             b[base_idx + 3] = encode_tile(br)
         return b
 
+    # --- Wire artist-supplied PNG gizmos (assets/gizmo_sprites.png & assets/hell_tiles_v2.png) ---
+    _gizmo_path = os.path.join(REPO_ROOT, "assets", "gizmo_sprites.png")
+    _hell_v2_path = os.path.join(REPO_ROOT, "assets", "hell_tiles_v2.png")
+
+    def _sample_rgba_8x8(src_im, box, t1_frac=0.36, t2_frac=0.72, hub=False):
+        crop = src_im.crop(box).resize((8, 8), Image.Resampling.BOX)
+        px = crop.load()
+        opaque = [
+            0.299 * px[x, y][0] + 0.587 * px[x, y][1] + 0.114 * px[x, y][2]
+            for y in range(8) for x in range(8) if px[x, y][3] >= 96
+        ]
+        if not opaque:
+            return [[0] * 8 for _ in range(8)]
+        lo, hi = min(opaque), max(opaque)
+        t1 = lo + (hi - lo) * t1_frac
+        t2 = lo + (hi - lo) * t2_frac
+        grid = [[0] * 8 for _ in range(8)]
+        for y in range(8):
+            for x in range(8):
+                r, g, b, a = px[x, y]
+                if a < 96:
+                    continue
+                lum = 0.299 * r + 0.587 * g + 0.114 * b
+                if hi - lo < 18:
+                    grid[y][x] = 2
+                elif lum <= t1:
+                    grid[y][x] = 1
+                elif lum <= t2:
+                    grid[y][x] = 2
+                else:
+                    grid[y][x] = 3
+        if hub:
+            grid[3][3] = 1
+            grid[3][4] = 1
+            grid[4][3] = 1
+            grid[4][4] = 1
+        return grid
+
+    _gizmo_im = Image.open(_gizmo_path).convert("RGBA") if os.path.exists(_gizmo_path) else None
+    _hell_v2_im = Image.open(_hell_v2_path).convert("RGBA") if os.path.exists(_hell_v2_path) else None
+    if _gizmo_im is not None:
+        _g_spring   = encode_tile(_sample_rgba_8x8(_gizmo_im, (467, 1076, 680, 1275)))
+        _g_icicle   = encode_tile(_sample_rgba_8x8(_gizmo_im, (0, 765, 213, 1006)))
+        _g_fall_ici = encode_tile(_sample_rgba_8x8(_gizmo_im, (240, 765, 383, 1020)))
+        _g_stalact  = encode_tile(_sample_rgba_8x8(_gizmo_im, (793, 765, 1006, 1006)))
+        _g_target   = encode_tile(_sample_rgba_8x8(_gizmo_im, (255, 382, 383, 510)))
+        _g_gate_on  = encode_tile(_sample_rgba_8x8(_gizmo_im, (1360, 382, 1488, 510)))
+        _g_gate_off = encode_tile(_sample_rgba_8x8(_gizmo_im, (1756, 382, 1884, 510)))
+        _g_plat_end = encode_tile(_sample_rgba_8x8(_gizmo_im, (0, 0, 213, 255)))
+        _g_plat_mid = encode_tile(_sample_rgba_8x8(_gizmo_im, (226, 0, 440, 213)))
+        _g_buzz0    = encode_tile(_sample_rgba_8x8(_gizmo_im, (0, 510, 255, 765), hub=True))
+        _g_buzz1    = encode_tile(_sample_rgba_8x8(_gizmo_im, (269, 510, 510, 765), hub=True))
+        _g_magatama = encode_tile(_sample_rgba_8x8(_gizmo_im, (56, 1317, 199, 1502)))
+
+        # Upgrade BG tiles on standard PT0 & PT0_ICE (propagates to custom banks 48-52 too!)
+        pt0[0x0F]     = _g_spring
+        pt0_ice[0x0F] = _g_spring
+        pt0[0x1F]     = _g_icicle
+        pt0_ice[0x1F] = _g_icicle
+        pt0[0x8C]     = _g_target
+        pt0[0x8D]     = _g_gate_on
+        pt0[0x8E]     = _g_gate_off
+
+        # Upgrade Adventure Traversal sprites in pt1_adv_enemies (inherited by all 4 hero banks!)
+        pt1_adv_enemies[0x38] = _g_buzz0     # SPR_SHURIKEN1 -> Serrated Buzzsaw F0
+        pt1_adv_enemies[0x39] = _g_buzz1     # SPR_SHURIKEN2 -> Serrated Buzzsaw F1
+        pt1_adv_enemies[0x3A] = _g_plat_end  # Moving Girder End-Cap + Pulley Wheel
+        pt1_adv_enemies[0x42] = _g_plat_mid  # Moving Girder Center Beam
+        pt1_adv_enemies[0x44] = _g_fall_ici  # Falling Ice Icicle / Stalactite
+        pt1_adv_enemies[0x45] = _g_magatama  # Spirit Magatama Dash Refresh Crystal
+        # Also upgrade Arcade/Multiplayer buzzsaws in pt1
+        pt1[0x38] = _g_buzz0
+        pt1[0x39] = _g_buzz1
+
+    _g_hell_crm = encode_tile(_sample_rgba_8x8(_hell_v2_im, (170 * 8, 0, 170 * 9, 170))) if _hell_v2_im is not None else None
+    if _g_hell_crm is not None:
+        pt0[0x0D] = _g_hell_crm
+
     pt1_adv_samurai  = make_hero_bank(pt1_adv_enemies, "samurai")
     pt1_adv_ninja    = make_hero_bank(pt1_adv_enemies, "ninja")
     pt1_adv_ashigaru = make_hero_bank(pt1_adv_enemies, "ashigaru")
@@ -5058,6 +5136,11 @@ def build_chr():
                         _co = _b * 4096 + _ci * 16
                         if not any(_chr_mut[_co : _co + 16]):
                             _chr_mut[_co : _co + 16] = pt0_ice[_ci]
+                    # Apply artist Hell PNG upgrades onto Bank 52 (japan_hell_biome)
+                    if _b == 52 and _gizmo_im is not None:
+                        _chr_mut[_b * 4096 + 0x8C * 16 : _b * 4096 + 0x8D * 16] = _g_stalact
+                        if _g_hell_crm is not None:
+                            _chr_mut[_b * 4096 + 0x0D * 16 : _b * 4096 + 0x0E * 16] = _g_hell_crm
                     _ct_cnt += 1
         if _ct_cnt:
             # Build custom parallax cloud sprite R5 slices (bank 63 chunks 252=hero, 253=Daitengu boss)

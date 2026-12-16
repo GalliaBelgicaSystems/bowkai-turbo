@@ -23,8 +23,8 @@ MAX_PICKUPS = 6
 
 # Boss Chambers (26x32 each): adapted from multiplayer arenas with zero environmental hazards
 BOSS_CHAMBER_0 = [
-    "================================",
-    "%L............................L%",
+    "%..............................%",
+    "%..............................%",
     "%..............................%",
     "%......AAA............AAA......%",
     "%.....AAAAA..........AAAAA.....%",
@@ -52,8 +52,8 @@ BOSS_CHAMBER_0 = [
 ]
 
 BOSS_CHAMBER_1 = [
-    "||||||||||||||||||||||||||||||||",
-    "%..L........................L..%",
+    "%..............................%",
+    "%..............................%",
     "%..............................%",
     "%..............................%",
     "%..............................%",
@@ -81,8 +81,8 @@ BOSS_CHAMBER_1 = [
 ]
 
 BOSS_CHAMBER_2 = [
-    "================================",
-    "%..L........................L..%",
+    "%..............................%",
+    "%..............................%",
     "%...........TMMMMMMR...........%",
     "%...........P......P...........%",
     "%...........P......P...........%",
@@ -110,8 +110,8 @@ BOSS_CHAMBER_2 = [
 ]
 
 BOSS_CHAMBER_3 = [
-    "||||||||||||||||||||||||||||||||",
-    "%..L........................L..%",
+    "%..............................%",
+    "%..............................%",
     "%..............................%",
     "%..............................%",
     "%..............................%",
@@ -139,8 +139,8 @@ BOSS_CHAMBER_3 = [
 ]
 
 BOSS_CHAMBER_4 = [
-    "||||||||||||||||||||||||||||||||",
-    "%..L........................L..%",
+    "%..............................%",
+    "%..............................%",
     "%..............................%",
     "%......AAA............AAA......%",
     "%.....AAAAA..........AAAAA.....%",
@@ -168,8 +168,8 @@ BOSS_CHAMBER_4 = [
 ]
 
 BOSS_CHAMBER_5 = [
-    "================================",
-    "%L............................L%",
+    "%..............................%",
+    "%..............................%",
     "%..............................%",
     "%.....AAAAA..........AAAAA.....%",
     "%......AAA............AAA......%",
@@ -197,8 +197,8 @@ BOSS_CHAMBER_5 = [
 ]
 
 BOSS_CHAMBER_6 = [
-    "================================",
-    "%..L........................L..%",
+    "%..............................%",
+    "%..............................%",
     "%...........TMMMMMMR...........%",
     "%...........P......P...........%",
     "%...........P......P...........%",
@@ -226,8 +226,8 @@ BOSS_CHAMBER_6 = [
 ]
 
 BOSS_CHAMBER_7 = [
-    "||||||||||||||||||||||||||||||||",
-    "%..L........................L..%",
+    "%..............................%",
+    "%..............................%",
     "%..............................%",
     "%..............................%",
     "%......AAA............AAA......%",
@@ -312,16 +312,13 @@ def _stamp_boss_chamber(canvas: list[list[str]], boss_chamber_idx: int, boss_col
 
 def _stamp_intro(canvas: list[list[str]], stage_idx: int) -> int:
     """Create guaranteed safe P1 start room (cols 0..6, floor row 22)."""
-    ceil_ch = "=" if stage_idx == 0 else "|"
     for c in range(0, 7):
-        canvas[0][c] = ceil_ch
         if c == 0:
-            for r in range(1, 22):
+            for r in range(0, 22):
                 canvas[r][c] = "%"
         canvas[22][c] = "#"
         for r in range(23, 26):
             canvas[r][c] = "%"
-    canvas[1][3] = "L"
     if stage_idx == 0:
         canvas[21][2] = "T"
         canvas[21][3] = "M"
@@ -336,13 +333,11 @@ def _stamp_mixed_intro(canvas: list[list[str]], stage_idx: int, nrows: int = 52)
     """Safe start room for tall stages: floor row nrows-26, solid below, left wall."""
     floor = nrows - 26
     for c in range(0, 7):
-        canvas[0][c] = "|"
         canvas[floor][c] = "#"
         for r in range(floor + 1, nrows):
             canvas[r][c] = "%"
-    for r in range(1, floor):
+    for r in range(0, floor):
         canvas[r][0] = "%"
-    canvas[1][3] = "L"
     canvas[floor - 1][2] = "W"
     canvas[floor - 1][4] = "L"
     return floor
@@ -414,15 +409,13 @@ def _stamp_mixed_arena(
 
 def _stamp_portal_exit(canvas: list[list[str]], stage_idx: int, portal_col: int, total_cols: int, floor_row: int = 22) -> None:
     """Stamp a 16-col flat Zone 0 exit shrine containing the Warp Portal 'O'."""
-    ceil_ch = "=" if stage_idx == 0 else "|"
     for c in range(portal_col, total_cols):
-        canvas[0][c] = ceil_ch
-        for r in range(1, floor_row):
+        for r in range(0, floor_row):
             canvas[r][c] = "."
         canvas[floor_row][c] = "#"
         for r in range(floor_row + 1, ARENA_ROWS):
             canvas[r][c] = "%"
-    for r in range(1, ARENA_ROWS):
+    for r in range(0, ARENA_ROWS):
         canvas[r][total_cols - 1] = "%"
     pc = portal_col + 6
     for c, t in enumerate("TMMMMR", start=pc - 2):
@@ -439,9 +432,9 @@ def _stamp_portal_exit(canvas: list[list[str]], stage_idx: int, portal_col: int,
 
 
 def _decorate_background(canvas: list[list[str]], rng: random.Random, stage_idx: int, boss_col: int = 96) -> None:
-    """Add safe decorative lanterns and mountains in empty upper sky tiles."""
+    """Add safe decorative lanterns (only under ceilings) and mountains in empty upper sky tiles."""
     for c in range(10, boss_col - 4, 11):
-        if canvas[1][c] == "." and canvas[2][c] == ".":
+        if canvas[0][c] != "." and canvas[1][c] == "." and canvas[2][c] == ".":
             canvas[1][c] = "L"
     if stage_idx == 0:
         for c in range(14, boss_col - 6, 26):

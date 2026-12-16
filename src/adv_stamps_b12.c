@@ -223,21 +223,14 @@ static void adv_skin_ice_b12(void) {
         }
     }
 
-    /* Pass 3: 2x2 attribute-aligned Bank 48 frosted scenery (clouds, grounded Fuji, snow trees, torii) */
-    {
+    /* Pass 3: 2x2 attribute-aligned Bank 48 frosted scenery (grounded Fuji, snow trees, torii;
+       sky clouds are rendered as multi-layer OAM_BEHIND parallax sprites!) */
+    if (!b12_tall) {
         unsigned char c_end = (b12_lim > 12) ? (unsigned char)(b12_lim - 12) : 0;
         if (c_end > 230) c_end = 230;
         for (b12_c = 10; b12_c < c_end; b12_c = (unsigned char)(b12_c + 16)) {
-            if (!b12_tall && ((b12_c >> 4) & 3) == 1 && b12_rect_clear(14, b12_c, 8, 8)) {
+            if (((b12_c >> 4) & 3) == 1 && b12_rect_clear(14, b12_c, 8, 8)) {
                 b12_stamp_tbl(b12_fuji_cells, 14, b12_c, 0);
-            } else if (b12_rect_clear(3, b12_c, 4, 2)) {
-                b12_fl = 0;
-                b12_px = b12_c; b12_py = 3; adv_cst_put_b12(0xE3);
-                b12_px++; adv_cst_put_b12(0xE4);
-                b12_px++; adv_cst_put_b12(0xE5);
-                b12_px = b12_c; b12_py = 4; adv_cst_put_b12(0xE6);
-                b12_px++; adv_cst_put_b12(0xE7);
-                b12_px++; adv_cst_put_b12(0xE8);
             }
         }
     }

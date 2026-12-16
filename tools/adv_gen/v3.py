@@ -84,9 +84,6 @@ class WorldV3:
         self.flat = flat
         self.theme = theme
         self.cv = [["." for _ in range(cols)] for _ in range(rows)]
-        ceil_ch = "=" if (flat and theme == 0) else "|"
-        for c in range(cols):
-            self.cv[0][c] = ceil_ch
         self.enemies: list[EnemySpec] = []
         self.hazards: list[HazardSpec] = []
         self.pickups: list[PickupSpec] = []

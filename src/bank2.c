@@ -782,7 +782,7 @@ static void adv_render_sprites_b2(void) {
     if ((!adv.boss_lock && (zp_tmp | br_active_cnt)) || (puff_tmr[0] | puff_tmr[1] | puff_tmr[2] | puff_tmr[3])) bank_smoke_oam();
 
     if (adv.boss_lock) {
-        if (!adv_custom_chr) bank_adv_clouds();
+        if (!adv_custom_chr || tall) bank_adv_clouds();
         else bank_call_b11(7);
         return;
     }
@@ -852,7 +852,7 @@ static void adv_render_sprites_b2(void) {
 
     if (adv_b13_mask & 0x1E) bank_call_b13(3);
 
-    if (!adv_custom_chr) bank_adv_clouds();
+    if (!adv_custom_chr || tall) bank_adv_clouds();
     else bank_call_b11(7);
 }
 

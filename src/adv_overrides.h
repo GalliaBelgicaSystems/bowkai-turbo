@@ -584,8 +584,8 @@ static const unsigned char adv_wtr_frm[2][8] = {
     { 0x7B, 0x7C, 0x7D, 0x7E, 0x7F, 0x80, 0x81, 0x82 },
     { 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8A }
 };
-static const unsigned char adv_pcloud_off[24] = { 0, 0, 8, 14, 20, 26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
-static const unsigned char adv_pcloud_cnt[24] = { 0, 8, 6, 6, 6, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+static const unsigned char adv_pcloud_off[24] = { 0, 0, 8, 14, 20, 26, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+static const unsigned char adv_pcloud_cnt[24] = { 0, 8, 6, 6, 6, 5, 0, 0, 8, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 const unsigned char adv_pcloud_xl[31] = { 48, 16, 208, 144, 128, 32, 64, 144, 64, 160, 0, 48, 128, 176, 64, 160, 0, 160, 128, 176, 64, 160, 0, 144, 144, 176, 64, 160, 0, 144, 144 };
 const unsigned char adv_pcloud_xh[31] = { 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 1 };
 const unsigned char adv_pcloud_y[31] = { 39, 39, 39, 55, 55, 71, 71, 71, 39, 47, 39, 55, 39, 47, 39, 47, 39, 47, 39, 47, 39, 47, 39, 47, 39, 47, 39, 47, 39, 47, 39 };

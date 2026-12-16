@@ -73,7 +73,6 @@ Copyright (c) 2026 Bruno Rodrigues (Gallia Belgica Systems) — Licensed under t
 | **A** | Jump (tap for short hop, hold for full height) / Wall-jump / Wall-climb / Wall-bounce / Double-jump (with Wings) |
 | **Down + A** | Drop through one-way wooden platforms & bridges |
 | **B** | Hold & release to draw and shoot; press cleanly to parry/catch incoming arrows |
-| **Select** (Adventure Mode) | Single-tap **Turbo Dash** (in facing direction, when **Start** is not held) |
 | **Start** | Start match / Pause / Unpause / Rematch |
 | **Select + Start** (during play) | Return to menu / title screen |
 
@@ -82,7 +81,7 @@ Copyright (c) 2026 Bruno Rodrigues (Gallia Belgica Systems) — Licensed under t
 - **Run & Variable-Height Jump:** Responsive ground & air control (`1.625 px/frame`, `2.0 px/frame` in Turbo) with early **A**-release short hops, **5-frame Coyote Time** after stepping off a ledge, and **5-frame Jump Buffering** before landing.
 - **Crouch / Duck & Drop-Through:** Holding **Down** while grounded ducks low to shrink your top arrow hurtbox by `5 px`. Pressing **Down + A** drops cleanly through one-way platforms.
 - **Wall-Slide, Wall-Jump & Wall-Climb:** Pressing toward a solid wall while falling slows your descent to a wall-slide (`0.625 px/frame`). Pressing **A** within `3 px` of a wall performs a **Wall-Jump** (`vx = ±30`, `vy = -52`); holding **toward the wall** or **Up** while pressing **A** performs a tight **Wall-Climb** (`vx = ±10`) to ascend a single vertical wall.
-- **Turbo Dash & Dash-Cancel:** Double-tap **Left/Right** (or single-tap **Select** in Adventure Mode) for an `8`-frame zero-gravity horizontal burst (`3.375 px/frame`) that dodges arrows, opens a parry/catch window, and instantly **Dash-Cancels** an active bow draw.
+- **Turbo Dash & Dash-Cancel:** Double-tap **Left/Right** for an `8`-frame zero-gravity horizontal burst (`3.375 px/frame`) that dodges arrows, opens a parry/catch window, and instantly **Dash-Cancels** an active bow draw.
 - **Hyper-Jump (`Dash → A` while grounded):** Jumping out of a ground dash carries full `3.375 px/frame` horizontal speed into a long, low arc. In Adventure Mode, air overspeed bleeds gradually on odd frames instead of clamping to run speed, letting you clear wide chasms and low spiked ceilings.
 - **Wall-Bounce (`Dash → A` against a wall — Adventure Mode):** Wall-jumping during an active dash launches extra high (`vy = -66`) and immediately resets dash cooldown so you can chain into an air-dash.
 - **Dash Refresh & Tengu Wings Double-Jump:** With **Tengu Wings**, press **A** mid-air for an extra jump (refreshes on ground or wall contact). In Adventure Mode, landing trims remaining dash cooldown to `<= 6` frames and wall-jumping resets dash cooldown to `0` immediately.

@@ -269,32 +269,25 @@ static void adv_step_player(void) {
         else if (gnd && !draw) pad &= 0x0F;
     }
 
-    /* Single-tap SELECT Dash (when START not held) OR classic double-tap L/R */
-    t = 0;
-    if ((trig & PAD_SELECT) && !(pad & PAD_START) && p_dash_cd[0] == 0) {
-        t = p_facing[0] ? 1 : 2;
-    } else if (trig & (PAD_LEFT | PAD_RIGHT)) {
-        unsigned char td = (trig & PAD_LEFT) ? 1 : 2;
-        if (p_tap_dir[0] == td && p_tap_tmr[0] > 0 && p_dash_cd[0] == 0) {
-            t = td;
+    if (trig & (PAD_LEFT | PAD_RIGHT)) {
+        t = (trig & PAD_LEFT) ? 1 : 2;
+        if (p_tap_dir[0] == t && p_tap_tmr[0] > 0 && p_dash_cd[0] == 0) {
+            draw = 0;
+            p_aim_lock[0] = 0;
+            dash = DASH_FRAMES;
+            p_dash[0] = DASH_FRAMES;
+            p_catch[0] = CATCH_FRAMES;
+            p_dash_cd[0] = dash_len;
             p_tap_tmr[0] = 0;
+            vx = (t == 1) ? -DASH_VX : DASH_VX;
+            vy = 0;
+            p_facing[0] = (t == 1) ? 1 : 0;
+            adv_spawn_particle(adv.px + 2, py + 4, SPR_PUFF_S, 0);
+            play_sfx_b1(SFX_DASH);
         } else {
-            p_tap_dir[0] = td;
+            p_tap_dir[0] = t;
             p_tap_tmr[0] = DASH_TAP_WIN;
         }
-    }
-    if (t) {
-        draw = 0;
-        p_aim_lock[0] = 0;
-        dash = DASH_FRAMES;
-        p_dash[0] = DASH_FRAMES;
-        p_catch[0] = CATCH_FRAMES;
-        p_dash_cd[0] = dash_len;
-        vx = (t == 1) ? -DASH_VX : DASH_VX;
-        vy = 0;
-        p_facing[0] = (t == 1) ? 1 : 0;
-        adv_spawn_particle(adv.px + 2, py + 4, SPR_PUFF_S, 0);
-        play_sfx_b1(SFX_DASH);
     }
 
     duck = (gnd && (pad & PAD_DOWN) && dash == 0 && !draw) ? 1 : 0;

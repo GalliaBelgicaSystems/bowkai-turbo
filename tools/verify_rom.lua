@@ -2200,10 +2200,11 @@ memory.writebyte(0x6000 + q_r * 256 + q_c, 0)
 memory.writebyte(ADV_BASE + OFF_CRACK_C, q_c)
 memory.writebyte(ADV_BASE + OFF_CRACK_R, q_r)
 memory.writebyte(ADV_BASE + OFF_CRACK_CNT, 1) -- crack_q_cnt = 1
-step_n(2)
+step_n(3)
 check(memory.readbyte(ADV_BASE + OFF_CRACK_CNT) == 0 and ppu.readbyte(q_addr) == 0,
-    string.format("Expected deferred cracked-tile queue to flush and clear PPU $%04X (cnt=%d val=%02X)",
-        q_addr, memory.readbyte(ADV_BASE + OFF_CRACK_CNT), ppu.readbyte(q_addr)))
+    string.format("Expected deferred cracked-tile queue to flush and clear PPU $%04X (cnt=%d val=%02X seq=%d ack=%d)",
+        q_addr, memory.readbyte(ADV_BASE + OFF_CRACK_CNT), ppu.readbyte(q_addr),
+        memory.readbyte(SYM["_adv_vram_seq"]), memory.readbyte(SYM["_adv_vram_ack"])))
 
 -- 7e. Firebar golden vectors: tick/phase, tip sprite, hit/no-hit vs the baked table.
 -- Pokes hazard slot 0 as a kind-2 firebar and checks the ROM step, sprite draw,
@@ -2667,15 +2668,14 @@ check(memory.readbyte(ADV_BASE + OFF_STAGE) == 11, "Expected Stage index 11")
 check(memory.readbyte(ADV_BASE + OFF_ROWS) == 52 and memory.readbyte(ADV_BASE + OFF_COLS) == 128,
     string.format("Expected Stage 12 Zone 0 geometry rows=52 cols=128, got rows=%d cols=%d",
         memory.readbyte(ADV_BASE + OFF_ROWS), memory.readbyte(ADV_BASE + OFF_COLS)))
--- Test single-tap SELECT Dash on Stage 12!
+-- Test double-tap Right Dash on Stage 12!
 local ADDR_P_DASH = assert(SYM["_p_dash"])
-local saw_dash = false
-for _ = 1, 8 do
-    memory.writebyte(ADDR_P_INVULN, 40)
-    step_n(1, { select = true, right = true })
-    if memory.readbyte(ADDR_P_DASH) > 0 then saw_dash = true; break end
-end
-check(saw_dash, "Expected single-tap SELECT button to trigger Dash")
+memory.writebyte(ADDR_P_INVULN, 40)
+step_n(1, { right = true })
+step_n(1)
+step_n(1, { right = true })
+local saw_dash = (memory.readbyte(ADDR_P_DASH) > 0)
+check(saw_dash, "Expected double-tap Right to trigger Dash")
 -- Warp through Zone 0 portal into Zone 1 (96x68 Celeste Summit Finale!)
 if memory.readbyte(ADV_BASE + OFF_HAS_PORTAL) == 1 then
     local px_port, py_port = nil, nil

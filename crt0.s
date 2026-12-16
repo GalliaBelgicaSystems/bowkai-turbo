@@ -4,7 +4,7 @@
 	USE_NESLIB_EXTRAS = 1
 
 	.export _exit,__STARTUP__:absolute=1
-	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_bank_call_b13,_fast_adv_boss48_oam_b11,_fast_adv_pcloud_oam_b11,_fast_adv_step_brk_b11,_fast_adv_draw_brk_b2,_fast_adv_pt_oam_b2,_fast_adv_en_oam_b2,_fast_adv_pup_oam_b2,_fast_adv_arr_oam_b2,_fast_flat_tile_b11,_fast_adv_put_cell_b11,_fast_adv_slope_probe_b11,_fast_adv_torii_behind_b11,_fast_adv_bomb_brk_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2,_fast_n_tile_b6,_fast_ninja_step_b6,_fast_b13_tile_at,_fast_b13_plr_tiles,_fast_b13_step_ent,_fast_b13_oam,_fast_tall_stream_col_b5,_fast_tall_stream_row_b5
+	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_bank_call_b13,_fast_adv_boss48_oam_b11,_fast_adv_pcloud_oam_b11,_fast_adv_step_brk_b11,_fast_adv_draw_brk_b2,_fast_adv_pt_oam_b2,_fast_adv_en_oam_b2,_fast_adv_pup_oam_b2,_fast_adv_arr_oam_b2,_fast_flat_tile_b11,_fast_adv_put_cell_b11,_fast_adv_slope_probe_b11,_fast_adv_torii_behind_b11,_fast_adv_bomb_brk_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2,_fast_n_tile_b6,_fast_ninja_step_b6,_fast_b13_tile_at,_fast_b13_plr_tiles,_fast_b13_step_ent,_fast_b13_oam,_fast_b13_find_tile,_fast_tall_stream_col_b5,_fast_tall_stream_row_b5
 	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_move_x,_fast_move_y,_fast_plr_save,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run,_fast_boss_proj_oam,_fast_boss_proj_step,_adv_draw_hud_b1,_fast_adv_arrow_step,_fast_adv_arrow_en_hit,_fast_adv_sync_screen
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.exportzp _mmc1_bank,_adv_sp_idx,_adv_sp_x,_adv_sp_c,_nmi_cnt
@@ -7835,7 +7835,10 @@ _fast_b13_step_ent:
 	ldy #0
 @bse_ex_lp:
 	lda _ah2_active,y
-	bne @bse_ex_has
+	beq @bse_ex_skip
+	cmp #4			; HZ_PLAT / HZ_VPLAT handled in BANK13 C
+	bcc @bse_ex_has
+@bse_ex_skip:
 	jmp @bse_ex_nx
 @bse_ex_has:
 	sta <TEMP+10		; kind
@@ -8340,7 +8343,10 @@ _fast_b13_oam:
 	ldy #0
 @bo_vs_lp:
 	lda ADV_AH_ACTIVE,y
-	bne @bo_vs_has
+	beq @bo_vs_skip
+	cmp #4			; HZ_PLAT / HZ_VPLAT drawn in BANK13 C
+	bcc @bo_vs_has
+@bo_vs_skip:
 	jmp @bo_vs_nx
 @bo_vs_has:
 	sta <TEMP+5		; kind (1=saw, 2=firebar, 3=vsaw)
@@ -8532,7 +8538,10 @@ _fast_b13_oam:
 	ldy #0
 @bo_ex_lp:
 	lda _ah2_active,y
-	bne @bo_ex_has
+	beq @bo_ex_skip
+	cmp #4			; HZ_PLAT / HZ_VPLAT drawn in BANK13 C
+	bcc @bo_ex_has
+@bo_ex_skip:
 	jmp @bo_ex_nx
 @bo_ex_has:
 	sta <TEMP+5		; kind
@@ -8904,6 +8913,55 @@ _fast_b13_oam:
 	sta <_zp_sa
 	jmp _fast_spr
 @bo_done:
+	rts
+
+; unsigned char __fastcall__ fast_b13_find_tile(unsigned char row);
+; Scans row A from col zp_sx..ADV_COLS-1 for any tile matching:
+;   zp_st == 0 -> standard CHR Celeste scan (CRUMBLE $0D, ICE $0E, SPRING $0F, ICICLE $1F, GATE $8D, GATE_OPEN $8E)
+;   zp_st != 0 -> exact tile match (e.g. $8C custom-CHR falling icicle/stalactite)
+; Returns matching col (and stores tile byte in zp_sa), or 255 if none.
+_fast_b13_find_tile:
+	jsr b13_set_row_ptr
+	ldy <_zp_sx
+	lda <_zp_st
+	beq @bft_std
+@bft_ex_lp:
+	cpy ADV_COLS
+	bcs @bft_none
+	lda (PTR),y
+	cmp <_zp_st
+	beq @bft_hit
+	iny
+	bne @bft_ex_lp
+@bft_std:
+@bft_st_lp:
+	cpy ADV_COLS
+	bcs @bft_none
+	lda (PTR),y
+	beq @bft_st_nx
+	cmp #$0D		; TILE_CRUMBLE
+	beq @bft_hit
+	cmp #$0E		; TILE_ICE
+	beq @bft_hit
+	cmp #$0F		; TILE_SPRING
+	beq @bft_hit
+	cmp #$1F		; TILE_ICICLE_DN
+	beq @bft_hit
+	cmp #$8D		; TILE_GATE
+	beq @bft_hit
+	cmp #$8E		; TILE_GATE_OPEN
+	beq @bft_hit
+@bft_st_nx:
+	iny
+	bne @bft_st_lp
+@bft_none:
+	lda #255
+	ldx #0
+	rts
+@bft_hit:
+	sta <_zp_sa
+	tya
+	ldx #0
 	rts
 
 .segment "STUB0"

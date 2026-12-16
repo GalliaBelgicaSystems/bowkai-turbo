@@ -66,6 +66,7 @@ static unsigned char u_char_to_tile(unsigned char stage, char ch) {
         case 'S': return TILE_SPRING;
         case 'G': return TILE_TARGET;
         case 'D': return TILE_GATE;
+        case 'd': return TILE_GATE_OPEN;
         case 'O': return TILE_PORTAL;
         case 'L': return TILE_LANTERN;
         case 'B': return u_cactus[stage] ? TILE_CACTUS : TILE_BAMBOO;

@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from .challenges import (
     FIREBAR_ARM_PX,
     HZ_FIREBAR,
+    HZ_PLAT,
+    HZ_VPLAT,
     HZ_VSAW,
     PUP_BOLT,
     PUP_CRYSTAL,
@@ -329,9 +331,9 @@ def _stamp_intro(canvas: list[list[str]], stage_idx: int) -> int:
     return 22
 
 
-def _stamp_mixed_intro(canvas: list[list[str]], stage_idx: int, nrows: int = 52) -> int:
-    """Safe start room for tall stages: floor row nrows-26, solid below, left wall."""
-    floor = nrows - 26
+def _stamp_mixed_intro(canvas: list[list[str]], stage_idx: int, nrows: int = 52, floor_row: int | None = None) -> int:
+    """Safe start room for tall stages: floor row (default nrows-26), solid below, left wall."""
+    floor = floor_row if floor_row is not None else (nrows - 26)
     for c in range(0, 7):
         canvas[floor][c] = "#"
         for r in range(floor + 1, nrows):
@@ -446,6 +448,8 @@ def _decorate_background(canvas: list[list[str]], rng: random.Random, stage_idx:
 
 
 def _hz_near_cx(h: HazardSpec, cx: int, cy: int) -> bool:
+    if h.kind in (HZ_PLAT, HZ_VPLAT):
+        return False
     if h.kind == HZ_FIREBAR:
         rr = FIREBAR_ARM_PX
         return h.x - rr - 16 <= cx <= h.x + rr + 16 and abs(h.y - (cy + 6)) <= rr + 16
@@ -455,6 +459,8 @@ def _hz_near_cx(h: HazardSpec, cx: int, cy: int) -> bool:
 
 
 def _hz_near_hx(h: HazardSpec, hx: int, hy: int) -> bool:
+    if h.kind in (HZ_PLAT, HZ_VPLAT):
+        return False
     if h.kind == HZ_FIREBAR:
         rr = FIREBAR_ARM_PX
         return h.x - rr - 8 <= hx <= h.x + rr + 8 and abs(h.y - hy) <= rr + 8

@@ -45,6 +45,7 @@ CHAR_TO_COL = {
     "I": COL_SOLID,
     "G": COL_SOLID,
     "D": COL_SOLID,
+    "d": COL_EMPTY,
     "-": COL_ONEWAY,
     "^": COL_SPIKE,
     "v": COL_SPIKE,
@@ -372,7 +373,7 @@ def step_player(
             s.vy = 0
             s.gnd = 1
 
-    # Bounce Springs ('S') & Dash Crystals (PUP_CRYSTAL) — exact match to BANK13
+    # Bounce Springs ('S') + Side Bumpers & Dash Crystals (PUP_CRYSTAL) — exact match to BANK13
     if (
         grid.tile_at(s.px + 3, s.py + PLR_H - 2) == "S"
         or grid.tile_at(s.px + PLR_W - 4, s.py + PLR_H - 2) == "S"
@@ -384,6 +385,23 @@ def step_player(
         s.dash_cd = 0
         s.airjump = 1
         s.hit_spring = True
+    elif not s.gnd and s.py >= ARENA_Y_TOP:
+        if grid.tile_at(s.px - 1, s.py + 6) == "S":
+            s.vy = -68
+            s.vx = 42
+            s.facing = 0
+            s.dash = 0
+            s.dash_cd = 0
+            s.airjump = 1
+            s.hit_spring = True
+        elif grid.tile_at(s.px + PLR_W, s.py + 6) == "S":
+            s.vy = -68
+            s.vx = -42
+            s.facing = 1
+            s.dash = 0
+            s.dash_cd = 0
+            s.airjump = 1
+            s.hit_spring = True
 
     if crystals:
         for cx, cy in crystals:

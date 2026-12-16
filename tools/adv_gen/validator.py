@@ -3,7 +3,7 @@
 from collections import deque
 from dataclasses import dataclass, field
 
-from .challenges import FIREBAR_ARM_PX, HZ_FIREBAR, HZ_VSAW, PUP_CRYSTAL
+from .challenges import FIREBAR_ARM_PX, HZ_FIREBAR, HZ_PLAT, HZ_VPLAT, HZ_VSAW, PUP_CRYSTAL
 from .physics import (
     ADV_COLS,
     ARENA_ROWS,
@@ -124,9 +124,11 @@ def _firebar_balls(haz, frame: int, phase_frac: float = 0.0) -> list[tuple[int, 
 
 
 def _haz_near_span(haz, src: Ledge, dst: Ledge) -> bool:
+    kind = getattr(haz, "kind", 1)
+    if kind in (HZ_PLAT, HZ_VPLAT):
+        return False
     span_lo = min(src.x_left, dst.x_left) - 16
     span_hi = max(src.x_right, dst.x_right) + 16
-    kind = getattr(haz, "kind", 1)
     if kind == HZ_FIREBAR:
         radius = FIREBAR_ARM_PX
         return span_lo <= haz.x + radius + 8 and haz.x - radius - 8 <= span_hi
@@ -183,6 +185,8 @@ def _hits_active_hazards(
                     return True
     for haz in hazards:
         hkind = getattr(haz, "kind", 1)
+        if hkind in (HZ_PLAT, HZ_VPLAT):
+            continue
         if hkind == HZ_FIREBAR:
             if bat_mode == "SWEPT":
                 radius = FIREBAR_ARM_PX
@@ -736,19 +740,64 @@ def validate_level(
     """Validate whole level end-to-end by building reachability graph & running BFS from start_col to goal_col."""
     bat_cnt = sum(1 for e in enemies if e.kind == 2)
     hi_col = min(grid.cols - 2, max_col if max_col is not None else goal_col + 8)
-    ledges = find_ledges(grid, min_col=min_col, max_col=hi_col)
+
+    # Solver view: model moving track platforms (HZ_PLAT / HZ_VPLAT) as virtual one-way pads
+    # along their rails and shootable ON/OFF switches ('G' + 'D'/'d') as toggleable bridges/gates!
+    has_target = any("G" in r for r in grid.rows)
+    has_plat = any(getattr(h, "kind", 1) in (HZ_PLAT, HZ_VPLAT) for h in hazards)
+    has_d = any(("d" in r or "D" in r) for r in grid.rows)
+    if (has_target and has_d) or has_plat:
+        vrows = [list(r) for r in grid.rows]
+        if has_target and has_d:
+            for r_i in range(grid.nrows):
+                for c_i in range(grid.cols):
+                    ch = vrows[r_i][c_i]
+                    if ch == "D":
+                        vrows[r_i][c_i] = "."
+                    elif ch == "d":
+                        vrows[r_i][c_i] = "-"
+        for h in hazards:
+            hk = getattr(h, "kind", 1)
+            if hk == HZ_PLAT:
+                pr = (h.y - ARENA_Y_TOP) >> 3
+                if 2 <= pr < grid.nrows:
+                    xs = list(range(h.minx, h.maxx + 1, 40))
+                    if not xs or xs[-1] != h.maxx:
+                        xs.append(h.maxx)
+                    for px_i in xs:
+                        c0 = max(1, px_i >> 3)
+                        for dc in range(3):
+                            cc = c0 + dc
+                            if cc < grid.cols - 1 and vrows[pr][cc] == ".":
+                                vrows[pr][cc] = "-"
+            elif hk == HZ_VPLAT:
+                c0 = max(1, h.x >> 3)
+                ys = list(range(h.minx, h.maxx + 1, 32))
+                if not ys or ys[-1] != h.maxx:
+                    ys.append(h.maxx)
+                for py_i in ys:
+                    pr = (py_i - ARENA_Y_TOP) >> 3
+                    if 2 <= pr < grid.nrows:
+                        for dc in range(3):
+                            cc = c0 + dc
+                            if cc < grid.cols - 1 and vrows[pr][cc] == ".":
+                                vrows[pr][cc] = "-"
+        work_grid = TileGrid(["".join(r) for r in vrows])
+    else:
+        work_grid = grid
+
+    ledges = find_ledges(work_grid, min_col=min_col, max_col=hi_col)
     if not ledges:
         return ValidationResult(False, [], [], [], set(), False, "No standable ledges found", bat_checked=bat_cnt)
 
-    # Find spawn ledge near col 3 (flat: row 22/23; tall: intro floor nrows-26)
-    spawn_target_row = (grid.nrows - 26) if grid.nrows > 26 else 23
+    # Find spawn ledge near col 3 (flat: row 22/23; tall: topmost solid ledge matching src/adv_load.c)
     spawn_idx = None
     best_score = 9999
     for idx, ld in enumerate(ledges):
         if ld.c_start <= start_col <= ld.c_end:
-            dist = abs(ld.row - spawn_target_row)
-            if dist < best_score:
-                best_score = dist
+            score = ld.row if work_grid.nrows > 26 else abs(ld.row - 23)
+            if score < best_score:
+                best_score = score
                 spawn_idx = idx
     if spawn_idx is None:
         return ValidationResult(False, ledges, [], [], set(), False, f"No spawn ledge covering col {start_col}", bat_checked=bat_cnt)
@@ -758,7 +807,7 @@ def validate_level(
     parent_traj: dict[int, Trajectory] = {}
     rejected: list[Trajectory] = []
     goal_idx: int | None = None
-    is_tall = grid.nrows > 26
+    is_tall = work_grid.nrows > 26
 
     # Pre-index candidate ledges (overlapping overhead ledges + tall switchbacks)
     while queue:
@@ -793,7 +842,7 @@ def validate_level(
             traj = Trajectory(src=lu, dst=lv, reachable=False, move_class="FAILED")
             for d in dirs:
                 t = find_jump_path(
-                    grid,
+                    work_grid,
                     lu,
                     lv,
                     allow_walljump=allow_walljump,

@@ -506,6 +506,8 @@ void __fastcall__ fast_arrow_save(void);
 #define HZ_SAW          1
 #define HZ_FIREBAR      2
 #define HZ_VSAW         3
+#define HZ_PLAT         4
+#define HZ_VPLAT        5
 
 #define BOSS_TENGU      0
 #define BOSS_SHOGUN     1

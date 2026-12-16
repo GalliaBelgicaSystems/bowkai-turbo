@@ -14,7 +14,7 @@ if REPO_ROOT not in sys.path:
 
 from PIL import Image, ImageDraw
 
-from tools.adv_gen.challenges import FIREBAR_ARM_PX, HZ_FIREBAR, HZ_VSAW, PUP_CRYSTAL, PUP_HEART
+from tools.adv_gen.challenges import FIREBAR_ARM_PX, HZ_FIREBAR, HZ_PLAT, HZ_VPLAT, HZ_VSAW, PUP_CRYSTAL, PUP_HEART
 from tools.adv_gen.physics import ARENA_Y_TOP, TileGrid
 from tools.adv_gen.validator import find_jump_path, find_ledges, validate_level
 from tools.adv_gen.visualizer import TILE_COLORS
@@ -111,6 +111,12 @@ def render_stage(rows, edges, title, subtitle, out_path, enemies=(), hazards=(),
                 d.polygon([(x1, y0), (x0 + 2, (y0 + y1) // 2), (x1, y1)], fill=color)
             elif ch == ">":
                 d.polygon([(x0, y0), (x1 - 2, (y0 + y1) // 2), (x0, y1)], fill=color)
+            elif ch == "d":
+                d.rectangle([x0 + 1, y0 + 1, x1 - 1, y1 - 1], outline=(80, 170, 255), width=2)
+            elif ch == "D":
+                d.rectangle([x0, y0, x1, y1], fill=(220, 60, 70), outline=(255, 190, 190))
+            elif ch == "G":
+                d.rectangle([x0, y0, x1, y1], fill=(255, 220, 60), outline=(240, 40, 40))
             else:
                 d.rectangle([x0, y0, x1, y1], fill=color)
     # Player trace: validated hop spine, colored by move class.
@@ -145,6 +151,16 @@ def render_stage(rows, edges, title, subtitle, out_path, enemies=(), hazards=(),
             rr = int(FIREBAR_ARM_PX * f)
             d.ellipse([X - rr, Y - rr, X + rr, Y + rr], outline=(255, 120, 40))
             d.ellipse([X - 4, Y - 4, X + 4, Y + 4], fill=(255, 120, 40), outline=(255, 255, 255))
+        elif kind == HZ_PLAT:
+            if hmin is not None and hmax is not None:
+                d.line([(int(hmin * f), Y + 3), (int((hmax + 24) * f), Y + 3)], fill=(180, 140, 70), width=2)
+            d.rectangle([X, Y, X + int(24 * f), Y + int(7 * f)], fill=(235, 185, 70), outline=(255, 245, 190))
+        elif kind == HZ_VPLAT:
+            if hmin is not None and hmax is not None:
+                y0 = header_h + int((hmin - ARENA_Y_TOP) * f)
+                y1 = header_h + int((hmax - ARENA_Y_TOP) * f)
+                d.line([(X + int(12 * f), y0), (X + int(12 * f), y1)], fill=(80, 200, 220), width=2)
+            d.rectangle([X, Y, X + int(24 * f), Y + int(7 * f)], fill=(90, 230, 245), outline=(240, 255, 255))
         elif kind == HZ_VSAW:
             if hmin is not None and hmax is not None:
                 y0 = header_h + int((hmin - ARENA_Y_TOP) * f)
@@ -210,7 +226,8 @@ def main():
         else:
             st = next(gen_iter)
             nrows = len(rows)
-            sp_y = (24 + ((nrows - 26) << 3) - 14) if nrows > 26 else 186
+            sp_r = next((rr for rr in range(2, nrows) if rows[rr][3] in "#%=|CI"), nrows - 26) if nrows > 26 else 22
+            sp_y = (24 + (sp_r << 3) - 14) if nrows > 26 else 186
             hops = sum(1 for t in st.validation.path_edges if getattr(t, "move_class", "") != "WALK")
             subtitle = (f"seed {st.seed} | {nrows}x{st.cols} | {st.archetype} | hops={hops} | "
                         f"EN={len(st.enemies)} HAZ={len(st.hazards)} PUP={len(st.pickups)}")
@@ -225,7 +242,8 @@ def main():
             if i in z0_map:
                 _zn, zst = z0_map[i]
                 znrows = len(zst.rows)
-                zsp_y = (24 + ((znrows - 26) << 3) - 14) if znrows > 26 else 186
+                zsp_r = next((rr for rr in range(2, znrows) if zst.rows[rr][3] in "#%=|CI"), znrows - 26) if znrows > 26 else 22
+                zsp_y = (24 + (zsp_r << 3) - 14) if znrows > 26 else 186
                 zhops = sum(1 for t in zst.validation.path_edges if getattr(t, "move_class", "") != "WALK")
                 zsub = (f"ZONE 1 (PORTAL) | seed {zst.seed} | {znrows}x{zst.cols} | {zst.archetype} | "
                         f"hops={zhops} | EN={len(zst.enemies)} HAZ={len(zst.hazards)} PUP={len(zst.pickups)}")

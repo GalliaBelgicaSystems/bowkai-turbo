@@ -231,9 +231,9 @@ void adv_load_stage_b2(unsigned char stage) {
     } else {
         adv.px = 24;
         adv.py = (nrows > 26) ? (unsigned int)(24 + ((unsigned int)(nrows - 26) << 3) - 14) : 186;
-        if (adv_custom_chr && nrows <= 26) {
-            for (c = 0; c < nrows; c++) {
-                if (adv_tile_solid_b2(arena_map[((unsigned int)c << 8) + 3])) {
+        if (nrows > 26 || adv_custom_chr) {
+            for (c = (nrows > 26) ? 2 : 0; c < nrows; c++) {
+                if (adv_tile_solid_b2(arena_map[adv_row_off_b2(c) + 3])) {
                     adv.py = (unsigned int)ARENA_Y_TOP + ((unsigned int)c << 3) - PLR_H;
                     break;
                 }

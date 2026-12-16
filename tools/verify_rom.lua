@@ -1472,6 +1472,14 @@ local function check_zone_scroll_integrity(full_sweep)
                     memory.writebyte(ADDR_P_GND, 1)
                     step_n(1)
                 end
+                -- Drain any 1-frame pending BG anim (e.g. Torii lantern pulse) armed on the last settle frame
+                for _ = 1, 4 do
+                    if memory.readbyte(SYM["_adv_vram_ack"]) == memory.readbyte(SYM["_adv_vram_seq"]) then break end
+                    memory.writebyte(ADDR_P_INVULN, 20)
+                    memory.writebyte(ADDR_P_VY, 0)
+                    memory.writebyte(ADDR_P_GND, 1)
+                    step_n(1)
+                end
                 local hc0 = math.floor(read_u16(ADV_BASE + OFF_CAM_X) / 8)
                 local hcy = read_u16(ADV_BASE + OFF_CAM_Y)
                 local hr0 = math.floor(hcy / 8) - 3
@@ -1497,6 +1505,13 @@ local function check_zone_scroll_integrity(full_sweep)
             if read_u16(ADV_BASE + OFF_PX) + 3 >= max_px then break end
         end
         for _ = 1, 16 do
+            memory.writebyte(ADDR_P_INVULN, 20)
+            memory.writebyte(ADDR_P_VY, 0)
+            memory.writebyte(ADDR_P_GND, 1)
+            step_n(1)
+        end
+        for _ = 1, 4 do
+            if memory.readbyte(SYM["_adv_vram_ack"]) == memory.readbyte(SYM["_adv_vram_seq"]) then break end
             memory.writebyte(ADDR_P_INVULN, 20)
             memory.writebyte(ADDR_P_VY, 0)
             memory.writebyte(ADDR_P_GND, 1)

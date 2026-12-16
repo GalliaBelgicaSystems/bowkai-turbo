@@ -195,13 +195,14 @@ static void adv_skin_ice_b12(void) {
                     pal = 4;
                 } else if (cls == 6) {
                     b12_rp[b12_c] = 0x8C;
+                    adv_b13_mask |= 0x80;
                     lt = 0x8C;
                     pal = 4;
                 } else if (cls == 7) {
                     lt = t;
                     pal = 4;
                 } else if (cls == 8) {
-                    if (t != TILE_PORTAL) adv_b13_mask = 1;
+                    if (t != TILE_PORTAL) adv_b13_mask |= 1;
                     lt = t;
                     pal = 0;
                 } else {

@@ -391,7 +391,7 @@ void adv_step_enemies_boss_b5(void) {
        Both kinds share one hitbox: hazard top-left in ex, its y+4 in ay
        (mirrors tools/adv_gen/validator.py; table is in fixed PRG3). */
     for (i = 0; i < MAX_ADV_HAZARDS; i++) {
-        if (!adv.ah_active[i] || adv.ah_active[i] == HZ_VSAW) continue;
+        if (!adv.ah_active[i] || adv.ah_active[i] >= HZ_VSAW) continue;
         /* Firebars stay 60Hz (pixel-exact hitbox edges in the suite + smooth
            rotation); saws split 30Hz below. Tick update here preserves the
            exact tick+=vx per step the suite checks. */

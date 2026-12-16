@@ -661,10 +661,10 @@ static void adv_step_custom_chk_b11(void) {
             if (arena_map[b11_minx] == b11_c) continue;
             arena_map[b11_minx] = b11_c;
             b11_u1 = (unsigned int)b11_sp_sx << 3;
-            if (b11_u1 >= adv.cam_x && b11_u1 < adv.cam_x + 256) {
+            if (b11_u1 + 7U >= adv.cam_x && b11_u1 < adv.cam_x + 256U) {
                 if (adv.rows > 26) {
                     b11_u2 = ARENA_Y_TOP + ((unsigned int)b11_sp_sy << 3);
-                    if (b11_u2 < adv.cam_y || b11_u2 >= adv.cam_y + 232) continue;
+                    if (b11_u2 + 7U < adv.cam_y || b11_u2 >= adv.cam_y + 232U) continue;
                     b11_px = (unsigned char)((b11_sp_sy + ARENA_ROW_OFF) % 30);
                 } else {
                     b11_px = (unsigned char)(b11_sp_sy + ARENA_ROW_OFF);

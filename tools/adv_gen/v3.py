@@ -1714,11 +1714,12 @@ def _connect_drop(
 TALL_PLANS: dict[str, dict] = {
     "spire_approach": {
         "n_floors": 3,
-        "pool": ["ice_momentum_run", "stepped_ridge", "crumble_sprint", "spring_vault", "wall_jump_chimney", "saw_catwalk"],
+        "pool": ["floating_isles", "crumble_sprint", "spring_vault", "saw_catwalk", "strawberry_alcove", "ice_momentum_run"],
         "plunge": False,
         "climb_label": "spire_stairs",
         "drop_label": "spire_drop",
         "ice_theme": True,
+        "tall_arch": "sky_climb",
     },
     "spire_tower": {
         "n_floors": 3,
@@ -1727,6 +1728,7 @@ TALL_PLANS: dict[str, dict] = {
         "climb_label": "spire_stairs",
         "drop_label": "spire_drop",
         "ice_theme": True,
+        "tall_arch": "z_dip",
     },
     "sky_approach": {
         "n_floors": 3,
@@ -1735,6 +1737,7 @@ TALL_PLANS: dict[str, dict] = {
         "climb_label": "sky_ascent",
         "drop_label": "sky_drop",
         "ice_theme": True,
+        "tall_arch": "twin_peak",
     },
     "sky_shrine": {
         "n_floors": 3,
@@ -1743,6 +1746,7 @@ TALL_PLANS: dict[str, dict] = {
         "climb_label": "sky_ascent",
         "drop_label": "sky_drop",
         "ice_theme": True,
+        "tall_arch": "z_dip",
     },
     "pagoda_outer": {
         "n_floors": 3,
@@ -1783,6 +1787,7 @@ TALL_PLANS: dict[str, dict] = {
         "climb_label": "palace_belfry",
         "drop_label": "palace_chute",
         "ice_theme": True,
+        "tall_arch": "sky_climb",
     },
     "twin_palace": {
         "n_floors": 4,
@@ -1799,6 +1804,7 @@ TALL_PLANS: dict[str, dict] = {
         "climb_label": "summit_chimney",
         "drop_label": "summit_chute",
         "ice_theme": False,
+        "tall_arch": "twin_peak",
     },
     "celeste_summit": {
         "n_floors": 4,
@@ -1868,7 +1874,10 @@ def generate_tall_world_v3(
         prev_sp = ""
         sw_used = False
 
-        def _place_span(c_from: int, c_to: int, start_row: int, direction: int, fi_norm: float) -> int:
+        def _place_span(
+            c_from: int, c_to: int, start_row: int, direction: int, fi_norm: float,
+            r_max_cap: int | None = None,
+        ) -> int:
             nonlocal prev_sp, sw_used
             hor_len = abs(c_to - c_from) + 1
             if hor_len < 34:
@@ -1893,6 +1902,9 @@ def generate_tall_world_v3(
                 if sp_name == "target_switch_gate":
                     sw_used = True
                 prev_sp = sp_name
+                rmax = min(rows - 4, cur_r + 3)
+                if r_max_cap is not None:
+                    rmax = min(rmax, r_max_cap)
                 ctx = _Ctx(
                     w=w,
                     rng=rng,
@@ -1900,7 +1912,7 @@ def generate_tall_world_v3(
                     width=sw,
                     r=cur_r,
                     r_min=max(4, cur_r - 8),
-                    r_max=min(rows - 4, cur_r + 3),
+                    r_max=rmax,
                     dir_sign=direction,
                     diff=min(1.0, camp_d * 0.75 + 0.25 * fi_norm),
                     allow_haz=True,
@@ -1920,33 +1932,107 @@ def generate_tall_world_v3(
         w.run_floor(7, 8, start_r)
 
         if rows <= 52 and cols > 64:
-            # 128x52 Z-Route + Mega-Climb (4x2.2 screens, 100% shortcut-proof!)
-            mid_c = max(36, (8 + div_c) // 2)
-            # Floor 0 (r=start_r, L->R: 8 .. mid_c - shaft_w)
-            r0 = _place_span(8, mid_c - shaft_w, start_r, +1, 0.15)
-            # Mid Drop Chute (mid_c - shaft_w + 1 .. mid_c): r0 -> rows - 7
-            r_low = rows - 7
-            w.wall(mid_c + 1, min(r0, r_low), r_low - 6, ch="|")
-            _connect_drop(w, mid_c - shaft_w + 1, mid_c, r0, r_low, spiked=(stage_idx >= 6))
-            w.note(cfg["drop_label"], mid_c - shaft_w + 1, mid_c, r0, r_low)
-            w.run_floor(mid_c - shaft_w + 1, mid_c + 2, r_low)
+            tall_arch = cfg.get("tall_arch", "z_dip")
+            if tall_arch == "sky_climb":
+                # 128x52 Sky-Climb: Early West Ascent -> High-Altitude 2.5-Screen Skyway -> Deep East Plunge!
+                w_c0 = 24
+                w_c1 = w_c0 + shaft_w - 1
+                w_wall = w_c1 + 1
+                # Short West Approach (8 .. w_c0 - 1, r=start_r)
+                r0 = _place_span(8, w_c0 - 1, start_r, +1, 0.15)
+                # West Chimney Ascent (w_c0 .. w_c1): r0 -> usable_top
+                w.deck(w_c0, w_c1, r0, thick=2, ch="=")
+                w.wall(w_wall, usable_top + 1, rows - 1, ch="|")  # Seals lower abyss: MUST climb!
+                _connect_climb(
+                    w, rng, w_c0, w_c1, r0, usable_top,
+                    spiked=spiked_tall, allow_vsaw=(stage_idx >= 6),
+                )
+                w.note(cfg["climb_label"], w_c0, w_c1, r0, usable_top)
+                w.deck(w_c1, w_wall + 1, usable_top, thick=1, ch="=")
+                w.run_floor(w_wall + 1, w_wall + 2, usable_top)
 
-            # Floor 1 (r=r_low, L->R: mid_c + 3 .. div_c - shaft_w - 1)
-            r1 = _place_span(mid_c + 3, div_c - shaft_w - 1, r_low, +1, 0.55)
-            # East 34-Row Mega-Climb (div_c - shaft_w .. div_c - 1): r1 -> usable_top
-            w.deck(div_c - shaft_w, div_c - 1, r1, thick=2, ch="=")
-            w.wall(div_c, usable_top + 1, rows - 1, ch="|")  # Solid divider sealing boss drop chute!
-            _connect_climb(
-                w, rng, div_c - shaft_w, div_c - 1, r1, usable_top,
-                spiked=spiked_tall, allow_vsaw=(stage_idx >= 6),
-            )
-            w.note(cfg["climb_label"], div_c - shaft_w, div_c - 1, r1, usable_top)
+                # High-Altitude Skyway (w_wall + 3 .. div_c - 1, stays elevated in upper half!)
+                r_sky = _place_span(
+                    w_wall + 3, div_c - 1, usable_top, +1, 0.55,
+                    r_max_cap=usable_top + 7,
+                )
+                # Solid East divider wall + Far-East Slalom Plunge (r_sky -> usable_bot)
+                w.wall(div_c, r_sky + 1, rows - 1, ch="|")
+                w.deck(div_c - 1, div_c + 1, r_sky, thick=1, ch="=")
+                ch_c0, ch_c1 = div_c + 1, arena_c0 - 2
+                _connect_drop(w, ch_c0, ch_c1, r_sky, usable_bot, spiked=(stage_idx >= 6))
+                w.note(cfg["drop_label"], ch_c0, ch_c1, r_sky, usable_bot)
+            elif tall_arch == "twin_peak":
+                # 128x52 Twin-Peak: West Climb -> High Central Sky Bridge -> Deep Mid-Canyon Plunge -> Low Valley Sprint!
+                w_c0 = 24
+                w_c1 = w_c0 + shaft_w - 1
+                w_wall = w_c1 + 1
+                peak_r = usable_top + 2
+                # Short West Approach (8 .. w_c0 - 1, r=start_r)
+                r0 = _place_span(8, w_c0 - 1, start_r, +1, 0.12)
+                # West Peak Climb (w_c0 .. w_c1): r0 -> peak_r
+                w.deck(w_c0, w_c1, r0, thick=2, ch="=")
+                w.wall(w_wall, peak_r + 1, rows - 1, ch="|")
+                _connect_climb(
+                    w, rng, w_c0, w_c1, r0, peak_r,
+                    spiked=spiked_tall, allow_vsaw=(stage_idx >= 6),
+                )
+                w.note(cfg["climb_label"], w_c0, w_c1, r0, peak_r)
+                w.deck(w_c1, w_wall + 1, peak_r, thick=1, ch="=")
+                w.run_floor(w_wall + 1, w_wall + 2, peak_r)
 
-            # Sky Bridge over div_c into Far-East Slalom Drop Chute
-            w.deck(div_c - 1, div_c + 1, usable_top, thick=1, ch="=")
-            ch_c0, ch_c1 = div_c + 1, arena_c0 - 2
-            _connect_drop(w, ch_c0, ch_c1, usable_top, usable_bot, spiked=(stage_idx >= 6))
-            w.note(cfg["drop_label"], ch_c0, ch_c1, usable_top, usable_bot)
+                # High Central Sky Bridge (w_wall + 3 .. mid_drop_c0 - 1)
+                mid_drop_c0 = 62
+                mid_drop_c1 = mid_drop_c0 + shaft_w - 1
+                r1 = _place_span(
+                    w_wall + 3, mid_drop_c0 - 1, peak_r, +1, 0.42,
+                    r_max_cap=peak_r + 6,
+                )
+                # Deep Central Canyon Plunge (mid_drop_c0 .. mid_drop_c1): r1 -> r_low
+                r_low = rows - 7
+                w.wall(mid_drop_c1 + 1, min(r1, r_low), r_low - 6, ch="|")
+                _connect_drop(w, mid_drop_c0, mid_drop_c1, r1, r_low, spiked=(stage_idx >= 6))
+                w.note(cfg["drop_label"], mid_drop_c0, mid_drop_c1, r1, r_low)
+                w.run_floor(mid_drop_c0, mid_drop_c1 + 2, r_low)
+
+                # East Low-Valley Gauntlet (mid_drop_c1 + 3 .. div_c - 1) straight toward Portal/Arena!
+                r2 = _place_span(mid_drop_c1 + 3, div_c - 1, r_low, +1, 0.78)
+                # Smooth multi-step bridge from valley exit (div_c - 1, r2) up/down to arena_floor (usable_bot)
+                w.run_floor(div_c - 1, div_c + 1, r2)
+                if r2 > usable_bot:
+                    # Gentle stair-up into portal/arena floor
+                    mid_step_r = (r2 + usable_bot) // 2
+                    w.oneway(div_c, div_c + 2, mid_step_r)
+                else:
+                    w.oneway(div_c, div_c + 2, usable_bot)
+            else:
+                # 128x52 Z-Route + Mega-Climb (4x2.2 screens, 100% shortcut-proof!)
+                mid_c = max(36, (8 + div_c) // 2)
+                # Floor 0 (r=start_r, L->R: 8 .. mid_c - shaft_w)
+                r0 = _place_span(8, mid_c - shaft_w, start_r, +1, 0.15)
+                # Mid Drop Chute (mid_c - shaft_w + 1 .. mid_c): r0 -> rows - 7
+                r_low = rows - 7
+                w.wall(mid_c + 1, min(r0, r_low), r_low - 6, ch="|")
+                _connect_drop(w, mid_c - shaft_w + 1, mid_c, r0, r_low, spiked=(stage_idx >= 6))
+                w.note(cfg["drop_label"], mid_c - shaft_w + 1, mid_c, r0, r_low)
+                w.run_floor(mid_c - shaft_w + 1, mid_c + 2, r_low)
+
+                # Floor 1 (r=r_low, L->R: mid_c + 3 .. div_c - shaft_w - 1)
+                r1 = _place_span(mid_c + 3, div_c - shaft_w - 1, r_low, +1, 0.55)
+                # East 34-Row Mega-Climb (div_c - shaft_w .. div_c - 1): r1 -> usable_top
+                w.deck(div_c - shaft_w, div_c - 1, r1, thick=2, ch="=")
+                w.wall(div_c, usable_top + 1, rows - 1, ch="|")  # Solid divider sealing boss drop chute!
+                _connect_climb(
+                    w, rng, div_c - shaft_w, div_c - 1, r1, usable_top,
+                    spiked=spiked_tall, allow_vsaw=(stage_idx >= 6),
+                )
+                w.note(cfg["climb_label"], div_c - shaft_w, div_c - 1, r1, usable_top)
+
+                # Sky Bridge over div_c into Far-East Slalom Drop Chute
+                w.deck(div_c - 1, div_c + 1, usable_top, thick=1, ch="=")
+                ch_c0, ch_c1 = div_c + 1, arena_c0 - 2
+                _connect_drop(w, ch_c0, ch_c1, usable_top, usable_bot, spiked=(stage_idx >= 6))
+                w.note(cfg["drop_label"], ch_c0, ch_c1, usable_top, usable_bot)
         else:
             # 96x68 (or 64x80+) 3-Floor Full-Width Spiral (100% shortcut-proof!)
             r_mid = max(usable_top + 13, (start_r + usable_top) // 2)

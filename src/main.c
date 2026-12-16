@@ -1199,7 +1199,8 @@ void main(void) {
            last frame's complete scroll instead of flashing (0,0). Banner
            states still set scroll (0,0) below. */
         if (shake_tmr > 0) shake_tmr--;
-        if (game_mode == MODE_ADVENTURE && adv.rows > 26 && game_state == STATE_PLAY) {
+        if (game_mode == MODE_ADVENTURE && adv.rows > 26 &&
+            (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
         } else if (shake_tmr > 0) {
             if (game_mode == MODE_ADVENTURE && (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
                 scroll(0, 0);
@@ -1240,6 +1241,7 @@ void main(void) {
                 if (game_mode == MODE_ADVENTURE) {
                     render_sprites();
                     if (adv.rows <= 26) adv_arm_split();
+                    else bank_tall_scroll();
                 }
                 ppu_on_all();
                 continue;

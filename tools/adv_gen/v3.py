@@ -1871,21 +1871,11 @@ def generate_flat_world_v3(
                 last_err = f"too gentle for late stage ({tech_hops} tech hops)"
                 continue
 
-        if stage_idx >= 5:
-            chks3 = _pick_three_checkpoints(grid, val, boss_col, hazards, enemies)
-            if chks3 is None:
-                last_err = "no checkpoint"
-                continue
-            chk, chk2, chk3 = chks3
-        elif stage_idx >= 4:
-            chks = _pick_two_checkpoints(grid, val, boss_col, hazards, enemies)
-            if chks is None:
-                last_err = "no checkpoint"
-                continue
-            chk, chk2 = chks
-            chk3 = (0, 0)
+        # Strictly one checkpoint per stage (~20s before the boss in Zone 1; Zone 0 -> Portal is already the midpoint save).
+        if portal_exit:
+            chk, chk2, chk3 = (0, 0), (0, 0), (0, 0)
         else:
-            chk_one = _pick_checkpoint(grid, val, boss_col, hazards, enemies)
+            chk_one = _pick_checkpoint(grid, val, boss_col, hazards, enemies, target_prog=0.68)
             if chk_one is None:
                 last_err = "no checkpoint"
                 continue
@@ -2489,21 +2479,11 @@ def generate_tall_world_v3(
         if not val.passed:
             last_err = val.reason
             continue
-        if stage_idx >= 5:
-            chks3 = _pick_three_checkpoints(grid, val, goal_col, hazards, enemies)
-            if chks3 is None:
-                last_err = "no checkpoint"
-                continue
-            chk, chk2, chk3 = chks3
-        elif stage_idx >= 4:
-            chks = _pick_two_checkpoints(grid, val, goal_col, hazards, enemies)
-            if chks is None:
-                last_err = "no checkpoint"
-                continue
-            chk, chk2 = chks
-            chk3 = (0, 0)
+        # Strictly one checkpoint per stage (~20s before the boss in Zone 1; Zone 0 -> Portal is already the midpoint save).
+        if portal_exit:
+            chk, chk2, chk3 = (0, 0), (0, 0), (0, 0)
         else:
-            chk_one = _pick_checkpoint(grid, val, goal_col, hazards, enemies)
+            chk_one = _pick_checkpoint(grid, val, goal_col, hazards, enemies, target_prog=0.68)
             if chk_one is None:
                 last_err = "no checkpoint"
                 continue

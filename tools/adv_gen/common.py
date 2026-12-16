@@ -592,15 +592,24 @@ def _pick_checkpoint(
     boss_col: int,
     hazards: list[HazardSpec],
     enemies: list[EnemySpec],
+    target_prog: float = 0.68,
 ) -> tuple[int, int] | None:
-    """Safest mid-stage checkpoint ledge, in world pixels, or None."""
-    mid_col = boss_col // 2
-    cand_chk: list[tuple[int, int, int, int]] = []
+    """Safest single checkpoint ledge ~20s before the boss (target_prog along validated path)."""
+    spine_pos: dict[tuple[int, int, int], float] = {}
+    n_edges = max(1, len(val.path_edges))
+    for idx, edge in enumerate(val.path_edges):
+        k = (edge.dst.row, edge.dst.c_start, edge.dst.c_end)
+        if k not in spine_pos:
+            spine_pos[k] = (idx + 1) / float(n_edges)
+
+    cand_chk: list[tuple[int, float, int, int]] = []
     for li in val.visited_indices:
         ld = val.ledges[li]
-        if ld.c_end < 12 or ld.c_start > boss_col - 12 or ld.row < 6:
+        if ld.c_end < 12 or ld.c_start > boss_col - 10 or ld.row < 6:
             continue
-        for c in range(max(10, ld.c_start + 1), min(boss_col - 10, ld.c_end - 1) + 1):
+        k = (ld.row, ld.c_start, ld.c_end)
+        prog = spine_pos.get(k, min(0.92, max(0.08, ld.c_start / max(1, boss_col))))
+        for c in range(max(10, ld.c_start + 1), min(boss_col - 8, ld.c_end - 1) + 1):
             if grid.tile_at_rc(ld.row, c) in ("C", "S"):
                 continue
             if any(grid.col_at_rc(ld.row - dr, c) >= COL_SPIKE for dr in range(1, 5)):
@@ -612,7 +621,7 @@ def _pick_checkpoint(
             if haz_near or en_near:
                 continue
             kind_pen = 0 if ld.kind == COL_SOLID else 1
-            cand_chk.append((kind_pen, abs(c - mid_col), cx, cy))
+            cand_chk.append((kind_pen, abs(prog - target_prog), cx, cy))
     if not cand_chk:
         return None
     cand_chk.sort()

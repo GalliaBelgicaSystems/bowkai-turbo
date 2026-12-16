@@ -12,11 +12,12 @@
    - 3rd Checkpoint Flagpole (adv_chk3_x/y/hit) for extra-long stages */
 #include "game.h"
 #include "sfx.h"
-#include "adv_col_lut.h"
 
 extern unsigned char __fastcall__ fast_b13_tile_at(unsigned char row);
 extern unsigned char __fastcall__ fast_b13_plr_tiles(void);
 extern unsigned char __fastcall__ fast_b13_step_ent(void);
+extern void __fastcall__ fast_b13_step_plats(void);
+extern unsigned char __fastcall__ fast_b13_step_icicles(void);
 extern void __fastcall__ fast_b13_oam(void);
 extern unsigned char __fastcall__ fast_b13_find_tile(unsigned char row);
 
@@ -64,11 +65,11 @@ static unsigned char sw_r[MAX_SW_GATES]; /* bit 7 = kind (0:'D', 1:'d'), bits 0.
 static unsigned char sw_flags;
 static unsigned char sw_q_idx;
 
-static unsigned char ic_cnt;
-static unsigned char ic_c[MAX_ICICLES];
-static unsigned char ic_r[MAX_ICICLES];
-static unsigned char ic_dy[MAX_ICICLES];
-static unsigned char ic_st[MAX_ICICLES]; /* bits 6..7 = state (0..3), bits 0..5 = timer */
+unsigned char ic_cnt;
+unsigned char ic_c[MAX_ICICLES];
+unsigned char ic_r[MAX_ICICLES];
+unsigned char ic_dy[MAX_ICICLES];
+unsigned char ic_st[MAX_ICICLES]; /* bits 6..7 = state (0..3), bits 0..5 = timer */
 
 static unsigned char b13_spr_cd;
 
@@ -103,16 +104,6 @@ static unsigned int b13_row_off(unsigned char r) {
     if (adv.cols > 96)  return (unsigned int)r << 7;
     if (adv.cols > 64)  return ((unsigned int)r << 6) + ((unsigned int)r << 5);
     return (unsigned int)r << 6;
-}
-
-static unsigned char b13_tile_solid_rc(unsigned char c, unsigned char r) {
-    unsigned char t;
-    if (c >= adv.cols || r >= adv.rows) return 1;
-    t = arena_map[b13_row_off(r) + c];
-    if (adv_custom_chr && t >= 0x60 && t < adv_rbounds[0]) return 1;
-    if (t >= 0x80) return (t == TILE_TARGET || t == TILE_GATE) ? 1 : 0;
-    if (t < 0x10)  return (t == TILE_CRUMBLE || t == TILE_ICE) ? 1 : 0;
-    return adv_col_lut_class[t & 0x0F] >= COL_SOLID;
 }
 
 static void b13_queue_tile(unsigned char cc, unsigned char cr, unsigned char tile) {
@@ -259,57 +250,6 @@ static void adv_celeste_switch_b13(void) {
     bank_sfx(SFX_POWERUP);
 }
 
-/* Step one moving platform (kind 4=HZ_PLAT horiz, 5=HZ_VPLAT vert) and carry player if riding! */
-static void b13_step_one_plat(unsigned char kind, unsigned int *px_p, unsigned int *py_p,
-                              signed char *vx_p, unsigned int minv, unsigned int maxv) {
-    signed char spd = *vx_p;
-    unsigned int oldx = *px_p, oldy = *py_p, u1, u2;
-    signed char dvx = 0;
-    if (spd == 0) spd = 1;
-
-    if (kind == HZ_PLAT) {
-        if (spd > 0) {
-            u1 = oldx + (unsigned char)spd;
-            if (u1 >= maxv) { u1 = maxv; *vx_p = (signed char)(-spd); }
-        } else {
-            u2 = (unsigned char)(-spd);
-            if (oldx <= minv + u2) { u1 = minv; *vx_p = (signed char)(-spd); }
-            else u1 = oldx - u2;
-        }
-        *px_p = u1;
-        dvx = (signed char)((int)u1 - (int)oldx);
-        u2 = oldy;
-    } else {
-        if (spd > 0) {
-            u2 = oldy + (unsigned char)spd;
-            if (u2 >= maxv) { u2 = maxv; *vx_p = (signed char)(-spd); }
-        } else {
-            u1 = (unsigned char)(-spd);
-            if (oldy <= minv + u1) { u2 = minv; *vx_p = (signed char)(-spd); }
-            else u2 = oldy - u1;
-        }
-        *py_p = u2;
-    }
-
-    if (!p_alive[0] || p_vy[0] < 0) return;
-    if (adv.px + PLR_W > oldx && adv.px < oldx + 24U &&
-        adv.py + PLR_H + 2U >= oldy && adv.py + PLR_H <= oldy + 7U) {
-        unsigned int nx = (unsigned int)((int)adv.px + dvx);
-        unsigned int ny = u2 - PLR_H;
-        if (dvx != 0 && ny >= ARENA_Y_TOP) {
-            unsigned char cr = (unsigned char)((ny + 6 - ARENA_Y_TOP) >> 3);
-            unsigned char cc = (unsigned char)(((dvx > 0) ? (nx + PLR_W - 1) : nx) >> 3);
-            if (b13_tile_solid_rc(cc, cr)) nx = adv.px;
-        }
-        adv.px = nx;
-        adv.py = ny;
-        p_vy[0] = 0;
-        p_ground[0] = 1;
-        p_coyote[0] = 6;
-        p_airjump[0] = 1;
-    }
-}
-
 /* fn = 1: Per-frame tick (called from adv_step_b1 when !adv.boss_lock). */
 static void adv_celeste_step_b13(void) {
     unsigned char i, t, m;
@@ -429,71 +369,27 @@ static void adv_celeste_step_b13(void) {
         }
     }
 
-    /* 5. Moving Track Platforms (HZ_PLAT=4, HZ_VPLAT=5 in slots 0..7) */
-    if (m & B13_PLAT) {
-        for (i = 0; i < MAX_ADV_HAZARDS; i++) {
-            t = adv.ah_active[i];
-            if (t >= HZ_PLAT) {
-                b13_step_one_plat(t, &adv.ah_x[i], &adv.ah_y[i],
-                                  &adv.ah_vx[i], adv.ah_minx[i], adv.ah_maxx[i]);
-            }
-        }
-        for (i = 0; i < MAX_ADV_HAZARDS_EX; i++) {
-            t = ah2_active[i];
-            if (t >= HZ_PLAT) {
-                b13_step_one_plat(t, &ah2_x[i], &ah2_y[i],
-                                  &ah2_vx[i], ah2_minx[i], ah2_maxx[i]);
-            }
-        }
-    }
+    /* 5. Moving Track Platforms (HZ_PLAT=4, HZ_VPLAT=5 in slots 0..7, ASM ~150 cyc/plat!) */
+    if (m & B13_PLAT) fast_b13_step_plats();
 
-    /* 6. Falling Icicles (TILE_ICICLE_DN: shake -> detach -> fall -> shatter -> respawn) */
+    /* 6. Falling Icicles (ASM ~280 cyc total; C handles rare state transitions only) */
     if (m & B13_ICICLE) {
-        px0 = adv.px + 6;
-        py0 = adv.py;
-        for (i = 0; i < ic_cnt; i++) {
-            unsigned char st = (unsigned char)(ic_st[i] >> 6);
-            unsigned char tm = (unsigned char)(ic_st[i] & 0x3F);
-            u1 = ((unsigned int)ic_c[i] << 3) + 4;
-            u2 = ARENA_Y_TOP + ((unsigned int)ic_r[i] << 3);
-            if (st == 0) {
-                if (p_alive[0] && px0 + 22U > u1 && px0 < u1 + 22U &&
-                    py0 > u2 && py0 < u2 + 116U) {
-                    ic_st[i] = (unsigned char)((1 << 6) | 14);
-                    ic_dy[i] = 0;
-                }
-            } else if (st == 1) {
-                if (--tm == 0) {
-                    ic_st[i] = (unsigned char)(2 << 6);
-                    b13_queue_tile(ic_c[i], ic_r[i], TILE_EMPTY);
-                    bank_sfx(SFX_SHOOT);
-                } else {
-                    ic_st[i] = (unsigned char)((1 << 6) | tm);
-                }
-            } else if (st == 2) {
-                if (ic_dy[i] < 248) ic_dy[i] += 3;
-                u2 += ic_dy[i];
-                if (p_alive[0] && p_invuln[0] == 0 &&
-                    adv.px + PLR_W > u1 - 3U && adv.px < u1 + 3U &&
-                    adv.py + PLR_H > u2 && adv.py < u2 + 8U) {
-                    bank_hurt_player(0);
-                    ic_st[i] = (unsigned char)((3 << 6) | 45);
-                    b13_spawn_pt(u1 - 4U, u2, SPR_PUFF_S, 3);
-                } else {
-                    unsigned char fr = (unsigned char)((u2 + 7U - ARENA_Y_TOP) >> 3);
-                    if (ic_dy[i] >= 248 || fr >= adv.rows || b13_tile_solid_rc(ic_c[i], fr)) {
-                        ic_st[i] = (unsigned char)((3 << 6) | 45);
-                        b13_spawn_pt(u1 - 4U, u2, SPR_PUFF_S, 3);
-                        bank_sfx(SFX_BREAK);
-                    }
-                }
-            } else {
-                if ((frame_cnt & 3) == 0) {
-                    if (--tm == 0) {
-                        ic_st[i] = 0;
+        t = fast_b13_step_icicles();
+        if (t) {
+            if (t & 0x80) bank_hurt_player(0);
+            for (i = 0; i < ic_cnt; i++) {
+                if (t & (unsigned char)(1 << i)) {
+                    unsigned char st = (unsigned char)(ic_st[i] >> 6);
+                    if (st == 2) {
+                        b13_queue_tile(ic_c[i], ic_r[i], TILE_EMPTY);
+                        bank_sfx(SFX_SHOOT);
+                    } else if (st == 3) {
+                        b13_spawn_pt((unsigned int)ic_c[i] << 3,
+                                     ARENA_Y_TOP + ((unsigned int)ic_r[i] << 3) + ic_dy[i],
+                                     SPR_PUFF_S, 3);
+                        if (!(t & 0x80)) bank_sfx(SFX_BREAK);
+                    } else if (st == 0) {
                         b13_queue_tile(ic_c[i], ic_r[i], adv_custom_chr ? 0x8C : TILE_ICICLE_DN);
-                    } else {
-                        ic_st[i] = (unsigned char)((3 << 6) | tm);
                     }
                 }
             }
@@ -544,67 +440,9 @@ static void adv_celeste_step_b13(void) {
     }
 }
 
-static void b13_draw_one_plat(unsigned int wx, unsigned int wy, unsigned char pal) {
-    unsigned char sy = b13_clip_sy(wy), sx;
-    if (sy >= 224) return;
-    zp_sy = sy;
-    /* Left cap + pulley wheel (0x3A in pt1_adv_enemies) */
-    sx = b13_clip_sx(wx);
-    if (sx < 248) { zp_sx = sx; zp_st = SPR_CROWN; zp_sa = pal; fast_spr(); }
-    /* Center plank/truss girder (0x42 in pt1_adv_enemies) */
-    sx = b13_clip_sx(wx + 8U);
-    if (sx < 248) { zp_sx = sx; zp_st = SPR_CHEST; zp_sa = pal; fast_spr(); }
-    /* Mirrored right cap + pulley wheel (0x3A | OAM_FLIP_H) */
-    sx = b13_clip_sx(wx + 16U);
-    if (sx < 248) { zp_sx = sx; zp_st = SPR_CROWN; zp_sa = (unsigned char)(pal | 0x40); fast_spr(); }
-}
-
-static void adv_celeste_oam_extra(void) {
-    unsigned char i, k, m;
-    if (adv.boss_lock) return;
-    m = adv_b13_mask;
-    if (m & B13_PLAT) {
-        for (i = 0; i < MAX_ADV_HAZARDS; i++) {
-            k = adv.ah_active[i];
-            if (k >= HZ_PLAT) {
-                b13_draw_one_plat(adv.ah_x[i], adv.ah_y[i], (k == HZ_VPLAT) ? 3 : 2);
-            }
-        }
-        for (i = 0; i < MAX_ADV_HAZARDS_EX; i++) {
-            k = ah2_active[i];
-            if (k >= HZ_PLAT) {
-                b13_draw_one_plat(ah2_x[i], ah2_y[i], (k == HZ_VPLAT) ? 3 : 2);
-            }
-        }
-    }
-    if (m & B13_ICICLE) {
-        for (i = 0; i < ic_cnt; i++) {
-            k = (unsigned char)(ic_st[i] >> 6);
-            if (k == 1 || k == 2) {
-                unsigned int wx = (unsigned int)ic_c[i] << 3;
-                unsigned int wy = ARENA_Y_TOP + ((unsigned int)ic_r[i] << 3) + ic_dy[i];
-                unsigned char sx, sy;
-                if (k == 1 && (ic_st[i] & 2)) wx++;
-                sx = b13_clip_sx(wx);
-                sy = b13_clip_sy(wy);
-                if (sx < 248 && sy < 224) {
-                    zp_sx = sx;
-                    zp_sy = sy;
-                    zp_st = SPR_GHOST; /* 0x44 in pt1_adv_enemies: crisp falling icicle/stalactite */
-                    zp_sa = 3;
-                    fast_spr();
-                }
-            }
-        }
-    }
-}
-
 void __fastcall__ adv_b13_dispatch(unsigned char fn) {
     if (fn == 0)      adv_celeste_init_b13();
     else if (fn == 1) adv_celeste_step_b13();
     else if (fn == 2) adv_celeste_switch_b13();
-    else {
-        fast_b13_oam();
-        adv_celeste_oam_extra();
-    }
+    else              fast_b13_oam();
 }

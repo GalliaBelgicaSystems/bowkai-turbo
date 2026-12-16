@@ -227,12 +227,12 @@ const unsigned char adv_stage_6_rle[737] = {
 const unsigned char adv_b4_cols[7] = { 248, 232, 232, 128, 252, 128, 252 };
 const unsigned char adv_b4_rows[7] = { 26, 26, 26, 52, 26, 52, 26 };
 const unsigned char adv_b4_boss_col[7] = { 216, 200, 200, 96, 220, 96, 220 };
-const unsigned int  adv_b4_chk_x[7] = { 872, 800, 752, 352, 552, 664, 384 };
-const unsigned int  adv_b4_chk_y[7] = { 178, 114, 138, 338, 122, 242, 186 };
-const unsigned int  adv_b4_chk2_x[7] = { 0, 0, 0, 0, 1192, 456, 912 };
-const unsigned int  adv_b4_chk2_y[7] = { 0, 0, 0, 0, 90, 258, 162 };
-const unsigned int  adv_b4_chk3_x[7] = { 0, 0, 0, 0, 0, 664, 1320 };
-const unsigned int  adv_b4_chk3_y[7] = { 0, 0, 0, 0, 0, 82, 162 };
+const unsigned int  adv_b4_chk_x[7] = { 872, 800, 752, 672, 1192, 336, 1192 };
+const unsigned int  adv_b4_chk_y[7] = { 178, 114, 138, 186, 90, 378, 162 };
+const unsigned int  adv_b4_chk2_x[7] = { 0, 0, 0, 0, 0, 0, 0 };
+const unsigned int  adv_b4_chk2_y[7] = { 0, 0, 0, 0, 0, 0, 0 };
+const unsigned int  adv_b4_chk3_x[7] = { 0, 0, 0, 0, 0, 0, 0 };
+const unsigned int  adv_b4_chk3_y[7] = { 0, 0, 0, 0, 0, 0, 0 };
 
 static const AdvEnDef adv_b4_en_data[7][10] = {
     {

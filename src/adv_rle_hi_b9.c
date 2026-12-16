@@ -367,12 +367,12 @@ static const unsigned char * const b9_rle_tbl[5] = { adv_stage_7_rle, adv_stage_
 static const unsigned char b9_cols[5] = { 252, 96, 96, 96, 96 };
 static const unsigned char b9_rows[5] = { 26, 68, 68, 68, 68 };
 static const unsigned char b9_boss_col[5] = { 220, 64, 64, 64, 64 };
-static const unsigned int  b9_chk_x[5] = { 504, 392, 120, 80, 160 };
-static const unsigned int  b9_chk_y[5] = { 138, 226, 298, 474, 130 };
-static const unsigned int  b9_chk2_x[5] = { 824, 80, 80, 424, 424 };
-static const unsigned int  b9_chk2_y[5] = { 74, 106, 506, 266, 90 };
-static const unsigned int  b9_chk3_x[5] = { 1352, 424, 176, 464, 376 };
-static const unsigned int  b9_chk3_y[5] = { 90, 90, 514, 514, 226 };
+static const unsigned int  b9_chk_x[5] = { 1136, 424, 352, 424, 376 };
+static const unsigned int  b9_chk_y[5] = { 106, 90, 482, 266, 226 };
+static const unsigned int  b9_chk2_x[5] = { 0, 0, 0, 0, 0 };
+static const unsigned int  b9_chk2_y[5] = { 0, 0, 0, 0, 0 };
+static const unsigned int  b9_chk3_x[5] = { 0, 0, 0, 0, 0 };
+static const unsigned int  b9_chk3_y[5] = { 0, 0, 0, 0, 0 };
 
 static const AdvEnDef adv_b9_en_data[5][10] = {
     {

@@ -1581,16 +1581,18 @@ end
 local function run_boss_defeat(stand_py, expect_type, expect_cols, wait_victory, expect_air, tall)
     enter_zone1_if_portal()
     check_zone_scroll_integrity(false)
-    -- On later stages (stage >= 4), verify 2nd checkpoint is present and triggerable
+    -- Strictly one checkpoint per stage (in Zone 1, ~20s before boss): verify chk1 triggers and chk2 is absent
     if memory.readbyte(ADV_BASE + OFF_STAGE) >= 4 then
-        local c2x = read_u16(ADV_BASE + OFF_CHK2_X)
-        local c2y = read_u16(ADV_BASE + OFF_CHK2_Y)
-        check(c2x > 0, "Expected 2nd checkpoint on late stage")
-        write_u16(ADV_BASE + OFF_PX, c2x)
-        write_u16(ADV_BASE + OFF_PY, c2y)
+        local c1x = read_u16(ADV_BASE + OFF_CHK_X)
+        local c1y = read_u16(ADV_BASE + OFF_CHK_Y)
+        check(c1x > 0 and read_u16(ADV_BASE + OFF_CHK2_X) == 0,
+            string.format("Expected single checkpoint on stage %d (chk1=%d chk2=%d)",
+                memory.readbyte(ADV_BASE + OFF_STAGE) + 1, c1x, read_u16(ADV_BASE + OFF_CHK2_X)))
+        write_u16(ADV_BASE + OFF_PX, c1x)
+        write_u16(ADV_BASE + OFF_PY, c1y)
         memory.writebyte(ADDR_P_INVULN, 20)
         step_n(2)
-        check(math.floor(memory.readbyte(ADV_BASE + OFF_CHK_HIT) / 2) % 2 == 1, "Expected 2nd checkpoint trigger bit 1")
+        check(memory.readbyte(ADV_BASE + OFF_CHK_HIT) % 2 == 1, "Expected single checkpoint trigger bit 0")
     end
     local exp_cam = (expect_cols - 32) * 8
     check(memory.readbyte(ADV_BASE + OFF_COLS) == expect_cols,

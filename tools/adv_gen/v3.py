@@ -1289,7 +1289,7 @@ FLAT_THEMES: dict[str, dict] = {
             "floating_isles",
         ],
     },
-    # Stage 5: Frost Temple (Z0 & Z1) — introduces Ice momentum, Crumble blocks, Springs & Dash Crystals!
+    # Stage 5: Frost Temple (Z0 & Z1) — Ice Biome II: icy slopes, momentum runs, crumble blocks, springs & crystals!
     "market": {
         "allow_haz": True,
         "allow_archers": True,
@@ -1300,13 +1300,13 @@ FLAT_THEMES: dict[str, dict] = {
         "ice_theme": True,
         "pool": [
             "ice_momentum_run",
+            "stepped_ridge",
             "crumble_sprint",
             "spring_vault",
             "saw_catwalk",
             "dash_to_wall_climb",
             "crystal_dash_chain",
             "strawberry_alcove",
-            "target_switch_gate",
         ],
     },
     "frost_outer": {
@@ -1319,12 +1319,12 @@ FLAT_THEMES: dict[str, dict] = {
         "ice_theme": True,
         "pool": [
             "ice_momentum_run",
+            "stepped_ridge",
             "crumble_sprint",
             "spring_vault",
             "spike_pillar_gauntlet",
             "overhang_lip_climb",
             "rooftop_lanes",
-            "dash_chasm",
             "strawberry_alcove",
         ],
     },
@@ -1717,35 +1717,35 @@ def _connect_drop(
 TALL_PLANS: dict[str, dict] = {
     "spire_approach": {
         "n_floors": 3,
-        "pool": ["stepped_ridge", "saw_catwalk", "crumble_sprint", "spring_vault", "wall_jump_chimney"],
+        "pool": ["ice_momentum_run", "stepped_ridge", "crumble_sprint", "spring_vault", "wall_jump_chimney", "saw_catwalk"],
         "plunge": False,
         "climb_label": "spire_stairs",
         "drop_label": "spire_drop",
-        "ice_theme": False,
+        "ice_theme": True,
     },
     "spire_tower": {
         "n_floors": 3,
-        "pool": ["stepped_ridge", "saw_catwalk", "wall_jump_chimney", "overhang_lip_climb", "spring_vault", "ziggurat_keep"],
+        "pool": ["ice_momentum_run", "stepped_ridge", "saw_catwalk", "wall_jump_chimney", "overhang_lip_climb", "spring_vault", "crumble_sprint"],
         "plunge": False,
         "climb_label": "spire_stairs",
         "drop_label": "spire_drop",
-        "ice_theme": False,
+        "ice_theme": True,
     },
     "sky_approach": {
         "n_floors": 3,
-        "pool": ["crumble_sprint", "spring_vault", "crystal_dash_chain", "floating_isles", "strawberry_alcove"],
+        "pool": ["ice_momentum_run", "stepped_ridge", "crumble_sprint", "spring_vault", "crystal_dash_chain", "floating_isles", "strawberry_alcove"],
         "plunge": False,
         "climb_label": "sky_ascent",
         "drop_label": "sky_drop",
-        "ice_theme": False,
+        "ice_theme": True,
     },
     "sky_shrine": {
         "n_floors": 3,
-        "pool": ["crumble_sprint", "wall_bounce_abyss", "firebar_crossing", "spring_vault", "crystal_dash_chain", "spike_pillar_gauntlet"],
+        "pool": ["ice_momentum_run", "stepped_ridge", "crumble_sprint", "wall_bounce_abyss", "firebar_crossing", "spring_vault", "crystal_dash_chain"],
         "plunge": False,
         "climb_label": "sky_ascent",
         "drop_label": "sky_drop",
-        "ice_theme": False,
+        "ice_theme": True,
     },
     "pagoda_outer": {
         "n_floors": 3,

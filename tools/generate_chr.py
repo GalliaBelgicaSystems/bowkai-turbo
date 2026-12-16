@@ -5053,6 +5053,11 @@ def build_chr():
                     _raw_bank = _bf.read()
                 if len(_raw_bank) == 4096:
                     _chr_mut[_b * 4096 : (_b + 1) * 4096] = _raw_bank
+                    # Preserve our SMB/Celeste tiles (< > C I S at 0x0B..0x0F) in blank low slots of custom banks
+                    for _ci in range(0x0B, 0x10):
+                        _co = _b * 4096 + _ci * 16
+                        if not any(_chr_mut[_co : _co + 16]):
+                            _chr_mut[_co : _co + 16] = pt0_ice[_ci]
                     _ct_cnt += 1
         if _ct_cnt:
             # Build custom parallax cloud sprite R5 slices (bank 63 chunks 252=hero, 253=Daitengu boss)

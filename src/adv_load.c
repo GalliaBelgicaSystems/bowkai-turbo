@@ -293,7 +293,7 @@ void adv_load_stage_b2(unsigned char stage) {
         static const unsigned char hero_trav_b2[4] = { 13, 21, 22, 23 };
         static const unsigned char hero_r2_b2[4]   = { 52, 84, 88, 92 };
         static const unsigned char stage_chr0_tbl[ADV_STAGE_COUNT] = {
-            14, 46, 47, 16, 15, 18, 17, 16, 17, 16, 15, 18
+            14, 46, 47, 48, 48, 48, 17, 16, 17, 16, 15, 18
         };
         unsigned char bt = adv_boss_tbl[stage].type;
         unsigned char h = adv_hero & 3;

@@ -107,7 +107,7 @@ static void b13_trigger_crumble(unsigned char cc, unsigned char cr) {
     crm_c[free_i] = cc;
     crm_r[free_i] = cr;
     crm_tmr[free_i] = 24;
-    b13_queue_tile(cc, cr, TILE_CRUMBLE_SHK);
+    b13_queue_tile(cc, cr, adv_custom_chr ? 0x69 : TILE_CRUMBLE_SHK);
 }
 
 /* fn = 0: Stage load init (PPU off) — scan Celeste tiles/entities and set adv_b13_mask. */
@@ -130,10 +130,11 @@ static void adv_celeste_init_b13(void) {
         if (ah2_active[c]) mask |= B13_EX_HZ;
     }
     if (adv_chk3_x) mask |= B13_CHK3;
-    if (!adv_custom_chr) {
+    if (!adv_custom_chr || adv.stage >= 3) {
         unsigned int stride = (adv.rows <= 26) ? 256U : ((adv.cols > 96) ? 128U : ((adv.cols > 64) ? 96U : 64U));
         unsigned char cols = adv.cols;
         unsigned char rows = adv.rows;
+        unsigned char cust = adv_custom_chr;
         b13_rp = arena_map;
         for (b13_r = 0; b13_r < rows; b13_r++) {
             for (b13_c = 0; b13_c < cols; b13_c++) {
@@ -141,7 +142,8 @@ static void adv_celeste_init_b13(void) {
                 if (!t) continue;
                 if (t == TILE_CRUMBLE || t == TILE_ICE || t == TILE_SPRING) {
                     mask |= B13_TILES;
-                } else if (t == TILE_GATE) {
+                    if (cust) { b13_r = rows; break; }
+                } else if (!cust && t == TILE_GATE) {
                     mask |= B13_TILES;
                     if (sw_cnt < MAX_SW_GATES) {
                         sw_c[sw_cnt] = b13_c;
@@ -194,10 +196,13 @@ static void b13_step_vsaw(unsigned int *hx, unsigned int *hy, signed char *hvx,
 static void adv_celeste_step_b13(void) {
     unsigned char i, t1, t2;
     unsigned char m = adv_b13_mask;
-    unsigned int px0 = adv.px, py0 = adv.py;
+    unsigned int px0, py0;
 
     if (adv.boss_lock) return;
+    px0 = adv.px;
+    py0 = adv.py;
 
+    if (m) {
     /* 1..3. Slippery Ice, Bounce Springs, Crumble Blocks (only if stage has Celeste tiles!) */
     if (m & B13_TILES) {
         if (p_ground[0] &&
@@ -357,11 +362,13 @@ static void adv_celeste_step_b13(void) {
             }
         }
     }
+    } /* if (m) */
 
     /* 8. Checkpoints (chk1, chk2, chk3) — instant frame-1 trigger */
-    if (p_alive[0]) {
+    if (p_alive[0] && (((adv.chk_hit & 3) != 3) || ((m & B13_CHK3) && !adv_chk3_hit))) {
         unsigned char tall = (adv.rows > 26);
         unsigned char ci;
+        unsigned int pr = px0 + PLR_W;
         for (ci = 0; ci < 3; ci++) {
             unsigned int fx, fy;
             if (ci == 0) {
@@ -374,9 +381,9 @@ static void adv_celeste_step_b13(void) {
                 if (adv_chk3_hit || !adv_chk3_x) continue;
                 fx = adv_chk3_x; fy = adv_chk3_y;
             }
-            if (tall ? (px0 + PLR_W >= fx && px0 <= fx + 16 &&
+            if (tall ? (pr >= fx && px0 <= fx + 16 &&
                         py0 + PLR_H >= fy - 8 && py0 <= fy + 16)
-                     : (px0 + PLR_W >= fx)) {
+                     : (pr >= fx)) {
                 if (ci == 0) {
                     adv.chk_hit |= 1;
                     adv.chk_anim = adv_custom_chr ? 32 : 14;
@@ -435,9 +442,10 @@ static void b13_draw_haz(unsigned char kind, unsigned int hx, unsigned int hy,
 static void adv_celeste_oam_b13(void) {
     unsigned char i, sx, sy;
     unsigned char m = adv_b13_mask;
-    unsigned char tall = (adv.rows > 26);
+    unsigned char tall;
 
-    if (adv.boss_lock) return;
+    if (!m || adv.boss_lock) return;
+    tall = (adv.rows > 26);
 
     /* Vertical saws in slots 0..3 */
     if (m & B13_VSAW) {

@@ -34,7 +34,7 @@
 
 /* Per-stage Giant 22x10 Mt. Fuji / Volcano theme index (0=normal, 1=icy, 2=hellish, 3=sky) */
 static const unsigned char stage_fuji_theme[ADV_STAGE_COUNT] = {
-    0, 0, 0, 2, 1, 3, 2, 2, 2, 2, 1, 3
+    0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 1, 3
 };
 
 /* Prop IDs for per-stage grounded variety recipes */

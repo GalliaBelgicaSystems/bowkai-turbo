@@ -1182,13 +1182,15 @@ def _sp_moving_lift_chasm(ctx: _Ctx) -> int:
     if gap >= 15:
         ctx.plat(4, mid - 1, r, speed=1)
         ctx.plat(mid + 1, w - 5, r_exit, speed=-1)
-        if ctx.allow_haz and ctx.diff >= 0.45:
+        if ctx.allow_haz and ctx.diff >= 0.30:
             ctx.vsaw(mid, max(ctx.r_min - 2, r - 6), min(ctx.w.rows - 3, r + 2), speed=1)
         else:
             ctx.crystal(mid, min(r, r_exit) - 3)
     else:
         ctx.plat(4, w - 5, min(r, r_exit), speed=1)
-        if ctx.allow_bats:
+        if ctx.allow_haz and ctx.diff >= 0.30:
+            ctx.saw(4, w - 5, max(ctx.r_min + 2, min(r, r_exit) - 1), speed=1)
+        elif ctx.allow_bats:
             ctx.bat(6, w - 6, min(r, r_exit) - 4)
     if ctx.allow_archers and w >= 22:
         ctx.archer(w - 2, r_exit, perch=2)
@@ -1386,7 +1388,10 @@ def _sp_crumble_sky_run(ctx: _Ctx) -> int:
             ctx.crystal(dx + 1, rr - 3)
         dx += step
     if ctx.allow_haz:
-        ctx.vsaw(w // 2, max(ctx.r_min - 2, r - 6), min(ctx.w.rows - 3, r + 1), speed=1)
+        if ctx.rng.random() < 0.50:
+            ctx.saw(4, w - 5, max(ctx.r_min + 2, r - 1), speed=1)
+        else:
+            ctx.vsaw(w // 2, max(ctx.r_min - 2, r - 6), min(ctx.w.rows - 3, r + 1), speed=1)
     return r_exit
 
 
@@ -2028,7 +2033,7 @@ def _connect_drop(
 TALL_PLANS: dict[str, dict] = {
     "spire_approach": {
         "n_floors": 3,
-        "pool": ["moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "floating_isles", "strawberry_alcove", "ice_momentum_run"],
+        "pool": ["saw_catwalk", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "floating_isles", "strawberry_alcove", "ice_momentum_run"],
         "plunge": False,
         "climb_label": "spire_stairs",
         "drop_label": "spire_drop",
@@ -2037,7 +2042,7 @@ TALL_PLANS: dict[str, dict] = {
     },
     "spire_tower": {
         "n_floors": 3,
-        "pool": ["moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "ice_momentum_run", "spring_vault", "saw_catwalk", "strawberry_alcove"],
+        "pool": ["saw_catwalk", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "ice_momentum_run", "spring_vault", "strawberry_alcove"],
         "plunge": False,
         "climb_label": "spire_stairs",
         "drop_label": "spire_drop",
@@ -2046,25 +2051,25 @@ TALL_PLANS: dict[str, dict] = {
     },
     "sky_approach": {
         "n_floors": 3,
-        "pool": ["moving_lift_chasm", "bumper_pinball_chasm", "crystal_dash_chain", "crumble_sky_run", "floating_isles", "strawberry_alcove", "ice_momentum_run"],
+        "pool": ["saw_catwalk", "moving_lift_chasm", "bumper_pinball_chasm", "crystal_dash_chain", "crumble_sky_run", "floating_isles", "ice_momentum_run"],
         "plunge": False,
         "climb_label": "sky_ascent",
         "drop_label": "sky_drop",
         "ice_theme": True,
-        "tall_arch": "twin_peak",
+        "tall_arch": "open_mountain",
     },
     "sky_shrine": {
         "n_floors": 3,
-        "pool": ["moving_lift_chasm", "split_castle", "crumble_sky_run", "wall_bounce_abyss", "firebar_crossing", "bumper_pinball_chasm", "crystal_dash_chain"],
-        "plunge": False,
+        "pool": ["icicle_gauntlet", "saw_catwalk", "split_castle", "firebar_crossing", "crumble_sky_run", "wall_bounce_abyss", "crystal_dash_chain"],
+        "plunge": True,
         "climb_label": "sky_ascent",
         "drop_label": "sky_drop",
         "ice_theme": True,
-        "tall_arch": "z_dip",
+        "tall_arch": "abyss_descent",
     },
     "pagoda_outer": {
         "n_floors": 3,
-        "pool": ["icicle_gauntlet", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "spike_pillar_gauntlet", "vsaw_chimney", "low_ceil_hyper"],
+        "pool": ["icicle_gauntlet", "saw_catwalk", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "spike_pillar_gauntlet", "vsaw_chimney", "low_ceil_hyper"],
         "plunge": True,
         "climb_label": "pagoda_stairs",
         "drop_label": "pagoda_drop",
@@ -2073,7 +2078,7 @@ TALL_PLANS: dict[str, dict] = {
     },
     "pagoda": {
         "n_floors": 4,
-        "pool": ["icicle_gauntlet", "moving_lift_chasm", "split_castle", "firebar_crossing", "spike_pillar_gauntlet", "crumble_sky_run", "bumper_pinball_chasm"],
+        "pool": ["icicle_gauntlet", "saw_catwalk", "moving_lift_chasm", "split_castle", "firebar_crossing", "spike_pillar_gauntlet", "crumble_sky_run", "bumper_pinball_chasm"],
         "plunge": False,
         "climb_label": "pagoda_stairs",
         "drop_label": "pagoda_drop",
@@ -2082,7 +2087,7 @@ TALL_PLANS: dict[str, dict] = {
     },
     "ember_approach": {
         "n_floors": 3,
-        "pool": ["icicle_gauntlet", "onoff_archery_room", "moving_lift_chasm", "wall_bounce_abyss", "firebar_crossing", "crumble_sky_run", "air_breach_dash"],
+        "pool": ["icicle_gauntlet", "saw_catwalk", "onoff_archery_room", "moving_lift_chasm", "wall_bounce_abyss", "firebar_crossing", "crumble_sky_run", "air_breach_dash"],
         "plunge": False,
         "climb_label": "cavern_chimney",
         "drop_label": "cavern_chute",
@@ -2091,7 +2096,7 @@ TALL_PLANS: dict[str, dict] = {
     },
     "depths_plunge": {
         "n_floors": 4,
-        "pool": ["icicle_gauntlet", "onoff_archery_room", "moving_lift_chasm", "firebar_crossing", "wall_bounce_abyss", "crumble_sky_run", "bumper_pinball_chasm"],
+        "pool": ["icicle_gauntlet", "saw_catwalk", "onoff_archery_room", "moving_lift_chasm", "firebar_crossing", "wall_bounce_abyss", "crumble_sky_run", "bumper_pinball_chasm"],
         "plunge": True,
         "climb_label": "cavern_chimney",
         "drop_label": "cavern_chute",
@@ -2100,7 +2105,7 @@ TALL_PLANS: dict[str, dict] = {
     },
     "winter_approach": {
         "n_floors": 3,
-        "pool": ["onoff_archery_room", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "ice_momentum_run", "strawberry_alcove"],
+        "pool": ["saw_catwalk", "onoff_archery_room", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "ice_momentum_run", "strawberry_alcove"],
         "plunge": False,
         "climb_label": "palace_belfry",
         "drop_label": "palace_chute",
@@ -2109,7 +2114,7 @@ TALL_PLANS: dict[str, dict] = {
     },
     "twin_palace": {
         "n_floors": 4,
-        "pool": ["onoff_archery_room", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "firebar_crossing", "ice_momentum_run", "wall_bounce_abyss"],
+        "pool": ["saw_catwalk", "onoff_archery_room", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "firebar_crossing", "ice_momentum_run", "wall_bounce_abyss"],
         "plunge": False,
         "climb_label": "palace_belfry",
         "drop_label": "palace_chute",
@@ -2118,7 +2123,7 @@ TALL_PLANS: dict[str, dict] = {
     },
     "summit_approach": {
         "n_floors": 3,
-        "pool": ["onoff_archery_room", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "wall_bounce_abyss", "icicle_gauntlet"],
+        "pool": ["saw_catwalk", "onoff_archery_room", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "wall_bounce_abyss", "icicle_gauntlet"],
         "plunge": False,
         "climb_label": "summit_chimney",
         "drop_label": "summit_chute",
@@ -2127,7 +2132,7 @@ TALL_PLANS: dict[str, dict] = {
     },
     "celeste_summit": {
         "n_floors": 4,
-        "pool": ["onoff_archery_room", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "wall_bounce_abyss", "firebar_crossing", "icicle_gauntlet"],
+        "pool": ["saw_catwalk", "onoff_archery_room", "moving_lift_chasm", "bumper_pinball_chasm", "crumble_sky_run", "crystal_dash_chain", "wall_bounce_abyss", "firebar_crossing", "icicle_gauntlet"],
         "plunge": False,
         "climb_label": "summit_chimney",
         "drop_label": "summit_chute",
@@ -2284,7 +2289,8 @@ def generate_tall_world_v3(
             w.deck(c_cur - 1, c_cur + 1, r_cur, thick=1, ch="=")
             w.crystal(c_cur + 3, max(4, r_cur - 2))
             w.bat(mid_c + 2, arena_c0 - 12, max(4, r_mid - 4))
-            if stage_idx >= 5:
+            if stage_idx >= 3:
+                w.saw(mid_c + 6, min(arena_c0 - 14, mid_c + 24), max(6, r_mid - 1), speed=1)
                 w.vsaw(mid_c + 3, max(4, r_mid - 6), min(rows - 4, r_mid + 3), speed=1)
             while r_cur < usable_bot - 5:
                 r_cur = min(usable_bot - 3, r_cur + 7)
@@ -2320,6 +2326,8 @@ def generate_tall_world_v3(
 
             # Tier 2 (Deep Cavern Sprint, r=r_low, L->R: w_c1 + 3 .. arena_c0 - 4) straight into Portal/Boss!
             r2 = _place_span(w_c1 + 3, arena_c0 - 4, r_low, +1, 0.85, r_min_cap=r_low - 3, r_max_cap=r_low + 1)
+            if stage_idx >= 4:
+                w.saw(w_c1 + 8, min(arena_c0 - 8, w_c1 + 26), max(8, r_low - 1), speed=1)
             w.run_floor(arena_c0 - 4, arena_c0 - 2, r2)
             if r2 > usable_bot + 2:
                 w.oneway(arena_c0 - 4, arena_c0 - 2, (r2 + usable_bot) // 2)
@@ -2334,7 +2342,7 @@ def generate_tall_world_v3(
             w.wall(w_wall, usable_top + 1, rows - 1, ch="|")
             _connect_climb(
                 w, rng, w_c0, w_c1, r0, usable_top,
-                spiked=spiked_tall, allow_vsaw=(stage_idx >= 6),
+                spiked=spiked_tall, allow_vsaw=(stage_idx >= 4),
             )
             w.note(cfg["climb_label"], w_c0, w_c1, r0, usable_top)
             w.deck(w_c1, w_wall + 1, usable_top, thick=1, ch="=")
@@ -2361,7 +2369,7 @@ def generate_tall_world_v3(
             w.wall(w_wall, peak_r + 1, rows - 1, ch="|")
             _connect_climb(
                 w, rng, w_c0, w_c1, r0, peak_r,
-                spiked=spiked_tall, allow_vsaw=(stage_idx >= 6),
+                spiked=spiked_tall, allow_vsaw=(stage_idx >= 4),
             )
             w.note(cfg["climb_label"], w_c0, w_c1, r0, peak_r)
             w.deck(w_c1, w_wall + 1, peak_r, thick=1, ch="=")
@@ -2401,7 +2409,7 @@ def generate_tall_world_v3(
             w.wall(div_c, usable_top + 1, rows - 1, ch="|")
             _connect_climb(
                 w, rng, div_c - shaft_w, div_c - 1, r1, usable_top,
-                spiked=spiked_tall, allow_vsaw=(stage_idx >= 6),
+                spiked=spiked_tall, allow_vsaw=(stage_idx >= 4),
             )
             w.note(cfg["climb_label"], div_c - shaft_w, div_c - 1, r1, usable_top)
 

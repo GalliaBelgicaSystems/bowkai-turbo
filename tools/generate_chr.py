@@ -4875,13 +4875,34 @@ def build_chr():
         pt0[0x8E]     = _g_gate_off
 
         # Upgrade Adventure Traversal sprites in pt1_adv_enemies (inherited by all 4 hero banks!)
-        pt1_adv_enemies[0x38] = _g_buzz0     # SPR_SHURIKEN1 -> Serrated Buzzsaw F0
-        pt1_adv_enemies[0x39] = _g_buzz1     # SPR_SHURIKEN2 -> Serrated Buzzsaw F1
+        # 16x16 4-quadrant mirrored spinning Super Meat Boy buzzsaw (TL quadrants at 0x38/0x39, 0 deg & 22.5 deg!)
+        _g_buzz16_0 = encode_tile(parse_8x8([
+            "......13",
+            ".....123",
+            "..11.123",
+            "..231233",
+            "...23322",
+            ".1123211",
+            "1233321.",
+            "1333221.",
+        ]))
+        _g_buzz16_1 = encode_tile(parse_8x8([
+            "....12..",
+            "....1321",
+            "...12332",
+            ".1123333",
+            "12333222",
+            ".1233211",
+            "..23321.",
+            "..12221.",
+        ]))
+        pt1_adv_enemies[0x38] = _g_buzz16_0  # Adventure 16x16 Spinning Buzzsaw F0 (TL quadrant)
+        pt1_adv_enemies[0x39] = _g_buzz16_1  # Adventure 16x16 Spinning Buzzsaw F1 (TL quadrant)
         pt1_adv_enemies[0x3A] = _g_plat_end  # Moving Girder End-Cap + Pulley Wheel
         pt1_adv_enemies[0x42] = _g_plat_mid  # Moving Girder Center Beam
         pt1_adv_enemies[0x44] = _g_fall_ici  # Falling Ice Icicle / Stalactite
         pt1_adv_enemies[0x45] = _g_magatama  # Spirit Magatama Dash Refresh Crystal
-        # Also upgrade Arcade/Multiplayer buzzsaws in pt1
+        # Keep crisp 8x8 artist buzzsaws for Arcade/Multiplayer in pt1
         pt1[0x38] = _g_buzz0
         pt1[0x39] = _g_buzz1
 

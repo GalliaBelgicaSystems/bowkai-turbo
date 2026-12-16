@@ -2327,13 +2327,20 @@ _fast_adv_en_oam_b2:
 	lda <_spr_idx
 	cmp #240
 	bcs @aen_j_next
-	; zp_sy = sy - ((et == 2) ? 4 : 8)
+	; zp_sy = sy - ((et == 2) ? 4 : (et == 4) ? 9 : 8)
 	lda <TEMP+1
 	cmp #2
 	beq @aen_baty
+	cmp #4
+	beq @aen_ninjay
 	lda <TEMP+3
 	sec
 	sbc #8
+	jmp @aen_syok
+@aen_ninjay:
+	lda <TEMP+3
+	sec
+	sbc #9
 	jmp @aen_syok
 @aen_baty:
 	lda <TEMP+3
@@ -6479,40 +6486,25 @@ b6_solid_rc:
 	cpy ADV_COLS
 	bcs @b6s_yes
 	jsr b6_tile_rc
-	ldx _adv_custom_chr
-	beq @b6s_std
-	cmp #$60
-	bcc @b6s_no
-	cmp _adv_rbounds
-	bcc @b6s_yes
+	jsr _adv_tile_col_fast
+	cmp #4			; COL_SOLID (handles custom CHR + 0x0D crumble + 0x0E ice!)
+	rts			; C=1 if >= 4
 @b6s_no:
 	clc
 	rts
 @b6s_yes:
 	sec
 	rts
-@b6s_std:
-	jsr _adv_tile_col_fast
-	cmp #4			; COL_SOLID
-	rts			; C=1 if >= 4
 
-; Helper: C=1 iff tile A is standable (solid or one-way). Preserves TEMP+2..10.
+; Helper: C=1 iff tile A is standable (solid or one-way, never spike). Preserves TEMP+2..10.
 b6_is_stand:
-	ldx _adv_custom_chr
-	beq @b6st_std
-	cmp #$60
-	bcc @b6st_no
-	cmp _adv_rbounds+1
-	bcc @b6st_yes
+	jsr _adv_tile_col_fast
+	cmp #3			; COL_SPIKE: not standable
+	beq @b6st_no
+	cmp #2			; COL_ONEWAY (2) or COL_SOLID (4+)
+	rts
 @b6st_no:
 	clc
-	rts
-@b6st_yes:
-	sec
-	rts
-@b6st_std:
-	jsr _adv_tile_col_fast
-	cmp #2			; COL_ONEWAY
 	rts
 
 ; Helper: (_zp_sx, _zp_sy) = (A << 3) + 16  (i.e. ARENA_Y_TOP - 8)
@@ -8406,7 +8398,7 @@ _fast_b13_oam:
 	lda #3
 @bo_vs_sp:
 	sta <_zp_sa
-	jsr _fast_spr
+	jsr b13_draw_saw16
 	jmp @bo_vs_nx
 @bo_vs_fb:
 	; Main Firebar (slots 0..3): cull (ah_minx + 32 - cam_x) < 312
@@ -8601,7 +8593,7 @@ _fast_b13_oam:
 	lda #3
 @bo_ex_sp:
 	sta <_zp_sa
-	jsr _fast_spr
+	jsr b13_draw_saw16
 	jmp @bo_ex_nx
 @bo_ex_fb:
 	; Firebar: cull (hmin + 32 - cam_x) < 312
@@ -8787,16 +8779,16 @@ _fast_b13_oam:
 	beq @bo_cr_nb
 	inc <_zp_sy
 @bo_cr_nb:
+	lda #$45		; Spirit Magatama Dash Refresh Crystal (pt1_adv_enemies)
+	sta <_zp_st
 	lda _frame_cnt
 	and #$04
-	beq @bo_cr_t1
-	lda #$23		; SPR_GLINT
-	bne @bo_cr_t0
-@bo_cr_t1:
-	lda #$30		; SPR_CATCH1
-@bo_cr_t0:
-	sta <_zp_st
+	beq @bo_cr_p1
 	lda #3
+	bne @bo_cr_p0
+@bo_cr_p1:
+	lda #1
+@bo_cr_p0:
 	sta <_zp_sa
 	jsr _fast_spr
 	jmp @bo_cr_nx
@@ -8913,6 +8905,82 @@ _fast_b13_oam:
 	sta <_zp_sa
 	jmp _fast_spr
 @bo_done:
+	rts
+
+; Helper: Emit 16x16 4-quadrant mirrored spinning buzzsaw centered on (_zp_sx, _zp_sy).
+; Tile _zp_st ($38/$39 = TL quadrant), base palette _zp_sa (0=crimson HZ_SAW, 3=gold HZ_VSAW).
+; Preserves Y and TEMP+4. Uses TEMP+2 (sx), TEMP+3 (sy), TEMP+6 (pal).
+b13_draw_saw16:
+	lda <_spr_idx
+	cmp #240
+	bcs @bds_ret
+	lda <_zp_sx
+	sta <TEMP+2
+	lda <_zp_sy
+	sta <TEMP+3
+	lda <_zp_sa
+	sta <TEMP+6
+	; Top half (y = sy - 4, require sy >= 4)
+	lda <TEMP+3
+	cmp #4
+	bcc @bds_bot
+	sec
+	sbc #4
+	sta <_zp_sy
+	; TL (x = sx - 4, require sx >= 4)
+	lda <TEMP+2
+	cmp #4
+	bcc @bds_tr
+	sec
+	sbc #4
+	sta <_zp_sx
+	lda <TEMP+6
+	sta <_zp_sa
+	jsr _fast_spr
+@bds_tr:
+	; TR (x = sx + 4, require sx < 244)
+	lda <TEMP+2
+	cmp #244
+	bcs @bds_bot
+	clc
+	adc #4
+	sta <_zp_sx
+	lda <TEMP+6
+	ora #$40
+	sta <_zp_sa
+	jsr _fast_spr
+@bds_bot:
+	; Bottom half (y = sy + 4, require sy < 224)
+	lda <TEMP+3
+	cmp #224
+	bcs @bds_ret
+	clc
+	adc #4
+	sta <_zp_sy
+	; BL (x = sx - 4, require sx >= 4)
+	lda <TEMP+2
+	cmp #4
+	bcc @bds_br
+	sec
+	sbc #4
+	sta <_zp_sx
+	lda <TEMP+6
+	ora #$80
+	sta <_zp_sa
+	jsr _fast_spr
+@bds_br:
+	; BR (x = sx + 4, require sx < 244)
+	lda <TEMP+2
+	cmp #244
+	bcs @bds_ret
+	clc
+	adc #4
+	sta <_zp_sx
+	lda <TEMP+6
+	ora #$C0
+	sta <_zp_sa
+	jmp _fast_spr
+@bds_ret:
 	rts
 
 ; unsigned char __fastcall__ fast_b13_find_tile(unsigned char row);

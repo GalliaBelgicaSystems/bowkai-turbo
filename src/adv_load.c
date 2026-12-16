@@ -72,6 +72,7 @@ static unsigned int adv_row_off_b2(unsigned char r) {
 }
 
 static unsigned char adv_tile_solid_b2(unsigned char t) {
+    if (t == TILE_CRUMBLE || t == TILE_ICE) return 1;
     if (adv_custom_chr && t >= 0x60 && t < adv_rbounds[0]) return 1;
     if ((t & 0xF0) != 0x10) return 0;
     return adv_col_lut_class[t & 0x0F] >= COL_SOLID;

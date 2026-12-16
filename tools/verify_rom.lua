@@ -1504,18 +1504,21 @@ local function check_zone_scroll_integrity(full_sweep)
             end
             if read_u16(ADV_BASE + OFF_PX) + 3 >= max_px then break end
         end
-        for _ = 1, 16 do
+        for s = 1, 64 do
             memory.writebyte(ADDR_P_INVULN, 20)
             memory.writebyte(ADDR_P_VY, 0)
             memory.writebyte(ADDR_P_GND, 1)
             step_n(1)
-        end
-        for _ = 1, 4 do
-            if memory.readbyte(SYM["_adv_vram_ack"]) == memory.readbyte(SYM["_adv_vram_seq"]) then break end
-            memory.writebyte(ADDR_P_INVULN, 20)
-            memory.writebyte(ADDR_P_VY, 0)
-            memory.writebyte(ADDR_P_GND, 1)
-            step_n(1)
+            if s >= 16 and memory.readbyte(vack_a) == memory.readbyte(vseq_a) then
+                local sc0 = math.floor(read_u16(ADV_BASE + OFF_CAM_X) / 8)
+                local sr0 = math.floor(read_u16(ADV_BASE + OFF_CAM_Y) / 8) - 3
+                if sr0 + 30 > rows then sr0 = rows - 30 end
+                if sr0 < 0 then sr0 = 0 end
+                if memory.readbyte(ADV_BASE + OFF_LAST_CAM_COL) == sc0
+                   and memory.readbyte(ADV_BASE + OFF_LAST_CAM_COL + 1) == sr0 then
+                    break
+                end
+            end
         end
         local c0 = math.floor(read_u16(ADV_BASE + OFF_CAM_X) / 8)
         local cy = read_u16(ADV_BASE + OFF_CAM_Y)

@@ -2735,22 +2735,22 @@ def build_chr():
 
     # Flying Tengu enemy (first 4 sprites of assets/reference/tengu.png) -> 0x70..0x7F
     tengu_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "tengu.png")).convert("RGBA")
-    tengu_boxes = (
-        (24, 383, 574, 956),
-        (622, 454, 1220, 956),
-        (1244, 454, 1770, 956),
-        (1818, 406, 2368, 956),
+    tengu_frames = (
+        ((879,  69, 1043, 235), 0, (5, 7)),  # 0x70: Wings UP
+        ((1133, 92, 1322, 227), 3, (5, 7)),  # 0x74: Wings MID
+        ((1406, 105, 1569, 261), 1, (5, 5)), # 0x78: Wings DOWN
+        ((1668, 75, 1836, 235), 0, (5, 7)),  # 0x7C: Wings UP (recovery)
     )
-    for t_idx, tbox in enumerate(tengu_boxes):
+    for t_idx, (tbox, oy_pref, eye_xy) in enumerate(tengu_frames):
         sub = tengu_im.crop(tbox)
         sw, sh = sub.size
         spx = sub.load()
-        # Keep consistent scale relative to tallest frame (573px) so body stays steady while wings flap!
-        scale = min(16.0 / max(sw, 550), 16.0 / 573.0)
+        # Keep consistent scale relative to ~168px body so Tengu stays steady while wings flap!
+        scale = min(16.0 / max(sw, 168.0), 16.0 / max(sh, 166.0))
         nw = max(1, min(16, int(round(sw * scale))))
         nh = max(1, min(16, int(round(sh * scale))))
         ox = (16 - nw) // 2
-        oy = 16 - nh  # bottom-aligned to feet
+        oy = min(16 - nh, oy_pref)
         grid = [[0] * 16 for _ in range(16)]
         for ty in range(nh):
             sy0 = int(ty * sh / nh)
@@ -2766,10 +2766,10 @@ def build_chr():
                             cnt[0] += 1
                         else:
                             lum = 0.299 * r + 0.587 * g + 0.114 * b
-                            if lum < 45:
+                            if lum < 55:
                                 cnt[1] += 1  # black outline, hair cap, fierce eye
-                            elif r > 185 and g > 185 and b > 185:
-                                cnt[3] += 1  # pure white flapping wings & sash
+                            elif r > 175 and g > 175 and b > 175:
+                                cnt[3] += 1  # pure white flapping wings & beard
                             else:
                                 cnt[2] += 1  # crimson red face, nose & body
                 fg = cnt[1] + cnt[2] + cnt[3]
@@ -2784,8 +2784,7 @@ def build_chr():
                     grid[oy + ty][ox + tx] = 3
                 else:
                     grid[oy + ty][ox + tx] = 1
-        # Crisp black eye inside Tengu's crimson face
-        grid[6][6] = 1
+        grid[eye_xy[1]][eye_xy[0]] = 1
         put_16x16_grid(pt1_adv_enemies, 0x70 + t_idx * 4, grid)
 
     # Hooded Shadow Archer Sentry (EN_SENTRY): 2x 16x16 hero-sized poses at 0xC0..0xC7 in Bank 13 (Pal 1: Black/Cobalt/White)

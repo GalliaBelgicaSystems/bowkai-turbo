@@ -5108,12 +5108,71 @@ def build_chr():
         r4_ninja_lo[loc] = pt1_adv_enemies[0x80 + loc]
         r4_ninja_hi[loc] = pt1_adv_enemies[0x80 + loc]
 
+    # Build 1KB Bank 183 (R3_ADV_RAIJIN): Celestial Paradise R3 enemy bank (Stages 10..12).
+    # Copies 0x40..0x6F verbatim from pt1_adv_enemies and places 4x 16x16 Ko-Raijin poses
+    # (from assets/reference/ko-raijin.png) at 0x70..0x7F (local 0x30..0x3F, facing LEFT, Pal 2 Jade/Cream):
+    #   0x70: Float 1 (Row 0 [0])
+    #   0x74: Float 2 (Row 0 [2])
+    #   0x78: Drum telegraph (Row 1 [2])
+    #   0x7C: Throw lightning bolt (Row 2 [1])
+    r3_raijin_1k = list(pt1_adv_enemies[0x40:0x80])
+    _kr_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "ko-raijin.png")).convert("RGBA")
+    _kr_frames = (
+        (873,  85, 1049, 272),  # 0x70: Float 1
+        (1405, 79, 1581, 266),  # 0x74: Float 2
+        (1394, 323, 1581, 510), # 0x78: Drum telegraph
+        (1150, 561, 1332, 748), # 0x7C: Throw lightning bolt
+    )
+    for _ki, _kbox in enumerate(_kr_frames):
+        _sub = _kr_im.crop(_kbox)
+        _sw, _sh = _sub.size
+        _spx = _sub.load()
+        _scale = min(16.0 / max(_sw, 182.0), 16.0 / max(_sh, 187.0))
+        _nw = max(1, min(16, int(round(_sw * _scale))))
+        _nh = max(1, min(16, int(round(_sh * _scale))))
+        _ox = (16 - _nw) // 2
+        _oy = 16 - _nh
+        _grid = [[0] * 16 for _ in range(16)]
+        for _ty in range(_nh):
+            _sy0 = int(_ty * _sh / _nh)
+            _sy1 = max(_sy0 + 1, int((_ty + 1) * _sh / _nh))
+            for _tx in range(_nw):
+                _sx0 = int(_tx * _sw / _nw)
+                _sx1 = max(_sx0 + 1, int((_tx + 1) * _sw / _nw))
+                _cnt = [0, 0, 0, 0]
+                for _sy in range(_sy0, min(_sh, _sy1)):
+                    for _sx in range(_sx0, min(_sw, _sx1)):
+                        _r, _g, _b, _a = _spx[_sx, _sy]
+                        if _a < 128:
+                            _cnt[0] += 1
+                        else:
+                            _lum = 0.299 * _r + 0.587 * _g + 0.114 * _b
+                            if _lum < 58:
+                                _cnt[1] += 1  # black outline & eyes
+                            elif (_r > 165 and _g > 155 and _b > 145) or (_r > 185 and _g > 135 and _b < 110):
+                                _cnt[3] += 1  # white cloud, cream drum, golden horns & lightning
+                            else:
+                                _cnt[2] += 1  # teal/jade thunder-imp body
+                _fg = _cnt[1] + _cnt[2] + _cnt[3]
+                _tot = _fg + _cnt[0]
+                if _tot == 0 or _fg * 2 < _tot:
+                    continue
+                if _cnt[3] * 3 >= _fg * 2:
+                    _grid[_oy + _ty][_ox + _tx] = 3
+                elif _cnt[2] * 3 >= _fg:
+                    _grid[_oy + _ty][_ox + _tx] = 2
+                elif _cnt[3] >= _cnt[1]:
+                    _grid[_oy + _ty][_ox + _tx] = 3
+                else:
+                    _grid[_oy + _ty][_ox + _tx] = 1
+        put_16x16_grid(r3_raijin_1k, 0x30 + _ki * 4, _grid)
+
     assert len(pose_banks_1k) == 67, f"Expected 67 pose_banks_1k, got {len(pose_banks_1k)}"
     nj_extra_1k = (
         b"".join(r4_ninja_lo)            # 1KB 179: Ninja enemy + Shuriken + Labels 1..5 + B6..BF
         + b"".join(nj_lv1_w2_lo2k)       # 1KB 180..181 (2KB Level 1 water_02)
         + b"".join(r4_ninja_hi)          # 1KB 182: Ninja enemy + Shuriken + Labels 6..9 + B6..BF
-        + bytes(1024)                    # 1KB 183 pad
+        + b"".join(r3_raijin_1k)         # 1KB 183: R3_ADV_RAIJIN (Stages 10..12 Ko-Raijin at 0x70..0x7F)
         + b"".join(pt0_nj_lv2)           # 1KB 184..187 (4KB Bank 46: Level 2)
         + b"".join(pt0_nj_lv3)           # 1KB 188..191 (4KB Bank 47: Level 3)
     )
@@ -5380,6 +5439,12 @@ def build_chr():
         for i in range(4):
             blit_grid(p, pt1_adv_enemies, 0x70 + i * 4, 2, 2, 6 + i * 20, 6, PAL_CRIMSON)
     save_preview("preview_tengu_enemy.png", 6 + 4 * 20 + 2, 28, _draw_tengu_en)
+
+    # 10b. Ko-Raijin Enemy (4x 16x16 poses in 1KB Bank 183 at 0x70..0x7F, Pal 2 Jade/Cream)
+    def _draw_ko_raijin(p):
+        for i in range(4):
+            blit_grid(p, r3_raijin_1k, 0x30 + i * 4, 2, 2, 6 + i * 20, 6, PAL_JADE)
+    save_preview("preview_ko_raijin.png", 6 + 4 * 20 + 2, 28, _draw_ko_raijin)
 
     # 10b. Hooded Shadow Archer Sentry (2x 16x16 idle/draw frames in Bank 13 at 0xC0..0xC7)
     def _draw_sentry_en(p):

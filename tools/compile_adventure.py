@@ -319,7 +319,7 @@ def all_zone0(history=None):
 
 
 def _emit_entity_tables(lines, prefix, objs, proof_stage=None):
-    en_names = {0: "0", 1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER", 4: "EN_NINJA"}
+    en_names = {0: "0", 1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER", 4: "EN_NINJA", 5: "EN_RAIJIN"}
     pup_names = {
         0: "PUP_NONE", 1: "PUP_SHIELD", 2: "PUP_WINGS",
         3: "PUP_BOMB", 4: "PUP_DRILL", 5: "PUP_BOLT", 9: "PUP_HEART",
@@ -953,6 +953,65 @@ def main():
     for sidx, (_zname, zst) in z0_map.items():
         if sidx >= 2 and (sidx, 0) not in ov_map and len(zst.rows) <= 26:
             _promote_ninjas(zst.enemies, 2)
+
+    # Stages 10..12 (sidx in 9..11, Celestial Paradise): place Ko-Raijin (EN_RAIJIN = 5)
+    # flying in 8 directions and throwing lightning bolts over tricky platform sections!
+    _TRICKY_KEYS = (
+        "crumble", "gondola", "vplat", "elevator", "dash", "spring",
+        "saw", "firebar", "pillar", "overhang", "chimney", "abyss",
+        "catwalk", "slalom", "exam", "vault", "ice_hyper",
+    )
+
+    def _promote_raijins(st_obj, cols, nrows, target_cnt=4):
+        enemies = list(st_obj.enemies)
+        max_px = max(48, cols * 8 - 24)
+        max_py = max(60, nrows * 8 - 28)
+        # 1. Convert any EN_BAT (2) on Stages 10..12 to EN_RAIJIN (5) (R3 Bank 183 maps 0x70..0x7F to Ko-Raijin)
+        raijin_cnt = 0
+        for idx, e in enumerate(enemies):
+            if int(e.kind) == 2:
+                ex = int(e.x)
+                ey = max(36, min(max_py, int(e.y)))
+                lo = int(e.minx) if int(e.vx) != 0 and int(e.minx) < int(e.maxx) else max(16, ex - 56)
+                hi = int(e.maxx) if int(e.vx) != 0 and int(e.minx) < int(e.maxx) else min(max_px, ex + 56)
+                enemies[idx] = SimpleNamespace(
+                    kind=5, x=ex, y=ey, vx=-1, minx=lo, maxx=hi, tmr=42 + (raijin_cnt * 19) % 44
+                )
+                raijin_cnt += 1
+        # 2. Place additional Ko-Raijins above tricky platform setpieces
+        tricky = [
+            ch for ch in getattr(st_obj, "placed_chunks", ())
+            if any(k in ch.name.lower() for k in _TRICKY_KEYS) and ch.c_end - ch.c_start >= 8
+        ]
+        for ch in tricky:
+            if raijin_cnt >= target_cnt:
+                break
+            cx = ((ch.c_start + ch.c_end) // 2) * 8
+            cy = max(36, min(max_py, 24 + (min(ch.entry_row, ch.exit_row) - 4) * 8))
+            if any(int(e.kind) == 5 and abs(int(e.x) - cx) <= 84 and abs(int(e.y) - cy) <= 56 for e in enemies):
+                continue
+            lo = max(16, ch.c_start * 8)
+            hi = min(max_px, ch.c_end * 8)
+            if hi - lo < 48:
+                lo, hi = max(16, cx - 48), min(max_px, cx + 48)
+            spec = SimpleNamespace(
+                kind=5, x=cx, y=cy, vx=-1, minx=lo, maxx=hi, tmr=40 + (raijin_cnt * 21) % 48
+            )
+            if len(enemies) < MAX_ENEMIES:
+                enemies.append(spec)
+                raijin_cnt += 1
+            else:
+                rep_i = next((i for i in range(len(enemies) - 1, 0, -1) if int(enemies[i].kind) in (1, 3)), None)
+                if rep_i is not None:
+                    enemies[rep_i] = spec
+                    raijin_cnt += 1
+        st_obj.enemies = enemies
+
+    for sidx in (9, 10, 11):
+        _promote_raijins(gen_objs[sidx], stages[sidx][1], len(stages[sidx][3]), target_cnt=4)
+        if sidx in z0_map:
+            _zst = z0_map[sidx][1]
+            _promote_raijins(_zst, _zst.cols, len(_zst.rows), target_cnt=4)
 
     _emit_adv_overrides(ov_map, stages, z0_map)
 

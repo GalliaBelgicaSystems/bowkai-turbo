@@ -2398,6 +2398,7 @@ _fast_adv_en_oam_b2:
 @aen_sentry:
 	cmp #4
 	beq @aen_ninja
+	bcs @aen_raijin
 	lda ADV_EN_TMR,y
 	cmp #24
 	bcc @aen_sdraw
@@ -2456,6 +2457,32 @@ _fast_adv_en_oam_b2:
 @aen_nflip:
 	lda #$40		; running left: H-flipped Pal 0
 	bne @aen_setsa
+@aen_raijin:
+	; EN_RAIJIN (5): R3 Bank 183, 4 poses at $70..$7C (facing LEFT in CHR, Pal 2 Jade/Cream)
+	lda ADV_EN_TMR,y
+	cmp #12
+	bcc @aen_rcast
+	cmp #26
+	bcc @aen_rdrum
+	lda _frame_cnt
+	and #$08
+	lsr a			; 0 or 4
+	ora #$70
+	bne @aen_rst
+@aen_rdrum:
+	lda #$78
+	bne @aen_rst
+@aen_rcast:
+	lda #$7C
+@aen_rst:
+	sta <_zp_st
+	lda ADV_EN_VX,y
+	bmi @aen_rl
+	lda #$42		; facing right: H-flipped Pal 2
+	.byte $2c		; BIT abs skips lda #$02
+@aen_rl:
+	lda #$02		; facing left: unflipped Pal 2
+	jmp @aen_setsa
 @aen_next:
 	iny
 	cpy #10

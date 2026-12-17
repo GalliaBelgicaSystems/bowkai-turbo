@@ -343,6 +343,36 @@ void adv_step_enemies_boss_b5(void) {
                 if ((unsigned int)ey <= adv.en_minx[i]) adv.en_vy[i] = 1;
             }
             adv.en_y[i] = ey;
+        } else if (et == EN_RAIJIN) {
+            /* Ko-Raijin (Stages 10..12): flies in all 8 directions orbiting above
+               the player within its patrol leash and hurls aimed 8-way lightning bolts! */
+            ay = (frame_cnt & 64) ? (px0 + 44) : ((px0 > 44) ? (px0 - 44) : 8);
+            if (ay < adv.en_minx[i]) ay = adv.en_minx[i];
+            if (ay > adv.en_maxx[i]) ay = adv.en_maxx[i];
+            if (ex + 3 < ay) ex += 1;
+            else if (ex > ay + 3) ex -= 1;
+            ay = (py0 > 38) ? (py0 - 26) : 16;
+            if (frame_cnt & 32) { if (ay > 34) ay -= 12; }
+            else ay += 10;
+            if (ay < 30) ay = 30;
+            if (ay > ((unsigned int)adv.rows << 3) - 20) ay = ((unsigned int)adv.rows << 3) - 20;
+            if (ey + 3 < ay) ey += 1;
+            else if (ey > ay + 3) ey -= 1;
+            adv.en_x[i] = ex;
+            adv.en_y[i] = ey;
+            adv.en_vx[i] = (px0 > ex) ? 1 : -1;
+            zp_tmp = adv.en_tmr[i];
+            if (zp_tmp >= 2) adv.en_tmr[i] = (unsigned char)(zp_tmp - 2);
+            else if (zp_tmp == 1) adv.en_tmr[i] = 0;
+            if (adv.en_tmr[i] == 0) {
+                if (adv_enemy_bolts_full()) {
+                    adv.en_tmr[i] = 12;
+                } else {
+                    adv.en_tmr[i] = 104;
+                    adv_fire_arrow(4, ex + 4, ey + 4,
+                        adv_aim_8way_to_p1(ex + 4, ey + 4), ARR_BOLT);
+                }
+            }
         } else {
             { unsigned char t = adv.en_tmr[i];
               if (t >= 2) adv.en_tmr[i] = (unsigned char)(t - 2);

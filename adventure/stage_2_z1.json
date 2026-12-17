@@ -4794,6 +4794,12 @@
       "label": "Heart",
       "x": 800,
       "y": 112
+    },
+    {
+      "kind": 3,
+      "label": "Bomb Arrow",
+      "x": 1336,
+      "y": 152
     }
   ],
   "has_override": true

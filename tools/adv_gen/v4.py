@@ -1429,6 +1429,39 @@ def _pick_checkpoint_v4(
     return cand_chk[0][3], cand_chk[0][4]
 
 
+def _find_star_wall_clusters(grid: TileGrid) -> list[tuple[int, int, int, int]]:
+    """Group all destructible '*' tiles into nearby clusters (c_min, c_max, r_min, r_max)."""
+    star_cells = [
+        (r_i, c_i)
+        for r_i in range(grid.nrows)
+        for c_i in range(grid.cols)
+        if grid.tile_at_rc(r_i, c_i) == "*"
+    ]
+    wall_clusters: list[tuple[int, int, int, int]] = []
+    if not star_cells:
+        return wall_clusters
+    unvisited = set(star_cells)
+    while unvisited:
+        seed_rc = min(unvisited)
+        stack = [seed_rc]
+        unvisited.remove(seed_rc)
+        comp = []
+        while stack:
+            cr, cc = stack.pop()
+            comp.append((cr, cc))
+            for nr, nc in list(unvisited):
+                if abs(nr - cr) <= 4 and abs(nc - cc) <= 4:
+                    unvisited.remove((nr, nc))
+                    stack.append((nr, nc))
+        r_min = min(r_i for r_i, _ in comp)
+        r_max = max(r_i for r_i, _ in comp)
+        c_min = min(c_i for _, c_i in comp)
+        c_max = max(c_i for _, c_i in comp)
+        wall_clusters.append((c_min, c_max, r_min, r_max))
+    wall_clusters.sort(key=lambda b: (b[0], b[2]))
+    return wall_clusters
+
+
 def _enforce_hard_path_rewards(
     pickups: list[PickupSpec],
     grid: TileGrid,
@@ -1521,10 +1554,85 @@ def _enforce_hard_path_rewards(
         if best_other is not None:
             harder_twin[id(ld)] = best_other
 
+    # 0. Guarantee a Bomb Arrow (PUP_BOMB) closely next to every destructible '*' wall cluster!
+    wall_clusters = _find_star_wall_clusters(grid)
+
+    used_xy: list[tuple[int, int]] = [(p.x, p.y) for p in crystals]
+    wall_bombs: list[PickupSpec] = []
+
+    all_visited_ledges = [
+        val.ledges[li]
+        for li in val.visited_indices
+        if val.ledges[li].c_end >= 4 and val.ledges[li].row >= 4
+    ]
+
+    def _spot_near_wall(c_min: int, c_max: int, r_min: int, r_max: int) -> tuple[int, int] | None:
+        best: tuple[float, int, int] | None = None
+        for max_dx, max_dy in ((12, 6), (18, 9)):
+            for ld in all_visited_ledges:
+                if abs(ld.row - (r_max + 1)) > max_dy:
+                    continue
+                pr = ld.row - 2
+                if pr < 2:
+                    continue
+                lo_c = max(2, ld.c_start, c_min - max_dx)
+                hi_c = min(grid.cols - 3, ld.c_end, c_max + max_dx)
+                for cc in range(lo_c, hi_c + 1):
+                    dx_w = (c_min - cc) if cc < c_min else ((cc - c_max) if cc > c_max else 0)
+                    if dx_w < 2 or dx_w > max_dx:
+                        continue
+                    px, py = cc * 8, 24 + pr * 8
+                    if any(abs(px - ux) < 12 and abs(py - uy) < 12 for ux, uy in used_xy):
+                        continue
+                    if grid.col_at_rc(pr, cc) >= COL_SPIKE or grid.col_at_rc(pr + 1, cc) >= COL_SPIKE:
+                        continue
+                    if not any(grid.col_at_rc(pr + dr, cc) in (COL_SOLID, COL_ONEWAY) for dr in range(1, 6)):
+                        continue
+                    # Prefer spots just before the wall (3..6 tiles away) on the same vertical level
+                    side_pen = 0.0 if cc < c_min else 0.75
+                    dist_pen = abs(dx_w - 4) + 1.5 * abs(ld.row - (r_max + 1)) + side_pen
+                    if best is None or dist_pen < best[0]:
+                        best = (dist_pen, px, py)
+            if best is not None:
+                return best[1], best[2]
+        # Grid fallback if wall sits on a side ledge not in visited_indices
+        for rr in range(max(2, r_min - 4), min(grid.nrows - 2, r_max + 3)):
+            for cc in range(max(2, c_min - 12), min(grid.cols - 3, c_max + 12) + 1):
+                dx_w = (c_min - cc) if cc < c_min else ((cc - c_max) if cc > c_max else 0)
+                if dx_w < 2 or dx_w > 12:
+                    continue
+                px, py = cc * 8, 24 + rr * 8
+                if any(abs(px - ux) < 12 and abs(py - uy) < 12 for ux, uy in used_xy):
+                    continue
+                if grid.col_at_rc(rr, cc) >= COL_SPIKE or grid.col_at_rc(rr + 1, cc) >= COL_SPIKE:
+                    continue
+                if not any(grid.col_at_rc(rr + dr, cc) in (COL_SOLID, COL_ONEWAY) for dr in range(1, 5)):
+                    continue
+                side_pen = 0.0 if cc < c_min else 0.75
+                dist_pen = abs(dx_w - 4) + 1.5 * abs(rr - max(2, r_max - 1)) + side_pen
+                if best is None or dist_pen < best[0]:
+                    best = (dist_pen, px, py)
+        return (best[1], best[2]) if best is not None else None
+
+    for c_min, c_max, r_min, r_max in wall_clusters:
+        c_mid = (c_min + c_max) // 2
+        r_mid = (r_min + r_max) // 2
+        if any(
+            abs((wb.x >> 3) - c_mid) <= 12 and abs(((wb.y - 24) >> 3) - r_mid) <= 6
+            for wb in wall_bombs
+        ):
+            continue
+        sp = _spot_near_wall(c_min, c_max, r_min, r_max)
+        if sp is not None:
+            wall_bombs.append(PickupSpec(PUP_BOMB, sp[0], sp[1]))
+            used_xy.append(sp)
+
     # 1. Strip any reward accidentally sitting on the easy side of a 2-path split & move to hard twin!
-    used_x = {p.x for p in crystals}
+    used_x = {p.x for p in crystals} | {p.x for p in wall_bombs}
     kept_rewards: list[PickupSpec] = []
     for p in rewards:
+        if any(abs(p.x - ux) < 16 and abs(p.y - uy) < 16 for ux, uy in used_xy):
+            continue
         pc = p.x >> 3
         pr = (p.y - 24) >> 3
         host = next(
@@ -1570,7 +1678,7 @@ def _enforce_hard_path_rewards(
             hard_twins_unique.append(tw)
     hard_twins_unique.sort(key=lambda ld: dangers[id(ld)], reverse=True)
     for tw in hard_twins_unique:
-        if len(crystals) + len(kept_rewards) >= MAX_PICKUPS - (1 if (need_heart and not any(r.kind == PUP_HEART for r in kept_rewards)) else 0):
+        if len(crystals) + len(wall_bombs) + len(kept_rewards) >= MAX_PICKUPS - (1 if (need_heart and not any(r.kind == PUP_HEART for r in kept_rewards)) else 0):
             break
         sp = _spot_on_ledge(tw, used_x)
         if sp is not None:
@@ -1580,23 +1688,35 @@ def _enforce_hard_path_rewards(
     # 3. Guarantee Heart on Zone 1 (placed on a hard branch / high-skill perch!)
     if need_heart and not any(r.kind == PUP_HEART for r in kept_rewards):
         sp = _pick_hard_spot(hard_cands) or _pick_hard_spot(all_cands)
-        if sp is not None and len(crystals) + len(kept_rewards) < MAX_PICKUPS:
+        if sp is not None and len(crystals) + len(wall_bombs) + len(kept_rewards) < MAX_PICKUPS:
             kept_rewards.append(PickupSpec(PUP_HEART, sp[0], sp[1]))
             used_x.add(sp[0])
         elif kept_rewards:
             kept_rewards[-1] = PickupSpec(PUP_HEART, kept_rewards[-1].x, kept_rewards[-1].y)
+        elif sp is not None and len(crystals) + len(wall_bombs) >= MAX_PICKUPS and wall_bombs:
+            wall_bombs[-1] = PickupSpec(PUP_HEART, sp[0], sp[1])
         else:
             return pickups, "No standable ledge found for guaranteed heart pickup"
 
     # 4. Ensure late Zone-1 stages have >= 2 total pickups (rewarding hardest remaining branch with Bomb/Bolt!)
-    while need_heart and camp_d >= 0.40 and len(crystals) + len(kept_rewards) < 2:
+    while need_heart and camp_d >= 0.40 and len(crystals) + len(wall_bombs) + len(kept_rewards) < 2:
         sp = _pick_hard_spot(hard_cands) or _pick_hard_spot(all_cands)
         if sp is None:
             break
         kept_rewards.append(PickupSpec(PUP_BOMB, sp[0], sp[1]))
         used_x.add(sp[0])
 
-    out = (crystals + kept_rewards)[:MAX_PICKUPS]
+    # Keep crystals, wall-adjacent Bomb Arrows, and Heart ahead of optional bonus rewards
+    hearts = [p for p in kept_rewards if p.kind == PUP_HEART]
+    other_rewards = [p for p in kept_rewards if p.kind != PUP_HEART]
+    if need_heart and hearts:
+        if len(crystals) + len(wall_bombs) + 1 > MAX_PICKUPS:
+            return pickups, "Too many crystals + wall bombs for MAX_PICKUPS with guaranteed heart"
+        out = (crystals + wall_bombs + hearts[:1] + other_rewards)[:MAX_PICKUPS]
+    else:
+        if len(crystals) + len(wall_bombs) > MAX_PICKUPS:
+            return pickups, "Too many crystals + wall bombs for MAX_PICKUPS"
+        out = (crystals + wall_bombs + hearts + other_rewards)[:MAX_PICKUPS]
     for p in out:
         pc, pr = p.x >> 3, (p.y - 24) >> 3
         if grid.col_at_rc(pr, pc) >= COL_SPIKE:
@@ -1606,7 +1726,12 @@ def _enforce_hard_path_rewards(
     return out, None
 
 
-def _prune_pickups(lst: list[PickupSpec], cap: int, grid: TileGrid | None = None) -> list[PickupSpec]:
+def _prune_pickups(
+    lst: list[PickupSpec],
+    cap: int,
+    grid: TileGrid | None = None,
+    need_heart: bool = False,
+) -> list[PickupSpec]:
     if grid is not None:
         from .physics import COL_ONEWAY, COL_SOLID, COL_SPIKE
         clean: list[PickupSpec] = []
@@ -1621,13 +1746,17 @@ def _prune_pickups(lst: list[PickupSpec], cap: int, grid: TileGrid | None = None
                 continue
             clean.append(p)
         lst = clean
-    if len(lst) <= cap:
-        return lst
     crystals = [p for p in lst if p.kind == PUP_CRYSTAL]
     other = [p for p in lst if p.kind != PUP_CRYSTAL]
-    if len(crystals) >= cap - 1:
-        return _prune(crystals, cap - 1) + other[:1]
-    return crystals + _prune(other, cap - len(crystals))
+    n_walls = len(_find_star_wall_clusters(grid)) if grid is not None else 0
+    reserve = min(cap, (1 if need_heart else 0) + n_walls)
+    max_crystals = max(0, cap - max(1, reserve))
+    if len(crystals) > max_crystals:
+        crystals = [] if max_crystals <= 0 else _prune(crystals, max_crystals)
+    rem = cap - len(crystals)
+    if len(other) > rem:
+        other = [] if rem <= 0 else _prune(other, rem)
+    return crystals + other
 
 
 # ---------------------------------------------------------------------------
@@ -1911,7 +2040,7 @@ def generate_flat_world_v4(
         grid = TileGrid(rows_out)
         enemies = _prune(w.enemies, MAX_ENEMIES)
         hazards = _prune_hazards(w.hazards, MAX_HAZARDS)
-        pickups = _prune_pickups(w.pickups, MAX_PICKUPS, grid=grid)
+        pickups = _prune_pickups(w.pickups, MAX_PICKUPS, grid=grid, need_heart=(not portal_exit))
 
         val = validate_level(
             grid,
@@ -2147,7 +2276,7 @@ TALL_PLANS_V4: dict[str, dict] = {
             "crumble_elevator_handoff",
             "committed_vplat_shaft",
             "dual_vplat_relay",
-            "crumble_stair_ascent",
+            "pendulum_firebar_vault",
             "twin_spring_catapult",
             "air_breach_chasm",
             "split_saw_undercroft",
@@ -2783,7 +2912,7 @@ def generate_tall_world_v4(
         grid = TileGrid(rows_out)
         enemies = _prune(w.enemies, MAX_ENEMIES)
         hazards = _prune_hazards(w.hazards, MAX_HAZARDS)
-        pickups = _prune_pickups(w.pickups, MAX_PICKUPS, grid=grid)
+        pickups = _prune_pickups(w.pickups, MAX_PICKUPS, grid=grid, need_heart=(not portal_exit))
 
         val = validate_level(
             grid,
@@ -2855,7 +2984,7 @@ def generate_tall_world_v4(
         nov = novelty(extract_fingerprint(stage), hist_fps)
         if best is None or nov > best[0]:
             best = (nov, stage)
-        if nov >= 0.46 or valid_cnt >= 4:
+        if nov >= 0.46 or (valid_cnt >= 4 and best[0] >= 0.405):
             break
 
     if best is not None:

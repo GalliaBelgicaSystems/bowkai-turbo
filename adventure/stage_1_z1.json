@@ -3354,6 +3354,12 @@
       "label": "Heart"
     },
     {
+      "kind": 3,
+      "x": 1312,
+      "y": 176,
+      "label": "Bomb Arrow"
+    },
+    {
       "kind": 9,
       "x": 1584,
       "y": 176,

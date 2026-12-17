@@ -4,7 +4,7 @@
 Combines:
   - Foreground ice map elements inspired by the user's two ice reference sheets:
     snow-capped ground & corners (0x60..0x63), crisp ice bricks & frosted cobblestone
-    walls (0x64..0x68), cracked breakable ice (0x69..0x6C), snow-topped one-way ice
+    walls (0x64..0x68), snow-topped one-way ice
     platforms + hanging mini-icicles (0x6D..0x70, 0xAE..0xB1), sharp ice spikes &
     icicles (0x8B..0x8C), snow-capped 45-deg icy slopes (0x8D..0x8E), and ice-styled
     Celeste mechanics tiles (0x0B..0x0F: wall ice spikes, crumble ice, glossy ice, spring).
@@ -158,53 +158,10 @@ def build_tiles() -> dict[int, bytes]:
     tiles[0x68] = parse_tile(cliff_r)
 
     # ------------------------------------------------------------------
-    # 0x69..0x6C: Breakable Cracked Ice Block (2x2) — sharp crystal
-    #             fractures inside glossy ice block
+    # 0x69..0x6C: Breakable Destructible Wall (2x2) — intentionally kept
+    #   verbatim from Bank 48 (japan_base_front_element.chr) so all
+    #   biomes share the same Stage 1 brick-wall asset for instant readability.
     # ------------------------------------------------------------------
-    crack_tl = [
-        "13333332",
-        "33222122",
-        "32221222",
-        "32212122",
-        "32122212",
-        "32221222",
-        "22212222",
-        "22122211",
-    ]
-    crack_tr = [
-        "23333331",
-        "22232221",
-        "22122221",
-        "21221221",
-        "12212221",
-        "22122121",
-        "22221221",
-        "12212211",
-    ]
-    crack_bl = [
-        "22122212",
-        "32212122",
-        "32221222",
-        "32122212",
-        "32221222",
-        "22212222",
-        "21222222",
-        "11111111",
-    ]
-    crack_br = [
-        "21221221",
-        "12212221",
-        "22122121",
-        "21222211",
-        "22212221",
-        "22122121",
-        "22222211",
-        "11111111",
-    ]
-    tiles[0x69] = parse_tile(crack_tl)
-    tiles[0x6A] = parse_tile(crack_tr)
-    tiles[0x6B] = parse_tile(crack_bl)
-    tiles[0x6C] = parse_tile(crack_br)
 
     # ------------------------------------------------------------------
     # 0x6D..0x70 + 0xAE..0xB1: Snow-Capped Glossy Ice One-Way Platforms

@@ -5,7 +5,7 @@ Combines:
   - Foreground volcanic/hellish map elements inspired by the user's Hellish reference sheet:
     magma-crusted volcanic ground & corners (0x60..0x63), ember-mortared dark basalt bricks
     (0x64..0x65), carved demon-face relief stone (0x66), lava-veined volcanic columns (0x67..0x68),
-    2x2 breakable magma-cracked honeycomb basalt (0x69..0x6C), scorched ember plank bridges
+    scorched ember plank bridges
     with dripping molten stalactite underside (0x6D..0x70, 0xAE..0xB1), jagged obsidian flame
     spikes & dripping magma stalactites (0x8B..0x8C), glowing magma-rimmed 45-deg volcanic
     slopes (0x8D..0x8E), and hell-styled Celeste mechanics (0x0B..0x0F: obsidian wall spikes,
@@ -155,35 +155,10 @@ def build_tiles() -> dict[int, bytes]:
     tiles[0x68] = parse_tile(lava_col_r)
 
     # ------------------------------------------------------------------
-    # 0x69..0x6C: 2x2 Breakable Magma-Cracked Basalt Honeycomb
-    #   Dark volcanic chunks separated by blazing molten fissures (2/3)
+    # 0x69..0x6C: Breakable Destructible Wall (2x2) — intentionally kept
+    #   verbatim from Bank 48 (japan_base_front_element.chr) so all
+    #   biomes share the same Stage 1 brick-wall asset for instant readability.
     # ------------------------------------------------------------------
-    hc_tl = [
-        "23211232",
-        "31122113",
-        "21133112",
-        "12311321",
-        "13111131",
-        "21122112",
-        "31233213",
-        "23111132",
-    ]
-    hc_tr = flip_h(hc_tl)
-    hc_bl = [
-        "23111132",
-        "31233213",
-        "21122112",
-        "13111131",
-        "12311321",
-        "21133112",
-        "31122113",
-        "23211232",
-    ]
-    hc_br = flip_h(hc_bl)
-    tiles[0x69] = parse_tile(hc_tl)
-    tiles[0x6A] = parse_tile(hc_tr)
-    tiles[0x6B] = parse_tile(hc_bl)
-    tiles[0x6C] = parse_tile(hc_br)
 
     # ------------------------------------------------------------------
     # 0x6D..0x70 + 0xAE..0xB1: Scorched Ember Plank / Magma Bridges

@@ -11,8 +11,8 @@ Combines:
       * 0x64..0x68: White marble & gold-trimmed palace masonry (Row 3 c=0..3),
                     carved golden temple relief brick (Row 0 c=8..9), and
                     fluted marble-gold columns (Row 3 c=4..5)
-      * 0x69..0x6C: 2x2 breakable cracked golden shoji / temple bricks
-                    (Row 0 c=8..9 & Row 3 c=12..13)
+      * 0x69..0x6C: 2x2 breakable brick wall preserved verbatim from Bank 48
+                    (japan_base_front_element.chr) for cross-biome consistency
       * 0x6D..0x70 + 0xAE..0xB1: Winged celestial cloud one-way platforms
                     (Row 5 c=0..5) + tapered cloud puffs & golden sparkles
                     underneath (Row 1 c=4..7)
@@ -176,37 +176,10 @@ def build_tiles() -> dict[int, bytes]:
     tiles[0x68] = parse_tile(col_r)
 
     # ------------------------------------------------------------------
-    # 0x69..0x6C: 2x2 Breakable Cracked Golden Shoji / Temple Bricks
-    #   From Row 3 c=12..13 & Row 0 c=8..9:
-    #   Ornate golden temple tiles with bold fracture cracks so players
-    #   immediately recognize destructible walls.
+    # 0x69..0x6C: Breakable Destructible Wall (2x2) — intentionally kept
+    #   verbatim from Bank 48 (japan_base_front_element.chr) so all
+    #   biomes share the same Stage 1 brick-wall asset for instant readability.
     # ------------------------------------------------------------------
-    brk_tl = [
-        "12222221",
-        "23321322",
-        "2321.232",
-        "221..122",
-        "21212232",
-        "22321222",
-        "23222122",
-        "12222211",
-    ]
-    brk_tr = flip_h(brk_tl)
-    brk_bl = [
-        "12222211",
-        "23222122",
-        "22321222",
-        "21212232",
-        "221..122",
-        "2321.232",
-        "23321322",
-        "12222221",
-    ]
-    brk_br = flip_h(brk_bl)
-    tiles[0x69] = parse_tile(brk_tl)
-    tiles[0x6A] = parse_tile(brk_tr)
-    tiles[0x6B] = parse_tile(brk_bl)
-    tiles[0x6C] = parse_tile(brk_br)
 
     # ------------------------------------------------------------------
     # 0x6D..0x70 + 0xAE..0xB1: Winged Celestial Cloud One-Way Platforms

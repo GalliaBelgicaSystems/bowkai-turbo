@@ -3888,6 +3888,12 @@
   ],
   "adv_pickups": [
     {
+      "kind": 3,
+      "label": "Bomb Arrow",
+      "x": 80,
+      "y": 152
+    },
+    {
       "kind": 9,
       "label": "Heart",
       "x": 128,

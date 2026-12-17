@@ -2423,7 +2423,9 @@ _fast_adv_en_oam_b2:
 	; EN_NINJA (4): R4 Bank 179/182, 5 poses at $9E..$AE (facing right in CHR, Pal 0)
 	lda ADV_EN_VY,y
 	cmp #2
-	bcs @aen_next		; off-screen turnaround pause: don't draw
+	bcc @aen_nvis
+	jmp @aen_next		; off-screen turnaround pause: don't draw
+@aen_nvis:
 	lda ADV_EN_TMR,y
 	beq @aen_nrun
 	cmp #17
@@ -2458,7 +2460,10 @@ _fast_adv_en_oam_b2:
 	lda #$40		; running left: H-flipped Pal 0
 	bne @aen_setsa
 @aen_raijin:
-	; EN_RAIJIN (5): R3 Bank 183, 4 poses at $70..$7C (facing LEFT in CHR, Pal 2 Jade/Cream)
+	; EN_RAIJIN (5): R3 Bank 183, 4 poses at $70..$7C (Pal 2)
+	; EN_SKEL   (6): R3 Bank 216, 4 poses at $60..$6C (Pal 3)
+	cmp #6
+	beq @aen_skel
 	lda ADV_EN_TMR,y
 	cmp #12
 	bcc @aen_rcast
@@ -2482,6 +2487,31 @@ _fast_adv_en_oam_b2:
 	.byte $2c		; BIT abs skips lda #$02
 @aen_rl:
 	lda #$02		; facing left: unflipped Pal 2
+	jmp @aen_setsa
+@aen_skel:
+	lda ADV_EN_TMR,y
+	cmp #36
+	bcc @aen_skatk		; guard OPEN: spear thrust ($6C)
+	cmp #54
+	bcc @aen_skgrd		; shield brace ($68)
+	lda _frame_cnt
+	and #$08
+	lsr a			; 0 or 4
+	ora #$60		; patrol walk with shield up ($60/$64)
+	bne @aen_skst
+@aen_skgrd:
+	lda #$68
+	bne @aen_skst
+@aen_skatk:
+	lda #$6C
+@aen_skst:
+	sta <_zp_st
+	lda ADV_EN_VX,y
+	bmi @aen_skl
+	lda #$43		; facing right: H-flipped Pal 3
+	.byte $2c		; BIT abs skips lda #$03
+@aen_skl:
+	lda #$03		; facing left: unflipped Pal 3
 	jmp @aen_setsa
 @aen_next:
 	iny

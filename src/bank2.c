@@ -749,8 +749,8 @@ static void adv_draw_player_torii_b2(void) {
 }
 
 static void adv_render_sprites_b2(void) {
-    unsigned char i, st, sa, ph;
-    unsigned int cam0 = adv.cam_x, cam1 = adv.cam_y, dx;
+    unsigned char ph;
+    unsigned int cam0 = adv.cam_x;
     unsigned char tall = (adv.rows > 26);
 
     if (game_state == STATE_PAUSED) {
@@ -795,30 +795,6 @@ static void adv_render_sprites_b2(void) {
     }
 
     draw_pup_msg_b2();
-
-    /* Mid-level Checkpoint Flagpoles (legacy stages 10-12 only; custom tileset stages 1-9 use BG Torii lanterns!) */
-    if (!adv_custom_chr) {
-    for (i = 0; i < 2; i++) {
-        unsigned int ckx = i ? adv.chk2_x : adv.chk_x;
-        if (!ckx) continue;
-        dx = ckx - cam0;
-        if (dx < 248) {
-            unsigned int sy = tall ? ((i ? adv.chk2_y : adv.chk_y) - cam1) : (i ? adv.chk2_y : adv.chk_y);
-            if (sy >= 12 && sy < 224) {
-                unsigned char cx = (unsigned char)dx;
-                unsigned char cys = (unsigned char)sy;
-                unsigned char fhit = (unsigned char)(adv.chk_hit & (i ? 2 : 1));
-                unsigned char f_y = fhit ? (unsigned char)(cys - 9 + adv.chk_anim) : (unsigned char)(cys + 5);
-                st = fhit ? ((frame_cnt & 8) ? SPR_FLAG_0 : SPR_FLAG_1) : SPR_FLAG_0;
-                sa = fhit ? 0 : 1;
-                PUT_SPR2(cx, (unsigned char)(cys - 10), SPR_FLAG_TOP, 3);
-                PUT_SPR2(cx, (unsigned char)(cys - 2),  SPR_FLAG_POLE, 3);
-                PUT_SPR2(cx, (unsigned char)(cys + 6),  SPR_FLAG_POLE, 3);
-                PUT_SPR2((unsigned char)(cx + 5), f_y, st, sa);
-            }
-        }
-    }
-    }
 
     /* Enemies & Pickups via fast BANK2 ASM emitters; all hazards (slots 0..7),
        Dash Crystals & 3rd Checkpoint via fast BANK13 ASM emitter. */

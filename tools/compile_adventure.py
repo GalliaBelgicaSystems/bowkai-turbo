@@ -319,7 +319,7 @@ def all_zone0(history=None):
 
 
 def _emit_entity_tables(lines, prefix, objs, proof_stage=None):
-    en_names = {0: "0", 1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER", 4: "EN_NINJA", 5: "EN_RAIJIN"}
+    en_names = {0: "0", 1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER", 4: "EN_NINJA", 5: "EN_RAIJIN", 6: "EN_SKEL"}
     pup_names = {
         0: "PUP_NONE", 1: "PUP_SHIELD", 2: "PUP_WINGS",
         3: "PUP_BOMB", 4: "PUP_DRILL", 5: "PUP_BOLT", 9: "PUP_HEART",
@@ -953,6 +953,69 @@ def main():
     for sidx, (_zname, zst) in z0_map.items():
         if sidx >= 2 and (sidx, 0) not in ov_map and len(zst.rows) <= 26:
             _promote_ninjas(zst.enemies, 2)
+
+    # Stages 7..9 (sidx in 6..8, Hell Biome): place Shield Skeletons (EN_SKEL = 6;
+    # R3 Bank 216 maps 0x60..0x6F to Shield Skeleton) patrolling solid ground ledges.
+    def _promote_skeletons(st_obj, rows, target_cnt=3):
+        enemies = list(st_obj.enemies)
+        nrows = len(rows)
+        ncols = len(rows[0]) if nrows else 0
+        solid_ch = set("#%=I-")
+
+        def _floor_span(ex_px, ey_px):
+            c = max(1, min(ncols - 2, ex_px >> 3))
+            r0 = max(1, min(nrows - 2, (ey_px - 24) >> 3))
+            # Scan down for standable floor
+            fr = None
+            for dr in range(0, 6):
+                rr = r0 + dr
+                if rr < nrows and rows[rr][c] in solid_ch and (rr == 0 or rows[rr - 1][c] not in set("#%*")):
+                    fr = rr
+                    break
+            if fr is None:
+                return None
+            a = c
+            while a > 1 and rows[fr][a - 1] in solid_ch and rows[fr - 1][a - 1] not in set("#%*^<>"):
+                a -= 1
+            b = c
+            while b < ncols - 2 and rows[fr][b + 1] in solid_ch and rows[fr - 1][b + 1] not in set("#%*^<>"):
+                b += 1
+            if b - a < 3:
+                return None
+            lo = a * 8 + 4
+            hi = max(lo + 8, b * 8 - 12)
+            sx = max(lo, min(hi, ex_px))
+            return sx, 16 + fr * 8, lo, hi
+
+        sk_cnt = 0
+        # 1. Convert any EN_SLIME (1) first
+        for idx, e in enumerate(enemies):
+            if int(e.kind) == 1:
+                enemies[idx] = SimpleNamespace(
+                    kind=6, x=int(e.x), y=int(e.y), vx=int(e.vx) or -1,
+                    minx=int(e.minx), maxx=int(e.maxx), tmr=58 + (sk_cnt * 19) % 56,
+                )
+                sk_cnt += 1
+        # 2. Promote ground EN_NINJA (4) / EN_ARCHER (3) slots to Shield Skeletons up to target_cnt
+        for pass_kinds in ((4,), (3,)):
+            for idx, e in enumerate(enemies):
+                if sk_cnt >= target_cnt:
+                    break
+                if int(e.kind) in pass_kinds:
+                    sp = _floor_span(int(e.x), int(e.y))
+                    if sp is not None:
+                        sx, sy, lo, hi = sp
+                        enemies[idx] = SimpleNamespace(
+                            kind=6, x=sx, y=sy, vx=-1 if (sk_cnt & 1) else 1,
+                            minx=lo, maxx=hi, tmr=58 + (sk_cnt * 19) % 56,
+                        )
+                        sk_cnt += 1
+        st_obj.enemies = enemies
+
+    for sidx in (6, 7, 8):
+        _promote_skeletons(gen_objs[sidx], stages[sidx][3], target_cnt=3)
+        if sidx in z0_map:
+            _promote_skeletons(z0_map[sidx][1], z0_map[sidx][1].rows, target_cnt=3)
 
     # Stages 10..12 (sidx in 9..11, Celestial Paradise): place Ko-Raijin (EN_RAIJIN = 5)
     # flying in 8 directions and throwing lightning bolts over tricky platform sections!

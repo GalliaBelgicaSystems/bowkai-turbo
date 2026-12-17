@@ -373,6 +373,25 @@ void adv_step_enemies_boss_b5(void) {
                         adv_aim_8way_to_p1(ex + 4, ey + 4), ARR_BOLT);
                 }
             }
+        } else if (et == EN_SKEL) {
+            /* Hell Shield Skeleton (Stages 7..9): marches with shield raised
+               (en_tmr >= 36 blocks frontal arrows), then opens his guard for a
+               spear-thrust attack window (en_tmr < 36, vulnerable!). */
+            zp_tmp = adv.en_tmr[i];
+            zp_tmp = (zp_tmp >= 2) ? (unsigned char)(zp_tmp - 2) : 118;
+            adv.en_tmr[i] = zp_tmp;
+            if (zp_tmp < 54) {
+                /* Shield brace (36..53) then guard OPEN spear-thrust (0..35) */
+                adv.en_vx[i] = (px0 > ex) ? 1 : -1;
+            } else {
+                /* Patrol march with shield up */
+                if (adv.en_vx[i] > 0) {
+                    if (++ex >= adv.en_maxx[i]) adv.en_vx[i] = -1;
+                } else {
+                    if (--ex <= adv.en_minx[i]) adv.en_vx[i] = 1;
+                }
+                adv.en_x[i] = ex;
+            }
         } else {
             { unsigned char t = adv.en_tmr[i];
               if (t >= 2) adv.en_tmr[i] = (unsigned char)(t - 2);

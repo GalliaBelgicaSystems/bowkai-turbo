@@ -5167,6 +5167,57 @@ def build_chr():
                     _grid[_oy + _ty][_ox + _tx] = 1
         put_16x16_grid(r3_raijin_1k, 0x30 + _ki * 4, _grid)
 
+    # Build 1KB Bank 216 (R3_ADV_SKEL): Hell Biome R3 enemy bank (Stages 7..9).
+    # Copies 0x40..0x7F verbatim from pt1_adv_enemies and places 4x 16x16 Shield Skeleton poses
+    # (from assets/reference/shield-skeleton.jpg) at 0x60..0x6F (local 0x20..0x2F, facing LEFT, Pal 3 Gold/White):
+    #   0x60: Walk 1 (shield up)
+    #   0x64: Walk 2 (shield up)
+    #   0x68: Shield brace / guard
+    #   0x6C: Spear thrust attack (guard OPEN — vulnerable!)
+    r3_skel_1k = list(pt1_adv_enemies[0x40:0x80])
+    _sk_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "shield-skeleton.jpg")).convert("RGB")
+    _sk_frames = (
+        (458,   29,  654,  232),  # 0x60: Walk 1 (shield up)
+        (1132,  30, 1328,  232),  # 0x64: Walk 2 (shield up)
+        (1115, 303, 1276,  485),  # 0x68: Shield brace / guard
+        (1088, 1061, 1304, 1251), # 0x6C: Spear thrust (guard open!)
+    )
+    for _si, _sbox in enumerate(_sk_frames):
+        _sub = _sk_im.crop(_sbox)
+        _sw, _sh = _sub.size
+        _spx = _sub.load()
+        _scale = min(16.0 / max(_sw, 200.0), 16.0 / max(_sh, 204.0))
+        _nw = max(1, min(16, int(round(_sw * _scale))))
+        _nh = max(1, min(16, int(round(_sh * _scale))))
+        _ox = (16 - _nw) // 2
+        _oy = 16 - _nh
+        _grid = [[0] * 16 for _ in range(16)]
+        for _ty in range(_nh):
+            _sy0 = int(_ty * _sh / _nh)
+            _sy1 = max(_sy0 + 1, int((_ty + 1) * _sh / _nh))
+            for _tx in range(_nw):
+                _sx0 = int(_tx * _sw / _nw)
+                _sx1 = max(_sx0 + 1, int((_tx + 1) * _sw / _nw))
+                _cnt = [0, 0, 0, 0]
+                for _sy in range(_sy0, min(_sh, _sy1)):
+                    for _sx in range(_sx0, min(_sw, _sx1)):
+                        _r, _g, _b = _spx[_sx, _sy]
+                        if _r < 36 and _g < 36 and _b < 36:
+                            _cnt[0] += 1
+                        elif _b > 115 or (_r > 180 and _g > 180 and _b > 165):
+                            _cnt[3] += 1  # white bones/skull, bright blue-white shield face & spear tip
+                        else:
+                            _cnt[2] += 1  # bronze-gold straw hat, armor vest, spear shaft, shield rim
+                _fg = _cnt[2] + _cnt[3]
+                _tot = _fg + _cnt[0]
+                if _tot == 0 or _fg * 3 < _tot:
+                    continue
+                if _cnt[3] * 2 >= _fg:
+                    _grid[_oy + _ty][_ox + _tx] = 3
+                else:
+                    _grid[_oy + _ty][_ox + _tx] = 2
+        put_16x16_grid(r3_skel_1k, 0x20 + _si * 4, _grid)
+
     assert len(pose_banks_1k) == 67, f"Expected 67 pose_banks_1k, got {len(pose_banks_1k)}"
     nj_extra_1k = (
         b"".join(r4_ninja_lo)            # 1KB 179: Ninja enemy + Shuriken + Labels 1..5 + B6..BF
@@ -5248,6 +5299,11 @@ def build_chr():
                         _chr_mut[_d : _d + 16] = _chr_mut[_s : _s + 16]
             chr_data = bytes(_chr_mut)
             print(f"Applied {_ct_cnt} custom tileset bank(s) from assets/custom_tilesets/")
+
+    # Place 1KB Bank 216 (R3_ADV_SKEL: Hell Biome Shield Skeleton at 0x60..0x6F)
+    _chr_mut_sk = bytearray(chr_data)
+    _chr_mut_sk[216 * 1024 : 217 * 1024] = b"".join(r3_skel_1k)
+    chr_data = bytes(_chr_mut_sk)
 
     # Apply any persistent user tile overrides saved via the web NES Tile Editor
     _ov_path = os.path.join(REPO_ROOT, "assets", "chr_overrides.json")
@@ -5445,6 +5501,12 @@ def build_chr():
         for i in range(4):
             blit_grid(p, r3_raijin_1k, 0x30 + i * 4, 2, 2, 6 + i * 20, 6, PAL_JADE)
     save_preview("preview_ko_raijin.png", 6 + 4 * 20 + 2, 28, _draw_ko_raijin)
+
+    # 10c. Shield Skeleton Enemy (4x 16x16 poses in 1KB Bank 216 at 0x60..0x6F, Pal 3 Gold/White)
+    def _draw_shield_skel(p):
+        for i in range(4):
+            blit_grid(p, r3_skel_1k, 0x20 + i * 4, 2, 2, 6 + i * 20, 6, PAL_GOLD)
+    save_preview("preview_shield_skel.png", 6 + 4 * 20 + 2, 28, _draw_shield_skel)
 
     # 10b. Hooded Shadow Archer Sentry (2x 16x16 idle/draw frames in Bank 13 at 0xC0..0xC7)
     def _draw_sentry_en(p):

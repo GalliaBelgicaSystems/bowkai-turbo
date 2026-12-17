@@ -1020,6 +1020,156 @@ def _v4_split_firebar_alcove(ctx: CtxV4) -> int:
     return r
 
 
+def _v4_easy_crumble_bridge(ctx: CtxV4) -> int:
+    """Easy Level 2/3 intro: wide 3-tile crumbling pads across a gentle shallow valley (no spikes)."""
+    r = ctx.r
+    w = ctx.width
+    ctx.floor(0, 3, r)
+    # Safe low recovery floor underneath (or shallow pit) — never spikes
+    if r <= 18:
+        ctx.floor(4, w - 5, min(22, r + 4))
+    pos = 5
+    while pos + 2 <= w - 6:
+        ctx.crumble(pos, min(w - 6, pos + 2), r)
+        pos += 5
+    ctx.floor(w - 5, w - 1, r)
+    ctx.slime(w - 5, w - 2, r)
+    return r
+
+
+def _v4_easy_crumble_steps(ctx: CtxV4) -> int:
+    """Easy Level 2/3: gentle 3-tile crumbling staircase climbing up 2-3 rows onto a broad terrace."""
+    r = ctx.r
+    w = ctx.width
+    r_mid = ctx.clamp_r(r - 2)
+    r_hi = ctx.clamp_r(r - 3)
+    ctx.floor(0, 3, r)
+    ctx.crumble(5, 7, r_mid)
+    if w >= 17:
+        ctx.crumble(10, 12, r_hi)
+        ctx.floor(14, w - 1, r_hi)
+        ctx.archer(w - 3, r_hi, perch=0)
+    else:
+        ctx.floor(9, w - 1, r_mid)
+        ctx.archer(w - 3, r_mid, perch=0)
+        return r_mid
+    return r_hi
+
+
+def _v4_easy_crumble_breach(ctx: CtxV4) -> int:
+    """Easy Level 2/3: single crumbling pad onto a wide firing ledge before a destructible '*' brick wall."""
+    r = ctx.r
+    w = ctx.width
+    ctx.floor(0, 3, r)
+    ctx.crumble(5, 7, r)
+    wall_dx = max(12, w - 5)
+    ctx.floor(9, w - 1, r)
+    for dr in range(1, 4):
+        ctx.put(r - dr, wall_dx, "*")
+    if r - 4 >= ctx.r_min:
+        ctx.put(r - 4, wall_dx, "%")
+    ctx.slime(wall_dx + 1, w - 1, r)
+    return r
+
+
+def _v4_easy_terrace_hop(ctx: CtxV4) -> int:
+    """Easy Level 2/3 breather: gentle rolling stone terraces with an optional upper one-way perch."""
+    r = ctx.r
+    w = ctx.width
+    r_out = ctx.clamp_r(r + (2 if r < 17 else -1))
+    mid = w // 2
+    ctx.floor(0, mid - 2, r)
+    ctx.oneway(mid - 1, mid + 2, ctx.clamp_r(min(r, r_out) - 3))
+    ctx.floor(mid, w - 1, r_out)
+    ctx.slime(mid + 1, w - 2, r_out)
+    if ctx.allow_bats:
+        ctx.bat(3, w - 4, max(5, min(r, r_out) - 5))
+    return r_out
+
+
+def _v4_easy_crumble_high_low(ctx: CtxV4) -> int:
+    """Easy Level 2/3 dual route: safe lower stone walkway OR upper crumbling sky-bridge with reward!"""
+    r = ctx.r
+    w = ctx.width
+    r_hi = ctx.clamp_r(r - 4)
+    ctx.floor(0, w - 1, r)
+    if r - r_hi >= 3 and w >= 16:
+        ctx.oneway(2, 4, r - 2)
+        ctx.crumble(6, 8, r_hi)
+        ctx.crumble(10, 12, r_hi)
+        ctx.oneway(13, min(w - 2, 15), r_hi)
+        ctx.pickup(ctx.rng.choice((PUP_BOMB, PUP_WINGS, PUP_SHIELD)), 14, r_hi)
+    ctx.slime(4, w - 4, r)
+    return r
+
+
+def _v4_easy_spring_step(ctx: CtxV4) -> int:
+    """Easy Level 3 spring intro: bounce cleanly off a spring up 4 rows onto a broad high terrace!"""
+    r = ctx.r
+    w = ctx.width
+    r_hi = ctx.clamp_r(r - 4)
+    if r - r_hi < 3:
+        r = min(21, r + 4)
+        r_hi = ctx.clamp_r(r - 4)
+    ctx.floor(0, 7, r)
+    ctx.spring(5, r)
+    ctx.floor(8, w - 1, r_hi)
+    ctx.slime(10, w - 3, r_hi)
+    return r_hi
+
+
+def _v4_easy_spring_vault(ctx: CtxV4) -> int:
+    """Easy Level 3 spring vault: spring launches gently across a shallow valley onto a wide landing."""
+    r = ctx.r
+    w = ctx.width
+    r_out = ctx.clamp_r(r - 2)
+    ctx.floor(0, 5, r)
+    ctx.spring(4, r)
+    # Safe lower floor in the valley so mistimed bounces are forgiving
+    ctx.floor(6, w - 6, min(22, r + 3))
+    ctx.oneway(8, w - 6, r_out)
+    ctx.floor(w - 5, w - 1, r_out)
+    ctx.archer(w - 3, r_out, perch=0)
+    return r_out
+
+
+def _v4_easy_spring_to_crumble(ctx: CtxV4) -> int:
+    """Easy Level 3 combo: bounce off a spring onto wide 3-tile crumbling pads leading to a stone ledge!"""
+    r = ctx.r
+    w = ctx.width
+    r_hi = ctx.clamp_r(r - 4)
+    if r - r_hi < 3:
+        r = min(21, r + 3)
+        r_hi = ctx.clamp_r(r - 3)
+    ctx.floor(0, 5, r)
+    ctx.spring(4, r)
+    ctx.crumble(7, 9, r_hi)
+    if w >= 18:
+        ctx.crumble(11, 13, r_hi)
+        ctx.floor(15, w - 1, r_hi)
+    else:
+        ctx.floor(11, w - 1, r_hi)
+    if ctx.allow_bats:
+        ctx.bat(7, w - 4, max(4, r_hi - 3))
+    return r_hi
+
+
+def _v4_easy_dual_spring_alcove(ctx: CtxV4) -> int:
+    """Easy Level 3 dual route: safe lower walkway OR spring launch up to a one-way roof with treasure!"""
+    r = ctx.r
+    w = ctx.width
+    r_hi = ctx.clamp_r(r - 5)
+    ctx.floor(0, w - 1, r)
+    if r - r_hi >= 4:
+        ctx.spring(3, r)
+        ctx.oneway(6, w - 5, r_hi)
+        ctx.pickup(ctx.rng.choice((PUP_BOMB, PUP_BOLT, PUP_SHIELD, PUP_WINGS)), w // 2, r_hi)
+        if ctx.allow_bats:
+            ctx.bat(6, w - 5, max(4, r_hi - 3))
+    ctx.slime(5, w - 4, r)
+    return r
+
+
 # ---------------------------------------------------------------------------
 # Setpiece Registry & Metadata Table for SmartDirector
 # ---------------------------------------------------------------------------
@@ -1069,6 +1219,16 @@ SETPIECES_V4: dict[str, SetpieceMeta] = {
     "ceiling_stalactite_ambush": SetpieceMeta(_v4_ceiling_stalactite_ambush, "STALACTITE", "precision",  0, 0.60, 16, 20, 0, 0),
     "ninja_rooftop_chase":       SetpieceMeta(_v4_ninja_rooftop_chase,       "NINJA",      "combat",     0, 0.56, 16, 20, 0, 0),
     "celeste_final_exam":        SetpieceMeta(_v4_celeste_final_exam,        "DASH",       "precision", -1, 0.85, 20, 23, 1, 0),
+    # Easy onboarding setpieces for Level 2 (crumble only) and Level 3 (crumble + springs)
+    "easy_crumble_bridge":       SetpieceMeta(_v4_easy_crumble_bridge,       "CRUMBLE",    "traversal",  0, 0.24, 15, 18, 0, 0),
+    "easy_crumble_steps":        SetpieceMeta(_v4_easy_crumble_steps,        "CRUMBLE",    "vertical",  -1, 0.28, 15, 19, 0, 0),
+    "easy_crumble_breach":       SetpieceMeta(_v4_easy_crumble_breach,       "ARCHERY",    "combat",     0, 0.30, 16, 19, 0, 0),
+    "easy_terrace_hop":          SetpieceMeta(_v4_easy_terrace_hop,          "ARCHERY",    "traversal",  0, 0.22, 14, 18, 0, 0),
+    "easy_crumble_high_low":     SetpieceMeta(_v4_easy_crumble_high_low,     "CRUMBLE",    "precision",  0, 0.28, 16, 19, 0, 0),
+    "easy_spring_step":          SetpieceMeta(_v4_easy_spring_step,          "SPRING",     "vertical",  -1, 0.30, 15, 18, 0, 0),
+    "easy_spring_vault":         SetpieceMeta(_v4_easy_spring_vault,         "SPRING",     "traversal",  0, 0.32, 16, 19, 0, 0),
+    "easy_spring_to_crumble":    SetpieceMeta(_v4_easy_spring_to_crumble,    "SPRING",     "vertical",  -1, 0.36, 16, 20, 0, 0),
+    "easy_dual_spring_alcove":   SetpieceMeta(_v4_easy_dual_spring_alcove,   "SPRING",     "precision",  0, 0.34, 15, 19, 0, 0),
 }
 
 SETPIECE_ROLES_V4: dict[str, str] = {k: m.role for k, m in SETPIECES_V4.items()}
@@ -1688,13 +1848,11 @@ def _enforce_hard_path_rewards(
     # 3. Guarantee Heart on Zone 1 (placed on a hard branch / high-skill perch!)
     if need_heart and not any(r.kind == PUP_HEART for r in kept_rewards):
         sp = _pick_hard_spot(hard_cands) or _pick_hard_spot(all_cands)
-        if sp is not None and len(crystals) + len(wall_bombs) + len(kept_rewards) < MAX_PICKUPS:
+        if sp is not None:
             kept_rewards.append(PickupSpec(PUP_HEART, sp[0], sp[1]))
             used_x.add(sp[0])
         elif kept_rewards:
             kept_rewards[-1] = PickupSpec(PUP_HEART, kept_rewards[-1].x, kept_rewards[-1].y)
-        elif sp is not None and len(crystals) + len(wall_bombs) >= MAX_PICKUPS and wall_bombs:
-            wall_bombs[-1] = PickupSpec(PUP_HEART, sp[0], sp[1])
         else:
             return pickups, "No standable ledge found for guaranteed heart pickup"
 
@@ -1710,13 +1868,13 @@ def _enforce_hard_path_rewards(
     hearts = [p for p in kept_rewards if p.kind == PUP_HEART]
     other_rewards = [p for p in kept_rewards if p.kind != PUP_HEART]
     if need_heart and hearts:
-        if len(crystals) + len(wall_bombs) + 1 > MAX_PICKUPS:
-            return pickups, "Too many crystals + wall bombs for MAX_PICKUPS with guaranteed heart"
-        out = (crystals + wall_bombs + hearts[:1] + other_rewards)[:MAX_PICKUPS]
+        wb_cap = max(0, MAX_PICKUPS - len(crystals) - 1)
+        wb_keep = wall_bombs if len(wall_bombs) <= wb_cap else _prune(wall_bombs, wb_cap) if wb_cap > 0 else []
+        out = (crystals + wb_keep + hearts[:1] + other_rewards)[:MAX_PICKUPS]
     else:
-        if len(crystals) + len(wall_bombs) > MAX_PICKUPS:
-            return pickups, "Too many crystals + wall bombs for MAX_PICKUPS"
-        out = (crystals + wall_bombs + hearts + other_rewards)[:MAX_PICKUPS]
+        wb_cap = max(0, MAX_PICKUPS - len(crystals))
+        wb_keep = wall_bombs if len(wall_bombs) <= wb_cap else _prune(wall_bombs, wb_cap) if wb_cap > 0 else []
+        out = (crystals + wb_keep + hearts + other_rewards)[:MAX_PICKUPS]
     for p in out:
         pc, pr = p.x >> 3, (p.y - 24) >> 3
         if grid.col_at_rc(pr, pc) >= COL_SPIKE:
@@ -1830,17 +1988,57 @@ FLAT_PLANS_V4: dict[str, dict] = {
         "spikes": False,
         "pool": ["twin_spring_catapult", "crumble_sky_sprint", "saw_catwalk_gauntlet", "archery_sniper_pillars", "saw_sync_gondola"],
     },
-    "citadel": {
-        "thesis": ("WALL", "ARCHERY"),
+    # Stage 2 Z0 & Z1 (Bank 48 Japan): Easy onboarding — Crumbling Platforms ('C') ONLY (no springs/ice!)
+    "bamboo_crumble_z0": {
+        "thesis": ("CRUMBLE", "ARCHERY"),
         "ice": False,
-        "spikes": True,
-        "pool": ["ricochet_wall_funnel", "crossfire_battlement", "split_bomb_vault", "archery_sniper_pillars", "sunken_spike_well", "saw_catwalk_gauntlet", "ninja_rooftop_chase"],
+        "spikes": False,
+        "pool": [
+            "easy_crumble_bridge",
+            "easy_terrace_hop",
+            "easy_crumble_steps",
+            "easy_crumble_high_low",
+            "easy_crumble_breach",
+        ],
+    },
+    "citadel": {
+        "thesis": ("CRUMBLE", "ARCHERY"),
+        "ice": False,
+        "spikes": False,
+        "pool": [
+            "easy_crumble_bridge",
+            "easy_crumble_steps",
+            "easy_crumble_breach",
+            "easy_crumble_high_low",
+            "easy_terrace_hop",
+        ],
+    },
+    # Stage 3 Z0 & Z1 (Bank 48/50 Japan): Easy onboarding — Crumbling Platforms ('C') + Springs ('S') (no ice!)
+    "shrine_spring_z0": {
+        "thesis": ("SPRING", "CRUMBLE"),
+        "ice": False,
+        "spikes": False,
+        "pool": [
+            "easy_spring_step",
+            "easy_spring_vault",
+            "easy_crumble_bridge",
+            "easy_spring_to_crumble",
+            "easy_dual_spring_alcove",
+            "easy_terrace_hop",
+        ],
     },
     "valley": {
-        "thesis": ("FIREBAR", "DASH"),
+        "thesis": ("SPRING", "CRUMBLE"),
         "ice": False,
-        "spikes": True,
-        "pool": ["pendulum_firebar_vault", "split_firebar_alcove", "abyss_double_dash", "twin_spring_catapult", "air_breach_chasm", "crumble_sky_sprint", "saw_sync_gondola"],
+        "spikes": False,
+        "pool": [
+            "easy_spring_step",
+            "easy_spring_to_crumble",
+            "easy_spring_vault",
+            "easy_dual_spring_alcove",
+            "easy_crumble_breach",
+            "easy_crumble_steps",
+        ],
     },
     # Stage 5 Z0 & Z1 (Bank 51 Ice Biome II)
     "frost_outer": {
@@ -2241,15 +2439,15 @@ TALL_PLANS_V4: dict[str, dict] = {
     # Stage 10 Z0 (128x52) & Z1 (96x68, Paradise Biome I: LOTUS GARDENS)
     "ember_approach": {
         "topo": "terrace_gardens_ascent",
-        "thesis": ("SPRING", "FIREBAR"),
+        "thesis": ("SPRING", "GONDOLA"),
         "ice": False,
         "pool": [
             "twin_spring_catapult",
             "pinball_saw_alley",
-            "split_firebar_alcove",
-            "dash_crystal_slalom",
+            "saw_sync_gondola",
+            "ninja_rooftop_chase",
             "pendulum_firebar_vault",
-            "firebar_stair_descent",
+            "split_firebar_alcove",
             "ceiling_stalactite_ambush",
         ],
     },

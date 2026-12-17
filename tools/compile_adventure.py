@@ -29,16 +29,17 @@ from tools.adv_gen.physics import COL_ONEWAY, COL_SOLID, COL_SPIKE, TileGrid
 from tools.adv_gen.v4 import generate_flat_world, generate_tall_world
 from tools.adv_gen.validator import validate_level
 
-# Campaign ramp: stages 1-3 use hand-authored JSON overrides; stages 4-12 escalate
-# into longer flat gauntlets (252x26 per zone = 504 cols) and truly tall+wide 2D worlds
-# (128x52 = 4x2.2 screens and 96x68 = 3x3 screens per zone) packed with SMB/Celeste tech.
+# Campaign ramp: Stage 1 uses hand-authored JSON override; Stages 2-3 are easy procedural
+# onboarding stages (Stage 2: crumbling platforms only; Stage 3: crumbling platforms + springs);
+# Stages 4-12 escalate into longer flat gauntlets (252x26 per zone = 504 cols) and truly tall+wide
+# 2D worlds (128x52 = 4x2.2 screens and 96x68 = 3x3 screens per zone) packed with SMB/Celeste tech.
 TOTAL_STAGES = 12
 # (name, seed, stage_idx, cols, rows, boss_chamber_idx, layout, recipe)
 # Zone 1 (Boss Area) presets: ALL 12 stages (0..11)
 GENERATED_PRESETS = [
     ("adv_stage_0",  101,  0, 248, 26, 0, "flat", "bamboo_grove"),   # 1: Tengu Sakura Vale (hand override)
-    ("adv_stage_1",  112,  1, 232, 26, 1, "flat", "citadel"),        # 2: Oni Bamboo Hills (hand override)
-    ("adv_stage_2",  202,  2, 232, 26, 2, "flat", "valley"),         # 3: Tsuchigumo Shrine (hand override)
+    ("adv_stage_1",  112,  1, 232, 26, 1, "flat", "citadel"),        # 2: Oni Bamboo Hills (easy procedural: crumble only)
+    ("adv_stage_2",  202,  2, 232, 26, 2, "flat", "valley"),         # 3: Tsuchigumo Shrine (easy procedural: crumble + springs)
     ("adv_stage_3",  1301,  3, 128, 52, 3, "tall", "spire_tower"),    # 4: Ice Biome I (4x2.2-screen tall+wide, Bank 48 ice + slopes)
     ("adv_stage_4",  1402,  4, 252, 26, 4, "flat", "market"),         # 5: Ice Biome II (max-width flat, Bank 48 ice + slopes)
     ("adv_stage_5",  1503,  5, 128, 52, 5, "tall", "sky_shrine"),     # 6: Ice Biome III (4x2.2-screen tall+wide, Bank 48 ice + slopes)
@@ -53,8 +54,8 @@ GENERATED_PRESETS = [
 # Zone 0 (Pre-Boss Portal Area) presets for stages 1..11 (ALL 11 stages after Stage 1!)
 # Every flat stage reaches 504 cols total; every tall stage chains 128x52 Z0 -> 96x68/128x52 Z1!
 ZONE0_PRESETS = [
-    ("adv_z0_stage_1",  5112,  1, 232, 26, 1, "flat", "citadel"),
-    ("adv_z0_stage_2",  5202,  2, 232, 26, 2, "flat", "valley"),
+    ("adv_z0_stage_1",  5112,  1, 232, 26, 1, "flat", "bamboo_crumble_z0"),
+    ("adv_z0_stage_2",  5202,  2, 232, 26, 2, "flat", "shrine_spring_z0"),
     ("adv_z0_stage_3",  6301,  3, 128, 52, 3, "tall", "spire_approach"),
     ("adv_z0_stage_4",  6402,  4, 252, 26, 4, "flat", "frost_outer"),
     ("adv_z0_stage_5",  6503,  5, 128, 52, 5, "tall", "sky_approach"),
@@ -668,13 +669,17 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                     cst_off[slot] = len(cst_stream)
                     cst_stream.extend(enc)
 
+    # Stage 2 Z0/Z1 & Stage 3 Z0 (slots 2, 3, 4): Bank 48 Japan Base (japan_base_front_element)
+    # Stage 3 Z1 (slot 5): Bank 50 Japan Spider Boss (japan_spider_boss + spider_web boss backdrop)
     # Stages 4-6 (slots 6..11): Bank 51 Ice Biome (japan_ice_biome)
     # Stages 7-9 (slots 12..17): Bank 52 Hell Biome (japan_hell_biome)
     # Stages 10-12 (slots 18..23): Bank 53 Celestial Paradise Biome (japan_paradise_biome)
-    for _theme_key, _sidx_tuple, _flat_pcloud_stages in (
-        ("japan_ice_biome",      (3, 4, 5), (4,)),
-        ("japan_hell_biome",     (6, 7, 8), (6, 7)),
-        ("japan_paradise_biome", (9, 10, 11), ()),
+    for _theme_key, _slot_specs, _use_pal0 in (
+        ("japan_base_front_element", ((1, 0, True), (1, 1, True), (2, 0, True)), True),
+        ("japan_spider_boss",        ((2, 1, True),), True),
+        ("japan_ice_biome",          ((3, 0, False), (3, 1, False), (4, 0, True), (4, 1, True), (5, 0, False), (5, 1, False)), False),
+        ("japan_hell_biome",         ((6, 0, True), (6, 1, True), (7, 0, True), (7, 1, True), (8, 0, False), (8, 1, False)), False),
+        ("japan_paradise_biome",     ((9, 0, False), (9, 1, False), (10, 0, False), (10, 1, False), (11, 0, False), (11, 1, False)), False),
     ):
         _bt = THEME_BY_ID.get(_theme_key) or THEME_BY_ID.get("japan_base_front_element")
         if _bt and _bt.get("chr0", 0) >= 48:
@@ -682,20 +687,38 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
             _brb = get_theme_role_bounds(_bid)
             _bblo, _bbhi = get_theme_breakable_bounds(_bid)
             _brl = _extract_torii_rleg(_bid)
-            for _sidx in _sidx_tuple:
-                for _z in (0, 1):
-                    _sl = _sidx * 2 + _z
-                    if chr0_ov[_sl] == 0:
-                        chr0_ov[_sl] = int(_bt["chr0"])
-                        rb_ov[_sl] = list(_brb)
-                        brk_lo_ov[_sl] = _bblo
-                        brk_hi_ov[_sl] = _bbhi
-                        if _brl is not None:
-                            torii_has[_sl] = 1
-                        if _sidx in _flat_pcloud_stages and pcloud_cnt[_sl] == 0 and len(pclouds) >= 14:
-                            # Share existing multi-layer clouds_02 (0.50x) + clouds_06 (0.25x) parallax slice (0 RODATA11 bytes)
-                            pcloud_off[_sl] = 0 if _z == 0 else 8
-                            pcloud_cnt[_sl] = 8 if _z == 0 else 6
+            for _sidx, _z, _want_pcloud in _slot_specs:
+                _sl = _sidx * 2 + _z
+                if chr0_ov[_sl] == 0:
+                    chr0_ov[_sl] = int(_bt["chr0"])
+                    rb_ov[_sl] = list(_brb)
+                    brk_lo_ov[_sl] = _bblo
+                    brk_hi_ov[_sl] = _bbhi
+                    if _use_pal0 and pal_idx_ov[_sl] == 0xFF and len(pal_tbl) >= 1:
+                        pal_idx_ov[_sl] = 0
+                    if _brl is not None:
+                        torii_has[_sl] = 1
+                    if _want_pcloud and pcloud_cnt[_sl] == 0 and len(pclouds) >= 8:
+                        # Share existing multi-layer clouds_02 (0.50x) + clouds_06 (0.25x) parallax slice (0 RODATA11 bytes)
+                        pcloud_off[_sl] = 0
+                        pcloud_cnt[_sl] = min(8, len(pclouds))
+                    # Stage 3 Z1 (Tsuchigumo boss chamber): preserve spider_web_* backdrop stamps in cols 202..229
+                    if _sidx == 2 and _z == 1 and cst_off[_sl] == 0:
+                        _ncols, _nrows = stages[_sidx][1], len(stages[_sidx][3])
+                        _sgrid = [[None] * _ncols for _ in range(_nrows)]
+                        for _wrow, _wy in ((0, 1), (1, 8), (2, 14)):
+                            for _wcol, _wx in ((0, 202), (1, 209), (2, 216), (3, 223)):
+                                _sdef = get_stamp_def(f"el:spider_web_r{_wrow}c{_wcol}", _bid)
+                                if not _sdef:
+                                    continue
+                                for _dx, _dy, _tid in _sdef.get("cells", []):
+                                    _gx, _gy = _wx + int(_dx), _wy + int(_dy)
+                                    if 0 <= _gx < _ncols and 0 <= _gy < _nrows:
+                                        _sgrid[_gy][_gx] = (int(_tid) & 0xFF, 0, False)
+                        _senc = _encode_cst_grid(_sgrid, _ncols, _nrows)
+                        if len(_senc) > 1:
+                            cst_off[_sl] = len(cst_stream)
+                            cst_stream.extend(_senc)
 
     out = [
         "/* Auto-generated by tools/compile_adventure.py — Adventure JSON overrides (CHR0, role bounds, palettes, stamps/elements, checkpoint anim). */",

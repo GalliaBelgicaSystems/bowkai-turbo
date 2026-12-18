@@ -1263,7 +1263,7 @@ def simulate_adventure_stage(stage_data: dict):
                 wanted_pal[rr][cc] = pal
                 cell_src[rr][cc] = sid
 
-    # 5. Bank 58/59 v3A Kirby Zero-Hole Coastal Horizon + Integrated Grass-Topped Ground Upgrade
+    # 5. Bank 58/59 v5 Seamless Layered Coastal Horizon + Breathing Room + Integrated Grass-Topped Ground
     #    (exact 1-to-1 mirror of adv_paint_simple_horizon_b12 in src/adv_stamps_b12.c)
     if is_custom_theme and bank >= 58 and nrows == 26:
         is_spider = (bank == 59)
@@ -1272,23 +1272,13 @@ def simulate_adventure_stage(stage_data: dict):
             max_c = min(max_c, 196)
         elif not has_portal and stage == 1 and 0 < boss_col < max_c:
             max_c = boss_col & 0xFE
-
-        v3a_sky = [
-            (0x00, 0x00, 0xD1, 0xD2), (0x00, 0x00, 0xD1, 0xC5),
-            (0xC3, 0xC4, 0xB6, 0xB7), (0x00, 0x00, 0xC6, 0xD2),
-            (0x00, 0x00, 0xD1, 0x00), (0x00, 0x00, 0xCF, 0xD0),
-            (0x00, 0x00, 0xCF, 0x00), (0x00, 0x00, 0xD1, 0xD2),
-            (0x00, 0x00, 0xCF, 0xD0), (0xCB, 0x00, 0xCC, 0xC2),
-            (0x00, 0x00, 0xCD, 0xCE), (0x00, 0x00, 0xD0, 0xCF),
-            (0x00, 0x00, 0xBA, 0xBB), (0x00, 0xB8, 0xCF, 0xB9),
-            (0x00, 0x00, 0xD0, 0xD1), (0x00, 0x00, 0xD2, 0x00),
-        ]
+        nbx = max_c >> 1
 
         def _is_pal0_tile(tv: int) -> bool:
             return (
                 tv == 0 or tv == TILE_PORTAL or tv == TILE_SPIKE_L or tv == TILE_SPIKE_R or
                 (0x7B <= tv <= 0x82) or tv in (0x8B, 0x8C) or
-                (0xB4 <= tv <= 0xBB) or (0xC2 <= tv <= 0xD2)
+                tv in (0xB4, 0xB5) or (0xC7 <= tv <= 0xCA)
             )
 
         def _is_gnd_cover(tv: int) -> bool:
@@ -1320,13 +1310,90 @@ def simulate_adventure_stage(stage_data: dict):
                     not _is_gnd_cover(amap[fy - 1][c]) and not _is_gnd_cover(amap[fy - 1][c + 1])):
                     _put_2x2(fy, c, (0x64, 0x65, 0x66, 0x67), 1, "b12:grass_earth")
 
-        # Pass B: v3A Distant Skyline (rows 19..20, Pal 0) + Continuous Kirby Sea (rows 21..25, Pal 0)
+        # Pass B1: Forest-eligible 2-col blocks at rows 19..20 with 2-col breathing room around Sakura/Torii/Walls
+        raw_ok = [_is_2x2_empty(19, bx << 1) for bx in range(nbx)]
+        for_ok = [
+            raw_ok[bx] and (bx == 0 or raw_ok[bx - 1]) and (bx + 1 >= nbx or raw_ok[bx + 1])
+            for bx in range(nbx)
+        ]
+        for bx in range(nbx):
+            if for_ok[bx]:
+                has_nb = (bx > 0 and for_ok[bx - 1]) or (bx + 1 < nbx and for_ok[bx + 1])
+                if not has_nb:
+                    for_ok[bx] = False
+
+        # Pass B2: Stamp complete Grand Mt. Fuji & Alpine Mountain Chains (6 cols wide, rows 16..18, Pal 0)
+        mtn_kind = 0
+        bx = 0
+        while bx + 2 < nbx:
+            c = bx << 1
+            if (for_ok[bx] and for_ok[bx + 1] and for_ok[bx + 2] and
+                _is_2x2_empty(17, c) and _is_2x2_empty(17, c + 2) and _is_2x2_empty(17, c + 4) and
+                (bx == 0 or _is_2x2_empty(17, c - 2)) and
+                (bx + 3 >= nbx or _is_2x2_empty(17, c + 6))):
+                if mtn_kind == 0 and not _is_2x2_empty(15, c + 2):
+                    mtn_kind = 1
+                if mtn_kind == 0:
+                    amap[16][c + 2] = 0xCB; amap[16][c + 3] = 0xCC
+                    set_pal(15, c + 2, 0)
+                    wanted_pal[16][c + 2] = 0; cell_src[16][c + 2] = "b12:v5_mtn"
+                    wanted_pal[16][c + 3] = 0; cell_src[16][c + 3] = "b12:v5_mtn"
+                    r17 = (0x00, 0xCD, 0xCE, 0xCF, 0xD0, 0x00)
+                else:
+                    r17 = (0x00, 0xD1, 0xD2, 0xD1, 0xD0, 0x00)
+                r18 = (0xCD, 0x01, 0x01, 0x01, 0x01, 0xD0)
+                for dc in range(6):
+                    if r17[dc]:
+                        amap[17][c + dc] = r17[dc]
+                        wanted_pal[17][c + dc] = 0
+                        cell_src[17][c + dc] = "b12:v5_mtn"
+                    amap[18][c + dc] = r18[dc]
+                    wanted_pal[18][c + dc] = 0
+                    cell_src[18][c + dc] = "b12:v5_mtn"
+                set_pal(17, c, 0); set_pal(17, c + 2, 0); set_pal(17, c + 4, 0)
+                mtn_kind ^= 1
+                bx += 6
+            else:
+                bx += 1
+
+        # Pass B3: Seamless Emerald Horizon Forest + Villages Stamped Directly On Forest (rows 19..20, Pal 1)
+        for bx in range(nbx):
+            if not for_ok[bx]:
+                continue
+            c = bx << 1
+            is_l = (bx == 0 or not for_ok[bx - 1])
+            is_r = (bx + 1 >= nbx or not for_ok[bx + 1])
+            u0, u1 = amap[18][c], amap[18][c + 1]
+            if u0 == 0xCD:   t0 = 0xB6
+            elif u0 == 0xD0: t0 = 0xB7
+            elif u0:         t0 = 0xB0
+            elif is_l:       t0 = 0xB2
+            else:            t0 = 0xAE
+
+            if u1 == 0xCD:   t1 = 0xB6
+            elif u1 == 0xD0: t1 = 0xB7
+            elif u1:         t1 = 0xB1
+            elif is_r:       t1 = 0xB3
+            else:            t1 = 0xAF
+
+            t2, t3 = 0xB8, 0xB9
+            if not is_l and not is_r:
+                ph = bx & 7
+                if ph == 1:
+                    t2, t3 = 0xBC, 0xC2
+                elif ph == 2:
+                    if not u0:
+                        t0, t2, t3 = 0xBA, 0xBB, 0xC2
+                    else:
+                        t2, t3 = 0xC3, 0xC4
+                elif ph == 3:
+                    t2, t3 = 0xC3, 0xC4
+                elif ph == 4:
+                    t2, t3 = 0xC5, 0xC6
+            _put_2x2(19, c, (t0, t1, t2, t3), 1, "b12:v5_forest")
+
+        # Pass B4: Continuous Sparkling Kirby Sea (rows 21..25, Pal 0)
         for c in range(0, max_c, 2):
-            ph = (c >> 1) & 15
-            if _is_2x2_empty(19, c):
-                ht = v3a_sky[ph]
-                if any(ht):
-                    _put_2x2(19, c, ht, 0, "b12:v3a_sky")
             for fy in (21, 23):
                 if (_is_pal0_tile(amap[fy][c]) and _is_pal0_tile(amap[fy][c + 1]) and
                     _is_pal0_tile(amap[fy + 1][c]) and _is_pal0_tile(amap[fy + 1][c + 1])):
@@ -1335,14 +1402,14 @@ def simulate_adventure_stage(stage_data: dict):
                         if amap[fy + dr][c + dc] == 0:
                             amap[fy + dr][c + dc] = fill[idx4]
                             wanted_pal[fy + dr][c + dc] = 0
-                            cell_src[fy + dr][c + dc] = "b12:v3a_sea"
+                            cell_src[fy + dr][c + dc] = "b12:v5_sea"
                     set_pal(fy, c, 0)
             if _is_pal0_tile(amap[25][c]) and _is_pal0_tile(amap[25][c + 1]):
                 for dc, tid_b in ((0, 0xB5), (1, 0xB4)):
                     if amap[25][c + dc] == 0:
                         amap[25][c + dc] = tid_b
                         wanted_pal[25][c + dc] = 0
-                        cell_src[25][c + dc] = "b12:v3a_sea"
+                        cell_src[25][c + dc] = "b12:v5_sea"
                 set_pal(25, c, 0)
 
     # Bottom row 25 border rule from adv_load.c (legacy tilesets only; custom tilesets preserve row 25's exact palette)

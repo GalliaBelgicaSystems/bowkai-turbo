@@ -9050,7 +9050,7 @@
         ],
         [
           "0x11",
-          "0x0F",
+          "0x01",
           "0x17",
           "0x2A"
         ],
@@ -9069,7 +9069,7 @@
       ],
       "baseTheme": "japan",
       "assignedCount": 38,
-      "uniqueTilesUsed": 125,
+      "uniqueTilesUsed": 127,
       "maxTileSlots": 160,
       "roleBounds": [
         109,
@@ -9088,7 +9088,7 @@
         "slope_l": 1,
         "slope_r": 1,
         "ladder": 6,
-        "decor": 88
+        "decor": 90
       },
       "elements": [
         {
@@ -9375,28 +9375,6 @@
               1,
               1,
               237
-            ]
-          ]
-        },
-        {
-          "id": "wood_pillar",
-          "name": "Wood Pillar",
-          "w": 1,
-          "h": 2,
-          "defaultPal": 2,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              178
-            ],
-            [
-              0,
-              1,
-              179
             ]
           ]
         },
@@ -9940,24 +9918,184 @@
           ]
         },
         {
-          "id": "fuji_peak",
-          "name": "Distant Mt. Fuji",
-          "w": 4,
+          "id": "horizon_forest",
+          "name": "Horizon Forest (2x2)",
+          "w": 2,
           "h": 2,
-          "defaultPal": 0,
+          "defaultPal": 1,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
           "cells": [
             [
+              0,
+              0,
+              174
+            ],
+            [
               1,
               0,
+              175
+            ],
+            [
+              0,
+              1,
+              184
+            ],
+            [
+              1,
+              1,
+              185
+            ]
+          ]
+        },
+        {
+          "id": "horizon_forest_mtn",
+          "name": "Horizon Forest Mtn (2x2)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              176
+            ],
+            [
+              1,
+              0,
+              177
+            ],
+            [
+              0,
+              1,
+              184
+            ],
+            [
+              1,
+              1,
+              185
+            ]
+          ]
+        },
+        {
+          "id": "village_pagoda",
+          "name": "Forest Pagoda",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              186
+            ],
+            [
+              1,
+              0,
+              175
+            ],
+            [
+              0,
+              1,
+              187
+            ],
+            [
+              1,
+              1,
+              194
+            ]
+          ]
+        },
+        {
+          "id": "village_shrine",
+          "name": "Forest Shrine",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              174
+            ],
+            [
+              1,
+              0,
+              175
+            ],
+            [
+              0,
+              1,
               195
             ],
             [
-              2,
-              0,
+              1,
+              1,
               196
+            ]
+          ]
+        },
+        {
+          "id": "village_huts",
+          "name": "Forest Huts",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              174
+            ],
+            [
+              1,
+              0,
+              175
+            ],
+            [
+              0,
+              1,
+              188
+            ],
+            [
+              1,
+              1,
+              194
+            ]
+          ]
+        },
+        {
+          "id": "village_torii",
+          "name": "Forest Torii",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              174
+            ],
+            [
+              1,
+              0,
+              175
             ],
             [
               0,
@@ -9967,39 +10105,141 @@
             [
               1,
               1,
-              182
-            ],
-            [
-              2,
-              1,
-              183
-            ],
-            [
-              3,
-              1,
               198
             ]
           ]
         },
         {
-          "id": "distant_hills",
-          "name": "Distant Hills",
-          "w": 2,
-          "h": 1,
+          "id": "fuji_peak",
+          "name": "Grand Mt. Fuji (6x3)",
+          "w": 6,
+          "h": 3,
           "defaultPal": 0,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
           "cells": [
             [
+              2,
               0,
+              203
+            ],
+            [
+              3,
+              0,
+              204
+            ],
+            [
+              1,
+              1,
+              205
+            ],
+            [
+              2,
+              1,
+              206
+            ],
+            [
+              3,
+              1,
+              207
+            ],
+            [
+              4,
+              1,
+              208
+            ],
+            [
+              0,
+              2,
+              205
+            ],
+            [
+              1,
+              2,
+              1
+            ],
+            [
+              2,
+              2,
+              1
+            ],
+            [
+              3,
+              2,
+              1
+            ],
+            [
+              4,
+              2,
+              1
+            ],
+            [
+              5,
+              2,
+              208
+            ]
+          ]
+        },
+        {
+          "id": "alpine_chain",
+          "name": "Alpine Mountain Chain (6x2)",
+          "w": 6,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              1,
               0,
               209
             ],
             [
-              1,
+              2,
               0,
               210
+            ],
+            [
+              3,
+              0,
+              209
+            ],
+            [
+              4,
+              0,
+              208
+            ],
+            [
+              0,
+              1,
+              205
+            ],
+            [
+              1,
+              1,
+              1
+            ],
+            [
+              2,
+              1,
+              1
+            ],
+            [
+              3,
+              1,
+              1
+            ],
+            [
+              4,
+              1,
+              1
+            ],
+            [
+              5,
+              1,
+              208
             ]
           ]
         },
@@ -10064,126 +10304,6 @@
               1,
               1,
               180
-            ]
-          ]
-        },
-        {
-          "id": "village_pagoda",
-          "name": "Distant Pagoda",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              203
-            ],
-            [
-              0,
-              1,
-              204
-            ],
-            [
-              1,
-              1,
-              194
-            ]
-          ]
-        },
-        {
-          "id": "village_shrine",
-          "name": "Distant Shrine",
-          "w": 2,
-          "h": 1,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              205
-            ],
-            [
-              1,
-              0,
-              206
-            ]
-          ]
-        },
-        {
-          "id": "village_huts",
-          "name": "Distant Huts",
-          "w": 2,
-          "h": 1,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              207
-            ],
-            [
-              1,
-              0,
-              208
-            ]
-          ]
-        },
-        {
-          "id": "village_torii",
-          "name": "Distant Torii",
-          "w": 2,
-          "h": 1,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              186
-            ],
-            [
-              1,
-              0,
-              187
-            ]
-          ]
-        },
-        {
-          "id": "village_tower",
-          "name": "Distant Watchtower",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              184
-            ],
-            [
-              0,
-              1,
-              185
-            ],
-            [
-              1,
-              1,
-              194
             ]
           ]
         },
@@ -10364,7 +10484,7 @@
         ],
         [
           "0x11",
-          "0x0F",
+          "0x01",
           "0x17",
           "0x2A"
         ],
@@ -10383,7 +10503,7 @@
       ],
       "baseTheme": "japan",
       "assignedCount": 44,
-      "uniqueTilesUsed": 149,
+      "uniqueTilesUsed": 151,
       "maxTileSlots": 160,
       "roleBounds": [
         109,
@@ -10402,7 +10522,7 @@
         "slope_l": 1,
         "slope_r": 1,
         "ladder": 6,
-        "decor": 88
+        "decor": 90
       },
       "elements": [
         {
@@ -10625,28 +10745,6 @@
               0,
               0,
               112
-            ]
-          ]
-        },
-        {
-          "id": "wood_pillar",
-          "name": "Wood Pillar",
-          "w": 1,
-          "h": 2,
-          "defaultPal": 2,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              178
-            ],
-            [
-              0,
-              1,
-              179
             ]
           ]
         },
@@ -11158,24 +11256,184 @@
           ]
         },
         {
-          "id": "fuji_peak",
-          "name": "Distant Mt. Fuji",
-          "w": 4,
+          "id": "horizon_forest",
+          "name": "Horizon Forest (2x2)",
+          "w": 2,
           "h": 2,
-          "defaultPal": 0,
+          "defaultPal": 1,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
           "cells": [
             [
+              0,
+              0,
+              174
+            ],
+            [
               1,
               0,
+              175
+            ],
+            [
+              0,
+              1,
+              184
+            ],
+            [
+              1,
+              1,
+              185
+            ]
+          ]
+        },
+        {
+          "id": "horizon_forest_mtn",
+          "name": "Horizon Forest Mtn (2x2)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              176
+            ],
+            [
+              1,
+              0,
+              177
+            ],
+            [
+              0,
+              1,
+              184
+            ],
+            [
+              1,
+              1,
+              185
+            ]
+          ]
+        },
+        {
+          "id": "village_pagoda",
+          "name": "Forest Pagoda",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              186
+            ],
+            [
+              1,
+              0,
+              175
+            ],
+            [
+              0,
+              1,
+              187
+            ],
+            [
+              1,
+              1,
+              194
+            ]
+          ]
+        },
+        {
+          "id": "village_shrine",
+          "name": "Forest Shrine",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              174
+            ],
+            [
+              1,
+              0,
+              175
+            ],
+            [
+              0,
+              1,
               195
             ],
             [
-              2,
-              0,
+              1,
+              1,
               196
+            ]
+          ]
+        },
+        {
+          "id": "village_huts",
+          "name": "Forest Huts",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              174
+            ],
+            [
+              1,
+              0,
+              175
+            ],
+            [
+              0,
+              1,
+              188
+            ],
+            [
+              1,
+              1,
+              194
+            ]
+          ]
+        },
+        {
+          "id": "village_torii",
+          "name": "Forest Torii",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              174
+            ],
+            [
+              1,
+              0,
+              175
             ],
             [
               0,
@@ -11185,39 +11443,141 @@
             [
               1,
               1,
-              182
-            ],
-            [
-              2,
-              1,
-              183
-            ],
-            [
-              3,
-              1,
               198
             ]
           ]
         },
         {
-          "id": "distant_hills",
-          "name": "Distant Hills",
-          "w": 2,
-          "h": 1,
+          "id": "fuji_peak",
+          "name": "Grand Mt. Fuji (6x3)",
+          "w": 6,
+          "h": 3,
           "defaultPal": 0,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
           "cells": [
             [
+              2,
               0,
+              203
+            ],
+            [
+              3,
+              0,
+              204
+            ],
+            [
+              1,
+              1,
+              205
+            ],
+            [
+              2,
+              1,
+              206
+            ],
+            [
+              3,
+              1,
+              207
+            ],
+            [
+              4,
+              1,
+              208
+            ],
+            [
+              0,
+              2,
+              205
+            ],
+            [
+              1,
+              2,
+              1
+            ],
+            [
+              2,
+              2,
+              1
+            ],
+            [
+              3,
+              2,
+              1
+            ],
+            [
+              4,
+              2,
+              1
+            ],
+            [
+              5,
+              2,
+              208
+            ]
+          ]
+        },
+        {
+          "id": "alpine_chain",
+          "name": "Alpine Mountain Chain (6x2)",
+          "w": 6,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              1,
               0,
               209
             ],
             [
-              1,
+              2,
               0,
               210
+            ],
+            [
+              3,
+              0,
+              209
+            ],
+            [
+              4,
+              0,
+              208
+            ],
+            [
+              0,
+              1,
+              205
+            ],
+            [
+              1,
+              1,
+              1
+            ],
+            [
+              2,
+              1,
+              1
+            ],
+            [
+              3,
+              1,
+              1
+            ],
+            [
+              4,
+              1,
+              1
+            ],
+            [
+              5,
+              1,
+              208
             ]
           ]
         },
@@ -11282,126 +11642,6 @@
               1,
               1,
               180
-            ]
-          ]
-        },
-        {
-          "id": "village_pagoda",
-          "name": "Distant Pagoda",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              203
-            ],
-            [
-              0,
-              1,
-              204
-            ],
-            [
-              1,
-              1,
-              194
-            ]
-          ]
-        },
-        {
-          "id": "village_shrine",
-          "name": "Distant Shrine",
-          "w": 2,
-          "h": 1,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              205
-            ],
-            [
-              1,
-              0,
-              206
-            ]
-          ]
-        },
-        {
-          "id": "village_huts",
-          "name": "Distant Huts",
-          "w": 2,
-          "h": 1,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              207
-            ],
-            [
-              1,
-              0,
-              208
-            ]
-          ]
-        },
-        {
-          "id": "village_torii",
-          "name": "Distant Torii",
-          "w": 2,
-          "h": 1,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              186
-            ],
-            [
-              1,
-              0,
-              187
-            ]
-          ]
-        },
-        {
-          "id": "village_tower",
-          "name": "Distant Watchtower",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              184
-            ],
-            [
-              0,
-              1,
-              185
-            ],
-            [
-              1,
-              1,
-              194
             ]
           ]
         },

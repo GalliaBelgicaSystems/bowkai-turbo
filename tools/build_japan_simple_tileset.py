@@ -38,8 +38,8 @@ BANK_IDX = 58
 SPIDER_BANK_IDX = 59
 DEFAULT_SKY = "0x11"
 PALETTES = [
-    ["0x11", "0x01", "0x2C", "0x30"],  # Pal 0: 2-Row Midnight HUD, Clouds, Mt. Fuji/Village, Sparkling Sea, Water, Full-Height Spikes
-    ["0x11", "0x0F", "0x17", "0x2A"],  # Pal 1: Integrated Kirby-Style 16x16 Grass-Topped Brown Earth (100% solid, zero holes!)
+    ["0x11", "0x01", "0x2C", "0x30"],  # Pal 0: 2-Row Midnight HUD, Clouds, Mountain Chain+Fuji, Sparkling Sea, Water, Full-Height Spikes
+    ["0x11", "0x01", "0x17", "0x2A"],  # Pal 1: Shared 0x01 mountain indigo! Grass-Topped Earth + Seamless Horizon Forest + Villages-on-Forest!
     ["0x11", "0x0F", "0x17", "0x27"],  # Pal 2: Crisp Black-Outlined Earth Body, Cobble Breakables, Light Half-High Wood Decks/Brittle Planks, Ladders
     ["0x11", "0x17", "0x26", "0x36"],  # Pal 3: Sakura Cherry Tree, Vermilion Torii Checkpoint & Red B/A
 ]
@@ -366,10 +366,22 @@ def main() -> None:
     wood_ladder_sky = put_seq(0x8F, w16)
     wood_ladder_for = put_seq(0x93, [dark_back_raw(w16[0]), dark_back_raw(w16[1])])
 
-    # --- 6. DECOR SLOTS (0xB2..0xE9, preserving 0x95..0xAD Sakura+Torii, 0xD3..0xFF spiderwebs on B59, 0xF2..0xFF tutorial icons on B58!) ---
-    put_seq(0xB2, w14[0:2])  # Sky-backed wood_pillar (1x2, Pal 2)
+    # --- 6. DECOR SLOTS (0xAE..0xD2 shared IDENTICALLY on Bank 58 & Bank 59! Preserves 0x95..0xAD Sakura+Torii,
+    #        0xD3..0xFF spiderwebs on B59, 0xE6..0xED vortex/scaffolds & 0xF2..0xFF tutorial icons on B58!) ---
 
-    # 0xB4..0xBB + 0xC2..0xD2: Shared v3A Kirby Coastal Horizon (Pal 0 — IDENTICAL tile IDs on Bank 58 & Bank 59!)
+    # A. Seamless Emerald Horizon Forest (0xAE..0xB3, 0xB6..0xB9, Pal 1: 0=0x11 sky, 1=0x01 mountain indigo, 2=0x17 timber/earth, 3=0x2A emerald!)
+    fs_top_a  = parse_tile(["........","..3333..",".333333.","33333333","33313333","33133331","33333133","31333333"])
+    fs_top_b  = parse_tile(["........","....333.","3..33333","33333333","33333133","31333333","33331331","33313333"])
+    fm_top_a  = parse_tile(["11111111","11333311","13333331","33333333","33313333","33133331","33333133","31333333"])
+    fm_top_b  = parse_tile(["11111111","11113331","31133333","33333333","33333133","31333333","33331331","33313333"])
+    for_tl    = parse_tile(["........",".....333","...33333","..333333",".3333133",".3333333","33313333","33333313"])
+    for_tr    = parse_tile(["........","333.....","33333...","333333..","3313333.","3333333.","33331333","31333333"])
+    fm_sl_l   = parse_tile(["..111111",".1333311","13333331","33333333","33313333","33133331","33333133","31333333"])
+    fm_sl_r   = parse_tile(["111111..","1133331.","13333331","33333333","33313333","33133331","33333133","31333333"])
+    for_bot_a = parse_tile(["33331333","33133331","33333133","31331333","23123312","22122112","12212211","11111111"])
+    for_bot_b = parse_tile(["33133313","33331333","31333313","33313133","21323123","21221221","11212212","11111111"])
+
+    # B. Kirby Sparkling Sea (0xB4..0xB5 deep, 0xC7..0xCA top/body, Pal 0)
     sea_top_a  = parse_tile(["33223322","........","2232...2","........",".22..232","........","2...22..","........"])
     sea_top_b  = parse_tile(["22332233","........","..2232..","........","232..22.","........","...22..2","........"])
     sea_body_a = parse_tile([".222....","........","....232.","........","22....2.","........","...222..","........"])
@@ -377,28 +389,32 @@ def main() -> None:
     sea_deep_a = parse_tile(["..22....","........",".....22.","........",".22.....","........","....22..","........"])
     sea_deep_b = parse_tile([".....22.","........",".22.....","........","....22..","........","..22....","........"])
 
-    fuji_tl = parse_tile(["........","........",".......3","......33",".....333","....3332","...22322","..122221"])
-    fuji_tr = parse_tile(["........","........","3.......","33......","333.....","2333....","22322...","122221.."])
-    fuji_bl = parse_tile([".1111111","11111111","11111111","11111111","11111111","11111111","11111111","11111111"])
-    fuji_br = parse_tile(["1111111.","11111111","11111111","11111111","11111111","11111111","11111111","11111111"])
-    fuji_sl = parse_tile(["........","........","........",".......1","......11",".....111","....1111","..111111"])
-    fuji_sr = parse_tile(["........","........","........","1.......","11......","111.....","1111....","111111.."])
-    hill_a  = parse_tile(["........","........","........","...11...","..1111..",".111111.","11111111","11111111"])
-    hill_b  = parse_tile(["........","........","....11..","...1111.",".1111111","11111111","11111111","11111111"])
+    # C. Villages Stamped Directly On Top Of The Unbroken Emerald Forest (0xBA..0xBC, 0xC2..0xC6, Pal 1!)
+    vf_pag_t = parse_tile(["...11...","...11...","..1221..",".111111.","3.1221.3","31111113","33122133","31111113"])
+    vf_pag_b = parse_tile(["11111111","33122133","11111111","31222213","11111111","21211212","11222211","11111111"])
+    vf_hut_a = parse_tile(["33311333","33111133","31122113","11111111","21222212","21211212","11222211","11111111"])
+    vf_hut_b = parse_tile(["33133333","33311333","33122133","31111113","21222212","21221212","11222211","11111111"])
+    vf_shr_l = parse_tile(["33333111","33311222","31111111","11122222","23122122","22122122","12122222","11111111"])
+    vf_shr_r = parse_tile(["11133333","22211333","11111113","22222111","22122132","22122122","22222121","11111111"])
+    vf_tor_l = parse_tile(["33331333","12222222","31111111","33213333","31222222","23213312","12212211","11111111"])
+    vf_tor_r = parse_tile(["33133333","22222221","11111113","33331233","22222213","21331232","11221221","11111111"])
 
-    vil_tower_t = parse_tile(["...11...","..1111..",".111111.","..1..1..",".111111.","..1111..",".1.11.1.",".111111."])
-    vil_tower_b = parse_tile([".1.11.1.","11111111","11111111","11111111","11111111","11111111","11111111","11111111"])
-    vil_torii_l = parse_tile(["........","11111111",".1111111","..11....",".1111111","..11....","..11....","11111111"])
-    vil_torii_r = parse_tile(["........","11111111","1111111.","....11..","1111111.","....11..","....11..","11111111"])
+    # D. Grand Snow-Capped Mt. Fuji + Connected Alpine Mountain Chain (0xCB..0xD2 + 0x01 solid indigo, Pal 0!)
+    fj_pk_l = parse_tile(["........","........","........",".......3","......33",".....333","....3333","...33333"])
+    fj_pk_r = parse_tile(["........","........","........","3.......","33......","333.....","3332....","33322..."])
+    fj_m1   = parse_tile(["........","........",".......2","......22",".....222","....2221","...22111","..221111"])
+    fj_m2   = parse_tile(["..333333",".3333333","33333333","33323333","22222332","22212222","21111211","11111111"])
+    fj_m3   = parse_tile(["33322...","333221..","3322111.","32221111","22111111","21111111","11111111","11111111"])
+    fj_m4   = parse_tile(["........","........","1.......","11......","111.....","1111....","11111...","111111.."])
+    mc_pk_a = parse_tile(["........","....3...","...332..","..33211.",".2221111","22211111","22111111","21111111"])
+    mc_val  = parse_tile(["........","........","........","........","1.......","11....22","111..221","11112211"])
 
-    put_tile(0xB4, sea_deep_a)
-    put_tile(0xB5, sea_deep_b)
-    put_tile(0xB6, fuji_bl)
-    put_tile(0xB7, fuji_br)
-    put_tile(0xB8, vil_tower_t)
-    put_tile(0xB9, vil_tower_b)
-    put_tile(0xBA, vil_torii_l)
-    put_tile(0xBB, vil_torii_r)
+    put_seq(0xAE, [
+        fs_top_a, fs_top_b, fm_top_a, fm_top_b,  # 0xAE..0xB1
+        for_tl, for_tr, sea_deep_a, sea_deep_b,  # 0xB2..0xB5
+        fm_sl_l, fm_sl_r, for_bot_a, for_bot_b,  # 0xB6..0xB9
+        vf_pag_t, vf_pag_b, vf_hut_a,            # 0xBA..0xBC
+    ])
 
     # 0xBD..0xC1: Crisp Fluffy Clouds (Pal 0)
     c_wide = extract_sprite_tiles(sheet, (1912, 272, 2125, 369), 3, 2, "cloud", align_x="center", align_y="bottom")
@@ -406,24 +422,12 @@ def main() -> None:
     put_seq(0xBD, c_wide[3:6])  # 3x1 bottom row holds the complete crisp cloud!
     put_seq(0xC0, c_comp[0:2])  # 2x1 compact cloud
 
-    # 0xC2..0xD2: Shared v3A Distant Mt. Fuji + Village + Hills + Kirby Sparkling Sea (Pal 0)
-    put_tile(0xC2, parse_tile(["11111111"] * 8))  # navy_solid
-    put_tile(0xC3, fuji_tl)
-    put_tile(0xC4, fuji_tr)
-    put_tile(0xC5, fuji_sl)
-    put_tile(0xC6, fuji_sr)
-    put_tile(0xC7, sea_top_a)
-    put_tile(0xC8, sea_top_b)
-    put_tile(0xC9, sea_body_a)
-    put_tile(0xCA, sea_body_b)
-    put_tile(0xCB, parse_tile(["...11...","...11...","..1111..",".111111.","..1111..","11111111","..1111..",".111111."]))  # vil_pagoda_t
-    put_tile(0xCC, parse_tile(["11111111","..1111..","11111111",".111111.","11111111","11111111","11111111","11111111"]))  # vil_pagoda_b
-    put_tile(0xCD, parse_tile(["........","........","........","....1111","..111111","11111111","..111111","..111111"]))  # vil_shrine_tl
-    put_tile(0xCE, parse_tile(["........","........","........","1111....","111111..","11111111","111111..","111111.."]))  # vil_shrine_tr
-    put_tile(0xCF, parse_tile(["........","........","...11...","..1111..",".111111.","11111111",".11.111.","11111111"]))  # vil_hut_a
-    put_tile(0xD0, parse_tile(["........","........","........","..1111..",".111111.","11111111",".111.11.","11111111"]))  # vil_hut_b
-    put_tile(0xD1, hill_a)
-    put_tile(0xD2, hill_b)
+    put_seq(0xC2, [
+        vf_hut_b, vf_shr_l, vf_shr_r, vf_tor_l, vf_tor_r,  # 0xC2..0xC6
+        sea_top_a, sea_top_b, sea_body_a, sea_body_b,      # 0xC7..0xCA
+        fj_pk_l, fj_pk_r, fj_m1, fj_m2, fj_m3, fj_m4,      # 0xCB..0xD0
+        mc_pk_a, mc_val,                                    # 0xD1..0xD2
+    ])
 
     # 0x17 (TILE_PORTAL): Seamless Kirby sparkling sea behind the animated 4-sprite OAM Portal Vortex (Pal 0)!
     put_tile(0x17, sea_body_a)
@@ -470,8 +474,7 @@ def main() -> None:
         [0x0D, 0x12, 0x17]
         + list(range(0x60, 0x7B))
         + list(range(0x8B, 0x95))
-        + list(range(0xAE, 0xBC))
-        + list(range(0xBD, 0xD3))
+        + list(range(0xAE, 0xD3))
     )
     for slot_i in spider_copy_slots:
         off_i = slot_i * 16
@@ -544,7 +547,6 @@ def main() -> None:
         make_el("wood_deck_r", "Wood Deck Right Cap", 1, 1, 2, "oneway", [0x70]),
         make_el("wood_scaffold_l", "Wood Scaffold Left", 2, 2, 2, "oneway", [0x77, 0x78, 0xEA, 0xEB]),
         make_el("wood_scaffold_r", "Wood Scaffold Right", 2, 2, 2, "oneway", [0x79, 0x7A, 0xEC, 0xED]),
-        make_el("wood_pillar", "Wood Pillar", 1, 2, 2, "decor", [0xB2, 0xB3]),
         make_el("wood_ladder", "Wood Ladder", 2, 2, 2, "ladder", wood_ladder_sky),
         # Hazards & Water (Pal 0)
         make_el("spikes_up", "Spikes Up (Full 8x8)", 1, 1, 0, "hazard", [0x8B]),
@@ -555,16 +557,25 @@ def main() -> None:
         # Sakura Cherry Tree & Torii Checkpoint Gate (Pal 3)
         cherry_el,
         *torii_els,
-        # Distant Snow-Capped Mt. Fuji, Village & Continuous Kirby Sea (Pal 0, shared Bank 58 & 59!)
-        make_el("fuji_peak", "Distant Mt. Fuji", 4, 2, 0, "decor", [-1, 0xC3, 0xC4, -1, 0xC5, 0xB6, 0xB7, 0xC6]),
-        make_el("distant_hills", "Distant Hills", 2, 1, 0, "decor", [0xD1, 0xD2]),
+        # Seamless Horizon Forest & Villages-on-Forest (Pal 1, shared Bank 58 & 59!)
+        make_el("horizon_forest", "Horizon Forest (2x2)", 2, 2, 1, "decor", [0xAE, 0xAF, 0xB8, 0xB9]),
+        make_el("horizon_forest_mtn", "Horizon Forest Mtn (2x2)", 2, 2, 1, "decor", [0xB0, 0xB1, 0xB8, 0xB9]),
+        make_el("village_pagoda", "Forest Pagoda", 2, 2, 1, "decor", [0xBA, 0xAF, 0xBB, 0xC2]),
+        make_el("village_shrine", "Forest Shrine", 2, 2, 1, "decor", [0xAE, 0xAF, 0xC3, 0xC4]),
+        make_el("village_huts", "Forest Huts", 2, 2, 1, "decor", [0xAE, 0xAF, 0xBC, 0xC2]),
+        make_el("village_torii", "Forest Torii", 2, 2, 1, "decor", [0xAE, 0xAF, 0xC5, 0xC6]),
+        # Grand Snow-Capped Mt. Fuji, Alpine Chain & Continuous Kirby Sea (Pal 0, shared Bank 58 & 59!)
+        make_el("fuji_peak", "Grand Mt. Fuji (6x3)", 6, 3, 0, "decor", [
+            -1, -1, 0xCB, 0xCC, -1, -1,
+            -1, 0xCD, 0xCE, 0xCF, 0xD0, -1,
+            0xCD, 0x01, 0x01, 0x01, 0x01, 0xD0,
+        ]),
+        make_el("alpine_chain", "Alpine Mountain Chain (6x2)", 6, 2, 0, "decor", [
+            -1, 0xD1, 0xD2, 0xD1, 0xD0, -1,
+            0xCD, 0x01, 0x01, 0x01, 0x01, 0xD0,
+        ]),
         make_el("sea_horizon", "Sparkling Sea Top (2x2)", 2, 2, 0, "decor", [0xC7, 0xC8, 0xC9, 0xCA]),
         make_el("sea_deep", "Sparkling Sea Deep (2x2)", 2, 2, 0, "decor", [0xB4, 0xB5, 0xB5, 0xB4]),
-        make_el("village_pagoda", "Distant Pagoda", 2, 2, 0, "decor", [0xCB, -1, 0xCC, 0xC2]),
-        make_el("village_shrine", "Distant Shrine", 2, 1, 0, "decor", [0xCD, 0xCE]),
-        make_el("village_huts", "Distant Huts", 2, 1, 0, "decor", [0xCF, 0xD0]),
-        make_el("village_torii", "Distant Torii", 2, 1, 0, "decor", [0xBA, 0xBB]),
-        make_el("village_tower", "Distant Watchtower", 2, 2, 0, "decor", [0xB8, -1, 0xB9, 0xC2]),
         # Fluffy Clouds (Pal 0)
         make_el("cloud_wide", "Cloud Wide (3x1)", 3, 1, 0, "decor", [0xBD, 0xBE, 0xBF], parallax=True),
         make_el("cloud_compact", "Cloud Compact (2x1)", 2, 1, 0, "decor", [0xC0, 0xC1], parallax=True),

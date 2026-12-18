@@ -413,25 +413,22 @@ static unsigned char b12_2x2_empty(unsigned char r, unsigned char c) {
     return (unsigned char)((p[0] | p[1] | p[b12_stride] | p[b12_stride + 1]) == 0);
 }
 
-/* v3A Kirby Coastal Skyline (32-col panoramic cycle, rows 19..20 = screen rows 22..23, Pal 0):
-   Cols 0..15: Rolling indigo hills + Snow-Capped Mt. Fuji (0xC3/C4 top, 0xC5/B6/B7/C6 base)
-   Cols 16..31: Distant Japanese village — huts, pagoda, shrine, distant torii & watchtower */
-static const unsigned char b12_v3a_sky[64] = {
-    0x00, 0x00, 0xD1, 0xD2,   0x00, 0x00, 0xD1, 0xC5,
-    0xC3, 0xC4, 0xB6, 0xB7,   0x00, 0x00, 0xC6, 0xD2,
-    0x00, 0x00, 0xD1, 0x00,   0x00, 0x00, 0xCF, 0xD0,
-    0x00, 0x00, 0xCF, 0x00,   0x00, 0x00, 0xD1, 0xD2,
-    0x00, 0x00, 0xCF, 0xD0,   0xCB, 0x00, 0xCC, 0xC2,
-    0x00, 0x00, 0xCD, 0xCE,   0x00, 0x00, 0xD0, 0xCF,
-    0x00, 0x00, 0xBA, 0xBB,   0x00, 0xB8, 0xCF, 0xB9,
-    0x00, 0x00, 0xD0, 0xD1,   0x00, 0x00, 0xD2, 0x00
-};
+/* v5 Seamless Layered Horizon helpers (16-byte bitmask for 128 2-col blocks = 0 RAM risk!) */
+static unsigned char b12_for_bits[16];
+static unsigned char b12_raw_bits[16];
+
+static unsigned char b12_bit_get(const unsigned char *arr, unsigned char bx) {
+    return (unsigned char)((arr[bx >> 3] >> (bx & 7)) & 1);
+}
+static void b12_bit_set(unsigned char *arr, unsigned char bx) {
+    arr[bx >> 3] |= (unsigned char)(1 << (bx & 7));
+}
 
 static unsigned char b12_is_pal0_tile(unsigned char t) {
     if (!t || t == TILE_PORTAL || t == TILE_SPIKE_L || t == TILE_SPIKE_R) return 1;
     if (t >= 0x7B && t <= 0x82) return 1; /* Foreground water waves (Pal 0) */
     if (t == 0x8B || t == 0x8C) return 1; /* Full-height 8x8 steel spikes (Pal 0) */
-    if ((t >= 0xB4 && t <= 0xBB) || (t >= 0xC2 && t <= 0xD2)) return 1; /* v3A horizon tiles */
+    if (t == 0xB4 || t == 0xB5 || (t >= 0xC7 && t <= 0xCA)) return 1; /* Kirby sea tiles */
     return 0;
 }
 
@@ -441,12 +438,16 @@ static unsigned char b12_is_gnd_cover(unsigned char t) {
     return 0;
 }
 
-/* v3A Kirby Zero-Hole Coastal Horizon + Integrated Grass-Topped Ground Upgrade
-   for Bank 58 (japan_simple) & Bank 59 (japan_simple_spider).
-   Runs AFTER all RLE terrain & custom stamps so it only upgrades aligned 2x2 ground blocks
-   and fills empty / Pal-0-compatible 2x2 horizon blocks -> guaranteed 0 palette bleeds! */
+/* v5 Seamless Layered Coastal Horizon + Breathing Room around Sakura/Torii/Walls
+   + Integrated Grass-Topped Ground Upgrade for Bank 58 & Bank 59.
+   - Shares 0x01 mountain indigo between Pal 0 & Pal 1 -> mountains continue seamlessly
+     behind emerald treetops, and Japanese villages stamp directly on top of the forest!
+   - Leaves 2-tile (16px) open-sky breathing room around foreground landmarks (Sakura, Torii,
+     ladders, walls, hills) and starts/ends forest stretches with rounded edges.
+   - Runs AFTER all RLE terrain & custom stamps -> guaranteed 0 palette bleeds! */
 static void adv_paint_simple_horizon_b12(unsigned char is_spider) {
-    unsigned char cols = adv.cols, rows = adv.rows, max_c, c, ph, fy;
+    unsigned char cols = adv.cols, rows = adv.rows, max_c, nbx, bx, c, fy, mtn_kind, ph;
+    unsigned char u0, u1, t0, t1, t2, t3, is_l, is_r;
     unsigned char *p, *p_up;
 
     if (rows != 26) return;
@@ -458,6 +459,7 @@ static void adv_paint_simple_horizon_b12(unsigned char is_spider) {
     } else if (!adv.has_portal && adv.stage == 1 && adv.boss_col > 0 && adv.boss_col < max_c) {
         max_c = (unsigned char)(adv.boss_col & 0xFE);
     }
+    nbx = (unsigned char)(max_c >> 1);
 
     /* Pass A: Upgrade exposed top 2x2 earth blocks (0x60..0x63) to integrated Pal 1
        Kirby-style green-grass-topped brown earth (0x64..0x67) — ZERO floating grass row! */
@@ -477,18 +479,125 @@ static void adv_paint_simple_horizon_b12(unsigned char is_spider) {
         }
     }
 
-    /* Pass B: v3A Distant Skyline (rows 19..20 = screen rows 22..23, Pal 0) +
-       Continuous Sparkling Kirby Sea (rows 21..25 = screen rows 24..28, Pal 0) */
-    for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
-        ph = (unsigned char)((c >> 1) & 15);
-        /* 1. Skyline at rows 19..20 (only in completely empty 2x2 blocks -> clears Sakura/Torii/Hills!) */
-        if (b12_2x2_empty(19, c)) {
-            const unsigned char *ht = b12_v3a_sky + (ph << 2);
-            if (ht[0] | ht[1] | ht[2] | ht[3]) {
-                b12_stamp_2x2(19, c, ht, 0);
+    /* Pass B1: Compute forest-eligible 2-col blocks at rows 19..20 with 2-col (16px)
+       breathing room from any Sakura tree, Torii gate, ladder, wall, or hill! */
+    for (bx = 0; bx < 16; bx++) {
+        b12_raw_bits[bx] = 0;
+        b12_for_bits[bx] = 0;
+    }
+    for (bx = 0; bx < nbx; bx++) {
+        if (b12_2x2_empty(19, (unsigned char)(bx << 1))) {
+            b12_bit_set(b12_raw_bits, bx);
+        }
+    }
+    for (bx = 0; bx < nbx; bx++) {
+        if (b12_bit_get(b12_raw_bits, bx) &&
+            (bx == 0 || b12_bit_get(b12_raw_bits, (unsigned char)(bx - 1))) &&
+            ((unsigned char)(bx + 1) >= nbx || b12_bit_get(b12_raw_bits, (unsigned char)(bx + 1)))) {
+            b12_bit_set(b12_for_bits, bx);
+        }
+    }
+    /* Drop isolated 1-block (16px) stubs so every forest stretch is >= 32px wide */
+    for (bx = 0; bx < nbx; bx++) {
+        if (b12_bit_get(b12_for_bits, bx)) {
+            unsigned char has_nb = 0;
+            if (bx > 0 && b12_bit_get(b12_for_bits, (unsigned char)(bx - 1))) has_nb = 1;
+            if ((unsigned char)(bx + 1) < nbx && b12_bit_get(b12_for_bits, (unsigned char)(bx + 1))) has_nb = 1;
+            if (!has_nb) {
+                b12_for_bits[bx >> 3] &= (unsigned char)~(1 << (bx & 7));
             }
         }
-        /* 2. Continuous Sparkling Sea at rows 21..24 (fills empty tiles in any Pal-0-compatible 2x2 block!) */
+    }
+
+    /* Pass B2: Stamp complete Grand Mt. Fuji & Alpine Mountain Chains (6 cols wide, rows 16..18, Pal 0)
+       ONLY above eligible forest runs with open-sky breathing room around upper landmarks! */
+    mtn_kind = 0;
+    for (bx = 0; (unsigned char)(bx + 2) < nbx; bx++) {
+        c = (unsigned char)(bx << 1);
+        if (!b12_bit_get(b12_for_bits, bx) ||
+            !b12_bit_get(b12_for_bits, (unsigned char)(bx + 1)) ||
+            !b12_bit_get(b12_for_bits, (unsigned char)(bx + 2))) continue;
+        if (!b12_2x2_empty(17, c) ||
+            !b12_2x2_empty(17, (unsigned char)(c + 2)) ||
+            !b12_2x2_empty(17, (unsigned char)(c + 4))) continue;
+        if (bx > 0 && !b12_2x2_empty(17, (unsigned char)(c - 2))) continue;
+        if ((unsigned char)(bx + 3) < nbx && !b12_2x2_empty(17, (unsigned char)(c + 6))) continue;
+        if (mtn_kind == 0 && !b12_2x2_empty(15, (unsigned char)(c + 2))) {
+            /* Fall back to Alpine Chain if a high cloud/deck blocks Fuji's snow peak */
+            mtn_kind = 1;
+        }
+        p = arena_map + ADV_ROW_OFF(17, rows, cols) + c;
+        if (mtn_kind == 0) {
+            /* Grand Snow-Capped Mt. Fuji (rows 16..18) */
+            p_up = arena_map + ADV_ROW_OFF(16, rows, cols) + c;
+            p_up[2] = 0xCB; p_up[3] = 0xCC;
+            b12_set_attr_rc(15, (unsigned char)(c + 2), 0);
+            p[1] = 0xCD; p[2] = 0xCE; p[3] = 0xCF; p[4] = 0xD0;
+        } else {
+            /* Sweeping 2-Peak Alpine Mountain Chain (rows 17..18) */
+            p[1] = 0xD1; p[2] = 0xD2; p[3] = 0xD1; p[4] = 0xD0;
+        }
+        p[b12_stride + 0] = 0xCD;
+        p[b12_stride + 1] = 0x01;
+        p[b12_stride + 2] = 0x01;
+        p[b12_stride + 3] = 0x01;
+        p[b12_stride + 4] = 0x01;
+        p[b12_stride + 5] = 0xD0;
+        b12_set_attr_rc(17, c, 0);
+        b12_set_attr_rc(17, (unsigned char)(c + 2), 0);
+        b12_set_attr_rc(17, (unsigned char)(c + 4), 0);
+        mtn_kind ^= 1;
+        bx = (unsigned char)(bx + 5); /* Leave generous open-sky forest/village rhythm between ranges */
+    }
+
+    /* Pass B3: Paint Seamless Emerald Horizon Forest + Villages Stamped On Forest (rows 19..20, Pal 1) */
+    for (bx = 0; bx < nbx; bx++) {
+        if (!b12_bit_get(b12_for_bits, bx)) continue;
+        c = (unsigned char)(bx << 1);
+        is_l = (unsigned char)(bx == 0 || !b12_bit_get(b12_for_bits, (unsigned char)(bx - 1)));
+        is_r = (unsigned char)((unsigned char)(bx + 1) >= nbx || !b12_bit_get(b12_for_bits, (unsigned char)(bx + 1)));
+        p_up = arena_map + ADV_ROW_OFF(18, rows, cols) + c;
+        u0 = p_up[0];
+        u1 = p_up[1];
+
+        if (u0 == 0xCD)      t0 = 0xB6; /* fm_sl_l */
+        else if (u0 == 0xD0) t0 = 0xB7; /* fm_sl_r */
+        else if (u0)         t0 = 0xB0; /* fm_top_a (0x01 mountain-backed!) */
+        else if (is_l)       t0 = 0xB2; /* for_tl (rounded left forest start!) */
+        else                 t0 = 0xAE; /* fs_top_a (sky-backed!) */
+
+        if (u1 == 0xCD)      t1 = 0xB6;
+        else if (u1 == 0xD0) t1 = 0xB7;
+        else if (u1)         t1 = 0xB1; /* fm_top_b (0x01 mountain-backed!) */
+        else if (is_r)       t1 = 0xB3; /* for_tr (rounded right forest end!) */
+        else                 t1 = 0xAF; /* fs_top_b (sky-backed!) */
+
+        t2 = 0xB8;
+        t3 = 0xB9;
+        if (!is_l && !is_r) {
+            ph = (unsigned char)(bx & 7);
+            if (ph == 1) {
+                t2 = 0xBC; t3 = 0xC2; /* Huts on forest */
+            } else if (ph == 2) {
+                if (!u0) {
+                    t0 = 0xBA; t2 = 0xBB; t3 = 0xC2; /* 5-Story Pagoda + Hut on forest */
+                } else {
+                    t2 = 0xC3; t3 = 0xC4; /* Curved Shrine at mountain foot */
+                }
+            } else if (ph == 3) {
+                t2 = 0xC3; t3 = 0xC4; /* Curved Shrine on forest */
+            } else if (ph == 4) {
+                t2 = 0xC5; t3 = 0xC6; /* Distant Torii on forest */
+            }
+        }
+        p = arena_map + ADV_ROW_OFF(19, rows, cols) + c;
+        p[0] = t0; p[1] = t1;
+        p[b12_stride] = t2; p[b12_stride + 1] = t3;
+        b12_set_attr_rc(19, c, 4); /* Pal 1 */
+    }
+
+    /* Pass B4: Continuous Sparkling Kirby Sea (rows 21..25 = screen rows 24..28, Pal 0) */
+    for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
         for (fy = 21; fy <= 23; fy = (unsigned char)(fy + 2)) {
             p = arena_map + ADV_ROW_OFF(fy, rows, cols) + c;
             if (b12_is_pal0_tile(p[0]) && b12_is_pal0_tile(p[1]) &&
@@ -507,7 +616,6 @@ static void adv_paint_simple_horizon_b12(unsigned char is_spider) {
                 b12_set_attr_rc(fy, c, 0); /* Pal 0 */
             }
         }
-        /* 3. Bottom row 25 (= screen row 28) deep sea sparkles */
         p = arena_map + ADV_ROW_OFF(25, rows, cols) + c;
         if (b12_is_pal0_tile(p[0]) && b12_is_pal0_tile(p[1])) {
             if (!p[0]) p[0] = 0xB5;

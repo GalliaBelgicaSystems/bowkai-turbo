@@ -116,76 +116,6 @@ static void draw_torii_header(void) {
     vram_put(TILE_TORII_R);
 }
 
-void draw_title_screen_b0(void) {
-    unsigned char i;
-    unsigned char *attr = adv_attrs;
-
-    MMC1_SET_CHR0(0);
-    mmc1_set_chr1(19);
-    draw_torii_header();
-
-    /* Big beveled BOWKAI logo (20x2 tiles at cols 6..25, rows 5..6) */
-    for (i = 0; i < TITLE_LOGO_H; i++) {
-        vram_adr(NTADR_A(TITLE_LOGO_X, (unsigned char)(TITLE_LOGO_Y + i)));
-        vram_write(&title_logo_map[i * TITLE_LOGO_W], TITLE_LOGO_W);
-    }
-
-    put_str(6, 8, "*  T  U  R  B  O  *");
-
-    vram_adr(NTADR_A(4, 10));
-    vram_fill(TILE_DIVIDER, 24);
-
-    put_str(6, 12, "8-BIT ARCHERY COMBAT");
-    put_str(9, 14, "ADVENTURE MODE");
-    put_str(9, 16, "MULTIPLAYER");
-    put_str(9, 18, "SHOOTING RANGE");
-    vram_adr(NTADR_A(7, (unsigned char)(14 + (title_sel << 1))));
-    vram_put(TILE_CURSOR);
-
-    /* Bottom scenic Torii & garden diorama (rows 19..23) */
-    vram_adr(NTADR_A(12, 19));
-    vram_put(TILE_TORII_L);
-    for (i = 0; i < 6; i++) vram_put(TILE_TORII_M);
-    vram_put(TILE_TORII_R);
-    for (i = 20; i <= 22; i++) {
-        vram_adr(NTADR_A(12, i));
-        vram_put(TILE_TORII_P);
-        vram_adr(NTADR_A(19, i));
-        vram_put(TILE_TORII_P);
-    }
-    vram_adr(NTADR_A(15, 21));
-    vram_put(TILE_LANTERN);
-    vram_put(TILE_LANTERN);
-
-    vram_adr(NTADR_A(3, 22));
-    vram_put(TILE_BAMBOO_LF);
-    vram_adr(NTADR_A(5, 22));
-    vram_put(TILE_BAMBOO);
-    vram_adr(NTADR_A(26, 22));
-    vram_put(TILE_BAMBOO);
-    vram_adr(NTADR_A(28, 22));
-    vram_put(TILE_BAMBOO_LF);
-
-    vram_adr(NTADR_A(0, 23));
-    vram_fill(TILE_STONE_TOP, 12);
-    vram_fill(TILE_WOOD, 8);
-    vram_fill(TILE_STONE_TOP, 12);
-
-    vram_adr(NTADR_A(4, 24));
-    vram_fill(TILE_DIVIDER, 24);
-    put_str(5, 26, "GALLIA BELGICA SYSTEMS");
-
-    /* Attributes: Pal 0 (0..7), Pal 3 gold (8..17), Pal 0/1 diorama (18..23), Pal 3 credit (24..29) */
-    for (i = 0; i < 64; i++) attr[i] = 0xFF;
-    for (i = 0; i < 16; i++) attr[i] = 0x00;  /* rows 0..7: Pal 0 */
-    for (i = 32; i < 40; i++) attr[i] = 0x0F; /* rows 16..17 Pal 3, rows 18..19 Pal 0 */
-    for (i = 40; i < 48; i++) {
-        attr[i] = (i == 43 || i == 44) ? 0x00 : 0x50; /* rows 20..21 Pal 0, rows 22..23 Pal 1 (except center timber) */
-    }
-    vram_adr(0x23C0);
-    vram_write(attr, 64);
-}
-
 void build_title_cur_b0(unsigned char *buf, unsigned char sel) {
     /* NTADR_A(7,14)=$21C7, NTADR_A(7,16)=$2207, NTADR_A(7,18)=$2247 */
     buf[0] = 0x21; buf[1] = 0xC7; buf[2] = (sel == 0) ? TILE_CURSOR : TILE_EMPTY;
@@ -912,7 +842,7 @@ void init_title_demo_b0(void) {
         p_active[i] = 1;
         p_alive[i] = 1;
         p_px[i] = ix[i];
-        p_py[i] = 170;
+        p_py[i] = 186;
         p_vx[i] = (i < 2) ? 1 : -1;
         p_vy[i] = 0;
         p_facing[i] = (i < 2) ? 0 : 1;

@@ -211,13 +211,13 @@ void drop_quiver_arrows_b2(unsigned char idx) {
 static void demo_ko_b2(unsigned char k) {
     p_alive[k] = 0;
     p_aitmr[k] = 36;
-    p_py[k] = 170;
+    p_py[k] = 186;
     p_vx[k] = 0;
     p_vy[k] = 0;
     p_draw[k] = 0;
     p_duck[k] = 0;
     p_ground[k] = 1;
-    spawn_particle(p_px[k] + 2, 172, SPR_PUFF_L, k);
+    spawn_particle(p_px[k] + 2, 188, SPR_PUFF_L, k);
 }
 
 void step_title_demo_b2(void) {
@@ -233,7 +233,7 @@ void step_title_demo_b2(void) {
         if (a_state[i] == ARROW_STUCK) {
             if (++a_age[i] > 48) { a_state[i] = ARROW_FREE; continue; }
             for (k = 0; k < MAX_PLAYERS; k++) {
-                if (p_alive[k] && p_ammo[k] < 3 && ABS_DIFF_LT(p_px[k] + 6, a_px[i], 12) && p_py[k] >= 158) {
+                if (p_alive[k] && p_ammo[k] < 3 && ABS_DIFF_LT(p_px[k] + 6, a_px[i], 12) && p_py[k] >= 174) {
                     p_ammo[k]++;
                     a_state[i] = ARROW_FREE;
                     spawn_particle(a_px[i] - 3, a_py[i] - 3, SPR_SPARK, k);
@@ -253,18 +253,18 @@ void step_title_demo_b2(void) {
         else if (avy > 0) a_dir[i] = (avx > 0) ? DIR_SE : DIR_SW;
         else              a_dir[i] = (avx >= 0) ? DIR_E : DIR_W;
 
-        if (ax < 14 || ax > 240 || ay < 130) {
+        if (ax < 14 || ax > 240 || ay < 148) {
             a_state[i] = ARROW_FREE;
             spawn_particle(ax - 3, ay - 3, SPR_PUFF_S, a_owner[i]);
             continue;
         }
-        if (ay >= 182) {
+        if (ay >= 198) {
             a_state[i] = ARROW_STUCK;
-            a_py[i] = 180;
+            a_py[i] = 196;
             a_age[i] = 0;
             a_vx[i] = 0;
             a_vy[i] = 0;
-            spawn_particle(ax - 3, 176, SPR_PUFF_S, a_owner[i]);
+            spawn_particle(ax - 3, 192, SPR_PUFF_S, a_owner[i]);
             continue;
         }
         for (k = 0; k < i; k++) {
@@ -309,12 +309,12 @@ void step_title_demo_b2(void) {
                 p_alive[i] = 1;
                 p_invuln[i] = 24;
                 p_ammo[i] = 2;
-                p_py[i] = 169;
+                p_py[i] = 185;
                 p_vy[i] = -5;
                 p_ground[i] = 0;
                 p_vx[i] = (i & 1) ? -1 : 1;
                 p_facing[i] = (p_vx[i] < 0) ? 1 : 0;
-                spawn_particle(p_px[i] + 2, 170, SPR_PUFF_S, i);
+                spawn_particle(p_px[i] + 2, 186, SPR_PUFF_S, i);
             }
             continue;
         }
@@ -330,7 +330,7 @@ void step_title_demo_b2(void) {
         /* React to nearby flying arrow: jump, catch parry, or duck */
         for (k = 0; k < 4; k++) {
             if (a_state[k] == ARROW_FLYING && a_owner[k] != i &&
-                ABS_DIFF_LT(a_px[k], p_px[i] + 6, 26) && a_py[k] >= 158) {
+                ABS_DIFF_LT(a_px[k], p_px[i] + 6, 26) && a_py[k] >= 174) {
                 r = rand8() & 3;
                 if (r == 0 && p_ground[i]) { p_vy[i] = -6; p_ground[i] = 0; }
                 else if (r == 1 && p_catch[i] == 0) { p_catch[i] = 10; }
@@ -343,7 +343,7 @@ void step_title_demo_b2(void) {
             p_vx[i] = 0;
             if (tgt < MAX_PLAYERS) {
                 p_facing[i] = (p_px[tgt] < p_px[i]) ? 1 : 0;
-                if (p_py[tgt] < 160) p_aim[i] = p_facing[i] ? DIR_NW : DIR_NE;
+                if (p_py[tgt] < 176) p_aim[i] = p_facing[i] ? DIR_NW : DIR_NE;
                 else                 p_aim[i] = p_facing[i] ? DIR_W  : DIR_E;
             }
             p_draw[i]--;
@@ -377,7 +377,7 @@ void step_title_demo_b2(void) {
                     if (p_ground[i] && (r & 1)) {
                         p_vy[i] = -6;
                         p_ground[i] = 0;
-                        spawn_particle(p_px[i] + 2, 176, SPR_PUFF_S, i);
+                        spawn_particle(p_px[i] + 2, 192, SPR_PUFF_S, i);
                     }
                     if (tgt < MAX_PLAYERS) {
                         p_vx[i] = (p_px[tgt] > p_px[i]) ? 1 : -1;
@@ -402,9 +402,9 @@ void step_title_demo_b2(void) {
         if (!p_ground[i]) {
             if ((frame_cnt & 2) == 0 && p_vy[i] < 6) p_vy[i]++;
             p_py[i] = (unsigned char)(p_py[i] + p_vy[i]);
-            if (p_py[i] < 134) { p_py[i] = 134; p_vy[i] = 1; }
-            if (p_py[i] >= 170) {
-                p_py[i] = 170;
+            if (p_py[i] < 154) { p_py[i] = 154; p_vy[i] = 1; }
+            if (p_py[i] >= 186) {
+                p_py[i] = 186;
                 p_vy[i] = 0;
                 p_ground[i] = 1;
             } else if (p_vy[i] > 1) {

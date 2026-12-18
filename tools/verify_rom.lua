@@ -112,25 +112,22 @@ check(ppu.readbyte(0x3F00) == 0x30 and ppu.readbyte(0x3F03) == 0x0F, "Expected G
 check(ppu.readbyte(0x2000 + 12 * 32 + 9) == 0x90, "Expected Gallia Belgica splash logo tile at (9,12)")
 save_shot("screenshots/splash.png")
 
--- Advance to STATE_TITLE (or skip with START) and verify BOWKAI TURBO + PRESS START + slow SMB3 diorama battle
+-- Advance to STATE_TITLE (or skip with START) and verify pixel-art BOWKAI TURBO + animated lightning + 4-archer battle
 tap("start", 8)
 check(memory.readbyte(ADDR_STATE) == STATE_TITLE, "Expected STATE_TITLE after splash")
 local title_x0 = memory.readbyte(ADDR_P_PX)
-local title_moved, title_shot = false, false
-for _ = 1, 95 do
+local title_moved, title_shot, title_lightning = false, false, false
+for _ = 1, 140 do
     step_n(1)
     if memory.readbyte(ADDR_P_PX) ~= title_x0 then title_moved = true end
     for a = 0, 3 do
         if memory.readbyte(ADDR_A_STATE + a) ~= 0 then title_shot = true end
     end
-    if title_moved and title_shot and (memory.readbyte(SYM["_frame_cnt"]) % 32) < 16 then break end
+    if ppu.readbyte(0x3F09) == 0x2C then title_lightning = true end
+    if title_moved and title_shot and title_lightning and ppu.readbyte(0x3F09) == 0x0C then break end
 end
 check(title_moved and title_shot, "Expected title archers to move & shoot in slow SMB3-style skirmish")
-while (memory.readbyte(SYM["_frame_cnt"]) % 32) >= 18 do step_n(1) end
-local turbo_str = ""
-for i = 0, 18 do
-    turbo_str = turbo_str .. string.char(ppu.readbyte(0x2000 + 8 * 32 + 6 + i))
-end
+check(title_lightning, "Expected title screen lightning bolt strike & cyan sky flash ($3F09 == $2C)")
 local adv_opt, mp_opt = "", ""
 for i = 0, 13 do
     adv_opt = adv_opt .. string.char(ppu.readbyte(0x2000 + 14 * 32 + 9 + i))
@@ -138,8 +135,14 @@ end
 for i = 0, 10 do
     mp_opt = mp_opt .. string.char(ppu.readbyte(0x2000 + 16 * 32 + 9 + i))
 end
-check(ppu.readbyte(0x2000 + 5 * 32 + 6) == 0xC7, "Expected beveled BOWKAI title logo tile 0xC7")
-check(turbo_str == "*  T  U  R  B  O  *", "Expected TURBO banner text, got '" .. turbo_str .. "'")
+local art_nonempty = 0
+for r = 1, 12 do
+    for c = 0, 31 do
+        if ppu.readbyte(0x2000 + r * 32 + c) ~= 0x00 then art_nonempty = art_nonempty + 1 end
+    end
+end
+check(art_nonempty > 180, "Expected full pixel-art BOWKAI TURBO title scene tiles, got " .. tostring(art_nonempty))
+check(ppu.readbyte(0x3F01) == 0x16 and ppu.readbyte(0x3F02) == 0x27, "Expected title logo palette ($16 red, $27 gold)")
 check(adv_opt == "ADVENTURE MODE", "Expected 'ADVENTURE MODE' option on title screen, got '" .. adv_opt .. "'")
 check(mp_opt == "MULTIPLAYER", "Expected 'MULTIPLAYER' option on title screen, got '" .. mp_opt .. "'")
 check(ppu.readbyte(0x2000 + 14 * 32 + 7) == 0x03, "Expected default title cursor on ADVENTURE MODE row 14")

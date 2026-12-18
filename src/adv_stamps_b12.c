@@ -397,3 +397,132 @@ void adv_apply_custom_stamps_b12(void) {
         }
     }
 }
+
+/* ==========================================================================
+   Title Screen Nametable Renderer + Animated 3-Variant Lightning Engine
+   Lives in BANK12 (plenty of ROM headroom) and reuses b12_* BSS scratch so
+   WRAM/BSS layout stays identical.
+   ========================================================================== */
+#include "title_screen_data.h"
+
+#define TL_TMR  b12_c
+#define TL_WAIT b12_rw
+#define TL_BOLT b12_lim
+#define TL_X    b12_dx
+#define TL_FLIP b12_fl
+#define TL_LAST b12_sr
+
+/* Curated storm sky strike columns flanking BOWKAI TURBO, moon, and castle */
+static const unsigned char title_bolt_xs[6] = { 8, 192, 24, 204, 16, 180 };
+
+static void b12_put_str(unsigned char x, unsigned char y, const char *s) {
+    vram_adr(NTADR_A(x, y));
+    while (*s) {
+        vram_put((unsigned char)*s++);
+    }
+}
+
+void draw_title_screen_b12(void) {
+    MMC1_SET_CHR0(TITLE_CHR0_BANK);
+    mmc1_set_chr1(19);
+    pal_bg(title_bg_pal);
+    pal_col(30, 0x28); /* Bright electric yellow-gold for P4 & lightning bolts */
+
+    vram_adr(NAMETABLE_A);
+    vram_write(title_art_map, 448); /* Rows 0..13: full pixel-art BOWKAI TURBO scene */
+    vram_fill(TILE_EMPTY, 512);     /* Rows 14..29: night sky foreground */
+
+    b12_put_str(9, 14, "ADVENTURE MODE");
+    b12_put_str(9, 16, "MULTIPLAYER");
+    b12_put_str(9, 18, "SHOOTING RANGE");
+    vram_adr(NTADR_A(7, (unsigned char)(14 + (title_sel << 1))));
+    vram_put(TILE_CURSOR);
+
+    /* Moonlit night ground ledge for the 4 fighting archers (row 25, y=200) */
+    vram_adr(NTADR_A(0, 25));
+    vram_fill(TITLE_GROUND_TILE, 32);
+
+    b12_put_str(5, 27, "GALLIA BELGICA SYSTEMS");
+
+    vram_adr(0x23C0);
+    vram_write(title_art_attr, 32);
+    vram_fill(0xFF, 32); /* Rows 16..29: Pal 3 (white text, gold cursor, moonlit ledge) */
+
+    TL_TMR = 0;
+    TL_WAIT = 24;
+    TL_BOLT = 0;
+    TL_LAST = 0;
+}
+
+void step_title_lightning_b12(void) {
+    unsigned char fi, sky, cnt, tile, attr, xy, tc, tr, sx;
+    unsigned int off;
+
+    if (!TL_TMR) {
+        if (TL_WAIT) {
+            TL_WAIT--;
+        } else {
+            b12_i = rand8();
+            TL_BOLT = (unsigned char)(TL_BOLT + 1 + (b12_i & 1));
+            if (TL_BOLT >= 3) TL_BOLT = (unsigned char)(TL_BOLT - 3);
+            b12_op = (unsigned char)((TL_LAST + 1 + ((b12_i >> 2) & 3)) % 6);
+            TL_LAST = b12_op;
+            TL_X = title_bolt_xs[b12_op];
+            TL_FLIP = (b12_op & 1) ? OAM_FLIP_H : 0;
+            TL_TMR = 18;
+        }
+        oam_hide_rest(spr_idx);
+        return;
+    }
+
+    if (TL_TMR >= 15) {
+        fi = 0;
+        sky = 0x0C;
+    } else if (TL_TMR >= 11) {
+        fi = 1;
+        sky = (TL_TMR <= 12) ? 0x11 : 0x0C;
+    } else if (TL_TMR >= 5) {
+        fi = 2;
+        sky = (TL_TMR >= 8 || TL_TMR == 6) ? 0x2C : 0x11;
+    } else {
+        fi = 3;
+        sky = 0x0C;
+    }
+    pal_col(9, sky);
+    pal_col(13, sky);
+
+    /* Map this bolt's 2KB sprite bank into MMC3 R4+R5 ($1800-$1FFF -> tiles 0x80..0xFF) */
+    b12_t0 = (unsigned char)(TITLE_BOLT_R4_BASE + (TL_BOLT << 1));
+    *(volatile unsigned char *)0x8000 = 4;
+    *(volatile unsigned char *)0x8001 = b12_t0;
+    *(volatile unsigned char *)0x8000 = 5;
+    *(volatile unsigned char *)0x8001 = (unsigned char)(b12_t0 + 1);
+
+    b12_t1 = (unsigned char)((TL_BOLT << 2) | fi);
+    off = title_bolt_off[b12_t1];
+    cnt = title_bolt_cnt[b12_t1];
+    tile = title_bolt_tile0[b12_t1];
+    attr = (unsigned char)(OAM_BEHIND | 3 | TL_FLIP);
+
+    while (cnt--) {
+        if (spr_idx >= 248) break;
+        xy = title_bolt_xy[off++];
+        tc = (unsigned char)(xy & 0x0F);
+        tr = (unsigned char)(xy >> 4);
+        sx = (unsigned char)(TL_X + ((TL_FLIP ? (unsigned char)(5 - tc) : tc) << 3));
+        OAM_BUF[spr_idx + 0] = (unsigned char)(tr << 3);
+        OAM_BUF[spr_idx + 1] = tile++;
+        OAM_BUF[spr_idx + 2] = attr;
+        OAM_BUF[spr_idx + 3] = sx;
+        spr_idx = (unsigned char)(spr_idx + 4);
+    }
+    oam_hide_rest(spr_idx);
+
+    TL_TMR--;
+    if (!TL_TMR) {
+        pal_col(9, 0x0C);
+        pal_col(13, 0x0C);
+        b12_i = rand8();
+        TL_WAIT = ((b12_i & 7) == 0) ? 16 : (unsigned char)(52 + (b12_i & 63));
+    }
+}

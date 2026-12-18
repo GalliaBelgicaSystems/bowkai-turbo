@@ -2473,6 +2473,117 @@
               241
             ]
           ]
+        },
+        {
+          "id": "dpad_right",
+          "name": "dpad right",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              1,
+              0,
+              242
+            ],
+            [
+              2,
+              0,
+              247
+            ],
+            [
+              0,
+              1,
+              243
+            ],
+            [
+              1,
+              1,
+              244
+            ],
+            [
+              2,
+              1,
+              245
+            ],
+            [
+              1,
+              2,
+              246
+            ],
+            [
+              2,
+              2,
+              248
+            ]
+          ]
+        },
+        {
+          "id": "btn_b",
+          "name": "button B",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              249
+            ],
+            [
+              1,
+              0,
+              250
+            ],
+            [
+              0,
+              1,
+              251
+            ],
+            [
+              1,
+              1,
+              252
+            ]
+          ]
+        },
+        {
+          "id": "btn_a_press",
+          "name": "button A press",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              253
+            ],
+            [
+              1,
+              0,
+              254
+            ],
+            [
+              0,
+              1,
+              255
+            ],
+            [
+              1,
+              1,
+              91
+            ]
+          ]
         }
       ]
     },

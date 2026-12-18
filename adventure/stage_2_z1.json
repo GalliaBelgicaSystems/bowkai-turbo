@@ -71,6 +71,18 @@
       "x": 144,
       "y": 18,
       "pal": 1
+    },
+    {
+      "stamp": "el:dpad_right",
+      "x": 54,
+      "y": 11,
+      "pal": 0
+    },
+    {
+      "stamp": "el:dpad_right",
+      "x": 58,
+      "y": 11,
+      "pal": 0
     }
   ],
   "rows": [

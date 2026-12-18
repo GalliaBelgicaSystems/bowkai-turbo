@@ -5303,6 +5303,250 @@ def build_chr():
     # Place 1KB Bank 216 (R3_ADV_SKEL: Hell Biome Shield Skeleton at 0x60..0x6F)
     _chr_mut_sk = bytearray(chr_data)
     _chr_mut_sk[216 * 1024 : 217 * 1024] = b"".join(r3_skel_1k)
+
+    # -------------------------------------------------------------------------
+    # Title Screen PT0 Bank (4KB Bank 55 = 1KB 220..223) +
+    # 3 Animated Lightning Bolt 2KB Sprite Banks (1KB 224..229 -> R4+R5 0x80..0xFF)
+    # Generated from assets/reference/title-screen.jpeg and lightning-bolts.png.
+    # -------------------------------------------------------------------------
+    _ts_jpg = os.path.join(REPO_ROOT, "assets", "reference", "title-screen.jpeg")
+    _lb_png = os.path.join(REPO_ROOT, "assets", "reference", "lightning-bolts.png")
+    if os.path.exists(_ts_jpg) and os.path.exists(_lb_png):
+        _NES_TITLE_RGB = {
+            0x0F: (0, 0, 0),
+            0x0C: (0, 64, 96),
+            0x16: (184, 36, 16),
+            0x17: (160, 72, 0),
+            0x27: (236, 148, 20),
+            0x30: (248, 248, 248),
+            0x38: (244, 228, 128),
+        }
+        _TITLE_PALS = [
+            [0x0F, 0x16, 0x27, 0x30],  # Pal 0: Katakana + BOWKAI upper chrome (red, gold, white)
+            [0x0F, 0x16, 0x17, 0x27],  # Pal 1: BOWKAI lower chrome + TURBO (red, burnt orange, gold)
+            [0x0F, 0x0C, 0x38, 0x30],  # Pal 2: Night sky, dithered clouds, crescent moon, stars
+            [0x0F, 0x0C, 0x27, 0x30],  # Pal 3: Castle torches, menu text, cursor, moonlit ground
+        ]
+        _TITLE_PALS_RGB = [[_NES_TITLE_RGB[c] for c in p] for p in _TITLE_PALS]
+
+        def _tdist2(c1, c2):
+            dr = c1[0] - c2[0]; dg = c1[1] - c2[1]; db = c1[2] - c2[2]
+            return dr * dr * 2 + dg * dg * 3 + db * db * 2
+
+        _tim = Image.open(_ts_jpg).convert("RGB")
+        _tpx = _tim.load()
+        _tsmall = [[None] * 256 for _ in range(192)]
+        for _y in range(192):
+            for _x in range(256):
+                _rs, _gs, _bs = [], [], []
+                for _dy in range(2, 7):
+                    for _dx in range(2, 7):
+                        _r, _g, _b = _tpx[_x * 9 + _dx, _y * 9 + _dy]
+                        _rs.append(_r); _gs.append(_g); _bs.append(_b)
+                _rs.sort(); _gs.sort(); _bs.sort()
+                _tsmall[_y][_x] = (_rs[12], _gs[12], _bs[12])
+
+        _y_shift = -24  # Places katakana at y=8 (row 1) and mountain base at y=98 (row 12)
+        _t_attr_grid = []
+        for _by in range(7):  # 7 attr rows = 14 tile rows (y=0..111)
+            _arow = []
+            for _bx in range(16):
+                _bp, _be = 2, 10**18
+                for _pi in range(4):
+                    _e = 0
+                    _pal = _TITLE_PALS_RGB[_pi]
+                    for _dy in range(16):
+                        _sy = _by * 16 + _dy - _y_shift
+                        if _sy < 0 or _sy >= 192:
+                            continue
+                        for _dx in range(16):
+                            _rgb = _tsmall[_sy][_bx * 16 + _dx]
+                            _e += min(_tdist2(_rgb, _pc) for _pc in _pal)
+                    if _e < _be:
+                        _be = _e; _bp = _pi
+                # Keep BOWKAI's lower burnt-orange chrome band uniform across all letters
+                if _by == 2 and 3 <= _bx <= 12:
+                    _bp = 1
+                _arow.append(_bp)
+            _t_attr_grid.append(_arow)
+
+        # Pack top 4 NES attribute rows (32 bytes covering tile rows 0..15;
+        # bottom half of attr row 3 = tile rows 14..15 uses Pal 3 for menu text)
+        _title_attr_32 = []
+        for _ar in range(4):
+            for _ac in range(8):
+                _tl = _t_attr_grid[_ar * 2][_ac * 2]
+                _tr = _t_attr_grid[_ar * 2][_ac * 2 + 1]
+                if _ar == 3:
+                    _bl = 3
+                    _br = 3
+                else:
+                    _bl = _t_attr_grid[_ar * 2 + 1][_ac * 2]
+                    _br = _t_attr_grid[_ar * 2 + 1][_ac * 2 + 1]
+                _title_attr_32.append(_tl | (_tr << 2) | (_bl << 4) | (_br << 6))
+
+        # Build PT0 Bank 55: reserve essential UI tiles + used uppercase ASCII letters
+        pt0_title = [empty_tile() for _ in range(256)]
+        _title_used_chars = sorted(set("ADVENTUREMODMLTIPLYRSHOOTINGRANGEGALLIABELGICASYSTEMS"))
+        _title_reserved = {0x00, 0x02, 0x03, 0x10, 0x20} | {ord(c) for c in _title_used_chars}
+        pt0_title[0x02] = pt0[0x02]  # TILE_DIVIDER
+        pt0_title[0x03] = pt0[0x03]  # TILE_CURSOR
+        # Moonlit night ground ridge (tile 0x10, Pal 3: color 1 = $0C moonlit blue -> flashes cyan with lightning!)
+        _title_gnd_grid = [
+            [1, 1, 1, 1, 1, 1, 1, 1],
+            [1, 1, 0, 1, 1, 1, 0, 1],
+            [0, 1, 0, 0, 1, 0, 0, 0],
+            [0, 0, 0, 1, 0, 0, 1, 0],
+            [0, 0, 0, 0, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0, 0, 0, 0],
+        ]
+        pt0_title[0x10] = encode_tile(_title_gnd_grid)
+        for _ch in _title_used_chars:
+            pt0_title[ord(_ch)] = pt0[ord(_ch)]
+
+        _free_slots = [i for i in range(256) if i not in _title_reserved]
+        _tile_to_idx = {empty_tile(): 0x00}
+        _title_art_map = []
+        _alloc_pos = 0
+        for _ty in range(14):
+            for _tx in range(32):
+                _pi = _t_attr_grid[_ty // 2][_tx // 2]
+                _pal = _TITLE_PALS_RGB[_pi]
+                _tgrid = []
+                for _dy in range(8):
+                    _sy = _ty * 8 + _dy - _y_shift
+                    _row = []
+                    for _dx in range(8):
+                        if _sy < 0 or _sy >= 192:
+                            _row.append(0)
+                        else:
+                            _rgb = _tsmall[_sy][_tx * 8 + _dx]
+                            _row.append(min(range(4), key=lambda k: _tdist2(_rgb, _pal[k])))
+                    _tgrid.append(_row)
+                _enc = encode_tile(_tgrid)
+                if _enc not in _tile_to_idx:
+                    assert _alloc_pos < len(_free_slots), f"Title PT0 overflow: {_alloc_pos} >= {len(_free_slots)}"
+                    _slot = _free_slots[_alloc_pos]
+                    _alloc_pos += 1
+                    pt0_title[_slot] = _enc
+                    _tile_to_idx[_enc] = _slot
+                _title_art_map.append(_tile_to_idx[_enc])
+
+        _chr_mut_sk[55 * 4096 : 56 * 4096] = b"".join(pt0_title)
+
+        # Build 3 Lightning Bolt 2KB Sprite Banks (1KB 224..229 -> MMC3 R4+R5 tiles 0x80..0xFF)
+        _lim = Image.open(_lb_png).convert("RGBA")
+        _lw, _lh = _lim.size
+        _lpx = _lim.load()
+        _lb_bands_y = [(183, 558), (628, 1004), (1074, 1449)]
+        _lb_col_cx = [687, 1219, 1749, 2282]
+        _lb_tw, _lb_th = 48, 64
+        _lb_max_spr = 30
+
+        _bolt_off = []
+        _bolt_cnt = []
+        _bolt_tile0 = []
+        _bolt_xy = []
+        for _bi, (_y0, _y1) in enumerate(_lb_bands_y):
+            _bank_tiles = [empty_tile() for _ in range(128)]
+            _bt_pos = 0
+            _scale_y = _lb_th / 376.0
+            _sx_scale = min(_scale_y, (_lb_tw - 2) / (405.0 if _bi == 2 else 360.0))
+            _src_w = _lb_tw / _sx_scale
+            for _fi in range(4):
+                _cx_est = _lb_col_cx[_fi]
+                _xs = [
+                    x for y in range(_y0, _y0 + 55, 2)
+                    for x in range(_cx_est - 220, _cx_est + 220, 2)
+                    if 0 <= x < _lw and _lpx[x, y][3] > 128
+                ]
+                _cx = sum(_xs) / len(_xs) if _xs else _cx_est
+                _x_left = _cx - _src_w * (0.22 if _bi == 1 else 0.50)
+                _grid = [[0] * _lb_tw for _ in range(_lb_th)]
+                for _ny in range(_lb_th):
+                    _sy0 = _y0 + int(_ny / _scale_y)
+                    _sy1 = max(_sy0 + 1, _y0 + int((_ny + 1) / _scale_y))
+                    for _nx in range(_lb_tw):
+                        _sx0 = int(_x_left + _nx / _sx_scale)
+                        _sx1 = max(_sx0 + 1, int(_x_left + (_nx + 1) / _sx_scale))
+                        _c0 = _c2 = _c3 = 0
+                        for _sy in range(_sy0, min(_y1, _sy1)):
+                            for _sx in range(_sx0, _sx1):
+                                if _sx < 0 or _sx >= _lw:
+                                    continue
+                                _r, _g, _b, _a = _lpx[_sx, _sy]
+                                if _a < 100:
+                                    _c0 += 1
+                                elif _r > 222 and _g > 222 and _b > 205:
+                                    _c3 += 1  # white hot core (color 3 = $30)
+                                else:
+                                    _c2 += 1  # electric yellow/cyan glow (color 2 = $28)
+                        _fg = _c2 + _c3
+                        _tot = _fg + _c0
+                        if _fg == 0:
+                            continue
+                        _thresh = 0.14 if _fi in (0, 3) else 0.22
+                        if _fg / max(1, _tot) >= _thresh:
+                            _grid[_ny][_nx] = 3 if _c3 >= _c2 else 2
+
+                _ftiles = []
+                for _tr in range(_lb_th // 8):
+                    for _tc in range(_lb_tw // 8):
+                        _pcnt = sum(1 for _dy in range(8) for _dx in range(8) if _grid[_tr * 8 + _dy][_tc * 8 + _dx] != 0)
+                        if _pcnt > 0:
+                            _tg = [[_grid[_tr * 8 + _dy][_tc * 8 + _dx] for _dx in range(8)] for _dy in range(8)]
+                            _ftiles.append((_pcnt, _tc, _tr, _tg))
+                if len(_ftiles) > _lb_max_spr:
+                    _ftiles.sort(key=lambda x: -x[0])
+                    _ftiles = _ftiles[:_lb_max_spr]
+                    _ftiles.sort(key=lambda x: (x[2], x[1]))
+
+                assert _bt_pos + len(_ftiles) <= 128, f"Bolt {_bi} overflow: {_bt_pos + len(_ftiles)}"
+                _bolt_off.append(len(_bolt_xy))
+                _bolt_cnt.append(len(_ftiles))
+                _bolt_tile0.append(0x80 + _bt_pos)
+                for _, _tc, _tr, _tg in _ftiles:
+                    _bank_tiles[_bt_pos] = encode_tile(_tg)
+                    _bt_pos += 1
+                    _bolt_xy.append((_tr << 4) | _tc)
+
+            _b_base = (224 + _bi * 2) * 1024
+            _chr_mut_sk[_b_base : _b_base + 2048] = b"".join(_bank_tiles)
+
+        _out_title_h = os.path.join(REPO_ROOT, "src", "title_screen_data.h")
+        with open(_out_title_h, "w") as _thf:
+            _thf.write("#ifndef TITLE_SCREEN_DATA_H\n#define TITLE_SCREEN_DATA_H\n\n")
+            _thf.write("/* Auto-generated by tools/generate_chr.py from title-screen.jpeg & lightning-bolts.png */\n")
+            _thf.write("#define TITLE_CHR0_BANK    55\n")
+            _thf.write("#define TITLE_BOLT_R4_BASE 224\n")
+            _thf.write("#define TITLE_ART_ROWS     14\n")
+            _thf.write("#define TITLE_GROUND_TILE  0x10\n\n")
+            _bg_flat = [c for p in _TITLE_PALS for c in p]
+            _thf.write("static const unsigned char title_bg_pal[16] = {\n    ")
+            _thf.write(", ".join(f"0x{c:02X}" for c in _bg_flat))
+            _thf.write("\n};\n\n")
+            _thf.write("static const unsigned char title_art_map[448] = {\n")
+            for _r in range(14):
+                _row_vals = ", ".join(f"0x{v:02X}" for v in _title_art_map[_r * 32 : (_r + 1) * 32])
+                _thf.write(f"    {_row_vals},\n")
+            _thf.write("};\n\n")
+            _thf.write("static const unsigned char title_art_attr[32] = {\n")
+            for _r in range(4):
+                _row_vals = ", ".join(f"0x{v:02X}" for v in _title_attr_32[_r * 8 : (_r + 1) * 8])
+                _thf.write(f"    {_row_vals},\n")
+            _thf.write("};\n\n")
+            _thf.write("static const unsigned int title_bolt_off[12] = { " + ", ".join(str(v) for v in _bolt_off) + " };\n")
+            _thf.write("static const unsigned char title_bolt_cnt[12] = { " + ", ".join(str(v) for v in _bolt_cnt) + " };\n")
+            _thf.write("static const unsigned char title_bolt_tile0[12] = { " + ", ".join(f"0x{v:02X}" for v in _bolt_tile0) + " };\n")
+            _thf.write(f"static const unsigned char title_bolt_xy[{len(_bolt_xy)}] = {{\n")
+            for _i in range(0, len(_bolt_xy), 16):
+                _chunk = ", ".join(f"0x{v:02X}" for v in _bolt_xy[_i : _i + 16])
+                _thf.write(f"    {_chunk},\n")
+            _thf.write("};\n\n#endif\n")
+        print(f"Title screen PT0 Bank 55: {_alloc_pos} artwork tiles (+{len(_title_reserved)} UI); 3 lightning bolts in 1KB 224..229 ({len(_bolt_xy)} total metasprites)")
+
     chr_data = bytes(_chr_mut_sk)
 
     # Apply any persistent user tile overrides saved via the web NES Tile Editor

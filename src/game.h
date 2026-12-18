@@ -948,9 +948,10 @@ void arena_name_b3(unsigned char idx, char *out, unsigned char max);
 void arena_menu_label_b3(unsigned char idx, char *out, unsigned char max);
 void smoke_step_oam_b3(void);
 
-/* Screen / Menu helpers (Bank 0: src/screens.c) */
+/* Screen / Menu helpers (Bank 0: src/screens.c, Bank 12: src/adv_stamps_b12.c) */
 void draw_splash_screen_b0(void);
-void draw_title_screen_b0(void);
+void draw_title_screen_b12(void);
+void step_title_lightning_b12(void);
 void build_title_cur_b0(unsigned char *buf, unsigned char sel);
 void draw_menu_screen_b0(void);
 void update_menu_cursor_b0(unsigned char cursor);

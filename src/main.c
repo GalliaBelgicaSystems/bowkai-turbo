@@ -1109,8 +1109,9 @@ static void enter_title(unsigned char start_bgm) {
     begin_ui_screen();
     mmc1_set_bank(0);
     if (start_bgm) bank0_bgm(BGM_TITLE);
-    draw_title_screen_b0();
     init_title_demo_b0();
+    mmc1_set_bank(12);
+    draw_title_screen_b12();
     game_state = STATE_TITLE;
     ppu_on_all();
 }
@@ -1519,6 +1520,7 @@ void main(void) {
             if (pad_trig[0] & (PAD_START | PAD_A)) {
                 bank0_sfx(SFX_ACCEPT);
                 if (title_sel == 2) {
+                    pal_col(30, 0x27);
                     game_mode = MODE_RANGE;
                     start_match();
                 } else {
@@ -1538,6 +1540,8 @@ void main(void) {
                 mmc1_set_bank(2);
                 step_title_demo_b2();
                 render_sprites_b2();
+                mmc1_set_bank(12);
+                step_title_lightning_b12();
                 audio_frame();
                 continue;
             }

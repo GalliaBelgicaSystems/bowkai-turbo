@@ -63,12 +63,29 @@ const RANGE_CRACKED: Array<[number, number]> = [
   [10, 14], [10, 15], [21, 14], [21, 15],
 ];
 const RANGE_PEDESTALS: Array<{ x: number; y: number; label: string; spr: string }> = [
-  { x: 44,  y: 212, label: 'BOMB',    spr: 'spr:pup_bomb' },
-  { x: 76,  y: 188, label: 'BOLT',    spr: 'spr:pup_bolt' },
-  { x: 124, y: 212, label: 'PRISM',   spr: 'spr:pup_ricochet' },
-  { x: 172, y: 188, label: 'DRILL',   spr: 'spr:pup_drill' },
-  { x: 188, y: 212, label: 'BRAMBLE', spr: 'spr:pup_bramble' },
+  { x: 44,  y: 212, label: 'Bomb Arrow',    spr: 'spr:pup_bomb' },
+  { x: 76,  y: 188, label: 'Bolt Arrow',    spr: 'spr:pup_bolt' },
+  { x: 124, y: 212, label: 'Prism Arrow',   spr: 'spr:pup_ricochet' },
+  { x: 172, y: 188, label: 'Drill Arrow',   spr: 'spr:pup_drill' },
+  { x: 188, y: 212, label: 'Bramble Arrow', spr: 'spr:pup_bramble' },
 ];
+const ADV_ENEMY_LABELS: Record<number, string> = {
+  1: 'Wanyudo / Slime',
+  2: 'Tengu / Bat',
+  3: 'Skeleton Archer',
+  4: 'Running Ninja',
+  5: 'Ko-Raijin',
+  6: 'Shield Skeleton',
+};
+const ADV_PICKUP_LABELS: Record<number, string> = {
+  1: 'Shield',
+  2: 'Wings',
+  3: 'Bomb Arrow',
+  4: 'Drill Arrow',
+  5: 'Bolt Arrow',
+  9: 'Heart',
+  10: 'Dash Crystal',
+};
 
 export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   arena,
@@ -729,6 +746,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       ctx.restore();
     }
 
+    const drawTag = (text: string, x: number, y: number, bg: string, centered = false) => {
+      ctx.save();
+      ctx.font = 'bold 9px monospace';
+      const padX = 3;
+      const w = Math.ceil(ctx.measureText(text).width) + padX * 2;
+      const h = 11;
+      const bx = centered ? Math.round(x - w / 2) : Math.round(x);
+      const by = Math.round(y - h);
+      ctx.fillStyle = bg;
+      ctx.fillRect(bx, by, w, h);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(text, bx + padX, by + 8);
+      ctx.restore();
+    };
+
     const drawTarget = (pxX: number, pxY: number, label: string) => {
       const cx = pxX * zoom;
       const cy = pxY * zoom;
@@ -745,12 +777,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       ctx.arc(cx, cy, r * 0.45, 0, Math.PI * 2);
       ctx.fillStyle = '#ffffff';
       ctx.fill();
-      ctx.fillStyle = '#b01818';
-      ctx.fillRect(cx - 10, cy - r - 11, 20, 10);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 8px monospace';
-      ctx.fillText(label, cx - 7, cy - r - 3);
       ctx.restore();
+      drawTag(label, cx, cy - r - 2, '#b01818', true);
     };
 
     // 6. Entities overlay: Mode-specific!
@@ -768,11 +796,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.strokeStyle = selected ? '#ffffff' : PLAYER_COLORS[i];
         ctx.lineWidth = selected ? 2 : 1;
         ctx.strokeRect(sx + 1, sy + 1, cellPx * 2 - 2, cellPx * 2 - 2);
-        ctx.fillStyle = PLAYER_COLORS[i];
-        ctx.fillRect(sx, sy - 11, 18, 11);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 9px monospace';
-        ctx.fillText(`P${i + 1}`, sx + 3, sy - 2);
+        drawTag(`Player ${i + 1}`, sx, sy - 1, PLAYER_COLORS[i]);
       });
 
       if (editorMode === 'multiplayer') {
@@ -785,11 +809,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.strokeStyle = selected ? '#ffffff' : '#58a6ff';
           ctx.lineWidth = selected ? 2 : 1.5;
           ctx.strokeRect(px + 1, py + 1, cellPx - 2, cellPx - 2);
-          ctx.fillStyle = '#1f6feb';
-          ctx.fillRect(px, py - 10, 26, 10);
-          ctx.fillStyle = '#ffffff';
-          ctx.font = 'bold 8px monospace';
-          ctx.fillText(`PUP${i + 1}`, px + 2, py - 2);
+          drawTag(`Powerup ${i + 1}`, px, py - 1, '#1f6feb');
         });
       }
 
@@ -818,11 +838,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.strokeStyle = activeLayer === 'hazards' && selectedSlot === i ? '#ffffff' : '#f05040';
           ctx.lineWidth = 1.5;
           ctx.strokeRect(hx + 0.5, hy + 0.5, cellPx - 1, cellPx - 1);
-          ctx.fillStyle = '#d35400';
-          ctx.fillRect(hx, hy - 10, 16, 10);
-          ctx.fillStyle = '#ffffff';
-          ctx.font = 'bold 8px monospace';
-          ctx.fillText(`H${i + 1}`, hx + 2, hy - 2);
+          drawTag(`Shuriken ${i + 1}`, hx, hy - 1, '#d35400');
         });
       }
 
@@ -845,12 +861,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
         }
         tPts.push([128, t6y]);
-        tPts.forEach(([tx, ty], i) => drawTarget(tx, ty, `T${i + 1}`));
+        tPts.forEach(([tx, ty], i) => drawTarget(tx, ty, `Target ${i + 1}`));
       }
 
       // Shooting Range overlay: 6 targets + 5 permanent arrow pedestals
       if (editorMode === 'range') {
-        RANGE_TARGETS.forEach(([tx, ty], i) => drawTarget(tx, ty, `T${i + 1}`));
+        RANGE_TARGETS.forEach(([tx, ty], i) => drawTarget(tx, ty, `Target ${i + 1}`));
         RANGE_PEDESTALS.forEach((ped) => {
           const px = ped.x * zoom;
           const py = ped.y * zoom;
@@ -859,11 +875,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.strokeStyle = '#58a6ff';
           ctx.lineWidth = 1.5;
           ctx.strokeRect(px, py, cellPx, cellPx);
-          ctx.fillStyle = '#1f6feb';
-          ctx.fillRect(px - 6, py - 10, ped.label.length * 5 + 6, 10);
-          ctx.fillStyle = '#ffffff';
-          ctx.font = 'bold 8px monospace';
-          ctx.fillText(ped.label, px - 3, py - 2);
+          drawTag(ped.label, px + cellPx / 2, py - 1, '#1f6feb', true);
         });
       }
 
@@ -895,19 +907,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.save();
           ctx.fillStyle = '#2ea043';
           ctx.fillRect(cx, cy - cellPx * 1.5, 3, cellPx * 2.5);
-          ctx.fillRect(cx + 3, cy - cellPx * 1.5, 28, 12);
-          ctx.fillStyle = '#ffffff';
-          ctx.font = 'bold 8px monospace';
-          ctx.fillText(lbl, cx + 6, cy - cellPx * 1.5 + 9);
           ctx.restore();
+          drawTag(lbl, cx + 3, cy - cellPx * 1.5 + 11, '#2ea043');
         };
-        drawChk(arena.checkpoint, 'CHK1');
-        drawChk(arena.checkpoint2, 'CHK2');
+        drawChk(arena.checkpoint, 'Checkpoint 1');
+        drawChk(arena.checkpoint2, 'Checkpoint 2');
 
         // Enemies
-        (arena.adv_enemies ?? []).forEach((en, i) => {
+        (arena.adv_enemies ?? []).forEach((en) => {
           const ex = en.x * zoom;
           const ey = en.y * zoom;
+          const bg = en.kind === 2 ? '#9c27b0' : en.kind === 3 ? '#c86400' : en.kind === 4 ? '#c62828' : '#b83227';
           ctx.save();
           if (en.maxx > en.minx) {
             ctx.setLineDash([3, 3]);
@@ -923,26 +933,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 1;
           ctx.strokeRect(ex, ey, cellPx * 1.2, cellPx * 1.2);
-          ctx.fillStyle = '#ffffff';
-          ctx.font = 'bold 8px monospace';
-          const tag =
-            en.kind === 2
-              ? 'T'
-              : en.kind === 3
-              ? 'A'
-              : en.kind === 4
-              ? 'N'
-              : en.kind === 5
-              ? 'R'
-              : en.kind === 6
-              ? 'S'
-              : 'W';
-          ctx.fillText(`${tag}${i + 1}`, ex + 2, ey - 2);
           ctx.restore();
+          const enemyName = en.label || ADV_ENEMY_LABELS[en.kind] || `Enemy ${en.kind}`;
+          drawTag(enemyName, ex + cellPx * 0.6, ey - 2, bg, true);
         });
 
         // Adventure Hazards (Firebars & Saws)
-        (arena.adv_hazards ?? []).forEach((hz, i) => {
+        (arena.adv_hazards ?? []).forEach((hz) => {
           const hx = (hz.kind === 2 ? hz.minx : hz.x) * zoom;
           const hy = hz.y * zoom;
           ctx.save();
@@ -955,30 +952,25 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
           ctx.fillStyle = '#ff6d00';
           ctx.fillRect(hx - 4, hy - 4, 8, 8);
-          ctx.fillStyle = '#ffffff';
-          ctx.font = 'bold 8px monospace';
-          ctx.fillText(hz.kind === 2 ? `FB${i + 1}` : `SAW${i + 1}`, hx - 8, hy - 8);
           ctx.restore();
+          const hzName = hz.label || (hz.kind === 2 ? 'Firebar' : 'Saw');
+          drawTag(hzName, hx, hy - 6, '#c85000', true);
         });
 
         // Adventure Pickups
         (arena.adv_pickups ?? []).forEach((pu) => {
           const px = pu.x * zoom;
           const py = pu.y * zoom;
-          const fallbackTag =
-            ({ 1: 'SHD', 2: 'WNG', 3: 'BMB', 4: 'DRL', 5: 'BLT', 10: 'CRY' } as Record<number, string>)[pu.kind] ||
-            `P${pu.kind ?? '?'}`;
-          const puTag = pu.kind === 9 ? '♥' : (pu.label || fallbackTag).slice(0, 3).toUpperCase();
+          const puName = pu.label || ADV_PICKUP_LABELS[pu.kind] || `Pickup ${pu.kind ?? '?'}`;
+          const bg = pu.kind === 9 ? '#c81e4b' : '#238636';
           ctx.save();
           ctx.fillStyle = pu.kind === 9 ? '#ff3366' : '#3fb950';
           ctx.fillRect(px, py, cellPx, cellPx);
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 1;
           ctx.strokeRect(px, py, cellPx, cellPx);
-          ctx.fillStyle = '#ffffff';
-          ctx.font = 'bold 8px monospace';
-          ctx.fillText(puTag, px + 2, py - 2);
           ctx.restore();
+          drawTag(puName, px + cellPx / 2, py - 2, bg, true);
         });
       }
     }

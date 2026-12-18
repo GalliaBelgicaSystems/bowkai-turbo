@@ -459,7 +459,7 @@ export const Inspector: React.FC<InspectorProps> = ({
               <div className="coord-grid">
                 {arena.spawns.map((sp, i) => (
                   <div key={i} className="coord-row">
-                    <span className={`player-tag p${i + 1}`}>P{i + 1}</span>
+                    <span className={`player-tag p${i + 1}`}>Player {i + 1}</span>
                     <input
                       type="number"
                       className="num-input"
@@ -487,7 +487,7 @@ export const Inspector: React.FC<InspectorProps> = ({
               <div className="coord-grid">
                 {arena.powerups.map((p, i) => (
                   <div key={i} className="coord-row">
-                    <span className="pup-tag">PUP{i + 1}</span>
+                    <span className="pup-tag">Powerup {i + 1}</span>
                     <input
                       type="number"
                       className="num-input"
@@ -525,7 +525,7 @@ export const Inspector: React.FC<InspectorProps> = ({
                 arena.hazards.map((h, i) => (
                   <div key={i} className="hazard-card">
                     <div className="row-between">
-                      <strong>Shuriken H{i + 1}</strong>
+                      <strong>Shuriken #{i + 1}</strong>
                       <div className="btn-row">
                         <button
                           className="btn-mini"

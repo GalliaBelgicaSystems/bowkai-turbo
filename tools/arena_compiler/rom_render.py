@@ -465,7 +465,7 @@ def _adv_skin_custom_b12(
                     lt = row[c]
                     pal = 2 if is_simple else 0
                     note_cell(rw, c, pal, "bridge:-")
-                    if rw + 1 < nrows and not amap[rw + 1][c]:
+                    if not is_simple and rw + 1 < nrows and not amap[rw + 1][c]:
                         amap[rw + 1][c] = 0xAE + t0
                         set_pal(rw + 1, c, pal)
                         note_cell(rw + 1, c, pal, "bridge_under:-")
@@ -491,7 +491,7 @@ def _adv_skin_custom_b12(
                 elif cls == 8:
                     lt = t
                     if is_simple and t == TILE_PORTAL:
-                        pal = 1
+                        pal = 0
                     else:
                         pal = 2 if (is_simple and t in (TILE_CRUMBLE, TILE_SPRING)) else 0
                     lbl8 = {
@@ -1263,7 +1263,7 @@ def simulate_adventure_stage(stage_data: dict):
                 wanted_pal[rr][cc] = pal
                 cell_src[rr][cc] = sid
 
-    # 5. Bank 58/59 Procedural Scenic Horizon + Distant Pine Forest + Auto Top-Grass Lip
+    # 5. Bank 58/59 v3A Kirby Zero-Hole Coastal Horizon + Integrated Grass-Topped Ground Upgrade
     #    (exact 1-to-1 mirror of adv_paint_simple_horizon_b12 in src/adv_stamps_b12.c)
     if is_custom_theme and bank >= 58 and nrows == 26:
         is_spider = (bank == 59)
@@ -1273,42 +1273,32 @@ def simulate_adventure_stage(stage_data: dict):
         elif not has_portal and stage == 1 and 0 < boss_col < max_c:
             max_c = boss_col & 0xFE
 
-        h_mtn_top = [
-            (0xC3, 0xC4, 0xC2, 0xC2), (0xC5, 0xC3, 0xC2, 0xC2),
-            (0xC4, 0xC4, 0xC2, 0xC2), (0xC5, 0xC3, 0xC2, 0xC2),
-            (0xC5, 0x00, 0xC2, 0xC6), (0x00, 0x00, 0x00, 0x00),
-            (0x00, 0x00, 0x00, 0x00), (0x00, 0x00, 0x00, 0x00),
+        v3a_sky = [
+            (0x00, 0x00, 0xD1, 0xD2), (0x00, 0x00, 0xD1, 0xC5),
+            (0xC3, 0xC4, 0xB6, 0xB7), (0x00, 0x00, 0xC6, 0xD2),
+            (0x00, 0x00, 0xD1, 0x00), (0x00, 0x00, 0xCF, 0xD0),
+            (0x00, 0x00, 0xCF, 0x00), (0x00, 0x00, 0xD1, 0xD2),
+            (0x00, 0x00, 0xCF, 0xD0), (0xCB, 0x00, 0xCC, 0xC2),
+            (0x00, 0x00, 0xCD, 0xCE), (0x00, 0x00, 0xD0, 0xCF),
+            (0x00, 0x00, 0xBA, 0xBB), (0x00, 0xB8, 0xCF, 0xB9),
+            (0x00, 0x00, 0xD0, 0xD1), (0x00, 0x00, 0xD2, 0x00),
         ]
-        h_lake_bot = (0xC7, 0xC8, 0xC9, 0xCA)
-        h_vil_top_58 = [
-            (0x00, 0x00, 0xC3, 0xCF), (0x00, 0x00, 0xD0, 0xCF),
-            (0xCB, 0x00, 0xCC, 0xC2), (0x00, 0x00, 0xCD, 0xCE),
-            (0x00, 0x00, 0xD0, 0xCF), (0x00, 0x00, 0xD3, 0xD4),
-            (0x00, 0xD5, 0xCF, 0xD6), (0x00, 0x00, 0xD0, 0xC5),
-        ]
-        h_vil_top_59 = [
-            (0x00, 0x00, 0xC3, 0xCF), (0x00, 0x00, 0xD0, 0xCF),
-            (0xCB, 0x00, 0xCC, 0xC2), (0x00, 0x00, 0xCD, 0xCE),
-            (0x00, 0x00, 0xD0, 0xCF), (0x00, 0x00, 0xCF, 0xD0),
-            (0x00, 0x00, 0xD0, 0xCF), (0x00, 0x00, 0xD0, 0xC5),
-        ]
-        h_vil_bot = (0xD1, 0xD2, 0xC2, 0xC2)
-        vtop = h_vil_top_59 if is_spider else h_vil_top_58
 
-        pt_a, pt_b, pt_c = (0xB2, 0xB3, 0xB2) if is_spider else (0xD7, 0xD8, 0xD9)
-        px_a, px_b, px_c = (0xB4, 0xB5, 0xB4) if is_spider else (0xDA, 0xDB, 0xDC)
-        pe_r, pe_l       = (0xB6, 0xB7) if is_spider else (0xDD, 0xDE)
-        gl_a, gl_b, gl_t = (0xB8, 0xB9, 0xBA) if is_spider else (0xDF, 0xE0, 0xE1)
-        bm_p, bm_g       = (0xBB, 0xBC) if is_spider else (0xE2, 0xE3)
+        def _is_pal0_tile(tv: int) -> bool:
+            return (
+                tv == 0 or tv == TILE_PORTAL or tv == TILE_SPIKE_L or tv == TILE_SPIKE_R or
+                (0x7B <= tv <= 0x82) or tv in (0x8B, 0x8C) or
+                (0xB4 <= tv <= 0xBB) or (0xC2 <= tv <= 0xD2)
+            )
+
+        def _is_gnd_cover(tv: int) -> bool:
+            return (0x60 <= tv <= 0x6C) or tv in (0x8B, 0x8D, 0x8E, TILE_CRUMBLE, TILE_ICE)
 
         def _is_2x2_empty(r0: int, c0: int) -> bool:
             return (
                 amap[r0][c0] == 0 and amap[r0][c0 + 1] == 0 and
                 amap[r0 + 1][c0] == 0 and amap[r0 + 1][c0 + 1] == 0
             )
-
-        def _is_sakura_at(r0: int, c0: int) -> bool:
-            return 0 <= r0 < nrows and 0 <= c0 < ncols and (0x95 <= amap[r0][c0] <= 0xAD)
 
         def _put_2x2(r0: int, c0: int, t4, pal: int, src: str):
             amap[r0][c0] = t4[0]
@@ -1322,54 +1312,38 @@ def simulate_adventure_stage(stage_data: dict):
                         wanted_pal[r0 + dr][c0 + dc] = pal
                         cell_src[r0 + dr][c0 + dc] = src
 
+        # Pass A: Upgrade exposed top 2x2 earth blocks to Pal 1 integrated grass-topped earth (0x64..0x67)
+        for fy in range(1, 24, 2):
+            for c in range(0, max_c, 2):
+                if (amap[fy][c] == 0x60 and amap[fy][c + 1] == 0x61 and
+                    amap[fy + 1][c] == 0x62 and amap[fy + 1][c + 1] == 0x63 and
+                    not _is_gnd_cover(amap[fy - 1][c]) and not _is_gnd_cover(amap[fy - 1][c + 1])):
+                    _put_2x2(fy, c, (0x64, 0x65, 0x66, 0x67), 1, "b12:grass_earth")
+
+        # Pass B: v3A Distant Skyline (rows 19..20, Pal 0) + Continuous Kirby Sea (rows 21..25, Pal 0)
         for c in range(0, max_c, 2):
-            seg = (c >> 4) & 1
-            ph = (c >> 1) & 7
-            g0 = (amap[19][c] & 0xFC) == 0x60
-            g1 = (amap[19][c + 1] & 0xFC) == 0x60
-            g_below = g0 or g1
-
-            if _is_2x2_empty(15, c) and not _is_sakura_at(17, c) and not _is_sakura_at(17, c + 1):
-                ht = h_mtn_top[ph] if seg == 0 else vtop[ph]
+            ph = (c >> 1) & 15
+            if _is_2x2_empty(19, c):
+                ht = v3a_sky[ph]
                 if any(ht):
-                    _put_2x2(15, c, ht, 0, "b12:horizon_top")
-
-            has_top = False
-            if _is_2x2_empty(17, c):
-                if g_below:
-                    t2 = ((gl_t if is_spider else 0xE5) if ph in (2, 6) else (gl_a if is_spider else 0xE4)) if g0 else 0
-                    t3 = (gl_b if is_spider else 0xE4) if g1 else 0
-                    if t2 or t3:
-                        _put_2x2(17, c, (0, 0, t2, t3), 1, "b12:grass_hi")
-                    has_top = True
-                else:
-                    _put_2x2(17, c, h_lake_bot if seg == 0 else h_vil_bot, 0, "b12:horizon_bot")
-
-            is_bamb = ph in (0, 5)
-            sak_l = c >= 2 and _is_sakura_at(19, c - 1)
-            sak_r = (c + 2 < max_c) and _is_sakura_at(19, c + 2)
-            for fy in (19, 21, 23):
-                if not _is_2x2_empty(fy, c):
-                    continue
-                if fy + 2 < nrows:
-                    g0 = (amap[fy + 2][c] & 0xFC) == 0x60
-                    g1 = (amap[fy + 2][c + 1] & 0xFC) == 0x60
-                else:
-                    g0 = g1 = False
-                if not has_top and fy == 19:
-                    t0 = pe_l if sak_l else (pt_b if (ph & 1) else pt_a)
-                    t1 = pe_r if sak_r else (pt_c if (ph & 1) else pt_b)
-                    has_top = True
-                elif not has_top and fy == 21:
-                    t0 = pt_b if (ph & 1) else pt_a
-                    t1 = pt_c if (ph & 1) else pt_b
-                    has_top = True
-                else:
-                    t0 = bm_p if is_bamb else (px_b if (ph & 1) else px_a)
-                    t1 = px_c if (ph & 1) else px_b
-                t2 = (bm_g if is_bamb else (gl_t if ph in (2, 6) else gl_a)) if g0 else (bm_p if is_bamb else (px_a if (ph & 1) else px_b))
-                t3 = (gl_t if ph == 4 else gl_b) if g1 else (px_b if (ph & 1) else px_c)
-                _put_2x2(fy, c, (t0, t1, t2, t3), 1, "b12:horizon_forest")
+                    _put_2x2(19, c, ht, 0, "b12:v3a_sky")
+            for fy in (21, 23):
+                if (_is_pal0_tile(amap[fy][c]) and _is_pal0_tile(amap[fy][c + 1]) and
+                    _is_pal0_tile(amap[fy + 1][c]) and _is_pal0_tile(amap[fy + 1][c + 1])):
+                    fill = (0xC7, 0xC8, 0xC9, 0xCA) if fy == 21 else (0xCA, 0xC9, 0xB4, 0xB5)
+                    for idx4, (dr, dc) in enumerate(((0, 0), (0, 1), (1, 0), (1, 1))):
+                        if amap[fy + dr][c + dc] == 0:
+                            amap[fy + dr][c + dc] = fill[idx4]
+                            wanted_pal[fy + dr][c + dc] = 0
+                            cell_src[fy + dr][c + dc] = "b12:v3a_sea"
+                    set_pal(fy, c, 0)
+            if _is_pal0_tile(amap[25][c]) and _is_pal0_tile(amap[25][c + 1]):
+                for dc, tid_b in ((0, 0xB5), (1, 0xB4)):
+                    if amap[25][c + dc] == 0:
+                        amap[25][c + dc] = tid_b
+                        wanted_pal[25][c + dc] = 0
+                        cell_src[25][c + dc] = "b12:v3a_sea"
+                set_pal(25, c, 0)
 
     # Bottom row 25 border rule from adv_load.c (legacy tilesets only; custom tilesets preserve row 25's exact palette)
     if not tall and nrows >= 26 and not is_custom_theme:

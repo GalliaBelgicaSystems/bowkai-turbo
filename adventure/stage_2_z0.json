@@ -14,12 +14,6 @@
   "bg_stamps": [
     {
       "stamp": "el:big_cherry_tree",
-      "x": 4,
-      "y": 19,
-      "pal": 3
-    },
-    {
-      "stamp": "el:big_cherry_tree",
       "x": 30,
       "y": 17,
       "pal": 3

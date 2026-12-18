@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Build Bank 58 'Japan Bamboo & Cobble' (japan_simple) & Bank 59 'Japan Spider Boss' (japan_simple_spider).
+"""Build Bank 58 'Japan Coastal Village' (japan_simple) & Bank 59 'Japan Spider Boss' (japan_simple_spider).
 
-NES 4-Palette Architecture (Sky = 0x11 vivid royal azure blue, ZERO IRQ, ZERO 2x2 palette bleeds):
-  - Pal 0: [0x11, 0x01, 0x2C, 0x30] -> 2-Row Midnight-Black HUD, Clouds, Smooth Indigo Mountains,
-                                       Horizontal-Glint Lake, 2-Tone Japanese Village Silhouette,
-                                       Water & Steel Spikes
-  - Pal 1: [0x11, 0x0A, 0x1A, 0x2A] -> Atmospheric Distant Pine Forest (0x0A + soft 0x1A crowns),
-                                       Scalloped Bright-Green Top-Grass Lip, Grass Tufts & Bamboo
-  - Pal 2: [0x11, 0x0A, 0x17, 0x27] -> Shared 0x0A dark forest green shadow! Clean 16x16 Square
-                                       Beveled Earth-Brick Ground (0x60..0x63), Chunky Cobblestone
-                                       Breakable Brick Wall (0x69..0x6C), Wooden Crates (0x64..0x67),
-                                       Sky-backed & Forest-backed Wooden Decks, Scaffolds & Ladders
+NES 4-Palette Architecture (v3A Kirby Zero-Hole Horizon, Sky = 0x11 azure, ZERO IRQ, ZERO 2x2 bleeds):
+  - Pal 0: [0x11, 0x01, 0x2C, 0x30] -> 2-Row Midnight-Black HUD, Fluffy Clouds, Distant Snow-Capped
+                                       Mt. Fuji & Japanese Village/Hills Silhouette, Continuous Kirby
+                                       Sparkling Sea, Foreground Water Waves & Full 8x8 Steel Spikes
+  - Pal 1: [0x11, 0x0F, 0x17, 0x2A] -> Integrated Kirby-Style 16x16 Green-Grass-Topped Brown Earth
+                                       Ground (0x64..0x67, 100% solid, zero sky holes above ground!)
+  - Pal 2: [0x11, 0x0F, 0x17, 0x27] -> Crisp Black-Outlined Beveled Underground Earth (0x60..0x63),
+                                       Solid Chunky Cobble Breakable Wall (0x69..0x6C), Light Half-High
+                                       Wood Decks (0x6D..0x70) & Brittle Planks (0x0D/0x12), Ladders
   - Pal 3: [0x11, 0x17, 0x26, 0x36] -> Sakura Cherry Tree (0x95..0xA2), Vermilion Torii Checkpoint
                                        + 4 Flame Frames (0xA3..0xAD), & Tutorial B/A Icons
 
@@ -39,9 +38,9 @@ BANK_IDX = 58
 SPIDER_BANK_IDX = 59
 DEFAULT_SKY = "0x11"
 PALETTES = [
-    ["0x11", "0x01", "0x2C", "0x30"],  # Pal 0: 2-Row Midnight HUD, Clouds, Mountains+Lake, Village, Spikes, Water
-    ["0x11", "0x0A", "0x1A", "0x2A"],  # Pal 1: Atmospheric Distant Pine Forest, Scalloped Grass Lip, Bamboo
-    ["0x11", "0x0A", "0x17", "0x27"],  # Pal 2: Shared 0x0A shadow + Square Earth-Brick, Cobble Breakables, Wood/Ladders
+    ["0x11", "0x01", "0x2C", "0x30"],  # Pal 0: 2-Row Midnight HUD, Clouds, Mt. Fuji/Village, Sparkling Sea, Water, Full-Height Spikes
+    ["0x11", "0x0F", "0x17", "0x2A"],  # Pal 1: Integrated Kirby-Style 16x16 Grass-Topped Brown Earth (100% solid, zero holes!)
+    ["0x11", "0x0F", "0x17", "0x27"],  # Pal 2: Crisp Black-Outlined Earth Body, Cobble Breakables, Light Half-High Wood Decks/Brittle Planks, Ladders
     ["0x11", "0x17", "0x26", "0x36"],  # Pal 3: Sakura Cherry Tree, Vermilion Torii Checkpoint & Red B/A
 ]
 
@@ -281,30 +280,37 @@ def main() -> None:
         parse_tile(["22222222","22222222","22222222","22222222","22222222","22222222","22222222","11111111"]),
     ])
 
-    # --- 2. SOLID WOODEN CRATE (0x64..0x67, Pal 2) & SPECKLED EARTH (0x68, Pal 2) ---
-    crate_16 = [
-        "1111111111111111",
-        "1333333333333321",
-        "1322222222222221",
-        "1321111111111221",
-        "1321222222331221",
-        "1321222223321221",
-        "1321222233221221",
-        "1321222332221221",
-        "1321223322221221",
-        "1321233222221221",
-        "1321332222221221",
-        "1321322222221221",
-        "1321111111111221",
-        "1322222222222221",
-        "1222222222222221",
-        "1111111111111111",
-    ]
-    wood_crate = put_seq(0x64, [
-        parse_tile([r[0:8] for r in crate_16[0:8]]),
-        parse_tile([r[8:16] for r in crate_16[0:8]]),
-        parse_tile([r[0:8] for r in crate_16[8:16]]),
-        parse_tile([r[8:16] for r in crate_16[8:16]]),
+    # --- 1B. BRITTLE / CRUMBLING HALF-HEIGHT LIGHT WOOD PLATFORM (0x0D normal, 0x12 shaking, Pal 2) ---
+    # Exact sleek light half-height golden-tan wood plank style from mockup, with crisp crack notches!
+    put_tile(0x0D, parse_tile([
+        "11111111",
+        "13331331",
+        "13221231",
+        "12212221",
+        "11111111",
+        "13213221",
+        "12212221",
+        "11111111",
+    ]))
+    put_tile(0x12, parse_tile([
+        "111.1111",
+        "1331.331",
+        "1221.231",
+        "121..121",
+        "111.1111",
+        "132.1321",
+        "121..121",
+        "111.1111",
+    ]))
+
+    # --- 2. INTEGRATED KIRBY-STYLE GREEN-GRASS-TOPPED EARTH GROUND (0x64..0x67, SOLID, Pal 1) & SPECKLED EARTH (0x68, Pal 2) ---
+    # 100% solid 16x16 block (ZERO sky holes!): crisp black top outline (1=0x0F), scalloped bright emerald grass cap (3=0x2A),
+    # warm rich brown earth below (2=0x17) merging seamlessly into Pal 2 beveled underground earth (0x60..0x63)!
+    grass_earth = put_seq(0x64, [
+        parse_tile(["11111111","13333333","13333333","13333333","11333133","12111211","12222222","12222222"]),
+        parse_tile(["11111111","33333331","33333331","33333331","33133311","11211121","22222221","22222221"]),
+        parse_tile(["12222222","12222222","12222222","12222222","12222222","12222222","12222222","11111111"]),
+        parse_tile(["22222221","22222221","22222221","22222221","22222221","22222221","22222221","11111111"]),
     ])
     earth_tiles = extract_sprite_tiles(sheet, (1060, 1302, 1217, 1470), 2, 2, "wood_ground")
     earth_1 = put_seq(0x68, [earth_tiles[0]])
@@ -337,8 +343,17 @@ def main() -> None:
     under_m = ["11111111","........","........","........","........","........","........","........"]
     put_seq(0xAE, [parse_tile(under_l), parse_tile(under_m), parse_tile(under_m), parse_tile(flip_h(under_l))])
 
-    # --- 5. HAZARDS (0x8B..0x8C), SLOPES (0x8D..0x8E), LADDERS (Sky 0x8F..0x92, Forest 0x93..0x94) ---
-    spk_u = ["..1.....",".131..1.",".131.131","1321.131","13211321","12211221","12211221","11111111"]
+    # --- 5. HAZARDS (0x8B..0x8C Full 8x8 Tall Spikes, Pal 0), SLOPES (0x8D..0x8E), LADDERS (0x8F..0x94) ---
+    spk_u = [
+        ".3...3..",
+        ".32..32.",
+        "13211321",
+        "13211321",
+        "13211321",
+        "13211321",
+        "12211221",
+        "11111111",
+    ]
     put_tile(0x8B, parse_tile(spk_u))
     put_tile(0x8C, parse_tile(list(reversed(spk_u))))
 
@@ -351,17 +366,39 @@ def main() -> None:
     wood_ladder_sky = put_seq(0x8F, w16)
     wood_ladder_for = put_seq(0x93, [dark_back_raw(w16[0]), dark_back_raw(w16[1])])
 
-    # --- 6. DECOR SLOTS (0xB2..0xE9, preserving 0x95..0xAD Sakura+Torii & 0xF2..0xFF, 0x5B tutorial icons!) ---
-    # 0xB2..0xBC: Wooden Scaffold Supports & Forest-Backed Timber (Pal 2)
-    put_seq(0xB2, w14[0:2])  # Sky-backed wood_pillar (1x2)
-    put_tile(0xB4, parse_tile(["11113211"]*8))  # Forest-backed left slim post
-    put_tile(0xB5, parse_tile(["11231111"]*8))  # Forest-backed right slim post
-    put_tile(0xB6, parse_tile(["11113211","11113211","11113333","11113222","11113211","11113211","11113211","11113211"]))
-    put_tile(0xB7, parse_tile(["11231111","11231111","33332111","22223111","11231111","11231111","11231111","11231111"]))
-    put_tile(0xB8, parse_tile(["11211111","11211111","11211121","11211121","11211121","11211121","11211121","11211121"]))  # forest_p2_trunk
-    put_tile(0xB9, parse_tile(["11111111","33333333","22222222","11111111","32211111","22111111","21111111","11111111"]))  # wood_bracket_l
-    put_tile(0xBA, parse_tile(["11111111","33333333","22222222","11111111","11111223","11111122","11111112","11111111"]))  # wood_bracket_r
-    put_seq(0xBB, [dark_back_raw(w15[2]), dark_back_raw(w15[3])])  # wood_brace_forest bottom
+    # --- 6. DECOR SLOTS (0xB2..0xE9, preserving 0x95..0xAD Sakura+Torii, 0xD3..0xFF spiderwebs on B59, 0xF2..0xFF tutorial icons on B58!) ---
+    put_seq(0xB2, w14[0:2])  # Sky-backed wood_pillar (1x2, Pal 2)
+
+    # 0xB4..0xBB + 0xC2..0xD2: Shared v3A Kirby Coastal Horizon (Pal 0 — IDENTICAL tile IDs on Bank 58 & Bank 59!)
+    sea_top_a  = parse_tile(["33223322","........","2232...2","........",".22..232","........","2...22..","........"])
+    sea_top_b  = parse_tile(["22332233","........","..2232..","........","232..22.","........","...22..2","........"])
+    sea_body_a = parse_tile([".222....","........","....232.","........","22....2.","........","...222..","........"])
+    sea_body_b = parse_tile(["....222.","........",".232....","........","..2..22.","........","222.....","........"])
+    sea_deep_a = parse_tile(["..22....","........",".....22.","........",".22.....","........","....22..","........"])
+    sea_deep_b = parse_tile([".....22.","........",".22.....","........","....22..","........","..22....","........"])
+
+    fuji_tl = parse_tile(["........","........",".......3","......33",".....333","....3332","...22322","..122221"])
+    fuji_tr = parse_tile(["........","........","3.......","33......","333.....","2333....","22322...","122221.."])
+    fuji_bl = parse_tile([".1111111","11111111","11111111","11111111","11111111","11111111","11111111","11111111"])
+    fuji_br = parse_tile(["1111111.","11111111","11111111","11111111","11111111","11111111","11111111","11111111"])
+    fuji_sl = parse_tile(["........","........","........",".......1","......11",".....111","....1111","..111111"])
+    fuji_sr = parse_tile(["........","........","........","1.......","11......","111.....","1111....","111111.."])
+    hill_a  = parse_tile(["........","........","........","...11...","..1111..",".111111.","11111111","11111111"])
+    hill_b  = parse_tile(["........","........","....11..","...1111.",".1111111","11111111","11111111","11111111"])
+
+    vil_tower_t = parse_tile(["...11...","..1111..",".111111.","..1..1..",".111111.","..1111..",".1.11.1.",".111111."])
+    vil_tower_b = parse_tile([".1.11.1.","11111111","11111111","11111111","11111111","11111111","11111111","11111111"])
+    vil_torii_l = parse_tile(["........","11111111",".1111111","..11....",".1111111","..11....","..11....","11111111"])
+    vil_torii_r = parse_tile(["........","11111111","1111111.","....11..","1111111.","....11..","....11..","11111111"])
+
+    put_tile(0xB4, sea_deep_a)
+    put_tile(0xB5, sea_deep_b)
+    put_tile(0xB6, fuji_bl)
+    put_tile(0xB7, fuji_br)
+    put_tile(0xB8, vil_tower_t)
+    put_tile(0xB9, vil_tower_b)
+    put_tile(0xBA, vil_torii_l)
+    put_tile(0xBB, vil_torii_r)
 
     # 0xBD..0xC1: Crisp Fluffy Clouds (Pal 0)
     c_wide = extract_sprite_tiles(sheet, (1912, 272, 2125, 369), 3, 2, "cloud", align_x="center", align_y="bottom")
@@ -369,58 +406,27 @@ def main() -> None:
     put_seq(0xBD, c_wide[3:6])  # 3x1 bottom row holds the complete crisp cloud!
     put_seq(0xC0, c_comp[0:2])  # 2x1 compact cloud
 
-    # 0xC2..0xCA: Distant Smooth Indigo Mountains + Calm Horizontal-Glint Lake (Pal 0)
+    # 0xC2..0xD2: Shared v3A Distant Mt. Fuji + Village + Hills + Kirby Sparkling Sea (Pal 0)
     put_tile(0xC2, parse_tile(["11111111"] * 8))  # navy_solid
-    put_tile(0xC3, parse_tile(["........",".......1","......11",".....111","....1111","...11111","..111111",".1111111"]))  # mtn_up
-    put_tile(0xC4, parse_tile(["........","...11...","..1111..",".111111.","11111111","11111111","11111111","11111111"]))  # mtn_peak
-    put_tile(0xC5, parse_tile(["........","1.......","11......","111.....","1111....","11111...","111111..","1111111."]))  # mtn_dn
-    put_tile(0xC6, parse_tile(["........","........","........","........","11......","1111....","111111..","11111111"]))  # mtn_tail
-    put_tile(0xC7, parse_tile(["11111111","..222...","11111111","........","11111111",".....22.","11111111","11111111"]))  # lake_top_a
-    put_tile(0xC8, parse_tile(["11111111","........","11111111",".22.....","11111111","........","11111111","11111111"]))  # lake_top_b
-    put_tile(0xC9, parse_tile(["11111111","........","11111111","11111111","...22...","11111111","11111111","11111111"]))  # lake_bot_a
-    put_tile(0xCA, parse_tile(["11111111","....222.","11111111","11111111","........","11111111","11111111","11111111"]))  # lake_bot_b
-
-    # 0xCB..0xD6: 2-Tone Distant Japanese Village Silhouette (Pal 0: 0x01 navy + 0x11 subtle roof lines!)
+    put_tile(0xC3, fuji_tl)
+    put_tile(0xC4, fuji_tr)
+    put_tile(0xC5, fuji_sl)
+    put_tile(0xC6, fuji_sr)
+    put_tile(0xC7, sea_top_a)
+    put_tile(0xC8, sea_top_b)
+    put_tile(0xC9, sea_body_a)
+    put_tile(0xCA, sea_body_b)
     put_tile(0xCB, parse_tile(["...11...","...11...","..1111..",".111111.","..1111..","11111111","..1111..",".111111."]))  # vil_pagoda_t
     put_tile(0xCC, parse_tile(["11111111","..1111..","11111111",".111111.","11111111","11111111","11111111","11111111"]))  # vil_pagoda_b
     put_tile(0xCD, parse_tile(["........","........","........","....1111","..111111","11111111","..111111","..111111"]))  # vil_shrine_tl
     put_tile(0xCE, parse_tile(["........","........","........","1111....","111111..","11111111","111111..","111111.."]))  # vil_shrine_tr
     put_tile(0xCF, parse_tile(["........","........","...11...","..1111..",".111111.","11111111",".11.111.","11111111"]))  # vil_hut_a
     put_tile(0xD0, parse_tile(["........","........","........","..1111..",".111111.","11111111",".111.11.","11111111"]))  # vil_hut_b
-    put_tile(0xD1, parse_tile(["11111111","111..111","11....11","1.1111.1","1.1111.1","11111111","11111111","11111111"]))  # vil_fg_hut_a
-    put_tile(0xD2, parse_tile(["11111111","11111111","11....11","1.1111.1","1.1.11.1","11111111","11111111","11111111"]))  # vil_fg_hut_b
-    put_tile(0xD3, parse_tile(["........","11111111",".1111111","..11....",".1111111","..11....","..11....","11111111"]))  # vil_torii_l
-    put_tile(0xD4, parse_tile(["........","11111111","1111111.","....11..","1111111.","....11..","....11..","11111111"]))  # vil_torii_r
-    put_tile(0xD5, parse_tile(["...11...","..1111..",".111111.","..1..1..",".111111.","..1111..",".1.11.1.",".111111."]))  # vil_tower_t
-    put_tile(0xD6, parse_tile([".1.11.1.","11111111","11111111","11111111","11111111","11111111","11111111","11111111"]))  # vil_tower_b
+    put_tile(0xD1, hill_a)
+    put_tile(0xD2, hill_b)
 
-    # 0xD7..0xE5: Atmospheric Distant Pine Forest + Scalloped Top-Grass Lip + Bamboo (Pal 1)
-    pine_top_a = parse_tile(["........","........","........","...21...","..2211..",".211111.","11121111","11222111"])
-    pine_top_b = parse_tile(["........","........","....21..","...2211.","..211111","11111211","11112221","11111211"])
-    pine_top_c = parse_tile(["........","........","........","........","21...21.","211.2211","11211111","12221111"])
-    pine_tex_a = parse_tile(["11121111","11222111","12212211","11121111","11111121","11111222","11112212","11111111"])
-    pine_tex_b = parse_tile(["11111111","12111111","22211121","12111222","11112212","11211111","12221111","11111111"])
-    pine_tex_c = parse_tile(["11111211","11112221","11111211","11211111","12221111","22122111","11111121","11111111"])
-    pine_edge_r = parse_tile(["21......","111.....","1211....","1111....","11211...","12211...","111111..","111111.."])
-    pine_edge_l = parse_tile(["......21",".....211","....2111","....1121","...11221","...11111","..112111","..122211"])
-    grass_lip_a = parse_tile(["11121111","11222111","11111121","11111111","33233323","23332333","22322232","22222222"])
-    grass_lip_b = parse_tile(["11111111","12111111","22211211","11111111","32333233","33323332","23222322","22222222"])
-    grass_tuft_a = parse_tile(["11111111","11211211","12312311","11223221","33233323","23332333","22322232","22222222"])
-    bamb_pine = parse_tile(["11231111","11231211","11232111","11221111","11231121","11231211","11231111","11221111"])
-    bamb_grass = parse_tile(["11231111","11231211","11231111","11221111","33233323","23332333","22322232","22222222"])
-    grass_sky_a = parse_tile(["........","........","........","........","33233323","23332333","22322232","22222222"])
-    grass_sky_tuft = parse_tile(["........","..2..2..",".23.23..","..22322.","33233323","23332333","22322232","22222222"])
-
-    put_seq(0xD7, [
-        pine_top_a, pine_top_b, pine_top_c,
-        pine_tex_a, pine_tex_b, pine_tex_c,
-        pine_edge_r, pine_edge_l,
-        grass_lip_a, grass_lip_b, grass_tuft_a,
-        bamb_pine, bamb_grass,
-        grass_sky_a, grass_sky_tuft,
-    ])
-    # 0x17 (TILE_PORTAL): Seamless textured distant pine forest behind the animated 4-sprite OAM Portal Vortex!
-    put_tile(0x17, pine_tex_a)
+    # 0x17 (TILE_PORTAL): Seamless Kirby sparkling sea behind the animated 4-sprite OAM Portal Vortex (Pal 0)!
+    put_tile(0x17, sea_body_a)
 
     # 0xE6..0xE9: 16x16 (2x2) Swirling Galaxy Portal Vortex (from portal-vortex.png Frame 1; also copied to OAM Bank 252 0xEC..0xEF!)
     vortex_im = Image.open(VORTEX_SHEET).convert("RGBA")
@@ -453,34 +459,23 @@ def main() -> None:
         f.write(bank)
     print(f"Wrote {OUT_CHR} ({len(bank)} bytes)")
 
-    # --- Build Bank 59: japan_simple_spider (HUD + Square Earth + Cobble Breakables + Horizon + Pine + Grass + Spiderwebs!) ---
+    # --- Build Bank 59: japan_simple_spider (HUD + Grass-Topped Earth + Cobble + v3A Horizon + Spiderwebs!) ---
     with open(SPIDER_BASE_CHR, "rb") as f:
         spider_bank = bytearray(f.read())
     assert len(spider_bank) == 4096
     apply_midnight_hud_font(spider_bank)
-    # Copy core foreground + horizon (0x17, 0x60..0x7A, 0x8B..0x94, 0xAE..0xB1, 0xBD..0xD2) verbatim from Bank 58!
+    # Copy core foreground + brittle planks + shared v3A horizon verbatim from Bank 58!
     # Preserves 0x40, 0x5B..0x5F, 0xD3..0xFF spiderwebs & 0x95..0xAD Sakura + Torii!
     spider_copy_slots = (
-        [0x17]
+        [0x0D, 0x12, 0x17]
         + list(range(0x60, 0x7B))
         + list(range(0x8B, 0x95))
-        + list(range(0xAE, 0xB2))
+        + list(range(0xAE, 0xBC))
         + list(range(0xBD, 0xD3))
     )
     for slot_i in spider_copy_slots:
         off_i = slot_i * 16
         spider_bank[off_i : off_i + 16] = bank[off_i : off_i + 16]
-    # Pack 11 compact Pine Forest + Scalloped Grass Lip + Bamboo tiles into 0xB2..0xBC of Bank 59!
-    sp_forest_tiles = [
-        pine_top_a, pine_top_b,
-        pine_tex_a, pine_tex_b,
-        pine_edge_r, pine_edge_l,
-        grass_lip_a, grass_lip_b, grass_tuft_a,
-        bamb_pine, bamb_grass,
-    ]
-    for k, raw in enumerate(sp_forest_tiles):
-        off_i = (0xB2 + k) * 16
-        spider_bank[off_i : off_i + 16] = raw
     with open(OUT_SPIDER_CHR, "wb") as f:
         f.write(spider_bank)
     print(f"Wrote {OUT_SPIDER_CHR} ({len(spider_bank)} bytes)")
@@ -528,9 +523,9 @@ def main() -> None:
             water_els.append(we)
 
     elements = [
-        # Ground, Crates & Cobble Breakable Brick Wall (Pal 2)
+        # Ground & Cobble Breakable Brick Wall (Pal 2 underground earth, Pal 1 integrated grass-topped earth!)
         make_el("cobble_block", "Earth Brick Block (2x2)", 2, 2, 2, "solid", earth_sq),
-        make_el("wood_crate", "Wood Crate (Solid)", 2, 2, 2, "solid", wood_crate),
+        make_el("grass_earth_block", "Grass-Topped Earth (2x2)", 2, 2, 1, "solid", grass_earth),
         make_el("earth_speckled", "Earth Speckled", 1, 1, 2, "solid", earth_1),
         make_el("brick_wall", "Breakable Cobble Wall", 2, 2, 2, "breakable", cobble_brk),
         {
@@ -543,47 +538,33 @@ def main() -> None:
             "role": "slope_r", "parallax": False, "coreTarget": None,
             "cells": [[0, 0, 0x8E], [0, 1, 0x62], [1, 1, 0x8E]],
         },
-        # Wooden Decks, Scaffolds & Ladders — BOTH Sky-backed & Forest-backed (Pal 2)!
-        make_el("wood_deck", "Wood Deck (Sky)", 2, 1, 2, "oneway", [0x6E, 0x6F]),
+        # Light Half-High Wooden Decks, Scaffolds & Ladders (Pal 2)
+        make_el("wood_deck", "Wood Deck (Light Plank)", 2, 1, 2, "oneway", [0x6E, 0x6F]),
         make_el("wood_deck_l", "Wood Deck Left Cap", 1, 1, 2, "oneway", [0x6D]),
         make_el("wood_deck_r", "Wood Deck Right Cap", 1, 1, 2, "oneway", [0x70]),
-        make_el("wood_deck_forest", "Wood Deck (Forest)", 2, 1, 2, "oneway", [0x72, 0x73]),
-        make_el("wood_scaffold_l", "Wood Scaffold Left (Sky)", 2, 2, 2, "oneway", [0x77, 0x78, 0xEA, 0xEB]),
-        make_el("wood_scaffold_r", "Wood Scaffold Right (Sky)", 2, 2, 2, "oneway", [0x79, 0x7A, 0xEC, 0xED]),
-        make_el("wood_brace", "Wood Brace (Forest)", 2, 2, 2, "oneway", [0x75, 0x76, 0xBB, 0xBC]),
-        make_el("wood_pillar", "Wood Pillar (Sky)", 1, 2, 2, "decor", [0xB2, 0xB3]),
-        make_el("wood_pillar_l_forest", "Wood Post Left (Forest)", 1, 2, 2, "decor", [0xB4, 0xB6]),
-        make_el("wood_pillar_r_forest", "Wood Post Right (Forest)", 1, 2, 2, "decor", [0xB5, 0xB7]),
-        make_el("wood_bracket_l", "Wood Bracket L (Forest)", 1, 1, 2, "decor", [0xB9]),
-        make_el("wood_bracket_r", "Wood Bracket R (Forest)", 1, 1, 2, "decor", [0xBA]),
-        make_el("forest_trunk_bg", "Distant Trunk Shadow", 1, 1, 2, "decor", [0xB8]),
-        make_el("wood_ladder", "Wood Ladder (Sky)", 2, 2, 2, "ladder", wood_ladder_sky),
-        make_el("wood_ladder_forest", "Wood Ladder (Forest)", 2, 2, 2, "ladder", [0x93, 0x94, 0x93, 0x94]),
+        make_el("wood_scaffold_l", "Wood Scaffold Left", 2, 2, 2, "oneway", [0x77, 0x78, 0xEA, 0xEB]),
+        make_el("wood_scaffold_r", "Wood Scaffold Right", 2, 2, 2, "oneway", [0x79, 0x7A, 0xEC, 0xED]),
+        make_el("wood_pillar", "Wood Pillar", 1, 2, 2, "decor", [0xB2, 0xB3]),
+        make_el("wood_ladder", "Wood Ladder", 2, 2, 2, "ladder", wood_ladder_sky),
         # Hazards & Water (Pal 0)
-        make_el("spikes_up", "Spikes Up", 1, 1, 0, "hazard", [0x8B]),
-        make_el("spikes_down", "Spikes Down", 1, 1, 0, "hazard", [0x8C]),
+        make_el("spikes_up", "Spikes Up (Full 8x8)", 1, 1, 0, "hazard", [0x8B]),
+        make_el("spikes_down", "Spikes Down (Full 8x8)", 1, 1, 0, "hazard", [0x8C]),
         *water_els,
         # Portal Vortex (Pal 0)
         make_el("portal_vortex", "Portal Vortex (2x2)", 2, 2, 0, "decor", [0xE6, 0xE7, 0xE8, 0xE9]),
         # Sakura Cherry Tree & Torii Checkpoint Gate (Pal 3)
         cherry_el,
         *torii_els,
-        # Atmospheric Distant Pine Forest, Grass Lip & Bamboo (Pal 1)
-        make_el("pine_canopy", "Pine Treeline (2x2)", 2, 2, 1, "decor", [0xD7, 0xD8, 0xDA, 0xDB]),
-        make_el("forest_fill", "Distant Pine Forest (2x2)", 2, 2, 1, "decor", [0xDA, 0xDB, 0xDB, 0xDC]),
-        make_el("grass_cap", "Top Grass Lip (2x1)", 2, 1, 1, "decor", [0xDF, 0xE0]),
-        make_el("grass_tuft", "Top Grass Tuft (2x1)", 2, 1, 1, "decor", [0xE1, 0xDF]),
-        make_el("grass_sky", "Top Grass Sky (2x1)", 2, 1, 1, "decor", [0xE4, 0xE5]),
-        make_el("bamboo_cluster", "Bamboo Over Forest", 2, 2, 1, "decor", [0xE2, 0xDA, 0xE3, 0xDF]),
-        # Distant Mountains, Lake & Japanese Village Silhouette (Pal 0)
-        make_el("mtn_peak", "Mountain Peak", 2, 2, 0, "decor", [0xC3, 0xC4, 0xC2, 0xC2]),
-        make_el("mtn_hill", "Mountain Slope", 2, 2, 0, "decor", [0xC4, 0xC5, 0xC2, 0xC6]),
-        make_el("lake_shimmer", "Shimmering Lake (2x2)", 2, 2, 0, "decor", [0xC7, 0xC8, 0xC9, 0xCA]),
+        # Distant Snow-Capped Mt. Fuji, Village & Continuous Kirby Sea (Pal 0, shared Bank 58 & 59!)
+        make_el("fuji_peak", "Distant Mt. Fuji", 4, 2, 0, "decor", [-1, 0xC3, 0xC4, -1, 0xC5, 0xB6, 0xB7, 0xC6]),
+        make_el("distant_hills", "Distant Hills", 2, 1, 0, "decor", [0xD1, 0xD2]),
+        make_el("sea_horizon", "Sparkling Sea Top (2x2)", 2, 2, 0, "decor", [0xC7, 0xC8, 0xC9, 0xCA]),
+        make_el("sea_deep", "Sparkling Sea Deep (2x2)", 2, 2, 0, "decor", [0xB4, 0xB5, 0xB5, 0xB4]),
         make_el("village_pagoda", "Distant Pagoda", 2, 2, 0, "decor", [0xCB, -1, 0xCC, 0xC2]),
-        make_el("village_shrine", "Distant Shrine", 2, 2, 0, "decor", [0xCD, 0xCE, 0xD1, 0xD2]),
-        make_el("village_huts", "Distant Huts", 2, 2, 0, "decor", [0xCF, 0xD0, 0xD1, 0xD2]),
-        make_el("village_torii", "Distant Torii", 2, 2, 0, "decor", [0xD3, 0xD4, 0xC2, 0xC2]),
-        make_el("village_tower", "Distant Watchtower", 2, 2, 0, "decor", [0xD5, -1, 0xD6, 0xC2]),
+        make_el("village_shrine", "Distant Shrine", 2, 1, 0, "decor", [0xCD, 0xCE]),
+        make_el("village_huts", "Distant Huts", 2, 1, 0, "decor", [0xCF, 0xD0]),
+        make_el("village_torii", "Distant Torii", 2, 1, 0, "decor", [0xBA, 0xBB]),
+        make_el("village_tower", "Distant Watchtower", 2, 2, 0, "decor", [0xB8, -1, 0xB9, 0xC2]),
         # Fluffy Clouds (Pal 0)
         make_el("cloud_wide", "Cloud Wide (3x1)", 3, 1, 0, "decor", [0xBD, 0xBE, 0xBF], parallax=True),
         make_el("cloud_compact", "Cloud Compact (2x1)", 2, 1, 0, "decor", [0xC0, 0xC1], parallax=True),
@@ -667,16 +648,9 @@ def main() -> None:
             ]
         spider_web_els.append(ec)
     web_tids = {tid for e in spider_web_els for _, _, tid in e["cells"]}
-    sp_reserved_forest = set(range(0xB2, 0xBD))
     spider_elements = [
         dict(e) for e in elements
-        if not any(tid in web_tids or tid in sp_reserved_forest or tid >= 0xD3 for _, _, tid in e["cells"])
-    ] + [
-        make_el("pine_canopy", "Pine Treeline (2x2)", 2, 2, 1, "decor", [0xB2, 0xB3, 0xB4, 0xB5]),
-        make_el("forest_fill", "Distant Pine Forest (2x2)", 2, 2, 1, "decor", [0xB4, 0xB5, 0xB5, 0xB4]),
-        make_el("grass_cap", "Top Grass Lip (2x1)", 2, 1, 1, "decor", [0xB8, 0xB9]),
-        make_el("grass_tuft", "Top Grass Tuft (2x1)", 2, 1, 1, "decor", [0xBA, 0xB8]),
-        make_el("bamboo_cluster", "Bamboo Over Forest", 2, 2, 1, "decor", [0xBB, 0xB4, 0xBC, 0xB8]),
+        if not any(tid in web_tids or tid >= 0xD3 for _, _, tid in e["cells"])
     ] + spider_web_els
     spider_used = {tid for el in spider_elements for _, _, tid in el["cells"]}
     spider_entry = {

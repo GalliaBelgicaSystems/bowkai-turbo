@@ -126,7 +126,7 @@ static void b13_trigger_crumble(unsigned char cc, unsigned char cr) {
     crm_r[free_i] = cr;
     crm_tmr[free_i] = 24;
     crm_act++;
-    b13_queue_tile(cc, cr, adv_custom_chr ? 0x69 : TILE_CRUMBLE_SHK);
+    b13_queue_tile(cc, cr, (adv_custom_chr & 2) ? TILE_WOOD : (adv_custom_chr ? 0x69 : TILE_CRUMBLE_SHK));
 }
 
 /* Apply Mario Multiverse ON/OFF toggle state to arena_map and schedule chunked VRAM flush */

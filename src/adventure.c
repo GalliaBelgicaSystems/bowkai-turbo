@@ -188,25 +188,32 @@ unsigned char adv_fire_arrow_b1(unsigned char owner, unsigned int wx, unsigned i
 /* Tall sprite HUD lives in BANK1 asm (_adv_draw_hud_b1 in crt0.s). */
 
 static unsigned char adv_append_hud(unsigned char *vbuf, unsigned char pos) {
-    unsigned char i, hp, am;
+    unsigned char i, hp, am, dark;
     (void)vbuf;
     /* Tall stages draw the HUD as sprites; nothing to append to VRAM. */
     if (adv.rows > 26) return pos;
     hp = adv.hp;
     am = p_ammo[0];
+    dark = (unsigned char)(adv_custom_chr & 2);
     vram_buf[pos++] = 0x20 | NT_UPD_HORZ;
-    vram_buf[pos++] = 0x22;
-    vram_buf[pos++] = (unsigned char)(1 + ADV_MAX_HP + MAX_AMMO);
+    vram_buf[pos++] = dark ? 0x26 : 0x22;
+    vram_buf[pos++] = dark ? ADV_MAX_HP : (unsigned char)(1 + ADV_MAX_HP + MAX_AMMO);
     vram_buf[pos++] = (hp > 0) ? TILE_HEART_FULL : TILE_HEART_NONE;
     vram_buf[pos++] = (hp > 1) ? TILE_HEART_FULL : TILE_HEART_NONE;
     vram_buf[pos++] = (hp > 2) ? TILE_HEART_FULL : TILE_HEART_NONE;
-    vram_buf[pos++] = TILE_EMPTY;
+    if (dark) {
+        vram_buf[pos++] = 0x20 | NT_UPD_HORZ;
+        vram_buf[pos++] = 0x48;
+        vram_buf[pos++] = MAX_AMMO;
+    } else {
+        vram_buf[pos++] = TILE_EMPTY;
+    }
     vram_buf[pos++] = (am > 0) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
     vram_buf[pos++] = (am > 1) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
     vram_buf[pos++] = (am > 2) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
     if (adv.boss_lock) {
         vram_buf[pos++] = 0x20 | NT_UPD_HORZ;
-        vram_buf[pos++] = 0x34;
+        vram_buf[pos++] = dark ? 0x36 : 0x34;
         vram_buf[pos++] = (unsigned char)(2 + adv.boss_max_hp);
         vram_buf[pos++] = 'B';
         vram_buf[pos++] = ':';

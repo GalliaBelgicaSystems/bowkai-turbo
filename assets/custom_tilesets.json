@@ -9037,7 +9037,7 @@
     },
     {
       "id": "japan_simple",
-      "name": "Japan Bamboo & Cobble",
+      "name": "Japan Village & Forest",
       "chr0": 58,
       "defaultSky": "0x11",
       "hasScenery": true,
@@ -9056,7 +9056,7 @@
         ],
         [
           "0x11",
-          "0x0F",
+          "0x0A",
           "0x17",
           "0x27"
         ],
@@ -9068,8 +9068,8 @@
         ]
       ],
       "baseTheme": "japan",
-      "assignedCount": 46,
-      "uniqueTilesUsed": 157,
+      "assignedCount": 51,
+      "uniqueTilesUsed": 148,
       "maxTileSlots": 160,
       "roleBounds": [
         109,
@@ -9077,23 +9077,23 @@
         141,
         142,
         143,
-        147,
+        149,
         105
       ],
       "roleUsage": {
         "solid": 9,
         "breakable": 4,
-        "oneway": 10,
+        "oneway": 14,
         "hazard": 2,
         "slope_l": 1,
         "slope_r": 1,
-        "ladder": 4,
-        "decor": 126
+        "ladder": 6,
+        "decor": 111
       },
       "elements": [
         {
           "id": "cobble_block",
-          "name": "Cobblestone Block",
+          "name": "Earth Brick Block (2x2)",
           "w": 2,
           "h": 2,
           "defaultPal": 2,
@@ -9174,7 +9174,7 @@
         },
         {
           "id": "brick_wall",
-          "name": "Breakable Brick Wall",
+          "name": "Breakable Cobble Wall",
           "w": 2,
           "h": 2,
           "defaultPal": 2,
@@ -9206,7 +9206,7 @@
         },
         {
           "id": "upward_slope",
-          "name": "Cobble Slope Up",
+          "name": "Earth Slope Up",
           "w": 2,
           "h": 2,
           "defaultPal": 2,
@@ -9233,7 +9233,7 @@
         },
         {
           "id": "downward_slope",
-          "name": "Cobble Slope Down",
+          "name": "Earth Slope Down",
           "w": 2,
           "h": 2,
           "defaultPal": 2,
@@ -9260,7 +9260,7 @@
         },
         {
           "id": "wood_deck",
-          "name": "Wood Deck (One-way)",
+          "name": "Wood Deck (Sky)",
           "w": 2,
           "h": 1,
           "defaultPal": 2,
@@ -9315,8 +9315,30 @@
           ]
         },
         {
+          "id": "wood_deck_forest",
+          "name": "Wood Deck (Forest)",
+          "w": 2,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              114
+            ],
+            [
+              1,
+              0,
+              115
+            ]
+          ]
+        },
+        {
           "id": "wood_scaffold_l",
-          "name": "Wood Scaffold Left",
+          "name": "Wood Scaffold Left (Sky)",
           "w": 2,
           "h": 2,
           "defaultPal": 2,
@@ -9327,28 +9349,28 @@
             [
               0,
               0,
-              113
+              119
             ],
             [
               1,
               0,
-              114
+              120
             ],
             [
               0,
               1,
-              147
+              234
             ],
             [
               1,
               1,
-              148
+              235
             ]
           ]
         },
         {
           "id": "wood_scaffold_r",
-          "name": "Wood Scaffold Right",
+          "name": "Wood Scaffold Right (Sky)",
           "w": 2,
           "h": 2,
           "defaultPal": 2,
@@ -9359,28 +9381,28 @@
             [
               0,
               0,
-              115
+              121
             ],
             [
               1,
               0,
-              116
+              122
             ],
             [
               0,
               1,
-              178
+              236
             ],
             [
               1,
               1,
-              179
+              237
             ]
           ]
         },
         {
           "id": "wood_brace",
-          "name": "Wood Scaffold Brace",
+          "name": "Wood Brace (Forest)",
           "w": 2,
           "h": 2,
           "defaultPal": 2,
@@ -9401,18 +9423,40 @@
             [
               0,
               1,
-              182
+              187
             ],
             [
               1,
               1,
-              183
+              188
             ]
           ]
         },
         {
           "id": "wood_pillar",
-          "name": "Wood Support Pillar",
+          "name": "Wood Pillar (Sky)",
+          "w": 1,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              178
+            ],
+            [
+              0,
+              1,
+              179
+            ]
+          ]
+        },
+        {
+          "id": "wood_pillar_l_forest",
+          "name": "Wood Post Left (Forest)",
           "w": 1,
           "h": 2,
           "defaultPal": 2,
@@ -9428,13 +9472,86 @@
             [
               0,
               1,
+              182
+            ]
+          ]
+        },
+        {
+          "id": "wood_pillar_r_forest",
+          "name": "Wood Post Right (Forest)",
+          "w": 1,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
               181
+            ],
+            [
+              0,
+              1,
+              183
+            ]
+          ]
+        },
+        {
+          "id": "wood_bracket_l",
+          "name": "Wood Bracket L (Forest)",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              185
+            ]
+          ]
+        },
+        {
+          "id": "wood_bracket_r",
+          "name": "Wood Bracket R (Forest)",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              186
+            ]
+          ]
+        },
+        {
+          "id": "forest_trunk_bg",
+          "name": "Distant Trunk Shadow",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              184
             ]
           ]
         },
         {
           "id": "wood_ladder",
-          "name": "Wood Ladder",
+          "name": "Wood Ladder (Sky)",
           "w": 2,
           "h": 2,
           "defaultPal": 2,
@@ -9461,6 +9578,38 @@
               1,
               1,
               146
+            ]
+          ]
+        },
+        {
+          "id": "wood_ladder_forest",
+          "name": "Wood Ladder (Forest)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "ladder",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              147
+            ],
+            [
+              1,
+              0,
+              148
+            ],
+            [
+              0,
+              1,
+              147
+            ],
+            [
+              1,
+              1,
+              148
             ]
           ]
         },
@@ -9615,22 +9764,22 @@
             [
               0,
               0,
-              198
+              230
             ],
             [
               1,
               0,
-              199
+              231
             ],
             [
               0,
               1,
-              200
+              232
             ],
             [
               1,
               1,
-              201
+              233
             ]
           ]
         },
@@ -9972,8 +10121,40 @@
           ]
         },
         {
-          "id": "pine_tree",
-          "name": "Pine Tree",
+          "id": "pine_canopy",
+          "name": "Pine Treeline (2x2)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              215
+            ],
+            [
+              1,
+              0,
+              216
+            ],
+            [
+              0,
+              1,
+              218
+            ],
+            [
+              1,
+              1,
+              219
+            ]
+          ]
+        },
+        {
+          "id": "forest_fill",
+          "name": "Distant Pine Forest (2x2)",
           "w": 2,
           "h": 2,
           "defaultPal": 1,
@@ -9994,20 +10175,20 @@
             [
               0,
               1,
-              220
+              219
             ],
             [
               1,
               1,
-              221
+              220
             ]
           ]
         },
         {
-          "id": "pine_forest_1",
-          "name": "Pine Forest A",
+          "id": "grass_cap",
+          "name": "Top Grass Lip (2x1)",
           "w": 2,
-          "h": 2,
+          "h": 1,
           "defaultPal": 1,
           "role": "decor",
           "parallax": false,
@@ -10016,28 +10197,62 @@
             [
               0,
               0,
-              222
+              223
+            ],
+            [
+              1,
+              0,
+              224
+            ]
+          ]
+        },
+        {
+          "id": "grass_tuft",
+          "name": "Top Grass Tuft (2x1)",
+          "w": 2,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              225
             ],
             [
               1,
               0,
               223
-            ],
-            [
-              0,
-              1,
-              224
-            ],
-            [
-              1,
-              1,
-              225
             ]
           ]
         },
         {
-          "id": "pine_forest_2",
-          "name": "Pine Forest B",
+          "id": "grass_sky",
+          "name": "Top Grass Sky (2x1)",
+          "w": 2,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              228
+            ],
+            [
+              1,
+              0,
+              229
+            ]
+          ]
+        },
+        {
+          "id": "bamboo_cluster",
+          "name": "Bamboo Over Forest",
           "w": 2,
           "h": 2,
           "defaultPal": 1,
@@ -10053,239 +10268,17 @@
             [
               1,
               0,
+              218
+            ],
+            [
+              0,
+              1,
               227
             ],
             [
-              0,
-              1,
-              228
-            ],
-            [
               1,
               1,
-              229
-            ]
-          ]
-        },
-        {
-          "id": "forest_fill",
-          "name": "Deep Forest Body (2x2)",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 1,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              92
-            ],
-            [
-              1,
-              0,
-              93
-            ],
-            [
-              0,
-              1,
-              94
-            ],
-            [
-              1,
-              1,
-              95
-            ]
-          ]
-        },
-        {
-          "id": "bamboo_cluster",
-          "name": "Bamboo Cluster",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 1,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              230
-            ],
-            [
-              1,
-              0,
-              231
-            ],
-            [
-              0,
-              1,
-              232
-            ],
-            [
-              1,
-              1,
-              233
-            ]
-          ]
-        },
-        {
-          "id": "bamboo_single",
-          "name": "Bamboo Single",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 1,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              234
-            ],
-            [
-              1,
-              0,
-              235
-            ],
-            [
-              0,
-              1,
-              236
-            ],
-            [
-              1,
-              1,
-              237
-            ]
-          ]
-        },
-        {
-          "id": "bamboo_twin",
-          "name": "Bamboo Twin",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 1,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              238
-            ],
-            [
-              1,
-              0,
-              239
-            ],
-            [
-              0,
-              1,
-              240
-            ],
-            [
-              1,
-              1,
-              241
-            ]
-          ]
-        },
-        {
-          "id": "mtn_wave",
-          "name": "Mountain Wave (5x2)",
-          "w": 5,
-          "h": 2,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              208
-            ],
-            [
-              1,
-              0,
-              209
-            ],
-            [
-              2,
-              0,
-              210
-            ],
-            [
-              3,
-              0,
-              211
-            ],
-            [
-              4,
-              0,
-              212
-            ],
-            [
-              0,
-              1,
-              213
-            ],
-            [
-              1,
-              1,
-              214
-            ],
-            [
-              2,
-              1,
-              215
-            ],
-            [
-              3,
-              1,
-              184
-            ],
-            [
-              4,
-              1,
-              184
-            ]
-          ]
-        },
-        {
-          "id": "mtn_fill",
-          "name": "Mountain Base Fill (2x2)",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              184
-            ],
-            [
-              1,
-              0,
-              184
-            ],
-            [
-              0,
-              1,
-              184
-            ],
-            [
-              1,
-              1,
-              184
+              223
             ]
           ]
         },
@@ -10302,10 +10295,101 @@
             [
               0,
               0,
-              202
+              195
             ],
             [
               1,
+              0,
+              196
+            ],
+            [
+              0,
+              1,
+              194
+            ],
+            [
+              1,
+              1,
+              194
+            ]
+          ]
+        },
+        {
+          "id": "mtn_hill",
+          "name": "Mountain Slope",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              196
+            ],
+            [
+              1,
+              0,
+              197
+            ],
+            [
+              0,
+              1,
+              194
+            ],
+            [
+              1,
+              1,
+              198
+            ]
+          ]
+        },
+        {
+          "id": "lake_shimmer",
+          "name": "Shimmering Lake (2x2)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              199
+            ],
+            [
+              1,
+              0,
+              200
+            ],
+            [
+              0,
+              1,
+              201
+            ],
+            [
+              1,
+              1,
+              202
+            ]
+          ]
+        },
+        {
+          "id": "village_pagoda",
+          "name": "Distant Pagoda",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
               0,
               203
             ],
@@ -10317,13 +10401,13 @@
             [
               1,
               1,
-              184
+              194
             ]
           ]
         },
         {
-          "id": "mtn_hill",
-          "name": "Mountain Hill",
+          "id": "village_shrine",
+          "name": "Distant Shrine",
           "w": 2,
           "h": 2,
           "defaultPal": 0,
@@ -10344,20 +10428,20 @@
             [
               0,
               1,
-              207
+              209
             ],
             [
               1,
               1,
-              184
+              210
             ]
           ]
         },
         {
-          "id": "mtn_valley",
-          "name": "Mountain Valley",
+          "id": "village_huts",
+          "name": "Distant Huts",
           "w": 2,
-          "h": 1,
+          "h": 2,
           "defaultPal": 0,
           "role": "decor",
           "parallax": false,
@@ -10366,90 +10450,88 @@
             [
               0,
               0,
-              216
+              207
             ],
             [
               1,
               0,
-              217
+              208
+            ],
+            [
+              0,
+              1,
+              209
+            ],
+            [
+              1,
+              1,
+              210
             ]
           ]
         },
         {
-          "id": "cloud_wide",
-          "name": "Cloud Wide (3x2)",
-          "w": 3,
+          "id": "village_torii",
+          "name": "Distant Torii",
+          "w": 2,
           "h": 2,
           "defaultPal": 0,
           "role": "decor",
-          "parallax": true,
+          "parallax": false,
           "coreTarget": null,
           "cells": [
             [
               0,
+              0,
+              211
+            ],
+            [
               1,
-              193
+              0,
+              212
+            ],
+            [
+              0,
+              1,
+              194
             ],
             [
               1,
               1,
               194
-            ],
-            [
-              2,
-              1,
-              195
             ]
           ]
         },
         {
-          "id": "cloud_left",
-          "name": "Cloud Left",
+          "id": "village_tower",
+          "name": "Distant Watchtower",
           "w": 2,
-          "h": 1,
+          "h": 2,
           "defaultPal": 0,
           "role": "decor",
-          "parallax": true,
+          "parallax": false,
           "coreTarget": null,
           "cells": [
             [
               0,
               0,
-              185
+              213
+            ],
+            [
+              0,
+              1,
+              214
             ],
             [
               1,
-              0,
-              186
+              1,
+              194
             ]
           ]
         },
         {
-          "id": "cloud_mid",
-          "name": "Cloud Mid",
-          "w": 2,
-          "h": 1,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": true,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              187
-            ],
-            [
-              1,
-              0,
-              188
-            ]
-          ]
-        },
-        {
-          "id": "cloud_right",
-          "name": "Cloud Right",
-          "w": 2,
+          "id": "cloud_wide",
+          "name": "Cloud Wide (3x1)",
+          "w": 3,
           "h": 1,
           "defaultPal": 0,
           "role": "decor",
@@ -10465,12 +10547,17 @@
               1,
               0,
               190
+            ],
+            [
+              2,
+              0,
+              191
             ]
           ]
         },
         {
           "id": "cloud_compact",
-          "name": "Cloud Compact",
+          "name": "Cloud Compact (2x1)",
           "w": 2,
           "h": 1,
           "defaultPal": 0,
@@ -10480,35 +10567,13 @@
           "cells": [
             [
               0,
-              0,
-              191
-            ],
-            [
-              1,
               0,
               192
-            ]
-          ]
-        },
-        {
-          "id": "cloud_small",
-          "name": "Cloud Small",
-          "w": 2,
-          "h": 1,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": true,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              196
             ],
             [
               1,
               0,
-              197
+              193
             ]
           ]
         },
@@ -10627,7 +10692,7 @@
     },
     {
       "id": "japan_simple_spider",
-      "name": "Japan Cobble (Spider Boss)",
+      "name": "Japan Village (Spider Boss)",
       "chr0": 59,
       "defaultSky": "0x11",
       "hasScenery": true,
@@ -10646,7 +10711,7 @@
         ],
         [
           "0x11",
-          "0x0F",
+          "0x0A",
           "0x17",
           "0x27"
         ],
@@ -10658,8 +10723,8 @@
         ]
       ],
       "baseTheme": "japan",
-      "assignedCount": 44,
-      "uniqueTilesUsed": 155,
+      "assignedCount": 47,
+      "uniqueTilesUsed": 152,
       "maxTileSlots": 160,
       "roleBounds": [
         109,
@@ -10667,23 +10732,23 @@
         141,
         142,
         143,
-        147,
+        149,
         105
       ],
       "roleUsage": {
         "solid": 9,
         "breakable": 4,
-        "oneway": 10,
+        "oneway": 14,
         "hazard": 2,
         "slope_l": 1,
         "slope_r": 1,
-        "ladder": 4,
-        "decor": 126
+        "ladder": 6,
+        "decor": 111
       },
       "elements": [
         {
           "id": "cobble_block",
-          "name": "Cobblestone Block",
+          "name": "Earth Brick Block (2x2)",
           "w": 2,
           "h": 2,
           "defaultPal": 2,
@@ -10764,7 +10829,7 @@
         },
         {
           "id": "brick_wall",
-          "name": "Breakable Brick Wall",
+          "name": "Breakable Cobble Wall",
           "w": 2,
           "h": 2,
           "defaultPal": 2,
@@ -10796,7 +10861,7 @@
         },
         {
           "id": "upward_slope",
-          "name": "Cobble Slope Up",
+          "name": "Earth Slope Up",
           "w": 2,
           "h": 2,
           "defaultPal": 2,
@@ -10823,7 +10888,7 @@
         },
         {
           "id": "downward_slope",
-          "name": "Cobble Slope Down",
+          "name": "Earth Slope Down",
           "w": 2,
           "h": 2,
           "defaultPal": 2,
@@ -10850,7 +10915,7 @@
         },
         {
           "id": "wood_deck",
-          "name": "Wood Deck (One-way)",
+          "name": "Wood Deck (Sky)",
           "w": 2,
           "h": 1,
           "defaultPal": 2,
@@ -10905,10 +10970,10 @@
           ]
         },
         {
-          "id": "wood_scaffold_r",
-          "name": "Wood Scaffold Right",
+          "id": "wood_deck_forest",
+          "name": "Wood Deck (Forest)",
           "w": 2,
-          "h": 2,
+          "h": 1,
           "defaultPal": 2,
           "role": "oneway",
           "parallax": false,
@@ -10916,83 +10981,19 @@
           "cells": [
             [
               0,
+              0,
+              114
+            ],
+            [
+              1,
               0,
               115
-            ],
-            [
-              1,
-              0,
-              116
-            ],
-            [
-              0,
-              1,
-              178
-            ],
-            [
-              1,
-              1,
-              179
-            ]
-          ]
-        },
-        {
-          "id": "wood_brace",
-          "name": "Wood Scaffold Brace",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 2,
-          "role": "oneway",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              117
-            ],
-            [
-              1,
-              0,
-              118
-            ],
-            [
-              0,
-              1,
-              182
-            ],
-            [
-              1,
-              1,
-              183
-            ]
-          ]
-        },
-        {
-          "id": "wood_pillar",
-          "name": "Wood Support Pillar",
-          "w": 1,
-          "h": 2,
-          "defaultPal": 2,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              180
-            ],
-            [
-              0,
-              1,
-              181
             ]
           ]
         },
         {
           "id": "wood_ladder",
-          "name": "Wood Ladder",
+          "name": "Wood Ladder (Sky)",
           "w": 2,
           "h": 2,
           "defaultPal": 2,
@@ -11019,6 +11020,38 @@
               1,
               1,
               146
+            ]
+          ]
+        },
+        {
+          "id": "wood_ladder_forest",
+          "name": "Wood Ladder (Forest)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "ladder",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              147
+            ],
+            [
+              1,
+              0,
+              148
+            ],
+            [
+              0,
+              1,
+              147
+            ],
+            [
+              1,
+              1,
+              148
             ]
           ]
         },
@@ -11498,38 +11531,6 @@
           ]
         },
         {
-          "id": "mtn_fill",
-          "name": "Mountain Base Fill (2x2)",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              184
-            ],
-            [
-              1,
-              0,
-              184
-            ],
-            [
-              0,
-              1,
-              184
-            ],
-            [
-              1,
-              1,
-              184
-            ]
-          ]
-        },
-        {
           "id": "mtn_peak",
           "name": "Mountain Peak",
           "w": 2,
@@ -11542,10 +11543,101 @@
             [
               0,
               0,
-              202
+              195
             ],
             [
               1,
+              0,
+              196
+            ],
+            [
+              0,
+              1,
+              194
+            ],
+            [
+              1,
+              1,
+              194
+            ]
+          ]
+        },
+        {
+          "id": "mtn_hill",
+          "name": "Mountain Slope",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              196
+            ],
+            [
+              1,
+              0,
+              197
+            ],
+            [
+              0,
+              1,
+              194
+            ],
+            [
+              1,
+              1,
+              198
+            ]
+          ]
+        },
+        {
+          "id": "lake_shimmer",
+          "name": "Shimmering Lake (2x2)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              199
+            ],
+            [
+              1,
+              0,
+              200
+            ],
+            [
+              0,
+              1,
+              201
+            ],
+            [
+              1,
+              1,
+              202
+            ]
+          ]
+        },
+        {
+          "id": "village_pagoda",
+          "name": "Distant Pagoda",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
               0,
               203
             ],
@@ -11557,13 +11649,13 @@
             [
               1,
               1,
-              184
+              194
             ]
           ]
         },
         {
-          "id": "mtn_hill",
-          "name": "Mountain Hill",
+          "id": "village_shrine",
+          "name": "Distant Shrine",
           "w": 2,
           "h": 2,
           "defaultPal": 0,
@@ -11584,20 +11676,52 @@
             [
               0,
               1,
-              207
+              209
             ],
             [
               1,
               1,
-              184
+              210
+            ]
+          ]
+        },
+        {
+          "id": "village_huts",
+          "name": "Distant Huts",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              207
+            ],
+            [
+              1,
+              0,
+              208
+            ],
+            [
+              0,
+              1,
+              209
+            ],
+            [
+              1,
+              1,
+              210
             ]
           ]
         },
         {
           "id": "cloud_wide",
-          "name": "Cloud Wide (3x2)",
+          "name": "Cloud Wide (3x1)",
           "w": 3,
-          "h": 2,
+          "h": 1,
           "defaultPal": 0,
           "role": "decor",
           "parallax": true,
@@ -11605,24 +11729,24 @@
           "cells": [
             [
               0,
-              1,
-              193
+              0,
+              189
             ],
             [
               1,
-              1,
-              194
+              0,
+              190
             ],
             [
               2,
-              1,
-              195
+              0,
+              191
             ]
           ]
         },
         {
           "id": "cloud_compact",
-          "name": "Cloud Compact",
+          "name": "Cloud Compact (2x1)",
           "w": 2,
           "h": 1,
           "defaultPal": 0,
@@ -11633,18 +11757,18 @@
             [
               0,
               0,
-              191
-            ],
-            [
-              1,
-              0,
               192
+            ],
+            [
+              1,
+              0,
+              193
             ]
           ]
         },
         {
-          "id": "pine_forest_1",
-          "name": "Pine Forest A",
+          "id": "pine_canopy",
+          "name": "Pine Treeline (2x2)",
           "w": 2,
           "h": 2,
           "defaultPal": 1,
@@ -11655,60 +11779,28 @@
             [
               0,
               0,
-              185
+              178
             ],
             [
               1,
               0,
-              186
+              179
             ],
             [
               0,
               1,
-              187
+              180
             ],
             [
               1,
               1,
-              188
-            ]
-          ]
-        },
-        {
-          "id": "pine_forest_2",
-          "name": "Pine Forest B",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 1,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              196
-            ],
-            [
-              1,
-              0,
-              197
-            ],
-            [
-              0,
-              1,
-              198
-            ],
-            [
-              1,
-              1,
-              199
+              181
             ]
           ]
         },
         {
           "id": "forest_fill",
-          "name": "Deep Forest Body (2x2)",
+          "name": "Distant Pine Forest (2x2)",
           "w": 2,
           "h": 2,
           "defaultPal": 1,
@@ -11719,28 +11811,72 @@
             [
               0,
               0,
-              147
+              180
             ],
             [
               1,
               0,
-              148
+              181
             ],
             [
               0,
               1,
-              189
+              181
             ],
             [
               1,
               1,
-              190
+              180
+            ]
+          ]
+        },
+        {
+          "id": "grass_cap",
+          "name": "Top Grass Lip (2x1)",
+          "w": 2,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              184
+            ],
+            [
+              1,
+              0,
+              185
+            ]
+          ]
+        },
+        {
+          "id": "grass_tuft",
+          "name": "Top Grass Tuft (2x1)",
+          "w": 2,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              186
+            ],
+            [
+              1,
+              0,
+              184
             ]
           ]
         },
         {
           "id": "bamboo_cluster",
-          "name": "Bamboo Cluster",
+          "name": "Bamboo Over Forest",
           "w": 2,
           "h": 2,
           "defaultPal": 1,
@@ -11751,22 +11887,22 @@
             [
               0,
               0,
-              200
+              187
             ],
             [
               1,
               0,
-              201
+              180
             ],
             [
               0,
               1,
-              208
+              188
             ],
             [
               1,
               1,
-              209
+              184
             ]
           ]
         },

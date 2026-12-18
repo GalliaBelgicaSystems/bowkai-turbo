@@ -440,9 +440,41 @@ static void adv_celeste_step_b13(void) {
     }
 }
 
+static const unsigned char b13_vtx_tiles[16] = {
+    0xEC, 0xED, 0xEE, 0xEF,
+    0xED, 0xEC, 0xEF, 0xEE,
+    0xEF, 0xEE, 0xED, 0xEC,
+    0xEE, 0xEF, 0xEC, 0xED
+};
+static const unsigned char b13_vtx_attr[4] = {
+    1, 1 | OAM_FLIP_H, 1 | OAM_FLIP_H | OAM_FLIP_V, 1 | OAM_FLIP_V
+};
+
+static void adv_portal_oam_b13(void) {
+    unsigned char sx, sy, ph, at, ti, k;
+    if (!adv.has_portal || !(adv_custom_chr & 2) || !adv.boss_x || adv.rows > 26) return;
+    if (spr_idx > 236) return;
+    if (adv.boss_x + 16 <= adv.cam_x || adv.boss_x >= adv.cam_x + 256) return;
+    sx = (unsigned char)(adv.boss_x - adv.cam_x);
+    sy = (unsigned char)(adv.boss_y - 1);
+    ph = (unsigned char)((frame_cnt >> 3) & 3);
+    at = b13_vtx_attr[ph];
+    ti = (unsigned char)(ph << 2);
+    for (k = 0; k < 4; k++) {
+        OAM_BUF[spr_idx + 0] = (k & 2) ? (unsigned char)(sy + 8) : sy;
+        OAM_BUF[spr_idx + 1] = b13_vtx_tiles[ti + k];
+        OAM_BUF[spr_idx + 2] = at;
+        OAM_BUF[spr_idx + 3] = (k & 1) ? (unsigned char)(sx + 8) : sx;
+        spr_idx = (unsigned char)(spr_idx + 4);
+    }
+}
+
 void __fastcall__ adv_b13_dispatch(unsigned char fn) {
     if (fn == 0)      adv_celeste_init_b13();
     else if (fn == 1) adv_celeste_step_b13();
     else if (fn == 2) adv_celeste_switch_b13();
-    else              fast_b13_oam();
+    else {
+        if (adv_b13_mask & 0x1E) fast_b13_oam();
+        adv_portal_oam_b13();
+    }
 }

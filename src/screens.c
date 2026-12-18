@@ -432,6 +432,37 @@ unsigned char handle_menu_b0(unsigned char *buf) {
 
 void draw_hud_static_b0(void) {
     unsigned char i;
+    if (game_mode == MODE_ADVENTURE && (adv_custom_chr & 2)) {
+        /* 2-Row Solid Midnight-Black HUD (Pal 0: 0x01 bar, 0x30 pure white text, 0x2C cyan pips).
+           Row 0 = solid midnight overscan, Row 1 = LIFE / STAGE / BOSS, Row 2 = ARROWS / SPEC / TURBO. */
+        vram_adr(NAMETABLE_A);
+        vram_fill(' ', 96);
+        put_str(1, 1, "LIFE:");
+        for (i = 0; i < ADV_MAX_HP; i++) vram_put(TILE_HEART_FULL);
+        put_str(11, 1, "STAGE ");
+        {
+            unsigned char sn = (unsigned char)(adv.stage + 1);
+            if (sn >= 10) {
+                vram_put('1');
+                vram_put((unsigned char)('0' + (sn - 10)));
+            } else {
+                vram_put((unsigned char)('0' + sn));
+            }
+            vram_put('-');
+            vram_put((unsigned char)((adv.has_portal || adv.stage == 0) ? '1' : '2'));
+        }
+        if (adv.boss_lock && adv.boss_max_hp > 0) {
+            put_str(22, 1, "B:");
+            for (i = 0; i < adv.boss_max_hp; i++) {
+                vram_put((i < adv.boss_hp) ? TILE_HEART_FULL : TILE_HEART_NONE);
+            }
+        }
+        put_str(1, 2, "ARROWS:");
+        for (i = 0; i < MAX_AMMO; i++) vram_put(TILE_AMMO_FULL);
+        put_str(23, 2, turbo_mode ? "TURBO   " : "BOWKAI  ");
+        return;
+    }
+
     /* Clear top 3 rows (rows 0..2); row 0 is NTSC overscan, row 1 is HUD, row 2 is divider */
     vram_adr(NAMETABLE_A);
     vram_fill(TILE_EMPTY, 96);

@@ -755,7 +755,7 @@ static void adv_render_sprites_b2(void) {
 
     if (game_state == STATE_PAUSED) {
         /* Keep Sprite 0 active for flat HUD split; tall stages have no split */
-        if (!tall) PUT_SPR2(8, 15, SPR_S0_HIT, 0x23);
+        if (!tall) PUT_SPR2(8, (adv_custom_chr & 2) ? 19 : 15, SPR_S0_HIT, 0x23);
         return;
     }
     if (game_state != STATE_PLAY && game_state != STATE_ROUND_IN) {
@@ -764,7 +764,7 @@ static void adv_render_sprites_b2(void) {
 
     /* Sprite 0: invisible behind-BG trigger bar on scanline 20 (TILE_DIVIDER) for split().
        Tall stages scroll the full screen and draw the HUD as sprites instead. */
-    if (!tall) PUT_SPR2(8, 15, SPR_S0_HIT, 0x23);
+    if (!tall) PUT_SPR2(8, (adv_custom_chr & 2) ? 19 : 15, SPR_S0_HIT, 0x23);
     else bank_adv_hud();
 
     /* Rotate OAM priority across Player/Boss/Arrows (4-phase) for 8-sprites/scanline fairness */
@@ -801,7 +801,7 @@ static void adv_render_sprites_b2(void) {
     fast_adv_en_oam_b2();
     fast_adv_pup_oam_b2();
 
-    if (adv_b13_mask & 0x1E) bank_call_b13(3);
+    if ((adv_b13_mask & 0x1E) || (adv.has_portal && (adv_custom_chr & 2))) bank_call_b13(3);
 
     if (!adv_custom_chr || tall) bank_adv_clouds();
     else { zp_sa = (adv.stage >= 6) ? 0x20 : 0x21; bank_call_b11(7); }

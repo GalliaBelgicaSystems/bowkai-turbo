@@ -129,10 +129,12 @@ void adv_load_stage_b2(unsigned char stage) {
     /* Detect custom CHR0 tileset bank (>= 48) & load dynamic role bounds before decode (reuses c, sh).
        In Boss Rush on giant-BG boss stages (7=Gashadokuro, 8=Orochi), keep legacy BG CHR bank active. */
     c = (unsigned char)((stage << 1) | (adv.zone ? 1 : 0));
-    adv_custom_chr = (adv_chr0_ov[c] >= 48 && adv_chr0_ov[c] != 0xFF && !(adv_boss_rush && adv.zone && (stage == 6 || stage == 7))) ? 1 : 0;
+    adv_custom_chr = (adv_chr0_ov[c] >= 48 && adv_chr0_ov[c] != 0xFF && !(adv_boss_rush && adv.zone && (stage == 6 || stage == 7)))
+                     ? ((adv_chr0_ov[c] >= 58) ? 3 : 1) : 0;
     for (sh = 0; sh < 6; sh++) {
         adv_rbounds[sh] = adv_custom_chr ? adv_rb_ov[c][sh] : 0x60;
     }
+    adv.boss_x = 0;
 
     /* Banked decode: maps BANK4 (Zone 1) or BANK6 (Zone 0), fills adv.* metadata/entities & unpacks RLE,
        then applies custom stamps/horizon from BANK12 inside adv_decode_rle_fixed. */
@@ -233,7 +235,7 @@ void adv_load_stage_b2(unsigned char stage) {
        NT-A's whole table palette 3. */
     if (nrows <= 26) {
         for (c = 0; c < 64; c++) {
-            adv_attrs[c] = (unsigned char)((adv_attrs[c] & 0xF0) | 0x0F);
+            adv_attrs[c] = (adv_custom_chr & 2) ? 0x00 : (unsigned char)((adv_attrs[c] & 0xF0) | 0x0F);
         }
     }
 

@@ -225,7 +225,15 @@ static void adv_skin_ice_b12(unsigned char flags) {
                 } else if (cls == 8) {
                     if (t != TILE_PORTAL) adv_b13_mask |= 1;
                     lt = t;
-                    pal = (is_simple && (t == TILE_CRUMBLE || t == TILE_SPRING)) ? 8 : 0;
+                    if (is_simple && t == TILE_PORTAL) {
+                        if (!adv.boss_x) {
+                            adv.boss_x = (unsigned int)b12_c << 3;
+                            adv.boss_y = ((unsigned int)b12_rw << 3) + ARENA_Y_TOP;
+                        }
+                        pal = 4; /* Pal 1: seamless textured green forest behind 4-sprite OAM spinning vortex! */
+                    } else {
+                        pal = (is_simple && (t == TILE_CRUMBLE || t == TILE_SPRING)) ? 8 : 0;
+                    }
                 } else {
                     b12_rp[b12_c] = TILE_EMPTY;
                     lt = 0;
@@ -405,29 +413,58 @@ static unsigned char b12_2x2_empty(unsigned char r, unsigned char c) {
     return (unsigned char)((p[0] | p[1] | p[b12_stride] | p[b12_stride + 1]) == 0);
 }
 
-static const unsigned char b12_s_mtn_peak[4]  = { 0xCA, 0xCB, 0xCC, 0xB8 };
-static const unsigned char b12_s_mtn_hill[4]  = { 0xCD, 0xCE, 0xCF, 0xB8 };
-static const unsigned char b12_s_pine1_58[4]  = { 0xDE, 0xDF, 0xE0, 0xE1 };
-static const unsigned char b12_s_pine2_58[4]  = { 0xE2, 0xE3, 0xE4, 0xE5 };
-static const unsigned char b12_s_ffill_58[4]  = { 0x5C, 0x5D, 0x5E, 0x5F };
-static const unsigned char b12_s_bamb_58[4]   = { 0xE6, 0xE7, 0xE8, 0xE9 };
-static const unsigned char b12_s_btwin_58[4]  = { 0xEE, 0xEF, 0xF0, 0xF1 };
-static const unsigned char b12_s_bsngl_58[4]  = { 0xEA, 0xEB, 0xEC, 0xED };
-static const unsigned char b12_s_ptree_58[4]  = { 0xDA, 0xDB, 0xDC, 0xDD };
-static const unsigned char b12_s_pine1_59[4]  = { 0xB9, 0xBA, 0xBB, 0xBC };
-static const unsigned char b12_s_pine2_59[4]  = { 0xC4, 0xC5, 0xC6, 0xC7 };
-static const unsigned char b12_s_ffill_59[4]  = { 0x93, 0x94, 0xBD, 0xBE };
-static const unsigned char b12_s_bamb_59[4]   = { 0xC8, 0xC9, 0xD0, 0xD1 };
+static const unsigned char b12_h_mtn_top[32] = {
+    0xC3, 0xC4, 0xC2, 0xC2,   0xC5, 0xC3, 0xC2, 0xC2,
+    0xC4, 0xC4, 0xC2, 0xC2,   0xC5, 0xC3, 0xC2, 0xC2,
+    0xC5, 0x00, 0xC2, 0xC6,   0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,   0x00, 0x00, 0x00, 0x00
+};
+static const unsigned char b12_h_lake_bot[4] = { 0xC7, 0xC8, 0xC9, 0xCA };
+static const unsigned char b12_h_vil_top_58[32] = {
+    0x00, 0x00, 0xC3, 0xCF,   0x00, 0x00, 0xD0, 0xCF,
+    0xCB, 0x00, 0xCC, 0xC2,   0x00, 0x00, 0xCD, 0xCE,
+    0x00, 0x00, 0xD0, 0xCF,   0x00, 0x00, 0xD3, 0xD4,
+    0x00, 0xD5, 0xCF, 0xD6,   0x00, 0x00, 0xD0, 0xC5
+};
+static const unsigned char b12_h_vil_top_59[32] = {
+    0x00, 0x00, 0xC3, 0xCF,   0x00, 0x00, 0xD0, 0xCF,
+    0xCB, 0x00, 0xCC, 0xC2,   0x00, 0x00, 0xCD, 0xCE,
+    0x00, 0x00, 0xD0, 0xCF,   0x00, 0x00, 0xCF, 0xD0,
+    0x00, 0x00, 0xD0, 0xCF,   0x00, 0x00, 0xD0, 0xC5
+};
+static const unsigned char b12_h_vil_bot[4] = { 0xD1, 0xD2, 0xC2, 0xC2 };
 
-/* Procedural Full-Horizon Painter for Bank 58 (japan_simple) & Bank 59 (japan_simple_spider).
+static unsigned char b12_is_sakura_at(unsigned char r, unsigned char c) {
+    unsigned char t;
+    if (c >= adv.cols || r >= adv.rows) return 0;
+    t = arena_map[ADV_ROW_OFF(r, adv.rows, adv.cols) + c];
+    return (unsigned char)(t >= 0x95 && t <= 0xAD);
+}
+
+/* Procedural Scenic Horizon + Atmospheric Distant Pine Forest + Automatic Top-Grass Lip
+   for Bank 58 (japan_simple) & Bank 59 (japan_simple_spider).
    Runs AFTER all RLE terrain & custom stamps so it only fills completely empty 2x2 NES
-   attribute blocks (rows 15..16 rolling indigo mountains Pal 0; rows 17..24 pine forest,
-   bamboo groves & deep forest body Pal 1) -> guaranteed 0 palette bleeds & ~0 RODATA bytes! */
+   attribute blocks -> guaranteed 0 palette bleeds & ~0 RODATA bytes! */
 static void adv_paint_simple_horizon_b12(unsigned char is_spider) {
-    unsigned char cols = adv.cols, rows = adv.rows, max_c, c, bi, placed_top, fy;
-    const unsigned char *top_t;
-    const unsigned char *ffill_t = is_spider ? b12_s_ffill_59 : b12_s_ffill_58;
-    if (rows < 26 || rows > 26) return;
+    unsigned char cols = adv.cols, rows = adv.rows, max_c, c, seg, ph, fy, is_bamb, has_top;
+    unsigned char t0, t1, t2, t3, g0, g1, g_below, sak_l, sak_r;
+    unsigned char pt_a = is_spider ? 0xB2 : 0xD7;
+    unsigned char pt_b = is_spider ? 0xB3 : 0xD8;
+    unsigned char pt_c = is_spider ? 0xB2 : 0xD9;
+    unsigned char px_a = is_spider ? 0xB4 : 0xDA;
+    unsigned char px_b = is_spider ? 0xB5 : 0xDB;
+    unsigned char px_c = is_spider ? 0xB4 : 0xDC;
+    unsigned char pe_r = is_spider ? 0xB6 : 0xDD;
+    unsigned char pe_l = is_spider ? 0xB7 : 0xDE;
+    unsigned char gl_a = is_spider ? 0xB8 : 0xDF;
+    unsigned char gl_b = is_spider ? 0xB9 : 0xE0;
+    unsigned char gl_t = is_spider ? 0xBA : 0xE1;
+    unsigned char bm_p = is_spider ? 0xBB : 0xE2;
+    unsigned char bm_g = is_spider ? 0xBC : 0xE3;
+    const unsigned char *vtop = is_spider ? b12_h_vil_top_59 : b12_h_vil_top_58;
+    unsigned char *p_dn;
+
+    if (rows != 26) return;
     b12_tall = 0;
     b12_stride = 256U;
     max_c = (unsigned char)(cols & 0xFE);
@@ -436,37 +473,83 @@ static void adv_paint_simple_horizon_b12(unsigned char is_spider) {
     } else if (!adv.has_portal && adv.stage == 1 && adv.boss_col > 0 && adv.boss_col < max_c) {
         max_c = (unsigned char)(adv.boss_col & 0xFE);
     }
+
     for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
-        /* 1. Distant Indigo Mountain Horizon on rows 15..16 (Pal 0) */
-        if (b12_2x2_empty(15, c)) {
-            b12_stamp_2x2(15, c, ((c & 2) ? b12_s_mtn_hill : b12_s_mtn_peak), 0);
+        seg = (unsigned char)((c >> 4) & 1); /* Alternate every 16 cols: Mountains+Lake vs Village! */
+        ph = (unsigned char)((c >> 1) & 7);
+        /* Check if a high row-19 earth hill sits directly below rows 17..18 */
+        p_dn = arena_map + ADV_ROW_OFF(19, rows, cols) + c;
+        g0 = (unsigned char)((p_dn[0] & 0xFC) == 0x60);
+        g1 = (unsigned char)((p_dn[1] & 0xFC) == 0x60);
+        g_below = (unsigned char)(g0 | g1);
+
+        /* 1. Distant Horizon Band (rows 15..18, Pal 0) unless rows 17..18 cap a row-19 grass hill */
+        if (b12_2x2_empty(15, c) && !b12_is_sakura_at(17, c) && !b12_is_sakura_at(17, (unsigned char)(c + 1))) {
+            const unsigned char *ht = (seg == 0) ? (b12_h_mtn_top + (ph << 2)) : (vtop + (ph << 2));
+            if (ht[0] | ht[1] | ht[2] | ht[3]) {
+                b12_stamp_2x2(15, c, ht, 0);
+            }
         }
-        /* 2. Pine Forest & Bamboo Treeline on rows 17..18 + Deep Forest Body down to row 24 (Pal 1) */
-        bi = (unsigned char)((c >> 1) & 7);
-        if (is_spider) {
-            if (bi == 2 || bi == 6) top_t = b12_s_bamb_59;
-            else top_t = (bi & 1) ? b12_s_pine2_59 : b12_s_pine1_59;
-        } else {
-            if (bi == 2 || bi == 6) top_t = b12_s_bamb_58;
-            else if (bi == 3) top_t = b12_s_btwin_58;
-            else if (bi == 7) top_t = b12_s_bsngl_58;
-            else if (bi == 5) top_t = b12_s_ptree_58;
-            else top_t = (bi & 1) ? b12_s_pine2_58 : b12_s_pine1_58;
-        }
-        placed_top = 0;
+        has_top = 0;
         if (b12_2x2_empty(17, c)) {
-            b12_stamp_2x2(17, c, top_t, 4);
-            placed_top = 1;
+            if (g_below) {
+                /* High hill at row 19 -> put clean Pal 1 top-grass lip directly above it! */
+                t0 = 0; t1 = 0;
+                t2 = g0 ? ((ph == 2 || ph == 6) ? (is_spider ? gl_t : 0xE5) : (is_spider ? gl_a : 0xE4)) : 0;
+                t3 = g1 ? (is_spider ? gl_b : 0xE4) : 0;
+                if (t2 | t3) {
+                    unsigned char *p = arena_map + ADV_ROW_OFF(17, rows, cols) + c;
+                    p[0] = t0; p[1] = t1; p[b12_stride] = t2; p[b12_stride + 1] = t3;
+                    b12_set_attr_rc(17, c, 4);
+                }
+                has_top = 1;
+            } else {
+                b12_stamp_2x2(17, c, (seg == 0) ? b12_h_lake_bot : b12_h_vil_bot, 0);
+            }
         }
+
+        /* 2. Atmospheric Distant Pine Forest + Scalloped Top-Grass Lip + Bamboo (rows 19..24, Pal 1) */
+        is_bamb = (unsigned char)(ph == 0 || ph == 5);
+        sak_l = (unsigned char)(c >= 2 && b12_is_sakura_at(19, (unsigned char)(c - 1)));
+        sak_r = (unsigned char)((unsigned int)c + 2 < max_c && b12_is_sakura_at(19, (unsigned char)(c + 2)));
         for (fy = 19; fy <= 23; fy = (unsigned char)(fy + 2)) {
             if (!b12_2x2_empty(fy, c)) continue;
-            if (!placed_top && fy == 19) {
-                b12_stamp_2x2(fy, c, top_t, 4);
-                placed_top = 1;
-            } else if (!is_spider && fy == 19 && (bi == 2 || bi == 3 || bi == 6)) {
-                b12_stamp_2x2(fy, c, b12_s_btwin_58, 4);
+            if ((unsigned char)(fy + 2) < rows) {
+                p_dn = arena_map + ADV_ROW_OFF((unsigned char)(fy + 2), rows, cols) + c;
+                g0 = (unsigned char)((p_dn[0] & 0xFC) == 0x60);
+                g1 = (unsigned char)((p_dn[1] & 0xFC) == 0x60);
             } else {
-                b12_stamp_2x2(fy, c, ffill_t, 4);
+                g0 = 0; g1 = 0;
+            }
+            /* Top row of this 2x2 forest block */
+            if (!has_top && fy == 19) {
+                t0 = sak_l ? pe_l : ((ph & 1) ? pt_b : pt_a);
+                t1 = sak_r ? pe_r : ((ph & 1) ? pt_c : pt_b);
+                has_top = 1;
+            } else if (!has_top && fy == 21) {
+                t0 = (ph & 1) ? pt_b : pt_a;
+                t1 = (ph & 1) ? pt_c : pt_b;
+                has_top = 1;
+            } else {
+                t0 = is_bamb ? bm_p : ((ph & 1) ? px_b : px_a);
+                t1 = (ph & 1) ? px_c : px_b;
+            }
+            /* Bottom row of this 2x2 forest block: scalloped grass lip if Pal 2 earth sits below! */
+            if (g0) {
+                t2 = is_bamb ? bm_g : ((ph == 2 || ph == 6) ? gl_t : gl_a);
+            } else {
+                t2 = is_bamb ? bm_p : ((ph & 1) ? px_a : px_b);
+            }
+            if (g1) {
+                t3 = (ph == 4) ? gl_t : gl_b;
+            } else {
+                t3 = (ph & 1) ? px_b : px_c;
+            }
+            {
+                unsigned char *p = arena_map + ADV_ROW_OFF(fy, rows, cols) + c;
+                p[0] = t0; p[1] = t1;
+                p[b12_stride] = t2; p[b12_stride + 1] = t3;
+                b12_set_attr_rc(fy, c, 4);
             }
         }
     }

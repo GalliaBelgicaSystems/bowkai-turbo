@@ -5297,6 +5297,12 @@ def build_chr():
                         _s = _ct_bank * 4096 + _ti * 16
                         _d = _dst_off + (0x26 + _k) * 16
                         _chr_mut[_d : _d + 16] = _chr_mut[_s : _s + 16]
+                    # Also pack the 4 16x16 Swirling Portal Vortex OAM sprite tiles (0xEC..0xEF) from Bank 58 (0xE6..0xE9)!
+                    for _k in range(4):
+                        _s = 58 * 4096 + (0xE6 + _k) * 16
+                        _d = _dst_off + (0x2C + _k) * 16
+                        if any(_chr_mut[_s : _s + 16]):
+                            _chr_mut[_d : _d + 16] = _chr_mut[_s : _s + 16]
             chr_data = bytes(_chr_mut)
             print(f"Applied {_ct_cnt} custom tileset bank(s) from assets/custom_tilesets/")
 

@@ -490,7 +490,10 @@ def _adv_skin_custom_b12(
                     note_cell(rw, c, pal, "spike_lr")
                 elif cls == 8:
                     lt = t
-                    pal = 2 if (is_simple and t in (TILE_CRUMBLE, TILE_SPRING)) else 0
+                    if is_simple and t == TILE_PORTAL:
+                        pal = 1
+                    else:
+                        pal = 2 if (is_simple and t in (TILE_CRUMBLE, TILE_SPRING)) else 0
                     lbl8 = {
                         TILE_CRUMBLE: "crumble:C",
                         TILE_ICE: "ice:I",
@@ -1260,7 +1263,8 @@ def simulate_adventure_stage(stage_data: dict):
                 wanted_pal[rr][cc] = pal
                 cell_src[rr][cc] = sid
 
-    # 5. Bank 58/59 Procedural Full-Horizon Painter (exact match to adv_paint_simple_horizon_b12 in src/adv_stamps_b12.c)
+    # 5. Bank 58/59 Procedural Scenic Horizon + Distant Pine Forest + Auto Top-Grass Lip
+    #    (exact 1-to-1 mirror of adv_paint_simple_horizon_b12 in src/adv_stamps_b12.c)
     if is_custom_theme and bank >= 58 and nrows == 26:
         is_spider = (bank == 59)
         max_c = ncols & 0xFE
@@ -1268,21 +1272,43 @@ def simulate_adventure_stage(stage_data: dict):
             max_c = min(max_c, 196)
         elif not has_portal and stage == 1 and 0 < boss_col < max_c:
             max_c = boss_col & 0xFE
-        mtn_peak = (0xCA, 0xCB, 0xCC, 0xB8)
-        mtn_hill = (0xCD, 0xCE, 0xCF, 0xB8)
-        pine1 = (0xB9, 0xBA, 0xBB, 0xBC) if is_spider else (0xDE, 0xDF, 0xE0, 0xE1)
-        pine2 = (0xC4, 0xC5, 0xC6, 0xC7) if is_spider else (0xE2, 0xE3, 0xE4, 0xE5)
-        ffill = (0x93, 0x94, 0xBD, 0xBE) if is_spider else (0x5C, 0x5D, 0x5E, 0x5F)
-        bamb  = (0xC8, 0xC9, 0xD0, 0xD1) if is_spider else (0xE6, 0xE7, 0xE8, 0xE9)
-        btwin = (0xEE, 0xEF, 0xF0, 0xF1)
-        bsngl = (0xEA, 0xEB, 0xEC, 0xED)
-        ptree = (0xDA, 0xDB, 0xDC, 0xDD)
+
+        h_mtn_top = [
+            (0xC3, 0xC4, 0xC2, 0xC2), (0xC5, 0xC3, 0xC2, 0xC2),
+            (0xC4, 0xC4, 0xC2, 0xC2), (0xC5, 0xC3, 0xC2, 0xC2),
+            (0xC5, 0x00, 0xC2, 0xC6), (0x00, 0x00, 0x00, 0x00),
+            (0x00, 0x00, 0x00, 0x00), (0x00, 0x00, 0x00, 0x00),
+        ]
+        h_lake_bot = (0xC7, 0xC8, 0xC9, 0xCA)
+        h_vil_top_58 = [
+            (0x00, 0x00, 0xC3, 0xCF), (0x00, 0x00, 0xD0, 0xCF),
+            (0xCB, 0x00, 0xCC, 0xC2), (0x00, 0x00, 0xCD, 0xCE),
+            (0x00, 0x00, 0xD0, 0xCF), (0x00, 0x00, 0xD3, 0xD4),
+            (0x00, 0xD5, 0xCF, 0xD6), (0x00, 0x00, 0xD0, 0xC5),
+        ]
+        h_vil_top_59 = [
+            (0x00, 0x00, 0xC3, 0xCF), (0x00, 0x00, 0xD0, 0xCF),
+            (0xCB, 0x00, 0xCC, 0xC2), (0x00, 0x00, 0xCD, 0xCE),
+            (0x00, 0x00, 0xD0, 0xCF), (0x00, 0x00, 0xCF, 0xD0),
+            (0x00, 0x00, 0xD0, 0xCF), (0x00, 0x00, 0xD0, 0xC5),
+        ]
+        h_vil_bot = (0xD1, 0xD2, 0xC2, 0xC2)
+        vtop = h_vil_top_59 if is_spider else h_vil_top_58
+
+        pt_a, pt_b, pt_c = (0xB2, 0xB3, 0xB2) if is_spider else (0xD7, 0xD8, 0xD9)
+        px_a, px_b, px_c = (0xB4, 0xB5, 0xB4) if is_spider else (0xDA, 0xDB, 0xDC)
+        pe_r, pe_l       = (0xB6, 0xB7) if is_spider else (0xDD, 0xDE)
+        gl_a, gl_b, gl_t = (0xB8, 0xB9, 0xBA) if is_spider else (0xDF, 0xE0, 0xE1)
+        bm_p, bm_g       = (0xBB, 0xBC) if is_spider else (0xE2, 0xE3)
 
         def _is_2x2_empty(r0: int, c0: int) -> bool:
             return (
                 amap[r0][c0] == 0 and amap[r0][c0 + 1] == 0 and
                 amap[r0 + 1][c0] == 0 and amap[r0 + 1][c0 + 1] == 0
             )
+
+        def _is_sakura_at(r0: int, c0: int) -> bool:
+            return 0 <= r0 < nrows and 0 <= c0 < ncols and (0x95 <= amap[r0][c0] <= 0xAD)
 
         def _put_2x2(r0: int, c0: int, t4, pal: int, src: str):
             amap[r0][c0] = t4[0]
@@ -1292,40 +1318,58 @@ def simulate_adventure_stage(stage_data: dict):
             set_pal(r0, c0, pal)
             for dr in (0, 1):
                 for dc in (0, 1):
-                    wanted_pal[r0 + dr][c0 + dc] = pal
-                    cell_src[r0 + dr][c0 + dc] = src
+                    if t4[dr * 2 + dc] != 0:
+                        wanted_pal[r0 + dr][c0 + dc] = pal
+                        cell_src[r0 + dr][c0 + dc] = src
 
         for c in range(0, max_c, 2):
-            if _is_2x2_empty(15, c):
-                _put_2x2(15, c, mtn_hill if (c & 2) else mtn_peak, 0, "b12:horizon_mtn")
-            bi = (c >> 1) & 7
-            if is_spider:
-                top_t = bamb if bi in (2, 6) else (pine2 if (bi & 1) else pine1)
-            else:
-                if bi in (2, 6):
-                    top_t = bamb
-                elif bi == 3:
-                    top_t = btwin
-                elif bi == 7:
-                    top_t = bsngl
-                elif bi == 5:
-                    top_t = ptree
-                else:
-                    top_t = pine2 if (bi & 1) else pine1
-            placed_top = False
+            seg = (c >> 4) & 1
+            ph = (c >> 1) & 7
+            g0 = (amap[19][c] & 0xFC) == 0x60
+            g1 = (amap[19][c + 1] & 0xFC) == 0x60
+            g_below = g0 or g1
+
+            if _is_2x2_empty(15, c) and not _is_sakura_at(17, c) and not _is_sakura_at(17, c + 1):
+                ht = h_mtn_top[ph] if seg == 0 else vtop[ph]
+                if any(ht):
+                    _put_2x2(15, c, ht, 0, "b12:horizon_top")
+
+            has_top = False
             if _is_2x2_empty(17, c):
-                _put_2x2(17, c, top_t, 1, "b12:horizon_forest")
-                placed_top = True
+                if g_below:
+                    t2 = ((gl_t if is_spider else 0xE5) if ph in (2, 6) else (gl_a if is_spider else 0xE4)) if g0 else 0
+                    t3 = (gl_b if is_spider else 0xE4) if g1 else 0
+                    if t2 or t3:
+                        _put_2x2(17, c, (0, 0, t2, t3), 1, "b12:grass_hi")
+                    has_top = True
+                else:
+                    _put_2x2(17, c, h_lake_bot if seg == 0 else h_vil_bot, 0, "b12:horizon_bot")
+
+            is_bamb = ph in (0, 5)
+            sak_l = c >= 2 and _is_sakura_at(19, c - 1)
+            sak_r = (c + 2 < max_c) and _is_sakura_at(19, c + 2)
             for fy in (19, 21, 23):
                 if not _is_2x2_empty(fy, c):
                     continue
-                if not placed_top and fy == 19:
-                    _put_2x2(fy, c, top_t, 1, "b12:horizon_forest")
-                    placed_top = True
-                elif not is_spider and fy == 19 and bi in (2, 3, 6):
-                    _put_2x2(fy, c, btwin, 1, "b12:horizon_bamboo")
+                if fy + 2 < nrows:
+                    g0 = (amap[fy + 2][c] & 0xFC) == 0x60
+                    g1 = (amap[fy + 2][c + 1] & 0xFC) == 0x60
                 else:
-                    _put_2x2(fy, c, ffill, 1, "b12:horizon_forest")
+                    g0 = g1 = False
+                if not has_top and fy == 19:
+                    t0 = pe_l if sak_l else (pt_b if (ph & 1) else pt_a)
+                    t1 = pe_r if sak_r else (pt_c if (ph & 1) else pt_b)
+                    has_top = True
+                elif not has_top and fy == 21:
+                    t0 = pt_b if (ph & 1) else pt_a
+                    t1 = pt_c if (ph & 1) else pt_b
+                    has_top = True
+                else:
+                    t0 = bm_p if is_bamb else (px_b if (ph & 1) else px_a)
+                    t1 = px_c if (ph & 1) else px_b
+                t2 = (bm_g if is_bamb else (gl_t if ph in (2, 6) else gl_a)) if g0 else (bm_p if is_bamb else (px_a if (ph & 1) else px_b))
+                t3 = (gl_t if ph == 4 else gl_b) if g1 else (px_b if (ph & 1) else px_c)
+                _put_2x2(fy, c, (t0, t1, t2, t3), 1, "b12:horizon_forest")
 
     # Bottom row 25 border rule from adv_load.c (legacy tilesets only; custom tilesets preserve row 25's exact palette)
     if not tall and nrows >= 26 and not is_custom_theme:
@@ -1362,11 +1406,36 @@ def simulate_adventure_stage(stage_data: dict):
 def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
     """Run exact adv_decode_bank4 + adv_paint_backdrop_b10 + adv_skin_ice_b12 and render from tiles.chr."""
     sim = simulate_adventure_stage(stage_data)
-    return _render_grid_to_image(
+    img = _render_grid_to_image(
         sim["amap"], sim["get_pal"], sim["ncols"], sim["nrows"], chr_bytes,
         sim["bank"], sim["palettes_4"],
         boss_bank=sim["boss_bank"], boss_split_col=sim["boss_split_col"],
     )
+    # Composite the 4 transparent OAM Portal Vortex sprites over TILE_PORTAL on Bank 58/59 Zone 0!
+    if sim["bank"] >= 58 and stage_data.get("has_portal"):
+        amap = sim["amap"]
+        px0 = py0 = None
+        for r in range(sim["nrows"]):
+            for c in range(sim["ncols"]):
+                if amap[r][c] == TILE_PORTAL:
+                    px0, py0 = c * 8, r * 8
+                    break
+            if px0 is not None:
+                break
+        if px0 is not None:
+            vpal = [None, NES_RGB[0x01], NES_RGB[0x2C], NES_RGB[0x30]]
+            pix = img.load()
+            for k in range(4):
+                off = 58 * 4096 + (0xE6 + k) * 16
+                td = chr_bytes[off : off + 16]
+                ox, oy = (k & 1) * 8, ((k >> 1) & 1) * 8
+                for r in range(8):
+                    b0, b1 = td[r], td[r + 8]
+                    for c in range(8):
+                        v = ((b0 >> (7 - c)) & 1) | (((b1 >> (7 - c)) & 1) << 1)
+                        if v and 0 <= px0 + ox + c < img.width and 0 <= py0 + oy + r < img.height:
+                            pix[px0 + ox + c, py0 + oy + r] = vpal[v]
+    return img
 
 
 def analyze_adventure_bleeds(stage_data: dict):

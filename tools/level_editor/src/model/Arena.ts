@@ -544,7 +544,8 @@ export function findAttrClashes(
   const b12CharPal = (ch: string): number | null => {
     if (isSimpleTheme) {
       if (ch === '#' || ch === '%' || ch === '=' || ch === '|' || ch === '*' || ch === '-' || ch === 'C' || ch === 'S') return 2;
-      if (ch === '^' || ch === 'v' || ch === '<' || ch === '>' || ch === 'I' || ch === 'O') return 0;
+      if (ch === 'O') return 1;
+      if (ch === '^' || ch === 'v' || ch === '<' || ch === '>' || ch === 'I') return 0;
       return null;
     }
     if (ch === '#') return 1;

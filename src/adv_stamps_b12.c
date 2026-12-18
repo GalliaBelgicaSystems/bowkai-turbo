@@ -231,8 +231,10 @@ static void adv_skin_ice_b12(unsigned char flags) {
                             adv.boss_y = ((unsigned int)b12_rw << 3) + ARENA_Y_TOP;
                         }
                         pal = 0; /* Pal 0: seamless Kirby sparkling sea behind 4-sprite OAM spinning vortex! */
+                    } else if (is_simple && t == TILE_SPRING) {
+                        pal = 12; /* Pal 3: full 8x8 Famicom red-coil springboard! */
                     } else {
-                        pal = (is_simple && (t == TILE_CRUMBLE || t == TILE_SPRING)) ? 8 : 0;
+                        pal = (is_simple && t == TILE_CRUMBLE) ? 8 : 0;
                     }
                 } else {
                     b12_rp[b12_c] = TILE_EMPTY;

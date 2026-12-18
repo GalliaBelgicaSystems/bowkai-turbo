@@ -492,8 +492,10 @@ def _adv_skin_custom_b12(
                     lt = t
                     if is_simple and t == TILE_PORTAL:
                         pal = 0
+                    elif is_simple and t == TILE_SPRING:
+                        pal = 3
                     else:
-                        pal = 2 if (is_simple and t in (TILE_CRUMBLE, TILE_SPRING)) else 0
+                        pal = 2 if (is_simple and t == TILE_CRUMBLE) else 0
                     lbl8 = {
                         TILE_CRUMBLE: "crumble:C",
                         TILE_ICE: "ice:I",
@@ -1281,8 +1283,30 @@ def simulate_adventure_stage(stage_data: dict):
                 tv in (0xB4, 0xB5) or (0xC7 <= tv <= 0xCA)
             )
 
-        def _is_gnd_cover(tv: int) -> bool:
-            return (0x60 <= tv <= 0x6C) or tv in (0x8B, 0x8D, 0x8E, TILE_CRUMBLE, TILE_ICE)
+        def _is_kirby_gnd(tv: int) -> bool:
+            return 0x60 <= tv <= 0x68
+
+        def _is_gnd_or_slope(tv: int) -> bool:
+            return (0x60 <= tv <= 0x68) or tv in (0x8D, 0x8E)
+
+        def _is_cobble_brk(tv: int) -> bool:
+            return 0x69 <= tv <= 0x6C
+
+        def _blk_pure_gnd(r0: int, c0: int) -> bool:
+            sr = r0 + ARENA_ROW_OFF
+            ar = (sr & 0xFE) - ARENA_ROW_OFF
+            ac = c0 & 0xFE
+            for dr in (0, 1):
+                rr = ar + dr
+                if rr < 0 or rr >= nrows:
+                    continue
+                for dc in (0, 1):
+                    cc = ac + dc
+                    if cc < ncols:
+                        tv = amap[rr][cc]
+                        if tv and not _is_gnd_or_slope(tv):
+                            return False
+            return True
 
         def _is_upper_for(tv: int) -> bool:
             return tv in (0x24, 0x25, 0xAF, 0xB1, 0xBB, 0xBC, 0xC2, 0xC3, 0xC4, 0xC5, 0xC6)
@@ -1332,13 +1356,37 @@ def simulate_adventure_stage(stage_data: dict):
         med_r17      = (0xCD,0x01, 0x22,0xB0,0xB0,0x23, 0x01,0xD0)
         med_r18      = (0x01,0x01, 0x24,0xAF,0xB1,0x25, 0x01,0x01)
 
-        # Pass A: Upgrade exposed top 2x2 earth blocks to Pal 1 integrated grass-topped earth (0x64..0x67)
-        for fy in range(1, 24, 2):
-            for c in range(0, max_c, 2):
-                if (amap[fy][c] == 0x60 and amap[fy][c + 1] == 0x61 and
-                    amap[fy + 1][c] == 0x62 and amap[fy + 1][c + 1] == 0x63 and
-                    not _is_gnd_cover(amap[fy - 1][c]) and not _is_gnd_cover(amap[fy - 1][c + 1])):
-                    _put_2x2(fy, c, (0x64, 0x65, 0x66, 0x67), 1, "b12:grass_earth")
+        # Pass A: Full-stage Kirby Seamless Jade-Mint Turf Auto-Tiler (0x60..0x68 & slopes 0x8D..0x8E, Pal 1)
+        for fy in range(nrows):
+            for c in range(ncols):
+                tv = amap[fy][c]
+                if _is_kirby_gnd(tv):
+                    up_s = fy > 0 and (_is_gnd_or_slope(amap[fy - 1][c]) or _is_cobble_brk(amap[fy - 1][c]))
+                    dn_s = fy == nrows - 1 or _is_kirby_gnd(amap[fy + 1][c]) or _is_cobble_brk(amap[fy + 1][c])
+                    lt_s = c == 0 or _is_gnd_or_slope(amap[fy][c - 1])
+                    rt_s = c + 1 == ncols or _is_gnd_or_slope(amap[fy][c + 1])
+                    if not up_s:
+                        if not lt_s and rt_s: nt = 0x66
+                        elif not rt_s and lt_s: nt = 0x67
+                        elif not dn_s: nt = 0x65
+                        else: nt = 0x64
+                    else:
+                        if not lt_s and not rt_s: nt = 0x68
+                        elif not lt_s: nt = 0x62
+                        elif not rt_s: nt = 0x63
+                        elif not dn_s: nt = 0x61
+                        else: nt = 0x60
+                    amap[fy][c] = nt
+                    if _blk_pure_gnd(fy, c):
+                        set_pal(fy, c, 1)
+                        wanted_pal[fy][c] = 1
+                        cell_src[fy][c] = "b13:kirby_turf"
+                    else:
+                        wanted_pal[fy][c] = 2
+                elif tv in (0x8D, 0x8E) and _blk_pure_gnd(fy, c):
+                    set_pal(fy, c, 1)
+                    wanted_pal[fy][c] = 1
+                    cell_src[fy][c] = "b13:kirby_slope"
 
         # Pass B1: Forest-eligible 2-col blocks at rows 19..20 with 2-col breathing room around Sakura/Torii/Walls
         raw_ok = [_is_2x2_empty(19, bx << 1) for bx in range(nbx)]

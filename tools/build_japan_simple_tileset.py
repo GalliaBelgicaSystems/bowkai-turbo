@@ -36,12 +36,12 @@ CT_JSON = os.path.join(REPO_ROOT, "assets", "custom_tilesets.json")
 
 BANK_IDX = 58
 SPIDER_BANK_IDX = 59
-DEFAULT_SKY = "0x11"
+DEFAULT_SKY = "0x12"
 PALETTES = [
-    ["0x11", "0x01", "0x2C", "0x30"],  # Pal 0: 2-Row Midnight HUD, Clouds, Mountain Chain+Fuji, Sparkling Sea, Water, Full-Height Spikes
-    ["0x11", "0x01", "0x17", "0x2A"],  # Pal 1: Shared 0x01 mountain indigo! Grass-Topped Earth + Seamless Horizon Forest + Villages-on-Forest!
-    ["0x11", "0x0F", "0x17", "0x27"],  # Pal 2: Crisp Black-Outlined Earth Body, Cobble Breakables, Light Half-High Wood Decks/Brittle Planks, Ladders
-    ["0x11", "0x17", "0x26", "0x36"],  # Pal 3: Sakura Cherry Tree, Vermilion Torii Checkpoint & Red B/A
+    ["0x12", "0x01", "0x2C", "0x30"],  # Pal 0: 2-Row Midnight HUD, Clouds, Mountain Chain+Fuji, Waterfall, Sparkling Sea, Water, Full-Height Spikes
+    ["0x12", "0x01", "0x0A", "0x2B"],  # Pal 1: Shared 0x01 mountain indigo! #005800 Deep Pine Forest + #58F898 Kirby Jade-Mint Turf & Villages!
+    ["0x12", "0x0F", "0x17", "0x27"],  # Pal 2: Cobble Breakables, Light Half-High Wood Decks/Brittle Planks, Ladders
+    ["0x12", "0x17", "0x26", "0x36"],  # Pal 3: Sakura Cherry Tree, Vermilion Torii Checkpoint, Full 8x8 Red Springboard & Red B/A
 ]
 
 EXTRACT_REFS = {
@@ -272,12 +272,13 @@ def main() -> None:
     # --- 0. Midnight-Black 2-Row HUD Font & Icons (0x01..0x0A, 0x20..0x5A except 0x40) ---
     apply_midnight_hud_font(bank)
 
-    # --- 1. SOLID GROUND (0x60..0x63): Clean 16x16 Square Beveled Earth-Brick Grid (Pal 2) ---
+    # --- 1. KIRBY SEAMLESS JADE-MINT TURF GROUND (0x60..0x68, SOLID, Pal 1: 1=0x01 border, 2=0x0A tufts, 3=0x2B #58F898 turf) ---
+    # Auto-tiled in BANK13 (Pass A): 0x60 mid, 0x61 bot, 0x62 cliff_l, 0x63 cliff_r, 0x64 top, 0x65 thin, 0x66 top_l, 0x67 top_r, 0x68 pillar
     earth_sq = put_seq(0x60, [
-        parse_tile(["13333333","13222222","13222222","13222222","13222222","13222222","13222222","13222222"]),
-        parse_tile(["33333332","22222222","22222222","22222222","22222222","22222222","22222222","22222222"]),
-        parse_tile(["13222222","13222222","13222222","13222222","13222222","13222222","12222222","11111111"]),
-        parse_tile(["22222222","22222222","22222222","22222222","22222222","22222222","22222222","11111111"]),
+        parse_tile(["33333333","32333333","33333333","33333233","33333333","33233333","33333333","33333323"]),  # 0x60 mid
+        parse_tile(["33333333","32333333","33333333","33333233","33333333","33233333","33333333","11111111"]),  # 0x61 bot
+        parse_tile(["13333333","13233333","13333333","13333233","13333333","13233333","13333333","13333323"]),  # 0x62 cliff_l
+        parse_tile(["33333321","32333321","33333321","33333221","33333321","33233321","33333321","33333221"]),  # 0x63 cliff_r
     ])
 
     # --- 1B. BRITTLE / CRUMBLING HALF-HEIGHT LIGHT WOOD PLATFORM (0x0D normal, 0x12 shaking, Pal 2) ---
@@ -303,17 +304,29 @@ def main() -> None:
         "111.1111",
     ]))
 
-    # --- 2. INTEGRATED KIRBY-STYLE GREEN-GRASS-TOPPED EARTH GROUND (0x64..0x67, SOLID, Pal 1) & SPECKLED EARTH (0x68, Pal 2) ---
-    # 100% solid 16x16 block (ZERO sky holes!): crisp black top outline (1=0x0F), scalloped bright emerald grass cap (3=0x2A),
-    # warm rich brown earth below (2=0x17) merging seamlessly into Pal 2 beveled underground earth (0x60..0x63)!
+    # --- 1C. FULL 8x8 FAMICOM RED-COIL SPRINGBOARD (0x0F, TILE_SPRING, Pal 3!) ---
+    # Chunky 8px gleaming steel top & bottom plates (1=0x17 dark rim, 3=0x36 highlight) + bold red zigzag coil (2=0x26)!
+    put_tile(0x0F, parse_tile([
+        "13333331",
+        "11111111",
+        ".122221.",
+        ".11.221.",
+        ".122221.",
+        ".122.11.",
+        "13333331",
+        "11111111",
+    ]))
+
+    # --- 2. KIRBY TURF TOP / CORNERS / PILLAR (0x64..0x68, SOLID, Pal 1) ---
     grass_earth = put_seq(0x64, [
-        parse_tile(["11111111","13333333","13333333","13333333","11333133","12111211","12222222","12222222"]),
-        parse_tile(["11111111","33333331","33333331","33333331","33133311","11211121","22222221","22222221"]),
-        parse_tile(["12222222","12222222","12222222","12222222","12222222","12222222","12222222","11111111"]),
-        parse_tile(["22222221","22222221","22222221","22222221","22222221","22222221","22222221","11111111"]),
+        parse_tile(["11111111","33333333","32333233","33333333","33323333","33333333","32333333","33333233"]),  # 0x64 top
+        parse_tile(["11111111","33333333","32333233","33333333","33323333","33333333","32333333","11111111"]),  # 0x65 thin
+        parse_tile([".1111111","13333333","13233233","13333333","13323333","13333333","13233333","13333233"]),  # 0x66 top_l
+        parse_tile(["1111111.","33333331","32333221","33333321","33323321","33333321","32333321","33333221"]),  # 0x67 top_r
     ])
-    earth_tiles = extract_sprite_tiles(sheet, (1060, 1302, 1217, 1470), 2, 2, "wood_ground")
-    earth_1 = put_seq(0x68, [earth_tiles[0]])
+    earth_1 = put_seq(0x68, [
+        parse_tile(["13333321","13233321","13333321","13333221","13333321","13233321","13333321","13333221"]),  # 0x68 pillar
+    ])
 
     # --- 3. BREAKABLE BRICK WALL (0x69..0x6C, Pal 2): Chunky Round Cobblestone from last round! ---
     cobble_brk = put_seq(0x69, extract_sprite_tiles(sheet, (1496, 1302, 1654, 1470), 2, 2, "wood_ground"))
@@ -357,8 +370,8 @@ def main() -> None:
     put_tile(0x8B, parse_tile(spk_u))
     put_tile(0x8C, parse_tile(list(reversed(spk_u))))
 
-    # Clean beveled earth-brick 45-degree slopes (Pal 2)
-    slope_l = [".......1","......13",".....133","....1322","...13222","..132222",".1322222","13222222"]
+    # Seamless Kirby jade-mint 45-degree slopes (Pal 1)
+    slope_l = [".......1","......13",".....133","....1323","...13333","..132333",".1333323","13233333"]
     put_tile(0x8D, parse_tile(slope_l))
     put_tile(0x8E, parse_tile(flip_h(slope_l)))
 
@@ -370,21 +383,21 @@ def main() -> None:
     # Preserves HUD ASCII (0x20, 0x21, 0x2D, 0x2E, 0x30..0x3A, 0x41..0x5A), Sakura+Torii (0x95..0xAD),
     # Clouds (0xBD..0xC1), Bank 59 spiderwebs (0x40, 0x5B..0x5F, 0xD3..0xFF), and Bank 58 tutorials (0xF2..0xFF, 0x5B)!
 
-    # A. Multi-Row Organic Rolling Emerald Horizon Forest (Pal 1: 0=0x11 sky, 1=0x01 mountain indigo, 2=0x17 timber, 3=0x2A emerald!)
-    fs_top     = parse_tile(["........","..3333..",".333333.","33333333","33313333","33133331","33333133","31333333"])
-    for_mid_a  = parse_tile(["33311333","33133133","33333333","31333313","13333331","33311333","33333333","33133133"])
-    fm_top     = parse_tile(["11111111","11333311","13333331","33333333","33313333","33133331","33333133","31333333"])
-    for_mid_b  = parse_tile(["31333313","13333331","33311333","33333333","33133133","33333333","31333313","13333331"])
-    for_tl     = parse_tile(["........",".....333","...33333","..333333",".3333133",".3333333","33313333","33333313"])
-    for_tr     = parse_tile(["........","333.....","33333...","333333..","3313333.","3333333.","33331333","31333333"])
-    fm_sl_l    = parse_tile(["..111111",".1333311","13333331","33333333","33313333","33133331","33333133","31333333"])
-    fm_sl_r    = parse_tile(["111111..","1133331.","13333331","33333333","33313333","33133331","33333133","31333333"])
-    for_bot_a  = parse_tile(["33331333","33133331","33333133","31331333","23123312","22122112","12212211","11111111"])
-    for_bot_b  = parse_tile(["33133313","33331333","31333313","33313133","21323123","21221221","11212212","11111111"])
-    fh_sl_l    = parse_tile(["11111111","11111111","11111331","11113333","11133333","11333133","13333333","33313331"])
-    fh_sl_r    = parse_tile(["11111111","11111111","13311111","33331111","33333111","33133311","33333331","13331333"])
-    fh_flank_l = parse_tile(["11111333","11133333","11333313","13333333","33313333","33333133","31333333","33331331"])
-    fh_flank_r = parse_tile(["33311111","33333111","31333311","33333331","33331333","33133333","33333313","13313333"])
+    # A. Multi-Row Organic Rolling Deep Pine Horizon Forest (Pal 1: 0=0x12 sky, 1=0x01 mountain indigo, 2=0x0A #005800 deep pine, 3=0x2B jade-mint!)
+    fs_top     = parse_tile(["........","..2222..",".222222.","22222222","22212222","22122221","22222122","21222222"])
+    for_mid_a  = parse_tile(["22211222","22122122","22222222","21222212","12222221","22211222","22222222","22122122"])
+    fm_top     = parse_tile(["11111111","11222211","12222221","22222222","22212222","22122221","22222122","21222222"])
+    for_mid_b  = parse_tile(["21222212","12222221","22211222","22222222","22122122","22222222","21222212","12222221"])
+    for_tl     = parse_tile(["........",".....222","...22222","..222222",".2222122",".2222222","22212222","22222212"])
+    for_tr     = parse_tile(["........","222.....","22222...","222222..","2212222.","2222222.","22221222","21222222"])
+    fm_sl_l    = parse_tile(["..111111",".1222211","12222221","22222222","22212222","22122221","22222122","21222222"])
+    fm_sl_r    = parse_tile(["111111..","1122221.","12222221","22222222","22212222","22122221","22222122","21222222"])
+    for_bot_a  = parse_tile(["22221222","22122221","22222122","21221222","12112211","11121112","12111211","11111111"])
+    for_bot_b  = parse_tile(["22122212","22221222","21222212","22212122","11212112","11221121","11112112","11111111"])
+    fh_sl_l    = parse_tile(["11111111","11111111","11111221","11112222","11122222","11222122","12222222","22212221"])
+    fh_sl_r    = parse_tile(["11111111","11111111","12211111","22221111","22222111","22122211","22222221","12221222"])
+    fh_flank_l = parse_tile(["11111222","11122222","11222212","12222222","22212222","22222122","21222222","22221221"])
+    fh_flank_r = parse_tile(["22211111","22222111","21222211","22222221","22221222","22122222","22222212","12212222"])
 
     # B. Kirby Sparkling Sea (0xB4..0xB5 deep, 0xC7..0xCA top/body, Pal 0)
     sea_top_a  = parse_tile(["33223322","........","2232...2","........",".22..232","........","2...22..","........"])
@@ -394,16 +407,16 @@ def main() -> None:
     sea_deep_a = parse_tile(["..22....","........",".....22.","........",".22.....","........","....22..","........"])
     sea_deep_b = parse_tile([".....22.","........",".22.....","........","....22..","........","..22....","........"])
 
-    # C. Villages Stamped Directly On Top Of The Unbroken Emerald Forest (0xBA..0xBC, 0xC2..0xC6, 0x26, Pal 1!)
-    vf_pag_t  = parse_tile(["...11...","...11...","..1221..",".111111.","3.1221.3","31111113","33122133","31111113"])
-    vf_pag_tf = parse_tile(["33311333","33311333","33122133","31111113","33122133","31111113","33122133","31111113"])
-    vf_pag_b  = parse_tile(["11111111","33122133","11111111","31222213","11111111","21211212","11222211","11111111"])
-    vf_hut_a  = parse_tile(["33311333","33111133","31122113","11111111","21222212","21211212","11222211","11111111"])
-    vf_hut_b  = parse_tile(["33133333","33311333","33122133","31111113","21222212","21221212","11222211","11111111"])
-    vf_shr_l  = parse_tile(["33333111","33311222","31111111","11122222","23122122","22122122","12122222","11111111"])
-    vf_shr_r  = parse_tile(["11133333","22211333","11111113","22222111","22122132","22122122","22222121","11111111"])
-    vf_tor_l  = parse_tile(["33331333","12222222","31111111","33213333","31222222","23213312","12212211","11111111"])
-    vf_tor_r  = parse_tile(["33133333","22222221","11111113","33331233","22222213","21331232","11221221","11111111"])
+    # C. Villages Stamped Directly On Top Of The Deep Pine Forest (0xBA..0xBC, 0xC2..0xC6, 0x26, Pal 1!)
+    vf_pag_t  = parse_tile(["...11...","...11...","..1331..",".111111.","2.1331.2","21111112","22133122","21111112"])
+    vf_pag_tf = parse_tile(["22211222","22211222","22133122","21111112","22133122","21111112","22133122","21111112"])
+    vf_pag_b  = parse_tile(["11111111","22133122","11111111","21333312","11111111","11311311","11333311","11111111"])
+    vf_hut_a  = parse_tile(["22211222","22111122","21133112","11111111","11333311","11311311","11333311","11111111"])
+    vf_hut_b  = parse_tile(["22122222","22211222","22133122","21111112","11333311","11331311","11333311","11111111"])
+    vf_shr_l  = parse_tile(["22222111","22211333","21111111","11133333","12133133","11133133","11133333","11111111"])
+    vf_shr_r  = parse_tile(["11122222","33311222","11111112","33333111","33133121","33133111","33333111","11111111"])
+    vf_tor_l  = parse_tile(["22221222","13333333","21111111","22312222","21333333","12312211","11311111","11111111"])
+    vf_tor_r  = parse_tile(["22122222","33333331","11111112","22221322","33333312","11221321","11111311","11111111"])
 
     # D. Towering Multi-Row Japanese Alps + Grand Snow-Capped Mt. Fuji + Hokusai Cloud Rings (Pal 0!)
     fj_pk_l     = parse_tile(["........","........","........",".......3","......33",".....333","....3333","...33333"])
@@ -501,7 +514,7 @@ def main() -> None:
     # Copy core foreground + brittle planks + shared v3A horizon verbatim from Bank 58!
     # Preserves 0x40, 0x5B..0x5F, 0xD3..0xFF spiderwebs & 0x95..0xAD Sakura + Torii!
     spider_copy_slots = (
-        [0x0D, 0x12, 0x17, 0x2F]
+        [0x0D, 0x0F, 0x12, 0x17, 0x2F]
         + list(range(0x22, 0x2D))
         + list(range(0x3B, 0x40))
         + list(range(0x60, 0x7B))
@@ -558,20 +571,20 @@ def main() -> None:
             water_els.append(we)
 
     elements = [
-        # Ground & Cobble Breakable Brick Wall (Pal 2 underground earth, Pal 1 integrated grass-topped earth!)
-        make_el("cobble_block", "Earth Brick Block (2x2)", 2, 2, 2, "solid", earth_sq),
-        make_el("grass_earth_block", "Grass-Topped Earth (2x2)", 2, 2, 1, "solid", grass_earth),
-        make_el("earth_speckled", "Earth Speckled", 1, 1, 2, "solid", earth_1),
+        # Kirby Seamless Jade-Mint Turf Ground (Pal 1) & Cobble Breakable Brick Wall (Pal 2)
+        make_el("cobble_block", "Kirby Turf Block (2x2)", 2, 2, 1, "solid", [0x60, 0x60, 0x60, 0x60]),
+        make_el("grass_earth_block", "Kirby Turf Top (2x2)", 2, 2, 1, "solid", [0x64, 0x64, 0x60, 0x60]),
+        make_el("earth_speckled", "Kirby Turf Single", 1, 1, 1, "solid", earth_1),
         make_el("brick_wall", "Breakable Cobble Wall", 2, 2, 2, "breakable", cobble_brk),
         {
-            "id": "upward_slope", "name": "Earth Slope Up", "w": 2, "h": 2, "defaultPal": 2,
+            "id": "upward_slope", "name": "Turf Slope Up", "w": 2, "h": 2, "defaultPal": 1,
             "role": "slope_l", "parallax": False, "coreTarget": None,
-            "cells": [[1, 0, 0x8D], [0, 1, 0x8D], [1, 1, 0x63]],
+            "cells": [[1, 0, 0x8D], [0, 1, 0x8D], [1, 1, 0x60]],
         },
         {
-            "id": "downward_slope", "name": "Earth Slope Down", "w": 2, "h": 2, "defaultPal": 2,
+            "id": "downward_slope", "name": "Turf Slope Down", "w": 2, "h": 2, "defaultPal": 1,
             "role": "slope_r", "parallax": False, "coreTarget": None,
-            "cells": [[0, 0, 0x8E], [0, 1, 0x62], [1, 1, 0x8E]],
+            "cells": [[0, 0, 0x8E], [0, 1, 0x60], [1, 1, 0x8E]],
         },
         # Light Half-High Wooden Decks, Scaffolds & Ladders (Pal 2)
         make_el("wood_deck", "Wood Deck (Light Plank)", 2, 1, 2, "oneway", [0x6E, 0x6F]),

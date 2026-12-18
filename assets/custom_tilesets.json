@@ -9039,29 +9039,29 @@
       "id": "japan_simple",
       "name": "Japan Village & Forest",
       "chr0": 58,
-      "defaultSky": "0x11",
+      "defaultSky": "0x12",
       "hasScenery": true,
       "palettes": [
         [
-          "0x11",
+          "0x12",
           "0x01",
           "0x2C",
           "0x30"
         ],
         [
-          "0x11",
+          "0x12",
           "0x01",
-          "0x17",
-          "0x2A"
+          "0x0A",
+          "0x2B"
         ],
         [
-          "0x11",
+          "0x12",
           "0x0F",
           "0x17",
           "0x27"
         ],
         [
-          "0x11",
+          "0x12",
           "0x17",
           "0x26",
           "0x36"
@@ -9069,7 +9069,7 @@
       ],
       "baseTheme": "japan",
       "assignedCount": 39,
-      "uniqueTilesUsed": 131,
+      "uniqueTilesUsed": 125,
       "maxTileSlots": 160,
       "roleBounds": [
         109,
@@ -9088,15 +9088,15 @@
         "slope_l": 1,
         "slope_r": 1,
         "ladder": 6,
-        "decor": 94
+        "decor": 88
       },
       "elements": [
         {
           "id": "cobble_block",
-          "name": "Earth Brick Block (2x2)",
+          "name": "Kirby Turf Block (2x2)",
           "w": 2,
           "h": 2,
-          "defaultPal": 2,
+          "defaultPal": 1,
           "role": "solid",
           "parallax": false,
           "coreTarget": null,
@@ -9109,23 +9109,23 @@
             [
               1,
               0,
-              97
+              96
             ],
             [
               0,
               1,
-              98
+              96
             ],
             [
               1,
               1,
-              99
+              96
             ]
           ]
         },
         {
           "id": "grass_earth_block",
-          "name": "Grass-Topped Earth (2x2)",
+          "name": "Kirby Turf Top (2x2)",
           "w": 2,
           "h": 2,
           "defaultPal": 1,
@@ -9141,26 +9141,26 @@
             [
               1,
               0,
-              101
+              100
             ],
             [
               0,
               1,
-              102
+              96
             ],
             [
               1,
               1,
-              103
+              96
             ]
           ]
         },
         {
           "id": "earth_speckled",
-          "name": "Earth Speckled",
+          "name": "Kirby Turf Single",
           "w": 1,
           "h": 1,
-          "defaultPal": 2,
+          "defaultPal": 1,
           "role": "solid",
           "parallax": false,
           "coreTarget": null,
@@ -9206,10 +9206,10 @@
         },
         {
           "id": "upward_slope",
-          "name": "Earth Slope Up",
+          "name": "Turf Slope Up",
           "w": 2,
           "h": 2,
-          "defaultPal": 2,
+          "defaultPal": 1,
           "role": "slope_l",
           "parallax": false,
           "coreTarget": null,
@@ -9227,16 +9227,16 @@
             [
               1,
               1,
-              99
+              96
             ]
           ]
         },
         {
           "id": "downward_slope",
-          "name": "Earth Slope Down",
+          "name": "Turf Slope Down",
           "w": 2,
           "h": 2,
-          "defaultPal": 2,
+          "defaultPal": 1,
           "role": "slope_r",
           "parallax": false,
           "coreTarget": null,
@@ -9249,7 +9249,7 @@
             [
               0,
               1,
-              98
+              96
             ],
             [
               1,
@@ -10525,29 +10525,29 @@
       "id": "japan_simple_spider",
       "name": "Japan Village (Spider Boss)",
       "chr0": 59,
-      "defaultSky": "0x11",
+      "defaultSky": "0x12",
       "hasScenery": true,
       "palettes": [
         [
-          "0x11",
+          "0x12",
           "0x01",
           "0x2C",
           "0x30"
         ],
         [
-          "0x11",
+          "0x12",
           "0x01",
-          "0x17",
-          "0x2A"
+          "0x0A",
+          "0x2B"
         ],
         [
-          "0x11",
+          "0x12",
           "0x0F",
           "0x17",
           "0x27"
         ],
         [
-          "0x11",
+          "0x12",
           "0x17",
           "0x26",
           "0x36"
@@ -10555,7 +10555,7 @@
       ],
       "baseTheme": "japan",
       "assignedCount": 45,
-      "uniqueTilesUsed": 155,
+      "uniqueTilesUsed": 149,
       "maxTileSlots": 160,
       "roleBounds": [
         109,
@@ -10574,15 +10574,15 @@
         "slope_l": 1,
         "slope_r": 1,
         "ladder": 6,
-        "decor": 94
+        "decor": 88
       },
       "elements": [
         {
           "id": "cobble_block",
-          "name": "Earth Brick Block (2x2)",
+          "name": "Kirby Turf Block (2x2)",
           "w": 2,
           "h": 2,
-          "defaultPal": 2,
+          "defaultPal": 1,
           "role": "solid",
           "parallax": false,
           "coreTarget": null,
@@ -10595,23 +10595,23 @@
             [
               1,
               0,
-              97
+              96
             ],
             [
               0,
               1,
-              98
+              96
             ],
             [
               1,
               1,
-              99
+              96
             ]
           ]
         },
         {
           "id": "grass_earth_block",
-          "name": "Grass-Topped Earth (2x2)",
+          "name": "Kirby Turf Top (2x2)",
           "w": 2,
           "h": 2,
           "defaultPal": 1,
@@ -10627,26 +10627,26 @@
             [
               1,
               0,
-              101
+              100
             ],
             [
               0,
               1,
-              102
+              96
             ],
             [
               1,
               1,
-              103
+              96
             ]
           ]
         },
         {
           "id": "earth_speckled",
-          "name": "Earth Speckled",
+          "name": "Kirby Turf Single",
           "w": 1,
           "h": 1,
-          "defaultPal": 2,
+          "defaultPal": 1,
           "role": "solid",
           "parallax": false,
           "coreTarget": null,
@@ -10692,10 +10692,10 @@
         },
         {
           "id": "upward_slope",
-          "name": "Earth Slope Up",
+          "name": "Turf Slope Up",
           "w": 2,
           "h": 2,
-          "defaultPal": 2,
+          "defaultPal": 1,
           "role": "slope_l",
           "parallax": false,
           "coreTarget": null,
@@ -10713,16 +10713,16 @@
             [
               1,
               1,
-              99
+              96
             ]
           ]
         },
         {
           "id": "downward_slope",
-          "name": "Earth Slope Down",
+          "name": "Turf Slope Down",
           "w": 2,
           "h": 2,
-          "defaultPal": 2,
+          "defaultPal": 1,
           "role": "slope_r",
           "parallax": false,
           "coreTarget": null,
@@ -10735,7 +10735,7 @@
             [
               0,
               1,
-              98
+              96
             ],
             [
               1,

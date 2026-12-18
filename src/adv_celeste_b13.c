@@ -509,9 +509,34 @@ static unsigned char b13_is_pal0_tile(unsigned char t) {
     return 0;
 }
 
-static unsigned char b13_is_gnd_cover(unsigned char t) {
-    return (unsigned char)((t >= 0x60 && t <= 0x6C) || t == 0x8B || t == 0x8D || t == 0x8E ||
-        t == TILE_CRUMBLE || t == TILE_ICE);
+static unsigned char b13_is_kirby_gnd(unsigned char t) {
+    return (unsigned char)(t >= 0x60 && t <= 0x68);
+}
+
+static unsigned char b13_is_gnd_or_slope(unsigned char t) {
+    return (unsigned char)((t >= 0x60 && t <= 0x68) || t == 0x8D || t == 0x8E);
+}
+
+static unsigned char b13_is_cobble_brk(unsigned char t) {
+    return (unsigned char)(t >= 0x69 && t <= 0x6C);
+}
+
+static unsigned char b13_blk_pure_gnd(unsigned char r, unsigned char c, unsigned char cols) {
+    unsigned char sr = (unsigned char)(r + ARENA_ROW_OFF);
+    signed char ar = (signed char)((sr & 0xFE) - ARENA_ROW_OFF);
+    unsigned char ac = (unsigned char)(c & 0xFE);
+    unsigned char dr, dc, t;
+    for (dr = 0; dr < 2; dr++) {
+        signed char rr = (signed char)(ar + dr);
+        if (rr < 0 || rr >= 26) continue;
+        for (dc = 0; dc < 2; dc++) {
+            unsigned char cc = (unsigned char)(ac + dc);
+            if (cc >= cols) continue;
+            t = arena_map[((unsigned int)rr << 8) + cc];
+            if (t && !b13_is_gnd_or_slope(t)) return 0;
+        }
+    }
+    return 1;
 }
 
 static unsigned char b13_is_upper_for(unsigned char t) {
@@ -589,18 +614,33 @@ static void adv_paint_simple_horizon_b13(void) {
     }
     nbx = (unsigned char)(max_c >> 1);
 
-    /* Pass A: Upgrade exposed top 2x2 earth blocks (0x60..0x63) to integrated Pal 1 grass-topped earth */
-    for (fy = 1; fy <= 23; fy = (unsigned char)(fy + 2)) {
+    /* Pass A: Full-stage Kirby Seamless Jade-Mint Turf Auto-Tiler (0x60..0x68 & slopes 0x8D..0x8E, Pal 1) */
+    /* Output tiles stay in 0x60..0x68, so b13_is_kirby_gnd() is 100% invariant in-place with zero RAM buffer! */
+    for (fy = 0; fy < 26; fy++) {
         p = arena_map + ((unsigned int)fy << 8);
-        p_up = p - 256;
-        for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
-            if (p[c] == 0x60 && p[c + 1] == 0x61 &&
-                p[256 + c] == 0x62 && p[257 + c] == 0x63 &&
-                !b13_is_gnd_cover(p_up[c]) && !b13_is_gnd_cover(p_up[c + 1])) {
-                p[c] = 0x64;
-                p[c + 1] = 0x65;
-                p[256 + c] = 0x66;
-                p[257 + c] = 0x67;
+        for (c = 0; c < cols; c++) {
+            u0 = p[c];
+            if (b13_is_kirby_gnd(u0)) {
+                unsigned char up_s, dn_s, lt_s, rt_s, nt;
+                up_s = (unsigned char)(fy > 0 && (b13_is_gnd_or_slope(*(p - 256 + c)) || b13_is_cobble_brk(*(p - 256 + c))));
+                dn_s = (unsigned char)(fy == 25 || b13_is_kirby_gnd(p[256 + c]) || b13_is_cobble_brk(p[256 + c]));
+                lt_s = (unsigned char)(c == 0 || b13_is_gnd_or_slope(p[c - 1]));
+                rt_s = (unsigned char)((unsigned char)(c + 1) == cols || b13_is_gnd_or_slope(p[c + 1]));
+                if (!up_s) {
+                    if (!lt_s && rt_s) nt = 0x66;
+                    else if (!rt_s && lt_s) nt = 0x67;
+                    else if (!dn_s) nt = 0x65;
+                    else nt = 0x64;
+                } else {
+                    if (!lt_s && !rt_s) nt = 0x68;
+                    else if (!lt_s) nt = 0x62;
+                    else if (!rt_s) nt = 0x63;
+                    else if (!dn_s) nt = 0x61;
+                    else nt = 0x60;
+                }
+                p[c] = nt;
+                if (b13_blk_pure_gnd(fy, c, cols)) b13_set_attr_rc(fy, c, 4);
+            } else if ((u0 == 0x8D || u0 == 0x8E) && b13_blk_pure_gnd(fy, c, cols)) {
                 b13_set_attr_rc(fy, c, 4);
             }
         }

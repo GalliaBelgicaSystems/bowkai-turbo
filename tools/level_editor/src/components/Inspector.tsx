@@ -35,6 +35,9 @@ interface InspectorProps {
   onMoveInOrder: (id: string, delta: -1 | 1) => void;
   onDeleteArena: (id: string) => void;
   onResetAdventure: () => void;
+  onRemoveAdvEnemy?: (idx: number) => void;
+  onRemoveAdvHazard?: (idx: number) => void;
+  onRemoveAdvPickup?: (idx: number) => void;
 }
 
 export const Inspector: React.FC<InspectorProps> = ({
@@ -56,6 +59,9 @@ export const Inspector: React.FC<InspectorProps> = ({
   onMoveInOrder,
   onDeleteArena,
   onResetAdventure,
+  onRemoveAdvEnemy,
+  onRemoveAdvHazard,
+  onRemoveAdvPickup,
 }) => {
   const isAdv = editorMode === 'adventure';
   const orderIdx = arenaList.findIndex((a) => a.id === arena.id);
@@ -193,11 +199,32 @@ export const Inspector: React.FC<InspectorProps> = ({
                   {advEnemies.map((en, i) => (
                     <div key={`en${i}`} className="bg-stamp-row">
                       <span>
-                        #{i + 1} {en.label || (en.kind === 2 ? 'Tengu / Bat' : en.kind === 3 ? 'Skeleton Archer' : en.kind === 4 ? 'Running Ninja' : 'Wanyudo / Slime')}
+                        #{i + 1}{' '}
+                        {en.label ||
+                          ({
+                            1: 'Wanyudo / Slime',
+                            2: 'Tengu / Bat',
+                            3: 'Skeleton Archer',
+                            4: 'Running Ninja',
+                            5: 'Ko-Raijin',
+                            6: 'Shield Skeleton',
+                          } as Record<number, string>)[en.kind] ||
+                          `Enemy ${en.kind}`}
                       </span>
-                      <span className="muted">
-                        ({en.x}, {en.y})
-                      </span>
+                      <div className="btn-row">
+                        <span className="muted">
+                          ({en.x}, {en.y})
+                        </span>
+                        {onRemoveAdvEnemy && (
+                          <button
+                            className="btn-mini danger"
+                            onClick={() => onRemoveAdvEnemy(i)}
+                            title="Delete enemy"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -209,9 +236,20 @@ export const Inspector: React.FC<InspectorProps> = ({
                       <span>
                         {hz.label || (hz.kind === 2 ? 'Firebar' : 'Saw')} #{i + 1}
                       </span>
-                      <span className="muted">
-                        ({hz.kind === 2 ? hz.minx : hz.x}, {hz.y})
-                      </span>
+                      <div className="btn-row">
+                        <span className="muted">
+                          ({hz.kind === 2 ? hz.minx : hz.x}, {hz.y})
+                        </span>
+                        {onRemoveAdvHazard && (
+                          <button
+                            className="btn-mini danger"
+                            onClick={() => onRemoveAdvHazard(i)}
+                            title="Delete hazard"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -222,15 +260,31 @@ export const Inspector: React.FC<InspectorProps> = ({
                     <div key={`pu${i}`} className="bg-stamp-row">
                       <span>
                         {pu.label ||
-                          ({ 1: 'Shield', 2: 'Wings', 3: 'Bomb Arrow', 4: 'Drill Arrow', 5: 'Bolt Arrow', 9: 'Heart' } as Record<
-                            number,
-                            string
-                          >)[pu.kind] ||
+                          ({
+                            1: 'Shield',
+                            2: 'Wings',
+                            3: 'Bomb Arrow',
+                            4: 'Drill Arrow',
+                            5: 'Bolt Arrow',
+                            9: 'Heart',
+                            10: 'Dash Crystal',
+                          } as Record<number, string>)[pu.kind] ||
                           `Pickup ${pu.kind}`}
                       </span>
-                      <span className="muted">
-                        ({pu.x}, {pu.y})
-                      </span>
+                      <div className="btn-row">
+                        <span className="muted">
+                          ({pu.x}, {pu.y})
+                        </span>
+                        {onRemoveAdvPickup && (
+                          <button
+                            className="btn-mini danger"
+                            onClick={() => onRemoveAdvPickup(i)}
+                            title="Delete pickup"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>

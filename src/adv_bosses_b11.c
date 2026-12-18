@@ -575,85 +575,19 @@ static unsigned char b11_tile_rc(unsigned char r, unsigned char c) {
         zp_py = r;
         return fast_flat_tile_b11(c);
     }
-    return arena_map[((unsigned int)r << b11_c) | c];
+    return arena_map[ADV_ROW_OFF(r, adv.rows, adv.cols) + c];
 }
 
 /* Custom tileset 45-degree diagonal slopes (0xB0..0xB7 '/', 0xB8..0xBF '\')
    and climbable ladders (0xC0..0xC7) for both flat & tall Adventure stages.
-   Reuses b11_* static scratch vars (0 new ADV_BSS bytes). */
+   fast_adv_slope_probe_b11() handles slope snapping for both flat & tall maps
+   directly in ASM (~180 cycles) and returns 1 ONLY when overlapping a ladder. */
 static void adv_custom_slope_ladder_b11(void) {
     if (!p_alive[0] || adv.clear) return;
     if (p_ground[0] && p_vx[0] == 0 && p_vy[0] == 0 && !(pad_cur[0] & (PAD_UP | PAD_DOWN))) return;
-    if (adv.rows <= 26 && !fast_adv_slope_probe_b11()) return;
-    b11_c = (adv.rows > 26) ? ((adv.cols > 64) ? 7 : 6) : 8;
-    b11_u1 = adv.px + (PLR_W >> 1);
-    b11_px = (unsigned char)(b11_u1 >> 3);
-    if (b11_px >= adv.cols) return;
-    b11_u2 = adv.py + PLR_H;
+    if (!fast_adv_slope_probe_b11()) return;
 
-    /* 1. Diagonal 45-degree slope snap ([b2..b3-1] = /, [b3..b4-1] = \)
-       Probe leading edges (right edge for '/', left edge for '\') and snap flush
-       at the top 2px of a slope tile so walking off the apex onto flat solid ground
-       never snags on the adjacent ground tile's side wall! */
-    if (p_vy[0] >= 0 && b11_u2 >= ARENA_Y_TOP && adv_rbounds[2] < adv_rbounds[4]) {
-        b11_py = (unsigned char)((b11_u2 - ARENA_Y_TOP) >> 3);
-        if (b11_py < adv.rows) {
-            b11_a = 0;
-            /* 1a. Upward slope '/' — probe right-side leading edge (adv.px + PLR_W - 1) */
-            if (adv_rbounds[2] < adv_rbounds[3]) {
-                b11_u1 = adv.px + (PLR_W - 1);
-                b11_px = (unsigned char)(b11_u1 >> 3);
-                if (b11_px < adv.cols) {
-                    b11_b = b11_tile_rc(b11_py, b11_px);
-                    b11_i = b11_py;
-                    if ((b11_b < adv_rbounds[2] || b11_b >= adv_rbounds[3]) && b11_i > 0) {
-                        b11_b = b11_tile_rc((unsigned char)(b11_i - 1), b11_px);
-                        if (b11_b >= adv_rbounds[2] && b11_b < adv_rbounds[3]) b11_i--;
-                    }
-                    if (b11_b >= adv_rbounds[2] && b11_b < adv_rbounds[3]) {
-                        b11_a = (unsigned char)(b11_u1 & 7);
-                        b11_maxx = (unsigned int)ARENA_Y_TOP + ((unsigned int)b11_i << 3) +
-                                   ((b11_a >= 5) ? 0 : (unsigned char)(7 - b11_a));
-                        if (b11_u2 + 4 >= b11_maxx) {
-                            adv.py = b11_maxx - PLR_H;
-                            p_suby[0] = 0; p_vy[0] = 0; p_ground[0] = 1;
-                            p_py[0] = (unsigned char)(adv.py - adv.cam_y);
-                            b11_a = 1;
-                        } else {
-                            b11_a = 0;
-                        }
-                    } else {
-                        b11_a = 0;
-                    }
-                }
-            }
-            /* 1b. Downward slope '\' — probe left-side leading edge (adv.px + 1) */
-            if (!b11_a && adv_rbounds[3] < adv_rbounds[4]) {
-                b11_u1 = adv.px + 1;
-                b11_px = (unsigned char)(b11_u1 >> 3);
-                if (b11_px < adv.cols) {
-                    b11_b = b11_tile_rc(b11_py, b11_px);
-                    b11_i = b11_py;
-                    if ((b11_b < adv_rbounds[3] || b11_b >= adv_rbounds[4]) && b11_i > 0) {
-                        b11_b = b11_tile_rc((unsigned char)(b11_i - 1), b11_px);
-                        if (b11_b >= adv_rbounds[3] && b11_b < adv_rbounds[4]) b11_i--;
-                    }
-                    if (b11_b >= adv_rbounds[3] && b11_b < adv_rbounds[4]) {
-                        b11_a = (unsigned char)(b11_u1 & 7);
-                        b11_maxx = (unsigned int)ARENA_Y_TOP + ((unsigned int)b11_i << 3) +
-                                   ((b11_a <= 1) ? 0 : b11_a);
-                        if (b11_u2 + 4 >= b11_maxx) {
-                            adv.py = b11_maxx - PLR_H;
-                            p_suby[0] = 0; p_vy[0] = 0; p_ground[0] = 1;
-                            p_py[0] = (unsigned char)(adv.py - adv.cam_y);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /* Restore center X / feet Y for ladder check below */
+    /* Player is overlapping a climbable ladder ([b4..b5-1]): handle climb up/down */
     b11_u1 = adv.px + (PLR_W >> 1);
     b11_px = (unsigned char)(b11_u1 >> 3);
     if (b11_px >= adv.cols) return;
@@ -692,20 +626,69 @@ static void adv_custom_slope_ladder_b11(void) {
 
 /* Animated BG Torii checkpoint: stays unlit until player passes through,
    ignites flame 1 -> 2 -> 3 -> 4 (8 frames each), then pulses slowly between frames 3 and 4.
-   Reuses existing b11_* scratch vars (0 new ADV_BSS bytes). */
+   Handles Stages 1-3 (JSON override chk1) AND Stages 4-9 (all procedural chk1..chk3, flat & tall!). */
 static void adv_step_custom_chk_b11(void) {
-    if (adv.rows > 26 || !(adv.chk_hit & 1) || adv.boss_lock || !adv_chk_ncells) return;
+    if (adv.boss_lock || !adv_chk_ncells) return;
     if (adv_vram_ack != adv_vram_seq) return;
-    b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
-    b11_px = adv_chk_col_ov[b11_a];
-    if (b11_px == 0xFF) return;
-    b11_py = adv_chk_row_ov[b11_a];
     if (adv.chk_anim > 0) {
         b11_b = (unsigned char)(1 + ((32 - adv.chk_anim) >> 3));
         if (b11_b > 4) b11_b = 4;
     } else {
         b11_b = (unsigned char)(3 + ((frame_cnt >> 5) & 1));
     }
+
+    /* Procedural custom biome stages (Stages 4-9, flat & tall): animate all lit Torii chk1..chk3! */
+    if (adv.stage >= 3) {
+        if (!(adv.chk_hit & 3) && !adv_chk3_hit) return;
+        b11_sp_tmr = 0;
+        b11_c = adv_chk_frm[b11_b][0];
+        for (b11_i = 0; b11_i < 3; b11_i++) {
+            if (b11_i == 0) {
+                if (!(adv.chk_hit & 1) || !adv.chk_x) continue;
+                b11_u1 = adv.chk_x; b11_u2 = adv.chk_y;
+            } else if (b11_i == 1) {
+                if (!(adv.chk_hit & 2) || !adv.chk2_x) continue;
+                b11_u1 = adv.chk2_x; b11_u2 = adv.chk2_y;
+            } else {
+                if (!adv_chk3_hit || !adv_chk3_x) continue;
+                b11_u1 = adv_chk3_x; b11_u2 = adv_chk3_y;
+            }
+            if (b11_u2 < 34) continue;
+            b11_sp_sx = (unsigned char)(b11_u1 >> 3);
+            b11_sp_sy = (unsigned char)(((b11_u2 - 10) >> 3) - 1);
+            if (b11_sp_sx >= adv.cols || b11_sp_sy >= adv.rows) continue;
+            b11_minx = ADV_ROW_OFF(b11_sp_sy, adv.rows, adv.cols) + b11_sp_sx;
+            if (arena_map[b11_minx] == b11_c) continue;
+            arena_map[b11_minx] = b11_c;
+            b11_u1 = (unsigned int)b11_sp_sx << 3;
+            if (b11_u1 + 7U >= adv.cam_x && b11_u1 < adv.cam_x + 256U) {
+                if (adv.rows > 26) {
+                    b11_u2 = ARENA_Y_TOP + ((unsigned int)b11_sp_sy << 3);
+                    if (b11_u2 + 7U < adv.cam_y || b11_u2 >= adv.cam_y + 232U) continue;
+                    b11_px = (unsigned char)((b11_sp_sy + ARENA_ROW_OFF) % 30);
+                } else {
+                    b11_px = (unsigned char)(b11_sp_sy + ARENA_ROW_OFF);
+                }
+                b11_u2 = ((b11_sp_sx & 32) ? NAMETABLE_B : NAMETABLE_A) +
+                         ((unsigned int)b11_px << 5) + (b11_sp_sx & 31);
+                vram_buf[b11_sp_tmr++] = MSB(b11_u2);
+                vram_buf[b11_sp_tmr++] = LSB(b11_u2);
+                vram_buf[b11_sp_tmr++] = b11_c;
+            }
+        }
+        if (b11_sp_tmr) {
+            vram_buf[b11_sp_tmr] = NT_UPD_EOF;
+            set_vram_update(vram_buf);
+            adv_vram_seq++;
+        }
+        return;
+    }
+
+    if (adv.rows > 26 || !(adv.chk_hit & 1)) return;
+    b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
+    b11_px = adv_chk_col_ov[b11_a];
+    if (b11_px == 0xFF) return;
+    b11_py = adv_chk_row_ov[b11_a];
     b11_c = 0;
     for (b11_i = 0; b11_i < adv_chk_ncells; b11_i++) {
         b11_sp_sx = (unsigned char)(b11_px + adv_chk_dx[b11_i]);
@@ -871,8 +854,7 @@ static void adv_bomb_brk_b11(void) {
 
     for (zp_sx = b11_sp_sx; zp_sx <= zp_sa; zp_sx++) {
         for (zp_sy = b11_sp_sy; zp_sy <= (unsigned char)b11_sp_vx; zp_sy++) {
-            b11_u1 = (b11_c == 8) ? (((unsigned int)zp_sx << 8) | zp_sy)
-                                  : (((unsigned int)zp_sx << b11_c) | zp_sy);
+            b11_u1 = ADV_ROW_OFF(zp_sx, adv.rows, adv.cols) + zp_sy;
             b11_i = arena_map[b11_u1];
             if (b11_i < b11_a || b11_i >= b11_b) continue;
             if (adv.crack_q_cnt > 4) break;
@@ -883,8 +865,7 @@ static void adv_bomb_brk_b11(void) {
             if ((b11_i & 2) && zp_suby > 0) zp_suby--;
             for (zp_py = zp_suby; zp_py < (unsigned char)(zp_suby + 2) && zp_py < adv.rows; zp_py++) {
                 for (zp_px = zp_subx; zp_px < (unsigned char)(zp_subx + 2) && zp_px < adv.cols; zp_px++) {
-                    b11_u1 = (b11_c == 8) ? (((unsigned int)zp_py << 8) | zp_px)
-                                          : (((unsigned int)zp_py << b11_c) | zp_px);
+                    b11_u1 = ADV_ROW_OFF(zp_py, adv.rows, adv.cols) + zp_px;
                     b11_i = arena_map[b11_u1];
                     if (b11_i >= b11_a && b11_i < b11_b) {
                         arena_map[b11_u1] = TILE_EMPTY;
@@ -905,7 +886,7 @@ static void adv_bomb_brk_b11(void) {
 
 /* Push any 8x8 player OAM sprite (from zp_sx..spr_idx) overlapping a Torii right-leg
    tile behind BG so the hero walks in front of the left leg and behind the right leg.
-   Uses only ZP/static scratch (0 stack locals, ~350 cycles). */
+   fast_adv_torii_behind_b11 handles both flat & tall maps directly in ASM (~180 cycles). */
 static void adv_torii_behind_b11(void) {
     b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
     if (!adv_torii_has[b11_a]) return;
@@ -913,44 +894,15 @@ static void adv_torii_behind_b11(void) {
     zp_sa = adv_torii_rleg[1];
     zp_sy = adv_torii_rleg[2];
 
-    if (adv.rows <= 26) {
-        if (!fast_adv_torii_behind_b11()) return;
+    if (!fast_adv_torii_behind_b11()) return;
 
-        b11_u2 = ((unsigned int)zp_subx << 3) - adv.cam_x;
-        b11_c = spr_idx;
-        for (b11_i = zp_sx; b11_i < b11_c; b11_i += 4) {
-            if (OAM_BUF[b11_i] >= 239) continue;
-            b11_u1 = (unsigned int)OAM_BUF[b11_i + 3];
-            if ((signed int)(b11_u1 + 7) >= (signed int)b11_u2 && (signed int)b11_u1 <= (signed int)(b11_u2 + 7)) {
-                OAM_BUF[b11_i + 2] |= OAM_BEHIND;
-            }
-        }
-        return;
-    }
-
-    b11_b = (adv.cols > 64) ? 7 : 6;
+    b11_u2 = ((unsigned int)zp_subx << 3) - adv.cam_x;
     b11_c = spr_idx;
     for (b11_i = zp_sx; b11_i < b11_c; b11_i += 4) {
-        b11_py = OAM_BUF[b11_i];
-        if (b11_py >= 239) continue;
-        b11_u1 = (unsigned int)(b11_py + 1) + adv.cam_y;
-        if (b11_u1 + 7 < ARENA_Y_TOP) continue;
-        b11_sp_sy = (b11_u1 >= ARENA_Y_TOP) ? (unsigned char)((b11_u1 - ARENA_Y_TOP) >> 3) : 0;
-        b11_sp_tmr = (unsigned char)((b11_u1 + 7 - ARENA_Y_TOP) >> 3);
-        if (b11_sp_tmr >= adv.rows) b11_sp_tmr = (unsigned char)(adv.rows - 1);
-        b11_u2 = adv.cam_x + OAM_BUF[b11_i + 3];
-        b11_px = (unsigned char)(b11_u2 >> 3);
-        b11_sp_sx = (unsigned char)((b11_u2 + 7) >> 3);
-        if (b11_sp_sx >= adv.cols) b11_sp_sx = (unsigned char)(adv.cols - 1);
-        for (zp_py = b11_sp_sy; zp_py <= b11_sp_tmr; zp_py++) {
-            for (zp_px = b11_px; zp_px <= b11_sp_sx; zp_px++) {
-                b11_a = arena_map[((unsigned int)zp_py << b11_b) | zp_px];
-                if (b11_a == zp_st || b11_a == zp_sa || b11_a == zp_sy) {
-                    OAM_BUF[b11_i + 2] |= OAM_BEHIND;
-                    zp_py = b11_sp_tmr;
-                    break;
-                }
-            }
+        if (OAM_BUF[b11_i] >= 239) continue;
+        b11_u1 = (unsigned int)OAM_BUF[b11_i + 3];
+        if ((signed int)(b11_u1 + 7) >= (signed int)b11_u2 && (signed int)b11_u1 <= (signed int)(b11_u2 + 7)) {
+            OAM_BUF[b11_i + 2] |= OAM_BEHIND;
         }
     }
 }

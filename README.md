@@ -67,14 +67,32 @@ Copyright (c) 2026 Bruno Rodrigues (Gallia Belgica Systems) — Licensed under t
 
 | Input | Action |
 |---|---|
-| **D-Pad Left / Right** | Move / wall-slide (double-tap for **Turbo Dash**, dash-cancel, or **Hyper-Jump**) |
-| **D-Pad Down** (grounded) | Crouch / duck low (shrinks top arrow hurtbox) |
-| **D-Pad (8 directions)** | Aim bow |
-| **A** | Jump (tap for short hop) / Wall-jump / Double-jump (with Wings) |
-| **Down + A** | Drop through one-way wooden bridges |
+| **D-Pad Left / Right** | Run / Wall-slide; double-tap for **Turbo Dash**, dash-cancel, or **Hyper-Jump** |
+| **D-Pad Down** (grounded) | Crouch / duck low (shrinks top arrow hurtbox by `5 px`) |
+| **D-Pad (8 directions)** | Aim bow (`E, NE, N, NW, W, SW, S, SE`) |
+| **A** | Jump (tap for short hop, hold for full height) / Wall-jump / Wall-climb / Wall-bounce / Double-jump (with Wings) |
+| **Down + A** | Drop through one-way wooden platforms & bridges |
 | **B** | Hold & release to draw and shoot; press cleanly to parry/catch incoming arrows |
 | **Start** | Start match / Pause / Unpause / Rematch |
-| **Select + Start** (during play) | Return to title screen |
+| **Select + Start** (during play) | Return to menu / title screen |
+
+## Movement & Tech
+
+- **Run & Variable-Height Jump:** Responsive ground & air control (`1.625 px/frame`, `2.0 px/frame` in Turbo) with early **A**-release short hops, **5-frame Coyote Time** after stepping off a ledge, and **5-frame Jump Buffering** before landing.
+- **Crouch / Duck & Drop-Through:** Holding **Down** while grounded ducks low to shrink your top arrow hurtbox by `5 px`. Pressing **Down + A** drops cleanly through one-way platforms.
+- **Wall-Slide, Wall-Jump & Wall-Climb:** Pressing toward a solid wall while falling slows your descent to a wall-slide (`0.625 px/frame`). Pressing **A** within `3 px` of a wall performs a **Wall-Jump** (`vx = ±30`, `vy = -52`); holding **toward the wall** or **Up** while pressing **A** performs a tight **Wall-Climb** (`vx = ±10`) to ascend a single vertical wall.
+- **Turbo Dash & Dash-Cancel:** Double-tap **Left/Right** for an `8`-frame zero-gravity horizontal burst (`3.375 px/frame`) that dodges arrows, opens a parry/catch window, and instantly **Dash-Cancels** an active bow draw.
+- **Hyper-Jump (`Dash → A` while grounded):** Jumping out of a ground dash carries full `3.375 px/frame` horizontal speed into a long, low arc. In Adventure Mode, air overspeed bleeds gradually on odd frames instead of clamping to run speed, letting you clear wide chasms and low spiked ceilings.
+- **Wall-Bounce (`Dash → A` against a wall — Adventure Mode):** Wall-jumping during an active dash launches extra high (`vy = -66`) and immediately resets dash cooldown so you can chain into an air-dash.
+- **Dash Refresh & Tengu Wings Double-Jump:** With **Tengu Wings**, press **A** mid-air for an extra jump (refreshes on ground or wall contact). In Adventure Mode, landing trims remaining dash cooldown to `<= 6` frames and wall-jumping resets dash cooldown to `0` immediately.
+- **Headstomp & Grounded Aim-Lock:** Landing on top of a rival archer or enemy eliminates them and bounces you upward. Releasing a grounded bow shot holds your footing until the D-pad is released so angled shots don't walk you off ledges.
+- **Adventure Platforming Interactions:**
+  - **Bounce Springs:** Auto-launch high (`vy = -76`) and refresh both dash cooldown and Wings air-jump.
+  - **Dash Crystals:** Mid-air pickups that instantly refresh dash cooldown + Wings air-jump and respawn after `2.5s` for multi-dash chasm chains.
+  - **Crumble Blocks:** Shake when stood on or wall-slid against, break after `24` frames, and respawn after `~2.5s`.
+  - **Slippery Ice:** Reduced traction (`accel = decel = 1`) for momentum slides and extended jumps.
+  - **Target Switches & Timed Gates:** Shoot a target switch with an arrow to open linked gates for `4s`.
+  - **Cracked Stone & Warp Portals:** Shatter cracked blocks with arrows or Bomb blasts; step through Warp Portals to warp across chambers (Arena) or advance from Zone 0 to Zone 1 (Adventure).
 
 ## Building & Testing
 

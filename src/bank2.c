@@ -1,7 +1,5 @@
 #include "game.h"
 #include "sfx.h"
-#define ADV_OV_CHK_COL
-#include "adv_overrides.h"
 
 /* Bank 2: Powerups, Brambles, Overtime Ghosts, OAM Sprite Builder, Stats/Awards */
 
@@ -606,9 +604,18 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
     }
 }
 
+extern void __fastcall__ fast_adv_arr_oam_b2(void);
+
 static void adv_draw_arrows_part_b2(unsigned int cam0) {
-    unsigned char i = (unsigned char)(frame_cnt & 7), k, sx8;
+    unsigned char i, k, sx8;
     (void)cam0;
+    if (!adv.boss_lock) {
+        fast_adv_arr_oam_b2();
+        if (brk_active) fast_adv_draw_brk_b2();
+        fast_adv_pt_oam_b2();
+        return;
+    }
+    i = (unsigned char)(frame_cnt & 7);
     zp_tmp = 0;
     for (k = 0; k < MAX_ARROWS; k++, i = (unsigned char)((i + 1) & 7)) {
         if (a_state[i] == ARROW_FREE) continue;
@@ -742,13 +749,13 @@ static void adv_draw_player_torii_b2(void) {
 }
 
 static void adv_render_sprites_b2(void) {
-    unsigned char i, st, sa, ph;
-    unsigned int cam0 = adv.cam_x, cam1 = adv.cam_y, dx;
+    unsigned char ph;
+    unsigned int cam0 = adv.cam_x;
     unsigned char tall = (adv.rows > 26);
 
     if (game_state == STATE_PAUSED) {
-        /* Keep Sprite 0 active for HUD split while hiding gameplay sprites behind banner */
-        PUT_SPR2(8, 15, SPR_S0_HIT, 0x23);
+        /* Keep Sprite 0 active for flat HUD split; tall stages have no split */
+        if (!tall) PUT_SPR2(8, 15, SPR_S0_HIT, 0x23);
         return;
     }
     if (game_state != STATE_PLAY && game_state != STATE_ROUND_IN) {
@@ -782,76 +789,22 @@ static void adv_render_sprites_b2(void) {
     if ((!adv.boss_lock && (zp_tmp | br_active_cnt)) || (puff_tmr[0] | puff_tmr[1] | puff_tmr[2] | puff_tmr[3])) bank_smoke_oam();
 
     if (adv.boss_lock) {
-        if (!adv_custom_chr) bank_adv_clouds();
-        else bank_call_b11(7);
+        if (!adv_custom_chr || tall) bank_adv_clouds();
+        else { zp_sa = (adv.stage >= 6) ? 0x20 : 0x21; bank_call_b11(7); }
         return;
     }
 
     draw_pup_msg_b2();
 
-    /* Mid-level Checkpoint Flagpoles (chk1 + optional chk2; skip chk1 when stage uses custom BG lantern) */
-    for (i = 0; i < 2; i++) {
-        unsigned int ckx = i ? adv.chk2_x : adv.chk_x;
-        if (!ckx) continue;
-        if (i == 0 && adv_chk_col_ov[(adv.stage << 1) | (adv.zone ? 1 : 0)] != 0xFF) continue;
-        dx = ckx - cam0;
-        if (dx < 248) {
-            unsigned int sy = tall ? ((i ? adv.chk2_y : adv.chk_y) - cam1) : (i ? adv.chk2_y : adv.chk_y);
-            if (sy >= 12 && sy < 224) {
-                unsigned char cx = (unsigned char)dx;
-                unsigned char cys = (unsigned char)sy;
-                unsigned char fhit = (unsigned char)(adv.chk_hit & (i ? 2 : 1));
-                unsigned char f_y = fhit ? (unsigned char)(cys - 9 + adv.chk_anim) : (unsigned char)(cys + 5);
-                st = fhit ? ((frame_cnt & 8) ? SPR_FLAG_0 : SPR_FLAG_1) : SPR_FLAG_0;
-                sa = fhit ? 0 : 1;
-                PUT_SPR2(cx, (unsigned char)(cys - 10), SPR_FLAG_TOP, 3);
-                PUT_SPR2(cx, (unsigned char)(cys - 2),  SPR_FLAG_POLE, 3);
-                PUT_SPR2(cx, (unsigned char)(cys + 6),  SPR_FLAG_POLE, 3);
-                PUT_SPR2((unsigned char)(cx + 5), f_y, st, sa);
-            }
-        }
-    }
-
-    /* Enemies & Pickups via fast BANK2 ASM emitters */
+    /* Enemies & Pickups via fast BANK2 ASM emitters; all hazards (slots 0..7),
+       Dash Crystals & 3rd Checkpoint via fast BANK13 ASM emitter. */
     fast_adv_en_oam_b2();
     fast_adv_pup_oam_b2();
 
-    /* Moving Sawblades (1) & rotating single-ball Firebars (tip ball only;
-       reuses dx/ph, no new locals) */
-    st = (frame_cnt & 4) ? SPR_SHURIKEN1 : SPR_SHURIKEN2;
-    for (i = 0; i < MAX_ADV_HAZARDS; i++) {
-        if (!adv.ah_active[i]) continue;
-        if (adv.ah_active[i] == HZ_SAW) {
-            dx = adv.ah_x[i] - cam0;
-            if (dx >= 248) continue;
-            if (tall) {
-                unsigned int hsy = adv.ah_y[i] - cam1;
-                if (hsy >= 224) continue;
-                zp_sy = (unsigned char)hsy;
-            } else {
-                zp_sy = (unsigned char)adv.ah_y[i];
-            }
-            zp_sx = (unsigned char)dx; zp_st = st; zp_sa = 0;
-            fast_spr();
-        } else {
-            /* Rotating fireball: cull offscreen pivot X before fb_off Y math */
-            if ((unsigned int)(adv.ah_minx[i] + 32 - cam0) >= 312) continue;
-            ph = (unsigned char)((adv.ah_maxx[i] + (fb_tick[i] >> 3)) & 31);
-            dx = adv.ah_minx[i] - cam0 + (unsigned int)fb_off[ph] - 4;
-            if (dx >= 244) continue;
-            { unsigned int fsy = (unsigned int)((int)adv.ah_y[i] + fb_off[(unsigned char)((ph + 8) & 31)] - 4) - cam1;
-            if (fsy < 232) {
-                zp_sx = (unsigned char)dx;
-                zp_sy = (unsigned char)fsy;
-                zp_st = SPR_FIREBALL;
-                zp_sa = 0;
-                fast_spr();
-            } }
-        }
-    }
+    if (adv_b13_mask & 0x1E) bank_call_b13(3);
 
-    if (!adv_custom_chr) bank_adv_clouds();
-    else bank_call_b11(7);
+    if (!adv_custom_chr || tall) bank_adv_clouds();
+    else { zp_sa = (adv.stage >= 6) ? 0x20 : 0x21; bank_call_b11(7); }
 }
 
 void render_sprites_b2(void) {

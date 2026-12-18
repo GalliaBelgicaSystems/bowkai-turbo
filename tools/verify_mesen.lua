@@ -32,7 +32,7 @@ pcall(emu.addMemoryCallback, function() w2007 = w2007 + 1 end, emu.callbackType.
 local frame = 0
 emu.addEventCallback(function() frame = frame + 1 end, emu.eventType.endFrame)
 local phase = "playwait"
-local spots = {{ "a", 24, 376 }, { "b", 24, 540 }, { "c", 24, 200 }, { "d", 470, 420 }}
+local spots = {{ "a", 24, 340 }, { "b", 24, 480 }, { "c", 280, 140 }, { "d", 560, 200 }}
 local spotIdx, settleSX, settleSY, settleST = 1, -1, -1, 0
 local skewMismatch, overrunFrames, travelN, gateHeld = 0, 0, 0, 0
 local prevCamX, prevCamY, prevLcc, prevLcr, havePrev = 0, 0, -1, -1, false
@@ -55,8 +55,8 @@ local function gatedBytes(camx, camy, lcc, lcr)
   local sy = camy
   if sy < loy then sy = loy end
   if sy > loy + 7 then sy = loy + 7 end
-  -- neslib scroll() mangling: single -240 subtract, NT bit set if >= 240
-  local ex, nx = sx % 256, (sx >= 256) and 1 or 0
+  -- neslib scroll() mangling: single -240 subtract, NT bit set if >= 240; X NT alternates every 256px
+  local ex, nx = sx % 256, math.floor(sx / 256) % 2
   local ey, ny = (sy >= 240) and ((sy - 240) % 256) or sy, (sy >= 240) and 1 or 0
   return ex, ey, nx, ny
 end
@@ -67,13 +67,14 @@ local function checkSpot(tag)
   local lr = r8(ADV + OFF_LCR)
   local rows = r8(ADV + OFF_ROWS)
   local cols = r8(ADV + OFF_COLS)
+  local stride = (cols > 96) and 128 or ((cols > 64) and 96 or 64)
   local c0 = math.floor(cx / 8)
   local r0 = winrow(cy, rows)
   if lc ~= c0 or lr ~= r0 then
     log(tag .. ": NOT SETTLED cx=" .. cx .. " cy=" .. cy .. " lc=" .. lc .. " lr=" .. lr)
     return false
   end
-  local mism, total, per = 0, 0, {}
+  local mism, total, per, first = 0, 0, {}, ""
   for w = r0, r0 + 29 do
     local R = (w + 3) % 30
     local cmax = c0 + 33
@@ -81,15 +82,19 @@ local function checkSpot(tag)
     local rb = 0
     for c = c0, cmax do
       total = total + 1
-      local want = emu.read(ARENA + w * 64 + c, MEM)
-      local base = (c >= 32) and 0x2400 or 0x2000
-      local cc = (c >= 32) and (c - 32) or c
+      local want = emu.read(ARENA + w * stride + c, MEM)
+      local base = ((c % 64) >= 32) and 0x2400 or 0x2000
+      local cc = c % 32
       local got = emu.read(base + R * 32 + cc, PPU)
-      if got ~= want then mism = mism + 1 rb = rb + 1 end
+      if got ~= want then
+        mism = mism + 1
+        rb = rb + 1
+        if first == "" then first = string.format(" c=%d want=%02X got=%02X c0=%d", c, want, got, c0) end
+      end
     end
     if rb > 0 then per[#per + 1] = "w" .. w .. ":" .. rb end
   end
-  log(string.format("%s: %d/%d wrong {%s}", tag, mism, total, table.concat(per, " ")))
+  log(string.format("%s: %d/%d wrong {%s}%s", tag, mism, total, table.concat(per, " "), first))
   return mism == 0
 end
 

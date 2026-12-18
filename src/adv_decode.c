@@ -9,9 +9,17 @@ unsigned char adv_rbounds[6];
 
 void adv_decode_rle_fixed(unsigned char stage, unsigned char zone) {
     unsigned char back = mmc1_bank;
-    if (zone == 0 && stage >= 1 && stage < 11) {
-        mmc1_set_bank(6);
-        adv_decode_zone0_b6(stage);
+    if (zone == 0 && stage >= 1 && stage < ADV_STAGE_COUNT) {
+        if (stage >= 7) {
+            mmc1_set_bank(6);
+            adv_decode_zone0_hi_b6(stage);
+        } else {
+            mmc1_set_bank(14);
+            adv_decode_zone0_b6(stage);
+        }
+    } else if (stage >= 7) {
+        mmc1_set_bank(9);
+        adv_decode_bank9(stage);
     } else {
         mmc1_set_bank(4);
         adv_decode_bank4(stage);

@@ -10,8 +10,8 @@ against these to avoid repeating nearly identical gameplay experiences.
 from dataclasses import asdict, dataclass, field
 
 MOVE_CLASSES = ("WALK", "NORMAL", "PRECISION", "WALLJUMP", "DASH")
-ENEMY_NAMES = {1: "slime", 2: "bat", 3: "archer"}
-HAZARD_NAMES = {1: "saw", 2: "firebar"}
+ENEMY_NAMES = {1: "slime", 2: "bat", 3: "archer", 4: "ninja"}
+HAZARD_NAMES = {1: "saw", 2: "firebar", 3: "vsaw", 4: "plat", 5: "vplat"}
 
 
 def _norm_hist(counts: dict, keys) -> dict[str, float]:
@@ -154,12 +154,12 @@ def extract_fingerprint(stage) -> StageFingerprint:
     for e in enemies:
         nm = ENEMY_NAMES.get(getattr(e, "kind", 0), "other")
         em[nm] = em.get(nm, 0) + 1
-    enemy_mix = _norm_hist(em, ("slime", "bat", "archer"))
+    enemy_mix = _norm_hist(em, ("slime", "bat", "archer", "ninja"))
     hz: dict[str, int] = {}
     for h in hazards:
         nm = HAZARD_NAMES.get(getattr(h, "kind", 0), "other")
         hz[nm] = hz.get(nm, 0) + 1
-    hazard_mix = _norm_hist(hz, ("saw", "firebar"))
+    hazard_mix = _norm_hist(hz, ("saw", "firebar", "vsaw", "plat", "vplat"))
 
     roles = [chunk_role(nm) for nm in names]
     combat_frac = roles.count("combat") / n

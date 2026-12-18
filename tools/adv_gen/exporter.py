@@ -5,7 +5,7 @@ from .challenges import EnemySpec, HazardSpec, HZ_FIREBAR, PickupSpec
 from .fingerprint import extract_fingerprint
 from .common import GeneratedStage, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS
 
-EN_NAMES = {1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER", 4: "EN_NINJA"}
+EN_NAMES = {1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER", 4: "EN_NINJA", 5: "EN_RAIJIN", 6: "EN_SKEL"}
 PUP_NAMES = {
     1: "PUP_SHIELD",
     2: "PUP_WINGS",

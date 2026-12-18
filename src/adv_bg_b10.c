@@ -34,7 +34,7 @@
 
 /* Per-stage Giant 22x10 Mt. Fuji / Volcano theme index (0=normal, 1=icy, 2=hellish, 3=sky) */
 static const unsigned char stage_fuji_theme[ADV_STAGE_COUNT] = {
-    0, 0, 0, 2, 1, 3, 2, 2, 2, 2, 1, 3
+    0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 1, 3
 };
 
 /* Prop IDs for per-stage grounded variety recipes */
@@ -177,6 +177,8 @@ static unsigned char *bg_ap;
    bg_pp4 MUST be pre-shifted palette (0, 4, 8, or 12).
    ONLY writes into TILE_EMPTY and ONLY when the 2x2 attribute block has no
    conflicting non-empty tiles. */
+static unsigned char *bg_row_ptr(unsigned char r);
+
 static void bg_put_fast(void) {
     if (!bg_pr || bg_pr >= bg_rmax || !bg_pc || bg_pc >= bg_cmax) return;
 
@@ -203,7 +205,7 @@ static void bg_put_fast(void) {
     }
 
     /* Tall stage path */
-    bg_p0 = bg_wide ? (arena_map + ((unsigned int)bg_pr << 7)) : (arena_map + ((unsigned int)bg_pr << 6));
+    bg_p0 = bg_row_ptr(bg_pr);
     if (bg_p0[bg_pc] != TILE_EMPTY) return;
 
     bg_sr = (unsigned char)(bg_pr + ARENA_ROW_OFF);
@@ -222,7 +224,7 @@ static void bg_put_fast(void) {
         if (bg_cur != 0) return;
         bg_r0 = ((bg_pr + ARENA_ROW_OFF) & 1) ? (unsigned char)(bg_pr - 1) : bg_pr;
         bg_c0 = (unsigned char)(bg_pc & 0xFE);
-        bg_p1 = bg_wide ? (arena_map + ((unsigned int)bg_r0 << 7)) : (arena_map + ((unsigned int)bg_r0 << 6));
+        bg_p1 = bg_row_ptr(bg_r0);
         if (bg_p1[bg_c0] | bg_p1[(unsigned char)(bg_c0 + 1)]) return;
         if ((unsigned char)(bg_r0 + 1) < bg_nrows) {
             bg_p1 += bg_stride;
@@ -255,12 +257,15 @@ static void bg_put2x2_flat(unsigned char r, unsigned char c,
 #define BG_PUT(r, c, t, p) do { bg_pr = (r); bg_pc = (c); bg_pt = (t); bg_pp4 = (unsigned char)((p) << 2); bg_put_fast(); } while (0)
 
 static unsigned char *bg_row_ptr(unsigned char r) {
+    unsigned int o;
     if (!bg_tall) {
         SET_FLAT_ROW(bg_p0, r);
         return bg_p0;
     }
-    if (bg_wide) return arena_map + ((unsigned int)r << 7);
-    return arena_map + ((unsigned int)r << 6);
+    o = (unsigned int)r << 6;
+    if (bg_stride == 128U) o <<= 1;
+    else if (bg_stride == 96U) o += ((unsigned int)r << 5);
+    return arena_map + o;
 }
 
 /* Check if a rectangular region (tw x th) at top-left (r0, c0) is clear */
@@ -580,20 +585,14 @@ void adv_paint_backdrop_b10(unsigned char stage) {
     bg_cmax   = (unsigned char)(bg_ncols - 1);
     bg_tall   = (bg_nrows > 26);
     bg_wide   = (bg_ncols > 64);
-    bg_stride = !bg_tall ? 256U : (bg_wide ? 128U : 64U);
+    bg_stride = bg_tall ? (bg_wide ? ((bg_ncols > 96) ? 128U : 96U) : 64U) : 256U;
     rec       = &bg_recipes[stage];
-
     props[0] = rec->prop0;
     props[1] = rec->prop1;
     props[2] = rec->prop2;
     props[3] = rec->prop3;
-
-    /* Keep grounded clutter out of the boss arena on Zone 1, and clear of portal on Zone 0 */
-    if (!adv.has_portal && adv.boss_col > 6) {
-        x_lim = (unsigned char)(adv.boss_col - 2);
-    } else {
-        x_lim = (bg_ncols > 8) ? (unsigned char)(bg_ncols - 6) : bg_ncols;
-    }
+    x_lim = (!adv.has_portal && adv.boss_col > 6) ? (unsigned char)(adv.boss_col - 2)
+                                                  : (unsigned char)(bg_ncols - 6);
 
     /* === PASS 0: Normal Japan World (Levels 1-3) Auto-Tiling, Slopes, Water & Ladders === */
     if (stage <= 2 && !bg_tall) {

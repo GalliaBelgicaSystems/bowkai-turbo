@@ -17,11 +17,16 @@ from dataclasses import dataclass
 from .challenges import (
     EN_ARCHER,
     EN_BAT,
+    EN_NINJA,
     EN_SLIME,
     HZ_FIREBAR,
+    HZ_PLAT,
     HZ_SAW,
+    HZ_VPLAT,
+    HZ_VSAW,
     PUP_BOLT,
     PUP_BOMB,
+    PUP_CRYSTAL,
     PUP_DRILL,
     PUP_HEART,
     PUP_SHIELD,
@@ -40,6 +45,7 @@ from .common import (
     PlacedChunk,
     _decorate_background,
     _pick_checkpoint,
+    _pick_three_checkpoints,
     _pick_two_checkpoints,
     _place_guaranteed_pickups,
     _stamp_boss_chamber,
@@ -80,9 +86,6 @@ class WorldV3:
         self.flat = flat
         self.theme = theme
         self.cv = [["." for _ in range(cols)] for _ in range(rows)]
-        ceil_ch = "=" if (flat and theme == 0) else "|"
-        for c in range(cols):
-            self.cv[0][c] = ceil_ch
         self.enemies: list[EnemySpec] = []
         self.hazards: list[HazardSpec] = []
         self.pickups: list[PickupSpec] = []
@@ -206,6 +209,88 @@ class WorldV3:
     def pickup(self, kind: int, c: int, ledge_r: int) -> None:
         self.pickups.append(PickupSpec(kind, c * 8, 24 + (ledge_r - 2) * 8))
 
+    def crystal(self, c: int, row: int) -> None:
+        """Floating mid-air Celeste Dash Crystal (respawns every 2.5s)."""
+        if 2 <= row < self.rows - 2 and 2 <= c < self.cols - 2:
+            self.pickups.append(PickupSpec(PUP_CRYSTAL, c * 8, 24 + row * 8))
+
+    def ninja(self, c: int, r: int) -> None:
+        if 4 <= c < self.cols - 6 and 4 <= r < self.rows - 1:
+            self.enemies.append(EnemySpec(EN_NINJA, c * 8, 24 + r * 8 - 14, -1, 0, 0, tmr=18))
+
+    def vsaw(self, c: int, r_top: int, r_bot: int, speed: int = 1) -> None:
+        if r_bot - r_top < 4:
+            return
+        y_top = 24 + max(2, r_top) * 8
+        y_bot = 24 + min(self.rows - 3, r_bot) * 8
+        if y_bot - y_top < 24:
+            return
+        self.hazards.append(
+            HazardSpec(
+                HZ_VSAW,
+                c * 8,
+                (y_top + y_bot) // 2,
+                speed,
+                y_top,
+                y_bot,
+            )
+        )
+
+    def plat(self, ca: int, cb: int, row: int, speed: int = 1) -> None:
+        """Horizontal 24px moving girder lift patrolling ca..cb at row."""
+        a, b = min(ca, cb), max(ca, cb)
+        if b - a < 3 or not (3 <= row < self.rows - 2):
+            return
+        minx = a * 8
+        maxx = max(minx + 16, (b - 2) * 8)
+        self.hazards.append(
+            HazardSpec(
+                HZ_PLAT,
+                (minx + maxx) // 2,
+                24 + row * 8,
+                speed,
+                minx,
+                maxx,
+            )
+        )
+
+    def vplat(self, c: int, r_top: int, r_bot: int, speed: int = 1) -> None:
+        """Vertical 24px moving elevator lift patrolling r_top..r_bot at col c..c+2."""
+        rt, rb = min(r_top, r_bot), max(r_top, r_bot)
+        if rb - rt < 3 or not (2 <= c < self.cols - 4):
+            return
+        y_top = 24 + max(3, rt) * 8
+        y_bot = 24 + min(self.rows - 3, rb) * 8
+        if y_bot - y_top < 24:
+            return
+        self.hazards.append(
+            HazardSpec(
+                HZ_VPLAT,
+                c * 8,
+                (y_top + y_bot) // 2,
+                speed,
+                y_top,
+                y_bot,
+            )
+        )
+
+    def crumble(self, c0: int, c1: int, r: int) -> None:
+        a, b = min(c0, c1), max(c0, c1)
+        for c in range(a, b + 1):
+            self.put(r, c, "C")
+
+    def ice_floor(self, c0: int, c1: int, r: int) -> None:
+        a, b = min(c0, c1), max(c0, c1)
+        if self.flat or r >= self.rows - 16:
+            self.ground(a, b, r, top="I")
+        else:
+            self.deck(a, b, r, thick=1, ch="I")
+            self.deck(a, b, r + 1, thick=1, ch="%")
+
+    def spring(self, c: int, floor_r: int) -> None:
+        if 3 <= floor_r < self.rows:
+            self.put(floor_r - 1, c, "S")
+
     def note(self, name: str, c0: int, c1: int, r0: int, r1: int, diff: float = 0.5) -> None:
         self.placed.append(PlacedChunk(name, min(c0, c1), max(c0, c1), r0, r1, diff, diff))
 
@@ -231,6 +316,8 @@ class _Ctx:
     allow_bats: bool
     allow_spikes: bool = True
     tame_firebar: bool = False
+    allow_ninjas: bool = False
+    ice_theme: bool = False
 
     def col(self, dx: int) -> int:
         return self.c_start + dx if self.dir_sign >= 0 else self.c_start - dx
@@ -241,7 +328,10 @@ class _Ctx:
 
     def floor(self, dx0: int, dx1: int, r: int, ch: str = "#") -> None:
         a, b = self.span(dx0, dx1)
-        self.w.run_floor(a, b, r, ch=ch)
+        if self.ice_theme and ch == "#":
+            self.w.ice_floor(a, b, r)
+        else:
+            self.w.run_floor(a, b, r, ch=ch)
 
     def ground(self, dx0: int, dx1: int, r: int, ch: str = "#") -> None:
         a, b = self.span(dx0, dx1)
@@ -255,12 +345,35 @@ class _Ctx:
         a, b = self.span(dx0, dx1)
         self.w.oneway(a, b, r)
 
+    def crumble(self, dx0: int, dx1: int, r: int) -> None:
+        a, b = self.span(dx0, dx1)
+        self.w.crumble(a, b, r)
+
+    def ice_floor(self, dx0: int, dx1: int, r: int) -> None:
+        a, b = self.span(dx0, dx1)
+        self.w.ice_floor(a, b, r)
+
+    def spring(self, dx: int, floor_r: int) -> None:
+        self.w.spring(self.col(dx), floor_r)
+
+    def spike_face_entry(self, r: int, dx: int) -> None:
+        """Wall spike pointing back toward entry side ('<' when L->R, '>' when R->L)."""
+        self.put(r, dx, "<" if self.dir_sign >= 0 else ">")
+
+    def spike_face_exit(self, r: int, dx: int) -> None:
+        """Wall spike pointing toward exit side ('>' when L->R, '<' when R->L)."""
+        self.put(r, dx, ">" if self.dir_sign >= 0 else "<")
+
     def put(self, r: int, dx: int, ch: str) -> None:
         self.w.put(r, self.col(dx), ch)
 
     def slime(self, dx0: int, dx1: int, r: int) -> None:
         a, b = self.span(dx0, dx1)
         self.w.slime(a, b, r)
+
+    def ninja(self, dx: int, r: int) -> None:
+        if self.allow_ninjas:
+            self.w.ninja(self.col(dx), r)
 
     def archer(self, dx: int, r: int, perch: int = 2) -> None:
         if self.allow_archers:
@@ -280,12 +393,29 @@ class _Ctx:
             a, b = self.span(dx0, dx1)
             self.w.saw(a, b, r, speed=speed)
 
+    def vsaw(self, dx: int, r_top: int, r_bot: int, speed: int = 1) -> None:
+        if self.allow_haz:
+            self.w.vsaw(self.col(dx), r_top, r_bot, speed=speed)
+
+    def plat(self, dx0: int, dx1: int, row: int, speed: int = 1) -> None:
+        a, b = self.span(dx0, dx1)
+        self.w.plat(a, b, row, speed=speed)
+
+    def vplat(self, dx: int, r_top: int, r_bot: int, speed: int = 1) -> None:
+        c = self.col(dx)
+        if self.dir_sign < 0:
+            c -= 2
+        self.w.vplat(c, r_top, r_bot, speed=speed)
+
     def firebar(self, dx: int, pivot_r: int) -> None:
         if self.allow_haz:
             self.w.firebar(self.col(dx), pivot_r, tame=self.tame_firebar, diff=self.diff)
 
     def pickup(self, kind: int, dx: int, ledge_r: int) -> None:
         self.w.pickup(kind, self.col(dx), ledge_r)
+
+    def crystal(self, dx: int, row: int) -> None:
+        self.w.crystal(self.col(dx), row)
 
     def clamp_r(self, r: int) -> int:
         return max(self.r_min, min(self.r_max, r))
@@ -643,7 +773,8 @@ def _sp_dash_chasm(ctx: _Ctx) -> int:
         for dx in range(takeoff_end, takeoff_end + gap):
             ctx.put(ctx.w.rows - 1, dx, "^")
     ctx.floor(takeoff_end + gap, ctx.width - 1, r)
-    ctx.slime(takeoff_end + gap + 1, ctx.width - 2, r)
+    if takeoff_end + gap + 3 <= ctx.width - 2:
+        ctx.slime(takeoff_end + gap + 2, ctx.width - 2, r)
     ctx.bat(takeoff_end, takeoff_end + gap, max(ctx.r_min + 2, r - 5))
     return r
 
@@ -662,18 +793,18 @@ def _sp_wall_jump_chimney(ctx: _Ctx) -> int:
             ctx.put(ctx.w.rows - 1, dx, "^")
     # Left chimney wall (dx=4) + right chimney wall (dx=10)
     if rise >= 9 and ctx.allow_spikes:
-        # Staggered spikes force L -> R -> L -> R ping-pong wall-jumping!
+        # Staggered directional wall spikes force L -> R -> L -> R ping-pong wall-jumping!
         for rr in range(r - 6, r - 3):
             ctx.put(rr, 4, "%")
         for rr in range(r - 9, r - 6):
-            ctx.put(rr, 4, "^")
+            ctx.spike_face_exit(rr, 4)
         for rr in range(max(ctx.r_min, r_hi - 2), r - 9):
             ctx.put(rr, 4, "%")
         ctx.floor(10, ctx.width - 1, r_hi)
         for rr in range(r_hi + 1, r - 5):
             ctx.put(rr, 10, "%")
         for rr in range(r - 5, r - 2):
-            ctx.put(rr, 10, "^")
+            ctx.spike_face_entry(rr, 10)
     else:
         for rr in range(max(ctx.r_min, r_hi - 2), r - 3):
             ctx.put(rr, 4, "%")
@@ -706,6 +837,564 @@ def _sp_dash_to_wall_climb(ctx: _Ctx) -> int:
     return r_hi
 
 
+# ---------------------------------------------------------------------------
+# 12 Super Meat Boy / Celeste Precision Setpieces (Second Half & Late Stages)
+# ---------------------------------------------------------------------------
+
+def _sp_spike_pillar_gauntlet(ctx: _Ctx) -> int:
+    """SMB 2-tile narrow pillars over spike pit with alternating low spiked ceilings."""
+    r = ctx.r
+    if ctx.width < 18 or r - 7 < ctx.r_min:
+        return _sp_broken_viaduct(ctx)
+    ctx.floor(0, 2, r)
+    dx = 3
+    cur_r = r
+    idx = 0
+    while dx < ctx.width - 6:
+        gap = 3 if ctx.diff < 0.75 else ctx.rng.choice([3, 4])
+        if ctx.w.flat and ctx.allow_spikes:
+            for g in range(gap):
+                ctx.put(ctx.w.rows - 1, dx + g, "^")
+        dx += gap
+        if dx >= ctx.width - 4:
+            break
+        pw = 2 if ctx.diff >= 0.55 else 3
+        pw = min(pw, ctx.width - dx - 3)
+        if pw < 2:
+            break
+        cur_r = ctx.clamp_r(cur_r + ctx.rng.choice([-2, -1, 0, 1]))
+        ctx.deck(dx, dx + pw - 1, cur_r, thick=2, ch="=")
+        if ctx.w.flat:
+            ctx.w.wall(ctx.col(dx), cur_r + 2, ctx.w.rows - 1, ch="%")
+        # Alternating low spiked ceiling above every other pillar forces controlled short-hops!
+        if ctx.allow_spikes and idx % 2 == 0 and cur_r - 5 >= ctx.r_min + 1:
+            for c_off in range(pw):
+                ctx.put(cur_r - 5, dx + c_off, "|")
+                ctx.put(cur_r - 4, dx + c_off, "v")
+        dx += pw
+        idx += 1
+    end_r = ctx.clamp_r(cur_r)
+    ctx.floor(max(dx, ctx.width - 4), ctx.width - 1, end_r)
+    if ctx.allow_ninjas and ctx.width >= 20:
+        ctx.ninja(ctx.width - 2, end_r)
+    else:
+        ctx.bat(4, ctx.width - 4, max(ctx.r_min + 2, min(r, end_r) - 5))
+    return end_r
+
+
+def _sp_overhang_lip_climb(ctx: _Ctx) -> int:
+    """Classic SMB overhang climb: wall-kick out past a spiked lip, then curve over the top!"""
+    r = ctx.r
+    r_hi = ctx.clamp_r(r - 7)
+    if r - r_hi < 6 or ctx.width < 18:
+        return _sp_wall_jump_chimney(ctx)
+    wall_dx = 9
+    ctx.floor(0, wall_dx - 1, r)
+    # Catch wall from r_hi+1 down to r; spiked lip juts out 1 tile at r_hi+2!
+    for rr in range(r_hi + 1, r + 1):
+        ctx.put(rr, wall_dx, "%")
+    if ctx.allow_spikes:
+        ctx.put(r_hi + 1, wall_dx - 1, "=")
+        ctx.put(r_hi + 2, wall_dx - 1, "v")
+        # Opposite helper kick wall at dx=4 with clean middle section + top spike tooth
+        for rr in range(r_hi, r - 3):
+            ctx.put(rr, 3, "%")
+        ctx.spike_face_exit(r_hi, 4)
+    else:
+        for rr in range(r_hi, r - 3):
+            ctx.put(rr, 3, "%")
+    ctx.floor(wall_dx, ctx.width - 1, r_hi)
+    ctx.slime(wall_dx + 2, ctx.width - 2, r_hi)
+    return r_hi
+
+
+def _sp_wall_bounce_abyss(ctx: _Ctx) -> int:
+    """Celeste/SMB airborne abyss: jump+dash to suspended spire -> wall-climb past wall spikes -> dash to exit!"""
+    r = ctx.r
+    if ctx.width < 18 or r - 7 < ctx.r_min:
+        return _sp_dash_chasm(ctx)
+    ctx.floor(0, 2, r)
+    p1 = 8
+    r_mid = ctx.clamp_r(r - 4)
+    land_dx = min(ctx.width - 4, p1 + 8)
+    if ctx.w.flat and ctx.allow_spikes:
+        for dx in range(3, land_dx):
+            ctx.put(ctx.w.rows - 1, dx, "^")
+    # Suspended mid-chasm wall spire (dx=p1..p1+1) with crumble cap + lower wall spike!
+    for rr in range(r_mid + 1, min(ctx.w.rows - 1, r + 2)):
+        ctx.put(rr, p1, "%")
+        ctx.put(rr, p1 + 1, "%")
+    ctx.crumble(p1, p1 + 1, r_mid)
+    if ctx.allow_spikes and r_mid + 3 < ctx.w.rows - 1:
+        ctx.spike_face_entry(r_mid + 3, p1 - 1)
+    # Suspended ceiling spike tooth over second gap forces crisp flat air-dash!
+    if ctx.allow_spikes and r_mid - 4 >= ctx.r_min + 1:
+        mid_gap = (p1 + 2 + land_dx) // 2
+        ctx.put(r_mid - 4, mid_gap, "|")
+        ctx.put(r_mid - 3, mid_gap, "v")
+    ctx.floor(land_dx, ctx.width - 1, ctx.clamp_r(r_mid + 1))
+    if ctx.allow_haz and ctx.width >= 20:
+        ctx.vsaw(p1 + 4, max(ctx.r_min + 1, r_mid - 4), min(ctx.w.rows - 2, r + 1), speed=1)
+    return ctx.clamp_r(r_mid + 1)
+
+
+def _sp_low_ceil_hyper(ctx: _Ctx) -> int:
+    """Low spiked ceiling (3-4 tiles headroom) over a 7-tile chasm: demands flat Hyper-Jump / Dash!"""
+    r = ctx.r
+    gap = 7 if ctx.diff < 0.7 else 8
+    if ctx.width < gap + 10 or r - 6 < ctx.r_min:
+        return _sp_dash_chasm(ctx)
+    takeoff_end = max(4, (ctx.width - gap) // 2)
+    ctx.floor(0, takeoff_end - 1, r)
+    if ctx.w.flat and ctx.allow_spikes:
+        for dx in range(takeoff_end, takeoff_end + gap):
+            ctx.put(ctx.w.rows - 1, dx, "^")
+    # Low solid + spiked ceiling overhanging the gap (4 tiles clear above floor = 32px)
+    ceil_r = r - 5
+    for dx in range(takeoff_end + 1, takeoff_end + gap - 1):
+        ctx.put(ceil_r, dx, "|")
+        if ctx.allow_spikes:
+            ctx.put(ceil_r + 1, dx, "v")
+    ctx.floor(takeoff_end + gap, ctx.width - 1, r)
+    if ctx.allow_ninjas:
+        ctx.ninja(ctx.width - 2, r)
+    else:
+        ctx.slime(takeoff_end + gap + 1, ctx.width - 2, r)
+    return r
+
+
+def _sp_crumble_sprint(ctx: _Ctx) -> int:
+    """Celeste non-stop sprint across 2-tile Crumble ('C') stepping blocks over spikes!"""
+    r = ctx.r
+    if ctx.width < 18:
+        return _sp_broken_viaduct(ctx)
+    ctx.floor(0, 2, r)
+    dx = 3
+    cur_r = r
+    while dx < ctx.width - 5:
+        gap = 2 if ctx.diff < 0.6 else ctx.rng.choice([2, 3])
+        if ctx.w.flat and ctx.allow_spikes:
+            for g in range(gap):
+                ctx.put(ctx.w.rows - 1, dx + g, "^")
+        dx += gap
+        cw = min(3 if ctx.diff < 0.55 else 2, ctx.width - dx - 3)
+        if cw < 2:
+            break
+        cur_r = ctx.clamp_r(cur_r + ctx.rng.choice([-1, 0, 1]))
+        ctx.crumble(dx, dx + cw - 1, cur_r)
+        dx += cw
+    end_r = ctx.clamp_r(cur_r)
+    ctx.floor(max(dx, ctx.width - 3), ctx.width - 1, end_r)
+    if ctx.allow_haz and ctx.width >= 20:
+        ctx.saw(4, ctx.width - 5, max(ctx.r_min + 2, min(r, end_r) - 2), speed=1 if ctx.diff < 0.7 else 2)
+    else:
+        ctx.bat(4, ctx.width - 4, max(ctx.r_min + 2, min(r, end_r) - 5))
+    return end_r
+
+
+def _sp_spring_vault(ctx: _Ctx) -> int:
+    """Celeste bounce spring ('S') launching up 6-7 tiles past spikes onto an upper ledge!"""
+    r = ctx.r
+    r_hi = ctx.clamp_r(r - 7)
+    if r - r_hi < 5 or ctx.width < 18:
+        return _sp_stepped_ridge(ctx)
+    spr_dx = 5
+    ctx.floor(0, spr_dx + 1, r)
+    ctx.spring(spr_dx, r)
+    # Spike pit past the spring + upper landing shelf
+    land_dx = spr_dx + 5
+    if ctx.w.flat and ctx.allow_spikes:
+        for dx in range(spr_dx + 2, land_dx):
+            ctx.put(ctx.w.rows - 1, dx, "^")
+    # Mid-air side spike guard on the wall face below landing so you must spring cleanly over it
+    for rr in range(r_hi + 1, min(ctx.w.rows, r + 1)):
+        ctx.put(rr, land_dx, "%")
+    if ctx.allow_spikes and r_hi + 3 < r:
+        ctx.spike_face_entry(r_hi + 2, land_dx - 1)
+        ctx.spike_face_entry(r_hi + 3, land_dx - 1)
+    ctx.floor(land_dx, ctx.width - 1, r_hi)
+    if ctx.allow_archers:
+        ctx.archer(ctx.width - 3, r_hi, perch=2)
+    else:
+        ctx.slime(land_dx + 1, ctx.width - 2, r_hi)
+    return r_hi
+
+
+def _sp_crystal_dash_chain(ctx: _Ctx) -> int:
+    """Celeste mega-chasm (9-10 tiles) with mid-air Dash Crystal: jump -> dash -> crystal -> 2nd dash!"""
+    r = ctx.r
+    gap = min(10 if ctx.diff >= 0.65 else 9, ctx.width - 8)
+    if gap < 8 or r - 5 < ctx.r_min:
+        return _sp_dash_chasm(ctx)
+    t_end = max(4, (ctx.width - gap) // 2)
+    ctx.floor(0, t_end - 1, r)
+    if ctx.w.flat and ctx.allow_spikes:
+        for dx in range(t_end, t_end + gap):
+            ctx.put(ctx.w.rows - 1, dx, "^")
+    # Floating Dash Crystal right in the sweet spot of the first air-dash!
+    ctx.crystal(t_end + gap // 2, r - 2)
+    ctx.floor(t_end + gap, ctx.width - 1, r)
+    if ctx.allow_haz and ctx.width >= 21:
+        ctx.vsaw(t_end + gap - 1, max(ctx.r_min + 1, r - 7), min(ctx.w.rows - 2, r + 1), speed=1)
+    return r
+
+
+def _sp_ice_momentum_run(ctx: _Ctx) -> int:
+    """Slippery Ice ('I') islands with spike trenches and momentum jumps (Stages 5 & 11!)."""
+    r = ctx.r
+    if ctx.width < 18:
+        return _sp_spike_hurdles(ctx)
+    dx = 0
+    cur_r = r
+    while dx < ctx.width:
+        seg = min(ctx.rng.randint(5, 7), ctx.width - dx)
+        ctx.ice_floor(dx, dx + seg - 1, cur_r)
+        if seg >= 6 and dx > 0 and dx + seg < ctx.width:
+            ctx.slime(dx + 1, dx + seg - 2, cur_r)
+        dx += seg
+        if dx + 5 <= ctx.width:
+            gap = 3 if ctx.diff >= 0.5 else 2
+            if ctx.allow_spikes:
+                if ctx.w.flat:
+                    for g in range(gap):
+                        ctx.put(ctx.w.rows - 1, dx + g, "^")
+                else:
+                    for g in range(gap):
+                        ctx.put(cur_r, dx + g, "^")
+                        ctx.put(cur_r + 1, dx + g, "%")
+            dx += gap
+            cur_r = ctx.clamp_r(cur_r + ctx.rng.choice([-1, 0, 1]))
+    ctx.bat(4, ctx.width - 4, max(ctx.r_min + 2, cur_r - 5))
+    return cur_r
+
+
+def _sp_target_switch_gate(ctx: _Ctx) -> int:
+    """TowerFall x Celeste: shoot the elevated Target Gong ('G') to open the timed 'D' gate, then dash through!"""
+    r = ctx.r
+    if r - 7 < ctx.r_min or ctx.width < 18:
+        return _sp_cracked_breach(ctx)
+    ctx.floor(0, ctx.width - 1, r)
+    gate_dx = ctx.width - 6
+    # Solid bunker above gate + 3-tile tall 'D' timed switch gate
+    for dr in range(4, 7):
+        ctx.put(r - dr, gate_dx, "%")
+    for dr in range(1, 4):
+        ctx.put(r - dr, gate_dx, "D")
+    # Elevated bullseye target gong ('G') clearly visible in front of the gate!
+    tgt_dx = max(4, gate_dx - 6)
+    ctx.put(r - 5, tgt_dx, "G")
+    # Spike hurdle in front of the gate so you have to shoot while hopping/dashing
+    if ctx.allow_spikes and gate_dx - 3 > 3:
+        ctx.put(r, gate_dx - 3, "^")
+        ctx.put(r, gate_dx - 2, "^")
+        if not ctx.w.flat:
+            ctx.put(r + 1, gate_dx - 3, "%")
+            ctx.put(r + 1, gate_dx - 2, "%")
+    if ctx.allow_haz:
+        ctx.saw(2, max(6, gate_dx - 5), r, speed=1)
+    else:
+        ctx.slime(2, max(6, gate_dx - 5), r)
+    return r
+
+
+def _sp_vsaw_chimney(ctx: _Ctx) -> int:
+    """SMB vertical wall-jump chimney patrolled by a Vertical Saw + directional wall spikes!"""
+    r = ctx.r
+    r_hi = ctx.clamp_r(r - 9)
+    if r - r_hi < 6 or ctx.width < 18:
+        return _sp_wall_jump_chimney(ctx)
+    ctx.floor(0, 6, r)
+    if ctx.w.flat and ctx.allow_spikes:
+        for dx in range(7, 11):
+            ctx.put(ctx.w.rows - 1, dx, "^")
+    # Left wall dx=3, right wall dx=10 (7-tile wide shaft gives room for vertical saw down the middle!)
+    for rr in range(max(ctx.r_min, r_hi - 1), r - 3):
+        ctx.put(rr, 3, "%")
+    for rr in range(r_hi + 1, r + 1):
+        ctx.put(rr, 10, "%")
+    if ctx.allow_spikes:
+        ctx.spike_face_exit(r - 6, 4)
+        ctx.spike_face_entry(r - 4, 9)
+    ctx.floor(10, ctx.width - 1, r_hi)
+    ctx.vsaw(6, r_hi + 1, r - 1, speed=1)
+    ctx.pickup(ctx.rng.choice((PUP_SHIELD, PUP_BOLT, PUP_WINGS)), ctx.width - 3, r_hi)
+    return r_hi
+
+
+def _sp_air_breach_dash(ctx: _Ctx) -> int:
+    """Shoot a cracked-block ('*') curtain mid-jump over a spike chasm, then dash through the breach!"""
+    r = ctx.r
+    gap = 7
+    if ctx.width < gap + 10 or r - 6 < ctx.r_min:
+        return _sp_cracked_breach(ctx)
+    t_end = max(4, (ctx.width - gap) // 2)
+    ctx.floor(0, t_end - 1, r)
+    if ctx.w.flat and ctx.allow_spikes:
+        for dx in range(t_end, t_end + gap):
+            ctx.put(ctx.w.rows - 1, dx, "^")
+    wall_dx = t_end + gap // 2
+    for dr in range(4, 7):
+        ctx.put(r - dr, wall_dx, "%")
+    for dr in range(0, 4):
+        ctx.put(r - dr, wall_dx, "*")
+    ctx.floor(t_end + gap, ctx.width - 1, r)
+    ctx.archer(ctx.width - 3, r, perch=2)
+    return r
+
+
+def _sp_strawberry_alcove(ctx: _Ctx) -> int:
+    """Celeste risk/reward: fast lower crumble crossing + optional spiked upper Strawberry loot alcove!"""
+    r = ctx.r
+    if r - 8 < ctx.r_min or ctx.width < 20:
+        return _sp_crumble_sprint(ctx)
+    ctx.floor(0, 3, r)
+    mid = ctx.width // 2
+    # Lower main path: 2 crumble pads over spikes
+    if ctx.w.flat and ctx.allow_spikes:
+        for dx in range(4, ctx.width - 4):
+            ctx.put(ctx.w.rows - 1, dx, "^")
+    ctx.crumble(5, 7, r)
+    ctx.crumble(mid + 1, mid + 3, r)
+    ctx.floor(ctx.width - 4, ctx.width - 1, r)
+    # Optional upper "Strawberry" treasure shelf reached via spring or wall-kick!
+    ctx.spring(2, r)
+    ctx.oneway(mid - 3, mid + 3, r - 6)
+    if ctx.allow_spikes:
+        ctx.put(r - 8, mid - 3, "v")
+        ctx.put(r - 8, mid + 3, "v")
+    ctx.pickup(ctx.rng.choice((PUP_WINGS, PUP_SHIELD, PUP_BOMB, PUP_BOLT)), mid, r - 6)
+    ctx.bat(5, ctx.width - 5, r - 4)
+    return r
+
+
+def _sp_moving_lift_chasm(ctx: _Ctx) -> int:
+    """Mario Multiverse Track Lift Chasm: wide spiked abyss crossed via 1-2 horizontal moving girders."""
+    r = ctx.r
+    w = ctx.width
+    r_exit = max(ctx.r_min, min(ctx.r_max, r + ctx.rng.choice((-2, 0, 0))))
+    ctx.floor(0, 3, r)
+    ctx.floor(w - 4, w - 1, r_exit)
+    if ctx.w.flat and ctx.allow_spikes:
+        for dx in range(4, w - 4):
+            ctx.put(ctx.w.rows - 1, dx, "^")
+    gap = w - 8
+    mid = w // 2
+    if gap >= 15:
+        ctx.plat(4, mid - 1, r, speed=1)
+        ctx.plat(mid + 1, w - 5, r_exit, speed=-1)
+        if ctx.allow_haz and ctx.diff >= 0.30:
+            ctx.vsaw(mid, max(ctx.r_min - 2, r - 6), min(ctx.w.rows - 3, r + 2), speed=1)
+        else:
+            ctx.crystal(mid, min(r, r_exit) - 3)
+    else:
+        ctx.plat(4, w - 5, min(r, r_exit), speed=1)
+        if ctx.allow_haz and ctx.diff >= 0.30:
+            ctx.saw(4, w - 5, max(ctx.r_min + 2, min(r, r_exit) - 1), speed=1)
+        elif ctx.allow_bats:
+            ctx.bat(6, w - 6, min(r, r_exit) - 4)
+    if ctx.allow_archers and w >= 22:
+        ctx.archer(w - 2, r_exit, perch=2)
+    return r_exit
+
+
+def _sp_elevator_fortress(ctx: _Ctx) -> int:
+    """Mario Multiverse Vertical Elevator Lift climbing up to an elevated fortress deck."""
+    r = ctx.r
+    w = ctx.width
+    r_hi = max(ctx.r_min, r - 6)
+    ctx.floor(0, 4, r)
+    # Elevator shaft (dx=5..8)
+    ctx.vplat(5, r_hi, r, speed=-1)
+    if ctx.w.flat and ctx.allow_spikes:
+        for dx in range(5, 9):
+            ctx.put(ctx.w.rows - 1, dx, "^")
+    # Elevated fortress deck (dx=9..w-1)
+    ctx.floor(9, w - 1, r_hi)
+    # Carve a crumble or crystal pit mid-rooftop if wide enough
+    if w >= 24:
+        p0 = 13
+        p1 = min(w - 6, p0 + 4)
+        for dx in range(p0, p1 + 1):
+            for rr in range(r_hi, min(ctx.w.rows, r_hi + 2)):
+                ctx.put(rr, dx, ".")
+        ctx.crumble(p0 + 1, p1 - 1, r_hi)
+        if ctx.allow_haz:
+            ctx.saw(p0 - 1, p1 + 1, r_hi, speed=1)
+        else:
+            ctx.crystal((p0 + p1) // 2, r_hi - 3)
+    if ctx.allow_archers:
+        ctx.archer(w - 3, r_hi, perch=2)
+    elif ctx.allow_ninjas:
+        ctx.ninja(w - 4, r_hi)
+    return r_hi
+
+
+def _sp_onoff_archery_room(ctx: _Ctx) -> int:
+    """Bowkai x Mario Multiverse ON/OFF Switch Room: shoot 'G' to open 'D' wall AND solidify 'd' bridges!"""
+    r = ctx.r
+    w = ctx.width
+    ctx.floor(0, 5, r)
+    # Locked State-A gate wall at dx=6 (3 tiles tall) + overhead stone frame
+    for dr in (1, 2, 3):
+        ctx.put(r - dr, 6, "D")
+    ctx.deck(5, 7, r - 4, thick=1, ch="%")
+    # Shootable bullseye switch 'G' mounted cleanly at eye/up-angle height in front of the gate
+    ctx.put(r - 3, 4, "G")
+    # Spiked chasm past the gate (dx=7..w-6) crossed via State-B ('d') ON/OFF blocks!
+    if ctx.w.flat and ctx.allow_spikes:
+        for dx in range(7, w - 5):
+            ctx.put(ctx.w.rows - 1, dx, "^")
+    # Place 2-3 crisp State-B ('d') platforms (total <= 12 tiles with gate, well under MAX_SW_GATES=16!)
+    span = w - 12
+    if span >= 11:
+        b1 = 8
+        b2 = 8 + span // 2
+        for dc in range(3):
+            ctx.put(r, b1 + dc, "d")
+            ctx.put(r - 1, b2 + dc, "d")
+        if ctx.allow_haz and ctx.diff >= 0.4:
+            ctx.vsaw(b1 + 4, max(ctx.r_min - 2, r - 6), min(ctx.w.rows - 3, r + 1), speed=1)
+    else:
+        b1 = 8
+        for dc in range(min(4, max(2, span - 1))):
+            ctx.put(r, b1 + dc, "d")
+    ctx.floor(w - 5, w - 1, r)
+    if ctx.allow_archers:
+        ctx.archer(w - 2, r, perch=2)
+    elif ctx.allow_ninjas:
+        ctx.ninja(w - 3, r)
+    return r
+
+
+def _sp_bumper_pinball_chasm(ctx: _Ctx) -> int:
+    """Mario Multiverse Bumper Pinball: floor spring + side-mounted wall bumper 'S' + dash crystal chasm!"""
+    r = ctx.r
+    w = ctx.width
+    r_exit = max(ctx.r_min, r - 2)
+    ctx.floor(0, 3, r)
+    ctx.spring(3, r)
+    ctx.floor(w - 4, w - 1, r_exit)
+    if ctx.w.flat and ctx.allow_spikes:
+        for dx in range(4, w - 4):
+            ctx.put(ctx.w.rows - 1, dx, "^")
+    mid = w // 2
+    # Mid-chasm bumper pillar: side-mounted spring facing entry + solid cap
+    for rr in range(max(ctx.r_min - 1, r - 5), min(ctx.w.rows - 1, r)):
+        ctx.put(rr, mid, "%")
+    ctx.put(max(ctx.r_min - 1, r - 5), mid, "=")
+    ctx.put(r - 3, mid - 1, "S")  # Side bumper!
+    ctx.oneway(mid - 2, mid + 2, r - 1)  # Safety recovery pad below bumper
+    ctx.crystal(min(w - 6, mid + 3), r - 4)
+    if ctx.allow_haz and w >= 22:
+        ctx.vsaw(mid + 5, max(ctx.r_min - 2, r - 6), min(ctx.w.rows - 3, r + 1), speed=1)
+    elif ctx.allow_bats:
+        ctx.bat(mid + 1, w - 5, r - 4)
+    return r_exit
+
+
+def _sp_icicle_gauntlet(ctx: _Ctx) -> int:
+    """SMM2 Falling Icicle Cavern: enclosed ceiling lined with falling 'v' icicles + spike hurdles & cracked breach."""
+    r = ctx.r
+    w = ctx.width
+    ceil_r = max(3, r - 7)
+    ctx.floor(0, w - 1, r)
+    # Enclosed rocky ceiling across the cavern
+    ctx.deck(3, w - 4, ceil_r, thick=2, ch="%")
+    bx = w - 6 if w >= 22 else -99
+    # Hang up to 5 falling icicles spaced evenly along the ceiling (keep clear of breach column)
+    step = max(4, (w - 8) // 4)
+    placed_ic = 0
+    for dx in range(5, w - 5, step):
+        if placed_ic >= 5:
+            break
+        if abs(dx - bx) <= 1:
+            continue
+        ctx.put(ceil_r + 2, dx, "v")
+        placed_ic += 1
+    # Floor spike hurdles (strictly offset from icicle columns so player has clean rhythm!)
+    if ctx.allow_spikes:
+        for dx in range(7, w - 8, 7):
+            if abs(dx - bx) <= 1:
+                continue
+            ctx.put(r - 1, dx, "^")
+    # Cracked masonry barrier near exit (2 tiles tall: blast through with Bomb/Drill/arrows or vault over!)
+    if bx > 0:
+        ctx.put(r - 1, bx, "*")
+        ctx.put(r - 2, bx, "*")
+        ctx.pickup(ctx.rng.choice((PUP_BOMB, PUP_DRILL, PUP_BOLT)), 2, r)
+    if ctx.allow_bats:
+        ctx.bat(6, w - 8, ceil_r + 3)
+    else:
+        ctx.slime(4, w - 8, r)
+    return r
+
+
+def _sp_split_castle(ctx: _Ctx) -> int:
+    """Dual-Path Double-Decker Fortress: tense lower dungeon tunnel vs. high-speed upper crumble skyway!"""
+    r = ctx.r
+    w = ctx.width
+    r_hi = max(ctx.r_min, r - 6)
+    ctx.floor(0, 3, r)
+    ctx.floor(w - 4, w - 1, r)
+    # Entry launch spring to upper skyway
+    ctx.spring(3, r)
+    # Lower tunnel floor (dx=4..w-5 at r) with spike pits & central firebar/slime
+    mid = w // 2
+    ctx.floor(4, mid - 2, r)
+    ctx.floor(mid + 2, w - 5, r)
+    if ctx.w.flat and ctx.allow_spikes:
+        for dx in range(mid - 1, mid + 2):
+            ctx.put(ctx.w.rows - 1, dx, "^")
+    ctx.oneway(mid - 1, mid + 1, r)
+    if ctx.allow_haz and ctx.diff >= 0.35:
+        ctx.firebar(mid, r - 2)
+    else:
+        ctx.slime(5, mid - 3, r)
+    # Upper Skyway (dx=5..w-6 at r_hi): crumbling roof + crystal + bonus pickup!
+    ctx.deck(5, 8, r_hi, thick=1, ch="=")
+    ctx.crumble(10, min(w - 9, 13), r_hi)
+    if w - 9 > 15:
+        ctx.deck(15, w - 6, r_hi, thick=1, ch="=")
+    else:
+        ctx.oneway(min(w - 8, 14), w - 6, r_hi)
+    ctx.crystal(mid, r_hi - 3)
+    ctx.pickup(ctx.rng.choice((PUP_BOMB, PUP_DRILL, PUP_WINGS, PUP_SHIELD)), 7, r_hi)
+    if ctx.allow_haz and w >= 26:
+        ctx.saw(6, w - 7, r_hi, speed=1)
+    return r
+
+
+def _sp_crumble_sky_run(ctx: _Ctx) -> int:
+    """SMB / Mario Donut-Block Staircase: 3 staggered crumble bridges over a spiked abyss with crystal & saw!"""
+    r = ctx.r
+    w = ctx.width
+    r_exit = max(ctx.r_min, r - 2)
+    ctx.floor(0, 3, r)
+    ctx.floor(w - 4, w - 1, r_exit)
+    if ctx.w.flat and ctx.allow_spikes:
+        for dx in range(4, w - 4):
+            ctx.put(ctx.w.rows - 1, dx, "^")
+    # 3 staggered 2-3 tile crumble pads across the chasm
+    inner = w - 8
+    step = max(4, inner // 3)
+    dx = 5
+    for idx in range(3):
+        if dx + 1 >= w - 5:
+            break
+        rr = max(ctx.r_min, r - (1 if idx == 1 else (2 if idx == 2 else 0)))
+        pad_w = 2 if (ctx.diff >= 0.65 and inner < 16) else 3
+        ctx.crumble(dx, min(w - 6, dx + pad_w - 1), rr)
+        if idx == 1:
+            ctx.crystal(dx + 1, rr - 3)
+        dx += step
+    if ctx.allow_haz:
+        if ctx.rng.random() < 0.50:
+            ctx.saw(4, w - 5, max(ctx.r_min + 2, r - 1), speed=1)
+        else:
+            ctx.vsaw(w // 2, max(ctx.r_min - 2, r - 6), min(ctx.w.rows - 3, r + 1), speed=1)
+    return r_exit
+
+
 SETPIECES = {
     "stepped_ridge": _sp_stepped_ridge,
     "broken_viaduct": _sp_broken_viaduct,
@@ -726,6 +1415,27 @@ SETPIECES = {
     "dash_chasm": _sp_dash_chasm,
     "wall_jump_chimney": _sp_wall_jump_chimney,
     "dash_to_wall_climb": _sp_dash_to_wall_climb,
+    # SMB / Celeste setpieces
+    "spike_pillar_gauntlet": _sp_spike_pillar_gauntlet,
+    "overhang_lip_climb": _sp_overhang_lip_climb,
+    "wall_bounce_abyss": _sp_wall_bounce_abyss,
+    "low_ceil_hyper": _sp_low_ceil_hyper,
+    "crumble_sprint": _sp_crumble_sprint,
+    "spring_vault": _sp_spring_vault,
+    "crystal_dash_chain": _sp_crystal_dash_chain,
+    "ice_momentum_run": _sp_ice_momentum_run,
+    "target_switch_gate": _sp_target_switch_gate,
+    "vsaw_chimney": _sp_vsaw_chimney,
+    "air_breach_dash": _sp_air_breach_dash,
+    "strawberry_alcove": _sp_strawberry_alcove,
+    # Mario Multiverse / Wild Macro-Setpieces
+    "moving_lift_chasm": _sp_moving_lift_chasm,
+    "elevator_fortress": _sp_elevator_fortress,
+    "onoff_archery_room": _sp_onoff_archery_room,
+    "bumper_pinball_chasm": _sp_bumper_pinball_chasm,
+    "icicle_gauntlet": _sp_icicle_gauntlet,
+    "split_castle": _sp_split_castle,
+    "crumble_sky_run": _sp_crumble_sky_run,
 }
 
 # Role mapping for fingerprint/similarity compatibility
@@ -749,7 +1459,55 @@ SETPIECE_ROLES = {
     "dash_chasm": "precision",
     "wall_jump_chimney": "vertical",
     "dash_to_wall_climb": "vertical",
+    "spike_pillar_gauntlet": "precision",
+    "overhang_lip_climb": "vertical",
+    "wall_bounce_abyss": "precision",
+    "low_ceil_hyper": "precision",
+    "crumble_sprint": "precision",
+    "spring_vault": "vertical",
+    "crystal_dash_chain": "precision",
+    "ice_momentum_run": "traversal",
+    "target_switch_gate": "combat",
+    "vsaw_chimney": "vertical",
+    "air_breach_dash": "combat",
+    "strawberry_alcove": "precision",
+    "moving_lift_chasm": "traversal",
+    "elevator_fortress": "vertical",
+    "onoff_archery_room": "combat",
+    "bumper_pinball_chasm": "precision",
+    "icicle_gauntlet": "combat",
+    "split_castle": "traversal",
+    "crumble_sky_run": "precision",
 }
+
+
+def _prune_hazards(hazards: list[HazardSpec], cap: int) -> list[HazardSpec]:
+    """Always preserve Moving Platforms (HZ_PLAT/HZ_VPLAT) first, then spatially thin remaining hazards."""
+    if len(hazards) <= cap:
+        return list(hazards)
+    plats = [h for h in hazards if h.kind in (HZ_PLAT, HZ_VPLAT)]
+    others = [h for h in hazards if h.kind not in (HZ_PLAT, HZ_VPLAT)]
+    rem = max(0, cap - len(plats))
+    if rem == 0:
+        return plats[:cap]
+    if len(others) <= rem:
+        return plats + others
+    order = sorted(range(len(others)), key=lambda i: (others[i].x, others[i].y))
+    keep = set()
+    step = len(order) / float(rem)
+    for i in range(rem):
+        keep.add(order[int(i * step + step / 2)])
+    return plats + [h for i, h in enumerate(others) if i in keep]
+
+
+def _prune_pickups(pickups: list[PickupSpec], cap: int) -> list[PickupSpec]:
+    """Keep all Dash Crystals (critical for reachability!) before other pickups."""
+    if len(pickups) <= cap:
+        return list(pickups)
+    crystals = [p for p in pickups if p.kind == PUP_CRYSTAL]
+    others = [p for p in pickups if p.kind != PUP_CRYSTAL]
+    rem = max(0, cap - len(crystals))
+    return (crystals[:cap] + others[:rem])[:cap]
 
 
 def _prune(enemies: list[EnemySpec], cap: int) -> list[EnemySpec]:
@@ -776,6 +1534,8 @@ FLAT_THEMES: dict[str, dict] = {
         "allow_bats": False,
         "allow_spikes": True,
         "tame_firebar": False,
+        "allow_ninjas": False,
+        "ice_theme": False,
         "pool": [
             "rolling_terraces",
             "stepped_ridge",
@@ -793,6 +1553,8 @@ FLAT_THEMES: dict[str, dict] = {
         "allow_bats": True,
         "allow_spikes": True,
         "tame_firebar": False,
+        "allow_ninjas": False,
+        "ice_theme": False,
         "pool": [
             "stepped_ridge",
             "broken_viaduct",
@@ -811,6 +1573,8 @@ FLAT_THEMES: dict[str, dict] = {
         "allow_bats": True,
         "allow_spikes": True,
         "tame_firebar": True,
+        "allow_ninjas": False,
+        "ice_theme": False,
         "pool": [
             "rolling_terraces",
             "ziggurat_keep",
@@ -822,59 +1586,130 @@ FLAT_THEMES: dict[str, dict] = {
             "floating_isles",
         ],
     },
-    # Stage 5: Ashen Market — sawblades, rooftop lanes, cracked-block gates, dash-to-wall-climb
+    # Stage 5: Frost Temple (Z0 & Z1) — Ice Biome II: moving track lifts, side bumpers, split fortress, crumble sky runs!
     "market": {
         "allow_haz": True,
         "allow_archers": True,
         "allow_bats": True,
         "allow_spikes": True,
         "tame_firebar": False,
+        "allow_ninjas": True,
+        "ice_theme": True,
         "pool": [
+            "elevator_fortress",
+            "split_castle",
             "rooftop_lanes",
+            "switchback_gallery",
+            "crystal_dash_chain",
+            "crumble_sprint",
             "saw_catwalk",
-            "cracked_breach",
-            "archer_bastion",
-            "dash_to_wall_climb",
-            "gatehouse_gauntlet",
-            "spike_hurdles",
         ],
     },
-    # Stage 7: Tiger Lair — underground caverns, firebars, saws, dash chasm
+    "frost_outer": {
+        "allow_haz": True,
+        "allow_archers": True,
+        "allow_bats": True,
+        "allow_spikes": True,
+        "tame_firebar": False,
+        "allow_ninjas": True,
+        "ice_theme": True,
+        "pool": [
+            "ice_momentum_run",
+            "spring_vault",
+            "floating_isles",
+            "overhang_lip_climb",
+            "strawberry_alcove",
+            "dash_chasm",
+            "bumper_pinball_chasm",
+        ],
+    },
+    # Stage 7: Tiger Lair (Z0 & Z1, Bank 52 Hell Biome) — Z0 Spike/Stalactite Cavern vs Z1 Firebar/Breach Catacombs
+    "lair_outer": {
+        "allow_haz": True,
+        "allow_archers": True,
+        "allow_bats": True,
+        "allow_spikes": True,
+        "tame_firebar": False,
+        "allow_ninjas": True,
+        "ice_theme": False,
+        "pool": [
+            "icicle_gauntlet",
+            "spike_pillar_gauntlet",
+            "low_ceil_hyper",
+            "stalactite_cavern",
+            "vsaw_chimney",
+            "spike_hurdles",
+            "broken_viaduct",
+        ],
+    },
     "lair": {
         "allow_haz": True,
         "allow_archers": True,
         "allow_bats": True,
         "allow_spikes": True,
         "tame_firebar": False,
+        "allow_ninjas": True,
+        "ice_theme": False,
         "pool": [
-            "stalactite_cavern",
             "firebar_crossing",
             "cracked_breach",
-            "saw_catwalk",
-            "dash_chasm",
-            "wall_jump_chimney",
+            "wall_bounce_abyss",
+            "archer_bastion",
             "gatehouse_gauntlet",
+            "air_breach_dash",
+            "courtyard_ambush",
         ],
     },
-    # Stage 8: Crimson Keep — full arsenal: dual hazards, dash-to-wall-climb, wall-jump chimney
+    # Stage 8: Crimson Keep (Z0 & Z1, Bank 52 Hell Biome) — Z0 Moving-Lift Terraces vs Z1 Saw/Chimney Pinball Fortress
+    "keep_outer": {
+        "allow_haz": True,
+        "allow_archers": True,
+        "allow_bats": True,
+        "allow_spikes": True,
+        "tame_firebar": False,
+        "allow_ninjas": True,
+        "ice_theme": False,
+        "pool": [
+            "moving_lift_chasm",
+            "crumble_sky_run",
+            "twin_piers",
+            "stepped_ridge",
+            "dash_to_wall_climb",
+            "ziggurat_keep",
+            "rolling_terraces",
+        ],
+    },
     "keep": {
         "allow_haz": True,
         "allow_archers": True,
         "allow_bats": True,
         "allow_spikes": True,
         "tame_firebar": False,
+        "allow_ninjas": True,
+        "ice_theme": False,
         "pool": [
-            "archer_bastion",
-            "firebar_crossing",
             "saw_catwalk",
-            "rooftop_lanes",
-            "dash_to_wall_climb",
             "wall_jump_chimney",
-            "dash_chasm",
-            "switchback_gallery",
+            "bumper_pinball_chasm",
+            "crystal_dash_chain",
+            "crumble_sprint",
+            "air_breach_dash",
+            "vsaw_chimney",
         ],
     },
 }
+
+
+_WIDE_SETPIECES = {
+    "moving_lift_chasm",
+    "elevator_fortress",
+    "onoff_archery_room",
+    "bumper_pinball_chasm",
+    "icicle_gauntlet",
+    "split_castle",
+    "crumble_sky_run",
+}
+_GATE_SETPIECES = {"target_switch_gate", "onoff_archery_room"}
 
 
 def generate_flat_world_v3(
@@ -885,7 +1720,7 @@ def generate_flat_world_v3(
     recipe: str,
     total_stages: int = 11,
     history: list | None = None,
-    max_attempts: int = 40,
+    max_attempts: int = 45,
     portal_exit: bool = False,
 ) -> GeneratedStage:
     theme_cfg = FLAT_THEMES[recipe]
@@ -895,6 +1730,7 @@ def generate_flat_world_v3(
     hist_fps = [ensure_fingerprint(h) for h in history] if history else []
     last_err = ""
     best: tuple[float, GeneratedStage] | None = None
+    valid_cnt = 0
 
     for attempt in range(max_attempts):
         sub_seed = seed + attempt * 9973
@@ -913,50 +1749,65 @@ def generate_flat_world_v3(
         prev_name = ""
         pool = list(theme_cfg["pool"])
 
-        # Force signature hazard/movement setpieces per stage
+        # Force signature Multiverse / SMB / Celeste macro-rooms per stage!
         forced: list[str] = []
         if recipe == "citadel":
             forced.append("wall_jump_chimney")
         elif recipe == "valley":
             forced.extend(["firebar_crossing", "dash_chasm", "twin_piers"])
-        elif recipe == "lair":
-            forced.extend(["stalactite_cavern", "firebar_crossing", "dash_chasm"])
-        elif recipe == "keep":
-            forced.extend(["firebar_crossing", "dash_to_wall_climb", "saw_catwalk"])
         elif recipe == "market":
-            forced.extend(["saw_catwalk", "dash_to_wall_climb", "rooftop_lanes"])
+            forced.extend(["elevator_fortress", "split_castle", "rooftop_lanes", "switchback_gallery"])
+        elif recipe == "frost_outer":
+            forced.extend(["ice_momentum_run", "spring_vault", "floating_isles", "overhang_lip_climb"])
+        elif recipe == "lair_outer":
+            forced.extend(["icicle_gauntlet", "spike_pillar_gauntlet", "low_ceil_hyper", "stalactite_cavern"])
+        elif recipe == "lair":
+            forced.extend(["firebar_crossing", "cracked_breach", "wall_bounce_abyss", "archer_bastion"])
+        elif recipe == "keep_outer":
+            forced.extend(["moving_lift_chasm", "crumble_sky_run", "twin_piers", "ziggurat_keep"])
+        elif recipe == "keep":
+            forced.extend(["saw_catwalk", "wall_jump_chimney", "bumper_pinball_chasm", "crystal_dash_chain"])
 
+        gate_used = False
         while limit - c >= 18:
             rem = limit - c
-            if rem <= 28:
-                sp_w = rem
-            elif rem <= 36:
-                sp_w = rem // 2
-            else:
-                sp_w = rng.randint(18, min(26, rem - 18))
-
-            # Pick next setpiece (no consecutive repeats, cap repeats <= 2)
-            if forced and c >= 30:
+            # Pick next setpiece first so wide macro-rooms get generous widths (24..32 cols)!
+            if forced and c >= 24:
                 cand_name = forced.pop(0)
             else:
                 cands = [
                     p
                     for p in pool
-                    if p != prev_name and counts.get(p, 0) < 2
+                    if p != prev_name
+                    and (not gate_used or p not in _GATE_SETPIECES)
+                    and counts.get(p, 0) < (1 if p in _GATE_SETPIECES else 2)
                 ]
                 if not cands:
-                    cands = [p for p in pool if p != prev_name] or pool
+                    cands = [p for p in pool if p != prev_name and p not in _GATE_SETPIECES] or pool
                 cand_name = rng.choice(cands)
+            if cand_name in _GATE_SETPIECES:
+                gate_used = True
+
+            if rem <= 30:
+                sp_w = rem
+            elif rem <= 42:
+                sp_w = rem // 2
+            elif cand_name in _WIDE_SETPIECES:
+                sp_w = rng.randint(24, min(32, rem - 18))
+            else:
+                sp_w = rng.randint(18, min(25, rem - 18))
 
             progress = c / max(1, boss_col)
             local_diff = min(1.0, max(0.1, camp_d * 0.7 + progress * 0.35))
+            # Keep the final approach within smooth step-down height of the boss doorway
+            cur_r_min = 14 if (boss_col - (c + sp_w) <= 24) else 6
             ctx = _Ctx(
                 w=w,
                 rng=rng,
                 c_start=c,
                 width=sp_w,
                 r=r,
-                r_min=6,
+                r_min=cur_r_min,
                 r_max=22,
                 dir_sign=1,
                 diff=local_diff,
@@ -965,6 +1816,8 @@ def generate_flat_world_v3(
                 allow_bats=theme_cfg["allow_bats"],
                 allow_spikes=theme_cfg["allow_spikes"],
                 tame_firebar=theme_cfg["tame_firebar"],
+                allow_ninjas=theme_cfg.get("allow_ninjas", False),
+                ice_theme=theme_cfg.get("ice_theme", False),
             )
             exit_r = SETPIECES[cand_name](ctx)
             w.note(cand_name, c, c + sp_w - 1, r, exit_r, diff=local_diff)
@@ -973,24 +1826,23 @@ def generate_flat_world_v3(
             r = exit_r
             c += sp_w
 
-        # Smooth landing runway into the boss chamber
-        while r < boss_row and c < boss_col - 5:
-            r = min(boss_row, r + 3)
-            w.ground(c, c + 4, r)
-            c += 5
-        if r > boss_row:
-            r = boss_row
+        # Smooth landing runway into the boss chamber (guarantees walkable approach at boss_row)
+        while r < boss_row and c < boss_col - 4:
+            r = min(boss_row, r + 4)
+            step_end = min(boss_col - 4, c + 3)
+            w.ground(c, step_end, r)
+            c = step_end + 1
         if c < boss_col:
             w.ground(c, boss_col - 1, boss_row)
+        w.clear_rect(boss_col - 3, boss_col, max(2, boss_row - 6), boss_row - 1)
 
         _decorate_background(w.cv, rng, stage_idx, boss_col=boss_col)
         enemies = _prune(w.enemies, MAX_ENEMIES)
-        hazards = w.hazards[:MAX_HAZARDS]
-        pickups = w.pickups[:MAX_PICKUPS]
+        hazards = _prune_hazards(w.hazards, MAX_HAZARDS)
+        pickups = _prune_pickups(w.pickups, MAX_PICKUPS)
         rows_out = ["".join(row) for row in w.cv]
         grid = TileGrid(rows_out)
 
-        # Stage 0 stays pure run+jump; stages 1+ unlock dash & spiked/spike-free wall-jumps
         use_complex = stage_idx >= 1
         goal_c = (boss_col + 6) if portal_exit else boss_col
         val = validate_level(
@@ -1001,28 +1853,35 @@ def generate_flat_world_v3(
             allow_walljump=use_complex,
             enemies=tuple(enemies),
             hazards=tuple(hazards),
+            pickups=tuple(pickups),
         )
         if not val.passed:
             last_err = val.reason
             continue
-        if stage_idx >= 4:
-            chks = _pick_two_checkpoints(grid, val, boss_col, hazards, enemies)
-            if chks is None:
-                last_err = "no checkpoint"
+
+        # Second-half SMB/Celeste skill-floor gate: stages 6+ must require tech!
+        if stage_idx >= 6:
+            tech_hops = sum(1 for e in val.path_edges if e.move_class in ("DASH", "WALLJUMP", "PRECISION"))
+            if tech_hops < 2:
+                last_err = f"too gentle for late stage ({tech_hops} tech hops)"
                 continue
-            chk, chk2 = chks
+
+        # Strictly one checkpoint per stage (~20s before the boss in Zone 1; Zone 0 -> Portal is already the midpoint save).
+        if portal_exit:
+            chk, chk2, chk3 = (0, 0), (0, 0), (0, 0)
         else:
-            chk_one = _pick_checkpoint(grid, val, boss_col, hazards, enemies)
+            chk_one = _pick_checkpoint(grid, val, boss_col, hazards, enemies, target_prog=0.68)
             if chk_one is None:
                 last_err = "no checkpoint"
                 continue
-            chk, chk2 = chk_one, (0, 0)
+            chk, chk2, chk3 = chk_one, (0, 0), (0, 0)
         perr = _place_guaranteed_pickups(pickups, grid, val, boss_col, hazards, camp_d)
         if perr:
             last_err = perr
             continue
-        if len(enemies) < 5:
-            last_err = "too few enemies"
+        min_en = 2 if stage_idx >= 4 else 5
+        if len(enemies) < min_en or (len(enemies) + len(hazards) < 5):
+            last_err = f"too few enemies/hazards ({len(enemies)}/{len(hazards)})"
             continue
         if stage_idx >= 3 and len(hazards) < 1:
             last_err = "needs hazard"
@@ -1047,14 +1906,16 @@ def generate_flat_world_v3(
             strict_passed=True,
             archetype=f"v3:{recipe}",
             checkpoint2=chk2,
+            checkpoint3=chk3,
             has_portal=portal_exit,
         )
         if not hist_fps:
             return stage
+        valid_cnt += 1
         nov = novelty(extract_fingerprint(stage), hist_fps)
         if best is None or nov > best[0]:
             best = (nov, stage)
-        if nov >= 0.35 or attempt >= max_attempts - 1:
+        if nov >= 0.45 or valid_cnt >= 6 or attempt >= max_attempts - 1:
             break
 
     if best is not None:
@@ -1063,12 +1924,57 @@ def generate_flat_world_v3(
 
 
 # ---------------------------------------------------------------------------
-# Procedural Tall Multi-Floor Serpentine Generator (v3)
+# Procedural Tall + Wide Multi-Floor Serpentine Generator (v3 SMB/Celeste)
 # ---------------------------------------------------------------------------
 
-def _connect_climb(w: WorldV3, rng: random.Random, c0: int, c1: int, r_bot: int, r_top: int) -> None:
-    """Connect r_bot -> r_top inside [c0..c1] using alternating one-way ledges (no wall-jump needed)."""
+def _connect_climb(
+    w: WorldV3,
+    rng: random.Random,
+    c0: int,
+    c1: int,
+    r_bot: int,
+    r_top: int,
+    spiked: bool = False,
+    allow_vsaw: bool = False,
+) -> None:
+    """Connect r_bot -> r_top inside [c0..c1].
+
+    Early stages: alternating one-way ledges.
+    Late SMB/Celeste stages (`spiked=True`): spring-launch + alternating wall-kick
+    shelves trimmed with directional `<`/`>` wall spikes and optional vertical saw!
+    """
     width = c1 - c0 + 1
+    if spiked and width >= 6 and (r_bot - r_top) >= 10:
+        # Spring starter + alternating one-way/crumble ledges trimmed with
+        # directional `<`/`>` wall spikes guarding the opposite lower wall!
+        w.spring(c0 + width // 2, r_bot)
+        rung_w = max(3, min(4, width - 3))
+        r = r_bot - 4
+        i = 0
+        while r > r_top + 1:
+            if i % 2 == 0:
+                if i % 4 == 2:
+                    w.crumble(c0 + 1, c0 + 2, r)
+                else:
+                    w.oneway(c0, c0 + rung_w - 1, r)
+                if r >= r_top + 3 and r <= r_bot - 4:
+                    w.put(r, c1, "<")
+            else:
+                if i % 4 == 3:
+                    w.crumble(c1 - 2, c1 - 1, r)
+                else:
+                    w.oneway(c1 - rung_w + 1, c1, r)
+                if r >= r_top + 3 and r <= r_bot - 4:
+                    w.put(r, c0, ">")
+            r -= 3
+            i += 1
+        w.oneway(c0, c1, r_top)
+        if allow_vsaw and width >= 7 and rng.random() < 0.55:
+            w.vsaw(c0 + width // 2, r_top + 2, r_bot - 2, speed=1)
+        elif rng.random() < 0.5:
+            w.vbat(c0 + width // 2, r_top + 2, r_bot - 2)
+        return
+
     rung_w = max(4, min(6, width - 2))
     r = r_bot - 3
     i = 0
@@ -1084,56 +1990,140 @@ def _connect_climb(w: WorldV3, rng: random.Random, c0: int, c1: int, r_bot: int,
         w.vbat(c0 + width // 2, r_top + 2, r_bot - 1)
 
 
-def _connect_drop(w: WorldV3, c0: int, c1: int, r_top: int, r_bot: int) -> None:
-    """Safe multi-ledge drop chute from r_top down to r_bot (no spikes, no blind drops)."""
+def _connect_drop(
+    w: WorldV3,
+    c0: int,
+    c1: int,
+    r_top: int,
+    r_bot: int,
+    spiked: bool = False,
+) -> None:
+    """Drop chute from r_top down to r_bot; late stages add SMB spike-tooth slalom walls."""
     width = c1 - c0 + 1
-    shelf_w = max(4, width // 2)
-    r = r_top + 7
+    shelf_w = max(3, width // 2)
+    r = r_top + 6
     i = 0
-    while r <= r_bot - 4:
+    while r <= r_bot - 5:
         if i % 2 == 0:
             w.oneway(c0, c0 + shelf_w - 1, r)
+            if spiked and width >= 6:
+                w.put(r - 2, c1, "<")
         else:
             w.oneway(c1 - shelf_w + 1, c1, r)
-        r += 7
+            if spiked and width >= 6:
+                w.put(r - 2, c0, ">")
+        r += 6 if spiked else 7
         i += 1
 
 
 TALL_PLANS: dict[str, dict] = {
-    "spire_tower": {
+    "spire_approach": {
         "n_floors": 3,
-        "pool": ["stepped_ridge", "saw_catwalk", "wall_jump_chimney", "ziggurat_keep"],
+        "pool": ["floating_isles", "ice_momentum_run", "strawberry_alcove", "stepped_ridge", "spring_vault", "rolling_terraces"],
         "plunge": False,
         "climb_label": "spire_stairs",
         "drop_label": "spire_drop",
+        "ice_theme": True,
+        "tall_arch": "sky_climb",
     },
-    "sky_shrine": {
-        "n_floors": 4,
-        "pool": ["broken_viaduct", "floating_isles", "firebar_crossing", "courtyard_ambush"],
+    "spire_tower": {
+        "n_floors": 3,
+        "pool": ["bumper_pinball_chasm", "overhang_lip_climb", "dash_to_wall_climb", "saw_catwalk", "switchback_gallery", "crumble_sprint"],
+        "plunge": False,
+        "climb_label": "spire_stairs",
+        "drop_label": "spire_drop",
+        "ice_theme": True,
+        "tall_arch": "open_mountain",
+    },
+    "sky_approach": {
+        "n_floors": 3,
+        "pool": ["moving_lift_chasm", "twin_piers", "crystal_dash_chain", "dash_chasm", "rooftop_lanes", "elevator_fortress"],
         "plunge": False,
         "climb_label": "sky_ascent",
         "drop_label": "sky_drop",
+        "ice_theme": True,
+        "tall_arch": "twin_peak",
     },
-    "pagoda": {
-        "n_floors": 4,
-        "pool": ["archer_bastion", "firebar_crossing", "dash_to_wall_climb", "rooftop_lanes"],
+    "sky_shrine": {
+        "n_floors": 3,
+        "pool": ["icicle_gauntlet", "split_castle", "firebar_crossing", "wall_bounce_abyss", "spike_hurdles", "broken_viaduct"],
+        "plunge": True,
+        "climb_label": "sky_ascent",
+        "drop_label": "sky_drop",
+        "ice_theme": True,
+        "tall_arch": "abyss_descent",
+    },
+    "pagoda_outer": {
+        "n_floors": 3,
+        "pool": ["low_ceil_hyper", "spike_pillar_gauntlet", "vsaw_chimney", "stalactite_cavern", "gatehouse_gauntlet", "courtyard_ambush"],
         "plunge": False,
         "climb_label": "pagoda_stairs",
         "drop_label": "pagoda_drop",
+        "ice_theme": False,
+        "tall_arch": "z_dip",
+    },
+    "pagoda": {
+        "n_floors": 4,
+        "pool": ["archer_bastion", "cracked_breach", "firebar_crossing", "ziggurat_keep", "wall_jump_chimney", "split_castle"],
+        "plunge": False,
+        "climb_label": "pagoda_stairs",
+        "drop_label": "pagoda_drop",
+        "ice_theme": False,
+        "tall_arch": "sealed_tower",
+    },
+    "ember_approach": {
+        "n_floors": 3,
+        "pool": ["ziggurat_keep", "rooftop_lanes", "floating_isles", "spring_vault", "switchback_gallery", "rolling_terraces", "strawberry_alcove"],
+        "plunge": False,
+        "climb_label": "lotus_terrace",
+        "drop_label": "lotus_cascade",
+        "ice_theme": False,
+        "tall_arch": "open_mountain",
     },
     "depths_plunge": {
         "n_floors": 4,
-        "pool": ["stalactite_cavern", "saw_catwalk", "cracked_breach", "spike_hurdles"],
+        "pool": ["icicle_gauntlet", "wall_bounce_abyss", "crumble_sky_run", "air_breach_dash", "broken_viaduct", "crystal_dash_chain"],
         "plunge": True,
         "climb_label": "cavern_chimney",
         "drop_label": "cavern_chute",
+        "ice_theme": False,
+        "tall_arch": "abyss_descent",
     },
-    "twin_palace": {
-        "n_floors": 5,
-        "pool": ["gatehouse_gauntlet", "rooftop_lanes", "firebar_crossing", "dash_chasm"],
-        "plunge": True,
+    "winter_approach": {
+        "n_floors": 3,
+        "pool": ["elevator_fortress", "bumper_pinball_chasm", "moving_lift_chasm", "overhang_lip_climb", "ice_momentum_run", "dash_chasm"],
+        "plunge": False,
         "climb_label": "palace_belfry",
         "drop_label": "palace_chute",
+        "ice_theme": True,
+        "tall_arch": "sky_climb",
+    },
+    "twin_palace": {
+        "n_floors": 4,
+        "pool": ["twin_piers", "firebar_crossing", "crumble_sprint", "spike_pillar_gauntlet", "dash_to_wall_climb", "crystal_dash_chain", "saw_catwalk"],
+        "plunge": False,
+        "climb_label": "palace_belfry",
+        "drop_label": "palace_chute",
+        "ice_theme": True,
+        "tall_arch": "open_mountain",
+    },
+    "summit_approach": {
+        "n_floors": 3,
+        "pool": ["low_ceil_hyper", "vsaw_chimney", "air_breach_dash", "cracked_breach", "wall_bounce_abyss", "spike_hurdles", "wall_jump_chimney"],
+        "plunge": False,
+        "climb_label": "summit_chimney",
+        "drop_label": "summit_chute",
+        "ice_theme": False,
+        "tall_arch": "z_dip",
+    },
+    "celeste_summit": {
+        "n_floors": 4,
+        "pool": ["crystal_dash_chain", "saw_catwalk", "firebar_crossing", "moving_lift_chasm", "bumper_pinball_chasm", "icicle_gauntlet", "crumble_sky_run"],
+        "plunge": False,
+        "climb_label": "summit_chimney",
+        "drop_label": "summit_chute",
+        "ice_theme": False,
+        "tall_arch": "sealed_tower",
     },
 }
 
@@ -1147,13 +2137,15 @@ def generate_tall_world_v3(
     total_stages: int = 11,
     need_firebar: bool = False,
     history: list | None = None,
-    max_attempts: int = 20,
+    max_attempts: int = 28,
     portal_exit: bool = False,
     boss_chamber_idx: int = 0,
 ) -> GeneratedStage:
-    assert (cols <= 64 and rows <= 96) or (cols <= 128 and rows <= 52), (
-        f"tall/hybrid stage cap is 96x64 or 52x128, got {rows}x{cols}"
-    )
+    assert (
+        (cols <= 64 and rows <= 96)
+        or (cols <= 96 and rows <= 68)
+        or (cols <= 128 and rows <= 52)
+    ), f"tall/wide stage cap is 96x64, 68x96, or 52x128, got {rows}x{cols}"
     cfg = TALL_PLANS[plan]
     camp_d = campaign_difficulty(stage_idx, total_stages)
     if portal_exit:
@@ -1163,163 +2155,311 @@ def generate_tall_world_v3(
     hist_fps = [ensure_fingerprint(h) for h in history] if history else []
     last_err = ""
     best: tuple[float, GeneratedStage] | None = None
+    valid_cnt = 0
+    spiked_tall = stage_idx >= 5
+    ice_theme = cfg.get("ice_theme", False)
+    tall_arch = cfg.get("tall_arch", "z_dip" if (rows <= 52 and cols > 64) else "sealed_tower")
 
     for attempt in range(max_attempts):
         sub_seed = seed + attempt * 9973
         rng = random.Random(sub_seed)
-        start_r = rows - 26
+        if tall_arch == "abyss_descent":
+            start_r = 12
+        elif tall_arch == "open_mountain":
+            start_r = rows - 10
+        else:
+            start_r = rows - 26
         w = WorldV3(rng, cols, rows, flat=False, theme=1)
-        _stamp_mixed_intro(w.cv, stage_idx, rows)
+        _stamp_mixed_intro(w.cv, stage_idx, rows, floor_row=start_r)
 
         n_floors = cfg["n_floors"]
         pool = list(cfg["pool"])
 
-        # Compute clean non-overlapping floor row sequence ending at usable_bot (screen y=200!)
         usable_top = 12
         usable_bot = (rows - 10) if portal_exit else (rows - 5)
-        if cols > 64 and rows <= 52:
-            # Hybrid 2D (128x52): 3 full-width floors weaving across all 4x2 screens into full arena!
-            floor_rows = [start_r, 12, usable_bot]
-        elif plan == "twin_palace":
-            # Ascend 4 floors (70 -> 50 -> 30 -> 14), then plunge down West chute to cellar -> Boss!
-            floor_rows = [start_r, start_r - 18, start_r - 36, 14, usable_bot]
-        elif plan == "pagoda":
-            # Ascend 3 pagoda stories -> plunge down West chute to ground floor -> Boss!
-            floor_rows = [start_r, 34, 14, usable_bot]
-        elif cfg["plunge"] and n_floors >= 4:
-            # Start at start_r, plunge down, ascend to usable_top, then plunge down to arena floor!
-            floor_rows = [start_r, max(start_r + 12, usable_bot - 12), usable_top, usable_bot]
-        else:
-            # Clean climb up, ending at usable_bot into the full-screen boss chamber
-            span = max(12, start_r - usable_top)
-            step_r = max(11, span // max(1, n_floors - 1))
-            floor_rows = [start_r - i * step_r for i in range(n_floors)]
-            floor_rows = [max(usable_top, fr) for fr in floor_rows]
-            floor_rows[-1] = usable_bot
-
-        # Travel directions alternate L->R (+1) and R->L (-1)
-        left_edge = 8 if cols > 64 else 3
-        right_edge = arena_c0 - 2
-        shaft_w = 7 if cols > 64 else 5
+        shaft_w = 6
+        chute_w = 6
+        div_c = arena_c0 - chute_w - 2  # Solid vertical wall sealing boss drop chute (when used)
         prev_sp = ""
-        floor_dir = 1
+        sw_used = False
 
-        # Bridge intro col 6 -> start of floor 0
-        w.run_floor(7, max(left_edge, 8), start_r)
-
-        for fi, fr in enumerate(floor_rows):
-            is_last = fi == len(floor_rows) - 1
-            has_next = not is_last
-            f_left = 8 if fi == 0 else left_edge
-
-            # Determine horizontal traversal span [c_a .. c_b] for this floor
-            if floor_dir == 1:
-                c_a = f_left if fi == 0 else f_left + shaft_w
-                c_b = right_edge if is_last else right_edge - shaft_w
-                entry_c = f_left
-                exit_c = right_edge
-            else:
-                c_a = right_edge - shaft_w
-                c_b = f_left + shaft_w
-                entry_c = right_edge
-                exit_c = f_left
-
-            # On plunge/hybrid plans, keep the west shaft (f_left..f_left+shaft_w-1)
-            # passable via a partial one-way + open drop gap so climbs/drops pass cleanly!
-            if (cfg["plunge"] or (cols > 64 and rows <= 52) or plan == "pagoda") and fi < len(floor_rows) - 2 and floor_dir == 1:
-                c_a = max(c_a, f_left + shaft_w)
-                w.clear_rect(f_left, c_a - 1, fr, fr + 2)
-                w.oneway(f_left, f_left + 2, fr)
-            elif fi == 0:
-                w.run_floor(f_left, c_a + 1, fr)
-            elif floor_dir == 1:
-                w.oneway(f_left, c_a, fr)
-            else:
-                w.oneway(c_a, right_edge, fr)
-
-            # Place 1-4 setpieces along this floor depending on horizontal span
-            hor_len = abs(c_b - c_a) + 1
-            if hor_len < 32:
+        def _place_span(
+            c_from: int, c_to: int, start_row: int, direction: int, fi_norm: float,
+            r_max_cap: int | None = None,
+            r_min_cap: int | None = None,
+        ) -> int:
+            nonlocal prev_sp, sw_used
+            hor_len = abs(c_to - c_from) + 1
+            if hor_len < 36:
                 seg_widths = [hor_len]
             else:
                 n_segs = max(2, hor_len // 24)
                 base_w = hor_len // n_segs
                 seg_widths = [base_w] * (n_segs - 1) + [hor_len - base_w * (n_segs - 1)]
-            cur_c = c_a
-            cur_r = fr
+            cur_c = c_from
+            cur_r = start_row
             for si, sw in enumerate(seg_widths):
-                if sw < 12:
-                    w.run_floor(cur_c, c_b, cur_r)
-                    cur_c = c_b
+                if sw < 14:
+                    w.run_floor(cur_c, c_to, cur_r)
                     break
-                cands = [p for p in pool if p != prev_sp]
-                if plan == "twin_palace" and fi == 0:
-                    cands = [p for p in cands if p not in ("firebar_crossing", "dash_chasm")] or ["gatehouse_gauntlet"]
+                cands = [
+                    p for p in pool
+                    if p != prev_sp and (not sw_used or p not in _GATE_SETPIECES)
+                ]
                 sp_name = rng.choice(cands or pool)
-                if need_firebar and fi == 1 and si == 0 and "firebar_crossing" in pool:
+                if need_firebar and fi_norm >= 0.3 and si == 0 and "firebar_crossing" in pool and not any(h.kind == HZ_FIREBAR for h in w.hazards):
                     sp_name = "firebar_crossing"
+                if sp_name in _GATE_SETPIECES:
+                    sw_used = True
                 prev_sp = sp_name
+                rmin = max(4, cur_r - 8)
+                if r_min_cap is not None:
+                    rmin = max(rmin, r_min_cap)
+                rmax = min(rows - 4, cur_r + 3)
+                if r_max_cap is not None:
+                    rmax = min(rmax, r_max_cap)
                 ctx = _Ctx(
                     w=w,
                     rng=rng,
                     c_start=cur_c,
                     width=sw,
                     r=cur_r,
-                    r_min=max(4, cur_r - 9),
-                    r_max=min(rows - 4, cur_r + 3),
-                    dir_sign=floor_dir,
-                    diff=min(1.0, camp_d * 0.75 + 0.25 * (fi / max(1, n_floors - 1))),
+                    r_min=rmin,
+                    r_max=rmax,
+                    dir_sign=direction,
+                    diff=min(1.0, camp_d * 0.75 + 0.25 * fi_norm),
                     allow_haz=True,
                     allow_archers=True,
                     allow_bats=True,
-                    allow_spikes=False,  # keep tall floors pit/spike-free so vertical drops stay safe
+                    allow_spikes=spiked_tall,
                     tame_firebar=False,
+                    allow_ninjas=(stage_idx >= 4),
+                    ice_theme=ice_theme,
                 )
                 cur_r = SETPIECES[sp_name](ctx)
-                w.note(sp_name, cur_c, cur_c + floor_dir * (sw - 1), cur_r, cur_r, diff=ctx.diff)
-                cur_c += floor_dir * sw
+                w.note(sp_name, cur_c, cur_c + direction * (sw - 1), cur_r, cur_r, diff=ctx.diff)
+                cur_c += direction * sw
+            return cur_r
 
-            # Connector to next floor
-            if has_next:
-                next_fr = floor_rows[fi + 1]
-                if floor_dir == 1:
-                    sh_c0, sh_c1 = right_edge - shaft_w + 1, right_edge
-                    w.wall(right_edge + 1, min(cur_r, next_fr), max(cur_r, next_fr), ch="|")
-                else:
-                    sh_c0, sh_c1 = f_left, f_left + shaft_w - 1
-                    # Never wall over the intro exit at start_r
-                    w_bot = min(max(cur_r, next_fr), start_r - 5) if max(cur_r, next_fr) >= start_r - 4 else max(cur_r, next_fr)
-                    if min(cur_r, next_fr) <= w_bot:
-                        w.wall(f_left - 1, min(cur_r, next_fr), w_bot, ch="|")
+        # Bridge intro col 6 -> col 8
+        w.run_floor(7, 8, start_r)
 
-                if next_fr < cur_r:
-                    w.oneway(sh_c0, sh_c1, cur_r)
-                    _connect_climb(w, rng, sh_c0, sh_c1, cur_r, next_fr)
-                    w.note(cfg["climb_label"], sh_c0, sh_c1, cur_r, next_fr)
-                else:
-                    _connect_drop(w, sh_c0, sh_c1, cur_r, next_fr)
-                    w.note(cfg["drop_label"], sh_c0, sh_c1, cur_r, next_fr)
+        if tall_arch == "open_mountain":
+            # Pure Celeste Open-Air Mountain Ascent (ZERO grey shafts!):
+            # Bottom-left start -> Mid Elevator/Spring Ascent -> High Floating Archipelago -> Cloud Cascade to Arena!
+            r_mid = max(usable_top + 8, rows // 2 - 2)
+            mid_c = max(32, (8 + arena_c0) // 2 - 6)
+            # Tier 0: Foothills (L->R, 8 .. mid_c - 6 at start_r)
+            r0 = _place_span(8, mid_c - 6, start_r, +1, 0.15, r_min_cap=r_mid + 6)
+            # Open-Air Vertical Elevator Lift + Spring Stepping Stones (mid_c - 5 .. mid_c + 1): r0 -> r_mid
+            w.run_floor(mid_c - 6, mid_c - 4, r0)
+            w.vplat(mid_c - 3, r_mid, r0, speed=-1)
+            # Backup side cloud steps beside elevator so speedrunners can wall-kick/spring-climb too!
+            step_r = r0 - 5
+            si = 0
+            while step_r > r_mid + 2:
+                sc = (mid_c + 1) if (si % 2 == 0) else (mid_c - 5)
+                w.oneway(sc, sc + 2, step_r)
+                if si == 0:
+                    w.spring(sc + 1, step_r)
+                step_r -= 6
+                si += 1
+            w.note(cfg["climb_label"], mid_c - 5, mid_c + 2, r0, r_mid)
+
+            # Tier 1: High Floating Mountain Ridge (L->R, mid_c + 2 .. arena_c0 - 11 at r_mid)
+            w.run_floor(mid_c, mid_c + 2, r_mid)
+            r1 = _place_span(mid_c + 3, arena_c0 - 11, r_mid, +1, 0.65, r_max_cap=r_mid + 5)
+
+            # Open-Air Cloud Cascade down into Arena doorway (ZERO inner vertical wall!)
+            c_cur = arena_c0 - 10
+            r_cur = r1
+            w.deck(c_cur - 1, c_cur + 1, r_cur, thick=1, ch="=")
+            w.crystal(c_cur + 3, max(4, r_cur - 2))
+            w.bat(mid_c + 2, arena_c0 - 12, max(4, r_mid - 4))
+            if stage_idx >= 3:
+                w.saw(mid_c + 6, min(arena_c0 - 14, mid_c + 24), max(6, r_mid - 1), speed=1)
+                w.vsaw(mid_c + 3, max(4, r_mid - 6), min(rows - 4, r_mid + 3), speed=1)
+            while r_cur < usable_bot - 5:
+                r_cur = min(usable_bot - 3, r_cur + 7)
+                c_pad = min(arena_c0 - 4, c_cur + 2)
+                w.oneway(c_pad, c_pad + 2, r_cur)
+                c_cur = c_pad
+            w.note(cfg["drop_label"], arena_c0 - 10, arena_c0 - 2, r1, usable_bot)
+
+        elif tall_arch == "abyss_descent":
+            # Top-to-Bottom 3-Tier Sealed Subterranean Labyrinth Descent (start_r=12 -> bottom!)
+            east_c1 = arena_c0 - 2
+            east_c0 = east_c1 - shaft_w + 1
+            r_mid = 29 if rows <= 52 else 34
+            r_low = (rows - 9) if portal_exit else (rows - 6)
+
+            # Tier 0 (Top, r=12, L->R: 8 .. east_c0 - 1)
+            r0 = _place_span(8, east_c0 - 1, start_r, +1, 0.15, r_max_cap=start_r + 3)
+            # East Sealed Drop Chute (east_c0 .. east_c1): r0 -> r_mid
+            w.deck(8, east_c0 - 1, r_mid - 9, thick=1, ch="%")  # Solid rock ceiling sealing Tier 1!
+            _connect_drop(w, east_c0, east_c1, r0, r_mid, spiked=True)
+            w.note(cfg["drop_label"], east_c0, east_c1, r0, r_mid)
+            w.run_floor(east_c0 - 1, east_c1, r_mid)
+
+            # Tier 1 (Mid, r=r_mid, R->L: east_c0 - 2 .. 8 + shaft_w)
+            w_c0, w_c1 = 8, 8 + shaft_w - 1
+            r1 = _place_span(east_c0 - 2, w_c1 + 1, r_mid, -1, 0.50, r_min_cap=r_mid - 3, r_max_cap=r_mid + 2)
+            # West Sealed Drop Chute (w_c0 .. w_c1): r1 -> r_low
+            w.deck(w_c1 + 1, east_c1, r_low - 9, thick=1, ch="%")  # Solid rock ceiling sealing Tier 2!
+            w.wall(7, r1, r_low, ch="|")
+            _connect_drop(w, w_c0, w_c1, r1, r_low, spiked=True)
+            w.note(cfg["drop_label"], w_c0, w_c1, r1, r_low)
+            w.run_floor(w_c0, w_c1 + 2, r_low)
+
+            # Tier 2 (Deep Cavern Sprint, r=r_low, L->R: w_c1 + 3 .. arena_c0 - 4) straight into Portal/Boss!
+            r2 = _place_span(w_c1 + 3, arena_c0 - 4, r_low, +1, 0.85, r_min_cap=r_low - 3, r_max_cap=r_low + 1)
+            if stage_idx >= 4:
+                w.saw(w_c1 + 8, min(arena_c0 - 8, w_c1 + 26), max(8, r_low - 1), speed=1)
+            w.run_floor(arena_c0 - 4, arena_c0 - 2, r2)
+            if r2 > usable_bot + 2:
+                w.oneway(arena_c0 - 4, arena_c0 - 2, (r2 + usable_bot) // 2)
+
+        elif tall_arch == "sky_climb":
+            # 128x52 Sky-Climb: Early West Ascent -> High-Altitude 2.5-Screen Skyway -> Deep East Plunge!
+            w_c0 = 24
+            w_c1 = w_c0 + shaft_w - 1
+            w_wall = w_c1 + 1
+            r0 = _place_span(8, w_c0 - 1, start_r, +1, 0.15)
+            w.deck(w_c0, w_c1, r0, thick=2, ch="=")
+            w.wall(w_wall, usable_top + 1, rows - 1, ch="|")
+            _connect_climb(
+                w, rng, w_c0, w_c1, r0, usable_top,
+                spiked=spiked_tall, allow_vsaw=(stage_idx >= 4),
+            )
+            w.note(cfg["climb_label"], w_c0, w_c1, r0, usable_top)
+            w.deck(w_c1, w_wall + 1, usable_top, thick=1, ch="=")
+            w.run_floor(w_wall + 1, w_wall + 2, usable_top)
+
+            r_sky = _place_span(
+                w_wall + 3, div_c - 1, usable_top, +1, 0.55,
+                r_max_cap=usable_top + 7,
+            )
+            w.wall(div_c, r_sky + 1, rows - 1, ch="|")
+            w.deck(div_c - 1, div_c + 1, r_sky, thick=1, ch="=")
+            ch_c0, ch_c1 = div_c + 1, arena_c0 - 2
+            _connect_drop(w, ch_c0, ch_c1, r_sky, usable_bot, spiked=(stage_idx >= 6))
+            w.note(cfg["drop_label"], ch_c0, ch_c1, r_sky, usable_bot)
+
+        elif tall_arch == "twin_peak":
+            # Twin-Peak (adaptive to both 128x52 and 96x68): West Climb -> High Central Sky Bridge -> Deep Mid-Canyon Plunge -> Low Valley Sprint!
+            w_c0 = 20 if cols <= 96 else 24
+            w_c1 = w_c0 + shaft_w - 1
+            w_wall = w_c1 + 1
+            peak_r = usable_top + 2
+            r0 = _place_span(8, w_c0 - 1, start_r, +1, 0.12)
+            w.deck(w_c0, w_c1, r0, thick=2, ch="=")
+            w.wall(w_wall, peak_r + 1, rows - 1, ch="|")
+            _connect_climb(
+                w, rng, w_c0, w_c1, r0, peak_r,
+                spiked=spiked_tall, allow_vsaw=(stage_idx >= 4),
+            )
+            w.note(cfg["climb_label"], w_c0, w_c1, r0, peak_r)
+            w.deck(w_c1, w_wall + 1, peak_r, thick=1, ch="=")
+            w.run_floor(w_wall + 1, w_wall + 2, peak_r)
+
+            mid_drop_c0 = 62 if cols > 96 else max(w_wall + 14, (w_wall + div_c) // 2)
+            mid_drop_c1 = mid_drop_c0 + shaft_w - 1
+            r1 = _place_span(
+                w_wall + 3, mid_drop_c0 - 1, peak_r, +1, 0.42,
+                r_max_cap=peak_r + 6,
+            )
+            r_low = rows - 7
+            w.wall(mid_drop_c1 + 1, min(r1, r_low), r_low - 6, ch="|")
+            _connect_drop(w, mid_drop_c0, mid_drop_c1, r1, r_low, spiked=(stage_idx >= 6))
+            w.note(cfg["drop_label"], mid_drop_c0, mid_drop_c1, r1, r_low)
+            w.run_floor(mid_drop_c0, mid_drop_c1 + 2, r_low)
+
+            r2 = _place_span(mid_drop_c1 + 3, div_c - 1, r_low, +1, 0.78)
+            w.run_floor(div_c - 1, div_c + 1, r2)
+            if r2 > usable_bot:
+                w.oneway(div_c, div_c + 2, (r2 + usable_bot) // 2)
             else:
-                # Seal the entire boss arena divider wall except for the final floor's doorway!
-                w.wall(arena_c0 - 1, 1, rows - 1, ch="|")
-                # Final floor connects into the eastern boss arena!
-                if floor_dir == -1:
-                    # We ended on the left; add a final bridge right across to arena
-                    w.oneway(f_left, arena_c0 - 1, cur_r)
-                else:
-                    w.run_floor(min(cur_c, arena_c0 - 1), arena_c0 - 1, cur_r)
-                # Open a generous 6-tile doorway through the divider at cur_r
-                w.clear_rect(arena_c0 - 1, arena_c0 - 1, max(1, cur_r - 6), cur_r - 1)
-                w.put(cur_r, arena_c0 - 1, "-")
-                arena_floor = cur_r
+                w.oneway(div_c, div_c + 2, usable_bot)
 
-            floor_dir *= -1
+        elif tall_arch == "z_dip":
+            # 128x52 Z-Route + Mega-Climb (4x2.2 screens, 100% shortcut-proof!)
+            mid_c = max(36, (8 + div_c) // 2)
+            r0 = _place_span(8, mid_c - shaft_w, start_r, +1, 0.15)
+            r_low = rows - 7
+            w.wall(mid_c + 1, min(r0, r_low), r_low - 6, ch="|")
+            _connect_drop(w, mid_c - shaft_w + 1, mid_c, r0, r_low, spiked=(stage_idx >= 6))
+            w.note(cfg["drop_label"], mid_c - shaft_w + 1, mid_c, r0, r_low)
+            w.run_floor(mid_c - shaft_w + 1, mid_c + 2, r_low)
 
-        _stamp_mixed_arena(w.cv, arena_floor, arena_c0, cols, rows, portal=portal_exit, boss_chamber_idx=boss_chamber_idx)
+            r1 = _place_span(mid_c + 3, div_c - shaft_w - 1, r_low, +1, 0.55)
+            w.deck(div_c - shaft_w, div_c - 1, r1, thick=2, ch="=")
+            w.wall(div_c, usable_top + 1, rows - 1, ch="|")
+            _connect_climb(
+                w, rng, div_c - shaft_w, div_c - 1, r1, usable_top,
+                spiked=spiked_tall, allow_vsaw=(stage_idx >= 4),
+            )
+            w.note(cfg["climb_label"], div_c - shaft_w, div_c - 1, r1, usable_top)
+
+            w.deck(div_c - 1, div_c + 1, usable_top, thick=1, ch="=")
+            ch_c0, ch_c1 = div_c + 1, arena_c0 - 2
+            _connect_drop(w, ch_c0, ch_c1, usable_top, usable_bot, spiked=(stage_idx >= 6))
+            w.note(cfg["drop_label"], ch_c0, ch_c1, usable_top, usable_bot)
+
+        else:
+            # 96x68 (or 64x80+) TRUE SEALED 3-Floor Full-Width Fortress (ZERO floor skipping!)
+            r_mid = max(usable_top + 15, (start_r + usable_top) // 2)
+            # Floor 0 (r=start_r, L->R: 8 .. div_c - shaft_w - 1)
+            r0 = _place_span(8, div_c - shaft_w - 1, start_r, +1, 0.15, r_min_cap=r_mid + 6)
+            # Solid ceiling slab sealing Floor 0 from Floor 1 (prevents skipping Floor 1!)
+            w.deck(8, div_c - shaft_w - 1, r_mid + 3, thick=2, ch="%")
+            # East Climb 1 (div_c - shaft_w .. div_c - 1): r0 -> r_mid (Vertical Elevator Lift + Spiked Wall!)
+            w.deck(div_c - shaft_w, div_c - 1, r0, thick=2, ch="=")
+            w.wall(div_c, usable_top + 1, rows - 1, ch="|")
+            w.vplat(div_c - shaft_w + 1, r_mid, r0, speed=-1)
+            _connect_climb(
+                w, rng, div_c - shaft_w, div_c - 1, r0, r_mid,
+                spiked=spiked_tall, allow_vsaw=False,
+            )
+            w.note(cfg["climb_label"], div_c - shaft_w, div_c - 1, r0, r_mid)
+
+            # Floor 1 (r=r_mid, R->L: div_c - shaft_w - 1 .. 8 + shaft_w)
+            w.oneway(div_c - shaft_w, div_c - 1, r_mid)
+            r1 = _place_span(div_c - shaft_w - 1, 8 + shaft_w, r_mid, -1, 0.48, r_min_cap=usable_top + 6, r_max_cap=r_mid + 1)
+            # Solid ceiling slab sealing Floor 1 from Floor 2 (prevents skipping West Climb!)
+            w.deck(8 + shaft_w, div_c - 1, usable_top + 3, thick=2, ch="%")
+            # West Climb 2 (8 .. 8 + shaft_w - 1): r1 -> usable_top
+            w.deck(8, 8 + shaft_w - 1, r1, thick=2, ch="=")
+            w.wall(7, usable_top, r1, ch="|")
+            _connect_climb(
+                w, rng, 8, 8 + shaft_w - 1, r1, usable_top,
+                spiked=spiked_tall, allow_vsaw=(stage_idx >= 6),
+            )
+            w.note(cfg["climb_label"], 8, 8 + shaft_w - 1, r1, usable_top)
+
+            # Floor 2 (r=usable_top, L->R across top: 8 + shaft_w .. div_c - 1)
+            w.oneway(8, 8 + shaft_w, usable_top)
+            r2 = _place_span(8 + shaft_w, div_c - 1, usable_top, +1, 0.82, r_max_cap=usable_top + 1)
+            r_drop_top = min(r2, usable_top + 2)
+            w.deck(div_c - 1, div_c + 1, r_drop_top, thick=1, ch="=")
+            ch_c0, ch_c1 = div_c + 1, arena_c0 - 2
+            _connect_drop(w, ch_c0, ch_c1, r_drop_top, usable_bot, spiked=(stage_idx >= 6))
+            w.note(cfg["drop_label"], ch_c0, ch_c1, r_drop_top, usable_bot)
+
+        # Seal boss arena wall, stamp arena, then carve guaranteed clean floor + doorway at usable_bot!
+        w.wall(arena_c0 - 1, 1, rows - 1, ch="|")
+        arena_floor = _stamp_mixed_arena(
+            w.cv, usable_bot, arena_c0, cols, rows,
+            portal=portal_exit, boss_chamber_idx=boss_chamber_idx,
+        )
+        if tall_arch == "abyss_descent":
+            w.run_floor(arena_c0 - 4, arena_c0 + 2, arena_floor)
+        else:
+            w.run_floor(div_c + 1, arena_c0 + 2, arena_floor)
+        w.clear_rect(arena_c0 - 1, arena_c0 + 1, max(1, arena_floor - 6), arena_floor - 1)
 
         enemies = _prune(w.enemies, MAX_ENEMIES)
-        hazards = w.hazards[:MAX_HAZARDS]
-        pickups = w.pickups[:MAX_PICKUPS]
+        hazards = _prune_hazards(w.hazards, MAX_HAZARDS)
+        pickups = _prune_pickups(w.pickups, MAX_PICKUPS)
         rows_out = ["".join(r) for r in w.cv]
         grid = TileGrid(rows_out)
 
@@ -1331,28 +2471,27 @@ def generate_tall_world_v3(
             allow_walljump=True,
             enemies=tuple(enemies),
             hazards=tuple(hazards),
+            pickups=tuple(pickups),
         )
         if not val.passed:
             last_err = val.reason
             continue
-        if stage_idx >= 4:
-            chks = _pick_two_checkpoints(grid, val, goal_col, hazards, enemies)
-            if chks is None:
-                last_err = "no checkpoint"
-                continue
-            chk, chk2 = chks
+        # Strictly one checkpoint per stage (~20s before the boss in Zone 1; Zone 0 -> Portal is already the midpoint save).
+        if portal_exit:
+            chk, chk2, chk3 = (0, 0), (0, 0), (0, 0)
         else:
-            chk_one = _pick_checkpoint(grid, val, goal_col, hazards, enemies)
+            chk_one = _pick_checkpoint(grid, val, goal_col, hazards, enemies, target_prog=0.68)
             if chk_one is None:
                 last_err = "no checkpoint"
                 continue
-            chk, chk2 = chk_one, (0, 0)
+            chk, chk2, chk3 = chk_one, (0, 0), (0, 0)
         perr = _place_guaranteed_pickups(pickups, grid, val, goal_col, hazards, camp_d)
         if perr:
             last_err = perr
             continue
-        if len(enemies) < 5:
-            last_err = f"too few enemies ({len(enemies)})"
+        min_en = 1 if stage_idx >= 4 else 4
+        if len(enemies) < min_en or (len(enemies) + len(hazards) < 3):
+            last_err = f"too few enemies/hazards ({len(enemies)}/{len(hazards)})"
             continue
         if stage_idx >= 3 and len(hazards) < 1:
             last_err = "needs hazard"
@@ -1380,14 +2519,16 @@ def generate_tall_world_v3(
             strict_passed=True,
             archetype=f"v3tall:{plan}",
             checkpoint2=chk2,
+            checkpoint3=chk3,
             has_portal=portal_exit,
         )
         if not hist_fps:
             return stage
+        valid_cnt += 1
         nov = novelty(extract_fingerprint(stage), hist_fps)
         if best is None or nov > best[0]:
             best = (nov, stage)
-        if nov >= 0.35 or attempt >= max_attempts - 1:
+        if nov >= 0.45 or valid_cnt >= 6 or attempt >= max_attempts - 1:
             break
 
     if best is not None:

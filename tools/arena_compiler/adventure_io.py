@@ -20,31 +20,34 @@ import sys
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ADV_DIR = os.path.join(REPO_ROOT, "adventure")
 RLE_C = os.path.join(REPO_ROOT, "src", "adv_rle.c")
+RLE_HI_C = os.path.join(REPO_ROOT, "src", "adv_rle_hi_b9.c")
 Z0_C = os.path.join(REPO_ROOT, "src", "adv_zone0_b6.c")
+Z0_HI_C = os.path.join(REPO_ROOT, "src", "adv_zone0_hi_b6.c")
 
 STAGE_META = [
-    {"stage": 0,  "title": "SAKURA COUNTRYSIDE", "theme": "japan",      "sky": "0x21", "boss": "Daitengu"},
-    {"stage": 1,  "title": "BAMBOO HILLS",       "theme": "japan_base_front_element", "sky": "0x21", "boss": "Oni"},
-    {"stage": 2,  "title": "MOUNTAIN SHRINE",    "theme": "japan_base_front_element", "sky": "0x21", "boss": "Tsuchigumo"},
-    {"stage": 3,  "title": "DEMON SPIRE",        "theme": "hell",       "sky": "0x06", "boss": "Tamamo-no-Mae"},
-    {"stage": 4,  "title": "FROST TEMPLE",       "theme": "ice",        "sky": "0x11", "boss": "Yuki-onna"},
-    {"stage": 5,  "title": "SKY SHRINE",         "theme": "sky",        "sky": "0x21", "boss": "Nure-onna"},
-    {"stage": 6,  "title": "TIGER LAIR",         "theme": "wartorn",    "sky": "0x02", "boss": "Gashadokuro"},
-    {"stage": 7,  "title": "CRIMSON KEEP",       "theme": "hell",       "sky": "0x06", "boss": "Yamata-no-Orochi"},
-    {"stage": 8,  "title": "IRON PAGODA",        "theme": "wartorn",    "sky": "0x02", "boss": "Raijin"},
+    {"stage": 0,  "title": "TENGU SAKURA VALE",  "theme": "japan",      "sky": "0x21", "boss": "Daitengu"},
+    {"stage": 1,  "title": "ONI BAMBOO HILLS",   "theme": "japan_base_front_element", "sky": "0x21", "boss": "Oni"},
+    {"stage": 2,  "title": "TSUCHIGUMO SHRINE",  "theme": "japan_base_front_element", "sky": "0x21", "boss": "Tsuchigumo"},
+    {"stage": 3,  "title": "DEMON SPIRE",        "theme": "japan_ice_biome", "sky": "0x02", "boss": "Tamamo-no-Mae"},
+    {"stage": 4,  "title": "FROST TEMPLE",       "theme": "japan_ice_biome", "sky": "0x11", "boss": "Yuki-onna"},
+    {"stage": 5,  "title": "SKY SHRINE",         "theme": "japan_ice_biome", "sky": "0x21", "boss": "Raijin"},
+    {"stage": 6,  "title": "TIGER LAIR",         "theme": "japan_hell_biome", "sky": "0x0F", "boss": "Gashadokuro"},
+    {"stage": 7,  "title": "CRIMSON KEEP",       "theme": "japan_hell_biome", "sky": "0x0F", "boss": "Yamata-no-Orochi"},
+    {"stage": 8,  "title": "IRON PAGODA",        "theme": "japan_hell_biome", "sky": "0x06", "boss": "Nure-onna"},
     {"stage": 9,  "title": "EMBER DUNES",        "theme": "hell",       "sky": "0x06", "boss": "Ushi-oni"},
     {"stage": 10, "title": "WINTER PALACE",      "theme": "ice",        "sky": "0x11", "boss": "Kamaitachi"},
     {"stage": 11, "title": "SKY ASCENT",         "theme": "sky",        "sky": "0x21", "boss": "Otakemaru"},
 ]
 
-EN_NAME_TO_ID = {"0": 0, "EN_SLIME": 1, "EN_BAT": 2, "EN_ARCHER": 3, "EN_NINJA": 4}
+EN_NAME_TO_ID = {"0": 0, "EN_SLIME": 1, "EN_BAT": 2, "EN_ARCHER": 3, "EN_NINJA": 4, "EN_RAIJIN": 5, "EN_SKEL": 6}
 EN_ID_TO_LABEL = {1: "Wanyudo / Slime", 2: "Tengu / Bat", 3: "Skeleton Archer", 4: "Running Ninja"}
 PUP_NAME_TO_ID = {
     "PUP_NONE": 0, "PUP_SHIELD": 1, "PUP_WINGS": 2,
-    "PUP_BOMB": 3, "PUP_DRILL": 4, "PUP_BOLT": 5, "PUP_HEART": 9,
+    "PUP_BOMB": 3, "PUP_DRILL": 4, "PUP_BOLT": 5, "PUP_HEART": 9, "PUP_CRYSTAL": 10,
 }
 PUP_ID_TO_LABEL = {
-    1: "Shield", 2: "Wings", 3: "Bomb Arrow", 4: "Drill Arrow", 5: "Bolt Arrow", 9: "Heart",
+    1: "Shield", 2: "Wings", 3: "Bomb Arrow", 4: "Drill Arrow", 5: "Bolt Arrow",
+    9: "Heart", 10: "Dash Crystal",
 }
 
 
@@ -93,8 +96,10 @@ def _parse_struct_2d(txt: str, name: str):
 def _load_all_compiled():
     with open(RLE_C, "r", encoding="utf-8") as f:
         rle_txt = f.read()
+    rle_hi_txt = open(RLE_HI_C, "r", encoding="utf-8").read() if os.path.exists(RLE_HI_C) else ""
     with open(Z0_C, "r", encoding="utf-8") as f:
         z0_txt = f.read()
+    z0_hi_txt = open(Z0_HI_C, "r", encoding="utf-8").read() if os.path.exists(Z0_HI_C) else ""
 
     b4_cols = _parse_u8_array(rle_txt, "adv_b4_cols")
     b4_rows = _parse_u8_array(rle_txt, "adv_b4_rows")
@@ -106,6 +111,17 @@ def _load_all_compiled():
     b4_en = _parse_struct_2d(rle_txt, "adv_b4_en_data")
     b4_haz = _parse_struct_2d(rle_txt, "adv_b4_haz_data")
     b4_pup = _parse_struct_2d(rle_txt, "adv_b4_pup_data")
+    if rle_hi_txt:
+        b4_cols += _parse_u8_array(rle_hi_txt, "b9_cols")
+        b4_rows += _parse_u8_array(rle_hi_txt, "b9_rows")
+        b4_boss += _parse_u8_array(rle_hi_txt, "b9_boss_col")
+        b4_chkx += _parse_u8_array(rle_hi_txt, "b9_chk_x")
+        b4_chky += _parse_u8_array(rle_hi_txt, "b9_chk_y")
+        b4_chk2x += _parse_u8_array(rle_hi_txt, "b9_chk2_x")
+        b4_chk2y += _parse_u8_array(rle_hi_txt, "b9_chk2_y")
+        b4_en += _parse_struct_2d(rle_hi_txt, "adv_b9_en_data")
+        b4_haz += _parse_struct_2d(rle_hi_txt, "adv_b9_haz_data")
+        b4_pup += _parse_struct_2d(rle_hi_txt, "adv_b9_pup_data")
 
     z0_cols = _parse_u8_array(z0_txt, "z0_cols")
     z0_rows = _parse_u8_array(z0_txt, "z0_rows")
@@ -116,9 +132,19 @@ def _load_all_compiled():
     z0_en = _parse_struct_2d(z0_txt, "adv_z0_en_data")
     z0_haz = _parse_struct_2d(z0_txt, "adv_z0_haz_data")
     z0_pup = _parse_struct_2d(z0_txt, "adv_z0_pup_data")
+    if z0_hi_txt:
+        z0_cols += _parse_u8_array(z0_hi_txt, "z0h_cols")
+        z0_rows += _parse_u8_array(z0_hi_txt, "z0h_rows")
+        z0_chkx += _parse_u8_array(z0_hi_txt, "z0h_chk_x")
+        z0_chky += _parse_u8_array(z0_hi_txt, "z0h_chk_y")
+        z0_chk2x += _parse_u8_array(z0_hi_txt, "z0h_chk2_x")
+        z0_chk2y += _parse_u8_array(z0_hi_txt, "z0h_chk2_y")
+        z0_en += _parse_struct_2d(z0_hi_txt, "adv_z0h_en_data")
+        z0_haz += _parse_struct_2d(z0_hi_txt, "adv_z0h_haz_data")
+        z0_pup += _parse_struct_2d(z0_hi_txt, "adv_z0h_pup_data")
 
     return {
-        "rle_txt": rle_txt, "z0_txt": z0_txt,
+        "rle_txt": rle_txt + "\n" + rle_hi_txt, "z0_txt": z0_txt + "\n" + z0_hi_txt,
         "b4": (b4_cols, b4_rows, b4_boss, b4_chkx, b4_chky, b4_chk2x, b4_chk2y, b4_en, b4_haz, b4_pup),
         "z0": (z0_cols, z0_rows, z0_chkx, z0_chky, z0_chk2x, z0_chk2y, z0_en, z0_haz, z0_pup),
     }
@@ -180,7 +206,7 @@ def _parse_stage_id(sid: str):
     zone = int(m.group(2))
     if not (0 <= sidx < 12):
         raise ValueError(f"Stage index out of range: {sidx}")
-    if zone == 0 and not (1 <= sidx <= 10):
+    if zone == 0 and not (1 <= sidx <= 11):
         raise ValueError(f"Stage {sidx + 1} has no Zone 0")
     return sidx, zone
 
@@ -192,8 +218,8 @@ def list_levels():
     items = []
     idx = 0
     for sidx, meta in enumerate(STAGE_META):
-        # Zone 0 first (if stage 2..11)
-        if 1 <= sidx <= 10:
+        # Zone 0 first (if stage 2..12)
+        if 1 <= sidx <= 11 and (sidx - 1) < len(z0_cols):
             zi = sidx - 1
             sid = _stage_id(sidx, 0)
             cols, rows = z0_cols[zi], z0_rows[zi]

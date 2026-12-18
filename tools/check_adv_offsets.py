@@ -122,6 +122,7 @@ def main() -> int:
         "OFF_AH_MAXX": offs["ah_maxx"],
         "OFF_BOSS_Y": offs["boss_y"],
         "OFF_BOSS_GND": offs["boss_gnd"],
+        "OFF_BOSS_FLOOR_Y": offs["boss_floor_y"],
     }
     for name, expected in want.items():
         # Every definition must agree (the same name may be scoped to a Lua

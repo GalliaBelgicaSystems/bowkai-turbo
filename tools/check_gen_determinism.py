@@ -12,7 +12,7 @@ import sys
 
 sys.path.insert(0, ".")
 
-from tools.adv_gen.v3 import generate_flat_world, generate_tall_world
+from tools.adv_gen.v4 import generate_flat_world, generate_tall_world
 
 
 def signature(st) -> tuple:
@@ -35,10 +35,10 @@ def main() -> int:
     if signature(flat_a) != signature(flat_b):
         print("DETERMINISM FAIL: flat stage differs across identical runs")
         return 1
-    tall_a = generate_tall_world(seed=806, stage_idx=8, cols=64, rows=80, plan="pagoda",
-                                 total_stages=11, need_firebar=True)
-    tall_b = generate_tall_world(seed=806, stage_idx=8, cols=64, rows=80, plan="pagoda",
-                                 total_stages=11, need_firebar=True)
+    tall_a = generate_tall_world(seed=806, stage_idx=8, cols=96, rows=68, plan="pagoda",
+                                 total_stages=12, need_firebar=True)
+    tall_b = generate_tall_world(seed=806, stage_idx=8, cols=96, rows=68, plan="pagoda",
+                                 total_stages=12, need_firebar=True)
     if signature(tall_a) != signature(tall_b):
         print("DETERMINISM FAIL: tall stage differs across identical runs")
         return 1

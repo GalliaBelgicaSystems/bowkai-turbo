@@ -607,6 +607,61 @@ def build_chr():
         "...11...",
         "........",
     ]))
+    # 0x0B: Left-Pointing Wall Spikes ('<', mounted on right wall)
+    pt0[0x0B] = encode_tile(parse_8x8([
+        "......12",
+        "...32212",
+        "33221112",
+        "...21112",
+        "......12",
+        "...32212",
+        "33221112",
+        "...21112",
+    ]))
+    # 0x0C: Right-Pointing Wall Spikes ('>', mounted on left wall)
+    pt0[0x0C] = encode_tile(parse_8x8([
+        "21......",
+        "21223...",
+        "21112233",
+        "21112...",
+        "21......",
+        "21223...",
+        "21112233",
+        "21112...",
+    ]))
+    # 0x0D: Fragile Crumble Block ('C', shakes then falls)
+    pt0[0x0D] = encode_tile(parse_8x8([
+        "333.3333",
+        "22.222.2",
+        "2.211.21",
+        ".211.11.",
+        "211.2112",
+        "2.111.12",
+        "11.1.111",
+        "111.1111",
+    ]))
+    # 0x0E: Slippery Ice Block ('I', glossy frost top)
+    pt0[0x0E] = encode_tile(parse_8x8([
+        "33333333",
+        "32332233",
+        "22322232",
+        "23222322",
+        "22223221",
+        "12232211",
+        "11222111",
+        "11111111",
+    ]))
+    # 0x0F: Bounce Spring Pad ('S', coiled launcher)
+    pt0[0x0F] = encode_tile(parse_8x8([
+        "........",
+        ".333333.",
+        "22222222",
+        "..1..1..",
+        ".111111.",
+        "..1..1..",
+        ".111111.",
+        "11111111",
+    ]))
 
     # --- PT0: Arena Tiles (0x10..0x1F) sourced from Kenney Platformer Art: Pixel Redux ---
     # 0x10: Solid Turf / Moss Top Block (Kenney grassy top: row 4, col 2)
@@ -808,6 +863,50 @@ def build_chr():
         lambda p, x, y: 0 if p[3] < 128 else (3 if p[1] >= 170 else 2),
         tight_bbox=True, align="bottom",
     ))
+    # 0x8C: Archery Target Switch Gong ('G', shoot to open 'D' gates)
+    pt0[0x8C] = encode_tile(parse_8x8([
+        ".222222.",
+        "23333332",
+        "23222232",
+        "23233232",
+        "23233232",
+        "23222232",
+        "23333332",
+        ".222222.",
+    ]))
+    # 0x8D: Closed Switch Gate ('D', solid iron bars)
+    pt0[0x8D] = encode_tile(parse_8x8([
+        "32222223",
+        "21322312",
+        "21322312",
+        "32233223",
+        "21322312",
+        "21322312",
+        "21322312",
+        "32222223",
+    ]))
+    # 0x8E: Open Switch Gate Outline (non-solid ghost frame)
+    pt0[0x8E] = encode_tile(parse_8x8([
+        "1.1..1.1",
+        "........",
+        "1......1",
+        "........",
+        "........",
+        "1......1",
+        "........",
+        "1.1..1.1",
+    ]))
+    # 0x8F: Shaking Crumble Block Warning Frame
+    pt0[0x8F] = encode_tile(parse_8x8([
+        "33.33.33",
+        "3.2.22.3",
+        ".22..22.",
+        "2..33..2",
+        "2..33..2",
+        ".22..22.",
+        "1.1..1.1",
+        "11.11.11",
+    ]))
 
     # --- PT0: Gallia Belgica Systems Boot Splash Logo (0x90..0xC6) ---
     splash_shades = {
@@ -2636,22 +2735,22 @@ def build_chr():
 
     # Flying Tengu enemy (first 4 sprites of assets/reference/tengu.png) -> 0x70..0x7F
     tengu_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "tengu.png")).convert("RGBA")
-    tengu_boxes = (
-        (24, 383, 574, 956),
-        (622, 454, 1220, 956),
-        (1244, 454, 1770, 956),
-        (1818, 406, 2368, 956),
+    tengu_frames = (
+        ((879,  69, 1043, 235), 0, (5, 7)),  # 0x70: Wings UP
+        ((1133, 92, 1322, 227), 3, (5, 7)),  # 0x74: Wings MID
+        ((1406, 105, 1569, 261), 1, (5, 5)), # 0x78: Wings DOWN
+        ((1668, 75, 1836, 235), 0, (5, 7)),  # 0x7C: Wings UP (recovery)
     )
-    for t_idx, tbox in enumerate(tengu_boxes):
+    for t_idx, (tbox, oy_pref, eye_xy) in enumerate(tengu_frames):
         sub = tengu_im.crop(tbox)
         sw, sh = sub.size
         spx = sub.load()
-        # Keep consistent scale relative to tallest frame (573px) so body stays steady while wings flap!
-        scale = min(16.0 / max(sw, 550), 16.0 / 573.0)
+        # Keep consistent scale relative to ~168px body so Tengu stays steady while wings flap!
+        scale = min(16.0 / max(sw, 168.0), 16.0 / max(sh, 166.0))
         nw = max(1, min(16, int(round(sw * scale))))
         nh = max(1, min(16, int(round(sh * scale))))
         ox = (16 - nw) // 2
-        oy = 16 - nh  # bottom-aligned to feet
+        oy = min(16 - nh, oy_pref)
         grid = [[0] * 16 for _ in range(16)]
         for ty in range(nh):
             sy0 = int(ty * sh / nh)
@@ -2667,10 +2766,10 @@ def build_chr():
                             cnt[0] += 1
                         else:
                             lum = 0.299 * r + 0.587 * g + 0.114 * b
-                            if lum < 45:
+                            if lum < 55:
                                 cnt[1] += 1  # black outline, hair cap, fierce eye
-                            elif r > 185 and g > 185 and b > 185:
-                                cnt[3] += 1  # pure white flapping wings & sash
+                            elif r > 175 and g > 175 and b > 175:
+                                cnt[3] += 1  # pure white flapping wings & beard
                             else:
                                 cnt[2] += 1  # crimson red face, nose & body
                 fg = cnt[1] + cnt[2] + cnt[3]
@@ -2685,8 +2784,7 @@ def build_chr():
                     grid[oy + ty][ox + tx] = 3
                 else:
                     grid[oy + ty][ox + tx] = 1
-        # Crisp black eye inside Tengu's crimson face
-        grid[6][6] = 1
+        grid[eye_xy[1]][eye_xy[0]] = 1
         put_16x16_grid(pt1_adv_enemies, 0x70 + t_idx * 4, grid)
 
     # Hooded Shadow Archer Sentry (EN_SENTRY): 2x 16x16 hero-sized poses at 0xC0..0xC7 in Bank 13 (Pal 1: Black/Cobalt/White)
@@ -4712,6 +4810,105 @@ def build_chr():
             b[base_idx + 3] = encode_tile(br)
         return b
 
+    # --- Wire artist-supplied PNG gizmos (assets/gizmo_sprites.png & assets/hell_tiles_v2.png) ---
+    _gizmo_path = os.path.join(REPO_ROOT, "assets", "gizmo_sprites.png")
+    _hell_v2_path = os.path.join(REPO_ROOT, "assets", "hell_tiles_v2.png")
+
+    def _sample_rgba_8x8(src_im, box, t1_frac=0.36, t2_frac=0.72, hub=False):
+        crop = src_im.crop(box).resize((8, 8), Image.Resampling.BOX)
+        px = crop.load()
+        opaque = [
+            0.299 * px[x, y][0] + 0.587 * px[x, y][1] + 0.114 * px[x, y][2]
+            for y in range(8) for x in range(8) if px[x, y][3] >= 96
+        ]
+        if not opaque:
+            return [[0] * 8 for _ in range(8)]
+        lo, hi = min(opaque), max(opaque)
+        t1 = lo + (hi - lo) * t1_frac
+        t2 = lo + (hi - lo) * t2_frac
+        grid = [[0] * 8 for _ in range(8)]
+        for y in range(8):
+            for x in range(8):
+                r, g, b, a = px[x, y]
+                if a < 96:
+                    continue
+                lum = 0.299 * r + 0.587 * g + 0.114 * b
+                if hi - lo < 18:
+                    grid[y][x] = 2
+                elif lum <= t1:
+                    grid[y][x] = 1
+                elif lum <= t2:
+                    grid[y][x] = 2
+                else:
+                    grid[y][x] = 3
+        if hub:
+            grid[3][3] = 1
+            grid[3][4] = 1
+            grid[4][3] = 1
+            grid[4][4] = 1
+        return grid
+
+    _gizmo_im = Image.open(_gizmo_path).convert("RGBA") if os.path.exists(_gizmo_path) else None
+    _hell_v2_im = Image.open(_hell_v2_path).convert("RGBA") if os.path.exists(_hell_v2_path) else None
+    if _gizmo_im is not None:
+        _g_spring   = encode_tile(_sample_rgba_8x8(_gizmo_im, (467, 1076, 680, 1275)))
+        _g_icicle   = encode_tile(_sample_rgba_8x8(_gizmo_im, (0, 765, 213, 1006)))
+        _g_fall_ici = encode_tile(_sample_rgba_8x8(_gizmo_im, (240, 765, 383, 1020)))
+        _g_stalact  = encode_tile(_sample_rgba_8x8(_gizmo_im, (793, 765, 1006, 1006)))
+        _g_target   = encode_tile(_sample_rgba_8x8(_gizmo_im, (255, 382, 383, 510)))
+        _g_gate_on  = encode_tile(_sample_rgba_8x8(_gizmo_im, (1360, 382, 1488, 510)))
+        _g_gate_off = encode_tile(_sample_rgba_8x8(_gizmo_im, (1756, 382, 1884, 510)))
+        _g_plat_end = encode_tile(_sample_rgba_8x8(_gizmo_im, (0, 0, 213, 255)))
+        _g_plat_mid = encode_tile(_sample_rgba_8x8(_gizmo_im, (226, 0, 440, 213)))
+        _g_buzz0    = encode_tile(_sample_rgba_8x8(_gizmo_im, (0, 510, 255, 765), hub=True))
+        _g_buzz1    = encode_tile(_sample_rgba_8x8(_gizmo_im, (269, 510, 510, 765), hub=True))
+        _g_magatama = encode_tile(_sample_rgba_8x8(_gizmo_im, (56, 1317, 199, 1502)))
+
+        # Upgrade BG tiles on standard PT0 & PT0_ICE (propagates to custom banks 48-52 too!)
+        pt0[0x0F]     = _g_spring
+        pt0_ice[0x0F] = _g_spring
+        pt0[0x1F]     = _g_icicle
+        pt0_ice[0x1F] = _g_icicle
+        pt0[0x8C]     = _g_target
+        pt0[0x8D]     = _g_gate_on
+        pt0[0x8E]     = _g_gate_off
+
+        # Upgrade Adventure Traversal sprites in pt1_adv_enemies (inherited by all 4 hero banks!)
+        # 16x16 4-quadrant mirrored spinning Super Meat Boy buzzsaw (TL quadrants at 0x38/0x39, 0 deg & 22.5 deg!)
+        _g_buzz16_0 = encode_tile(parse_8x8([
+            "......13",
+            ".....123",
+            "..11.123",
+            "..231233",
+            "...23322",
+            ".1123211",
+            "1233321.",
+            "1333221.",
+        ]))
+        _g_buzz16_1 = encode_tile(parse_8x8([
+            "....12..",
+            "....1321",
+            "...12332",
+            ".1123333",
+            "12333222",
+            ".1233211",
+            "..23321.",
+            "..12221.",
+        ]))
+        pt1_adv_enemies[0x38] = _g_buzz16_0  # Adventure 16x16 Spinning Buzzsaw F0 (TL quadrant)
+        pt1_adv_enemies[0x39] = _g_buzz16_1  # Adventure 16x16 Spinning Buzzsaw F1 (TL quadrant)
+        pt1_adv_enemies[0x3A] = _g_plat_end  # Moving Girder End-Cap + Pulley Wheel
+        pt1_adv_enemies[0x42] = _g_plat_mid  # Moving Girder Center Beam
+        pt1_adv_enemies[0x44] = _g_fall_ici  # Falling Ice Icicle / Stalactite
+        pt1_adv_enemies[0x45] = _g_magatama  # Spirit Magatama Dash Refresh Crystal
+        # Keep crisp 8x8 artist buzzsaws for Arcade/Multiplayer in pt1
+        pt1[0x38] = _g_buzz0
+        pt1[0x39] = _g_buzz1
+
+    _g_hell_crm = encode_tile(_sample_rgba_8x8(_hell_v2_im, (170 * 8, 0, 170 * 9, 170))) if _hell_v2_im is not None else None
+    if _g_hell_crm is not None:
+        pt0[0x0D] = _g_hell_crm
+
     pt1_adv_samurai  = make_hero_bank(pt1_adv_enemies, "samurai")
     pt1_adv_ninja    = make_hero_bank(pt1_adv_enemies, "ninja")
     pt1_adv_ashigaru = make_hero_bank(pt1_adv_enemies, "ashigaru")
@@ -4911,12 +5108,122 @@ def build_chr():
         r4_ninja_lo[loc] = pt1_adv_enemies[0x80 + loc]
         r4_ninja_hi[loc] = pt1_adv_enemies[0x80 + loc]
 
+    # Build 1KB Bank 183 (R3_ADV_RAIJIN): Celestial Paradise R3 enemy bank (Stages 10..12).
+    # Copies 0x40..0x6F verbatim from pt1_adv_enemies and places 4x 16x16 Ko-Raijin poses
+    # (from assets/reference/ko-raijin.png) at 0x70..0x7F (local 0x30..0x3F, facing LEFT, Pal 2 Jade/Cream):
+    #   0x70: Float 1 (Row 0 [0])
+    #   0x74: Float 2 (Row 0 [2])
+    #   0x78: Drum telegraph (Row 1 [2])
+    #   0x7C: Throw lightning bolt (Row 2 [1])
+    r3_raijin_1k = list(pt1_adv_enemies[0x40:0x80])
+    _kr_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "ko-raijin.png")).convert("RGBA")
+    _kr_frames = (
+        (873,  85, 1049, 272),  # 0x70: Float 1
+        (1405, 79, 1581, 266),  # 0x74: Float 2
+        (1394, 323, 1581, 510), # 0x78: Drum telegraph
+        (1150, 561, 1332, 748), # 0x7C: Throw lightning bolt
+    )
+    for _ki, _kbox in enumerate(_kr_frames):
+        _sub = _kr_im.crop(_kbox)
+        _sw, _sh = _sub.size
+        _spx = _sub.load()
+        _scale = min(16.0 / max(_sw, 182.0), 16.0 / max(_sh, 187.0))
+        _nw = max(1, min(16, int(round(_sw * _scale))))
+        _nh = max(1, min(16, int(round(_sh * _scale))))
+        _ox = (16 - _nw) // 2
+        _oy = 16 - _nh
+        _grid = [[0] * 16 for _ in range(16)]
+        for _ty in range(_nh):
+            _sy0 = int(_ty * _sh / _nh)
+            _sy1 = max(_sy0 + 1, int((_ty + 1) * _sh / _nh))
+            for _tx in range(_nw):
+                _sx0 = int(_tx * _sw / _nw)
+                _sx1 = max(_sx0 + 1, int((_tx + 1) * _sw / _nw))
+                _cnt = [0, 0, 0, 0]
+                for _sy in range(_sy0, min(_sh, _sy1)):
+                    for _sx in range(_sx0, min(_sw, _sx1)):
+                        _r, _g, _b, _a = _spx[_sx, _sy]
+                        if _a < 128:
+                            _cnt[0] += 1
+                        else:
+                            _lum = 0.299 * _r + 0.587 * _g + 0.114 * _b
+                            if _lum < 58:
+                                _cnt[1] += 1  # black outline & eyes
+                            elif (_r > 165 and _g > 155 and _b > 145) or (_r > 185 and _g > 135 and _b < 110):
+                                _cnt[3] += 1  # white cloud, cream drum, golden horns & lightning
+                            else:
+                                _cnt[2] += 1  # teal/jade thunder-imp body
+                _fg = _cnt[1] + _cnt[2] + _cnt[3]
+                _tot = _fg + _cnt[0]
+                if _tot == 0 or _fg * 2 < _tot:
+                    continue
+                if _cnt[3] * 3 >= _fg * 2:
+                    _grid[_oy + _ty][_ox + _tx] = 3
+                elif _cnt[2] * 3 >= _fg:
+                    _grid[_oy + _ty][_ox + _tx] = 2
+                elif _cnt[3] >= _cnt[1]:
+                    _grid[_oy + _ty][_ox + _tx] = 3
+                else:
+                    _grid[_oy + _ty][_ox + _tx] = 1
+        put_16x16_grid(r3_raijin_1k, 0x30 + _ki * 4, _grid)
+
+    # Build 1KB Bank 216 (R3_ADV_SKEL): Hell Biome R3 enemy bank (Stages 7..9).
+    # Copies 0x40..0x7F verbatim from pt1_adv_enemies and places 4x 16x16 Shield Skeleton poses
+    # (from assets/reference/shield-skeleton.jpg) at 0x60..0x6F (local 0x20..0x2F, facing LEFT, Pal 3 Gold/White):
+    #   0x60: Walk 1 (shield up)
+    #   0x64: Walk 2 (shield up)
+    #   0x68: Shield brace / guard
+    #   0x6C: Spear thrust attack (guard OPEN — vulnerable!)
+    r3_skel_1k = list(pt1_adv_enemies[0x40:0x80])
+    _sk_im = Image.open(os.path.join(REPO_ROOT, "assets", "reference", "shield-skeleton.jpg")).convert("RGB")
+    _sk_frames = (
+        (458,   29,  654,  232),  # 0x60: Walk 1 (shield up)
+        (1132,  30, 1328,  232),  # 0x64: Walk 2 (shield up)
+        (1115, 303, 1276,  485),  # 0x68: Shield brace / guard
+        (1088, 1061, 1304, 1251), # 0x6C: Spear thrust (guard open!)
+    )
+    for _si, _sbox in enumerate(_sk_frames):
+        _sub = _sk_im.crop(_sbox)
+        _sw, _sh = _sub.size
+        _spx = _sub.load()
+        _scale = min(16.0 / max(_sw, 200.0), 16.0 / max(_sh, 204.0))
+        _nw = max(1, min(16, int(round(_sw * _scale))))
+        _nh = max(1, min(16, int(round(_sh * _scale))))
+        _ox = (16 - _nw) // 2
+        _oy = 16 - _nh
+        _grid = [[0] * 16 for _ in range(16)]
+        for _ty in range(_nh):
+            _sy0 = int(_ty * _sh / _nh)
+            _sy1 = max(_sy0 + 1, int((_ty + 1) * _sh / _nh))
+            for _tx in range(_nw):
+                _sx0 = int(_tx * _sw / _nw)
+                _sx1 = max(_sx0 + 1, int((_tx + 1) * _sw / _nw))
+                _cnt = [0, 0, 0, 0]
+                for _sy in range(_sy0, min(_sh, _sy1)):
+                    for _sx in range(_sx0, min(_sw, _sx1)):
+                        _r, _g, _b = _spx[_sx, _sy]
+                        if _r < 36 and _g < 36 and _b < 36:
+                            _cnt[0] += 1
+                        elif _b > 115 or (_r > 180 and _g > 180 and _b > 165):
+                            _cnt[3] += 1  # white bones/skull, bright blue-white shield face & spear tip
+                        else:
+                            _cnt[2] += 1  # bronze-gold straw hat, armor vest, spear shaft, shield rim
+                _fg = _cnt[2] + _cnt[3]
+                _tot = _fg + _cnt[0]
+                if _tot == 0 or _fg * 3 < _tot:
+                    continue
+                if _cnt[3] * 2 >= _fg:
+                    _grid[_oy + _ty][_ox + _tx] = 3
+                else:
+                    _grid[_oy + _ty][_ox + _tx] = 2
+        put_16x16_grid(r3_skel_1k, 0x20 + _si * 4, _grid)
+
     assert len(pose_banks_1k) == 67, f"Expected 67 pose_banks_1k, got {len(pose_banks_1k)}"
     nj_extra_1k = (
         b"".join(r4_ninja_lo)            # 1KB 179: Ninja enemy + Shuriken + Labels 1..5 + B6..BF
         + b"".join(nj_lv1_w2_lo2k)       # 1KB 180..181 (2KB Level 1 water_02)
         + b"".join(r4_ninja_hi)          # 1KB 182: Ninja enemy + Shuriken + Labels 6..9 + B6..BF
-        + bytes(1024)                    # 1KB 183 pad
+        + b"".join(r3_raijin_1k)         # 1KB 183: R3_ADV_RAIJIN (Stages 10..12 Ko-Raijin at 0x70..0x7F)
         + b"".join(pt0_nj_lv2)           # 1KB 184..187 (4KB Bank 46: Level 2)
         + b"".join(pt0_nj_lv3)           # 1KB 188..191 (4KB Bank 47: Level 3)
     )
@@ -4954,6 +5261,16 @@ def build_chr():
                     _raw_bank = _bf.read()
                 if len(_raw_bank) == 4096:
                     _chr_mut[_b * 4096 : (_b + 1) * 4096] = _raw_bank
+                    # Preserve our SMB/Celeste tiles (< > C I S at 0x0B..0x0F) in blank low slots of custom banks
+                    for _ci in range(0x0B, 0x10):
+                        _co = _b * 4096 + _ci * 16
+                        if not any(_chr_mut[_co : _co + 16]):
+                            _chr_mut[_co : _co + 16] = pt0_ice[_ci]
+                    # Apply artist Hell PNG upgrades onto Bank 52 (japan_hell_biome)
+                    if _b == 52 and _gizmo_im is not None:
+                        _chr_mut[_b * 4096 + 0x8C * 16 : _b * 4096 + 0x8D * 16] = _g_stalact
+                        if _g_hell_crm is not None:
+                            _chr_mut[_b * 4096 + 0x0D * 16 : _b * 4096 + 0x0E * 16] = _g_hell_crm
                     _ct_cnt += 1
         if _ct_cnt:
             # Build custom parallax cloud sprite R5 slices (bank 63 chunks 252=hero, 253=Daitengu boss)
@@ -4982,6 +5299,11 @@ def build_chr():
                         _chr_mut[_d : _d + 16] = _chr_mut[_s : _s + 16]
             chr_data = bytes(_chr_mut)
             print(f"Applied {_ct_cnt} custom tileset bank(s) from assets/custom_tilesets/")
+
+    # Place 1KB Bank 216 (R3_ADV_SKEL: Hell Biome Shield Skeleton at 0x60..0x6F)
+    _chr_mut_sk = bytearray(chr_data)
+    _chr_mut_sk[216 * 1024 : 217 * 1024] = b"".join(r3_skel_1k)
+    chr_data = bytes(_chr_mut_sk)
 
     # Apply any persistent user tile overrides saved via the web NES Tile Editor
     _ov_path = os.path.join(REPO_ROOT, "assets", "chr_overrides.json")
@@ -5173,6 +5495,18 @@ def build_chr():
         for i in range(4):
             blit_grid(p, pt1_adv_enemies, 0x70 + i * 4, 2, 2, 6 + i * 20, 6, PAL_CRIMSON)
     save_preview("preview_tengu_enemy.png", 6 + 4 * 20 + 2, 28, _draw_tengu_en)
+
+    # 10b. Ko-Raijin Enemy (4x 16x16 poses in 1KB Bank 183 at 0x70..0x7F, Pal 2 Jade/Cream)
+    def _draw_ko_raijin(p):
+        for i in range(4):
+            blit_grid(p, r3_raijin_1k, 0x30 + i * 4, 2, 2, 6 + i * 20, 6, PAL_JADE)
+    save_preview("preview_ko_raijin.png", 6 + 4 * 20 + 2, 28, _draw_ko_raijin)
+
+    # 10c. Shield Skeleton Enemy (4x 16x16 poses in 1KB Bank 216 at 0x60..0x6F, Pal 3 Gold/White)
+    def _draw_shield_skel(p):
+        for i in range(4):
+            blit_grid(p, r3_skel_1k, 0x20 + i * 4, 2, 2, 6 + i * 20, 6, PAL_GOLD)
+    save_preview("preview_shield_skel.png", 6 + 4 * 20 + 2, 28, _draw_shield_skel)
 
     # 10b. Hooded Shadow Archer Sentry (2x 16x16 idle/draw frames in Bank 13 at 0xC0..0xC7)
     def _draw_sentry_en(p):

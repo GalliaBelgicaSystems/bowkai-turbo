@@ -346,6 +346,8 @@ def _adv_skin_custom_b12(
     nrows: int,
     checkpoints,
     do_scenery: bool = True,
+    wanted_pal=None,
+    cell_src=None,
 ):
     """Exact Python port of adv_skin_ice_b12() in src/adv_stamps_b12.c (Banks 48/50/51/52/53)."""
     tall = nrows > 26
@@ -353,16 +355,29 @@ def _adv_skin_custom_b12(
     r_top_min = nrows
     r_top_max = 0
 
+    def note_cell(py: int, px: int, pal: int, src: str):
+        if wanted_pal is not None:
+            wanted_pal[py][px] = pal
+        if cell_src is not None:
+            cell_src[py][px] = src
+
+    def clear_cell(py: int, px: int):
+        if wanted_pal is not None:
+            wanted_pal[py][px] = -1
+        if cell_src is not None:
+            cell_src[py][px] = ""
+
     def is_ice_gnd(x: int) -> bool:
         return (0x60 <= x <= 0x66) or x == TILE_ICE
 
-    def cst_put(py: int, px: int, tid: int, fl: int):
+    def cst_put(py: int, px: int, tid: int, fl: int, src: str = "b12:scenery"):
         if px < 0 or px >= ncols or py < 0 or py >= nrows:
             return
         if not (fl & 0x80) and amap[py][px] != TILE_EMPTY:
             return
         amap[py][px] = tid
         set_pal(py, px, fl & 3)
+        note_cell(py, px, fl & 3, src)
 
     def rect_clear(r0: int, c0: int, w: int, h: int) -> bool:
         if r0 < 2 or r0 + h >= nrows or c0 < 2 or c0 + w >= ncols:
@@ -374,9 +389,9 @@ def _adv_skin_custom_b12(
                     return False
         return True
 
-    def stamp_tbl(tbl, r0: int, c0: int, pal: int):
+    def stamp_tbl(tbl, r0: int, c0: int, pal: int, src: str = "b12:scenery"):
         for dx, dy, tid in tbl:
-            cst_put(r0 + dy, c0 + dx, tid, pal)
+            cst_put(r0 + dy, c0 + dx, tid, pal, src)
 
     # Pass 1: Convert base RLE tiles to custom bank 0x60..0xFF tiles + 4-role biome palettes
     for rw in range(nrows):
@@ -397,6 +412,7 @@ def _adv_skin_custom_b12(
                 if cls == 2:
                     row[c] = f1 if (c & 1) else f0
                     lt = 0x64
+                    note_cell(rw, c, 2, "fill:%")
                     if c & 1:
                         if lpal == 2:
                             continue
@@ -420,6 +436,7 @@ def _adv_skin_custom_b12(
                         row[c] = 0x61 if (c & 1) else 0x60
                     lt = 0x60
                     pal = 1
+                    note_cell(rw, c, 1, "top:#")
                 elif cls == 3:
                     rt = row[c + 1] if (c + 1 < skin_cols) else 0
                     if lt < 0x6D or lt > 0x70:
@@ -431,29 +448,43 @@ def _adv_skin_custom_b12(
                     row[c] = 0x6D + t0
                     lt = row[c]
                     pal = 0
+                    note_cell(rw, c, 0, "bridge:-")
                     if rw + 1 < nrows and not amap[rw + 1][c]:
                         amap[rw + 1][c] = 0xAE + t0
                         set_pal(rw + 1, c, 0)
+                        note_cell(rw + 1, c, 0, "bridge_under:-")
                 elif cls == 4:
                     row[c] = (0x6C if (c & 1) else 0x6B) if (rw & 1) else (0x6A if (c & 1) else 0x69)
                     lt = 0x69
                     pal = 2
+                    note_cell(rw, c, 2, "cracked:*")
                 elif cls == 5:
                     row[c] = 0x8B
                     lt = 0x8B
                     pal = 1
+                    note_cell(rw, c, 1, "spike_up:^")
                 elif cls == 6:
                     row[c] = 0x8C
                     lt = 0x8C
                     pal = 1
+                    note_cell(rw, c, 1, "spike_dn:v")
                 elif cls == 7:
                     lt = t
                     pal = 1
+                    note_cell(rw, c, 1, "spike_lr")
                 elif cls == 8:
                     lt = t
                     pal = 0
+                    lbl8 = {
+                        TILE_CRUMBLE: "crumble:C",
+                        TILE_ICE: "ice:I",
+                        TILE_SPRING: "spring:S",
+                        TILE_PORTAL: "portal:O",
+                    }.get(t, f"t:0x{t:02X}")
+                    note_cell(rw, c, 0, lbl8)
                 else:
                     row[c] = TILE_EMPTY
+                    clear_cell(rw, c)
                     lt = 0
                     lpal = 0xFF
                     continue
@@ -462,6 +493,7 @@ def _adv_skin_custom_b12(
                     lpal = pal
             elif t < 0x60 or (0x80 <= t < 0xAE):
                 row[c] = TILE_EMPTY
+                clear_cell(rw, c)
                 lt = 0
                 lpal = 0xFF
             else:
@@ -491,9 +523,11 @@ def _adv_skin_custom_b12(
                 if not lt and is_ice_gnd(rt) and not amap[rw - 1][c + 1]:
                     amap[rw][c] = 0x8D
                     set_pal(rw, c, 1)
+                    note_cell(rw, c, 1, "b12:slope_up")
                 elif not rt and is_ice_gnd(lt) and not amap[rw - 1][c - 1]:
                     amap[rw][c] = 0x8E
                     set_pal(rw, c, 1)
+                    note_cell(rw, c, 1, "b12:slope_dn")
 
     # Pass 3: 2x2 attribute-aligned scenery (Fuji/volcano, distant mountains, trees, vignettes)
     if do_scenery:
@@ -501,7 +535,7 @@ def _adv_skin_custom_b12(
             c_end = min(224, (b12_lim - 12) if b12_lim > 12 else 0)
             for c in range(10, c_end, 20):
                 if ((c >> 4) & 3) == 1 and rect_clear(14, c, 8, 8):
-                    stamp_tbl(B12_FUJI_CELLS, 14, c, 0)
+                    stamp_tbl(B12_FUJI_CELLS, 14, c, 0, "b12:fuji")
                 elif (
                     nrows > 22
                     and c + 2 < ncols
@@ -509,12 +543,12 @@ def _adv_skin_custom_b12(
                     and is_ice_gnd(amap[22][c + 2])
                     and rect_clear(20, c, 4, 2)
                 ):
-                    cst_put(20, c, 0xF0, 2)
-                    cst_put(20, c + 1, 0xF1, 2)
-                    cst_put(20, c + 2, 0xEF, 2)
-                    cst_put(21, c, 0xE1, 2)
-                    cst_put(21, c + 1, 0xE1, 2)
-                    cst_put(21, c + 2, 0xE1, 2)
+                    cst_put(20, c, 0xF0, 2, "b12:mtn")
+                    cst_put(20, c + 1, 0xF1, 2, "b12:mtn")
+                    cst_put(20, c + 2, 0xEF, 2, "b12:mtn")
+                    cst_put(21, c, 0xE1, 2, "b12:mtn")
+                    cst_put(21, c + 1, 0xE1, 2, "b12:mtn")
+                    cst_put(21, c + 2, 0xE1, 2, "b12:mtn")
 
         if r_top_min <= r_top_max:
             c_end = min(230, (b12_lim - 8) if b12_lim > 8 else 0)
@@ -529,22 +563,22 @@ def _adv_skin_custom_b12(
                         is_ice_gnd(amap[rw][c2]) and is_ice_gnd(amap[rw][c2 + 1]) and
                         is_ice_gnd(amap[rw][c2 + 2]) and is_ice_gnd(amap[rw][c2 + 3])):
                         if kind == 0 and rect_clear(rw - 4, c2, 4, 4):
-                            stamp_tbl(B12_TREE_CELLS, rw - 4, c2, 3)
+                            stamp_tbl(B12_TREE_CELLS, rw - 4, c2, 3, "b12:tree")
                             break
                         elif kind == 1 and rect_clear(rw - 2, c2, 4, 2):
-                            cst_put(rw - 1, c2, 0xEE, 3)
-                            cst_put(rw - 1, c2 + 1, 0xEB, 3)
-                            cst_put(rw - 1, c2 + 2, 0xED, 3)
+                            cst_put(rw - 1, c2, 0xEE, 3, "b12:pagoda")
+                            cst_put(rw - 1, c2 + 1, 0xEB, 3, "b12:torii_sm")
+                            cst_put(rw - 1, c2 + 2, 0xED, 3, "b12:tree_sm")
                             break
                         elif kind == 2 and rect_clear(rw - 2, c2, 4, 2):
-                            cst_put(rw - 1, c2, 0xED, 3)
-                            cst_put(rw - 1, c2 + 1, 0xEE, 3)
-                            cst_put(rw - 1, c2 + 2, 0xEC, 3)
+                            cst_put(rw - 1, c2, 0xED, 3, "b12:tree_sm")
+                            cst_put(rw - 1, c2 + 1, 0xEE, 3, "b12:pagoda")
+                            cst_put(rw - 1, c2 + 2, 0xEC, 3, "b12:cabin")
                             break
                         elif rect_clear(rw - 2, c2, 4, 2):
-                            cst_put(rw - 1, c2, 0xF0, 2)
-                            cst_put(rw - 1, c2 + 1, 0xF1, 2)
-                            cst_put(rw - 1, c2 + 2, 0xEB, 3)
+                            cst_put(rw - 1, c2, 0xF0, 2, "b12:mtn")
+                            cst_put(rw - 1, c2 + 1, 0xF1, 2, "b12:mtn")
+                            cst_put(rw - 1, c2 + 2, 0xEB, 3, "b12:torii_sm")
                             break
 
     # Pass 4: Stamp Torii Checkpoint gates at chk1, chk2, chk3
@@ -563,13 +597,88 @@ def _adv_skin_custom_b12(
         for dx, dy, tid in B12_TORII_CELLS:
             rr, px = r0 + dy, c0 + dx
             if 0 <= rr < nrows and 0 <= px < ncols and amap[rr][px] == TILE_EMPTY:
-                cst_put(rr, px, tid, 3)
+                cst_put(rr, px, tid, 3, "chk:torii")
         if 0 <= fr - 1 < nrows and amap[fr - 1][cc] == TILE_EMPTY:
             set_pal(fr - 1, cc, 3)
 
 
-def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
-    """Run exact adv_decode_bank4 + adv_nj_autotile_b10 + adv_paint_backdrop_b10 and render from tiles.chr."""
+def _diagnose_bleed(cells, actual_pal: int, attr_by: int) -> str:
+    """Produce a concise, actionable cause & fix hint for a 2x2 NES attribute block palette clash."""
+    srcs = [c["src"] for c in cells]
+    pals = sorted({c["wanted_pal"] for c in cells})
+    if len(pals) == 1 and pals[0] != actual_pal:
+        return (
+            f"Tall-stage 30-row nametable wrap: block wants P{pals[0]} "
+            f"but row +/-30 shares the same static NT attribute byte and writes P{actual_pal}."
+        )
+    if any(s == "top:#" for s in srcs) and any(s == "fill:%" for s in srcs):
+        top_rows = sorted({c["y"] for c in cells if c["src"] == "top:#"})
+        r_str = ",".join(str(r) for r in top_rows)
+        return f"Grass/ground top '#' (P1) on odd row {r_str} shares 2x2 attr block with fill '%' (P2) below -> top bleeds P2; shift ledge to an even row (or use el:ground_2x1 on odd row)."
+    if any(s == "chk:torii" for s in srcs):
+        return f"Torii checkpoint (P3) shares 2x2 attr block with adjacent tile(s) ({'/'.join(f'P{p}' for p in pals)}) -> shift checkpoint X/floor row to 2x2 boundary."
+    if any(s.startswith("bridge") for s in srcs):
+        return f"1-way bridge/underside (P0) shares 2x2 attr block with non-P0 tile(s) -> leave 1 tile clearance or align bridge to even screen row."
+    if any(s.startswith("b12:") for s in srcs):
+        return f"Procedural scenery tile shares 2x2 attr block with foreground terrain ({'/'.join(f'P{p}' for p in pals)})."
+    return f"2x2 attr block mixes palettes {' + '.join(f'P{p}' for p in pals)} (ROM renders P{actual_pal})."
+
+
+def _collect_palette_bleeds(amap, wanted_pal, cell_src, get_pal, ncols: int, nrows: int):
+    """Inspect every 2x2 NES attribute block and return all real palette clashes/bleeds."""
+    blocks = {}
+    for r in range(nrows):
+        sr = r + ARENA_ROW_OFF
+        by = sr >> 1
+        row_t = amap[r]
+        row_w = wanted_pal[r]
+        row_s = cell_src[r]
+        for c in range(ncols):
+            t = row_t[c]
+            if t == TILE_EMPTY:
+                continue
+            wp = row_w[c]
+            if wp < 0:
+                continue
+            ap = get_pal(r, c)
+            bx = c >> 1
+            blocks.setdefault((bx, by), []).append({
+                "x": c,
+                "y": r,
+                "sr": sr,
+                "tile": f"0x{t:02X}",
+                "src": row_s[c] or f"0x{t:02X}",
+                "wanted_pal": wp,
+                "actual_pal": ap,
+                "bleeding": wp != ap,
+            })
+
+    clashes = []
+    for (bx, by), cells in sorted(blocks.items()):
+        wanted_set = sorted({c["wanted_pal"] for c in cells})
+        bleeding = [c for c in cells if c["bleeding"]]
+        if len(wanted_set) > 1 or bleeding:
+            actual_pal = cells[0]["actual_pal"]
+            clashes.append({
+                "attr_block_x": bx,
+                "attr_block_y": by,
+                "col_range": [bx * 2, bx * 2 + 1],
+                "row_range": [by * 2 - ARENA_ROW_OFF, by * 2 + 1 - ARENA_ROW_OFF],
+                "palettes": wanted_set,
+                "actual_pal": actual_pal,
+                "bleeding_count": len(bleeding),
+                "cause": _diagnose_bleed(cells, actual_pal, by),
+                "cells": cells,
+            })
+    return clashes
+
+
+def simulate_adventure_stage(stage_data: dict):
+    """Run exact adv_decode_bank4 + adv_paint_backdrop_b10 + adv_skin_ice_b12 + bg_stamps.
+
+    Returns a dict with amap, wanted_pal, cell_src, get_pal, ncols, nrows, bank, palettes_4,
+    boss_bank, boss_split_col, theme_id, is_custom_theme.
+    """
     tbls = _load_static_tables()
     stage = int(stage_data.get("stage_idx", 0))
     if stage < 0 or stage >= 12:
@@ -584,6 +693,8 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
 
     # 1. Unpack RLE/char rows into arena_map & 2x2 hardware adv_attrs
     amap = [[TILE_EMPTY] * ncols for _ in range(nrows)]
+    wanted_pal = [[-1] * ncols for _ in range(nrows)]
+    cell_src = [[""] * ncols for _ in range(nrows)]
     adv_attrs = bytearray(512)
 
     def attr_loc(r: int, c: int):
@@ -611,10 +722,13 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
     for r in range(nrows):
         line = rows[r]
         for c in range(ncols):
-            t = _u_char_to_tile(stage, line[c] if c < len(line) else ".")
+            ch = line[c] if c < len(line) else "."
+            t = _u_char_to_tile(stage, ch)
             amap[r][c] = t
             if t != TILE_EMPTY:
                 p2 = _u_tile_pal(t)
+                wanted_pal[r][c] = p2
+                cell_src[r][c] = ch
                 if p2 != 0:
                     set_pal(r, c, p2)
 
@@ -623,6 +737,8 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
         for orow in range(1, min(22, nrows)):
             for oc in range(boss_col + 1, min(boss_col + 31, ncols)):
                 amap[orow][oc] = TILE_EMPTY
+                wanted_pal[orow][oc] = -1
+                cell_src[orow][oc] = ""
         if stage == 6:
             gmap = tbls["gasha_map"]
             for orow in range(21):
@@ -633,6 +749,9 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
                     cc = boss_col + 18 + oc
                     if cc < ncols:
                         amap[rr][cc] = gmap[orow][oc]
+                        if amap[rr][cc] != TILE_EMPTY:
+                            wanted_pal[rr][cc] = 3
+                            cell_src[rr][cc] = "boss:gasha"
                         aidx, sh = attr_loc(rr, cc)
                         adv_attrs[aidx] |= (3 << sh)
         else:
@@ -645,6 +764,9 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
                     cc = boss_col + 3 + oc
                     if cc < ncols:
                         amap[rr][cc] = omap[orow][oc]
+                        if amap[rr][cc] != TILE_EMPTY:
+                            wanted_pal[rr][cc] = 2
+                            cell_src[rr][cc] = "boss:orochi"
                         set_pal(rr, cc, 2)
 
     # 2. Resolve canonical theme, CHR0 bank, and palettes (100% identical to ROM!)
@@ -1083,6 +1205,8 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
             nrows,
             (stage_data.get("checkpoint"), stage_data.get("checkpoint2"), stage_data.get("checkpoint3")),
             do_scenery=do_scenery,
+            wanted_pal=wanted_pal,
+            cell_src=cell_src,
         )
 
     # 4. Composite any editor-placed bg_stamps (built-in scenic stamps + custom grouped elements!)
@@ -1110,6 +1234,8 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
             if 0 <= rr < nrows and 0 <= cc < ncols and (cell_fg or amap[rr][cc] == TILE_EMPTY):
                 amap[rr][cc] = tidx
                 set_pal(rr, cc, pal)
+                wanted_pal[rr][cc] = pal
+                cell_src[rr][cc] = sid
 
     # Bottom row 25 border rule from adv_load.c (legacy tilesets only; custom tilesets preserve row 25's exact palette)
     if not tall and nrows >= 26 and not is_custom_theme:
@@ -1127,13 +1253,52 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
         else:
             bank = boss_bank
 
+    return {
+        "amap": amap,
+        "wanted_pal": wanted_pal,
+        "cell_src": cell_src,
+        "get_pal": get_pal,
+        "ncols": ncols,
+        "nrows": nrows,
+        "bank": bank,
+        "palettes_4": palettes_4,
+        "boss_bank": boss_bank,
+        "boss_split_col": boss_split_col,
+        "theme_id": req_theme_id,
+        "is_custom_theme": is_custom_theme,
+    }
+
+
+def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
+    """Run exact adv_decode_bank4 + adv_paint_backdrop_b10 + adv_skin_ice_b12 and render from tiles.chr."""
+    sim = simulate_adventure_stage(stage_data)
     return _render_grid_to_image(
-        amap, get_pal, ncols, nrows, chr_bytes, bank, palettes_4,
-        boss_bank=boss_bank, boss_split_col=boss_split_col,
+        sim["amap"], sim["get_pal"], sim["ncols"], sim["nrows"], chr_bytes,
+        sim["bank"], sim["palettes_4"],
+        boss_bank=sim["boss_bank"], boss_split_col=sim["boss_split_col"],
     )
 
 
-def render_multiplayer_arena(arena_data: dict, chr_bytes: bytes, mode: str = "multiplayer") -> Image.Image:
+def analyze_adventure_bleeds(stage_data: dict):
+    """Return exact ROM-level NES 2x2 attribute palette bleeds for an Adventure stage."""
+    sim = simulate_adventure_stage(stage_data)
+    clashes = _collect_palette_bleeds(
+        sim["amap"], sim["wanted_pal"], sim["cell_src"], sim["get_pal"], sim["ncols"], sim["nrows"]
+    )
+    return {
+        "id": stage_data.get("id", "unknown"),
+        "mode": "adventure",
+        "theme": sim["theme_id"],
+        "bank": sim["bank"],
+        "width": sim["ncols"],
+        "height": sim["nrows"],
+        "clash_count": len(clashes),
+        "bleeding_cells": sum(c["bleeding_count"] for c in clashes),
+        "clashes": clashes,
+    }
+
+
+def simulate_multiplayer_arena(arena_data: dict, mode: str = "multiplayer"):
     """Run exact load_arena_b3 + arena_apply_stamp_b3 + 2x2 NES hardware attributes."""
     tbls = _load_static_tables()
     rows = arena_data["rows"]
@@ -1148,6 +1313,8 @@ def render_multiplayer_arena(arena_data: dict, chr_bytes: bytes, mode: str = "mu
     palettes_4 = [[sky_hex, p[1], p[2], p[3]] for p in theme["palettes"]]
 
     amap = [[TILE_EMPTY] * ncols for _ in range(nrows)]
+    wanted_pal = [[-1] * ncols for _ in range(nrows)]
+    cell_src = [[""] * ncols for _ in range(nrows)]
     attrs = bytearray(64)
 
     def get_pal(r: int, c: int) -> int:
@@ -1171,6 +1338,8 @@ def render_multiplayer_arena(arena_data: dict, chr_bytes: bytes, mode: str = "mu
             amap[r][c] = t
             if t != TILE_EMPTY:
                 p = _mp_tile_pal(t)
+                wanted_pal[r][c] = p
+                cell_src[r][c] = ch
                 if p != 0:
                     set_pal(r, c, p)
 
@@ -1180,6 +1349,8 @@ def render_multiplayer_arena(arena_data: dict, chr_bytes: bytes, mode: str = "mu
             if rr < nrows and cc < ncols:
                 amap[rr][cc] = TILE_CRACKED
                 set_pal(rr, cc, 1)
+                wanted_pal[rr][cc] = 1
+                cell_src[rr][cc] = "*"
 
     # Composite editor-placed bg_stamps (built-in scenic stamps + custom grouped elements!)
     b_ladder_mp = get_theme_role_bounds(theme_id)[5]
@@ -1204,8 +1375,47 @@ def render_multiplayer_arena(arena_data: dict, chr_bytes: bytes, mode: str = "mu
             if 0 <= rr < nrows and 0 <= cc < ncols and (cell_fg or amap[rr][cc] == TILE_EMPTY):
                 amap[rr][cc] = tidx
                 set_pal(rr, cc, pal)
+                wanted_pal[rr][cc] = pal
+                cell_src[rr][cc] = sid
 
-    return _render_grid_to_image(amap, get_pal, ncols, nrows, chr_bytes, bank, palettes_4)
+    return {
+        "amap": amap,
+        "wanted_pal": wanted_pal,
+        "cell_src": cell_src,
+        "get_pal": get_pal,
+        "ncols": ncols,
+        "nrows": nrows,
+        "bank": bank,
+        "palettes_4": palettes_4,
+        "theme_id": theme_id,
+    }
+
+
+def render_multiplayer_arena(arena_data: dict, chr_bytes: bytes, mode: str = "multiplayer") -> Image.Image:
+    """Run exact load_arena_b3 + arena_apply_stamp_b3 + 2x2 NES hardware attributes."""
+    sim = simulate_multiplayer_arena(arena_data, mode=mode)
+    return _render_grid_to_image(
+        sim["amap"], sim["get_pal"], sim["ncols"], sim["nrows"], chr_bytes, sim["bank"], sim["palettes_4"]
+    )
+
+
+def analyze_multiplayer_bleeds(arena_data: dict, mode: str = "multiplayer"):
+    """Return exact ROM-level NES 2x2 attribute palette bleeds for a Multiplayer/Trials/Range arena."""
+    sim = simulate_multiplayer_arena(arena_data, mode=mode)
+    clashes = _collect_palette_bleeds(
+        sim["amap"], sim["wanted_pal"], sim["cell_src"], sim["get_pal"], sim["ncols"], sim["nrows"]
+    )
+    return {
+        "id": arena_data.get("id", "unknown"),
+        "mode": mode,
+        "theme": sim["theme_id"],
+        "bank": sim["bank"],
+        "width": sim["ncols"],
+        "height": sim["nrows"],
+        "clash_count": len(clashes),
+        "bleeding_cells": sum(c["bleeding_count"] for c in clashes),
+        "clashes": clashes,
+    }
 
 
 def prepare_all() -> int:
@@ -1261,6 +1471,7 @@ def main():
     ap.add_argument("--prepare-all", action="store_true")
     ap.add_argument("--prepare-adv", metavar="STAGE_ID")
     ap.add_argument("--render-json", metavar="JSON_PATH")
+    ap.add_argument("--check-bleed", metavar="JSON_PATH")
     ap.add_argument("--out", metavar="PNG_PATH")
     args = ap.parse_args()
 
@@ -1270,6 +1481,16 @@ def main():
     elif args.prepare_adv:
         out_path = prepare_one_adv(args.prepare_adv)
         print(f"Prepared {os.path.relpath(out_path, REPO_ROOT)}")
+    elif args.check_bleed:
+        with open(args.check_bleed, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+        mode = payload.get("editorMode") or payload.get("mode") or "multiplayer"
+        arena = payload.get("arena", payload)
+        if mode == "adventure" or arena.get("mode") == "adventure" or "stage_idx" in arena:
+            rep = analyze_adventure_bleeds(arena)
+        else:
+            rep = analyze_multiplayer_bleeds(arena, mode=mode)
+        print(json.dumps(rep, indent=2))
     elif args.render_json and args.out:
         with open(CHR_PATH, "rb") as f:
             chr_bytes = f.read()

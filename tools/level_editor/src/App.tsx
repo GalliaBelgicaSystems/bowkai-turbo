@@ -352,20 +352,37 @@ export const App: React.FC = () => {
 
   const handleValidate = async () => {
     if (editorMode === 'adventure') {
-      const v = validateArenaLocal(arena);
-      const gridCols = arena.rows[0]?.length || ARENA_COLS;
-      const gridRows = arena.rows.length || ARENA_ROWS;
-      const lines = [
-        `Status: ${v.ok ? 'ADVENTURE STAGE VALID' : 'INVALID'}`,
-        `Grid: ${gridCols}×${gridRows} (${gridRows > 26 ? 'tall' : 'flat'})`,
-        `NES 2x2 Attribute Clashes: ${v.clashes.length}`,
-        '',
-        ...(v.errors.length ? ['ERRORS:', ...v.errors.map((e) => `  - ${e}`), ''] : []),
-        ...(v.warnings.length ? ['WARNINGS:', ...v.warnings.map((w) => `  - ${w}`)] : []),
-      ];
-      setModalTitle(`Stage Validation — ${arena.id}`);
-      setModalBody(lines.join('\n'));
-      return;
+      try {
+        const res = await validateArenaRemote(arena, false);
+        const gridCols = arena.rows[0]?.length || ARENA_COLS;
+        const gridRows = arena.rows.length || ARENA_ROWS;
+        const lines = [
+          `Status: ${res.ok ? 'ADVENTURE STAGE VALID' : 'INVALID'}`,
+          `Grid: ${gridCols}×${gridRows} (${gridRows > 26 ? 'tall' : 'flat'})`,
+          `NES 2x2 Palette Clashes (ROM-exact): ${res.stats?.attr_clashes ?? 0} (${(res.stats as any)?.bleeding_cells ?? 0} bleeding tiles)`,
+          '',
+          ...(res.errors?.length ? ['ERRORS:', ...res.errors.map((e) => `  - ${e}`), ''] : []),
+          ...(res.warnings?.length ? ['PALETTE BLEEDS / WARNINGS:', ...res.warnings.map((w) => `  - ${w}`)] : ['✓ Zero NES palette bleeds!']),
+        ];
+        setModalTitle(`ROM-Exact Stage Validation — ${arena.id}`);
+        setModalBody(lines.join('\n'));
+        return;
+      } catch {
+        const v = validateArenaLocal(arena);
+        const gridCols = arena.rows[0]?.length || ARENA_COLS;
+        const gridRows = arena.rows.length || ARENA_ROWS;
+        const lines = [
+          `Status: ${v.ok ? 'ADVENTURE STAGE VALID' : 'INVALID'}`,
+          `Grid: ${gridCols}×${gridRows} (${gridRows > 26 ? 'tall' : 'flat'})`,
+          `NES 2x2 Attribute Clashes: ${v.clashes.length}`,
+          '',
+          ...(v.errors.length ? ['ERRORS:', ...v.errors.map((e) => `  - ${e}`), ''] : []),
+          ...(v.warnings.length ? ['WARNINGS:', ...v.warnings.map((w) => `  - ${w}`)] : []),
+        ];
+        setModalTitle(`Stage Validation — ${arena.id}`);
+        setModalBody(lines.join('\n'));
+        return;
+      }
     }
     try {
       const res = await validateArenaRemote(arena, false);
@@ -394,17 +411,36 @@ export const App: React.FC = () => {
     setDescribeFmt(fmt);
     setShowDescribeModal(true);
     if (editorMode === 'adventure') {
-      setModalBody(
-        fmt === 'json'
-          ? JSON.stringify(arena, null, 2)
-          : `# Adventure Stage ${(arena.stage_idx ?? 0) + 1}: ${arena.name} (${arena.id})\n\n` +
-              `- Zone: ${arena.has_portal ? 'Zone 0 (Portal)' : `Zone 1 (Boss: ${arena.boss_name ?? 'Boss'})`}\n` +
-              `- Grid: ${arena.rows[0]?.length ?? 0}x${arena.rows.length}\n` +
-              `- Enemies: ${(arena.adv_enemies ?? []).length}, Hazards: ${(arena.adv_hazards ?? []).length}, Pickups: ${(arena.adv_pickups ?? []).length}\n\n` +
-              '```\n' +
-              arena.rows.join('\n') +
-              '\n```'
-      );
+      const v = validateArenaLocal(arena);
+      if (fmt === 'json') {
+        setModalBody(JSON.stringify({ ...arena, palette_clashes: v.clashes }, null, 2));
+      } else {
+        const clashLines =
+          v.clashes.length > 0
+            ? [
+                '',
+                `## NES 2x2 Palette Clashes (${v.clashes.length})`,
+                ...v.clashes.slice(0, 40).map((cl) => {
+                  const col0 = cl.attrBlockX * 2;
+                  const row0 = cl.attrBlockY * 2 - ARENA_ROW_OFF;
+                  const detail = cl.cells.map((c) => `(${c.x},${c.y}) ${c.char} P${c.pal}`).join(', ');
+                  return `- Cols ${col0}..${col0 + 1}, rows ${row0}..${row0 + 1} [${cl.palettes.map((p) => `P${p}`).join('+')}]: ${detail}`;
+                }),
+                ...(v.clashes.length > 40 ? [`- ... (${v.clashes.length - 40} more)`] : []),
+              ].join('\n')
+            : '\n- **NES 2x2 Palette Clashes:** 0 (CLEAN)';
+        setModalBody(
+          `# Adventure Stage ${(arena.stage_idx ?? 0) + 1}: ${arena.name} (${arena.id})\n\n` +
+            `- Zone: ${arena.has_portal ? 'Zone 0 (Portal)' : `Zone 1 (Boss: ${arena.boss_name ?? 'Boss'})`}\n` +
+            `- Theme: ${arena.theme ?? 'default'} (sky ${arena.sky ?? 'default'})\n` +
+            `- Grid: ${arena.rows[0]?.length ?? 0}x${arena.rows.length}\n` +
+            `- Enemies: ${(arena.adv_enemies ?? []).length}, Hazards: ${(arena.adv_hazards ?? []).length}, Pickups: ${(arena.adv_pickups ?? []).length}` +
+            clashLines +
+            '\n\n```\n' +
+            arena.rows.join('\n') +
+            '\n```'
+        );
+      }
       return;
     }
     const res = await describeArenaRemote(arena, fmt);

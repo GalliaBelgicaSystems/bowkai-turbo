@@ -423,10 +423,63 @@ export interface AttrClash {
 export function findAttrClashes(
   rows: string[],
   bgStamps?: BgStampPlacement[],
-  themeId?: BgThemeId
+  themeId?: BgThemeId,
+  checkpoints?: Array<[number, number] | undefined>
 ): AttrClash[] {
   const nrows = rows.length;
   const ncols = rows[0]?.length ?? ARENA_COLS;
+  // Detect whether Bank-12 custom-biome auto-skinning (adv_skin_ice_b12) applies to RLE terrain
+  const themeDef = themeId ? THEME_BY_ID.get(themeId) : undefined;
+  const isCustomSkinTheme = Boolean(
+    themeDef?.custom && themeDef.chr0 >= 48 && (themeDef.roleBounds?.[0] ?? 0) > 0x60
+  );
+
+  const fgCovered = new Set<string>();
+  if (isCustomSkinTheme && bgStamps) {
+    for (const st of bgStamps) {
+      const sdef = getStampOrElement(st.stamp, themeId);
+      if (!sdef || !sdef.isCustomElement || sdef.role === 'decor') continue;
+      const entries: Array<[number, number, number]> = sdef.cellSlots
+        ? sdef.cellSlots
+        : sdef.cells.map(([dx, dy]) => [dx, dy, 0x60]);
+      for (const [dx, dy, slot] of entries) {
+        if (slot >= 0x60) fgCovered.add(`${st.x + dx},${st.y + dy}`);
+      }
+    }
+  }
+  let useB12Skin = false;
+  if (isCustomSkinTheme) {
+    outer: for (let r = 0; r < nrows; r++) {
+      const row = rows[r];
+      for (let c = 0; c < row.length; c++) {
+        if (row[c] !== '.' && !fgCovered.has(`${c},${r}`)) {
+          useB12Skin = true;
+          break outer;
+        }
+      }
+    }
+  }
+
+  // Exact Bank-12 custom-tileset RLE palette map (matches src/adv_stamps_b12.c adv_skin_ice_b12)
+  const b12CharPal = (ch: string): number | null => {
+    if (ch === '#') return 1;
+    if (ch === '%' || ch === '=' || ch === '|' || ch === '*') return 2;
+    if (ch === '-') return 0;
+    if (ch === '^' || ch === 'v' || ch === '<' || ch === '>') return 1;
+    if (ch === 'C' || ch === 'I' || ch === 'S' || ch === 'O') return 0;
+    return null; // Decor chars (L/W/T/M/R/P/B/F///\/A) are cleared to empty by Bank 12 Pass 1
+  };
+  const legacyExtraPal: Record<string, number> = {
+    C: 1,
+    I: 2,
+    S: 3,
+    '<': 2,
+    '>': 2,
+    G: 3,
+    D: 2,
+    d: 0,
+  };
+
   // Track effective cell palette per (c, r) so foreground custom elements override placeholder '#'/'-'/'^' palette accurately
   const cellMap = new Map<string, { x: number; y: number; char: string; pal: number }>();
 
@@ -435,9 +488,43 @@ export function findAttrClashes(
     for (let c = 0; c < row.length; c++) {
       const ch = row[c];
       if (ch === '.') continue;
-      const def = TILE_BY_CHAR.get(ch);
-      if (!def) continue;
-      cellMap.set(`${c},${r}`, { x: c, y: r, char: ch, pal: def.pal });
+      if (useB12Skin) {
+        const pal = b12CharPal(ch);
+        if (pal === null) continue;
+        cellMap.set(`${c},${r}`, { x: c, y: r, char: ch, pal });
+        // Bank-12 one-way bridges ('-') also stamp an underside tile (0xAE..0xB1, P0) in row+1 if empty
+        if (ch === '-' && r + 1 < nrows && (rows[r + 1]?.[c] ?? '.') === '.') {
+          cellMap.set(`${c},${r + 1}`, { x: c, y: r + 1, char: 'bridge_under', pal: 0 });
+        }
+      } else {
+        const def = TILE_BY_CHAR.get(ch);
+        const pal = def ? def.pal : legacyExtraPal[ch];
+        if (pal === undefined) continue;
+        cellMap.set(`${c},${r}`, { x: c, y: r, char: ch, pal });
+      }
+    }
+  }
+
+  // Bank-12 Pass 4: Torii checkpoint gates (P3) at chk1 / chk2
+  if (useB12Skin && checkpoints) {
+    const toriiOffsets: Array<[number, number]> = [
+      [0, 0], [1, 0], [2, 0],
+      [0, 1], [2, 1],
+      [0, 2], [2, 2],
+    ];
+    for (const chk of checkpoints) {
+      if (!chk || chk[0] <= 0 || chk[1] < 34) continue;
+      const cc = chk[0] >> 3;
+      const fr = (chk[1] - 10) >> 3;
+      if (cc < 1 || cc + 1 >= ncols || fr < 3 || fr >= nrows) continue;
+      const c0 = cc - 1;
+      const r0 = fr - 3;
+      for (const [dx, dy] of toriiOffsets) {
+        const key = `${c0 + dx},${r0 + dy}`;
+        if (!cellMap.has(key)) {
+          cellMap.set(key, { x: c0 + dx, y: r0 + dy, char: 'chk:torii', pal: 3 });
+        }
+      }
     }
   }
 
@@ -445,7 +532,7 @@ export function findAttrClashes(
     for (const st of bgStamps) {
       const sdef = getStampOrElement(st.stamp, themeId);
       if (!sdef) continue;
-      const bLadder = sdef.roleBounds?.[5] ?? 0xc8;
+      const isBgDecor = sdef.isCustomElement && sdef.role === 'decor';
       const entries: Array<[number, number, number]> =
         sdef.isCustomElement && sdef.cellSlots
           ? sdef.cellSlots
@@ -454,7 +541,7 @@ export function findAttrClashes(
         const c = st.x + dx;
         const r = st.y + dy;
         if (c < 0 || c >= ncols || r < 0 || r >= nrows) continue;
-        const isFgCell = sdef.isCustomElement && slot >= 0x60 && slot < bLadder;
+        const isFgCell = isBgDecor ? false : sdef.isCustomElement && slot >= 0x60;
         const key = `${c},${r}`;
         if (!isFgCell && cellMap.has(key)) continue;
         cellMap.set(key, { x: c, y: r, char: sdef.isCustomElement ? `el:${sdef.id}` : `bg:${sdef.id}`, pal: st.pal });
@@ -508,9 +595,20 @@ export function validateArenaLocal(arena: ArenaData): LocalValidation {
       errors.push(`Adventure grid rows must all match width ${cols}`);
       return { ok: false, errors, warnings, clashes: [], wrapMismatches: 0 };
     }
-    const clashes = findAttrClashes(arena.rows, arena.bg_stamps, arena.theme);
+    const clashes = findAttrClashes(arena.rows, arena.bg_stamps, arena.theme, [arena.checkpoint, arena.checkpoint2]);
     if (clashes.length > 0) {
-      warnings.push(`${clashes.length} NES 2x2 attribute block(s) mix palettes`);
+      warnings.push(`${clashes.length} NES 2x2 attribute block(s) mix palettes (red boxes in 2×2 Attr view)`);
+      const maxList = 12;
+      for (const cl of clashes.slice(0, maxList)) {
+        const col0 = cl.attrBlockX * 2;
+        const row0 = cl.attrBlockY * 2 - ARENA_ROW_OFF;
+        warnings.push(
+          `Cols ${col0}-${col0 + 1}, rows ${row0}-${row0 + 1}: mixes ${cl.palettes.map((p) => `P${p}`).join(' + ')}`
+        );
+      }
+      if (clashes.length > maxList) {
+        warnings.push(`... and ${clashes.length - maxList} more clashing 2×2 blocks (click Validate for full list)`);
+      }
     }
     return { ok: errors.length === 0, errors, warnings, clashes, wrapMismatches: 0 };
   }

@@ -89,6 +89,13 @@ def should_auto_skin_custom(rows, bg_stamps, theme_id: str) -> bool:
     return False
 
 
+def should_auto_scenery(stage_data: dict, is_override: bool = False) -> bool:
+    """Return True iff Bank-12 Pass-3 procedural auto-scenery (trees/pagodas/cabins/mountains) should run."""
+    if isinstance(stage_data, dict) and "auto_scenery" in stage_data:
+        return bool(stage_data["auto_scenery"])
+    return not is_override
+
+
 def resolve_adventure_render_config(stage_idx: int, zone: int, req_theme_id=None, req_sky_id=None):
     """Resolve canonical (theme_id, chr0_bank, palettes_4, needs_pal_ov) shared by ROM & Level Editor."""
     from tiles import SKY_BY_ID, THEME_BY_ID
@@ -392,6 +399,7 @@ def get_level(sid: str):
         with open(ov_path, "r", encoding="utf-8") as f:
             data = json.load(f)
         data["has_override"] = True
+        data.setdefault("auto_scenery", False)
         data.setdefault("spawns", [])
         data.setdefault("powerups", [])
         data.setdefault("hazards", [])
@@ -453,6 +461,7 @@ def get_level(sid: str):
         "height": nrows,
         "theme": get_default_theme(sidx, zone),
         "sky": meta["sky"],
+        "auto_scenery": True,
         "bg_stamps": get_default_bg_stamps(sidx, zone),
         "rows": rows,
         "spawns": [{"player": 1, "x": spawn_c, "y": max(1, spawn_r)}],

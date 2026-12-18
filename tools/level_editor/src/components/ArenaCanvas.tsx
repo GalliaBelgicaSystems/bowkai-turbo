@@ -277,7 +277,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [romView, editorMode, arena.id, arena.rows, arena.theme, arena.sky, arena.bg_stamps, assetRev]);
+  }, [romView, editorMode, arena.id, arena.rows, arena.theme, arena.sky, arena.auto_scenery, arena.bg_stamps, assetRev]);
 
   // Main render pass
   useEffect(() => {

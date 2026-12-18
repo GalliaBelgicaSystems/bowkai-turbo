@@ -393,6 +393,7 @@ export interface ArenaData {
   adv_hazards?: AdvHazard[];
   adv_pickups?: AdvPickup[];
   has_override?: boolean;
+  auto_scenery?: boolean;
   theme?: BgThemeId;
   sky?: string;
   bg_stamps?: BgStampPlacement[];

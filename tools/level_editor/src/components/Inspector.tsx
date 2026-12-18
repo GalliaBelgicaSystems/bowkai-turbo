@@ -21,7 +21,7 @@ interface InspectorProps {
   arena: ArenaData;
   validation: LocalValidation;
   arenaList: ArenaListItem[];
-  onUpdateMeta: (patch: Partial<Pick<ArenaData, 'id' | 'name' | 'theme' | 'sky'>>) => void;
+  onUpdateMeta: (patch: Partial<Pick<ArenaData, 'id' | 'name' | 'theme' | 'sky' | 'auto_scenery'>>) => void;
   onRemoveBgStamp: (idx: number) => void;
   onCycleBgStampPal: (idx: number) => void;
   onClearBgStamps: () => void;
@@ -156,8 +156,15 @@ export const Inspector: React.FC<InspectorProps> = ({
                 <code>adventure/{arena.id}.json</code>, then <strong>Build ROM</strong> to bake into{' '}
                 <code>Bowkai.nes</code>.
               </div>
-              {arena.has_override && (
-                <div className="btn-row" style={{ marginTop: 8 }}>
+              <div className="btn-row" style={{ marginTop: 8, flexWrap: 'wrap' }}>
+                <button
+                  className={`btn btn-sm ${arena.auto_scenery === false ? '' : 'active'}`}
+                  onClick={() => onUpdateMeta({ auto_scenery: arena.auto_scenery === false })}
+                  title="Toggle ROM procedural auto-scenery (random single-tile pagodas/cabins/trees/mountains). Turn OFF for pure clean sky and full manual control over background stamps."
+                >
+                  {arena.auto_scenery === false ? '🌲 Auto-Scenery: OFF (Clean Sky)' : '🌲 Auto-Scenery: ON'}
+                </button>
+                {arena.has_override && (
                   <button
                     className="btn btn-sm btn-warning"
                     onClick={onResetAdventure}
@@ -165,8 +172,8 @@ export const Inspector: React.FC<InspectorProps> = ({
                   >
                     ↩️ Reset to Generated
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </section>
 
             {/* Validation */}

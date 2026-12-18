@@ -24,6 +24,7 @@ from adventure_io import (
     STAGE_META as ADV_STAGE_META,
     get_default_theme,
     resolve_adventure_render_config,
+    should_auto_scenery,
     should_auto_skin_custom,
 )
 
@@ -601,7 +602,7 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
 
             stamps = ov.get("bg_stamps") or []
             if should_auto_skin_custom(ov_rows, stamps, req_theme):
-                skin_ov[slot] = 1
+                skin_ov[slot] = 1 | (2 if should_auto_scenery(ov, is_override=True) else 0)
                 rl = _extract_torii_rleg(req_theme)
                 if rl is not None:
                     torii_has[slot] = 1
@@ -717,7 +718,7 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                     rb_ov[_sl] = list(_brb)
                     brk_lo_ov[_sl] = _bblo
                     brk_hi_ov[_sl] = _bbhi
-                    skin_ov[_sl] = 1
+                    skin_ov[_sl] = 3
                     _, _, _rpals, _rneed = resolve_adventure_render_config(_sidx, _z, _bid, None)
                     if _rneed and pal_idx_ov[_sl] == 0xFF:
                         pal_idx_ov[_sl] = _intern_pal(_rpals, f"STG {_sidx + 1} Z{_z} ({_bid})")

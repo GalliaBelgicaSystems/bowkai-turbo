@@ -345,6 +345,7 @@ def _adv_skin_custom_b12(
     ncols: int,
     nrows: int,
     checkpoints,
+    do_scenery: bool = True,
 ):
     """Exact Python port of adv_skin_ice_b12() in src/adv_stamps_b12.c (Banks 48/50/51/52/53)."""
     tall = nrows > 26
@@ -495,49 +496,56 @@ def _adv_skin_custom_b12(
                     set_pal(rw, c, 1)
 
     # Pass 3: 2x2 attribute-aligned scenery (Fuji/volcano, distant mountains, trees, vignettes)
-    if not tall:
-        c_end = min(224, (b12_lim - 12) if b12_lim > 12 else 0)
-        for c in range(10, c_end, 20):
-            if ((c >> 4) & 3) == 1 and rect_clear(14, c, 8, 8):
-                stamp_tbl(B12_FUJI_CELLS, 14, c, 0)
-            elif rect_clear(20, c, 4, 2):
-                cst_put(20, c, 0xF0, 2)
-                cst_put(20, c + 1, 0xF1, 2)
-                cst_put(20, c + 2, 0xEF, 2)
-                cst_put(21, c, 0xE1, 2)
-                cst_put(21, c + 1, 0xE1, 2)
-                cst_put(21, c + 2, 0xE1, 2)
+    if do_scenery:
+        if not tall:
+            c_end = min(224, (b12_lim - 12) if b12_lim > 12 else 0)
+            for c in range(10, c_end, 20):
+                if ((c >> 4) & 3) == 1 and rect_clear(14, c, 8, 8):
+                    stamp_tbl(B12_FUJI_CELLS, 14, c, 0)
+                elif (
+                    nrows > 22
+                    and c + 2 < ncols
+                    and is_ice_gnd(amap[22][c])
+                    and is_ice_gnd(amap[22][c + 2])
+                    and rect_clear(20, c, 4, 2)
+                ):
+                    cst_put(20, c, 0xF0, 2)
+                    cst_put(20, c + 1, 0xF1, 2)
+                    cst_put(20, c + 2, 0xEF, 2)
+                    cst_put(21, c, 0xE1, 2)
+                    cst_put(21, c + 1, 0xE1, 2)
+                    cst_put(21, c + 2, 0xE1, 2)
 
-    if r_top_min <= r_top_max:
-        c_end = min(230, (b12_lim - 8) if b12_lim > 8 else 0)
-        r_s3 = (r_top_min | 1) if r_top_min >= 7 else 7
-        r_end = (r_top_max + 1) if (r_top_max + 1 < nrows - 2) else (nrows - 2)
-        c_step = 16 if tall else 20
-        for c in range(12, c_end, c_step):
-            c2 = c & 0xFE
-            kind = (c2 >> 3) & 3
-            for rw in range(r_s3, r_end, 2):
-                if (c2 + 3 < ncols and
-                    is_ice_gnd(amap[rw][c2]) and is_ice_gnd(amap[rw][c2 + 1]) and
-                    is_ice_gnd(amap[rw][c2 + 2]) and is_ice_gnd(amap[rw][c2 + 3])):
-                    if kind == 0 and rect_clear(rw - 4, c2, 4, 4):
-                        stamp_tbl(B12_TREE_CELLS, rw - 4, c2, 3)
-                        break
-                    elif kind == 1 and rect_clear(rw - 2, c2, 4, 2):
-                        cst_put(rw - 1, c2, 0xEE, 3)
-                        cst_put(rw - 1, c2 + 1, 0xEB, 3)
-                        cst_put(rw - 1, c2 + 2, 0xED, 3)
-                        break
-                    elif kind == 2 and rect_clear(rw - 2, c2, 4, 2):
-                        cst_put(rw - 1, c2, 0xED, 3)
-                        cst_put(rw - 1, c2 + 1, 0xEE, 3)
-                        cst_put(rw - 1, c2 + 2, 0xEC, 3)
-                        break
-                    elif rect_clear(rw - 2, c2, 4, 2):
-                        cst_put(rw - 1, c2, 0xF0, 2)
-                        cst_put(rw - 1, c2 + 1, 0xF1, 2)
-                        cst_put(rw - 1, c2 + 2, 0xEB, 3)
-                        break
+        if r_top_min <= r_top_max:
+            c_end = min(230, (b12_lim - 8) if b12_lim > 8 else 0)
+            r_s3 = (r_top_min | 1) if r_top_min >= 7 else 7
+            r_end = (r_top_max + 1) if (r_top_max + 1 < nrows - 2) else (nrows - 2)
+            c_step = 16 if tall else 20
+            for c in range(12, c_end, c_step):
+                c2 = c & 0xFE
+                kind = (c2 >> 3) & 3
+                for rw in range(r_s3, r_end, 2):
+                    if (c2 + 3 < ncols and
+                        is_ice_gnd(amap[rw][c2]) and is_ice_gnd(amap[rw][c2 + 1]) and
+                        is_ice_gnd(amap[rw][c2 + 2]) and is_ice_gnd(amap[rw][c2 + 3])):
+                        if kind == 0 and rect_clear(rw - 4, c2, 4, 4):
+                            stamp_tbl(B12_TREE_CELLS, rw - 4, c2, 3)
+                            break
+                        elif kind == 1 and rect_clear(rw - 2, c2, 4, 2):
+                            cst_put(rw - 1, c2, 0xEE, 3)
+                            cst_put(rw - 1, c2 + 1, 0xEB, 3)
+                            cst_put(rw - 1, c2 + 2, 0xED, 3)
+                            break
+                        elif kind == 2 and rect_clear(rw - 2, c2, 4, 2):
+                            cst_put(rw - 1, c2, 0xED, 3)
+                            cst_put(rw - 1, c2 + 1, 0xEE, 3)
+                            cst_put(rw - 1, c2 + 2, 0xEC, 3)
+                            break
+                        elif rect_clear(rw - 2, c2, 4, 2):
+                            cst_put(rw - 1, c2, 0xF0, 2)
+                            cst_put(rw - 1, c2 + 1, 0xF1, 2)
+                            cst_put(rw - 1, c2 + 2, 0xEB, 3)
+                            break
 
     # Pass 4: Stamp Torii Checkpoint gates at chk1, chk2, chk3
     for chk in checkpoints:
@@ -1062,6 +1070,9 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
     # 3. Bank 12 custom-biome auto-skinner (adv_skin_ice_b12 in src/adv_stamps_b12.c)
     bg_stamps = stage_data.get("bg_stamps") or []
     if is_custom_theme and adventure_io.should_auto_skin_custom(rows, bg_stamps, req_theme_id):
+        do_scenery = adventure_io.should_auto_scenery(
+            stage_data, is_override=bool(stage_data.get("has_override"))
+        )
         _adv_skin_custom_b12(
             amap,
             set_pal,
@@ -1071,6 +1082,7 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
             ncols,
             nrows,
             (stage_data.get("checkpoint"), stage_data.get("checkpoint2"), stage_data.get("checkpoint3")),
+            do_scenery=do_scenery,
         )
 
     # 4. Composite any editor-placed bg_stamps (built-in scenic stamps + custom grouped elements!)

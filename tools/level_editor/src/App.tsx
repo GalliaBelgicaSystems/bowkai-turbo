@@ -708,9 +708,13 @@ export const App: React.FC = () => {
         nextRows[y] = row.slice(0, x) + '.' + row.slice(x + 1);
         return { ...prev, rows: nextRows };
       });
-      if (erased) setIsDirty(true);
+      if (erased) {
+        setIsDirty(true);
+      } else if (editorMode === 'adventure' && arena.auto_scenery !== false) {
+        setStatusMsg('Empty sky cell — turn off "🌲 Auto-Scenery" in Inspector to remove procedural background props');
+      }
     },
-    []
+    [editorMode, arena.auto_scenery]
   );
 
   const handleRemoveAdvEnemy = useCallback(

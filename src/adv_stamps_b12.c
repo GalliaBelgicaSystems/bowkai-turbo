@@ -119,11 +119,12 @@ static const unsigned char b12_cls[32] = {
 
 static void b12_stamp_torii_chk(unsigned int cx_px, unsigned int cy_px, unsigned char rows, unsigned char cols);
 
-/* Procedural Custom-Biome Auto-Skinner (Bank 51 Ice Stages 4-6 & Bank 52 Hell Stages 7-9):
+/* Procedural Custom-Biome Auto-Skinner (Bank 48/50/51/52/53):
    Fast row-pointer pass skinning RLE terrain with custom ground/masonry/one-way platforms/
-   breakable blocks/spikes, auto-placing 45-deg slopes (0x8D '/' & 0x8E '\'), and stamping
-   Mt. Fuji/volcano, distant mountains, pagodas, trees, cabins, and Torii gates. */
-static void adv_skin_ice_b12(void) {
+   breakable blocks/spikes, auto-placing 45-deg slopes (0x8D '/' & 0x8E '\'), and (when
+   do_scenery != 0) stamping Mt. Fuji/volcano, distant mountains, pagodas, trees, cabins,
+   and Torii gates. */
+static void adv_skin_ice_b12(unsigned char do_scenery) {
     unsigned char t, lt, rt, cls, pal, lpal, cols = adv.cols, rows = adv.rows;
     /* Preserve giant BG boss chambers (Stage 7 Gashadokuro & Stage 8 Yamata-no-Orochi) */
     unsigned char skin_cols = (!adv.has_portal && (adv.stage == 6 || adv.stage == 7) && adv.boss_col < cols)
@@ -260,15 +261,20 @@ static void adv_skin_ice_b12(void) {
         }
     }
 
-    /* Pass 3: 2x2 attribute-aligned frosted/hellish scenery (grounded Fuji/volcano, distant mountains,
-       pagodas, trees, cabins, Torii; sky clouds are OAM parallax!) */
+    /* Pass 3: 2x2 attribute-aligned scenery (grounded Fuji/volcano, distant mountains,
+       pagodas, trees, cabins, Torii; sky clouds are OAM parallax!). Skipped when
+       do_scenery == 0 (hand-crafted levels with clean sky / manual bg_stamps). */
+    if (do_scenery) {
     if (!b12_tall) {
         unsigned char c_end = (b12_lim > 12) ? (unsigned char)(b12_lim - 12) : 0;
         if (c_end > 224) c_end = 224;
         for (b12_c = 10; b12_c < c_end; b12_c = (unsigned char)(b12_c + 20)) {
             if (((b12_c >> 4) & 3) == 1 && b12_rect_clear(14, b12_c, 8, 8)) {
                 b12_stamp_tbl(b12_fuji_cells, 14, b12_c, 0);
-            } else if (b12_rect_clear(20, b12_c, 4, 2)) {
+            } else if (rows > 22 &&
+                       B12_IS_ICE_GND(arena_map[ADV_ROW_OFF(22, rows, cols) + b12_c]) &&
+                       B12_IS_ICE_GND(arena_map[ADV_ROW_OFF(22, rows, cols) + b12_c + 2]) &&
+                       b12_rect_clear(20, b12_c, 4, 2)) {
                 /* Distant snowy/volcanic mountain range along horizon (0xF0/0xF1 peaks + 0xE1 fill) */
                 b12_fl = 2;
                 b12_px = b12_c; b12_py = 20; adv_cst_put_b12(0xF0);
@@ -325,6 +331,7 @@ static void adv_skin_ice_b12(void) {
             }
         }
     }
+    }
 
     /* Pass 4: Stamp Torii Checkpoint gates at chk1, chk2, chk3 (with blinking lantern cell at center-base) */
     b12_stamp_torii_chk(adv.chk_x, adv.chk_y, rows, cols);
@@ -366,8 +373,8 @@ void adv_apply_custom_stamps_b12(void) {
     if (adv.stage >= ADV_STAGE_COUNT) return;
     adv_b13_mask = 0;
     slot = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
-    if (adv_custom_chr && adv_skin_ov[slot]) {
-        adv_skin_ice_b12();
+    if (adv_custom_chr && (adv_skin_ov[slot] & 1)) {
+        adv_skin_ice_b12((unsigned char)(adv_skin_ov[slot] & 2));
     }
     b12_off = adv_cst_off[slot];
     if (!b12_off) return;

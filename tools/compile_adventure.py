@@ -602,11 +602,17 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
 
             stamps = ov.get("bg_stamps") or []
             if should_auto_skin_custom(ov_rows, stamps, req_theme):
-                skin_ov[slot] = 1 | (2 if should_auto_scenery(ov, is_override=True) else 0)
+                skin_ov[slot] = (
+                    1
+                    | (2 if should_auto_scenery(ov, is_override=True) else 0)
+                    | (4 if resolved_bank >= 58 else 0)
+                )
                 rl = _extract_torii_rleg(req_theme)
                 if rl is not None:
                     torii_has[slot] = 1
                     torii_rleg = rl
+            if resolved_bank >= 58:
+                skin_ov[slot] |= 8 | (16 if resolved_bank == 59 else 0)
 
             b_ladder = rb_ov[slot][5] if (tinfo and tinfo.get("custom")) else 0xC8
             ov_chk = ov.get("checkpoint")
@@ -624,10 +630,10 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                         continue
                     sx0 = int(st.get("x", 0))
                     sy0 = int(st.get("y", 0))
-                    if sid in ("el:clouds_02", "el:clouds_06"):
+                    if sid in ("el:clouds_02", "el:clouds_06", "el:cloud_wide", "el:cloud_compact"):
                         oy = max(24, sy0 * 8 + 23)
                         if oy < 224:
-                            slot_pclouds.append(((sx0 * 8) & 511, oy & 0xFF, 0 if sid == "el:clouds_02" else 1))
+                            slot_pclouds.append(((sx0 * 8) & 511, oy & 0xFF, 0 if sid in ("el:clouds_02", "el:cloud_wide") else 1))
                         continue
                     sp = int(st.get("pal", sdef.get("defaultPal", 0))) & 3
                     is_custom_el = sid.startswith("el:") or ("role" in sdef)
@@ -693,14 +699,14 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                     cst_off[slot] = len(cst_stream)
                     cst_stream.extend(enc)
 
-    # Stage 2 Z0/Z1 & Stage 3 Z0 (slots 2, 3, 4): Bank 48 Japan Base (japan_base_front_element)
-    # Stage 3 Z1 (slot 5): Bank 50 Japan Spider Boss (japan_spider_boss + spider_web boss backdrop)
+    # Stage 2 Z0/Z1 & Stage 3 Z0 (slots 2, 3, 4): Bank 58 Japan Bamboo & Cobble (japan_simple)
+    # Stage 3 Z1 (slot 5): Bank 59 Japan Cobble Spider Boss (japan_simple_spider + spider_web boss backdrop)
     # Stages 4-6 (slots 6..11): Bank 51 Ice Biome (japan_ice_biome)
     # Stages 7-9 (slots 12..17): Bank 52 Hell Biome (japan_hell_biome)
     # Stages 10-12 (slots 18..23): Bank 53 Celestial Paradise Biome (japan_paradise_biome)
     for _theme_key, _slot_specs, _use_pal0 in (
-        ("japan_base_front_element", ((1, 0, True), (1, 1, True), (2, 0, True)), True),
-        ("japan_spider_boss",        ((2, 1, True),), True),
+        ("japan_simple",             ((1, 0, True), (1, 1, True), (2, 0, True)), True),
+        ("japan_simple_spider",      ((2, 1, True),), True),
         ("japan_ice_biome",          ((3, 0, False), (3, 1, False), (4, 0, True), (4, 1, True), (5, 0, False), (5, 1, False)), False),
         ("japan_hell_biome",         ((6, 0, True), (6, 1, True), (7, 0, True), (7, 1, True), (8, 0, False), (8, 1, False)), False),
         ("japan_paradise_biome",     ((9, 0, False), (9, 1, False), (10, 0, False), (10, 1, False), (11, 0, False), (11, 1, False)), False),
@@ -718,7 +724,7 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                     rb_ov[_sl] = list(_brb)
                     brk_lo_ov[_sl] = _bblo
                     brk_hi_ov[_sl] = _bbhi
-                    skin_ov[_sl] = 3
+                    skin_ov[_sl] = 3 | ((4 | 8 | (16 if int(_bt["chr0"]) == 59 else 0)) if int(_bt["chr0"]) >= 58 else 0)
                     _, _, _rpals, _rneed = resolve_adventure_render_config(_sidx, _z, _bid, None)
                     if _rneed and pal_idx_ov[_sl] == 0xFF:
                         pal_idx_ov[_sl] = _intern_pal(_rpals, f"STG {_sidx + 1} Z{_z} ({_bid})")

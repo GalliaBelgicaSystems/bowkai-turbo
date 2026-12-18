@@ -346,10 +346,11 @@ def _adv_skin_custom_b12(
     nrows: int,
     checkpoints,
     do_scenery: bool = True,
+    is_simple: bool = False,
     wanted_pal=None,
     cell_src=None,
 ):
-    """Exact Python port of adv_skin_ice_b12() in src/adv_stamps_b12.c (Banks 48/50/51/52/53)."""
+    """Exact Python port of adv_skin_ice_b12() in src/adv_stamps_b12.c (Banks 48/50/51/52/53/58/59)."""
     tall = nrows > 26
     skin_cols = boss_col if (not has_portal and stage in (6, 7) and 0 < boss_col < ncols) else ncols
     r_top_min = nrows
@@ -410,33 +411,48 @@ def _adv_skin_custom_b12(
             if t < 32:
                 cls = B12_CLS[t]
                 if cls == 2:
-                    row[c] = f1 if (c & 1) else f0
-                    lt = 0x64
-                    note_cell(rw, c, 2, "fill:%")
-                    if c & 1:
-                        if lpal == 2:
-                            continue
-                    elif odd_sr and rw > 0:
-                        rt = amap[rw - 1][c]
-                        if 0x64 <= rt <= 0x66:
-                            lpal = 2
-                            continue
+                    if is_simple:
+                        up = amap[rw - 1][c] if rw > 0 else 0
+                        if up in (0x60, 0x61):
+                            row[c] = 0x63 if (c & 1) else 0x62
+                        else:
+                            row[c] = 0x61 if (c & 1) else 0x60
+                        lt = 0x60
+                        note_cell(rw, c, 2, "fill:%")
+                    else:
+                        row[c] = f1 if (c & 1) else f0
+                        lt = 0x64
+                        note_cell(rw, c, 2, "fill:%")
+                        if c & 1:
+                            if lpal == 2:
+                                continue
+                        elif odd_sr and rw > 0:
+                            rt = amap[rw - 1][c]
+                            if 0x64 <= rt <= 0x66:
+                                lpal = 2
+                                continue
                     pal = 2
                 elif cls == 1:
                     if rw < r_top_min:
                         r_top_min = rw
                     if rw > r_top_max:
                         r_top_max = rw
-                    rt = row[c + 1] if (c + 1 < skin_cols) else TILE_STONE
-                    if not lt and rt:
-                        row[c] = 0x62
-                    elif not rt and lt:
-                        row[c] = 0x63
-                    else:
+                    if is_simple:
                         row[c] = 0x61 if (c & 1) else 0x60
-                    lt = 0x60
-                    pal = 1
-                    note_cell(rw, c, 1, "top:#")
+                        lt = 0x60
+                        pal = 2
+                        note_cell(rw, c, 2, "top:#")
+                    else:
+                        rt = row[c + 1] if (c + 1 < skin_cols) else TILE_STONE
+                        if not lt and rt:
+                            row[c] = 0x62
+                        elif not rt and lt:
+                            row[c] = 0x63
+                        else:
+                            row[c] = 0x61 if (c & 1) else 0x60
+                        lt = 0x60
+                        pal = 1
+                        note_cell(rw, c, 1, "top:#")
                 elif cls == 3:
                     rt = row[c + 1] if (c + 1 < skin_cols) else 0
                     if lt < 0x6D or lt > 0x70:
@@ -447,12 +463,12 @@ def _adv_skin_custom_b12(
                         t0 = 2 if (c & 1) else 1
                     row[c] = 0x6D + t0
                     lt = row[c]
-                    pal = 0
-                    note_cell(rw, c, 0, "bridge:-")
+                    pal = 2 if is_simple else 0
+                    note_cell(rw, c, pal, "bridge:-")
                     if rw + 1 < nrows and not amap[rw + 1][c]:
                         amap[rw + 1][c] = 0xAE + t0
-                        set_pal(rw + 1, c, 0)
-                        note_cell(rw + 1, c, 0, "bridge_under:-")
+                        set_pal(rw + 1, c, pal)
+                        note_cell(rw + 1, c, pal, "bridge_under:-")
                 elif cls == 4:
                     row[c] = (0x6C if (c & 1) else 0x6B) if (rw & 1) else (0x6A if (c & 1) else 0x69)
                     lt = 0x69
@@ -461,27 +477,27 @@ def _adv_skin_custom_b12(
                 elif cls == 5:
                     row[c] = 0x8B
                     lt = 0x8B
-                    pal = 1
-                    note_cell(rw, c, 1, "spike_up:^")
+                    pal = 0 if is_simple else 1
+                    note_cell(rw, c, pal, "spike_up:^")
                 elif cls == 6:
                     row[c] = 0x8C
                     lt = 0x8C
-                    pal = 1
-                    note_cell(rw, c, 1, "spike_dn:v")
+                    pal = 0 if is_simple else 1
+                    note_cell(rw, c, pal, "spike_dn:v")
                 elif cls == 7:
                     lt = t
-                    pal = 1
-                    note_cell(rw, c, 1, "spike_lr")
+                    pal = 0 if is_simple else 1
+                    note_cell(rw, c, pal, "spike_lr")
                 elif cls == 8:
                     lt = t
-                    pal = 0
+                    pal = 2 if (is_simple and t in (TILE_CRUMBLE, TILE_SPRING)) else 0
                     lbl8 = {
                         TILE_CRUMBLE: "crumble:C",
                         TILE_ICE: "ice:I",
                         TILE_SPRING: "spring:S",
                         TILE_PORTAL: "portal:O",
                     }.get(t, f"t:0x{t:02X}")
-                    note_cell(rw, c, 0, lbl8)
+                    note_cell(rw, c, pal, lbl8)
                 else:
                     row[c] = TILE_EMPTY
                     clear_cell(rw, c)
@@ -522,16 +538,18 @@ def _adv_skin_custom_b12(
                 lt = amap[rw][c - 1]
                 if not lt and is_ice_gnd(rt) and not amap[rw - 1][c + 1]:
                     amap[rw][c] = 0x8D
-                    set_pal(rw, c, 1)
-                    note_cell(rw, c, 1, "b12:slope_up")
+                    spal = 2 if is_simple else 1
+                    set_pal(rw, c, spal)
+                    note_cell(rw, c, spal, "b12:slope_up")
                 elif not rt and is_ice_gnd(lt) and not amap[rw - 1][c - 1]:
                     amap[rw][c] = 0x8E
-                    set_pal(rw, c, 1)
-                    note_cell(rw, c, 1, "b12:slope_dn")
+                    spal = 2 if is_simple else 1
+                    set_pal(rw, c, spal)
+                    note_cell(rw, c, spal, "b12:slope_dn")
 
     # Pass 3: 2x2 attribute-aligned scenery (Fuji/volcano, distant mountains, trees, vignettes)
     if do_scenery:
-        if not tall:
+        if not tall and not is_simple:
             c_end = min(224, (b12_lim - 12) if b12_lim > 12 else 0)
             for c in range(10, c_end, 20):
                 if ((c >> 4) & 3) == 1 and rect_clear(14, c, 8, 8):
@@ -562,7 +580,11 @@ def _adv_skin_custom_b12(
                     if (c2 + 3 < ncols and
                         is_ice_gnd(amap[rw][c2]) and is_ice_gnd(amap[rw][c2 + 1]) and
                         is_ice_gnd(amap[rw][c2 + 2]) and is_ice_gnd(amap[rw][c2 + 3])):
-                        if kind == 0 and rect_clear(rw - 4, c2, 4, 4):
+                        if is_simple:
+                            if kind in (0, 2) and rect_clear(rw - 4, c2, 4, 4):
+                                stamp_tbl(B12_TREE_CELLS, rw - 4, c2, 3, "b12:tree")
+                                break
+                        elif kind == 0 and rect_clear(rw - 4, c2, 4, 4):
                             stamp_tbl(B12_TREE_CELLS, rw - 4, c2, 3, "b12:tree")
                             break
                         elif kind == 1 and rect_clear(rw - 2, c2, 4, 2):
@@ -1205,6 +1227,7 @@ def simulate_adventure_stage(stage_data: dict):
             nrows,
             (stage_data.get("checkpoint"), stage_data.get("checkpoint2"), stage_data.get("checkpoint3")),
             do_scenery=do_scenery,
+            is_simple=(bank >= 58),
             wanted_pal=wanted_pal,
             cell_src=cell_src,
         )
@@ -1236,6 +1259,73 @@ def simulate_adventure_stage(stage_data: dict):
                 set_pal(rr, cc, pal)
                 wanted_pal[rr][cc] = pal
                 cell_src[rr][cc] = sid
+
+    # 5. Bank 58/59 Procedural Full-Horizon Painter (exact match to adv_paint_simple_horizon_b12 in src/adv_stamps_b12.c)
+    if is_custom_theme and bank >= 58 and nrows == 26:
+        is_spider = (bank == 59)
+        max_c = ncols & 0xFE
+        if is_spider:
+            max_c = min(max_c, 196)
+        elif not has_portal and stage == 1 and 0 < boss_col < max_c:
+            max_c = boss_col & 0xFE
+        mtn_peak = (0xCA, 0xCB, 0xCC, 0xB8)
+        mtn_hill = (0xCD, 0xCE, 0xCF, 0xB8)
+        pine1 = (0xB9, 0xBA, 0xBB, 0xBC) if is_spider else (0xDE, 0xDF, 0xE0, 0xE1)
+        pine2 = (0xC4, 0xC5, 0xC6, 0xC7) if is_spider else (0xE2, 0xE3, 0xE4, 0xE5)
+        ffill = (0x93, 0x94, 0xBD, 0xBE) if is_spider else (0x5C, 0x5D, 0x5E, 0x5F)
+        bamb  = (0xC8, 0xC9, 0xD0, 0xD1) if is_spider else (0xE6, 0xE7, 0xE8, 0xE9)
+        btwin = (0xEE, 0xEF, 0xF0, 0xF1)
+        bsngl = (0xEA, 0xEB, 0xEC, 0xED)
+        ptree = (0xDA, 0xDB, 0xDC, 0xDD)
+
+        def _is_2x2_empty(r0: int, c0: int) -> bool:
+            return (
+                amap[r0][c0] == 0 and amap[r0][c0 + 1] == 0 and
+                amap[r0 + 1][c0] == 0 and amap[r0 + 1][c0 + 1] == 0
+            )
+
+        def _put_2x2(r0: int, c0: int, t4, pal: int, src: str):
+            amap[r0][c0] = t4[0]
+            amap[r0][c0 + 1] = t4[1]
+            amap[r0 + 1][c0] = t4[2]
+            amap[r0 + 1][c0 + 1] = t4[3]
+            set_pal(r0, c0, pal)
+            for dr in (0, 1):
+                for dc in (0, 1):
+                    wanted_pal[r0 + dr][c0 + dc] = pal
+                    cell_src[r0 + dr][c0 + dc] = src
+
+        for c in range(0, max_c, 2):
+            if _is_2x2_empty(15, c):
+                _put_2x2(15, c, mtn_hill if (c & 2) else mtn_peak, 0, "b12:horizon_mtn")
+            bi = (c >> 1) & 7
+            if is_spider:
+                top_t = bamb if bi in (2, 6) else (pine2 if (bi & 1) else pine1)
+            else:
+                if bi in (2, 6):
+                    top_t = bamb
+                elif bi == 3:
+                    top_t = btwin
+                elif bi == 7:
+                    top_t = bsngl
+                elif bi == 5:
+                    top_t = ptree
+                else:
+                    top_t = pine2 if (bi & 1) else pine1
+            placed_top = False
+            if _is_2x2_empty(17, c):
+                _put_2x2(17, c, top_t, 1, "b12:horizon_forest")
+                placed_top = True
+            for fy in (19, 21, 23):
+                if not _is_2x2_empty(fy, c):
+                    continue
+                if not placed_top and fy == 19:
+                    _put_2x2(fy, c, top_t, 1, "b12:horizon_forest")
+                    placed_top = True
+                elif not is_spider and fy == 19 and bi in (2, 3, 6):
+                    _put_2x2(fy, c, btwin, 1, "b12:horizon_bamboo")
+                else:
+                    _put_2x2(fy, c, ffill, 1, "b12:horizon_forest")
 
     # Bottom row 25 border rule from adv_load.c (legacy tilesets only; custom tilesets preserve row 25's exact palette)
     if not tall and nrows >= 26 and not is_custom_theme:

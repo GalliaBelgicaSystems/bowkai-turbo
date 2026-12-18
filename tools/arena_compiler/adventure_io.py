@@ -127,9 +127,9 @@ def resolve_adventure_render_config(stage_idx: int, zone: int, req_theme_id=None
     return theme_id, bank, palettes_4, needs_pal_ov
 
 STAGE_META = [
-    {"stage": 0,  "title": "TENGU SAKURA VALE",  "theme": "japan_base_front_element", "sky": "0x21", "boss": "Daitengu"},
-    {"stage": 1,  "title": "ONI BAMBOO HILLS",   "theme": "japan_base_front_element", "sky": "0x21", "boss": "Oni"},
-    {"stage": 2,  "title": "TSUCHIGUMO SHRINE",  "theme": "japan_base_front_element", "theme_z1": "japan_spider_boss", "sky": "0x21", "boss": "Tsuchigumo"},
+    {"stage": 0,  "title": "TENGU SAKURA VALE",  "theme": "japan_simple", "sky": "0x11", "boss": "Daitengu"},
+    {"stage": 1,  "title": "ONI BAMBOO HILLS",   "theme": "japan_simple", "sky": "0x11", "boss": "Oni"},
+    {"stage": 2,  "title": "TSUCHIGUMO SHRINE",  "theme": "japan_simple", "theme_z1": "japan_simple_spider", "sky": "0x11", "boss": "Tsuchigumo"},
     {"stage": 3,  "title": "DEMON SPIRE",        "theme": "japan_ice_biome",          "sky": "0x02", "boss": "Tamamo-no-Mae"},
     {"stage": 4,  "title": "FROST TEMPLE",       "theme": "japan_ice_biome",          "sky": "0x11", "boss": "Yuki-onna"},
     {"stage": 5,  "title": "SKY SHRINE",         "theme": "japan_ice_biome",          "sky": "0x21", "boss": "Raijin"},

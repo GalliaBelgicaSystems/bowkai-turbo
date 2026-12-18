@@ -162,6 +162,17 @@ def main():
         "spike_dn":  (0x8C, 1),
         "portal":    (0x17, 0),
     }
+    simple_skin_tile_map = {
+        "stone_top": (0x60, 2),
+        "stone":     (0x62, 2),
+        "wood":      (0x62, 2),
+        "pillar":    (0x62, 2),
+        "bridge":    (0x6D, 2),
+        "cracked":   (0x69, 2),
+        "spike_up":  (0x8B, 0),
+        "spike_dn":  (0x8C, 0),
+        "portal":    (0x17, 0),
+    }
     fuji_maps = load_fuji_maps()
     stamp_png_cnt = 0
     for theme in BG_THEMES:
@@ -169,11 +180,12 @@ def main():
         bank0 = theme["chr0"]
         rb = theme.get("roleBounds")
         use_custom_skin = bool(theme.get("custom") and bank0 >= 48 and isinstance(rb, list) and len(rb) >= 1 and rb[0] > 0x60)
+        skin_map = simple_skin_tile_map if bank0 >= 58 else custom_skin_tile_map
         t_tiles_dir = os.path.join(OUT_THEMES, tid, "tiles")
         os.makedirs(t_tiles_dir, exist_ok=True)
         for tile in TILES:
-            if use_custom_skin and tile["id"] in custom_skin_tile_map:
-                slot_idx, pal_idx = custom_skin_tile_map[tile["id"]]
+            if use_custom_skin and tile["id"] in skin_map:
+                slot_idx, pal_idx = skin_map[tile["id"]]
             else:
                 slot_idx, pal_idx = tile["pt0"], tile["pal"]
             render_bg_tile(chr_data, bank0, slot_idx, theme["palettes"][pal_idx], transparent_bg=True).save(

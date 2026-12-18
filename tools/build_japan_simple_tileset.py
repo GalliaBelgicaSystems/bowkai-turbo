@@ -25,13 +25,16 @@ sys.path.insert(0, os.path.join(REPO_ROOT, "tools", "arena_compiler"))
 from tiles import NES_RGB
 
 BASE_CHR = os.path.join(REPO_ROOT, "assets", "custom_tilesets", "japan_base_front_element.chr")
+SPIDER_BASE_CHR = os.path.join(REPO_ROOT, "assets", "custom_tilesets", "japan_spider_boss.chr")
 REF_SHEET = os.path.join(REPO_ROOT, "assets", "reference", "tileset-japan-simple.png")
 VORTEX_SHEET = os.path.join(REPO_ROOT, "assets", "reference", "portal-vortex.png")
 OUT_CHR = os.path.join(REPO_ROOT, "assets", "custom_tilesets", "japan_simple.chr")
+OUT_SPIDER_CHR = os.path.join(REPO_ROOT, "assets", "custom_tilesets", "japan_simple_spider.chr")
 MAIN_CHR = os.path.join(REPO_ROOT, "assets", "tiles.chr")
 CT_JSON = os.path.join(REPO_ROOT, "assets", "custom_tilesets.json")
 
-BANK_IDX = 54
+BANK_IDX = 58
+SPIDER_BANK_IDX = 59
 DEFAULT_SKY = "0x11"
 PALETTES = [
     ["0x11", "0x01", "0x2C", "0x30"],  # Pal 0: Clouds, Distant Indigo Mountains, HUD, Spikes
@@ -489,25 +492,54 @@ def main() -> None:
     ])
     print(f"Allocated {decor_cursor[0]}/{len(decor_pool)} decor pool slots (preserving Cherry Tree 0x95..0xA2 & Torii 0xA3..0xAD!)")
 
-    # Persist 4KB bank file
+    # Persist 4KB bank file (Bank 58: japan_simple)
     with open(OUT_CHR, "wb") as f:
         f.write(bank)
     print(f"Wrote {OUT_CHR} ({len(bank)} bytes)")
 
-    # Patch Bank 54 in assets/tiles.chr (keeping 0x0B..0x0F Celeste tiles copied from Bank 48 of tiles.chr!)
+    # Build Bank 59: japan_simple_spider (japan_simple foreground + Bank 50 Tsuchigumo spiderwebs!)
+    with open(SPIDER_BASE_CHR, "rb") as f:
+        spider_bank = bytearray(f.read())
+    assert len(spider_bank) == 4096
+    # Overwrite portal (0x17), foreground terrain/wood/spikes/slopes/ladder (0x60..0x76, 0x8B..0x92, 0xAE..0xB1),
+    # and safe non-web decor slots (0xB2..0xCF: wood scaffold/pillar, clouds, mtn_peak, mtn_hill, mtn_fill)
+    spider_copy_slots = [0x17] + list(range(0x60, 0x77)) + list(range(0x8B, 0x93)) + list(range(0xAE, 0xD0))
+    for slot_i in spider_copy_slots:
+        off_i = slot_i * 16
+        spider_bank[off_i : off_i + 16] = bank[off_i : off_i + 16]
+    # Also pack pine_forest_1, pine_forest_2, forest_fill, and bamboo_cluster into 16 unused decor slots
+    # (0x93..0x94, 0xB9..0xBE, 0xC4..0xC9, 0xD0..0xD1) so Stage 3 Z1 gets the full Pine+Bamboo horizon too!
+    sp_pine1_slots = [0xB9, 0xBA, 0xBB, 0xBC]
+    sp_pine2_slots = [0xC4, 0xC5, 0xC6, 0xC7]
+    sp_ffill_slots = [0x93, 0x94, 0xBD, 0xBE]
+    sp_bamb_slots  = [0xC8, 0xC9, 0xD0, 0xD1]
+    for src_tids, dst_tids in (
+        (f0d, sp_pine1_slots),
+        (f0e, sp_pine2_slots),
+        (forest_body, sp_ffill_slots),
+        (f0f, sp_bamb_slots),
+    ):
+        for s_tid, d_tid in zip(src_tids, dst_tids):
+            spider_bank[d_tid * 16 : (d_tid + 1) * 16] = bank[s_tid * 16 : (s_tid + 1) * 16]
+    with open(OUT_SPIDER_CHR, "wb") as f:
+        f.write(spider_bank)
+    print(f"Wrote {OUT_SPIDER_CHR} ({len(spider_bank)} bytes)")
+
+    # Patch Bank 58 & Bank 59 in assets/tiles.chr (keeping 0x0B..0x0F Celeste tiles copied from Bank 48 of tiles.chr!)
     with open(MAIN_CHR, "rb") as f:
         chr_all = bytearray(f.read())
-    bank_patch = bytearray(bank)
     b48_off = 48 * 4096
-    for ci in range(0x0B, 0x10):
-        co = ci * 16
-        if not any(bank_patch[co : co + 16]):
-            bank_patch[co : co + 16] = chr_all[b48_off + co : b48_off + co + 16]
-    b54_off = BANK_IDX * 4096
-    chr_all[b54_off : b54_off + 4096] = bank_patch
+    for target_b, src_bank in ((BANK_IDX, bank), (SPIDER_BANK_IDX, spider_bank)):
+        bank_patch = bytearray(src_bank)
+        for ci in range(0x0B, 0x10):
+            co = ci * 16
+            if not any(bank_patch[co : co + 16]):
+                bank_patch[co : co + 16] = chr_all[b48_off + co : b48_off + co + 16]
+        dst_off = target_b * 4096
+        chr_all[dst_off : dst_off + 4096] = bank_patch
+        print(f"Patched Bank {target_b} in {MAIN_CHR}")
     with open(MAIN_CHR, "wb") as f:
         f.write(chr_all)
-    print(f"Patched Bank {BANK_IDX} in {MAIN_CHR}")
 
     # Load Bank 48 big_cherry_tree & big_torii* element definitions directly so tile mappings match 1-to-1
     with open(CT_JSON, "r", encoding="utf-8") as f:
@@ -542,8 +574,16 @@ def main() -> None:
         make_el("wood_crate", "Wood Crate (Solid)", 2, 2, 2, "solid", wood_crate),
         make_el("earth_speckled", "Earth Speckled", 1, 1, 2, "solid", earth_1),
         brick_el,
-        make_el("upward_slope", "Cobble Slope Up", 1, 1, 2, "slope_l", [0x8D]),
-        make_el("downward_slope", "Cobble Slope Down", 1, 1, 2, "slope_r", [0x8E]),
+        {
+            "id": "upward_slope", "name": "Cobble Slope Up", "w": 2, "h": 2, "defaultPal": 2,
+            "role": "slope_l", "parallax": False, "coreTarget": None,
+            "cells": [[1, 0, 0x8D], [0, 1, 0x8D], [1, 1, 0x63]],
+        },
+        {
+            "id": "downward_slope", "name": "Cobble Slope Down", "w": 2, "h": 2, "defaultPal": 2,
+            "role": "slope_r", "parallax": False, "coreTarget": None,
+            "cells": [[0, 0, 0x8E], [0, 1, 0x62], [1, 1, 0x8E]],
+        },
         # Wooden Platform, Scaffold & Ladder
         make_el("wood_deck", "Wood Deck (One-way)", 2, 1, 2, "oneway", [0x6E, 0x6F]),
         make_el("wood_deck_l", "Wood Deck Left Cap", 1, 1, 2, "oneway", [0x6D]),
@@ -631,10 +671,77 @@ def main() -> None:
         ts_list.append(ts_entry)
     else:
         ts_list[idx] = ts_entry
+
+    # Also register Bank 59: japan_simple_spider (japan_simple terrain + Stage 3 Z1 Tsuchigumo spiderwebs!)
+    # Trim spiderweb cells that share a 2x2 NES attribute block with Stage 3 Z1 boss chamber platforms
+    # (BOSS_CHAMBERS[2]: cols 200..231, rows 0..25) so webs stay crisp Pal 0 and platforms stay crisp Pal 2!
+    sys.path.insert(0, REPO_ROOT)
+    from tools.adv_gen.common import BOSS_CHAMBERS
+    b2_rows = BOSS_CHAMBERS[2]
+    b2_occ = set()
+    for br, bline in enumerate(b2_rows):
+        for bc, bch in enumerate(bline):
+            gx = 200 + bc
+            if bch in ("#", "%", "=", "|", "*", "-"):
+                b2_occ.add((gx // 2, (br + 3) // 2))
+                if bch == "-" and br + 1 < len(b2_rows) and b2_rows[br + 1][bc] == ".":
+                    b2_occ.add((gx // 2, (br + 4) // 2))
+    web_origins = {
+        f"spider_web_r{wrow}c{wcol}": (wx, wy)
+        for wrow, wy in ((0, 1), (1, 8), (2, 14))
+        for wcol, wx in ((0, 202), (1, 209), (2, 216), (3, 223))
+    }
+    b50_ts = next(t for t in ts_list if t["id"] == "japan_spider_boss")
+    spider_web_els = []
+    for e in b50_ts["elements"]:
+        if not e["id"].startswith("spider_web_"):
+            continue
+        ec = dict(e)
+        if e["id"] in web_origins:
+            wx, wy = web_origins[e["id"]]
+            ec["cells"] = [
+                cell for cell in e["cells"]
+                if ((wx + int(cell[0])) // 2, (wy + int(cell[1]) + 3) // 2) not in b2_occ
+            ]
+        spider_web_els.append(ec)
+    web_tids = {tid for e in spider_web_els for _, _, tid in e["cells"]}
+    sp_reassigned = set(sp_pine1_slots + sp_pine2_slots + sp_ffill_slots + sp_bamb_slots)
+    spider_elements = [
+        dict(e) for e in elements
+        if not any(tid in web_tids or tid in sp_reassigned or tid >= 0xD0 for _, _, tid in e["cells"])
+    ] + [
+        make_el("pine_forest_1", "Pine Forest A", 2, 2, 1, "decor", sp_pine1_slots),
+        make_el("pine_forest_2", "Pine Forest B", 2, 2, 1, "decor", sp_pine2_slots),
+        make_el("forest_fill", "Deep Forest Body (2x2)", 2, 2, 1, "decor", sp_ffill_slots),
+        make_el("bamboo_cluster", "Bamboo Cluster", 2, 2, 1, "decor", sp_bamb_slots),
+    ] + spider_web_els
+    spider_used = {tid for el in spider_elements for _, _, tid in el["cells"]}
+    spider_entry = {
+        "id": "japan_simple_spider",
+        "name": "Japan Cobble (Spider Boss)",
+        "chr0": SPIDER_BANK_IDX,
+        "defaultSky": DEFAULT_SKY,
+        "hasScenery": True,
+        "palettes": PALETTES,
+        "baseTheme": "japan",
+        "assignedCount": len(spider_elements),
+        "uniqueTilesUsed": len(spider_used),
+        "maxTileSlots": 160,
+        "roleBounds": [109, 123, 141, 142, 143, 147, 105],
+        "roleUsage": dict(ts_entry["roleUsage"]),
+        "elements": spider_elements,
+    }
+    sidx = next((i for i, t in enumerate(ts_list) if t["id"] == "japan_simple_spider"), None)
+    if sidx is None:
+        ts_list.append(spider_entry)
+    else:
+        ts_list[sidx] = spider_entry
+
     with open(CT_JSON, "w", encoding="utf-8") as f:
         json.dump(doc, f, indent=2)
         f.write("\n")
     print(f"Registered japan_simple (chr0={BANK_IDX}, {len(elements)} elements, {len(used_tids)} unique tiles) in {CT_JSON}")
+    print(f"Registered japan_simple_spider (chr0={SPIDER_BANK_IDX}, {len(spider_elements)} elements, {len(spider_used)} unique tiles) in {CT_JSON}")
 
     # --- 7. Render NES-exact 256x192 Mockup Scene Preview (strict NES 2x2 attribute blocks!) ---
     pal_rgb = [[NES_RGB[int(c, 16)] for c in p] for p in PALETTES]

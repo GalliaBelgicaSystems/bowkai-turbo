@@ -540,7 +540,13 @@ export function findAttrClashes(
   }
 
   // Exact Bank-12 custom-tileset RLE palette map (matches src/adv_stamps_b12.c adv_skin_ice_b12)
+  const isSimpleTheme = Boolean(themeDef?.custom && themeDef.chr0 >= 58);
   const b12CharPal = (ch: string): number | null => {
+    if (isSimpleTheme) {
+      if (ch === '#' || ch === '%' || ch === '=' || ch === '|' || ch === '*' || ch === '-' || ch === 'C' || ch === 'S') return 2;
+      if (ch === '^' || ch === 'v' || ch === '<' || ch === '>' || ch === 'I' || ch === 'O') return 0;
+      return null;
+    }
     if (ch === '#') return 1;
     if (ch === '%' || ch === '=' || ch === '|' || ch === '*') return 2;
     if (ch === '-') return 0;
@@ -571,9 +577,9 @@ export function findAttrClashes(
         const pal = b12CharPal(ch);
         if (pal === null) continue;
         cellMap.set(`${c},${r}`, { x: c, y: r, char: ch, pal });
-        // Bank-12 one-way bridges ('-') also stamp an underside tile (0xAE..0xB1, P0) in row+1 if empty
+        // Bank-12 one-way bridges ('-') also stamp an underside tile (0xAE..0xB1) in row+1 if empty
         if (ch === '-' && r + 1 < nrows && (rows[r + 1]?.[c] ?? '.') === '.') {
-          cellMap.set(`${c},${r + 1}`, { x: c, y: r + 1, char: 'bridge_under', pal: 0 });
+          cellMap.set(`${c},${r + 1}`, { x: c, y: r + 1, char: 'bridge_under', pal: isSimpleTheme ? 2 : 0 });
         }
       } else {
         const def = TILE_BY_CHAR.get(ch);

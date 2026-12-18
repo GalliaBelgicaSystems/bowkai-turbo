@@ -347,6 +347,85 @@ export interface MovingHazard {
   max_y: number;
 }
 
+export const MAX_ADV_ENEMIES = 10;
+export const MAX_ADV_HAZARDS = 8;
+export const MAX_ADV_PUPS = 6;
+
+export type AdvEntityCategory = 'enemy' | 'hazard' | 'pickup';
+
+export interface AdvEntityBrush {
+  category: AdvEntityCategory;
+  kind: number;
+}
+
+export interface AdvEntityCatalogItem {
+  category: AdvEntityCategory;
+  kind: number;
+  label: string;
+  desc: string;
+  color: string;
+}
+
+export const ADV_ENEMY_CATALOG: AdvEntityCatalogItem[] = [
+  { category: 'enemy', kind: 1, label: 'Wanyudo / Slime', desc: 'Ground patroller', color: '#f85149' },
+  { category: 'enemy', kind: 2, label: 'Tengu / Bat', desc: 'Flying patroller', color: '#e040fb' },
+  { category: 'enemy', kind: 3, label: 'Skeleton Archer', desc: 'Stationary shooter', color: '#ff9800' },
+  { category: 'enemy', kind: 4, label: 'Running Ninja', desc: 'Fast patroller / jumper', color: '#ff1744' },
+  { category: 'enemy', kind: 5, label: 'Ko-Raijin', desc: 'Lightning flyer', color: '#eab308' },
+  { category: 'enemy', kind: 6, label: 'Shield Skeleton', desc: 'Armored patroller', color: '#94a3b8' },
+];
+
+export const ADV_HAZARD_CATALOG: AdvEntityCatalogItem[] = [
+  { category: 'hazard', kind: 1, label: 'Moving Saw', desc: 'Patrolling saw blade', color: '#ff6d00' },
+  { category: 'hazard', kind: 2, label: 'Firebar', desc: 'Rotating flame bar', color: '#ff9100' },
+];
+
+export const ADV_PICKUP_CATALOG: AdvEntityCatalogItem[] = [
+  { category: 'pickup', kind: 9, label: 'Heart', desc: 'Restores +1 HP', color: '#ff3366' },
+  { category: 'pickup', kind: 1, label: 'Shield', desc: 'Blocks 1 hit', color: '#38bdf8' },
+  { category: 'pickup', kind: 2, label: 'Wings', desc: 'Extra air jump', color: '#a78bfa' },
+  { category: 'pickup', kind: 3, label: 'Bomb Arrow', desc: 'Explosive arrows', color: '#f97316' },
+  { category: 'pickup', kind: 4, label: 'Drill Arrow', desc: 'Piercing drill arrows', color: '#eab308' },
+  { category: 'pickup', kind: 5, label: 'Bolt Arrow', desc: 'Fast lightning arrows', color: '#22d3ee' },
+  { category: 'pickup', kind: 10, label: 'Dash Crystal', desc: 'Refreshes air dash', color: '#34d399' },
+];
+
+export const ADV_ENEMY_LABELS: Record<number, string> = Object.fromEntries(
+  ADV_ENEMY_CATALOG.map((e) => [e.kind, e.label])
+);
+export const ADV_HAZARD_LABELS: Record<number, string> = Object.fromEntries(
+  ADV_HAZARD_CATALOG.map((h) => [h.kind, h.label])
+);
+export const ADV_PICKUP_LABELS: Record<number, string> = Object.fromEntries(
+  ADV_PICKUP_CATALOG.map((p) => [p.kind, p.label])
+);
+
+export function createAdvEnemy(kind: number, x: number, y: number, maxPx: number): AdvEnemy {
+  const label = ADV_ENEMY_LABELS[kind] ?? `Enemy ${kind}`;
+  if (kind === 3) {
+    return { kind, label, x, y, vx: 0, minx: 0, maxx: 0, tmr: 46 };
+  }
+  const halfSpan = kind === 2 || kind === 5 ? 36 : kind === 4 ? 32 : 24;
+  const minx = Math.max(8, x - halfSpan);
+  const maxx = Math.min(Math.max(minx + 8, maxPx - 16), x + halfSpan);
+  const vx = kind === 2 || kind === 5 ? 1 : -1;
+  return { kind, label, x, y, vx, minx, maxx, tmr: 0 };
+}
+
+export function createAdvHazard(kind: number, x: number, y: number, maxPx: number): AdvHazard {
+  const label = kind === 2 ? 'Firebar' : 'Saw';
+  if (kind === 2) {
+    return { kind: 2, label, x: 0, y, vx: 1, minx: x, maxx: 0 };
+  }
+  const minx = Math.max(8, x - 32);
+  const maxx = Math.min(Math.max(minx + 8, maxPx - 16), x + 32);
+  return { kind: 1, label, x, y, vx: 1, minx, maxx };
+}
+
+export function createAdvPickup(kind: number, x: number, y: number): AdvPickup {
+  return { kind, label: ADV_PICKUP_LABELS[kind] ?? `Pickup ${kind}`, x, y };
+}
+
 export interface AdvEnemy {
   kind: number;
   label: string;

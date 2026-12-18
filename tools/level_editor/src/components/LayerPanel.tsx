@@ -1,7 +1,7 @@
 import React from 'react';
 import { EditorMode, MAX_BG_STAMPS } from '../model/Arena';
 
-export type EditLayer = 'terrain' | 'background' | 'spawns' | 'powerups' | 'hazards';
+export type EditLayer = 'terrain' | 'background' | 'adv_entities' | 'spawns' | 'powerups' | 'hazards';
 
 interface LayerPanelProps {
   editorMode: EditorMode;
@@ -16,6 +16,9 @@ interface LayerPanelProps {
   animateParallax: boolean;
   onToggleAnimateParallax: () => void;
   bgStampCount: number;
+  advEnemyCount?: number;
+  advHazardCount?: number;
+  advPickupCount?: number;
   spawnCount: number;
   powerupCount: number;
   hazardCount: number;
@@ -36,6 +39,9 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({
   animateParallax,
   onToggleAnimateParallax,
   bgStampCount,
+  advEnemyCount = 0,
+  advHazardCount = 0,
+  advPickupCount = 0,
   spawnCount,
   powerupCount,
   hazardCount,
@@ -97,6 +103,16 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({
               {animateParallax ? '✦ Parallax: ON' : '✦ Parallax: OFF'}
             </button>
           </div>
+        )}
+
+        {isAdv && (
+          <button
+            className={`layer-btn ${activeLayer === 'adv_entities' ? 'active' : ''}`}
+            onClick={() => onSelectLayer('adv_entities')}
+          >
+            <span>👹 Enemies &amp; Items</span>
+            <span className="badge">{advEnemyCount + advHazardCount + advPickupCount}</span>
+          </button>
         )}
 
         {!isAdv && (

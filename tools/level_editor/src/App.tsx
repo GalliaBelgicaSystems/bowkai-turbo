@@ -4,15 +4,26 @@ import {
   ARENA_COLS,
   ARENA_ROW_OFF,
   ARENA_ROWS,
+  AdvEnemy,
+  AdvEntityBrush,
+  AdvEntityCategory,
+  AdvHazard,
+  AdvPickup,
   ArenaData,
   BgStampPlacement,
   EDITOR_MODES,
   EditorMode,
+  MAX_ADV_ENEMIES,
+  MAX_ADV_HAZARDS,
+  MAX_ADV_PUPS,
   MAX_BG_STAMPS,
   MovingHazard,
   THEME_BY_ID,
   TILE_BY_CHAR,
   TILES,
+  createAdvEnemy,
+  createAdvHazard,
+  createAdvPickup,
   createBlankArena,
   getEffectiveSkyRgb,
   getEffectiveTheme,
@@ -80,6 +91,8 @@ export const App: React.FC = () => {
   const [selectedStampId, setSelectedStampId] = useState<string>('cloud_lg');
   const [selectedStampPal, setSelectedStampPal] = useState<0 | 1 | 2 | 3>(2);
   const [selectedSlot, setSelectedSlot] = useState<number>(0);
+  const [selectedAdvEntity, setSelectedAdvEntity] = useState<AdvEntityBrush>({ category: 'enemy', kind: 1 });
+  const [selectedAdvTarget, setSelectedAdvTarget] = useState<{ category: AdvEntityCategory; index: number } | null>(null);
   const [symmetryX, setSymmetryX] = useState<boolean>(true);
   const [zoom, setZoom] = useState<number>(3);
   const [romView, setRomView] = useState<boolean>(true);
@@ -229,6 +242,7 @@ export const App: React.FC = () => {
     if (isDirty && !window.confirm('Discard unsaved edits and switch mode?')) return;
     const prevMode = editorMode;
     setEditorMode(nextMode);
+    setSelectedAdvTarget(null);
     if (nextMode === 'adventure') {
       setSymmetryX(false);
       setActiveLayer('terrain');
@@ -236,12 +250,16 @@ export const App: React.FC = () => {
       const targetId = loadedAdvId || advList[0]?.id || 'stage_1_z1';
       await handleSelectAdventure(targetId);
     } else if (nextMode === 'range') {
-      if (prevMode === 'adventure') setZoom(3);
+      if (prevMode === 'adventure') {
+        setZoom(3);
+        setActiveLayer('terrain');
+      }
       await handleSelectArena('dojo');
       setStatusMsg('Loaded Shooting Range (Bamboo Dojo + 6 targets + 5 arrow pedestals)');
     } else {
       if (prevMode === 'adventure') {
         setZoom(3);
+        setActiveLayer('terrain');
         await handleSelectArena(loadedId || arenaList[0]?.id || 'dojo');
       } else {
         setStatusMsg(
@@ -760,6 +778,7 @@ export const App: React.FC = () => {
         ...prev,
         adv_enemies: (prev.adv_enemies ?? []).filter((_, i) => i !== idx),
       }));
+      setSelectedAdvTarget((cur) => (cur?.category === 'enemy' ? null : cur));
       setStatusMsg(`Deleted Enemy #${idx + 1}${target?.label ? ` (${target.label})` : ''}`);
     },
     [arena.adv_enemies, pushHistoryImmediate]
@@ -772,6 +791,7 @@ export const App: React.FC = () => {
         ...prev,
         adv_hazards: (prev.adv_hazards ?? []).filter((_, i) => i !== idx),
       }));
+      setSelectedAdvTarget((cur) => (cur?.category === 'hazard' ? null : cur));
       setStatusMsg(`Deleted Hazard #${idx + 1}${target?.label ? ` (${target.label})` : ''}`);
     },
     [arena.adv_hazards, pushHistoryImmediate]
@@ -784,9 +804,133 @@ export const App: React.FC = () => {
         ...prev,
         adv_pickups: (prev.adv_pickups ?? []).filter((_, i) => i !== idx),
       }));
+      setSelectedAdvTarget((cur) => (cur?.category === 'pickup' ? null : cur));
       setStatusMsg(`Deleted Pickup #${idx + 1}${target?.label ? ` (${target.label})` : ''}`);
     },
     [arena.adv_pickups, pushHistoryImmediate]
+  );
+
+  const handleAddAdvEntity = useCallback(
+    (brush: AdvEntityBrush, nesX: number, nesY: number) => {
+      const maxPx = (arena.rows[0]?.length || ARENA_COLS) * 8;
+      if (brush.category === 'enemy') {
+        const cur = arena.adv_enemies ?? [];
+        if (cur.length >= MAX_ADV_ENEMIES) {
+          setStatusMsg(`Enemy limit reached (${MAX_ADV_ENEMIES}/${MAX_ADV_ENEMIES}) — delete one first`);
+          return;
+        }
+        const en = createAdvEnemy(brush.kind, nesX, nesY, maxPx);
+        pushHistoryImmediate((prev) => ({
+          ...prev,
+          adv_enemies: [...(prev.adv_enemies ?? []), en],
+        }));
+        setSelectedAdvTarget({ category: 'enemy', index: cur.length });
+        setStatusMsg(`Placed ${en.label} at (${nesX}, ${nesY})`);
+        return;
+      }
+      if (brush.category === 'hazard') {
+        const cur = arena.adv_hazards ?? [];
+        if (cur.length >= MAX_ADV_HAZARDS) {
+          setStatusMsg(`Hazard limit reached (${MAX_ADV_HAZARDS}/${MAX_ADV_HAZARDS}) — delete one first`);
+          return;
+        }
+        const hz = createAdvHazard(brush.kind, nesX, nesY, maxPx);
+        pushHistoryImmediate((prev) => ({
+          ...prev,
+          adv_hazards: [...(prev.adv_hazards ?? []), hz],
+        }));
+        setSelectedAdvTarget({ category: 'hazard', index: cur.length });
+        setStatusMsg(`Placed ${hz.label} at (${nesX}, ${nesY})`);
+        return;
+      }
+      const cur = arena.adv_pickups ?? [];
+      if (cur.length >= MAX_ADV_PUPS) {
+        setStatusMsg(`Pickup limit reached (${MAX_ADV_PUPS}/${MAX_ADV_PUPS}) — delete one first`);
+        return;
+      }
+      const pu = createAdvPickup(brush.kind, nesX, nesY);
+      pushHistoryImmediate((prev) => ({
+        ...prev,
+        adv_pickups: [...(prev.adv_pickups ?? []), pu],
+      }));
+      setSelectedAdvTarget({ category: 'pickup', index: cur.length });
+      setStatusMsg(`Placed ${pu.label} at (${nesX}, ${nesY})`);
+    },
+    [arena.rows, arena.adv_enemies, arena.adv_hazards, arena.adv_pickups, pushHistoryImmediate]
+  );
+
+  const handleMoveAdvEntity = useCallback(
+    (category: AdvEntityCategory, index: number, nesX: number, nesY: number) => {
+      setArena((prev) => {
+        const maxPx = (prev.rows[0]?.length || ARENA_COLS) * 8;
+        if (category === 'enemy') {
+          const list = prev.adv_enemies ?? [];
+          if (!list[index]) return prev;
+          const next = list.map((en, i) => {
+            if (i !== index) return en;
+            if (en.maxx > en.minx) {
+              const half = Math.max(8, Math.round((en.maxx - en.minx) / 2));
+              const minx = Math.max(8, nesX - half);
+              const maxx = Math.min(Math.max(minx + 8, maxPx - 16), nesX + half);
+              return { ...en, x: nesX, y: nesY, minx, maxx };
+            }
+            return { ...en, x: nesX, y: nesY };
+          });
+          return { ...prev, adv_enemies: next };
+        }
+        if (category === 'hazard') {
+          const list = prev.adv_hazards ?? [];
+          if (!list[index]) return prev;
+          const next = list.map((hz, i) => {
+            if (i !== index) return hz;
+            if (hz.kind === 2) {
+              return { ...hz, minx: nesX, y: nesY };
+            }
+            const half = hz.maxx > hz.minx ? Math.max(8, Math.round((hz.maxx - hz.minx) / 2)) : 32;
+            const minx = Math.max(8, nesX - half);
+            const maxx = Math.min(Math.max(minx + 8, maxPx - 16), nesX + half);
+            return { ...hz, x: nesX, y: nesY, minx, maxx };
+          });
+          return { ...prev, adv_hazards: next };
+        }
+        const list = prev.adv_pickups ?? [];
+        if (!list[index]) return prev;
+        const next = list.map((pu, i) => (i === index ? { ...pu, x: nesX, y: nesY } : pu));
+        return { ...prev, adv_pickups: next };
+      });
+      setIsDirty(true);
+    },
+    []
+  );
+
+  const handleUpdateAdvEnemy = useCallback(
+    (idx: number, patch: Partial<AdvEnemy>) => {
+      pushHistoryImmediate((prev) => ({
+        ...prev,
+        adv_enemies: (prev.adv_enemies ?? []).map((en, i) => (i === idx ? { ...en, ...patch } : en)),
+      }));
+    },
+    [pushHistoryImmediate]
+  );
+
+  const handleUpdateAdvHazard = useCallback(
+    (idx: number, patch: Partial<AdvHazard>) => {
+      pushHistoryImmediate((prev) => ({
+        ...prev,
+        adv_hazards: (prev.adv_hazards ?? []).map((hz, i) => (i === idx ? { ...hz, ...patch } : hz)),
+      }));
+    },
+    [pushHistoryImmediate]
+  );
+
+  const handleUpdateAdvPickup = useCallback(
+    (idx: number, patch: Partial<AdvPickup>) => {
+      pushHistoryImmediate((prev) => ({
+        ...prev,
+        adv_pickups: (prev.adv_pickups ?? []).map((pu, i) => (i === idx ? { ...pu, ...patch } : pu)),
+      }));
+    },
+    [pushHistoryImmediate]
   );
 
   const handleEraseEntityAt = useCallback(
@@ -1133,6 +1277,9 @@ export const App: React.FC = () => {
             animateParallax={animateParallax}
             onToggleAnimateParallax={() => setAnimateParallax((v) => !v)}
             bgStampCount={(arena.bg_stamps ?? []).length}
+            advEnemyCount={(arena.adv_enemies ?? []).length}
+            advHazardCount={(arena.adv_hazards ?? []).length}
+            advPickupCount={(arena.adv_pickups ?? []).length}
             spawnCount={arena.spawns.length}
             powerupCount={arena.powerups.length}
             hazardCount={arena.hazards.length}
@@ -1169,6 +1316,16 @@ export const App: React.FC = () => {
               setActiveTool('brush');
             }}
             onSelectStampPal={setSelectedStampPal}
+            selectedAdvEntity={selectedAdvEntity}
+            onSelectAdvEntity={(brush) => {
+              setSelectedAdvEntity(brush);
+              setActiveLayer('adv_entities');
+              setShowEntities(true);
+              if (activeTool === 'eraser' || activeTool === 'eyedropper') setActiveTool('brush');
+            }}
+            advEnemyCount={(arena.adv_enemies ?? []).length}
+            advHazardCount={(arena.adv_hazards ?? []).length}
+            advPickupCount={(arena.adv_pickups ?? []).length}
           />
         </aside>
 
@@ -1209,6 +1366,11 @@ export const App: React.FC = () => {
             onMovePowerup={movePowerup}
             onMoveHazard={moveHazard}
             onEraseEntityAt={handleEraseEntityAt}
+            selectedAdvEntity={selectedAdvEntity}
+            selectedAdvTarget={selectedAdvTarget}
+            onSelectAdvTarget={setSelectedAdvTarget}
+            onAddAdvEntity={handleAddAdvEntity}
+            onMoveAdvEntity={handleMoveAdvEntity}
             onBeginStroke={beginStroke}
             onHoverChange={setHoverPos}
             onHoverNesPxChange={(p) => {
@@ -1339,6 +1501,16 @@ export const App: React.FC = () => {
             onRemoveAdvEnemy={handleRemoveAdvEnemy}
             onRemoveAdvHazard={handleRemoveAdvHazard}
             onRemoveAdvPickup={handleRemoveAdvPickup}
+            selectedAdvTarget={selectedAdvTarget}
+            onSelectAdvTarget={setSelectedAdvTarget}
+            onUpdateAdvEnemy={handleUpdateAdvEnemy}
+            onUpdateAdvHazard={handleUpdateAdvHazard}
+            onUpdateAdvPickup={handleUpdateAdvPickup}
+            onOpenAdvEntityPlacement={() => {
+              setActiveLayer('adv_entities');
+              setShowEntities(true);
+              if (activeTool === 'eraser' || activeTool === 'eyedropper') setActiveTool('brush');
+            }}
           />
         </aside>
       </main>

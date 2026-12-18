@@ -1,8 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ADV_ENEMY_CATALOG,
+  ADV_ENEMY_LABELS,
+  ADV_HAZARD_CATALOG,
+  ADV_PICKUP_CATALOG,
+  ADV_PICKUP_LABELS,
   ARENA_COLS,
   ARENA_ROW_OFF,
   ARENA_ROWS,
+  AdvEntityBrush,
+  AdvEntityCategory,
   ArenaData,
   AttrClash,
   BG_STAMPS,
@@ -50,6 +57,11 @@ interface ArenaCanvasProps {
   onMovePowerup: (slot: number, x: number, y: number) => void;
   onMoveHazard: (slot: number, px: number, py: number) => void;
   onEraseEntityAt?: (nesX: number, nesY: number) => boolean;
+  selectedAdvEntity?: AdvEntityBrush;
+  selectedAdvTarget?: { category: AdvEntityCategory; index: number } | null;
+  onSelectAdvTarget?: (target: { category: AdvEntityCategory; index: number } | null) => void;
+  onAddAdvEntity?: (brush: AdvEntityBrush, nesX: number, nesY: number) => void;
+  onMoveAdvEntity?: (category: AdvEntityCategory, index: number, nesX: number, nesY: number) => void;
   onBeginStroke: () => void;
   onHoverChange: (pos: { x: number; y: number } | null) => void;
   onHoverNesPxChange?: (pos: { x: number; y: number } | null) => void;
@@ -69,23 +81,15 @@ const RANGE_PEDESTALS: Array<{ x: number; y: number; label: string; spr: string 
   { x: 172, y: 188, label: 'Drill Arrow',   spr: 'spr:pup_drill' },
   { x: 188, y: 212, label: 'Bramble Arrow', spr: 'spr:pup_bramble' },
 ];
-const ADV_ENEMY_LABELS: Record<number, string> = {
-  1: 'Wanyudo / Slime',
-  2: 'Tengu / Bat',
-  3: 'Skeleton Archer',
-  4: 'Running Ninja',
-  5: 'Ko-Raijin',
-  6: 'Shield Skeleton',
-};
-const ADV_PICKUP_LABELS: Record<number, string> = {
-  1: 'Shield',
-  2: 'Wings',
-  3: 'Bomb Arrow',
-  4: 'Drill Arrow',
-  5: 'Bolt Arrow',
-  9: 'Heart',
-  10: 'Dash Crystal',
-};
+const ADV_ENEMY_COLOR: Record<number, string> = Object.fromEntries(
+  ADV_ENEMY_CATALOG.map((e) => [e.kind, e.color])
+);
+const ADV_PICKUP_COLOR: Record<number, string> = Object.fromEntries(
+  ADV_PICKUP_CATALOG.map((p) => [p.kind, p.color])
+);
+const ADV_HAZARD_COLOR: Record<number, string> = Object.fromEntries(
+  ADV_HAZARD_CATALOG.map((h) => [h.kind, h.color])
+);
 
 export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   arena,
@@ -118,6 +122,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   onMovePowerup,
   onMoveHazard,
   onEraseEntityAt,
+  selectedAdvEntity = { category: 'enemy', kind: 1 },
+  selectedAdvTarget = null,
+  onSelectAdvTarget,
+  onAddAdvEntity,
+  onMoveAdvEntity,
   onBeginStroke,
   onHoverChange,
   onHoverNesPxChange,
@@ -130,6 +139,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   const renderedStampsRef = useRef<ArenaData['bg_stamps'] | null>(null);
   const romObjUrlRef = useRef<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [draggingAdv, setDraggingAdv] = useState<{ category: AdvEntityCategory; index: number } | null>(null);
   const [rectStart, setRectStart] = useState<{ x: number; y: number } | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
   const [parallaxFrame, setParallaxFrame] = useState<number>(0);
@@ -914,70 +924,126 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         drawChk(arena.checkpoint2, 'Checkpoint 2');
 
         // Enemies
-        (arena.adv_enemies ?? []).forEach((en) => {
+        (arena.adv_enemies ?? []).forEach((en, idx) => {
           const ex = en.x * zoom;
           const ey = en.y * zoom;
-          const bg = en.kind === 2 ? '#9c27b0' : en.kind === 3 ? '#c86400' : en.kind === 4 ? '#c62828' : '#b83227';
+          const fill = ADV_ENEMY_COLOR[en.kind] ?? '#f85149';
+          const bg =
+            en.kind === 2
+              ? '#9c27b0'
+              : en.kind === 3
+              ? '#c86400'
+              : en.kind === 4
+              ? '#c62828'
+              : en.kind === 5
+              ? '#a16207'
+              : en.kind === 6
+              ? '#475569'
+              : '#b83227';
+          const isSel = selectedAdvTarget?.category === 'enemy' && selectedAdvTarget.index === idx;
           ctx.save();
           if (en.maxx > en.minx) {
             ctx.setLineDash([3, 3]);
-            ctx.strokeStyle = 'rgba(248, 81, 73, 0.55)';
-            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = isSel ? '#58a6ff' : 'rgba(248, 81, 73, 0.55)';
+            ctx.lineWidth = isSel ? 2 : 1.5;
             ctx.beginPath();
             ctx.moveTo(en.minx * zoom + cellPx * 0.5, ey + cellPx * 0.5);
             ctx.lineTo(en.maxx * zoom + cellPx * 0.5, ey + cellPx * 0.5);
             ctx.stroke();
           }
-          ctx.fillStyle = en.kind === 2 ? '#e040fb' : en.kind === 3 ? '#ff9800' : en.kind === 4 ? '#ff1744' : '#f85149';
+          ctx.fillStyle = fill;
           ctx.fillRect(ex, ey, cellPx * 1.2, cellPx * 1.2);
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 1;
+          ctx.strokeStyle = isSel ? '#58a6ff' : '#ffffff';
+          ctx.lineWidth = isSel ? 2.5 : 1;
           ctx.strokeRect(ex, ey, cellPx * 1.2, cellPx * 1.2);
           ctx.restore();
           const enemyName = en.label || ADV_ENEMY_LABELS[en.kind] || `Enemy ${en.kind}`;
-          drawTag(enemyName, ex + cellPx * 0.6, ey - 2, bg, true);
+          drawTag(enemyName, ex + cellPx * 0.6, ey - 2, isSel ? '#1f6feb' : bg, true);
         });
 
         // Adventure Hazards (Firebars & Saws)
-        (arena.adv_hazards ?? []).forEach((hz) => {
+        (arena.adv_hazards ?? []).forEach((hz, idx) => {
           const hx = (hz.kind === 2 ? hz.minx : hz.x) * zoom;
           const hy = hz.y * zoom;
+          const isSel = selectedAdvTarget?.category === 'hazard' && selectedAdvTarget.index === idx;
           ctx.save();
           if (hz.kind === 2) {
             ctx.beginPath();
             ctx.arc(hx, hy, 22 * zoom, 0, Math.PI * 2);
-            ctx.strokeStyle = 'rgba(255, 140, 40, 0.75)';
+            ctx.strokeStyle = isSel ? '#58a6ff' : 'rgba(255, 140, 40, 0.75)';
             ctx.lineWidth = 2;
             ctx.stroke();
+          } else if (hz.maxx > hz.minx) {
+            ctx.setLineDash([3, 3]);
+            ctx.strokeStyle = isSel ? '#58a6ff' : 'rgba(255, 140, 40, 0.7)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(hz.minx * zoom, hy);
+            ctx.lineTo(hz.maxx * zoom, hy);
+            ctx.stroke();
           }
-          ctx.fillStyle = '#ff6d00';
+          ctx.fillStyle = ADV_HAZARD_COLOR[hz.kind] ?? '#ff6d00';
           ctx.fillRect(hx - 4, hy - 4, 8, 8);
+          if (isSel) {
+            ctx.strokeStyle = '#58a6ff';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(hx - 5, hy - 5, 10, 10);
+          }
           ctx.restore();
           const hzName = hz.label || (hz.kind === 2 ? 'Firebar' : 'Saw');
-          drawTag(hzName, hx, hy - 6, '#c85000', true);
+          drawTag(hzName, hx, hy - 6, isSel ? '#1f6feb' : '#c85000', true);
         });
 
         // Adventure Pickups
-        (arena.adv_pickups ?? []).forEach((pu) => {
+        (arena.adv_pickups ?? []).forEach((pu, idx) => {
           const px = pu.x * zoom;
           const py = pu.y * zoom;
           const puName = pu.label || ADV_PICKUP_LABELS[pu.kind] || `Pickup ${pu.kind ?? '?'}`;
           const bg = pu.kind === 9 ? '#c81e4b' : '#238636';
+          const isSel = selectedAdvTarget?.category === 'pickup' && selectedAdvTarget.index === idx;
           ctx.save();
-          ctx.fillStyle = pu.kind === 9 ? '#ff3366' : '#3fb950';
+          ctx.fillStyle = ADV_PICKUP_COLOR[pu.kind] ?? (pu.kind === 9 ? '#ff3366' : '#3fb950');
           ctx.fillRect(px, py, cellPx, cellPx);
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 1;
+          ctx.strokeStyle = isSel ? '#58a6ff' : '#ffffff';
+          ctx.lineWidth = isSel ? 2.5 : 1;
           ctx.strokeRect(px, py, cellPx, cellPx);
           ctx.restore();
-          drawTag(puName, px + cellPx / 2, py - 2, bg, true);
+          drawTag(puName, px + cellPx / 2, py - 2, isSel ? '#1f6feb' : bg, true);
         });
       }
     }
 
     // 7. Hover & Ghost Stamp / Rect preview cursor
     if (hover) {
-      if (activeLayer === 'background' && activeTool !== 'eraser') {
+      if (activeLayer === 'adv_entities' && isAdv && activeTool !== 'eraser') {
+        const gx = hover.x * cellPx;
+        const gy = (hover.y + ARENA_ROW_OFF) * cellPx;
+        const ghostColor =
+          selectedAdvEntity.category === 'enemy'
+            ? ADV_ENEMY_COLOR[selectedAdvEntity.kind] ?? '#f85149'
+            : selectedAdvEntity.category === 'hazard'
+            ? ADV_HAZARD_COLOR[selectedAdvEntity.kind] ?? '#ff6d00'
+            : ADV_PICKUP_COLOR[selectedAdvEntity.kind] ?? '#3fb950';
+        const ghostLabel =
+          selectedAdvEntity.category === 'enemy'
+            ? ADV_ENEMY_LABELS[selectedAdvEntity.kind] ?? 'Enemy'
+            : selectedAdvEntity.category === 'hazard'
+            ? selectedAdvEntity.kind === 2
+              ? 'Firebar'
+              : 'Moving Saw'
+            : ADV_PICKUP_LABELS[selectedAdvEntity.kind] ?? 'Pickup';
+        ctx.save();
+        ctx.globalAlpha = 0.65;
+        ctx.fillStyle = ghostColor;
+        const sz = selectedAdvEntity.category === 'enemy' ? cellPx * 1.2 : cellPx;
+        ctx.fillRect(gx, gy, sz, sz);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 2]);
+        ctx.strokeRect(gx, gy, sz, sz);
+        ctx.restore();
+        drawTag(`+ ${ghostLabel}`, gx + sz / 2, gy - 2, 'rgba(20, 26, 36, 0.88)', true);
+      } else if (activeLayer === 'background' && activeTool !== 'eraser') {
         const sdef = getStampOrElement(selectedStampId, effectiveTheme);
         if (sdef) {
           const fIdx = sdef.parallax ? parallaxFrame : 0;
@@ -1081,6 +1147,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     selectedStampId,
     selectedStampPal,
     selectedSlot,
+    selectedAdvEntity,
+    selectedAdvTarget,
     symmetryX,
     cellPx,
     widthPx,
@@ -1126,6 +1194,35 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     }
   };
 
+  const hitTestAdvEntity = (
+    nesX: number,
+    nesY: number
+  ): { category: AdvEntityCategory; index: number } | null => {
+    const pickups = arena.adv_pickups ?? [];
+    for (let i = pickups.length - 1; i >= 0; i--) {
+      const pu = pickups[i];
+      if (nesX >= pu.x - 3 && nesX <= pu.x + 11 && nesY >= pu.y - 6 && nesY <= pu.y + 11) {
+        return { category: 'pickup', index: i };
+      }
+    }
+    const hazards = arena.adv_hazards ?? [];
+    for (let i = hazards.length - 1; i >= 0; i--) {
+      const hz = hazards[i];
+      const hx = hz.kind === 2 ? hz.minx : hz.x;
+      if (Math.abs(nesX - hx) <= 9 && Math.abs(nesY - hz.y) <= 9) {
+        return { category: 'hazard', index: i };
+      }
+    }
+    const enemies = arena.adv_enemies ?? [];
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const en = enemies[i];
+      if (nesX >= en.x - 3 && nesX <= en.x + 13 && nesY >= en.y - 6 && nesY <= en.y + 13) {
+        return { category: 'enemy', index: i };
+      }
+    }
+    return null;
+  };
+
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const nesPx = toNesPx(e);
     if (e.button === 0 && activeTool === 'eraser' && showEntities && nesPx && onEraseEntityAt) {
@@ -1138,12 +1235,29 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     if (!cell) return;
 
     if (e.button === 2) {
-      if (activeLayer === 'background') {
+      if (activeLayer === 'adv_entities' && nesPx && onEraseEntityAt) {
+        onEraseEntityAt(nesPx.x, nesPx.y);
+      } else if (activeLayer === 'background') {
         onRemoveBgStampAt(cell.x, cell.y);
       } else {
         const picked = arena.rows[cell.y]?.[cell.x] ?? '.';
         onPickTile(picked);
       }
+      return;
+    }
+
+    if (activeLayer === 'adv_entities' && isAdv) {
+      if (nesPx) {
+        const hit = hitTestAdvEntity(nesPx.x, nesPx.y);
+        if (hit) {
+          onSelectAdvTarget?.(hit);
+          onBeginStroke();
+          setDraggingAdv(hit);
+          setDragging(true);
+          return;
+        }
+      }
+      onAddAdvEntity?.(selectedAdvEntity, cell.x * 8, (cell.y + ARENA_ROW_OFF) * 8);
       return;
     }
 
@@ -1158,6 +1272,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       return;
     }
 
+    if (activeLayer === 'adv_entities' && draggingAdv) {
+      onMoveAdvEntity?.(draggingAdv.category, draggingAdv.index, cell.x * 8, (cell.y + ARENA_ROW_OFF) * 8);
+      return;
+    }
     if (activeLayer === 'spawns') {
       onBeginStroke();
       onMoveSpawn(selectedSlot, Math.min(gridCols - 2, cell.x), Math.min(gridRows - 2, cell.y));
@@ -1211,6 +1329,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     onHoverNesPxChange?.(toNesPx(e));
     if (!dragging || !cell) return;
 
+    if (activeLayer === 'adv_entities' && draggingAdv) {
+      onMoveAdvEntity?.(draggingAdv.category, draggingAdv.index, cell.x * 8, (cell.y + ARENA_ROW_OFF) * 8);
+      return;
+    }
     if (activeLayer === 'spawns') {
       onMoveSpawn(selectedSlot, Math.min(gridCols - 2, cell.x), Math.min(gridRows - 2, cell.y));
       return;
@@ -1243,6 +1365,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       }
     }
     setDragging(false);
+    setDraggingAdv(null);
     setRectStart(null);
   };
 
@@ -1263,6 +1386,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             onHoverChange(null);
             onHoverNesPxChange?.(null);
             setDragging(false);
+            setDraggingAdv(null);
             setRectStart(null);
           }}
         />

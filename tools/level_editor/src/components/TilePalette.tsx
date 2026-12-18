@@ -1,9 +1,16 @@
 import React, { useState } from 'react';
 import {
+  ADV_ENEMY_CATALOG,
+  ADV_HAZARD_CATALOG,
+  ADV_PICKUP_CATALOG,
+  AdvEntityBrush,
   BG_STAMPS,
   BG_THEMES,
   BgThemeId,
   EditorMode,
+  MAX_ADV_ENEMIES,
+  MAX_ADV_HAZARDS,
+  MAX_ADV_PUPS,
   PALETTE_LABELS,
   THEME_BY_ID,
   TILES,
@@ -77,6 +84,11 @@ interface TilePaletteProps {
   selectedStampPal: 0 | 1 | 2 | 3;
   onSelectStamp: (stampId: string, defaultPal: 0 | 1 | 2 | 3) => void;
   onSelectStampPal: (pal: 0 | 1 | 2 | 3) => void;
+  selectedAdvEntity?: AdvEntityBrush;
+  onSelectAdvEntity?: (brush: AdvEntityBrush) => void;
+  advEnemyCount?: number;
+  advHazardCount?: number;
+  advPickupCount?: number;
 }
 
 export const TilePalette: React.FC<TilePaletteProps> = ({
@@ -95,10 +107,69 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
   selectedStampPal,
   onSelectStamp,
   onSelectStampPal,
+  selectedAdvEntity = { category: 'enemy', kind: 1 },
+  onSelectAdvEntity,
+  advEnemyCount = 0,
+  advHazardCount = 0,
+  advPickupCount = 0,
 }) => {
   const [palFilter, setPalFilter] = useState<string>('all');
   const q = assetRev > 0 ? `?v=${assetRev}` : '';
   const themeOverrides = THEME_TILE_NAMES[theme] ?? {};
+
+  if (activeLayer === 'adv_entities') {
+    const renderSection = (
+      title: string,
+      count: number,
+      max: number,
+      items: typeof ADV_ENEMY_CATALOG
+    ) => (
+      <div className="adv-palette-group">
+        <div className="adv-palette-group-hdr">
+          <span>{title}</span>
+          <span className={`badge ${count >= max ? 'badge-full' : ''}`}>
+            {count}/{max}
+          </span>
+        </div>
+        <div className="adv-entity-palette-list">
+          {items.map((item) => {
+            const active =
+              selectedAdvEntity.category === item.category && selectedAdvEntity.kind === item.kind;
+            return (
+              <button
+                key={`${item.category}:${item.kind}`}
+                className={`adv-entity-card ${active ? 'active' : ''}`}
+                onClick={() => onSelectAdvEntity?.({ category: item.category, kind: item.kind })}
+                title={`Place ${item.label} (${item.desc})`}
+              >
+                <span className="adv-entity-dot" style={{ background: item.color }} />
+                <span className="adv-entity-card-text">
+                  <strong>{item.label}</strong>
+                  <small>{item.desc}</small>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+
+    return (
+      <div className="panel tileset-panel">
+        <div className="panel-header">
+          <h3>Enemies &amp; Items</h3>
+        </div>
+        <div className="muted" style={{ fontSize: 11, marginBottom: 8, lineHeight: 1.35 }}>
+          Click empty sky/ground to place · Drag existing entity to move · Right-click or Erase (E) to delete
+        </div>
+        <div className="adv-palette-scroll">
+          {renderSection('👹 Enemies', advEnemyCount, MAX_ADV_ENEMIES, ADV_ENEMY_CATALOG)}
+          {renderSection('🔥 Hazards', advHazardCount, MAX_ADV_HAZARDS, ADV_HAZARD_CATALOG)}
+          {renderSection('✨ Pickups', advPickupCount, MAX_ADV_PUPS, ADV_PICKUP_CATALOG)}
+        </div>
+      </div>
+    );
+  }
 
   if (activeLayer === 'background') {
     const previewTheme: BgThemeId = theme === 'classic' ? 'japan' : theme;

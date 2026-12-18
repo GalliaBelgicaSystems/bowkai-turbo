@@ -1,12 +1,24 @@
 import React from 'react';
 import {
+  ADV_ENEMY_CATALOG,
+  ADV_ENEMY_LABELS,
+  ADV_HAZARD_CATALOG,
+  ADV_PICKUP_CATALOG,
+  ADV_PICKUP_LABELS,
   ARENA_COLS,
   ARENA_ROWS,
+  AdvEnemy,
+  AdvEntityCategory,
+  AdvHazard,
+  AdvPickup,
   ArenaData,
   BG_THEMES,
   BgThemeId,
   EditorMode,
   LocalValidation,
+  MAX_ADV_ENEMIES,
+  MAX_ADV_HAZARDS,
+  MAX_ADV_PUPS,
   MAX_BG_STAMPS,
   MovingHazard,
   SKY_PRESETS,
@@ -38,6 +50,12 @@ interface InspectorProps {
   onRemoveAdvEnemy?: (idx: number) => void;
   onRemoveAdvHazard?: (idx: number) => void;
   onRemoveAdvPickup?: (idx: number) => void;
+  selectedAdvTarget?: { category: AdvEntityCategory; index: number } | null;
+  onSelectAdvTarget?: (target: { category: AdvEntityCategory; index: number } | null) => void;
+  onUpdateAdvEnemy?: (idx: number, patch: Partial<AdvEnemy>) => void;
+  onUpdateAdvHazard?: (idx: number, patch: Partial<AdvHazard>) => void;
+  onUpdateAdvPickup?: (idx: number, patch: Partial<AdvPickup>) => void;
+  onOpenAdvEntityPlacement?: () => void;
 }
 
 export const Inspector: React.FC<InspectorProps> = ({
@@ -62,6 +80,12 @@ export const Inspector: React.FC<InspectorProps> = ({
   onRemoveAdvEnemy,
   onRemoveAdvHazard,
   onRemoveAdvPickup,
+  selectedAdvTarget = null,
+  onSelectAdvTarget,
+  onUpdateAdvEnemy,
+  onUpdateAdvHazard,
+  onUpdateAdvPickup,
+  onOpenAdvEntityPlacement,
 }) => {
   const isAdv = editorMode === 'adventure';
   const orderIdx = arenaList.findIndex((a) => a.id === arena.id);
@@ -193,107 +217,324 @@ export const Inspector: React.FC<InspectorProps> = ({
               )}
             </section>
 
-            {/* Adventure Entities Summary */}
+            {/* Adventure Entities Summary & Inline Editor */}
             <section className="insp-section">
-              <h4>Stage Entities</h4>
+              <div className="row-between">
+                <h4>Stage Entities</h4>
+                {onOpenAdvEntityPlacement && (
+                  <button
+                    className="btn-mini"
+                    onClick={onOpenAdvEntityPlacement}
+                    title="Switch to Enemies & Items layer to place on canvas"
+                  >
+                    + Add / Place
+                  </button>
+                )}
+              </div>
               <div className="adv-entity-counts">
-                <span className="badge">👹 {advEnemies.length} Enemies</span>
-                <span className="badge">🔥 {advHazards.length} Hazards</span>
-                <span className="badge">✨ {advPickups.length} Pickups</span>
+                <span className="badge">
+                  👹 {advEnemies.length}/{MAX_ADV_ENEMIES} Enemies
+                </span>
+                <span className="badge">
+                  🔥 {advHazards.length}/{MAX_ADV_HAZARDS} Hazards
+                </span>
+                <span className="badge">
+                  ✨ {advPickups.length}/{MAX_ADV_PUPS} Pickups
+                </span>
               </div>
               {advEnemies.length > 0 && (
                 <div className="adv-entity-list">
-                  {advEnemies.map((en, i) => (
-                    <div key={`en${i}`} className="bg-stamp-row">
-                      <span>
-                        #{i + 1}{' '}
-                        {en.label ||
-                          ({
-                            1: 'Wanyudo / Slime',
-                            2: 'Tengu / Bat',
-                            3: 'Skeleton Archer',
-                            4: 'Running Ninja',
-                            5: 'Ko-Raijin',
-                            6: 'Shield Skeleton',
-                          } as Record<number, string>)[en.kind] ||
-                          `Enemy ${en.kind}`}
-                      </span>
-                      <div className="btn-row">
-                        <span className="muted">
-                          ({en.x}, {en.y})
-                        </span>
-                        {onRemoveAdvEnemy && (
-                          <button
-                            className="btn-mini danger"
-                            onClick={() => onRemoveAdvEnemy(i)}
-                            title="Delete enemy"
-                          >
-                            ✕
-                          </button>
+                  {advEnemies.map((en, i) => {
+                    const isSel = selectedAdvTarget?.category === 'enemy' && selectedAdvTarget.index === i;
+                    return (
+                      <div key={`en${i}`} className={`adv-entity-item ${isSel ? 'selected' : ''}`}>
+                        <div
+                          className="bg-stamp-row clickable"
+                          onClick={() => onSelectAdvTarget?.(isSel ? null : { category: 'enemy', index: i })}
+                        >
+                          <span>
+                            #{i + 1} {en.label || ADV_ENEMY_LABELS[en.kind] || `Enemy ${en.kind}`}
+                          </span>
+                          <div className="btn-row">
+                            <span className="muted">
+                              ({en.x}, {en.y})
+                            </span>
+                            {onRemoveAdvEnemy && (
+                              <button
+                                className="btn-mini danger"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onRemoveAdvEnemy(i);
+                                }}
+                                title="Delete enemy"
+                              >
+                                ✕
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        {isSel && onUpdateAdvEnemy && (
+                          <div className="adv-entity-editor">
+                            <label className="field">
+                              <span>Type</span>
+                              <select
+                                className="select-input"
+                                value={en.kind}
+                                onChange={(e) => {
+                                  const kind = Number(e.target.value);
+                                  onUpdateAdvEnemy(i, {
+                                    kind,
+                                    label: ADV_ENEMY_LABELS[kind] ?? `Enemy ${kind}`,
+                                    ...(kind === 3 ? { vx: 0, minx: 0, maxx: 0, tmr: 46 } : {}),
+                                  });
+                                }}
+                              >
+                                {ADV_ENEMY_CATALOG.map((item) => (
+                                  <option key={item.kind} value={item.kind}>
+                                    {item.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <div className="haz-fields">
+                              <label>
+                                X
+                                <input
+                                  type="number"
+                                  className="num-input"
+                                  value={en.x}
+                                  onChange={(e) => onUpdateAdvEnemy(i, { x: Number(e.target.value) })}
+                                />
+                              </label>
+                              <label>
+                                Y
+                                <input
+                                  type="number"
+                                  className="num-input"
+                                  value={en.y}
+                                  onChange={(e) => onUpdateAdvEnemy(i, { y: Number(e.target.value) })}
+                                />
+                              </label>
+                              <label>
+                                MinX
+                                <input
+                                  type="number"
+                                  className="num-input"
+                                  value={en.minx}
+                                  onChange={(e) => onUpdateAdvEnemy(i, { minx: Number(e.target.value) })}
+                                />
+                              </label>
+                              <label>
+                                MaxX
+                                <input
+                                  type="number"
+                                  className="num-input"
+                                  value={en.maxx}
+                                  onChange={(e) => onUpdateAdvEnemy(i, { maxx: Number(e.target.value) })}
+                                />
+                              </label>
+                              <label>
+                                Dir (vx)
+                                <select
+                                  className="select-input"
+                                  value={en.vx}
+                                  onChange={(e) => onUpdateAdvEnemy(i, { vx: Number(e.target.value) })}
+                                >
+                                  <option value={-1}>← Left (-1)</option>
+                                  <option value={0}>Still (0)</option>
+                                  <option value={1}>→ Right (+1)</option>
+                                </select>
+                              </label>
+                            </div>
+                          </div>
                         )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
               {advHazards.length > 0 && (
                 <div className="adv-entity-list" style={{ marginTop: 6 }}>
-                  {advHazards.map((hz, i) => (
-                    <div key={`hz${i}`} className="bg-stamp-row">
-                      <span>
-                        {hz.label || (hz.kind === 2 ? 'Firebar' : 'Saw')} #{i + 1}
-                      </span>
-                      <div className="btn-row">
-                        <span className="muted">
-                          ({hz.kind === 2 ? hz.minx : hz.x}, {hz.y})
-                        </span>
-                        {onRemoveAdvHazard && (
-                          <button
-                            className="btn-mini danger"
-                            onClick={() => onRemoveAdvHazard(i)}
-                            title="Delete hazard"
-                          >
-                            ✕
-                          </button>
+                  {advHazards.map((hz, i) => {
+                    const isSel = selectedAdvTarget?.category === 'hazard' && selectedAdvTarget.index === i;
+                    return (
+                      <div key={`hz${i}`} className={`adv-entity-item ${isSel ? 'selected' : ''}`}>
+                        <div
+                          className="bg-stamp-row clickable"
+                          onClick={() => onSelectAdvTarget?.(isSel ? null : { category: 'hazard', index: i })}
+                        >
+                          <span>
+                            {hz.label || (hz.kind === 2 ? 'Firebar' : 'Saw')} #{i + 1}
+                          </span>
+                          <div className="btn-row">
+                            <span className="muted">
+                              ({hz.kind === 2 ? hz.minx : hz.x}, {hz.y})
+                            </span>
+                            {onRemoveAdvHazard && (
+                              <button
+                                className="btn-mini danger"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onRemoveAdvHazard(i);
+                                }}
+                                title="Delete hazard"
+                              >
+                                ✕
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        {isSel && onUpdateAdvHazard && (
+                          <div className="adv-entity-editor">
+                            <label className="field">
+                              <span>Type</span>
+                              <select
+                                className="select-input"
+                                value={hz.kind}
+                                onChange={(e) => {
+                                  const kind = Number(e.target.value);
+                                  onUpdateAdvHazard(i, {
+                                    kind,
+                                    label: kind === 2 ? 'Firebar' : 'Saw',
+                                  });
+                                }}
+                              >
+                                {ADV_HAZARD_CATALOG.map((item) => (
+                                  <option key={item.kind} value={item.kind}>
+                                    {item.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <div className="haz-fields">
+                              <label>
+                                {hz.kind === 2 ? 'Pivot X' : 'X'}
+                                <input
+                                  type="number"
+                                  className="num-input"
+                                  value={hz.kind === 2 ? hz.minx : hz.x}
+                                  onChange={(e) =>
+                                    hz.kind === 2
+                                      ? onUpdateAdvHazard(i, { minx: Number(e.target.value) })
+                                      : onUpdateAdvHazard(i, { x: Number(e.target.value) })
+                                  }
+                                />
+                              </label>
+                              <label>
+                                Y
+                                <input
+                                  type="number"
+                                  className="num-input"
+                                  value={hz.y}
+                                  onChange={(e) => onUpdateAdvHazard(i, { y: Number(e.target.value) })}
+                                />
+                              </label>
+                              {hz.kind !== 2 && (
+                                <>
+                                  <label>
+                                    MinX
+                                    <input
+                                      type="number"
+                                      className="num-input"
+                                      value={hz.minx}
+                                      onChange={(e) => onUpdateAdvHazard(i, { minx: Number(e.target.value) })}
+                                    />
+                                  </label>
+                                  <label>
+                                    MaxX
+                                    <input
+                                      type="number"
+                                      className="num-input"
+                                      value={hz.maxx}
+                                      onChange={(e) => onUpdateAdvHazard(i, { maxx: Number(e.target.value) })}
+                                    />
+                                  </label>
+                                </>
+                              )}
+                            </div>
+                          </div>
                         )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
               {advPickups.length > 0 && (
                 <div className="adv-entity-list" style={{ marginTop: 6 }}>
-                  {advPickups.map((pu, i) => (
-                    <div key={`pu${i}`} className="bg-stamp-row">
-                      <span>
-                        {pu.label ||
-                          ({
-                            1: 'Shield',
-                            2: 'Wings',
-                            3: 'Bomb Arrow',
-                            4: 'Drill Arrow',
-                            5: 'Bolt Arrow',
-                            9: 'Heart',
-                            10: 'Dash Crystal',
-                          } as Record<number, string>)[pu.kind] ||
-                          `Pickup ${pu.kind}`}
-                      </span>
-                      <div className="btn-row">
-                        <span className="muted">
-                          ({pu.x}, {pu.y})
-                        </span>
-                        {onRemoveAdvPickup && (
-                          <button
-                            className="btn-mini danger"
-                            onClick={() => onRemoveAdvPickup(i)}
-                            title="Delete pickup"
-                          >
-                            ✕
-                          </button>
+                  {advPickups.map((pu, i) => {
+                    const isSel = selectedAdvTarget?.category === 'pickup' && selectedAdvTarget.index === i;
+                    return (
+                      <div key={`pu${i}`} className={`adv-entity-item ${isSel ? 'selected' : ''}`}>
+                        <div
+                          className="bg-stamp-row clickable"
+                          onClick={() => onSelectAdvTarget?.(isSel ? null : { category: 'pickup', index: i })}
+                        >
+                          <span>{pu.label || ADV_PICKUP_LABELS[pu.kind] || `Pickup ${pu.kind}`}</span>
+                          <div className="btn-row">
+                            <span className="muted">
+                              ({pu.x}, {pu.y})
+                            </span>
+                            {onRemoveAdvPickup && (
+                              <button
+                                className="btn-mini danger"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onRemoveAdvPickup(i);
+                                }}
+                                title="Delete pickup"
+                              >
+                                ✕
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        {isSel && onUpdateAdvPickup && (
+                          <div className="adv-entity-editor">
+                            <label className="field">
+                              <span>Item</span>
+                              <select
+                                className="select-input"
+                                value={pu.kind}
+                                onChange={(e) => {
+                                  const kind = Number(e.target.value);
+                                  onUpdateAdvPickup(i, {
+                                    kind,
+                                    label: ADV_PICKUP_LABELS[kind] ?? `Pickup ${kind}`,
+                                  });
+                                }}
+                              >
+                                {ADV_PICKUP_CATALOG.map((item) => (
+                                  <option key={item.kind} value={item.kind}>
+                                    {item.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <div className="haz-fields">
+                              <label>
+                                X
+                                <input
+                                  type="number"
+                                  className="num-input"
+                                  value={pu.x}
+                                  onChange={(e) => onUpdateAdvPickup(i, { x: Number(e.target.value) })}
+                                />
+                              </label>
+                              <label>
+                                Y
+                                <input
+                                  type="number"
+                                  className="num-input"
+                                  value={pu.y}
+                                  onChange={(e) => onUpdateAdvPickup(i, { y: Number(e.target.value) })}
+                                />
+                              </label>
+                            </div>
+                          </div>
                         )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>

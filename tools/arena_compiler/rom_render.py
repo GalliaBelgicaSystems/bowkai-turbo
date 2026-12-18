@@ -1263,7 +1263,7 @@ def simulate_adventure_stage(stage_data: dict):
                 wanted_pal[rr][cc] = pal
                 cell_src[rr][cc] = sid
 
-    # 5. Bank 58/59 v5 Seamless Layered Coastal Horizon + Breathing Room + Integrated Grass-Topped Ground
+    # 5. Bank 58/59 v6 Grand Multi-Row Layered Coastal Panorama + Hokusai Cloud Rings + Waterfall
     #    (exact 1-to-1 mirror of adv_paint_simple_horizon_b12 in src/adv_stamps_b12.c)
     if is_custom_theme and bank >= 58 and nrows == 26:
         is_spider = (bank == 59)
@@ -1284,11 +1284,26 @@ def simulate_adventure_stage(stage_data: dict):
         def _is_gnd_cover(tv: int) -> bool:
             return (0x60 <= tv <= 0x6C) or tv in (0x8B, 0x8D, 0x8E, TILE_CRUMBLE, TILE_ICE)
 
+        def _is_upper_for(tv: int) -> bool:
+            return tv in (0x24, 0x25, 0xAF, 0xB1)
+
         def _is_2x2_empty(r0: int, c0: int) -> bool:
             return (
                 amap[r0][c0] == 0 and amap[r0][c0 + 1] == 0 and
                 amap[r0 + 1][c0] == 0 and amap[r0 + 1][c0 + 1] == 0
             )
+
+        def _span_clear(r0: int, c0: int, nblk: int) -> bool:
+            return all(_is_2x2_empty(r0, c0 + (i << 1)) for i in range(nblk))
+
+        def _put_row_span(r0: int, c0: int, src, pal: int, label: str):
+            for i, tv in enumerate(src):
+                if tv:
+                    amap[r0][c0 + i] = tv
+                    wanted_pal[r0][c0 + i] = pal
+                    cell_src[r0][c0 + i] = label
+                    if not (i & 1) or not src[i - 1]:
+                        set_pal(r0, c0 + i, pal)
 
         def _put_2x2(r0: int, c0: int, t4, pal: int, src: str):
             amap[r0][c0] = t4[0]
@@ -1301,6 +1316,21 @@ def simulate_adventure_stage(stage_data: dict):
                     if t4[dr * 2 + dc] != 0:
                         wanted_pal[r0 + dr][c0 + dc] = pal
                         cell_src[r0 + dr][c0 + dc] = src
+
+        mega_r13 = (0,0,0,0x27,0x28,0,0,0, 0,0, 0,0,0,0xCD,0xCE,0xCF,0xD0,0,0,0)
+        mega_r14 = (0,0,0xCD,0x29,0x01,0xD0,0,0, 0,0, 0,0,0x2A,0x3B,0x3B,0x3B,0x3B,0x3C,0,0)
+        mega_r15 = (0,0x2A,0x3B,0x3B,0x3B,0x3C,0xD1,0xD0, 0,0, 0,0xCD,0x01,0x29,0x01,0x01,0x01,0x01,0xD0,0)
+        mega_r16 = (0,0xCD,0x29,0x01,0x01,0x01,0x29,0x01, 0,0, 0xCD,0x01,0x29,0x01,0x01,0x01,0x29,0x01,0x01,0xD0)
+        mega_r17 = (0xCD,0x01, 0x22,0xB0,0xB0,0xB0,0xB0,0x23, 0x3D,0x3E, 0x22,0xB0,0xB0,0xB0,0xB0,0xB0,0xB0,0x23, 0x01,0x01)
+        mega_r18 = (0x01,0x01, 0x24,0xAF,0xB1,0xAF,0xB1,0x25, 0x3F,0x2B, 0x24,0xAF,0xB1,0xAF,0xB1,0xAF,0xB1,0x25, 0x01,0x01)
+
+        med_fuji_r14 = (0,0,0,0xCB,0xCC,0,0,0)
+        med_fuji_r15 = (0,0,0xCD,0xCE,0xCF,0xD0,0,0)
+        med_alp_r14  = (0,0,0,0x27,0x28,0,0,0)
+        med_alp_r15  = (0,0,0xCD,0x29,0x01,0xD0,0,0)
+        med_r16      = (0,0x2A,0x3B,0x3B,0x3B,0x3B,0x3C,0)
+        med_r17      = (0xCD,0x01, 0x22,0xB0,0xB0,0x23, 0x01,0xD0)
+        med_r18      = (0x01,0x01, 0x24,0xAF,0xB1,0x25, 0x01,0x01)
 
         # Pass A: Upgrade exposed top 2x2 earth blocks to Pal 1 integrated grass-topped earth (0x64..0x67)
         for fy in range(1, 24, 2):
@@ -1322,22 +1352,68 @@ def simulate_adventure_stage(stage_data: dict):
                 if not has_nb:
                     for_ok[bx] = False
 
-        # Pass B2: Stamp complete Grand Mt. Fuji & Alpine Mountain Chains (6 cols wide, rows 16..18, Pal 0)
+        # Pass B2: Adaptive Multi-Row Mountain & Forest Hill Setpieces
         mtn_kind = 0
         bx = 0
         while bx + 2 < nbx:
             c = bx << 1
-            if (for_ok[bx] and for_ok[bx + 1] and for_ok[bx + 2] and
-                _is_2x2_empty(17, c) and _is_2x2_empty(17, c + 2) and _is_2x2_empty(17, c + 4) and
-                (bx == 0 or _is_2x2_empty(17, c - 2)) and
-                (bx + 3 >= nbx or _is_2x2_empty(17, c + 6))):
-                if mtn_kind == 0 and not _is_2x2_empty(15, c + 2):
-                    mtn_kind = 1
-                if mtn_kind == 0:
+            run = 0
+            while bx + run < nbx and run < 10 and for_ok[bx + run]:
+                run += 1
+            if run < 3 or (bx > 0 and not _is_2x2_empty(17, c - 2)):
+                bx += 1
+                continue
+
+            if (run >= 10 and (bx + 10 >= nbx or _is_2x2_empty(17, c + 20)) and
+                _span_clear(17, c, 10) and _span_clear(15, c, 10) and
+                _span_clear(13, c, 10) and _is_2x2_empty(11, c + 14)):
+                amap[12][c + 14] = 0xCB; amap[12][c + 15] = 0xCC
+                set_pal(11, c + 14, 0)
+                wanted_pal[12][c + 14] = 0; cell_src[12][c + 14] = "b12:v6_mega"
+                wanted_pal[12][c + 15] = 0; cell_src[12][c + 15] = "b12:v6_mega"
+                for rr, arr in ((13, mega_r13), (14, mega_r14), (15, mega_r15), (16, mega_r16)):
+                    _put_row_span(rr, c, arr, 0, "b12:v6_mega")
+                for rr, arr in ((17, mega_r17), (18, mega_r18)):
+                    for i, tv in enumerate(arr):
+                        pal_i = 1 if (2 <= i <= 7 or 10 <= i <= 17) else 0
+                        amap[rr][c + i] = tv
+                        wanted_pal[rr][c + i] = pal_i
+                        cell_src[rr][c + i] = "b12:v6_hill" if pal_i == 1 else "b12:v6_mega"
+                        if not (i & 1):
+                            set_pal(rr, c + i, pal_i)
+                _put_2x2(19, c + 8, (0x3F, 0x2B, 0x2C, 0x2F), 0, "b12:v6_waterfall")
+                for_ok[bx + 4] = False
+                mtn_kind ^= 1
+                bx += 12
+                continue
+
+            if (run >= 4 and (bx + 4 >= nbx or _is_2x2_empty(17, c + 8)) and
+                _span_clear(17, c, 4) and _span_clear(15, c, 4) and
+                _is_2x2_empty(13, c + 2) and _is_2x2_empty(13, c + 4)):
+                _put_row_span(14, c, med_alp_r14 if mtn_kind else med_fuji_r14, 0, "b12:v6_med")
+                _put_row_span(15, c, med_alp_r15 if mtn_kind else med_fuji_r15, 0, "b12:v6_med")
+                _put_row_span(16, c, med_r16, 0, "b12:v6_med")
+                for rr, arr in ((17, med_r17), (18, med_r18)):
+                    for i, tv in enumerate(arr):
+                        pal_i = 1 if (2 <= i <= 5) else 0
+                        amap[rr][c + i] = tv
+                        wanted_pal[rr][c + i] = pal_i
+                        cell_src[rr][c + i] = "b12:v6_hill" if pal_i == 1 else "b12:v6_med"
+                        if not (i & 1):
+                            set_pal(rr, c + i, pal_i)
+                mtn_kind ^= 1
+                bx += 6
+                continue
+
+            if _span_clear(17, c, 3) and (bx + 3 >= nbx or _is_2x2_empty(17, c + 6)):
+                use_alp = mtn_kind
+                if not use_alp and not _is_2x2_empty(15, c + 2):
+                    use_alp = 1
+                if not use_alp:
                     amap[16][c + 2] = 0xCB; amap[16][c + 3] = 0xCC
                     set_pal(15, c + 2, 0)
-                    wanted_pal[16][c + 2] = 0; cell_src[16][c + 2] = "b12:v5_mtn"
-                    wanted_pal[16][c + 3] = 0; cell_src[16][c + 3] = "b12:v5_mtn"
+                    wanted_pal[16][c + 2] = 0; cell_src[16][c + 2] = "b12:v6_mtn"
+                    wanted_pal[16][c + 3] = 0; cell_src[16][c + 3] = "b12:v6_mtn"
                     r17 = (0x00, 0xCD, 0xCE, 0xCF, 0xD0, 0x00)
                 else:
                     r17 = (0x00, 0xD1, 0xD2, 0xD1, 0xD0, 0x00)
@@ -1346,13 +1422,13 @@ def simulate_adventure_stage(stage_data: dict):
                     if r17[dc]:
                         amap[17][c + dc] = r17[dc]
                         wanted_pal[17][c + dc] = 0
-                        cell_src[17][c + dc] = "b12:v5_mtn"
+                        cell_src[17][c + dc] = "b12:v6_mtn"
                     amap[18][c + dc] = r18[dc]
                     wanted_pal[18][c + dc] = 0
-                    cell_src[18][c + dc] = "b12:v5_mtn"
+                    cell_src[18][c + dc] = "b12:v6_mtn"
                 set_pal(17, c, 0); set_pal(17, c + 2, 0); set_pal(17, c + 4, 0)
                 mtn_kind ^= 1
-                bx += 6
+                bx += 5
             else:
                 bx += 1
 
@@ -1364,17 +1440,21 @@ def simulate_adventure_stage(stage_data: dict):
             is_l = (bx == 0 or not for_ok[bx - 1])
             is_r = (bx + 1 >= nbx or not for_ok[bx + 1])
             u0, u1 = amap[18][c], amap[18][c + 1]
-            if u0 == 0xCD:   t0 = 0xB6
+            up0, up1 = _is_upper_for(u0), _is_upper_for(u1)
+
+            if up0:          t0 = 0xB1
+            elif u0 == 0xCD: t0 = 0xB6
             elif u0 == 0xD0: t0 = 0xB7
             elif u0:         t0 = 0xB0
             elif is_l:       t0 = 0xB2
             else:            t0 = 0xAE
 
-            if u1 == 0xCD:   t1 = 0xB6
+            if up1:          t1 = 0xAF
+            elif u1 == 0xCD: t1 = 0xB6
             elif u1 == 0xD0: t1 = 0xB7
-            elif u1:         t1 = 0xB1
+            elif u1:         t1 = 0xB0
             elif is_r:       t1 = 0xB3
-            else:            t1 = 0xAF
+            else:            t1 = 0xAE
 
             t2, t3 = 0xB8, 0xB9
             if not is_l and not is_r:
@@ -1382,7 +1462,9 @@ def simulate_adventure_stage(stage_data: dict):
                 if ph == 1:
                     t2, t3 = 0xBC, 0xC2
                 elif ph == 2:
-                    if not u0:
+                    if up0:
+                        t0, t2, t3 = 0x26, 0xBB, 0xC2
+                    elif not u0:
                         t0, t2, t3 = 0xBA, 0xBB, 0xC2
                     else:
                         t2, t3 = 0xC3, 0xC4
@@ -1390,7 +1472,7 @@ def simulate_adventure_stage(stage_data: dict):
                     t2, t3 = 0xC3, 0xC4
                 elif ph == 4:
                     t2, t3 = 0xC5, 0xC6
-            _put_2x2(19, c, (t0, t1, t2, t3), 1, "b12:v5_forest")
+            _put_2x2(19, c, (t0, t1, t2, t3), 1, "b12:v6_forest")
 
         # Pass B4: Continuous Sparkling Kirby Sea (rows 21..25, Pal 0)
         for c in range(0, max_c, 2):
@@ -1402,14 +1484,14 @@ def simulate_adventure_stage(stage_data: dict):
                         if amap[fy + dr][c + dc] == 0:
                             amap[fy + dr][c + dc] = fill[idx4]
                             wanted_pal[fy + dr][c + dc] = 0
-                            cell_src[fy + dr][c + dc] = "b12:v5_sea"
+                            cell_src[fy + dr][c + dc] = "b12:v6_sea"
                     set_pal(fy, c, 0)
             if _is_pal0_tile(amap[25][c]) and _is_pal0_tile(amap[25][c + 1]):
                 for dc, tid_b in ((0, 0xB5), (1, 0xB4)):
                     if amap[25][c + dc] == 0:
                         amap[25][c + dc] = tid_b
                         wanted_pal[25][c + dc] = 0
-                        cell_src[25][c + dc] = "b12:v5_sea"
+                        cell_src[25][c + dc] = "b12:v6_sea"
                 set_pal(25, c, 0)
 
     # Bottom row 25 border rule from adv_load.c (legacy tilesets only; custom tilesets preserve row 25's exact palette)

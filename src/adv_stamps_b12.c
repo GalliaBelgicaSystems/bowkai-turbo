@@ -399,30 +399,17 @@ static void b12_stamp_torii_chk(unsigned int cx_px, unsigned int cy_px, unsigned
     }
 }
 
-static void b12_stamp_2x2(unsigned char r, unsigned char c, const unsigned char *t4, unsigned char pal4) {
-    unsigned char *p = arena_map + ADV_ROW_OFF(r, adv.rows, adv.cols) + c;
-    p[0] = t4[0];
-    p[1] = t4[1];
-    p[b12_stride] = t4[2];
-    p[b12_stride + 1] = t4[3];
-    b12_set_attr_rc(r, c, pal4);
-}
-
 static unsigned char b12_2x2_empty(unsigned char r, unsigned char c) {
     unsigned char *p = arena_map + ADV_ROW_OFF(r, adv.rows, adv.cols) + c;
     return (unsigned char)((p[0] | p[1] | p[b12_stride] | p[b12_stride + 1]) == 0);
 }
 
-/* v5 Seamless Layered Horizon helpers (16-byte bitmask for 128 2-col blocks = 0 RAM risk!) */
+/* v6 Grand Multi-Row Panorama helpers (32 bytes BSS total, compact macros for PRG12 headroom!) */
 static unsigned char b12_for_bits[16];
 static unsigned char b12_raw_bits[16];
-
-static unsigned char b12_bit_get(const unsigned char *arr, unsigned char bx) {
-    return (unsigned char)((arr[bx >> 3] >> (bx & 7)) & 1);
-}
-static void b12_bit_set(unsigned char *arr, unsigned char bx) {
-    arr[bx >> 3] |= (unsigned char)(1 << (bx & 7));
-}
+#define B12_BGET(arr, bx) (((arr)[(bx) >> 3] >> ((bx) & 7)) & 1)
+#define B12_BSET(arr, bx) ((arr)[(bx) >> 3] |= (unsigned char)(1 << ((bx) & 7)))
+#define B12_BCLR(arr, bx) ((arr)[(bx) >> 3] &= (unsigned char)~(1 << ((bx) & 7)))
 
 static unsigned char b12_is_pal0_tile(unsigned char t) {
     if (!t || t == TILE_PORTAL || t == TILE_SPIKE_L || t == TILE_SPIKE_R) return 1;
@@ -433,21 +420,81 @@ static unsigned char b12_is_pal0_tile(unsigned char t) {
 }
 
 static unsigned char b12_is_gnd_cover(unsigned char t) {
-    if ((t >= 0x60 && t <= 0x6C) || t == 0x8B || t == 0x8D || t == 0x8E ||
-        t == TILE_CRUMBLE || t == TILE_ICE) return 1;
-    return 0;
+    return (unsigned char)((t >= 0x60 && t <= 0x6C) || t == 0x8B || t == 0x8D || t == 0x8E ||
+        t == TILE_CRUMBLE || t == TILE_ICE);
 }
 
-/* v5 Seamless Layered Coastal Horizon + Breathing Room around Sakura/Torii/Walls
-   + Integrated Grass-Topped Ground Upgrade for Bank 58 & Bank 59.
-   - Shares 0x01 mountain indigo between Pal 0 & Pal 1 -> mountains continue seamlessly
-     behind emerald treetops, and Japanese villages stamp directly on top of the forest!
-   - Leaves 2-tile (16px) open-sky breathing room around foreground landmarks (Sakura, Torii,
-     ladders, walls, hills) and starts/ends forest stretches with rounded edges.
-   - Runs AFTER all RLE terrain & custom stamps -> guaranteed 0 palette bleeds! */
+static unsigned char b12_is_upper_for(unsigned char t) {
+    return (unsigned char)(t == 0x24 || t == 0x25 || t == 0xAF || t == 0xB1);
+}
+
+static unsigned char b12_span_clear(unsigned char r0, unsigned char c0, unsigned char nblk) {
+    unsigned char i;
+    for (i = 0; i < nblk; i++) {
+        if (!b12_2x2_empty(r0, (unsigned char)(c0 + (i << 1)))) return 0;
+    }
+    return 1;
+}
+
+/* Compact row-span stream decoder: { row, dx, len, t0..tN, ..., 0xFF } (sets Pal 0) */
+static void b12_apply_spans(unsigned char c0, const unsigned char *s) {
+    unsigned char r, dx, n, i, *p;
+    while (*s != 0xFF) {
+        r = *s++;
+        dx = *s++;
+        n = *s++;
+        p = arena_map + ADV_ROW_OFF(r, adv.rows, adv.cols) + c0 + dx;
+        for (i = 0; i < n; i++) {
+            p[i] = *s++;
+            if (!((dx + i) & 1) || i == 0) b12_set_attr_rc(r, (unsigned char)(c0 + dx + i), 0);
+        }
+    }
+}
+
+/* Mega Setpiece (20 cols wide): Left Alpine Peak + Cloud Ring + 4-Row Wooded Hill
+   + Mountain Waterfall Gorge plunging into the sea + Grand 10-Tile Mt. Fuji + Cloud Ring + 4-Row Hill! */
+static const unsigned char b12_mega_stream[] = {
+    12, 14, 2,  0xCB, 0xCC,
+    13,  3, 2,  0x27, 0x28,
+    13, 13, 4,  0xCD, 0xCE, 0xCF, 0xD0,
+    14,  2, 4,  0xCD, 0x29, 0x01, 0xD0,
+    14, 12, 6,  0x2A, 0x3B, 0x3B, 0x3B, 0x3B, 0x3C,
+    15,  1, 7,  0x2A, 0x3B, 0x3B, 0x3B, 0x3C, 0xD1, 0xD0,
+    15, 11, 8,  0xCD, 0x01, 0x29, 0x01, 0x01, 0x01, 0x01, 0xD0,
+    16,  1, 7,  0xCD, 0x29, 0x01, 0x01, 0x01, 0x29, 0x01,
+    16, 10,10,  0xCD, 0x01, 0x29, 0x01, 0x01, 0x01, 0x29, 0x01, 0x01, 0xD0,
+    17,  0,20,  0xCD,0x01, 0x22,0xB0,0xB0,0xB0,0xB0,0x23, 0x3D,0x3E, 0x22,0xB0,0xB0,0xB0,0xB0,0xB0,0xB0,0x23, 0x01,0x01,
+    18,  0,20,  0x01,0x01, 0x24,0xAF,0xB1,0xAF,0xB1,0x25, 0x3F,0x2B, 0x24,0xAF,0xB1,0xAF,0xB1,0xAF,0xB1,0x25, 0x01,0x01,
+    19,  8, 2,  0x3F, 0x2B,
+    20,  8, 2,  0x2C, 0x2F,
+    0xFF
+};
+
+/* Medium 8-Tile Setpiece streams (Fuji or Tall Alpine Peak + Cloud Ring + 4-Row Rolling Forest Hill!) */
+static const unsigned char b12_med_fuji_top[] = {
+    14, 3, 2,  0xCB, 0xCC,
+    15, 2, 4,  0xCD, 0xCE, 0xCF, 0xD0,
+    0xFF
+};
+static const unsigned char b12_med_alp_top[] = {
+    14, 3, 2,  0x27, 0x28,
+    15, 2, 4,  0xCD, 0x29, 0x01, 0xD0,
+    0xFF
+};
+static const unsigned char b12_med_body[] = {
+    16, 1, 6,  0x2A, 0x3B, 0x3B, 0x3B, 0x3B, 0x3C,
+    17, 0, 8,  0xCD, 0x01, 0x22, 0xB0, 0xB0, 0x23, 0x01, 0xD0,
+    18, 0, 8,  0x01, 0x01, 0x24, 0xAF, 0xB1, 0x25, 0x01, 0x01,
+    0xFF
+};
+
+/* v6 Grand Multi-Row Layered Coastal Panorama + Hokusai Cloud Rings + Mountain Waterfall
+   + Breathing Room around Sakura/Torii/Walls + Integrated Grass-Topped Ground Upgrade
+   for Bank 58 (japan_simple) & Bank 59 (japan_simple_spider).
+   Runs AFTER all RLE terrain & custom stamps -> guaranteed 0 palette bleeds! */
 static void adv_paint_simple_horizon_b12(unsigned char is_spider) {
-    unsigned char cols = adv.cols, rows = adv.rows, max_c, nbx, bx, c, fy, mtn_kind, ph;
-    unsigned char u0, u1, t0, t1, t2, t3, is_l, is_r;
+    unsigned char cols = adv.cols, rows = adv.rows, max_c, nbx, bx, c, fy, mtn_kind, ph, i;
+    unsigned char u0, u1, t0, t1, t2, t3, is_l, is_r, up0, up1;
     unsigned char *p, *p_up;
 
     if (rows != 26) return;
@@ -486,108 +533,136 @@ static void adv_paint_simple_horizon_b12(unsigned char is_spider) {
         b12_for_bits[bx] = 0;
     }
     for (bx = 0; bx < nbx; bx++) {
-        if (b12_2x2_empty(19, (unsigned char)(bx << 1))) {
-            b12_bit_set(b12_raw_bits, bx);
+        if (b12_2x2_empty(19, (unsigned char)(bx << 1))) B12_BSET(b12_raw_bits, bx);
+    }
+    for (bx = 0; bx < nbx; bx++) {
+        if (B12_BGET(b12_raw_bits, bx) &&
+            (bx == 0 || B12_BGET(b12_raw_bits, (unsigned char)(bx - 1))) &&
+            ((unsigned char)(bx + 1) >= nbx || B12_BGET(b12_raw_bits, (unsigned char)(bx + 1)))) {
+            B12_BSET(b12_for_bits, bx);
         }
     }
     for (bx = 0; bx < nbx; bx++) {
-        if (b12_bit_get(b12_raw_bits, bx) &&
-            (bx == 0 || b12_bit_get(b12_raw_bits, (unsigned char)(bx - 1))) &&
-            ((unsigned char)(bx + 1) >= nbx || b12_bit_get(b12_raw_bits, (unsigned char)(bx + 1)))) {
-            b12_bit_set(b12_for_bits, bx);
-        }
-    }
-    /* Drop isolated 1-block (16px) stubs so every forest stretch is >= 32px wide */
-    for (bx = 0; bx < nbx; bx++) {
-        if (b12_bit_get(b12_for_bits, bx)) {
-            unsigned char has_nb = 0;
-            if (bx > 0 && b12_bit_get(b12_for_bits, (unsigned char)(bx - 1))) has_nb = 1;
-            if ((unsigned char)(bx + 1) < nbx && b12_bit_get(b12_for_bits, (unsigned char)(bx + 1))) has_nb = 1;
-            if (!has_nb) {
-                b12_for_bits[bx >> 3] &= (unsigned char)~(1 << (bx & 7));
+        if (B12_BGET(b12_for_bits, bx)) {
+            if (!((bx > 0 && B12_BGET(b12_for_bits, (unsigned char)(bx - 1))) ||
+                  ((unsigned char)(bx + 1) < nbx && B12_BGET(b12_for_bits, (unsigned char)(bx + 1))))) {
+                B12_BCLR(b12_for_bits, bx);
             }
         }
     }
 
-    /* Pass B2: Stamp complete Grand Mt. Fuji & Alpine Mountain Chains (6 cols wide, rows 16..18, Pal 0)
-       ONLY above eligible forest runs with open-sky breathing room around upper landmarks! */
+    /* Pass B2: Adaptive Multi-Row Mountain & Forest Hill Setpieces */
     mtn_kind = 0;
     for (bx = 0; (unsigned char)(bx + 2) < nbx; bx++) {
+        unsigned char run = 0;
         c = (unsigned char)(bx << 1);
-        if (!b12_bit_get(b12_for_bits, bx) ||
-            !b12_bit_get(b12_for_bits, (unsigned char)(bx + 1)) ||
-            !b12_bit_get(b12_for_bits, (unsigned char)(bx + 2))) continue;
-        if (!b12_2x2_empty(17, c) ||
-            !b12_2x2_empty(17, (unsigned char)(c + 2)) ||
-            !b12_2x2_empty(17, (unsigned char)(c + 4))) continue;
+        while ((unsigned char)(bx + run) < nbx && run < 10 &&
+               B12_BGET(b12_for_bits, (unsigned char)(bx + run))) {
+            run++;
+        }
+        if (run < 3) continue;
         if (bx > 0 && !b12_2x2_empty(17, (unsigned char)(c - 2))) continue;
-        if ((unsigned char)(bx + 3) < nbx && !b12_2x2_empty(17, (unsigned char)(c + 6))) continue;
-        if (mtn_kind == 0 && !b12_2x2_empty(15, (unsigned char)(c + 2))) {
-            /* Fall back to Alpine Chain if a high cloud/deck blocks Fuji's snow peak */
-            mtn_kind = 1;
+
+        /* 1. MEGA 20-COL GRAND WATERFALL PANORAMA */
+        if (run >= 10 &&
+            ((unsigned char)(bx + 10) >= nbx || b12_2x2_empty(17, (unsigned char)(c + 20))) &&
+            b12_span_clear(17, c, 10) && b12_span_clear(15, c, 10) &&
+            b12_span_clear(13, c, 10) && b12_2x2_empty(11, (unsigned char)(c + 14))) {
+            b12_apply_spans(c, b12_mega_stream);
+            for (i = 2; i <= 6; i = (unsigned char)(i + 2)) b12_set_attr_rc(17, (unsigned char)(c + i), 4);
+            for (i = 10; i <= 16; i = (unsigned char)(i + 2)) b12_set_attr_rc(17, (unsigned char)(c + i), 4);
+            B12_BCLR(b12_for_bits, (unsigned char)(bx + 4));
+            mtn_kind ^= 1;
+            bx = (unsigned char)(bx + 11);
+            continue;
         }
-        p = arena_map + ADV_ROW_OFF(17, rows, cols) + c;
-        if (mtn_kind == 0) {
-            /* Grand Snow-Capped Mt. Fuji (rows 16..18) */
-            p_up = arena_map + ADV_ROW_OFF(16, rows, cols) + c;
-            p_up[2] = 0xCB; p_up[3] = 0xCC;
-            b12_set_attr_rc(15, (unsigned char)(c + 2), 0);
-            p[1] = 0xCD; p[2] = 0xCE; p[3] = 0xCF; p[4] = 0xD0;
-        } else {
-            /* Sweeping 2-Peak Alpine Mountain Chain (rows 17..18) */
-            p[1] = 0xD1; p[2] = 0xD2; p[3] = 0xD1; p[4] = 0xD0;
+
+        /* 2. MEDIUM 8-COL TALL FUJI / ALPINE PEAK + HOKUSAI CLOUD RING + 4-ROW ORGANIC FOREST HILL */
+        if (run >= 4 &&
+            ((unsigned char)(bx + 4) >= nbx || b12_2x2_empty(17, (unsigned char)(c + 8))) &&
+            b12_span_clear(17, c, 4) && b12_span_clear(15, c, 4) &&
+            b12_2x2_empty(13, (unsigned char)(c + 2)) && b12_2x2_empty(13, (unsigned char)(c + 4))) {
+            b12_apply_spans(c, mtn_kind ? b12_med_alp_top : b12_med_fuji_top);
+            b12_apply_spans(c, b12_med_body);
+            b12_set_attr_rc(17, (unsigned char)(c + 2), 4);
+            b12_set_attr_rc(17, (unsigned char)(c + 4), 4);
+            mtn_kind ^= 1;
+            bx = (unsigned char)(bx + 5);
+            continue;
         }
-        p[b12_stride + 0] = 0xCD;
-        p[b12_stride + 1] = 0x01;
-        p[b12_stride + 2] = 0x01;
-        p[b12_stride + 3] = 0x01;
-        p[b12_stride + 4] = 0x01;
-        p[b12_stride + 5] = 0xD0;
-        b12_set_attr_rc(17, c, 0);
-        b12_set_attr_rc(17, (unsigned char)(c + 2), 0);
-        b12_set_attr_rc(17, (unsigned char)(c + 4), 0);
-        mtn_kind ^= 1;
-        bx = (unsigned char)(bx + 5); /* Leave generous open-sky forest/village rhythm between ranges */
+
+        /* 3. COMPACT 6-COL MT. FUJI OR 2-PEAK ALPINE CHAIN */
+        if (b12_span_clear(17, c, 3) &&
+            ((unsigned char)(bx + 3) >= nbx || b12_2x2_empty(17, (unsigned char)(c + 6)))) {
+            unsigned char use_alp = mtn_kind;
+            if (!use_alp && !b12_2x2_empty(15, (unsigned char)(c + 2))) use_alp = 1;
+            p = arena_map + ADV_ROW_OFF(17, rows, cols) + c;
+            if (!use_alp) {
+                p_up = arena_map + ADV_ROW_OFF(16, rows, cols) + c;
+                p_up[2] = 0xCB; p_up[3] = 0xCC;
+                b12_set_attr_rc(15, (unsigned char)(c + 2), 0);
+                p[1] = 0xCD; p[2] = 0xCE; p[3] = 0xCF; p[4] = 0xD0;
+            } else {
+                p[1] = 0xD1; p[2] = 0xD2; p[3] = 0xD1; p[4] = 0xD0;
+            }
+            p[b12_stride + 0] = 0xCD;
+            p[b12_stride + 1] = 0x01;
+            p[b12_stride + 2] = 0x01;
+            p[b12_stride + 3] = 0x01;
+            p[b12_stride + 4] = 0x01;
+            p[b12_stride + 5] = 0xD0;
+            b12_set_attr_rc(17, c, 0);
+            b12_set_attr_rc(17, (unsigned char)(c + 2), 0);
+            b12_set_attr_rc(17, (unsigned char)(c + 4), 0);
+            mtn_kind ^= 1;
+            bx = (unsigned char)(bx + 4);
+        }
     }
 
-    /* Pass B3: Paint Seamless Emerald Horizon Forest + Villages Stamped On Forest (rows 19..20, Pal 1) */
+    /* Pass B3: Paint Seamless Shoreline Emerald Forest + Villages Stamped On Forest (rows 19..20, Pal 1) */
     for (bx = 0; bx < nbx; bx++) {
-        if (!b12_bit_get(b12_for_bits, bx)) continue;
+        if (!B12_BGET(b12_for_bits, bx)) continue;
         c = (unsigned char)(bx << 1);
-        is_l = (unsigned char)(bx == 0 || !b12_bit_get(b12_for_bits, (unsigned char)(bx - 1)));
-        is_r = (unsigned char)((unsigned char)(bx + 1) >= nbx || !b12_bit_get(b12_for_bits, (unsigned char)(bx + 1)));
+        is_l = (unsigned char)(bx == 0 || !B12_BGET(b12_for_bits, (unsigned char)(bx - 1)));
+        is_r = (unsigned char)((unsigned char)(bx + 1) >= nbx || !B12_BGET(b12_for_bits, (unsigned char)(bx + 1)));
         p_up = arena_map + ADV_ROW_OFF(18, rows, cols) + c;
         u0 = p_up[0];
         u1 = p_up[1];
+        up0 = b12_is_upper_for(u0);
+        up1 = b12_is_upper_for(u1);
 
-        if (u0 == 0xCD)      t0 = 0xB6; /* fm_sl_l */
-        else if (u0 == 0xD0) t0 = 0xB7; /* fm_sl_r */
-        else if (u0)         t0 = 0xB0; /* fm_top_a (0x01 mountain-backed!) */
-        else if (is_l)       t0 = 0xB2; /* for_tl (rounded left forest start!) */
-        else                 t0 = 0xAE; /* fs_top_a (sky-backed!) */
+        if (up0)             t0 = 0xB1;
+        else if (u0 == 0xCD) t0 = 0xB6;
+        else if (u0 == 0xD0) t0 = 0xB7;
+        else if (u0)         t0 = 0xB0;
+        else if (is_l)       t0 = 0xB2;
+        else                 t0 = 0xAE;
 
-        if (u1 == 0xCD)      t1 = 0xB6;
+        if (up1)             t1 = 0xAF;
+        else if (u1 == 0xCD) t1 = 0xB6;
         else if (u1 == 0xD0) t1 = 0xB7;
-        else if (u1)         t1 = 0xB1; /* fm_top_b (0x01 mountain-backed!) */
-        else if (is_r)       t1 = 0xB3; /* for_tr (rounded right forest end!) */
-        else                 t1 = 0xAF; /* fs_top_b (sky-backed!) */
+        else if (u1)         t1 = 0xB0;
+        else if (is_r)       t1 = 0xB3;
+        else                 t1 = 0xAE;
 
         t2 = 0xB8;
         t3 = 0xB9;
         if (!is_l && !is_r) {
             ph = (unsigned char)(bx & 7);
             if (ph == 1) {
-                t2 = 0xBC; t3 = 0xC2; /* Huts on forest */
+                t2 = 0xBC; t3 = 0xC2;
             } else if (ph == 2) {
-                if (!u0) {
-                    t0 = 0xBA; t2 = 0xBB; t3 = 0xC2; /* 5-Story Pagoda + Hut on forest */
+                if (up0) {
+                    t0 = 0x26; t2 = 0xBB; t3 = 0xC2;
+                } else if (!u0) {
+                    t0 = 0xBA; t2 = 0xBB; t3 = 0xC2;
                 } else {
-                    t2 = 0xC3; t3 = 0xC4; /* Curved Shrine at mountain foot */
+                    t2 = 0xC3; t3 = 0xC4;
                 }
             } else if (ph == 3) {
-                t2 = 0xC3; t3 = 0xC4; /* Curved Shrine on forest */
+                t2 = 0xC3; t3 = 0xC4;
             } else if (ph == 4) {
-                t2 = 0xC5; t3 = 0xC6; /* Distant Torii on forest */
+                t2 = 0xC5; t3 = 0xC6;
             }
         }
         p = arena_map + ADV_ROW_OFF(19, rows, cols) + c;

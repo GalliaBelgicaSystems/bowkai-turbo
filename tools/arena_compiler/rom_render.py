@@ -1285,7 +1285,7 @@ def simulate_adventure_stage(stage_data: dict):
             return (0x60 <= tv <= 0x6C) or tv in (0x8B, 0x8D, 0x8E, TILE_CRUMBLE, TILE_ICE)
 
         def _is_upper_for(tv: int) -> bool:
-            return tv in (0x24, 0x25, 0xAF, 0xB1)
+            return tv in (0x24, 0x25, 0xAF, 0xB1, 0xBB, 0xBC, 0xC2, 0xC3, 0xC4, 0xC5, 0xC6)
 
         def _is_2x2_empty(r0: int, c0: int) -> bool:
             return (
@@ -1352,7 +1352,7 @@ def simulate_adventure_stage(stage_data: dict):
                 if not has_nb:
                     for_ok[bx] = False
 
-        # Pass B2: Adaptive Multi-Row Mountain & Forest Hill Setpieces
+        # Pass B2: 6-Mood Scenic Variety Rhythm (Hero Waterfall/Mountains <-> 3-4 Row Forest Hills & Hillside Villages <-> Open Lake Vista!)
         mtn_kind = 0
         bx = 0
         while bx + 2 < nbx:
@@ -1363,6 +1363,44 @@ def simulate_adventure_stage(stage_data: dict):
             if run < 3 or (bx > 0 and not _is_2x2_empty(17, c - 2)):
                 bx += 1
                 continue
+
+            mood = mtn_kind % 6
+
+            if mood == 5 and run >= 4:
+                for i in range(3):
+                    for_ok[bx + i] = False
+                mtn_kind += 1
+                bx += 4
+                continue
+
+            if mood == 2:
+                mtn_kind += 1
+                bx += (5 if run > 5 else run) + 1
+                continue
+
+            if mood in (1, 3):
+                hw = 4 if run >= 6 else 2
+                hx = bx + (1 if run > hw else 0)
+                hc = hx << 1
+                if (_span_clear(17, hc, hw) and
+                    (hx == 0 or _is_2x2_empty(17, hc - 2)) and
+                    (hx + hw >= nbx or _is_2x2_empty(17, hc + (hw << 1)))):
+                    for i in range(hw):
+                        xc = hc + (i << 1)
+                        t0 = 0xB2 if i == 0 else 0xAE
+                        t1 = 0xB3 if (i + 1 == hw) else 0xAE
+                        t2, t3 = 0xAF, 0xB1
+                        if mood == 1 and hw >= 4:
+                            if i == 1:
+                                t0, t2, t3 = 0xBA, 0xBB, 0xC2
+                            elif i == 2:
+                                t2, t3 = 0xC3, 0xC4
+                        elif mood == 1 and i == 0:
+                            t2, t3 = 0xBC, 0xC2
+                        _put_2x2(17, xc, (t0, t1, t2, t3), 1, "b12:v6_hill_sky")
+                    mtn_kind += 1
+                    bx = hx + hw + 2
+                    continue
 
             if (run >= 10 and (bx + 10 >= nbx or _is_2x2_empty(17, c + 20)) and
                 _span_clear(17, c, 10) and _span_clear(15, c, 10) and
@@ -1383,15 +1421,15 @@ def simulate_adventure_stage(stage_data: dict):
                             set_pal(rr, c + i, pal_i)
                 _put_2x2(19, c + 8, (0x3F, 0x2B, 0x2C, 0x2F), 0, "b12:v6_waterfall")
                 for_ok[bx + 4] = False
-                mtn_kind ^= 1
+                mtn_kind += 1
                 bx += 12
                 continue
 
             if (run >= 4 and (bx + 4 >= nbx or _is_2x2_empty(17, c + 8)) and
                 _span_clear(17, c, 4) and _span_clear(15, c, 4) and
                 _is_2x2_empty(13, c + 2) and _is_2x2_empty(13, c + 4)):
-                _put_row_span(14, c, med_alp_r14 if mtn_kind else med_fuji_r14, 0, "b12:v6_med")
-                _put_row_span(15, c, med_alp_r15 if mtn_kind else med_fuji_r15, 0, "b12:v6_med")
+                _put_row_span(14, c, med_alp_r14 if mood == 4 else med_fuji_r14, 0, "b12:v6_med")
+                _put_row_span(15, c, med_alp_r15 if mood == 4 else med_fuji_r15, 0, "b12:v6_med")
                 _put_row_span(16, c, med_r16, 0, "b12:v6_med")
                 for rr, arr in ((17, med_r17), (18, med_r18)):
                     for i, tv in enumerate(arr):
@@ -1401,12 +1439,12 @@ def simulate_adventure_stage(stage_data: dict):
                         cell_src[rr][c + i] = "b12:v6_hill" if pal_i == 1 else "b12:v6_med"
                         if not (i & 1):
                             set_pal(rr, c + i, pal_i)
-                mtn_kind ^= 1
+                mtn_kind += 1
                 bx += 6
                 continue
 
             if _span_clear(17, c, 3) and (bx + 3 >= nbx or _is_2x2_empty(17, c + 6)):
-                use_alp = mtn_kind
+                use_alp = (mood == 4)
                 if not use_alp and not _is_2x2_empty(15, c + 2):
                     use_alp = 1
                 if not use_alp:
@@ -1427,7 +1465,7 @@ def simulate_adventure_stage(stage_data: dict):
                     wanted_pal[18][c + dc] = 0
                     cell_src[18][c + dc] = "b12:v6_mtn"
                 set_pal(17, c, 0); set_pal(17, c + 2, 0); set_pal(17, c + 4, 0)
-                mtn_kind ^= 1
+                mtn_kind += 1
                 bx += 5
             else:
                 bx += 1

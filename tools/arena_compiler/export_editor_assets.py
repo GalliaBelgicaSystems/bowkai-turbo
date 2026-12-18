@@ -149,15 +149,34 @@ def main():
     render_bg_tile(chr_data, 0, 0x04, BG_PALETTES[3]).save(os.path.join(OUT_TILES, "ammo_full.png"))
 
     # Per-theme transparent-sky tiles + scenic background stamps (with 3-step parallax frames!)
+    # For custom Bank-12 auto-skinned tilesets (chr0 >= 48 with roleBounds[0] > 0x60), map core
+    # terrain palette icons to their actual skinned CHR slots & subpalettes (matching adv_skin_ice_b12).
+    custom_skin_tile_map = {
+        "stone_top": (0x60, 1),
+        "stone":     (0x64, 2),
+        "wood":      (0x64, 2),
+        "pillar":    (0x64, 2),
+        "bridge":    (0x6D, 0),
+        "cracked":   (0x69, 2),
+        "spike_up":  (0x8B, 1),
+        "spike_dn":  (0x8C, 1),
+        "portal":    (0x17, 0),
+    }
     fuji_maps = load_fuji_maps()
     stamp_png_cnt = 0
     for theme in BG_THEMES:
         tid = theme["id"]
         bank0 = theme["chr0"]
+        rb = theme.get("roleBounds")
+        use_custom_skin = bool(theme.get("custom") and bank0 >= 48 and isinstance(rb, list) and len(rb) >= 1 and rb[0] > 0x60)
         t_tiles_dir = os.path.join(OUT_THEMES, tid, "tiles")
         os.makedirs(t_tiles_dir, exist_ok=True)
         for tile in TILES:
-            render_bg_tile(chr_data, bank0, tile["pt0"], theme["palettes"][tile["pal"]], transparent_bg=True).save(
+            if use_custom_skin and tile["id"] in custom_skin_tile_map:
+                slot_idx, pal_idx = custom_skin_tile_map[tile["id"]]
+            else:
+                slot_idx, pal_idx = tile["pt0"], tile["pal"]
+            render_bg_tile(chr_data, bank0, slot_idx, theme["palettes"][pal_idx], transparent_bg=True).save(
                 os.path.join(t_tiles_dir, f"{tile['id']}.png")
             )
         if theme["hasScenery"]:

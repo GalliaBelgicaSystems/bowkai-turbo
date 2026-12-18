@@ -4332,7 +4332,7 @@
             [
               2,
               4,
-              11
+              92
             ],
             [
               4,
@@ -4342,7 +4342,7 @@
             [
               0,
               5,
-              12
+              93
             ],
             [
               3,
@@ -4369,17 +4369,17 @@
             [
               0,
               0,
-              13
+              94
             ],
             [
               3,
               0,
-              13
+              94
             ],
             [
               6,
               0,
-              13
+              94
             ],
             [
               1,
@@ -4439,17 +4439,17 @@
             [
               0,
               4,
-              14
+              95
             ],
             [
               3,
               4,
-              14
+              95
             ],
             [
               6,
               4,
-              14
+              95
             ],
             [
               0,
@@ -4628,7 +4628,7 @@
             [
               5,
               3,
-              15
+              64
             ],
             [
               0,
@@ -4663,7 +4663,7 @@
             [
               5,
               6,
-              15
+              64
             ]
           ]
         },
@@ -4695,7 +4695,7 @@
             [
               4,
               0,
-              11
+              92
             ],
             [
               6,
@@ -4725,7 +4725,7 @@
             [
               0,
               2,
-              12
+              93
             ],
             [
               4,
@@ -4740,7 +4740,7 @@
             [
               6,
               2,
-              11
+              92
             ],
             [
               0,
@@ -4775,7 +4775,7 @@
             [
               0,
               5,
-              12
+              93
             ],
             [
               4,
@@ -4867,7 +4867,7 @@
             [
               1,
               4,
-              11
+              92
             ],
             [
               3,
@@ -4897,7 +4897,4390 @@
             [
               3,
               6,
-              11
+              92
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "japan_ice_biome",
+      "name": "Japan Ice Biome",
+      "chr0": 51,
+      "defaultSky": "0x21",
+      "hasScenery": true,
+      "palettes": [
+        [
+          17,
+          1,
+          44,
+          48
+        ],
+        [
+          17,
+          1,
+          33,
+          48
+        ],
+        [
+          17,
+          15,
+          0,
+          49
+        ],
+        [
+          17,
+          2,
+          34,
+          48
+        ]
+      ],
+      "custom": true,
+      "roleBounds": [
+        109,
+        123,
+        141,
+        142,
+        143,
+        147,
+        105
+      ],
+      "elements": [
+        {
+          "id": "ground",
+          "name": "ground",
+          "w": 2,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              96
+            ],
+            [
+              1,
+              0,
+              97
+            ]
+          ]
+        },
+        {
+          "id": "upward_slope",
+          "name": "upward slope",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_l",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              1,
+              0,
+              141
+            ],
+            [
+              0,
+              1,
+              141
+            ],
+            [
+              1,
+              1,
+              147
+            ]
+          ]
+        },
+        {
+          "id": "downward_slope",
+          "name": "downward slope",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_r",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              142
+            ],
+            [
+              0,
+              1,
+              148
+            ],
+            [
+              1,
+              1,
+              142
+            ]
+          ]
+        },
+        {
+          "id": "floor_corner",
+          "name": "floor corner",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              98
+            ]
+          ]
+        },
+        {
+          "id": "floor_corner_right",
+          "name": "floor corner right",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              99
+            ]
+          ]
+        },
+        {
+          "id": "ground_2",
+          "name": "ground_2",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              100
+            ],
+            [
+              1,
+              0,
+              101
+            ],
+            [
+              0,
+              1,
+              102
+            ],
+            [
+              1,
+              1,
+              102
+            ]
+          ]
+        },
+        {
+          "id": "ground_2x1",
+          "name": "ground 2x1",
+          "w": 2,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              103
+            ],
+            [
+              1,
+              0,
+              104
+            ]
+          ]
+        },
+        {
+          "id": "top_water_1",
+          "name": "top water_1",
+          "w": 4,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "hazard",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              123
+            ],
+            [
+              1,
+              0,
+              124
+            ],
+            [
+              2,
+              0,
+              125
+            ],
+            [
+              3,
+              0,
+              126
+            ],
+            [
+              0,
+              1,
+              127
+            ],
+            [
+              1,
+              1,
+              128
+            ],
+            [
+              2,
+              1,
+              129
+            ],
+            [
+              3,
+              1,
+              130
+            ]
+          ]
+        },
+        {
+          "id": "top_water_3",
+          "name": "top water_3",
+          "w": 4,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "hazard",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              131
+            ],
+            [
+              1,
+              0,
+              132
+            ],
+            [
+              2,
+              0,
+              133
+            ],
+            [
+              3,
+              0,
+              134
+            ],
+            [
+              0,
+              1,
+              135
+            ],
+            [
+              1,
+              1,
+              136
+            ],
+            [
+              2,
+              1,
+              137
+            ],
+            [
+              3,
+              1,
+              138
+            ]
+          ]
+        },
+        {
+          "id": "brick_wall",
+          "name": "brick wall",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "breakable",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              105
+            ],
+            [
+              1,
+              0,
+              106
+            ],
+            [
+              0,
+              1,
+              107
+            ],
+            [
+              1,
+              1,
+              108
+            ]
+          ]
+        },
+        {
+          "id": "ladder",
+          "name": "ladder",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "ladder",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              143
+            ],
+            [
+              1,
+              0,
+              144
+            ],
+            [
+              0,
+              1,
+              145
+            ],
+            [
+              1,
+              1,
+              146
+            ]
+          ]
+        },
+        {
+          "id": "big_cherry_tree",
+          "name": "big cherry tree",
+          "w": 4,
+          "h": 4,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              149
+            ],
+            [
+              1,
+              0,
+              150
+            ],
+            [
+              2,
+              0,
+              151
+            ],
+            [
+              3,
+              0,
+              152
+            ],
+            [
+              0,
+              1,
+              153
+            ],
+            [
+              1,
+              1,
+              154
+            ],
+            [
+              2,
+              1,
+              155
+            ],
+            [
+              3,
+              1,
+              156
+            ],
+            [
+              0,
+              2,
+              157
+            ],
+            [
+              1,
+              2,
+              158
+            ],
+            [
+              2,
+              2,
+              159
+            ],
+            [
+              3,
+              2,
+              160
+            ],
+            [
+              1,
+              3,
+              161
+            ],
+            [
+              2,
+              3,
+              162
+            ]
+          ]
+        },
+        {
+          "id": "big_torii",
+          "name": "big torii",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              163
+            ],
+            [
+              1,
+              0,
+              164
+            ],
+            [
+              2,
+              0,
+              165
+            ],
+            [
+              0,
+              1,
+              166
+            ],
+            [
+              2,
+              1,
+              167
+            ],
+            [
+              0,
+              2,
+              168
+            ],
+            [
+              2,
+              2,
+              169
+            ]
+          ]
+        },
+        {
+          "id": "big_torii_flame_1",
+          "name": "big torii flame 1",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              163
+            ],
+            [
+              1,
+              0,
+              164
+            ],
+            [
+              2,
+              0,
+              165
+            ],
+            [
+              0,
+              1,
+              166
+            ],
+            [
+              2,
+              1,
+              167
+            ],
+            [
+              0,
+              2,
+              168
+            ],
+            [
+              1,
+              2,
+              170
+            ],
+            [
+              2,
+              2,
+              169
+            ]
+          ]
+        },
+        {
+          "id": "big_torii_flame_2",
+          "name": "big torii flame 2",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              163
+            ],
+            [
+              1,
+              0,
+              164
+            ],
+            [
+              2,
+              0,
+              165
+            ],
+            [
+              0,
+              1,
+              166
+            ],
+            [
+              2,
+              1,
+              167
+            ],
+            [
+              0,
+              2,
+              168
+            ],
+            [
+              1,
+              2,
+              171
+            ],
+            [
+              2,
+              2,
+              169
+            ]
+          ]
+        },
+        {
+          "id": "big_torii_flame_3",
+          "name": "big torii flame 3",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              163
+            ],
+            [
+              1,
+              0,
+              164
+            ],
+            [
+              2,
+              0,
+              165
+            ],
+            [
+              0,
+              1,
+              166
+            ],
+            [
+              2,
+              1,
+              167
+            ],
+            [
+              0,
+              2,
+              168
+            ],
+            [
+              1,
+              2,
+              172
+            ],
+            [
+              2,
+              2,
+              169
+            ]
+          ]
+        },
+        {
+          "id": "big_torii_flame_4",
+          "name": "big torii flame 4",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              163
+            ],
+            [
+              1,
+              0,
+              164
+            ],
+            [
+              2,
+              0,
+              165
+            ],
+            [
+              0,
+              1,
+              166
+            ],
+            [
+              2,
+              1,
+              167
+            ],
+            [
+              0,
+              2,
+              168
+            ],
+            [
+              1,
+              2,
+              173
+            ],
+            [
+              2,
+              2,
+              169
+            ]
+          ]
+        },
+        {
+          "id": "cloud_1_way_05",
+          "name": "cloud_1_way_05",
+          "w": 4,
+          "h": 3,
+          "defaultPal": 0,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              109
+            ],
+            [
+              1,
+              0,
+              110
+            ],
+            [
+              2,
+              0,
+              111
+            ],
+            [
+              3,
+              0,
+              112
+            ],
+            [
+              0,
+              1,
+              174
+            ],
+            [
+              1,
+              1,
+              175
+            ],
+            [
+              2,
+              1,
+              176
+            ],
+            [
+              3,
+              1,
+              177
+            ],
+            [
+              0,
+              2,
+              178
+            ],
+            [
+              1,
+              2,
+              179
+            ],
+            [
+              2,
+              2,
+              180
+            ],
+            [
+              3,
+              2,
+              181
+            ]
+          ]
+        },
+        {
+          "id": "cloud_1_way_06",
+          "name": "cloud_1_way_06",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 0,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              113
+            ],
+            [
+              1,
+              0,
+              114
+            ],
+            [
+              2,
+              0,
+              115
+            ],
+            [
+              0,
+              1,
+              182
+            ],
+            [
+              1,
+              1,
+              183
+            ],
+            [
+              2,
+              1,
+              184
+            ],
+            [
+              0,
+              2,
+              185
+            ],
+            [
+              1,
+              2,
+              181
+            ],
+            [
+              2,
+              2,
+              186
+            ]
+          ]
+        },
+        {
+          "id": "cloud_1_way_07",
+          "name": "cloud_1_way_07",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 0,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              116
+            ],
+            [
+              1,
+              0,
+              117
+            ],
+            [
+              2,
+              0,
+              118
+            ],
+            [
+              0,
+              1,
+              187
+            ],
+            [
+              1,
+              1,
+              188
+            ],
+            [
+              2,
+              1,
+              189
+            ],
+            [
+              0,
+              2,
+              190
+            ],
+            [
+              1,
+              2,
+              191
+            ],
+            [
+              2,
+              2,
+              192
+            ]
+          ]
+        },
+        {
+          "id": "cloud_1_way_08",
+          "name": "cloud_1_way_08",
+          "w": 4,
+          "h": 3,
+          "defaultPal": 0,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              119
+            ],
+            [
+              1,
+              0,
+              120
+            ],
+            [
+              2,
+              0,
+              121
+            ],
+            [
+              3,
+              0,
+              122
+            ],
+            [
+              0,
+              1,
+              193
+            ],
+            [
+              1,
+              1,
+              194
+            ],
+            [
+              2,
+              1,
+              195
+            ],
+            [
+              3,
+              1,
+              196
+            ],
+            [
+              0,
+              2,
+              197
+            ],
+            [
+              1,
+              2,
+              198
+            ],
+            [
+              2,
+              2,
+              199
+            ],
+            [
+              3,
+              2,
+              200
+            ]
+          ]
+        },
+        {
+          "id": "spikes_2_halves",
+          "name": "spikes_2_halves",
+          "w": 1,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "hazard",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              139
+            ],
+            [
+              0,
+              1,
+              140
+            ]
+          ]
+        },
+        {
+          "id": "huge_fuji",
+          "name": "huge-fuji",
+          "w": 8,
+          "h": 8,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              3,
+              0,
+              201
+            ],
+            [
+              4,
+              0,
+              202
+            ],
+            [
+              3,
+              1,
+              203
+            ],
+            [
+              4,
+              1,
+              204
+            ],
+            [
+              5,
+              1,
+              205
+            ],
+            [
+              2,
+              2,
+              206
+            ],
+            [
+              3,
+              2,
+              207
+            ],
+            [
+              4,
+              2,
+              208
+            ],
+            [
+              5,
+              2,
+              209
+            ],
+            [
+              0,
+              3,
+              210
+            ],
+            [
+              1,
+              3,
+              211
+            ],
+            [
+              2,
+              3,
+              212
+            ],
+            [
+              3,
+              3,
+              213
+            ],
+            [
+              4,
+              3,
+              214
+            ],
+            [
+              5,
+              3,
+              215
+            ],
+            [
+              6,
+              3,
+              216
+            ],
+            [
+              7,
+              3,
+              217
+            ],
+            [
+              0,
+              4,
+              218
+            ],
+            [
+              1,
+              4,
+              219
+            ],
+            [
+              2,
+              4,
+              220
+            ],
+            [
+              3,
+              4,
+              221
+            ],
+            [
+              4,
+              4,
+              221
+            ],
+            [
+              5,
+              4,
+              219
+            ],
+            [
+              6,
+              4,
+              222
+            ],
+            [
+              7,
+              4,
+              223
+            ],
+            [
+              0,
+              5,
+              224
+            ],
+            [
+              1,
+              5,
+              225
+            ],
+            [
+              2,
+              5,
+              225
+            ],
+            [
+              3,
+              5,
+              225
+            ],
+            [
+              4,
+              5,
+              225
+            ],
+            [
+              5,
+              5,
+              225
+            ],
+            [
+              6,
+              5,
+              225
+            ],
+            [
+              7,
+              5,
+              226
+            ],
+            [
+              0,
+              6,
+              225
+            ],
+            [
+              1,
+              6,
+              225
+            ],
+            [
+              2,
+              6,
+              225
+            ],
+            [
+              3,
+              6,
+              225
+            ],
+            [
+              4,
+              6,
+              225
+            ],
+            [
+              5,
+              6,
+              225
+            ],
+            [
+              6,
+              6,
+              225
+            ],
+            [
+              7,
+              6,
+              225
+            ],
+            [
+              0,
+              7,
+              225
+            ],
+            [
+              1,
+              7,
+              225
+            ],
+            [
+              2,
+              7,
+              225
+            ],
+            [
+              3,
+              7,
+              225
+            ],
+            [
+              4,
+              7,
+              225
+            ],
+            [
+              5,
+              7,
+              225
+            ],
+            [
+              6,
+              7,
+              225
+            ],
+            [
+              7,
+              7,
+              225
+            ]
+          ]
+        },
+        {
+          "id": "clouds_02",
+          "name": "clouds_02",
+          "w": 3,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              227
+            ],
+            [
+              1,
+              0,
+              228
+            ],
+            [
+              2,
+              0,
+              229
+            ],
+            [
+              0,
+              1,
+              230
+            ],
+            [
+              1,
+              1,
+              231
+            ],
+            [
+              2,
+              1,
+              232
+            ]
+          ]
+        },
+        {
+          "id": "clouds_06",
+          "name": "clouds_06",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              210
+            ],
+            [
+              1,
+              0,
+              217
+            ],
+            [
+              0,
+              1,
+              233
+            ],
+            [
+              1,
+              1,
+              234
+            ]
+          ]
+        },
+        {
+          "id": "torii_gate",
+          "name": "torii-gate",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              235
+            ]
+          ]
+        },
+        {
+          "id": "small_house",
+          "name": "small-house",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              236
+            ]
+          ]
+        },
+        {
+          "id": "small_cherry_tree",
+          "name": "small-cherry-tree",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              237
+            ]
+          ]
+        },
+        {
+          "id": "pagoda",
+          "name": "pagoda",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              238
+            ]
+          ]
+        },
+        {
+          "id": "small_mountain",
+          "name": "small-mountain",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              239
+            ]
+          ]
+        },
+        {
+          "id": "mountain_filling",
+          "name": "mountain-filling",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              225
+            ]
+          ]
+        },
+        {
+          "id": "big_mountain_left",
+          "name": "big-mountain-left",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              240
+            ]
+          ]
+        },
+        {
+          "id": "big_mountain_right",
+          "name": "big-mountain-right",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              241
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "japan_hell_biome",
+      "name": "Japan Hell Biome",
+      "chr0": 52,
+      "defaultSky": "0x21",
+      "hasScenery": true,
+      "palettes": [
+        [
+          15,
+          6,
+          22,
+          39
+        ],
+        [
+          15,
+          7,
+          22,
+          39
+        ],
+        [
+          15,
+          7,
+          0,
+          23
+        ],
+        [
+          15,
+          7,
+          39,
+          48
+        ]
+      ],
+      "custom": true,
+      "roleBounds": [
+        109,
+        123,
+        141,
+        142,
+        143,
+        147,
+        105
+      ],
+      "elements": [
+        {
+          "id": "ground",
+          "name": "ground",
+          "w": 2,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              96
+            ],
+            [
+              1,
+              0,
+              97
+            ]
+          ]
+        },
+        {
+          "id": "upward_slope",
+          "name": "upward slope",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_l",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              1,
+              0,
+              141
+            ],
+            [
+              0,
+              1,
+              141
+            ],
+            [
+              1,
+              1,
+              147
+            ]
+          ]
+        },
+        {
+          "id": "downward_slope",
+          "name": "downward slope",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_r",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              142
+            ],
+            [
+              0,
+              1,
+              148
+            ],
+            [
+              1,
+              1,
+              142
+            ]
+          ]
+        },
+        {
+          "id": "floor_corner",
+          "name": "floor corner",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              98
+            ]
+          ]
+        },
+        {
+          "id": "floor_corner_right",
+          "name": "floor corner right",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              99
+            ]
+          ]
+        },
+        {
+          "id": "ground_2",
+          "name": "ground_2",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              100
+            ],
+            [
+              1,
+              0,
+              101
+            ],
+            [
+              0,
+              1,
+              102
+            ],
+            [
+              1,
+              1,
+              102
+            ]
+          ]
+        },
+        {
+          "id": "ground_2x1",
+          "name": "ground 2x1",
+          "w": 2,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              103
+            ],
+            [
+              1,
+              0,
+              104
+            ]
+          ]
+        },
+        {
+          "id": "top_water_1",
+          "name": "top water_1",
+          "w": 4,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "hazard",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              123
+            ],
+            [
+              1,
+              0,
+              124
+            ],
+            [
+              2,
+              0,
+              125
+            ],
+            [
+              3,
+              0,
+              126
+            ],
+            [
+              0,
+              1,
+              127
+            ],
+            [
+              1,
+              1,
+              128
+            ],
+            [
+              2,
+              1,
+              129
+            ],
+            [
+              3,
+              1,
+              130
+            ]
+          ]
+        },
+        {
+          "id": "top_water_3",
+          "name": "top water_3",
+          "w": 4,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "hazard",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              131
+            ],
+            [
+              1,
+              0,
+              132
+            ],
+            [
+              2,
+              0,
+              133
+            ],
+            [
+              3,
+              0,
+              134
+            ],
+            [
+              0,
+              1,
+              135
+            ],
+            [
+              1,
+              1,
+              136
+            ],
+            [
+              2,
+              1,
+              137
+            ],
+            [
+              3,
+              1,
+              138
+            ]
+          ]
+        },
+        {
+          "id": "brick_wall",
+          "name": "brick wall",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "breakable",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              105
+            ],
+            [
+              1,
+              0,
+              106
+            ],
+            [
+              0,
+              1,
+              107
+            ],
+            [
+              1,
+              1,
+              108
+            ]
+          ]
+        },
+        {
+          "id": "ladder",
+          "name": "ladder",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "ladder",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              143
+            ],
+            [
+              1,
+              0,
+              144
+            ],
+            [
+              0,
+              1,
+              145
+            ],
+            [
+              1,
+              1,
+              146
+            ]
+          ]
+        },
+        {
+          "id": "big_cherry_tree",
+          "name": "big cherry tree",
+          "w": 4,
+          "h": 4,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              149
+            ],
+            [
+              1,
+              0,
+              150
+            ],
+            [
+              2,
+              0,
+              151
+            ],
+            [
+              3,
+              0,
+              152
+            ],
+            [
+              0,
+              1,
+              153
+            ],
+            [
+              1,
+              1,
+              154
+            ],
+            [
+              2,
+              1,
+              155
+            ],
+            [
+              3,
+              1,
+              156
+            ],
+            [
+              0,
+              2,
+              157
+            ],
+            [
+              1,
+              2,
+              158
+            ],
+            [
+              2,
+              2,
+              159
+            ],
+            [
+              3,
+              2,
+              160
+            ],
+            [
+              1,
+              3,
+              161
+            ],
+            [
+              2,
+              3,
+              162
+            ]
+          ]
+        },
+        {
+          "id": "big_torii",
+          "name": "big torii",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              163
+            ],
+            [
+              1,
+              0,
+              164
+            ],
+            [
+              2,
+              0,
+              165
+            ],
+            [
+              0,
+              1,
+              166
+            ],
+            [
+              2,
+              1,
+              167
+            ],
+            [
+              0,
+              2,
+              168
+            ],
+            [
+              2,
+              2,
+              169
+            ]
+          ]
+        },
+        {
+          "id": "big_torii_flame_1",
+          "name": "big torii flame 1",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              163
+            ],
+            [
+              1,
+              0,
+              164
+            ],
+            [
+              2,
+              0,
+              165
+            ],
+            [
+              0,
+              1,
+              166
+            ],
+            [
+              2,
+              1,
+              167
+            ],
+            [
+              0,
+              2,
+              168
+            ],
+            [
+              1,
+              2,
+              170
+            ],
+            [
+              2,
+              2,
+              169
+            ]
+          ]
+        },
+        {
+          "id": "big_torii_flame_2",
+          "name": "big torii flame 2",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              163
+            ],
+            [
+              1,
+              0,
+              164
+            ],
+            [
+              2,
+              0,
+              165
+            ],
+            [
+              0,
+              1,
+              166
+            ],
+            [
+              2,
+              1,
+              167
+            ],
+            [
+              0,
+              2,
+              168
+            ],
+            [
+              1,
+              2,
+              171
+            ],
+            [
+              2,
+              2,
+              169
+            ]
+          ]
+        },
+        {
+          "id": "big_torii_flame_3",
+          "name": "big torii flame 3",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              163
+            ],
+            [
+              1,
+              0,
+              164
+            ],
+            [
+              2,
+              0,
+              165
+            ],
+            [
+              0,
+              1,
+              166
+            ],
+            [
+              2,
+              1,
+              167
+            ],
+            [
+              0,
+              2,
+              168
+            ],
+            [
+              1,
+              2,
+              172
+            ],
+            [
+              2,
+              2,
+              169
+            ]
+          ]
+        },
+        {
+          "id": "big_torii_flame_4",
+          "name": "big torii flame 4",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              163
+            ],
+            [
+              1,
+              0,
+              164
+            ],
+            [
+              2,
+              0,
+              165
+            ],
+            [
+              0,
+              1,
+              166
+            ],
+            [
+              2,
+              1,
+              167
+            ],
+            [
+              0,
+              2,
+              168
+            ],
+            [
+              1,
+              2,
+              173
+            ],
+            [
+              2,
+              2,
+              169
+            ]
+          ]
+        },
+        {
+          "id": "cloud_1_way_05",
+          "name": "cloud_1_way_05",
+          "w": 4,
+          "h": 3,
+          "defaultPal": 0,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              109
+            ],
+            [
+              1,
+              0,
+              110
+            ],
+            [
+              2,
+              0,
+              111
+            ],
+            [
+              3,
+              0,
+              112
+            ],
+            [
+              0,
+              1,
+              174
+            ],
+            [
+              1,
+              1,
+              175
+            ],
+            [
+              2,
+              1,
+              176
+            ],
+            [
+              3,
+              1,
+              177
+            ],
+            [
+              0,
+              2,
+              178
+            ],
+            [
+              1,
+              2,
+              179
+            ],
+            [
+              2,
+              2,
+              180
+            ],
+            [
+              3,
+              2,
+              181
+            ]
+          ]
+        },
+        {
+          "id": "cloud_1_way_06",
+          "name": "cloud_1_way_06",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 0,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              113
+            ],
+            [
+              1,
+              0,
+              114
+            ],
+            [
+              2,
+              0,
+              115
+            ],
+            [
+              0,
+              1,
+              182
+            ],
+            [
+              1,
+              1,
+              183
+            ],
+            [
+              2,
+              1,
+              184
+            ],
+            [
+              0,
+              2,
+              185
+            ],
+            [
+              1,
+              2,
+              181
+            ],
+            [
+              2,
+              2,
+              186
+            ]
+          ]
+        },
+        {
+          "id": "cloud_1_way_07",
+          "name": "cloud_1_way_07",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 0,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              116
+            ],
+            [
+              1,
+              0,
+              117
+            ],
+            [
+              2,
+              0,
+              118
+            ],
+            [
+              0,
+              1,
+              187
+            ],
+            [
+              1,
+              1,
+              188
+            ],
+            [
+              2,
+              1,
+              189
+            ],
+            [
+              0,
+              2,
+              190
+            ],
+            [
+              1,
+              2,
+              191
+            ],
+            [
+              2,
+              2,
+              192
+            ]
+          ]
+        },
+        {
+          "id": "cloud_1_way_08",
+          "name": "cloud_1_way_08",
+          "w": 4,
+          "h": 3,
+          "defaultPal": 0,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              119
+            ],
+            [
+              1,
+              0,
+              120
+            ],
+            [
+              2,
+              0,
+              121
+            ],
+            [
+              3,
+              0,
+              122
+            ],
+            [
+              0,
+              1,
+              193
+            ],
+            [
+              1,
+              1,
+              194
+            ],
+            [
+              2,
+              1,
+              195
+            ],
+            [
+              3,
+              1,
+              196
+            ],
+            [
+              0,
+              2,
+              197
+            ],
+            [
+              1,
+              2,
+              198
+            ],
+            [
+              2,
+              2,
+              199
+            ],
+            [
+              3,
+              2,
+              200
+            ]
+          ]
+        },
+        {
+          "id": "spikes_2_halves",
+          "name": "spikes_2_halves",
+          "w": 1,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "hazard",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              139
+            ],
+            [
+              0,
+              1,
+              140
+            ]
+          ]
+        },
+        {
+          "id": "huge_fuji",
+          "name": "huge-fuji",
+          "w": 8,
+          "h": 8,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              3,
+              0,
+              201
+            ],
+            [
+              4,
+              0,
+              202
+            ],
+            [
+              3,
+              1,
+              203
+            ],
+            [
+              4,
+              1,
+              204
+            ],
+            [
+              5,
+              1,
+              205
+            ],
+            [
+              2,
+              2,
+              206
+            ],
+            [
+              3,
+              2,
+              207
+            ],
+            [
+              4,
+              2,
+              208
+            ],
+            [
+              5,
+              2,
+              209
+            ],
+            [
+              0,
+              3,
+              210
+            ],
+            [
+              1,
+              3,
+              211
+            ],
+            [
+              2,
+              3,
+              212
+            ],
+            [
+              3,
+              3,
+              213
+            ],
+            [
+              4,
+              3,
+              214
+            ],
+            [
+              5,
+              3,
+              215
+            ],
+            [
+              6,
+              3,
+              216
+            ],
+            [
+              7,
+              3,
+              217
+            ],
+            [
+              0,
+              4,
+              218
+            ],
+            [
+              1,
+              4,
+              219
+            ],
+            [
+              2,
+              4,
+              220
+            ],
+            [
+              3,
+              4,
+              221
+            ],
+            [
+              4,
+              4,
+              221
+            ],
+            [
+              5,
+              4,
+              219
+            ],
+            [
+              6,
+              4,
+              222
+            ],
+            [
+              7,
+              4,
+              223
+            ],
+            [
+              0,
+              5,
+              224
+            ],
+            [
+              1,
+              5,
+              225
+            ],
+            [
+              2,
+              5,
+              225
+            ],
+            [
+              3,
+              5,
+              225
+            ],
+            [
+              4,
+              5,
+              225
+            ],
+            [
+              5,
+              5,
+              225
+            ],
+            [
+              6,
+              5,
+              225
+            ],
+            [
+              7,
+              5,
+              226
+            ],
+            [
+              0,
+              6,
+              225
+            ],
+            [
+              1,
+              6,
+              225
+            ],
+            [
+              2,
+              6,
+              225
+            ],
+            [
+              3,
+              6,
+              225
+            ],
+            [
+              4,
+              6,
+              225
+            ],
+            [
+              5,
+              6,
+              225
+            ],
+            [
+              6,
+              6,
+              225
+            ],
+            [
+              7,
+              6,
+              225
+            ],
+            [
+              0,
+              7,
+              225
+            ],
+            [
+              1,
+              7,
+              225
+            ],
+            [
+              2,
+              7,
+              225
+            ],
+            [
+              3,
+              7,
+              225
+            ],
+            [
+              4,
+              7,
+              225
+            ],
+            [
+              5,
+              7,
+              225
+            ],
+            [
+              6,
+              7,
+              225
+            ],
+            [
+              7,
+              7,
+              225
+            ]
+          ]
+        },
+        {
+          "id": "clouds_02",
+          "name": "clouds_02",
+          "w": 3,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              227
+            ],
+            [
+              1,
+              0,
+              228
+            ],
+            [
+              2,
+              0,
+              229
+            ],
+            [
+              0,
+              1,
+              230
+            ],
+            [
+              1,
+              1,
+              231
+            ],
+            [
+              2,
+              1,
+              232
+            ]
+          ]
+        },
+        {
+          "id": "clouds_06",
+          "name": "clouds_06",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              210
+            ],
+            [
+              1,
+              0,
+              217
+            ],
+            [
+              0,
+              1,
+              233
+            ],
+            [
+              1,
+              1,
+              234
+            ]
+          ]
+        },
+        {
+          "id": "torii_gate",
+          "name": "torii-gate",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              235
+            ]
+          ]
+        },
+        {
+          "id": "small_house",
+          "name": "small-house",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              236
+            ]
+          ]
+        },
+        {
+          "id": "small_cherry_tree",
+          "name": "small-cherry-tree",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              237
+            ]
+          ]
+        },
+        {
+          "id": "pagoda",
+          "name": "pagoda",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              238
+            ]
+          ]
+        },
+        {
+          "id": "small_mountain",
+          "name": "small-mountain",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              239
+            ]
+          ]
+        },
+        {
+          "id": "mountain_filling",
+          "name": "mountain-filling",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              225
+            ]
+          ]
+        },
+        {
+          "id": "big_mountain_left",
+          "name": "big-mountain-left",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              240
+            ]
+          ]
+        },
+        {
+          "id": "big_mountain_right",
+          "name": "big-mountain-right",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              241
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "japan_paradise_biome",
+      "name": "Japan Paradise Biome",
+      "chr0": 53,
+      "defaultSky": "0x21",
+      "hasScenery": true,
+      "palettes": [
+        [
+          33,
+          17,
+          40,
+          48
+        ],
+        [
+          33,
+          18,
+          40,
+          48
+        ],
+        [
+          33,
+          23,
+          40,
+          48
+        ],
+        [
+          33,
+          22,
+          37,
+          48
+        ]
+      ],
+      "custom": true,
+      "roleBounds": [
+        109,
+        123,
+        141,
+        142,
+        143,
+        147,
+        105
+      ],
+      "elements": [
+        {
+          "id": "ground",
+          "name": "ground",
+          "w": 2,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              96
+            ],
+            [
+              1,
+              0,
+              97
+            ]
+          ]
+        },
+        {
+          "id": "upward_slope",
+          "name": "upward slope",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_l",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              1,
+              0,
+              141
+            ],
+            [
+              0,
+              1,
+              141
+            ],
+            [
+              1,
+              1,
+              147
+            ]
+          ]
+        },
+        {
+          "id": "downward_slope",
+          "name": "downward slope",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_r",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              142
+            ],
+            [
+              0,
+              1,
+              148
+            ],
+            [
+              1,
+              1,
+              142
+            ]
+          ]
+        },
+        {
+          "id": "floor_corner",
+          "name": "floor corner",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              98
+            ]
+          ]
+        },
+        {
+          "id": "floor_corner_right",
+          "name": "floor corner right",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              99
+            ]
+          ]
+        },
+        {
+          "id": "ground_2",
+          "name": "ground_2",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              100
+            ],
+            [
+              1,
+              0,
+              101
+            ],
+            [
+              0,
+              1,
+              102
+            ],
+            [
+              1,
+              1,
+              102
+            ]
+          ]
+        },
+        {
+          "id": "ground_2x1",
+          "name": "ground 2x1",
+          "w": 2,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              103
+            ],
+            [
+              1,
+              0,
+              104
+            ]
+          ]
+        },
+        {
+          "id": "top_water_1",
+          "name": "top water_1",
+          "w": 4,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "hazard",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              123
+            ],
+            [
+              1,
+              0,
+              124
+            ],
+            [
+              2,
+              0,
+              125
+            ],
+            [
+              3,
+              0,
+              126
+            ],
+            [
+              0,
+              1,
+              127
+            ],
+            [
+              1,
+              1,
+              128
+            ],
+            [
+              2,
+              1,
+              129
+            ],
+            [
+              3,
+              1,
+              130
+            ]
+          ]
+        },
+        {
+          "id": "top_water_3",
+          "name": "top water_3",
+          "w": 4,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "hazard",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              131
+            ],
+            [
+              1,
+              0,
+              132
+            ],
+            [
+              2,
+              0,
+              133
+            ],
+            [
+              3,
+              0,
+              134
+            ],
+            [
+              0,
+              1,
+              135
+            ],
+            [
+              1,
+              1,
+              136
+            ],
+            [
+              2,
+              1,
+              137
+            ],
+            [
+              3,
+              1,
+              138
+            ]
+          ]
+        },
+        {
+          "id": "brick_wall",
+          "name": "brick wall",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "breakable",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              105
+            ],
+            [
+              1,
+              0,
+              106
+            ],
+            [
+              0,
+              1,
+              107
+            ],
+            [
+              1,
+              1,
+              108
+            ]
+          ]
+        },
+        {
+          "id": "ladder",
+          "name": "ladder",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "ladder",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              143
+            ],
+            [
+              1,
+              0,
+              144
+            ],
+            [
+              0,
+              1,
+              145
+            ],
+            [
+              1,
+              1,
+              146
+            ]
+          ]
+        },
+        {
+          "id": "big_cherry_tree",
+          "name": "big cherry tree",
+          "w": 4,
+          "h": 4,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              149
+            ],
+            [
+              1,
+              0,
+              150
+            ],
+            [
+              2,
+              0,
+              151
+            ],
+            [
+              3,
+              0,
+              152
+            ],
+            [
+              0,
+              1,
+              153
+            ],
+            [
+              1,
+              1,
+              154
+            ],
+            [
+              2,
+              1,
+              155
+            ],
+            [
+              3,
+              1,
+              156
+            ],
+            [
+              0,
+              2,
+              157
+            ],
+            [
+              1,
+              2,
+              158
+            ],
+            [
+              2,
+              2,
+              159
+            ],
+            [
+              3,
+              2,
+              160
+            ],
+            [
+              1,
+              3,
+              161
+            ],
+            [
+              2,
+              3,
+              162
+            ]
+          ]
+        },
+        {
+          "id": "big_torii",
+          "name": "big torii",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              163
+            ],
+            [
+              1,
+              0,
+              164
+            ],
+            [
+              2,
+              0,
+              165
+            ],
+            [
+              0,
+              1,
+              166
+            ],
+            [
+              2,
+              1,
+              167
+            ],
+            [
+              0,
+              2,
+              168
+            ],
+            [
+              2,
+              2,
+              169
+            ]
+          ]
+        },
+        {
+          "id": "big_torii_flame_1",
+          "name": "big torii flame 1",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              163
+            ],
+            [
+              1,
+              0,
+              164
+            ],
+            [
+              2,
+              0,
+              165
+            ],
+            [
+              0,
+              1,
+              166
+            ],
+            [
+              2,
+              1,
+              167
+            ],
+            [
+              0,
+              2,
+              168
+            ],
+            [
+              1,
+              2,
+              170
+            ],
+            [
+              2,
+              2,
+              169
+            ]
+          ]
+        },
+        {
+          "id": "big_torii_flame_2",
+          "name": "big torii flame 2",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              163
+            ],
+            [
+              1,
+              0,
+              164
+            ],
+            [
+              2,
+              0,
+              165
+            ],
+            [
+              0,
+              1,
+              166
+            ],
+            [
+              2,
+              1,
+              167
+            ],
+            [
+              0,
+              2,
+              168
+            ],
+            [
+              1,
+              2,
+              171
+            ],
+            [
+              2,
+              2,
+              169
+            ]
+          ]
+        },
+        {
+          "id": "big_torii_flame_3",
+          "name": "big torii flame 3",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              163
+            ],
+            [
+              1,
+              0,
+              164
+            ],
+            [
+              2,
+              0,
+              165
+            ],
+            [
+              0,
+              1,
+              166
+            ],
+            [
+              2,
+              1,
+              167
+            ],
+            [
+              0,
+              2,
+              168
+            ],
+            [
+              1,
+              2,
+              172
+            ],
+            [
+              2,
+              2,
+              169
+            ]
+          ]
+        },
+        {
+          "id": "big_torii_flame_4",
+          "name": "big torii flame 4",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              163
+            ],
+            [
+              1,
+              0,
+              164
+            ],
+            [
+              2,
+              0,
+              165
+            ],
+            [
+              0,
+              1,
+              166
+            ],
+            [
+              2,
+              1,
+              167
+            ],
+            [
+              0,
+              2,
+              168
+            ],
+            [
+              1,
+              2,
+              173
+            ],
+            [
+              2,
+              2,
+              169
+            ]
+          ]
+        },
+        {
+          "id": "cloud_1_way_05",
+          "name": "cloud_1_way_05",
+          "w": 4,
+          "h": 3,
+          "defaultPal": 0,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              109
+            ],
+            [
+              1,
+              0,
+              110
+            ],
+            [
+              2,
+              0,
+              111
+            ],
+            [
+              3,
+              0,
+              112
+            ],
+            [
+              0,
+              1,
+              174
+            ],
+            [
+              1,
+              1,
+              175
+            ],
+            [
+              2,
+              1,
+              176
+            ],
+            [
+              3,
+              1,
+              177
+            ],
+            [
+              0,
+              2,
+              178
+            ],
+            [
+              1,
+              2,
+              179
+            ],
+            [
+              2,
+              2,
+              180
+            ],
+            [
+              3,
+              2,
+              181
+            ]
+          ]
+        },
+        {
+          "id": "cloud_1_way_06",
+          "name": "cloud_1_way_06",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 0,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              113
+            ],
+            [
+              1,
+              0,
+              114
+            ],
+            [
+              2,
+              0,
+              115
+            ],
+            [
+              0,
+              1,
+              182
+            ],
+            [
+              1,
+              1,
+              183
+            ],
+            [
+              2,
+              1,
+              184
+            ],
+            [
+              0,
+              2,
+              185
+            ],
+            [
+              1,
+              2,
+              181
+            ],
+            [
+              2,
+              2,
+              186
+            ]
+          ]
+        },
+        {
+          "id": "cloud_1_way_07",
+          "name": "cloud_1_way_07",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 0,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              116
+            ],
+            [
+              1,
+              0,
+              117
+            ],
+            [
+              2,
+              0,
+              118
+            ],
+            [
+              0,
+              1,
+              187
+            ],
+            [
+              1,
+              1,
+              188
+            ],
+            [
+              2,
+              1,
+              189
+            ],
+            [
+              0,
+              2,
+              190
+            ],
+            [
+              1,
+              2,
+              191
+            ],
+            [
+              2,
+              2,
+              192
+            ]
+          ]
+        },
+        {
+          "id": "cloud_1_way_08",
+          "name": "cloud_1_way_08",
+          "w": 4,
+          "h": 3,
+          "defaultPal": 0,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              119
+            ],
+            [
+              1,
+              0,
+              120
+            ],
+            [
+              2,
+              0,
+              121
+            ],
+            [
+              3,
+              0,
+              122
+            ],
+            [
+              0,
+              1,
+              193
+            ],
+            [
+              1,
+              1,
+              194
+            ],
+            [
+              2,
+              1,
+              195
+            ],
+            [
+              3,
+              1,
+              196
+            ],
+            [
+              0,
+              2,
+              197
+            ],
+            [
+              1,
+              2,
+              198
+            ],
+            [
+              2,
+              2,
+              199
+            ],
+            [
+              3,
+              2,
+              200
+            ]
+          ]
+        },
+        {
+          "id": "spikes_2_halves",
+          "name": "spikes_2_halves",
+          "w": 1,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "hazard",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              139
+            ],
+            [
+              0,
+              1,
+              140
+            ]
+          ]
+        },
+        {
+          "id": "huge_fuji",
+          "name": "huge-fuji",
+          "w": 8,
+          "h": 8,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              3,
+              0,
+              201
+            ],
+            [
+              4,
+              0,
+              202
+            ],
+            [
+              3,
+              1,
+              203
+            ],
+            [
+              4,
+              1,
+              204
+            ],
+            [
+              5,
+              1,
+              205
+            ],
+            [
+              2,
+              2,
+              206
+            ],
+            [
+              3,
+              2,
+              207
+            ],
+            [
+              4,
+              2,
+              208
+            ],
+            [
+              5,
+              2,
+              209
+            ],
+            [
+              0,
+              3,
+              210
+            ],
+            [
+              1,
+              3,
+              211
+            ],
+            [
+              2,
+              3,
+              212
+            ],
+            [
+              3,
+              3,
+              213
+            ],
+            [
+              4,
+              3,
+              214
+            ],
+            [
+              5,
+              3,
+              215
+            ],
+            [
+              6,
+              3,
+              216
+            ],
+            [
+              7,
+              3,
+              217
+            ],
+            [
+              0,
+              4,
+              218
+            ],
+            [
+              1,
+              4,
+              219
+            ],
+            [
+              2,
+              4,
+              220
+            ],
+            [
+              3,
+              4,
+              221
+            ],
+            [
+              4,
+              4,
+              221
+            ],
+            [
+              5,
+              4,
+              219
+            ],
+            [
+              6,
+              4,
+              222
+            ],
+            [
+              7,
+              4,
+              223
+            ],
+            [
+              0,
+              5,
+              224
+            ],
+            [
+              1,
+              5,
+              225
+            ],
+            [
+              2,
+              5,
+              225
+            ],
+            [
+              3,
+              5,
+              225
+            ],
+            [
+              4,
+              5,
+              225
+            ],
+            [
+              5,
+              5,
+              225
+            ],
+            [
+              6,
+              5,
+              225
+            ],
+            [
+              7,
+              5,
+              226
+            ],
+            [
+              0,
+              6,
+              225
+            ],
+            [
+              1,
+              6,
+              225
+            ],
+            [
+              2,
+              6,
+              225
+            ],
+            [
+              3,
+              6,
+              225
+            ],
+            [
+              4,
+              6,
+              225
+            ],
+            [
+              5,
+              6,
+              225
+            ],
+            [
+              6,
+              6,
+              225
+            ],
+            [
+              7,
+              6,
+              225
+            ],
+            [
+              0,
+              7,
+              225
+            ],
+            [
+              1,
+              7,
+              225
+            ],
+            [
+              2,
+              7,
+              225
+            ],
+            [
+              3,
+              7,
+              225
+            ],
+            [
+              4,
+              7,
+              225
+            ],
+            [
+              5,
+              7,
+              225
+            ],
+            [
+              6,
+              7,
+              225
+            ],
+            [
+              7,
+              7,
+              225
+            ]
+          ]
+        },
+        {
+          "id": "clouds_02",
+          "name": "clouds_02",
+          "w": 3,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              227
+            ],
+            [
+              1,
+              0,
+              228
+            ],
+            [
+              2,
+              0,
+              229
+            ],
+            [
+              0,
+              1,
+              230
+            ],
+            [
+              1,
+              1,
+              231
+            ],
+            [
+              2,
+              1,
+              232
+            ]
+          ]
+        },
+        {
+          "id": "clouds_06",
+          "name": "clouds_06",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              210
+            ],
+            [
+              1,
+              0,
+              217
+            ],
+            [
+              0,
+              1,
+              233
+            ],
+            [
+              1,
+              1,
+              234
+            ]
+          ]
+        },
+        {
+          "id": "torii_gate",
+          "name": "torii-gate",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              235
+            ]
+          ]
+        },
+        {
+          "id": "small_house",
+          "name": "small-house",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              236
+            ]
+          ]
+        },
+        {
+          "id": "small_cherry_tree",
+          "name": "small-cherry-tree",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              237
+            ]
+          ]
+        },
+        {
+          "id": "pagoda",
+          "name": "pagoda",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              238
+            ]
+          ]
+        },
+        {
+          "id": "small_mountain",
+          "name": "small-mountain",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              239
+            ]
+          ]
+        },
+        {
+          "id": "mountain_filling",
+          "name": "mountain-filling",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              225
+            ]
+          ]
+        },
+        {
+          "id": "big_mountain_left",
+          "name": "big-mountain-left",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              240
+            ]
+          ]
+        },
+        {
+          "id": "big_mountain_right",
+          "name": "big-mountain-right",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              241
             ]
           ]
         }
@@ -4934,6 +9317,12 @@
       "hex": 17,
       "name": "Winter / Mist",
       "rgb": "#205cd4"
+    },
+    {
+      "id": "0x12",
+      "hex": 18,
+      "name": "Royal Twilight",
+      "rgb": "#3844e4"
     },
     {
       "id": "0x22",

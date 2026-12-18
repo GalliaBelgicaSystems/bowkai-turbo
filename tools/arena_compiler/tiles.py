@@ -91,6 +91,7 @@ SKY_PRESETS = [
     {"id": "0x02", "hex": 0x02, "name": "Storm Twilight",  "rgb": "#241894"},
     {"id": "0x06", "hex": 0x06, "name": "Volcanic Red",    "rgb": "#801008"},
     {"id": "0x11", "hex": 0x11, "name": "Winter / Mist",   "rgb": "#205cd4"},
+    {"id": "0x12", "hex": 0x12, "name": "Royal Twilight",  "rgb": "#3844e4"},
     {"id": "0x22", "hex": 0x22, "name": "Highland Sky",    "rgb": "#5c96fc"},
     {"id": "0x21", "hex": 0x21, "name": "Spring / Sky",    "rgb": "#40b0f8"},
 ]

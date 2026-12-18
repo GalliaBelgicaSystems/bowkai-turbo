@@ -104,6 +104,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [images, setImages] = useState<Map<string, HTMLImageElement>>(new Map());
   const [romPreviewImg, setRomPreviewImg] = useState<HTMLImageElement | null>(null);
+  const romPreviewKeyRef = useRef<string>('');
   const renderedRowsRef = useRef<string[] | null>(null);
   const renderedStampsRef = useRef<ArenaData['bg_stamps'] | null>(null);
   const romObjUrlRef = useRef<string | null>(null);
@@ -205,10 +206,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     if (!romView) return;
     let cancelled = false;
     const prefix = editorMode === 'adventure' ? 'adv' : editorMode === 'range' ? 'range' : 'mp';
-    const q = assetRev > 0 ? `?v=${assetRev}` : '';
+    const key = `${prefix}:${arena.id}`;
+    if (romPreviewKeyRef.current !== key) {
+      setRomPreviewImg(null);
+      romPreviewKeyRef.current = key;
+    }
+    const q = `?v=${assetRev}_${Date.now()}`;
     const img = new Image();
     img.onload = () => {
       if (!cancelled) {
+        romPreviewKeyRef.current = key;
         setRomPreviewImg(img);
         renderedRowsRef.current = arena.rows;
         renderedStampsRef.current = arena.bg_stamps ?? null;
@@ -227,6 +234,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     if (!romView) return;
     let cancelled = false;
     const controller = new AbortController();
+    const prefix = editorMode === 'adventure' ? 'adv' : editorMode === 'range' ? 'range' : 'mp';
+    const key = `${prefix}:${arena.id}`;
     const timer = window.setTimeout(async () => {
       try {
         const res = await fetch('/api/rom-preview', {
@@ -247,6 +256,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
           if (romObjUrlRef.current) URL.revokeObjectURL(romObjUrlRef.current);
           romObjUrlRef.current = objUrl;
+          romPreviewKeyRef.current = key;
           renderedRowsRef.current = arena.rows;
           renderedStampsRef.current = arena.bg_stamps ?? null;
           setRomPreviewImg(img);
@@ -319,9 +329,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     ctx.restore();
 
     // 1b & 2. ROM-Exact PPU Render (autotiled metatiles + runtime backdrop + exact 2x2 hardware attrs)
+    const expectedKey = `${editorMode === 'adventure' ? 'adv' : editorMode === 'range' ? 'range' : 'mp'}:${arena.id}`;
     const useRomImg =
       romView &&
       romPreviewImg &&
+      romPreviewKeyRef.current === expectedKey &&
       romPreviewImg.naturalWidth === gridCols * 8 &&
       romPreviewImg.naturalHeight === gridRows * 8;
 

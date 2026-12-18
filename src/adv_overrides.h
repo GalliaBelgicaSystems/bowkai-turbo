@@ -38,6 +38,7 @@ static const unsigned char adv_pal_ov_tbl[1][16] = {
 #endif
 
 #ifdef ADV_OV_STAMPS
+static const unsigned char adv_skin_ov[24] = { 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
 static const unsigned int  adv_cst_off[24] = { 0, 1, 0, 0, 0, 1626, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 static const unsigned char adv_cst_stream[2422] = {
     0x00, 0x02, 0x4A, 0x00, 0x81, 0x60, 0x61, 0x02, 0x4A, 0x01, 0x82, 0x69, 0x6A, 0x02, 0x4A, 0x02,

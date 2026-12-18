@@ -131,7 +131,10 @@ export const App: React.FC = () => {
     }
     try {
       const tsRes = await fetchTilesets();
-      if (tsRes.themes.length > 0) syncBgThemes(tsRes.themes);
+      if (tsRes.themes.length > 0) {
+        syncBgThemes(tsRes.themes);
+        setAssetRev((v) => v + 1);
+      }
       setFreeChrBanks(tsRes.freeBanks);
     } catch {
       // Static fallback
@@ -309,6 +312,7 @@ export const App: React.FC = () => {
       }
       const res = await compileRomRemote();
       if (res.success) {
+        setAssetRev((v) => v + 1);
         setStatusMsg('Built build/Bowkai.nes & dist/Bowkai.nes cleanly!');
       } else {
         setModalTitle('ROM Compile Error');

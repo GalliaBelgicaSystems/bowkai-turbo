@@ -699,16 +699,16 @@ def build_chr():
         sheet, 24, 21,
         lambda p, x, y: 0 if p[3] < 128 else (1 if p[0] <= 165 else (3 if p[0] >= 186 else 2)),
     ))
-    # 0x17: Arcane Warp Portal Vortex ('O')
+    # 0x17: Arcane Warp Portal Vortex ('O') — swirling galaxy spiral
     pt0[0x17] = encode_tile(parse_8x8([
-        "..3333..",
-        ".322223.",
-        "32133123",
-        "323..323",
-        "323..323",
-        "32133123",
-        ".322223.",
-        "..3333..",
+        "..1122..",
+        ".122321.",
+        "12333221",
+        "12333321",
+        "12333321",
+        "12233321",
+        ".123221.",
+        "..2211..",
     ]))
     # 0x18: Destructible Cracked Stone Block ('*')
     pt0[0x18] = encode_tile(parse_8x8([

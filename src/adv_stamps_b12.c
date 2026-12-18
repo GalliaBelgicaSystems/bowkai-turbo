@@ -360,16 +360,17 @@ static void b12_stamp_torii_chk(unsigned int cx_px, unsigned int cy_px, unsigned
 }
 
 void adv_apply_custom_stamps_b12(void) {
+    unsigned char slot;
     brk_active = 0;
     for (b12_i = 0; b12_i < MAX_BRK_DEBRIS; b12_i++) brk_vy[b12_i] = 127;
     if (adv.stage >= ADV_STAGE_COUNT) return;
-    b12_op = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
-    b12_off = adv_cst_off[b12_op];
-    if (!b12_off) {
-        if (adv_custom_chr) adv_skin_ice_b12();
-        return;
-    }
     adv_b13_mask = 0;
+    slot = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
+    if (adv_custom_chr && adv_skin_ov[slot]) {
+        adv_skin_ice_b12();
+    }
+    b12_off = adv_cst_off[slot];
+    if (!b12_off) return;
     b12_tall = (adv.rows > 26);
     b12_sh = b12_tall ? ((adv.cols > 64) ? 7 : 6) : 8;
     for (;;) {

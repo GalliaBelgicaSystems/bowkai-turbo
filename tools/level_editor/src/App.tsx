@@ -90,6 +90,7 @@ export const App: React.FC = () => {
   const [showBg, setShowBg] = useState<boolean>(true);
   const [animateParallax, setAnimateParallax] = useState<boolean>(true);
   const [hoverPos, setHoverPos] = useState<{ x: number; y: number } | null>(null);
+  const hoverNesPxRef = useRef<{ x: number; y: number } | null>(null);
 
   const [history, setHistory] = useState<ArenaData[]>([]);
   const [redoStack, setRedoStack] = useState<ArenaData[]>([]);
@@ -131,7 +132,10 @@ export const App: React.FC = () => {
     }
     try {
       const tsRes = await fetchTilesets();
-      if (tsRes.themes.length > 0) syncBgThemes(tsRes.themes);
+      if (tsRes.themes.length > 0) {
+        syncBgThemes(tsRes.themes);
+        setAssetRev((v) => v + 1);
+      }
       setFreeChrBanks(tsRes.freeBanks);
     } catch {
       // Static fallback
@@ -309,6 +313,7 @@ export const App: React.FC = () => {
       }
       const res = await compileRomRemote();
       if (res.success) {
+        setAssetRev((v) => v + 1);
         setStatusMsg('Built build/Bowkai.nes & dist/Bowkai.nes cleanly!');
       } else {
         setModalTitle('ROM Compile Error');
@@ -708,11 +713,123 @@ export const App: React.FC = () => {
     []
   );
 
+  const handleRemoveAdvEnemy = useCallback(
+    (idx: number) => {
+      const target = (arena.adv_enemies ?? [])[idx];
+      pushHistoryImmediate((prev) => ({
+        ...prev,
+        adv_enemies: (prev.adv_enemies ?? []).filter((_, i) => i !== idx),
+      }));
+      setStatusMsg(`Deleted Enemy #${idx + 1}${target?.label ? ` (${target.label})` : ''}`);
+    },
+    [arena.adv_enemies, pushHistoryImmediate]
+  );
+
+  const handleRemoveAdvHazard = useCallback(
+    (idx: number) => {
+      const target = (arena.adv_hazards ?? [])[idx];
+      pushHistoryImmediate((prev) => ({
+        ...prev,
+        adv_hazards: (prev.adv_hazards ?? []).filter((_, i) => i !== idx),
+      }));
+      setStatusMsg(`Deleted Hazard #${idx + 1}${target?.label ? ` (${target.label})` : ''}`);
+    },
+    [arena.adv_hazards, pushHistoryImmediate]
+  );
+
+  const handleRemoveAdvPickup = useCallback(
+    (idx: number) => {
+      const target = (arena.adv_pickups ?? [])[idx];
+      pushHistoryImmediate((prev) => ({
+        ...prev,
+        adv_pickups: (prev.adv_pickups ?? []).filter((_, i) => i !== idx),
+      }));
+      setStatusMsg(`Deleted Pickup #${idx + 1}${target?.label ? ` (${target.label})` : ''}`);
+    },
+    [arena.adv_pickups, pushHistoryImmediate]
+  );
+
+  const handleEraseEntityAt = useCallback(
+    (nesX: number, nesY: number): boolean => {
+      if (editorMode === 'adventure') {
+        const pickups = arena.adv_pickups ?? [];
+        for (let i = pickups.length - 1; i >= 0; i--) {
+          const pu = pickups[i];
+          if (nesX >= pu.x - 3 && nesX <= pu.x + 11 && nesY >= pu.y - 6 && nesY <= pu.y + 11) {
+            handleRemoveAdvPickup(i);
+            return true;
+          }
+        }
+        const hazards = arena.adv_hazards ?? [];
+        for (let i = hazards.length - 1; i >= 0; i--) {
+          const hz = hazards[i];
+          const hx = hz.kind === 2 ? hz.minx : hz.x;
+          const hy = hz.y;
+          if (Math.abs(nesX - hx) <= 9 && Math.abs(nesY - hy) <= 9) {
+            handleRemoveAdvHazard(i);
+            return true;
+          }
+        }
+        const enemies = arena.adv_enemies ?? [];
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const en = enemies[i];
+          if (nesX >= en.x - 3 && nesX <= en.x + 13 && nesY >= en.y - 6 && nesY <= en.y + 13) {
+            handleRemoveAdvEnemy(i);
+            return true;
+          }
+        }
+        return false;
+      }
+
+      if (editorMode === 'multiplayer' || editorMode === 'trials') {
+        const hazards = arena.hazards ?? [];
+        for (let i = hazards.length - 1; i >= 0; i--) {
+          const h = hazards[i];
+          const hx = h.x;
+          const hy = h.y + ARENA_ROW_OFF * 8;
+          if (nesX >= hx - 3 && nesX <= hx + 11 && nesY >= hy - 6 && nesY <= hy + 11) {
+            pushHistoryImmediate((prev) => ({
+              ...prev,
+              hazards: prev.hazards.filter((_, idx) => idx !== i),
+            }));
+            setStatusMsg(`Deleted Moving Shuriken #${i + 1}`);
+            return true;
+          }
+        }
+      }
+      return false;
+    },
+    [
+      editorMode,
+      arena.adv_pickups,
+      arena.adv_hazards,
+      arena.adv_enemies,
+      arena.hazards,
+      handleRemoveAdvPickup,
+      handleRemoveAdvHazard,
+      handleRemoveAdvEnemy,
+      pushHistoryImmediate,
+    ]
+  );
+
   // Keyboard shortcuts (Level Editor tab only)
   useEffect(() => {
     if (activeTab !== 'level') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        const hp = hoverNesPxRef.current;
+        if (showEntities && hp && handleEraseEntityAt(hp.x, hp.y)) {
+          e.preventDefault();
+          return;
+        }
+        if (hoverPos) {
+          e.preventDefault();
+          beginStroke();
+          handleEraseCell(hoverPos.x, hoverPos.y, activeLayer);
+          return;
+        }
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
@@ -746,7 +863,18 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, handleUndo, handleRedo, handleSave]);
+  }, [
+    activeTab,
+    activeLayer,
+    showEntities,
+    hoverPos,
+    beginStroke,
+    handleEraseCell,
+    handleEraseEntityAt,
+    handleUndo,
+    handleRedo,
+    handleSave,
+  ]);
 
   const localValidation = useMemo(() => validateArenaLocal(arena), [arena]);
   const gridCols = arena.rows[0]?.length || ARENA_COLS;
@@ -1040,8 +1168,12 @@ export const App: React.FC = () => {
             onMoveSpawn={moveSpawn}
             onMovePowerup={movePowerup}
             onMoveHazard={moveHazard}
+            onEraseEntityAt={handleEraseEntityAt}
             onBeginStroke={beginStroke}
             onHoverChange={setHoverPos}
+            onHoverNesPxChange={(p) => {
+              hoverNesPxRef.current = p;
+            }}
           />
         </section>
 
@@ -1164,6 +1296,9 @@ export const App: React.FC = () => {
               }
             }}
             onResetAdventure={handleResetAdventure}
+            onRemoveAdvEnemy={handleRemoveAdvEnemy}
+            onRemoveAdvHazard={handleRemoveAdvHazard}
+            onRemoveAdvPickup={handleRemoveAdvPickup}
           />
         </aside>
       </main>

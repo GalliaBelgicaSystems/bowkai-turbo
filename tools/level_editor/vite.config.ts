@@ -80,13 +80,30 @@ function bowkaiEditorApiPlugin(): Plugin {
 
       // Auto-prepare NES tiles & ROM-exact previews on server startup if missing or stale
       try {
-        const samplePreview = path.join(repoRoot, 'tools', 'level_editor', 'public', 'rom_previews', 'adv_stage_1_z1.png');
-        const chrFile = path.join(repoRoot, 'assets', 'tiles.chr');
-        const rleFile = path.join(repoRoot, 'src', 'adv_rle.c');
+        const samplePreview = path.join(repoRoot, 'tools', 'level_editor', 'public', 'rom_previews', 'adv_stage_2_z0.png');
+        const watchFiles = [
+          path.join(repoRoot, 'assets', 'tiles.chr'),
+          path.join(repoRoot, 'assets', 'custom_tilesets.json'),
+          path.join(repoRoot, 'src', 'adv_rle.c'),
+          path.join(repoRoot, 'src', 'adv_rle_hi_b9.c'),
+          path.join(repoRoot, 'src', 'adv_zone0_b6.c'),
+          path.join(repoRoot, 'src', 'adv_zone0_hi_b6.c'),
+          path.join(repoRoot, 'src', 'adv_overrides.h'),
+          path.join(repoRoot, 'src', 'screens.c'),
+          path.join(repoRoot, 'tools', 'arena_compiler', 'rom_render.py'),
+          path.join(repoRoot, 'tools', 'arena_compiler', 'adventure_io.py'),
+          path.join(repoRoot, 'tools', 'arena_compiler', 'export_editor_assets.py'),
+        ];
+        const advDirStartup = path.join(repoRoot, 'adventure');
+        if (fs.existsSync(advDirStartup)) {
+          for (const f of fs.readdirSync(advDirStartup)) {
+            if (f.endsWith('.json')) watchFiles.push(path.join(advDirStartup, f));
+          }
+        }
+        const previewMtime = fs.existsSync(samplePreview) ? fs.statSync(samplePreview).mtimeMs : 0;
         const needPrep =
-          !fs.existsSync(samplePreview) ||
-          (fs.existsSync(chrFile) && fs.statSync(chrFile).mtimeMs > fs.statSync(samplePreview).mtimeMs) ||
-          (fs.existsSync(rleFile) && fs.statSync(rleFile).mtimeMs > fs.statSync(samplePreview).mtimeMs);
+          !previewMtime ||
+          watchFiles.some((f) => fs.existsSync(f) && fs.statSync(f).mtimeMs > previewMtime);
         if (needPrep) {
           runInToolchain('python3 tools/arena_compiler/export_editor_assets.py', (err, stdout, stderr) => {
             if (err) console.error('[bowkai-editor] Asset prepare failed:', stderr || err.message);
@@ -342,7 +359,7 @@ function bowkaiEditorApiPlugin(): Plugin {
               const tmpFile = path.join(tmpDir, `${id}.json`);
               fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2));
               runInToolchain(
-                `python3 tools/arena_compiler/adventure_io.py --save ${id} ${JSON.stringify(tmpFile)}`,
+                `python3 tools/arena_compiler/adventure_io.py --save ${id} ${JSON.stringify(tmpFile)} && python3 tools/arena_compiler/rom_render.py --prepare-adv ${id} >/dev/null`,
                 (err, stdout, stderr) => {
                   if (tmpDir) { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
                   if (err) {
@@ -371,7 +388,7 @@ function bowkaiEditorApiPlugin(): Plugin {
               return;
             }
             runInToolchain(
-              `python3 tools/arena_compiler/adventure_io.py --reset ${id}`,
+              `python3 tools/arena_compiler/adventure_io.py --reset ${id} && python3 tools/arena_compiler/rom_render.py --prepare-adv ${id} >/dev/null`,
               (err, _stdout, stderr) => {
                 if (err) {
                   sendJson({ success: false, error: (stderr || err.message).trim() }, 500);

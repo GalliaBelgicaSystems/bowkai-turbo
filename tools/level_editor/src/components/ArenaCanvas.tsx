@@ -49,8 +49,10 @@ interface ArenaCanvasProps {
   onMoveSpawn: (slot: number, x: number, y: number) => void;
   onMovePowerup: (slot: number, x: number, y: number) => void;
   onMoveHazard: (slot: number, px: number, py: number) => void;
+  onEraseEntityAt?: (nesX: number, nesY: number) => boolean;
   onBeginStroke: () => void;
   onHoverChange: (pos: { x: number; y: number } | null) => void;
+  onHoverNesPxChange?: (pos: { x: number; y: number } | null) => void;
 }
 
 const PLAYER_COLORS = ['#e04030', '#4878ff', '#28c858', '#f0a820'];
@@ -98,12 +100,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   onMoveSpawn,
   onMovePowerup,
   onMoveHazard,
+  onEraseEntityAt,
   onBeginStroke,
   onHoverChange,
+  onHoverNesPxChange,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [images, setImages] = useState<Map<string, HTMLImageElement>>(new Map());
   const [romPreviewImg, setRomPreviewImg] = useState<HTMLImageElement | null>(null);
+  const romPreviewKeyRef = useRef<string>('');
   const renderedRowsRef = useRef<string[] | null>(null);
   const renderedStampsRef = useRef<ArenaData['bg_stamps'] | null>(null);
   const romObjUrlRef = useRef<string | null>(null);
@@ -205,10 +210,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     if (!romView) return;
     let cancelled = false;
     const prefix = editorMode === 'adventure' ? 'adv' : editorMode === 'range' ? 'range' : 'mp';
-    const q = assetRev > 0 ? `?v=${assetRev}` : '';
+    const key = `${prefix}:${arena.id}`;
+    if (romPreviewKeyRef.current !== key) {
+      setRomPreviewImg(null);
+      romPreviewKeyRef.current = key;
+    }
+    const q = `?v=${assetRev}_${Date.now()}`;
     const img = new Image();
     img.onload = () => {
       if (!cancelled) {
+        romPreviewKeyRef.current = key;
         setRomPreviewImg(img);
         renderedRowsRef.current = arena.rows;
         renderedStampsRef.current = arena.bg_stamps ?? null;
@@ -227,6 +238,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     if (!romView) return;
     let cancelled = false;
     const controller = new AbortController();
+    const prefix = editorMode === 'adventure' ? 'adv' : editorMode === 'range' ? 'range' : 'mp';
+    const key = `${prefix}:${arena.id}`;
     const timer = window.setTimeout(async () => {
       try {
         const res = await fetch('/api/rom-preview', {
@@ -247,6 +260,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
           if (romObjUrlRef.current) URL.revokeObjectURL(romObjUrlRef.current);
           romObjUrlRef.current = objUrl;
+          romPreviewKeyRef.current = key;
           renderedRowsRef.current = arena.rows;
           renderedStampsRef.current = arena.bg_stamps ?? null;
           setRomPreviewImg(img);
@@ -319,9 +333,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     ctx.restore();
 
     // 1b & 2. ROM-Exact PPU Render (autotiled metatiles + runtime backdrop + exact 2x2 hardware attrs)
+    const expectedKey = `${editorMode === 'adventure' ? 'adv' : editorMode === 'range' ? 'range' : 'mp'}:${arena.id}`;
     const useRomImg =
       romView &&
       romPreviewImg &&
+      romPreviewKeyRef.current === expectedKey &&
       romPreviewImg.naturalWidth === gridCols * 8 &&
       romPreviewImg.naturalHeight === gridRows * 8;
 
@@ -909,7 +925,18 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.strokeRect(ex, ey, cellPx * 1.2, cellPx * 1.2);
           ctx.fillStyle = '#ffffff';
           ctx.font = 'bold 8px monospace';
-          const tag = en.kind === 2 ? 'T' : en.kind === 3 ? 'A' : en.kind === 4 ? 'N' : 'W';
+          const tag =
+            en.kind === 2
+              ? 'T'
+              : en.kind === 3
+              ? 'A'
+              : en.kind === 4
+              ? 'N'
+              : en.kind === 5
+              ? 'R'
+              : en.kind === 6
+              ? 'S'
+              : 'W';
           ctx.fillText(`${tag}${i + 1}`, ex + 2, ey - 2);
           ctx.restore();
         });
@@ -939,7 +966,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           const px = pu.x * zoom;
           const py = pu.y * zoom;
           const fallbackTag =
-            ({ 1: 'SHD', 2: 'WNG', 3: 'BMB', 4: 'DRL', 5: 'BLT' } as Record<number, string>)[pu.kind] ||
+            ({ 1: 'SHD', 2: 'WNG', 3: 'BMB', 4: 'DRL', 5: 'BLT', 10: 'CRY' } as Record<number, string>)[pu.kind] ||
             `P${pu.kind ?? '?'}`;
           const puTag = pu.kind === 9 ? '♥' : (pu.label || fallbackTag).slice(0, 3).toUpperCase();
           ctx.save();
@@ -1068,6 +1095,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     heightPx,
   ]);
 
+  const toNesPx = (e: React.MouseEvent<HTMLCanvasElement>): { x: number; y: number } | null => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) / rect.width) * (gridCols * 8);
+    const py = ((e.clientY - rect.top) / rect.height) * (totalNesRows * 8);
+    if (px < 0 || px >= gridCols * 8 || py < 0 || py >= totalNesRows * 8) return null;
+    return { x: px, y: py };
+  };
+
   const toArenaCell = (e: React.MouseEvent<HTMLCanvasElement>): { x: number; y: number } | null => {
     const canvas = canvasRef.current;
     if (!canvas) return null;
@@ -1098,6 +1135,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   };
 
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const nesPx = toNesPx(e);
+    if (e.button === 0 && activeTool === 'eraser' && showEntities && nesPx && onEraseEntityAt) {
+      if (onEraseEntityAt(nesPx.x, nesPx.y)) {
+        return;
+      }
+    }
+
     const cell = toArenaCell(e);
     if (!cell) return;
 
@@ -1172,6 +1216,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const cell = toArenaCell(e);
     setHover(cell);
     onHoverChange(cell);
+    onHoverNesPxChange?.(toNesPx(e));
     if (!dragging || !cell) return;
 
     if (activeLayer === 'spawns') {
@@ -1224,6 +1269,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           onMouseLeave={() => {
             setHover(null);
             onHoverChange(null);
+            onHoverNesPxChange?.(null);
             setDragging(false);
             setRectStart(null);
           }}

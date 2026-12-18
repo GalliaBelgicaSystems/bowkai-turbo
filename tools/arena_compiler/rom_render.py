@@ -44,6 +44,11 @@ STAMP_BY_ID = {s["id"]: s for s in BG_STAMPS}
 
 # Tile IDs matching src/game.h
 TILE_EMPTY       = 0x00
+TILE_SPIKE_L     = 0x0B
+TILE_SPIKE_R     = 0x0C
+TILE_CRUMBLE     = 0x0D
+TILE_ICE         = 0x0E
+TILE_SPRING      = 0x0F
 TILE_STONE_TOP   = 0x10
 TILE_STONE       = 0x11
 TILE_WOOD        = 0x12
@@ -51,8 +56,8 @@ TILE_BRIDGE      = 0x13
 TILE_SPIKE_UP    = 0x14
 TILE_SPIKE_DN    = 0x15
 TILE_PILLAR      = 0x16
-TILE_CRACKED     = 0x17
-TILE_PORTAL      = 0x18
+TILE_PORTAL      = 0x17
+TILE_CRACKED     = 0x18
 TILE_CASTLE_TOP  = 0x19
 TILE_CASTLE_FILL = 0x1A
 TILE_SNOW_TOP    = 0x1B
@@ -72,6 +77,36 @@ TILE_ROOF_L      = 0x88
 TILE_ROOF_R      = 0x89
 TILE_MOUNT       = 0x8A
 TILE_CACTUS      = 0x8B
+TILE_TARGET      = 0x8C
+TILE_GATE        = 0x8D
+TILE_GATE_OPEN   = 0x8E
+
+# Bank 12 custom-biome auto-skinner tables (exact match to src/adv_stamps_b12.c)
+B12_CLS = [
+    0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 7, 7, 8, 8, 8,
+    1, 2, 2, 3, 5, 6, 2, 8,  4, 1, 2, 1, 2, 1, 2, 6,
+]
+B12_FUJI_CELLS = [
+    (3, 0, 201), (4, 0, 202),
+    (3, 1, 203), (4, 1, 204), (5, 1, 205),
+    (2, 2, 206), (3, 2, 207), (4, 2, 208), (5, 2, 209),
+    (0, 3, 210), (1, 3, 211), (2, 3, 212), (3, 3, 213), (4, 3, 214), (5, 3, 215), (6, 3, 216), (7, 3, 217),
+    (0, 4, 218), (1, 4, 219), (2, 4, 220), (3, 4, 221), (4, 4, 221), (5, 4, 219), (6, 4, 222), (7, 4, 223),
+    (0, 5, 224), (1, 5, 225), (2, 5, 225), (3, 5, 225), (4, 5, 225), (5, 5, 225), (6, 5, 225), (7, 5, 226),
+    (0, 6, 225), (1, 6, 225), (2, 6, 225), (3, 6, 225), (4, 6, 225), (5, 6, 225), (6, 6, 225), (7, 6, 225),
+    (0, 7, 225), (1, 7, 225), (2, 7, 225), (3, 7, 225), (4, 7, 225), (5, 7, 225), (6, 7, 225), (7, 7, 225),
+]
+B12_TREE_CELLS = [
+    (0, 0, 149), (1, 0, 150), (2, 0, 151), (3, 0, 152),
+    (0, 1, 153), (1, 1, 154), (2, 1, 155), (3, 1, 156),
+    (0, 2, 157), (1, 2, 158), (2, 2, 159), (3, 2, 160),
+    (1, 3, 161), (2, 3, 162),
+]
+B12_TORII_CELLS = [
+    (0, 0, 163), (1, 0, 164), (2, 0, 165),
+    (0, 1, 166), (2, 1, 167),
+    (0, 2, 168), (2, 2, 169),
+]
 
 # Exact tables from src/adv_unpack.c & src/adv_load.c
 U_BIOME_TOP = [
@@ -86,7 +121,7 @@ U_BIOME_FILL = [
 ]
 U_ICICLE = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0]
 U_CACTUS = [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0]
-STAGE_CHR0_TBL = [14, 46, 47, 16, 15, 18, 17, 16, 17, 16, 15, 18]
+STAGE_CHR0_TBL = [48, 48, 48, 51, 51, 51, 52, 52, 52, 53, 53, 53]
 STAGE_FUJI_THEME = [0, 0, 0, 2, 1, 3, 2, 2, 2, 2, 1, 3]
 
 SOLID_1X = [1, 1, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1]
@@ -183,6 +218,14 @@ def _u_char_to_tile(stage: int, ch: str) -> int:
     if ch == "-": return TILE_BRIDGE
     if ch == "^": return TILE_SPIKE_UP
     if ch == "v": return TILE_ICICLE_DN if U_ICICLE[stage] else TILE_SPIKE_DN
+    if ch == "<": return TILE_SPIKE_L
+    if ch == ">": return TILE_SPIKE_R
+    if ch == "C": return TILE_CRUMBLE
+    if ch == "I": return TILE_ICE
+    if ch == "S": return TILE_SPRING
+    if ch == "G": return TILE_TARGET
+    if ch == "D": return TILE_GATE
+    if ch == "d": return TILE_GATE_OPEN
     if ch == "O": return TILE_PORTAL
     if ch == "L": return TILE_LANTERN
     if ch == "B": return TILE_CACTUS if U_CACTUS[stage] else TILE_BAMBOO
@@ -199,11 +242,13 @@ def _u_char_to_tile(stage: int, ch: str) -> int:
 
 
 def _u_tile_pal(t: int) -> int:
-    if t == TILE_STONE_TOP or t == TILE_STONE or (TILE_CRACKED <= t <= TILE_SAND_FILL) or t in (TILE_BAMBOO, TILE_BAMBOO_LF, TILE_MOUNT):
+    if (t == TILE_STONE_TOP or t == TILE_STONE or (TILE_CRACKED <= t <= TILE_SAND_FILL) or
+        t in (TILE_BAMBOO, TILE_BAMBOO_LF, TILE_MOUNT, TILE_CRUMBLE)):
         return 1
-    if (TILE_SPIKE_UP <= t <= TILE_PORTAL) or t == TILE_ICICLE_DN:
+    if ((TILE_SPIKE_UP <= t <= TILE_PORTAL) or t == TILE_ICICLE_DN or
+        t in (TILE_SPIKE_L, TILE_SPIKE_R, TILE_ICE, TILE_GATE)):
         return 2
-    if t in (0x06, 0x04, 0x09):
+    if t in (0x06, 0x04, 0x09, TILE_SPRING, TILE_TARGET):
         return 3
     return 0
 
@@ -259,8 +304,23 @@ def _decode_bank_tiles(chr_bytes: bytes, bank: int, palettes_4):
     return get_img
 
 
-def _render_grid_to_image(amap, get_attr_pal, ncols: int, nrows: int, chr_bytes: bytes, bank: int, palettes_4) -> Image.Image:
+def _render_grid_to_image(
+    amap,
+    get_attr_pal,
+    ncols: int,
+    nrows: int,
+    chr_bytes: bytes,
+    bank: int,
+    palettes_4,
+    boss_bank: int = None,
+    boss_split_col: int = None,
+) -> Image.Image:
     get_img = _decode_bank_tiles(chr_bytes, bank, palettes_4)
+    get_boss_img = (
+        _decode_bank_tiles(chr_bytes, boss_bank, palettes_4)
+        if (boss_bank is not None and boss_split_col is not None and boss_bank != bank)
+        else None
+    )
     sky_rgb = NES_RGB.get(palettes_4[0][0], (10, 10, 14))
     out = Image.new("RGB", (ncols * 8, nrows * 8), sky_rgb)
     for r in range(nrows):
@@ -271,8 +331,233 @@ def _render_grid_to_image(amap, get_attr_pal, ncols: int, nrows: int, chr_bytes:
             if t == 0:
                 continue
             p = get_attr_pal(r, c)
-            out.paste(get_img(t, p), (c * 8, py))
+            img_fn = get_boss_img if (get_boss_img is not None and c >= boss_split_col) else get_img
+            out.paste(img_fn(t, p), (c * 8, py))
     return out
+
+
+def _adv_skin_custom_b12(
+    amap,
+    set_pal,
+    stage: int,
+    has_portal: bool,
+    boss_col: int,
+    ncols: int,
+    nrows: int,
+    checkpoints,
+):
+    """Exact Python port of adv_skin_ice_b12() in src/adv_stamps_b12.c (Banks 48/50/51/52/53)."""
+    tall = nrows > 26
+    skin_cols = boss_col if (not has_portal and stage in (6, 7) and 0 < boss_col < ncols) else ncols
+    r_top_min = nrows
+    r_top_max = 0
+
+    def is_ice_gnd(x: int) -> bool:
+        return (0x60 <= x <= 0x66) or x == TILE_ICE
+
+    def cst_put(py: int, px: int, tid: int, fl: int):
+        if px < 0 or px >= ncols or py < 0 or py >= nrows:
+            return
+        if not (fl & 0x80) and amap[py][px] != TILE_EMPTY:
+            return
+        amap[py][px] = tid
+        set_pal(py, px, fl & 3)
+
+    def rect_clear(r0: int, c0: int, w: int, h: int) -> bool:
+        if r0 < 2 or r0 + h >= nrows or c0 < 2 or c0 + w >= ncols:
+            return False
+        for dy in range(h):
+            row = amap[r0 + dy]
+            for dx in range(w):
+                if row[c0 + dx] != TILE_EMPTY:
+                    return False
+        return True
+
+    def stamp_tbl(tbl, r0: int, c0: int, pal: int):
+        for dx, dy, tid in tbl:
+            cst_put(r0 + dy, c0 + dx, tid, pal)
+
+    # Pass 1: Convert base RLE tiles to custom bank 0x60..0xFF tiles + 4-role biome palettes
+    for rw in range(nrows):
+        odd_sr = (rw + ARENA_ROW_OFF) & 1
+        f0 = 0x66 if (rw & 3) == 3 else (0x65 if (rw & 1) else 0x64)
+        f1 = 0x66 if (rw & 3) == 3 else (0x64 if (rw & 1) else 0x65)
+        lpal = 0xFF
+        lt = TILE_STONE
+        row = amap[rw]
+        for c in range(skin_cols):
+            t = row[c]
+            if not t:
+                lt = 0
+                lpal = 0xFF
+                continue
+            if t < 32:
+                cls = B12_CLS[t]
+                if cls == 2:
+                    row[c] = f1 if (c & 1) else f0
+                    lt = 0x64
+                    if c & 1:
+                        if lpal == 2:
+                            continue
+                    elif odd_sr and rw > 0:
+                        rt = amap[rw - 1][c]
+                        if 0x64 <= rt <= 0x66:
+                            lpal = 2
+                            continue
+                    pal = 2
+                elif cls == 1:
+                    if rw < r_top_min:
+                        r_top_min = rw
+                    if rw > r_top_max:
+                        r_top_max = rw
+                    rt = row[c + 1] if (c + 1 < skin_cols) else TILE_STONE
+                    if not lt and rt:
+                        row[c] = 0x62
+                    elif not rt and lt:
+                        row[c] = 0x63
+                    else:
+                        row[c] = 0x61 if (c & 1) else 0x60
+                    lt = 0x60
+                    pal = 1
+                elif cls == 3:
+                    rt = row[c + 1] if (c + 1 < skin_cols) else 0
+                    if lt < 0x6D or lt > 0x70:
+                        t0 = 0
+                    elif rt != TILE_BRIDGE:
+                        t0 = 3
+                    else:
+                        t0 = 2 if (c & 1) else 1
+                    row[c] = 0x6D + t0
+                    lt = row[c]
+                    pal = 0
+                    if rw + 1 < nrows and not amap[rw + 1][c]:
+                        amap[rw + 1][c] = 0xAE + t0
+                        set_pal(rw + 1, c, 0)
+                elif cls == 4:
+                    row[c] = (0x6C if (c & 1) else 0x6B) if (rw & 1) else (0x6A if (c & 1) else 0x69)
+                    lt = 0x69
+                    pal = 2
+                elif cls == 5:
+                    row[c] = 0x8B
+                    lt = 0x8B
+                    pal = 1
+                elif cls == 6:
+                    row[c] = 0x8C
+                    lt = 0x8C
+                    pal = 1
+                elif cls == 7:
+                    lt = t
+                    pal = 1
+                elif cls == 8:
+                    lt = t
+                    pal = 0
+                else:
+                    row[c] = TILE_EMPTY
+                    lt = 0
+                    lpal = 0xFF
+                    continue
+                if not (c & 1) or pal != lpal:
+                    set_pal(rw, c, pal)
+                    lpal = pal
+            elif t < 0x60 or (0x80 <= t < 0xAE):
+                row[c] = TILE_EMPTY
+                lt = 0
+                lpal = 0xFF
+            else:
+                lt = t
+
+    # Pass 2: Auto-place 45-degree slopes (0x8D '/' & 0x8E '\') on clean 1-tile steps
+    b12_lim = (ncols - 6) if ncols > 6 else 0
+    if has_portal:
+        if ncols > 16:
+            b12_lim = ncols - 16
+    elif boss_col > 6 and (boss_col - 2) < b12_lim:
+        b12_lim = boss_col - 2
+    if r_top_min <= r_top_max:
+        r_start = (r_top_min - 1) if r_top_min > 3 else 3
+        r_end = r_top_max if r_top_max < nrows - 2 else (nrows - 2)
+        if tall and not has_portal and r_start < 16:
+            r_start = 16
+        for rw in range(r_start, r_end):
+            for c in range(6, b12_lim):
+                t = amap[rw + 1][c]
+                if (t & 0xFC) != 0x60:
+                    continue
+                if amap[rw][c] or amap[rw - 1][c]:
+                    continue
+                rt = amap[rw][c + 1] if c + 1 < ncols else 0
+                lt = amap[rw][c - 1]
+                if not lt and is_ice_gnd(rt) and not amap[rw - 1][c + 1]:
+                    amap[rw][c] = 0x8D
+                    set_pal(rw, c, 1)
+                elif not rt and is_ice_gnd(lt) and not amap[rw - 1][c - 1]:
+                    amap[rw][c] = 0x8E
+                    set_pal(rw, c, 1)
+
+    # Pass 3: 2x2 attribute-aligned scenery (Fuji/volcano, distant mountains, trees, vignettes)
+    if not tall:
+        c_end = min(224, (b12_lim - 12) if b12_lim > 12 else 0)
+        for c in range(10, c_end, 20):
+            if ((c >> 4) & 3) == 1 and rect_clear(14, c, 8, 8):
+                stamp_tbl(B12_FUJI_CELLS, 14, c, 0)
+            elif rect_clear(20, c, 4, 2):
+                cst_put(20, c, 0xF0, 2)
+                cst_put(20, c + 1, 0xF1, 2)
+                cst_put(20, c + 2, 0xEF, 2)
+                cst_put(21, c, 0xE1, 2)
+                cst_put(21, c + 1, 0xE1, 2)
+                cst_put(21, c + 2, 0xE1, 2)
+
+    if r_top_min <= r_top_max:
+        c_end = min(230, (b12_lim - 8) if b12_lim > 8 else 0)
+        r_s3 = (r_top_min | 1) if r_top_min >= 7 else 7
+        r_end = (r_top_max + 1) if (r_top_max + 1 < nrows - 2) else (nrows - 2)
+        c_step = 16 if tall else 20
+        for c in range(12, c_end, c_step):
+            c2 = c & 0xFE
+            kind = (c2 >> 3) & 3
+            for rw in range(r_s3, r_end, 2):
+                if (c2 + 3 < ncols and
+                    is_ice_gnd(amap[rw][c2]) and is_ice_gnd(amap[rw][c2 + 1]) and
+                    is_ice_gnd(amap[rw][c2 + 2]) and is_ice_gnd(amap[rw][c2 + 3])):
+                    if kind == 0 and rect_clear(rw - 4, c2, 4, 4):
+                        stamp_tbl(B12_TREE_CELLS, rw - 4, c2, 3)
+                        break
+                    elif kind == 1 and rect_clear(rw - 2, c2, 4, 2):
+                        cst_put(rw - 1, c2, 0xEE, 3)
+                        cst_put(rw - 1, c2 + 1, 0xEB, 3)
+                        cst_put(rw - 1, c2 + 2, 0xED, 3)
+                        break
+                    elif kind == 2 and rect_clear(rw - 2, c2, 4, 2):
+                        cst_put(rw - 1, c2, 0xED, 3)
+                        cst_put(rw - 1, c2 + 1, 0xEE, 3)
+                        cst_put(rw - 1, c2 + 2, 0xEC, 3)
+                        break
+                    elif rect_clear(rw - 2, c2, 4, 2):
+                        cst_put(rw - 1, c2, 0xF0, 2)
+                        cst_put(rw - 1, c2 + 1, 0xF1, 2)
+                        cst_put(rw - 1, c2 + 2, 0xEB, 3)
+                        break
+
+    # Pass 4: Stamp Torii Checkpoint gates at chk1, chk2, chk3
+    for chk in checkpoints:
+        if not chk or len(chk) < 2:
+            continue
+        cx_px, cy_px = int(chk[0]), int(chk[1])
+        if not cx_px or cy_px < 34:
+            continue
+        cc = cx_px >> 3
+        fr = (cy_px - 10) >> 3
+        if cc < 1 or cc + 1 >= ncols or fr < 3 or fr >= nrows:
+            continue
+        c0 = cc - 1
+        r0 = fr - 3
+        for dx, dy, tid in B12_TORII_CELLS:
+            rr, px = r0 + dy, c0 + dx
+            if 0 <= rr < nrows and 0 <= px < ncols and amap[rr][px] == TILE_EMPTY:
+                cst_put(rr, px, tid, 3)
+        if 0 <= fr - 1 < nrows and amap[fr - 1][cc] == TILE_EMPTY:
+            set_pal(fr - 1, cc, 3)
 
 
 def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
@@ -354,10 +639,15 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
                         amap[rr][cc] = omap[orow][oc]
                         set_pal(rr, cc, 2)
 
-    # 2. Runtime backdrop painter (adv_paint_backdrop_b10 in src/adv_bg_b10.c)
-    # Skipped on giant BG boss arenas AND on custom CHR0 tilesets (banks 48..63) matching src/adv_decode.c
-    req_tdef = THEME_BY_ID.get(stage_data.get("theme") or "")
+    # 2. Resolve canonical theme, CHR0 bank, and palettes (100% identical to ROM!)
+    req_theme_id, bank, palettes_4, _ = adventure_io.resolve_adventure_render_config(
+        stage, zone, stage_data.get("theme"), stage_data.get("sky")
+    )
+    req_tdef = THEME_BY_ID.get(req_theme_id)
     is_custom_theme = bool(req_tdef and req_tdef.get("custom"))
+
+    # Runtime backdrop painter (adv_paint_backdrop_b10 in src/adv_bg_b10.c)
+    # Skipped on giant BG boss arenas AND on custom CHR0 tilesets (banks 48..63) matching src/adv_decode.c
     if not is_custom_theme and not ((stage == 6 or stage == 7) and not has_portal):
         rmax = nrows - 1
         cmax = ncols - 1
@@ -769,21 +1059,34 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
                     bg_put_fast(rr, c, 0x8E, 2)
                     bg_put_fast(rr + 1, c + 1, 0x8F, 2)
 
-    # Composite any editor-placed bg_stamps (built-in scenic stamps + custom grouped elements!)
-    req_theme_for_stamps = stage_data.get("theme") or ""
-    b_ladder_adv = get_theme_role_bounds(req_theme_for_stamps)[5]
+    # 3. Bank 12 custom-biome auto-skinner (adv_skin_ice_b12 in src/adv_stamps_b12.c)
+    bg_stamps = stage_data.get("bg_stamps") or []
+    if is_custom_theme and adventure_io.should_auto_skin_custom(rows, bg_stamps, req_theme_id):
+        _adv_skin_custom_b12(
+            amap,
+            set_pal,
+            stage,
+            has_portal,
+            boss_col,
+            ncols,
+            nrows,
+            (stage_data.get("checkpoint"), stage_data.get("checkpoint2"), stage_data.get("checkpoint3")),
+        )
+
+    # 4. Composite any editor-placed bg_stamps (built-in scenic stamps + custom grouped elements!)
     fuji_theme_idx = {"japan": 0, "lv2_bamboo": 0, "lv3_shrine": 0, "ice": 1, "hell": 2, "wartorn": 2, "sky": 3}.get(
-        req_theme_for_stamps, STAGE_FUJI_THEME[stage]
+        req_theme_id, STAGE_FUJI_THEME[stage]
     )
-    for st in stage_data.get("bg_stamps") or []:
+    for st in bg_stamps:
         sid = st.get("stamp")
-        sdef = get_stamp_def(sid, req_theme_for_stamps)
+        sdef = get_stamp_def(sid, req_theme_id)
         if not sdef:
             continue
         x0 = int(st.get("x", 0))
         y0 = int(st.get("y", 0))
         pal = int(st.get("pal", sdef.get("defaultPal", 0))) & 3
-        is_custom_el = sid.startswith("el:") or (sid not in STAMP_BY_ID)
+        is_custom_el = sid.startswith("el:") or ("role" in sdef) or (sid not in STAMP_BY_ID)
+        is_bg_decor = is_custom_el and sdef.get("role") == "decor"
         if sid == "fuji":
             fmap = tbls["fuji_maps"][fuji_theme_idx]
             cells = [(dc, dr, fmap[dr][dc]) for dr in range(10) for dc in range(22) if fmap[dr][dc]]
@@ -791,37 +1094,31 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
             cells = sdef["cells"]
         for dx, dy, tidx in cells:
             rr, cc = y0 + dy, x0 + dx
-            cell_fg = is_custom_el and (0x60 <= int(tidx) < b_ladder_adv)
+            cell_fg = False if is_bg_decor else (is_custom_el and int(tidx) >= 0x60)
             if 0 <= rr < nrows and 0 <= cc < ncols and (cell_fg or amap[rr][cc] == TILE_EMPTY):
                 amap[rr][cc] = tidx
                 set_pal(rr, cc, pal)
 
     # Bottom row 25 border rule from adv_load.c (legacy tilesets only; custom tilesets preserve row 25's exact palette)
-    is_custom_theme_adv = bool(THEME_BY_ID.get(req_theme_for_stamps, {}).get("custom"))
-    if not tall and nrows >= 26 and not is_custom_theme_adv:
+    if not tall and nrows >= 26 and not is_custom_theme:
         for c in range(ncols):
             if amap[25][c] != TILE_EMPTY and amap[25][c] != TILE_ICICLE_DN:
                 set_pal(25, c, 1)
 
-    bank = STAGE_CHR0_TBL[stage]
-    palettes_4 = tbls["adv_pals"][stage]
+    # Giant BG boss chambers (Stage 7 Gashadokuro = Bank 6, Stage 8 Yamata-no-Orochi = Bank 9)
+    boss_bank = None
+    boss_split_col = None
+    if not has_portal and stage in (6, 7):
+        boss_bank = 6 if stage == 6 else 9
+        if is_custom_theme and 0 < boss_col < ncols:
+            boss_split_col = boss_col
+        else:
+            bank = boss_bank
 
-    # Respect explicit theme/sky selection in editor (so switching tilesets in Adventure previews live!)
-    req_theme_id = stage_data.get("theme")
-    default_theme_id = adventure_io.STAGE_META[stage]["theme"] if stage < len(adventure_io.STAGE_META) else None
-    if req_theme_id and req_theme_id in THEME_BY_ID and req_theme_id != default_theme_id:
-        tdef = THEME_BY_ID[req_theme_id]
-        bank = tdef["chr0"]
-        sky_id = stage_data.get("sky") or tdef["defaultSky"]
-        sky_hex = SKY_BY_ID.get(sky_id, {"hex": tdef["palettes"][0][0]})["hex"]
-        palettes_4 = [[sky_hex, p[1], p[2], p[3]] for p in tdef["palettes"]]
-    elif not has_portal:
-        if stage == 6:
-            bank = 6
-        elif stage == 7:
-            bank = 9
-
-    return _render_grid_to_image(amap, get_pal, ncols, nrows, chr_bytes, bank, palettes_4)
+    return _render_grid_to_image(
+        amap, get_pal, ncols, nrows, chr_bytes, bank, palettes_4,
+        boss_bank=boss_bank, boss_split_col=boss_split_col,
+    )
 
 
 def render_multiplayer_arena(arena_data: dict, chr_bytes: bytes, mode: str = "multiplayer") -> Image.Image:
@@ -936,9 +1233,21 @@ def prepare_all() -> int:
     return count
 
 
+def prepare_one_adv(sid: str) -> str:
+    """Re-render a single Adventure stage preview PNG into public/rom_previews/."""
+    with open(CHR_PATH, "rb") as f:
+        chr_bytes = f.read()
+    os.makedirs(OUT_PREVIEWS, exist_ok=True)
+    data = adventure_io.get_level(sid)
+    out_path = os.path.join(OUT_PREVIEWS, f"adv_{sid}.png")
+    render_adventure_stage(data, chr_bytes).save(out_path)
+    return out_path
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--prepare-all", action="store_true")
+    ap.add_argument("--prepare-adv", metavar="STAGE_ID")
     ap.add_argument("--render-json", metavar="JSON_PATH")
     ap.add_argument("--out", metavar="PNG_PATH")
     args = ap.parse_args()
@@ -946,6 +1255,9 @@ def main():
     if args.prepare_all:
         n = prepare_all()
         print(f"Prepared {n} ROM-exact level previews in {os.path.relpath(OUT_PREVIEWS, REPO_ROOT)}")
+    elif args.prepare_adv:
+        out_path = prepare_one_adv(args.prepare_adv)
+        print(f"Prepared {os.path.relpath(out_path, REPO_ROOT)}")
     elif args.render_json and args.out:
         with open(CHR_PATH, "rb") as f:
             chr_bytes = f.read()

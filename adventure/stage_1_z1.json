@@ -192,18 +192,6 @@
       "pal": 1
     },
     {
-      "stamp": "el:big_cherry_tree",
-      "x": 4,
-      "y": 17,
-      "pal": 3
-    },
-    {
-      "stamp": "el:big_cherry_tree",
-      "x": 10,
-      "y": 17,
-      "pal": 3
-    },
-    {
       "stamp": "el:big_torii",
       "x": 14,
       "y": 18,
@@ -306,12 +294,6 @@
       "pal": 1
     },
     {
-      "stamp": "el:big_cherry_tree",
-      "x": 28,
-      "y": 17,
-      "pal": 3
-    },
-    {
       "stamp": "el:upward_slope",
       "x": 34,
       "y": 19,
@@ -408,12 +390,6 @@
       "pal": 1
     },
     {
-      "stamp": "el:big_cherry_tree",
-      "x": 36,
-      "y": 15,
-      "pal": 3
-    },
-    {
       "stamp": "el:spikes_up",
       "x": 42,
       "y": 22,
@@ -508,12 +484,6 @@
       "x": 48,
       "y": 25,
       "pal": 1
-    },
-    {
-      "stamp": "el:big_cherry_tree",
-      "x": 44,
-      "y": 15,
-      "pal": 3
     },
     {
       "stamp": "el:downward_slope",
@@ -748,12 +718,6 @@
       "x": 66,
       "y": 25,
       "pal": 1
-    },
-    {
-      "stamp": "el:big_cherry_tree",
-      "x": 62,
-      "y": 13,
-      "pal": 3
     },
     {
       "stamp": "el:downward_slope",
@@ -1030,12 +994,6 @@
       "x": 96,
       "y": 25,
       "pal": 1
-    },
-    {
-      "stamp": "el:big_cherry_tree",
-      "x": 90,
-      "y": 17,
-      "pal": 3
     },
     {
       "stamp": "el:wood_ladder",
@@ -1350,18 +1308,6 @@
       "pal": 3
     },
     {
-      "stamp": "el:big_cherry_tree",
-      "x": 114,
-      "y": 17,
-      "pal": 3
-    },
-    {
-      "stamp": "el:big_cherry_tree",
-      "x": 120,
-      "y": 17,
-      "pal": 3
-    },
-    {
       "stamp": "el:upward_slope",
       "x": 126,
       "y": 19,
@@ -1654,12 +1600,6 @@
       "x": 146,
       "y": 25,
       "pal": 1
-    },
-    {
-      "stamp": "el:big_cherry_tree",
-      "x": 142,
-      "y": 13,
-      "pal": 3
     },
     {
       "stamp": "el:top_water_1",
@@ -2220,18 +2160,6 @@
       "pal": 1
     },
     {
-      "stamp": "el:big_cherry_tree",
-      "x": 194,
-      "y": 17,
-      "pal": 3
-    },
-    {
-      "stamp": "el:big_cherry_tree",
-      "x": 202,
-      "y": 17,
-      "pal": 3
-    },
-    {
       "stamp": "el:big_torii",
       "x": 212,
       "y": 18,
@@ -2610,54 +2538,6 @@
       "pal": 2
     },
     {
-      "stamp": "el:cloud_wide",
-      "x": 6,
-      "y": 2,
-      "pal": 0
-    },
-    {
-      "stamp": "el:cloud_compact",
-      "x": 98,
-      "y": 2,
-      "pal": 0
-    },
-    {
-      "stamp": "el:cloud_wide",
-      "x": 186,
-      "y": 2,
-      "pal": 0
-    },
-    {
-      "stamp": "el:cloud_compact",
-      "x": 18,
-      "y": 4,
-      "pal": 0
-    },
-    {
-      "stamp": "el:cloud_wide",
-      "x": 112,
-      "y": 4,
-      "pal": 0
-    },
-    {
-      "stamp": "el:cloud_wide",
-      "x": 36,
-      "y": 6,
-      "pal": 0
-    },
-    {
-      "stamp": "el:cloud_compact",
-      "x": 136,
-      "y": 6,
-      "pal": 0
-    },
-    {
-      "stamp": "el:cloud_compact",
-      "x": 242,
-      "y": 6,
-      "pal": 0
-    },
-    {
       "stamp": "el:btn_b",
       "x": 19,
       "y": 13,
@@ -2668,6 +2548,138 @@
       "x": 22,
       "y": 13,
       "pal": 3
+    },
+    {
+      "stamp": "el:big_cherry_tree",
+      "x": 4,
+      "y": 17,
+      "pal": 3
+    },
+    {
+      "stamp": "el:big_cherry_tree",
+      "x": 36,
+      "y": 15,
+      "pal": 3
+    },
+    {
+      "stamp": "el:big_cherry_tree",
+      "x": 62,
+      "y": 13,
+      "pal": 3
+    },
+    {
+      "stamp": "el:big_cherry_tree",
+      "x": 114,
+      "y": 17,
+      "pal": 3
+    },
+    {
+      "stamp": "el:big_cherry_tree",
+      "x": 142,
+      "y": 13,
+      "pal": 3
+    },
+    {
+      "stamp": "el:big_cherry_tree",
+      "x": 204,
+      "y": 17,
+      "pal": 3
+    },
+    {
+      "stamp": "el:cloud_wide",
+      "x": 6,
+      "y": 2,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_compact",
+      "x": 14,
+      "y": 4,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_wide",
+      "x": 30,
+      "y": 3,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_compact",
+      "x": 42,
+      "y": 6,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_wide",
+      "x": 54,
+      "y": 2,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_compact",
+      "x": 78,
+      "y": 4,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_wide",
+      "x": 92,
+      "y": 2,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_compact",
+      "x": 104,
+      "y": 5,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_wide",
+      "x": 124,
+      "y": 3,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_compact",
+      "x": 136,
+      "y": 6,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_wide",
+      "x": 152,
+      "y": 2,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_compact",
+      "x": 170,
+      "y": 5,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_wide",
+      "x": 186,
+      "y": 3,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_compact",
+      "x": 208,
+      "y": 2,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_wide",
+      "x": 224,
+      "y": 4,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_compact",
+      "x": 240,
+      "y": 2,
+      "pal": 0
     }
   ],
   "rows": [

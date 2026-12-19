@@ -552,10 +552,10 @@ static unsigned char b13_span_clear(unsigned char r0, unsigned char c0, unsigned
     return 1;
 }
 
-static void b13_apply_spans(unsigned char c0, const unsigned char *s) {
+static void b13_apply_spans_off(unsigned char c0, signed char roff, const unsigned char *s) {
     unsigned char r, dx, n, i, *p;
     while (*s != 0xFF) {
-        r = *s++;
+        r = (unsigned char)((signed char)(*s++) + roff);
         dx = *s++;
         n = *s++;
         p = arena_map + ((unsigned int)r << 8) + c0 + dx;
@@ -646,186 +646,206 @@ static void adv_paint_simple_horizon_b13(void) {
         }
     }
 
-    /* Pass B1: Forest-eligible 2-col blocks at rows 19..20 with 16px landmark breathing room */
-    for (bx = 0; bx < 16; bx++) {
-        b13_raw_bits[bx] = 0;
-        b13_for_bits[bx] = 0;
-    }
-    for (bx = 0; bx < nbx; bx++) {
-        if (b13_2x2_empty(19, (unsigned char)(bx << 1))) B13_BSET(b13_raw_bits, bx);
-    }
-    for (bx = 0; bx < nbx; bx++) {
-        if (B13_BGET(b13_raw_bits, bx) &&
-            (bx == 0 || B13_BGET(b13_raw_bits, (unsigned char)(bx - 1))) &&
-            ((unsigned char)(bx + 1) >= nbx || B13_BGET(b13_raw_bits, (unsigned char)(bx + 1)))) {
-            B13_BSET(b13_for_bits, bx);
-        }
-    }
-    for (bx = 0; bx < nbx; bx++) {
-        if (B13_BGET(b13_for_bits, bx)) {
-            if (!((bx > 0 && B13_BGET(b13_for_bits, (unsigned char)(bx - 1))) ||
-                  ((unsigned char)(bx + 1) < nbx && B13_BGET(b13_for_bits, (unsigned char)(bx + 1))))) {
-                B13_BCLR(b13_for_bits, bx);
+    /* Pass B1..B3: Adaptive Multi-Tier Horizon across Coastal (19), Mid-Terrace (17) & High Plateau (15)! */
+    {
+        unsigned char band, base_r, r_m2, r_m4, r_m6;
+        signed char roff;
+        mtn_kind = 0;
+        for (band = 0; band < 3; band++) {
+            base_r = (unsigned char)(19 - (band << 1));
+            r_m2 = (unsigned char)(base_r - 2);
+            r_m4 = (unsigned char)(base_r - 4);
+            r_m6 = (unsigned char)(base_r - 6);
+            roff = (signed char)(base_r - 19);
+
+            for (bx = 0; bx < 16; bx++) {
+                b13_raw_bits[bx] = 0;
+                b13_for_bits[bx] = 0;
             }
-        }
-    }
-
-    /* Pass B2: 6-Mood Scenic Variety Rhythm (Hero Waterfall/Mountains <-> Multi-Row Forest Hills & Hillside Villages <-> Open Lake Vista!) */
-    mtn_kind = 0;
-    for (bx = 0; (unsigned char)(bx + 2) < nbx; bx++) {
-        unsigned char run = 0, mood;
-        c = (unsigned char)(bx << 1);
-        while ((unsigned char)(bx + run) < nbx && run < 10 &&
-               B13_BGET(b13_for_bits, (unsigned char)(bx + run))) {
-            run++;
-        }
-        if (run < 3) continue;
-        if (bx > 0 && !b13_2x2_empty(17, (unsigned char)(c - 2))) continue;
-
-        mood = (unsigned char)(mtn_kind % 6);
-
-        if (mood == 5 && run >= 4) {
-            for (i = 0; i < 3; i++) B13_BCLR(b13_for_bits, (unsigned char)(bx + i));
-            mtn_kind++;
-            bx = (unsigned char)(bx + 3);
-            continue;
-        }
-
-        if (mood == 2) {
-            mtn_kind++;
-            bx = (unsigned char)(bx + ((run > 5) ? 5 : run));
-            continue;
-        }
-
-        if (mood == 1 || mood == 3) {
-            unsigned char hw = (run >= 6) ? 4 : 2;
-            unsigned char hx = (unsigned char)(bx + ((run > hw) ? 1 : 0));
-            unsigned char hc = (unsigned char)(hx << 1);
-            if (b13_span_clear(17, hc, hw) &&
-                (hx == 0 || b13_2x2_empty(17, (unsigned char)(hc - 2))) &&
-                ((unsigned char)(hx + hw) >= nbx || b13_2x2_empty(17, (unsigned char)(hc + (hw << 1))))) {
-                for (i = 0; i < hw; i++) {
-                    unsigned char xc = (unsigned char)(hc + (i << 1));
-                    t0 = (i == 0) ? 0xB2 : 0xAE;
-                    t1 = (i + 1 == hw) ? 0xB3 : 0xAE;
-                    t2 = 0xAF;
-                    t3 = 0xB1;
-                    if (mood == 1 && hw >= 4) {
-                        if (i == 1) { t0 = 0xBA; t2 = 0xBB; t3 = 0xC2; }
-                        else if (i == 2) { t2 = 0xC3; t3 = 0xC4; }
-                    } else if (mood == 1 && i == 0) {
-                        t2 = 0xBC; t3 = 0xC2;
+            for (bx = 0; bx < nbx; bx++) {
+                c = (unsigned char)(bx << 1);
+                if (!b13_2x2_empty(base_r, c)) continue;
+                if (band > 0) {
+                    p = arena_map + ((unsigned int)(base_r + 2) << 8) + c;
+                    if (!b13_is_kirby_gnd(p[0]) || !b13_is_kirby_gnd(p[1])) continue;
+                }
+                B13_BSET(b13_raw_bits, bx);
+            }
+            for (bx = 0; bx < nbx; bx++) {
+                if (B13_BGET(b13_raw_bits, bx) &&
+                    (bx == 0 || B13_BGET(b13_raw_bits, (unsigned char)(bx - 1))) &&
+                    ((unsigned char)(bx + 1) >= nbx || B13_BGET(b13_raw_bits, (unsigned char)(bx + 1)))) {
+                    B13_BSET(b13_for_bits, bx);
+                }
+            }
+            for (bx = 0; bx < nbx; bx++) {
+                if (B13_BGET(b13_for_bits, bx)) {
+                    if (!((bx > 0 && B13_BGET(b13_for_bits, (unsigned char)(bx - 1))) ||
+                          ((unsigned char)(bx + 1) < nbx && B13_BGET(b13_for_bits, (unsigned char)(bx + 1))))) {
+                        B13_BCLR(b13_for_bits, bx);
                     }
-                    p = arena_map + (17U << 8) + xc;
-                    p[0] = t0; p[1] = t1;
-                    p[256] = t2; p[257] = t3;
-                    b13_set_attr_rc(17, xc, 4);
                 }
-                mtn_kind++;
-                bx = (unsigned char)(hx + hw + 1);
-                continue;
             }
-        }
 
-        if (run >= 10 &&
-            ((unsigned char)(bx + 10) >= nbx || b13_2x2_empty(17, (unsigned char)(c + 20))) &&
-            b13_span_clear(17, c, 10) && b13_span_clear(15, c, 10) &&
-            b13_span_clear(13, c, 10) && b13_2x2_empty(11, (unsigned char)(c + 14))) {
-            b13_apply_spans(c, b13_mega_stream);
-            for (i = 2; i <= 6; i = (unsigned char)(i + 2)) b13_set_attr_rc(17, (unsigned char)(c + i), 4);
-            for (i = 10; i <= 16; i = (unsigned char)(i + 2)) b13_set_attr_rc(17, (unsigned char)(c + i), 4);
-            B13_BCLR(b13_for_bits, (unsigned char)(bx + 4));
-            mtn_kind++;
-            bx = (unsigned char)(bx + 11);
-            continue;
-        }
-
-        if (run >= 4 &&
-            ((unsigned char)(bx + 4) >= nbx || b13_2x2_empty(17, (unsigned char)(c + 8))) &&
-            b13_span_clear(17, c, 4) && b13_span_clear(15, c, 4) &&
-            b13_2x2_empty(13, (unsigned char)(c + 2)) && b13_2x2_empty(13, (unsigned char)(c + 4))) {
-            b13_apply_spans(c, (mood == 4) ? b13_med_alp_top : b13_med_fuji_top);
-            b13_apply_spans(c, b13_med_body);
-            b13_set_attr_rc(17, (unsigned char)(c + 2), 4);
-            b13_set_attr_rc(17, (unsigned char)(c + 4), 4);
-            mtn_kind++;
-            bx = (unsigned char)(bx + 5);
-            continue;
-        }
-
-        if (b13_span_clear(17, c, 3) &&
-            ((unsigned char)(bx + 3) >= nbx || b13_2x2_empty(17, (unsigned char)(c + 6)))) {
-            unsigned char use_alp = (unsigned char)(mood == 4);
-            if (!use_alp && !b13_2x2_empty(15, (unsigned char)(c + 2))) use_alp = 1;
-            p = arena_map + (17U << 8) + c;
-            if (!use_alp) {
-                p_up = arena_map + (16U << 8) + c;
-                p_up[2] = 0xCB; p_up[3] = 0xCC;
-                b13_set_attr_rc(15, (unsigned char)(c + 2), 0);
-                p[1] = 0xCD; p[2] = 0xCE; p[3] = 0xCF; p[4] = 0xD0;
-            } else {
-                p[1] = 0xD1; p[2] = 0xD2; p[3] = 0xD1; p[4] = 0xD0;
-            }
-            p[256] = 0xCD; p[257] = 0x01; p[258] = 0x01;
-            p[259] = 0x01; p[260] = 0x01; p[261] = 0xD0;
-            b13_set_attr_rc(17, c, 0);
-            b13_set_attr_rc(17, (unsigned char)(c + 2), 0);
-            b13_set_attr_rc(17, (unsigned char)(c + 4), 0);
-            mtn_kind++;
-            bx = (unsigned char)(bx + 4);
-        }
-    }
-
-    /* Pass B3: Seamless Shoreline Forest + Villages Stamped On Forest (rows 19..20, Pal 1) */
-    for (bx = 0; bx < nbx; bx++) {
-        if (!B13_BGET(b13_for_bits, bx)) continue;
-        c = (unsigned char)(bx << 1);
-        is_l = (unsigned char)(bx == 0 || !B13_BGET(b13_for_bits, (unsigned char)(bx - 1)));
-        is_r = (unsigned char)((unsigned char)(bx + 1) >= nbx || !B13_BGET(b13_for_bits, (unsigned char)(bx + 1)));
-        p_up = arena_map + (18U << 8) + c;
-        u0 = p_up[0];
-        u1 = p_up[1];
-        up0 = b13_is_upper_for(u0);
-        up1 = b13_is_upper_for(u1);
-
-        if (up0)             t0 = 0xB1;
-        else if (u0 == 0xCD) t0 = 0xB6;
-        else if (u0 == 0xD0) t0 = 0xB7;
-        else if (u0)         t0 = 0xB0;
-        else if (is_l)       t0 = 0xB2;
-        else                 t0 = 0xAE;
-
-        if (up1)             t1 = 0xAF;
-        else if (u1 == 0xCD) t1 = 0xB6;
-        else if (u1 == 0xD0) t1 = 0xB7;
-        else if (u1)         t1 = 0xB0;
-        else if (is_r)       t1 = 0xB3;
-        else                 t1 = 0xAE;
-
-        t2 = 0xB8;
-        t3 = 0xB9;
-        if (!is_l && !is_r) {
-            ph = (unsigned char)(bx & 7);
-            if (ph == 1) {
-                t2 = 0xBC; t3 = 0xC2;
-            } else if (ph == 2) {
-                if (up0) {
-                    t0 = 0x26; t2 = 0xBB; t3 = 0xC2;
-                } else if (!u0) {
-                    t0 = 0xBA; t2 = 0xBB; t3 = 0xC2;
-                } else {
-                    t2 = 0xC3; t3 = 0xC4;
+            for (bx = 0; (unsigned char)(bx + 2) < nbx; bx++) {
+                unsigned char run = 0, mood;
+                c = (unsigned char)(bx << 1);
+                while ((unsigned char)(bx + run) < nbx && run < 10 &&
+                       B13_BGET(b13_for_bits, (unsigned char)(bx + run))) {
+                    run++;
                 }
-            } else if (ph == 3) {
-                t2 = 0xC3; t3 = 0xC4;
-            } else if (ph == 4) {
-                t2 = 0xC5; t3 = 0xC6;
+                if (run < 3) continue;
+                if (bx > 0 && !b13_2x2_empty(r_m2, (unsigned char)(c - 2))) continue;
+
+                mood = (unsigned char)(mtn_kind % ((band == 0) ? 6 : 5));
+
+                if (band == 0 && mood == 5 && run >= 4) {
+                    for (i = 0; i < 3; i++) B13_BCLR(b13_for_bits, (unsigned char)(bx + i));
+                    mtn_kind++;
+                    bx = (unsigned char)(bx + 3);
+                    continue;
+                }
+
+                if (mood == 2) {
+                    mtn_kind++;
+                    bx = (unsigned char)(bx + ((run > 5) ? 5 : run));
+                    continue;
+                }
+
+                if (mood == 1 || mood == 3) {
+                    unsigned char hw = (run >= 6) ? 4 : 2;
+                    unsigned char hx = (unsigned char)(bx + ((run > hw) ? 1 : 0));
+                    unsigned char hc = (unsigned char)(hx << 1);
+                    if (b13_span_clear(r_m2, hc, hw) &&
+                        (hx == 0 || b13_2x2_empty(r_m2, (unsigned char)(hc - 2))) &&
+                        ((unsigned char)(hx + hw) >= nbx || b13_2x2_empty(r_m2, (unsigned char)(hc + (hw << 1))))) {
+                        for (i = 0; i < hw; i++) {
+                            unsigned char xc = (unsigned char)(hc + (i << 1));
+                            t0 = (i == 0) ? 0xB2 : 0xAE;
+                            t1 = (i + 1 == hw) ? 0xB3 : 0xAE;
+                            t2 = 0xAF;
+                            t3 = 0xB1;
+                            if (mood == 1 && hw >= 4) {
+                                if (i == 1) { t0 = 0xBA; t2 = 0xBB; t3 = 0xC2; }
+                                else if (i == 2) { t2 = 0xC3; t3 = 0xC4; }
+                            } else if (mood == 1 && i == 0) {
+                                t2 = 0xBC; t3 = 0xC2;
+                            }
+                            p = arena_map + ((unsigned int)r_m2 << 8) + xc;
+                            p[0] = t0; p[1] = t1;
+                            p[256] = t2; p[257] = t3;
+                            b13_set_attr_rc(r_m2, xc, 4);
+                        }
+                        mtn_kind++;
+                        bx = (unsigned char)(hx + hw + 1);
+                        continue;
+                    }
+                }
+
+                /* Twin-Peak Waterfall ONLY at coastal level (band==0) AND ONLY when sparkling sea is directly below splash (c+8..c+9)! */
+                if (band == 0 && run >= 10 &&
+                    !b13_is_kirby_gnd(arena_map[(21U << 8) + c + 8]) &&
+                    !b13_is_kirby_gnd(arena_map[(21U << 8) + c + 9]) &&
+                    ((unsigned char)(bx + 10) >= nbx || b13_2x2_empty(17, (unsigned char)(c + 20))) &&
+                    b13_span_clear(17, c, 10) && b13_span_clear(15, c, 10) &&
+                    b13_span_clear(13, c, 10) && b13_2x2_empty(11, (unsigned char)(c + 14))) {
+                    b13_apply_spans_off(c, 0, b13_mega_stream);
+                    for (i = 2; i <= 6; i = (unsigned char)(i + 2)) b13_set_attr_rc(17, (unsigned char)(c + i), 4);
+                    for (i = 10; i <= 16; i = (unsigned char)(i + 2)) b13_set_attr_rc(17, (unsigned char)(c + i), 4);
+                    B13_BCLR(b13_for_bits, (unsigned char)(bx + 4));
+                    mtn_kind++;
+                    bx = (unsigned char)(bx + 11);
+                    continue;
+                }
+
+                if (run >= 4 &&
+                    ((unsigned char)(bx + 4) >= nbx || b13_2x2_empty(r_m2, (unsigned char)(c + 8))) &&
+                    b13_span_clear(r_m2, c, 4) && b13_span_clear(r_m4, c, 4) &&
+                    b13_2x2_empty(r_m6, (unsigned char)(c + 2)) && b13_2x2_empty(r_m6, (unsigned char)(c + 4))) {
+                    b13_apply_spans_off(c, roff, (mood == 4) ? b13_med_alp_top : b13_med_fuji_top);
+                    b13_apply_spans_off(c, roff, b13_med_body);
+                    b13_set_attr_rc(r_m2, (unsigned char)(c + 2), 4);
+                    b13_set_attr_rc(r_m2, (unsigned char)(c + 4), 4);
+                    mtn_kind++;
+                    bx = (unsigned char)(bx + 5);
+                    continue;
+                }
+
+                if (b13_span_clear(r_m2, c, 3) &&
+                    ((unsigned char)(bx + 3) >= nbx || b13_2x2_empty(r_m2, (unsigned char)(c + 6)))) {
+                    unsigned char use_alp = (unsigned char)(mood == 4);
+                    if (!use_alp && !b13_2x2_empty(r_m4, (unsigned char)(c + 2))) use_alp = 1;
+                    p = arena_map + ((unsigned int)r_m2 << 8) + c;
+                    if (!use_alp) {
+                        p_up = arena_map + ((unsigned int)(base_r - 3) << 8) + c;
+                        p_up[2] = 0xCB; p_up[3] = 0xCC;
+                        b13_set_attr_rc(r_m4, (unsigned char)(c + 2), 0);
+                        p[1] = 0xCD; p[2] = 0xCE; p[3] = 0xCF; p[4] = 0xD0;
+                    } else {
+                        p[1] = 0xD1; p[2] = 0xD2; p[3] = 0xD1; p[4] = 0xD0;
+                    }
+                    p[256] = 0xCD; p[257] = 0x01; p[258] = 0x01;
+                    p[259] = 0x01; p[260] = 0x01; p[261] = 0xD0;
+                    b13_set_attr_rc(r_m2, c, 0);
+                    b13_set_attr_rc(r_m2, (unsigned char)(c + 2), 0);
+                    b13_set_attr_rc(r_m2, (unsigned char)(c + 4), 0);
+                    mtn_kind++;
+                    bx = (unsigned char)(bx + 4);
+                }
+            }
+
+            /* Pass B3: Seamless Pine Forest + Villages Stamped On Forest (rows base_r..base_r+1, Pal 1) */
+            for (bx = 0; bx < nbx; bx++) {
+                if (!B13_BGET(b13_for_bits, bx)) continue;
+                c = (unsigned char)(bx << 1);
+                is_l = (unsigned char)(bx == 0 || !B13_BGET(b13_for_bits, (unsigned char)(bx - 1)));
+                is_r = (unsigned char)((unsigned char)(bx + 1) >= nbx || !B13_BGET(b13_for_bits, (unsigned char)(bx + 1)));
+                p_up = arena_map + ((unsigned int)(base_r - 1) << 8) + c;
+                u0 = p_up[0];
+                u1 = p_up[1];
+                up0 = b13_is_upper_for(u0);
+                up1 = b13_is_upper_for(u1);
+
+                if (up0)             t0 = 0xB1;
+                else if (u0 == 0xCD) t0 = 0xB6;
+                else if (u0 == 0xD0) t0 = 0xB7;
+                else if (u0)         t0 = 0xB0;
+                else if (is_l)       t0 = 0xB2;
+                else                 t0 = 0xAE;
+
+                if (up1)             t1 = 0xAF;
+                else if (u1 == 0xCD) t1 = 0xB6;
+                else if (u1 == 0xD0) t1 = 0xB7;
+                else if (u1)         t1 = 0xB0;
+                else if (is_r)       t1 = 0xB3;
+                else                 t1 = 0xAE;
+
+                t2 = 0xB8;
+                t3 = 0xB9;
+                if (!is_l && !is_r) {
+                    ph = (unsigned char)(bx & 7);
+                    if (ph == 1) {
+                        t2 = 0xBC; t3 = 0xC2;
+                    } else if (ph == 2) {
+                        if (up0) {
+                            t0 = 0x26; t2 = 0xBB; t3 = 0xC2;
+                        } else if (!u0) {
+                            t0 = 0xBA; t2 = 0xBB; t3 = 0xC2;
+                        } else {
+                            t2 = 0xC3; t3 = 0xC4;
+                        }
+                    } else if (ph == 3) {
+                        t2 = 0xC3; t3 = 0xC4;
+                    } else if (ph == 4) {
+                        t2 = 0xC5; t3 = 0xC6;
+                    }
+                }
+                p = arena_map + ((unsigned int)base_r << 8) + c;
+                p[0] = t0; p[1] = t1;
+                p[256] = t2; p[257] = t3;
+                b13_set_attr_rc(base_r, c, 4);
             }
         }
-        p = arena_map + (19U << 8) + c;
-        p[0] = t0; p[1] = t1;
-        p[256] = t2; p[257] = t3;
-        b13_set_attr_rc(19, c, 4);
     }
 
     /* Pass B4: Continuous Sparkling Kirby Sea (rows 21..25 = screen rows 24..28, Pal 0) */

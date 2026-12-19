@@ -1388,177 +1388,190 @@ def simulate_adventure_stage(stage_data: dict):
                     wanted_pal[fy][c] = 1
                     cell_src[fy][c] = "b13:kirby_slope"
 
-        # Pass B1: Forest-eligible 2-col blocks at rows 19..20 with 2-col breathing room around Sakura/Torii/Walls
-        raw_ok = [_is_2x2_empty(19, bx << 1) for bx in range(nbx)]
-        for_ok = [
-            raw_ok[bx] and (bx == 0 or raw_ok[bx - 1]) and (bx + 1 >= nbx or raw_ok[bx + 1])
-            for bx in range(nbx)
-        ]
-        for bx in range(nbx):
-            if for_ok[bx]:
-                has_nb = (bx > 0 and for_ok[bx - 1]) or (bx + 1 < nbx and for_ok[bx + 1])
-                if not has_nb:
-                    for_ok[bx] = False
-
-        # Pass B2: 6-Mood Scenic Variety Rhythm (Hero Waterfall/Mountains <-> 3-4 Row Forest Hills & Hillside Villages <-> Open Lake Vista!)
+        # Pass B1..B3: Adaptive Multi-Tier Horizon across Coastal (19), Mid-Terrace (17) & High Plateau (15)!
         mtn_kind = 0
-        bx = 0
-        while bx + 2 < nbx:
-            c = bx << 1
-            run = 0
-            while bx + run < nbx and run < 10 and for_ok[bx + run]:
-                run += 1
-            if run < 3 or (bx > 0 and not _is_2x2_empty(17, c - 2)):
-                bx += 1
-                continue
+        for band, base_r in enumerate((19, 17, 15)):
+            r_m2, r_m4, r_m6 = base_r - 2, base_r - 4, base_r - 6
+            roff = base_r - 19
 
-            mood = mtn_kind % 6
+            raw_ok = [
+                _is_2x2_empty(base_r, bx << 1) and (
+                    band == 0 or (
+                        _is_kirby_gnd(amap[base_r + 2][bx << 1]) and
+                        _is_kirby_gnd(amap[base_r + 2][(bx << 1) + 1])
+                    )
+                )
+                for bx in range(nbx)
+            ]
+            for_ok = [
+                raw_ok[bx] and (bx == 0 or raw_ok[bx - 1]) and (bx + 1 >= nbx or raw_ok[bx + 1])
+                for bx in range(nbx)
+            ]
+            for bx in range(nbx):
+                if for_ok[bx]:
+                    has_nb = (bx > 0 and for_ok[bx - 1]) or (bx + 1 < nbx and for_ok[bx + 1])
+                    if not has_nb:
+                        for_ok[bx] = False
 
-            if mood == 5 and run >= 4:
-                for i in range(3):
-                    for_ok[bx + i] = False
-                mtn_kind += 1
-                bx += 4
-                continue
-
-            if mood == 2:
-                mtn_kind += 1
-                bx += (5 if run > 5 else run) + 1
-                continue
-
-            if mood in (1, 3):
-                hw = 4 if run >= 6 else 2
-                hx = bx + (1 if run > hw else 0)
-                hc = hx << 1
-                if (_span_clear(17, hc, hw) and
-                    (hx == 0 or _is_2x2_empty(17, hc - 2)) and
-                    (hx + hw >= nbx or _is_2x2_empty(17, hc + (hw << 1)))):
-                    for i in range(hw):
-                        xc = hc + (i << 1)
-                        t0 = 0xB2 if i == 0 else 0xAE
-                        t1 = 0xB3 if (i + 1 == hw) else 0xAE
-                        t2, t3 = 0xAF, 0xB1
-                        if mood == 1 and hw >= 4:
-                            if i == 1:
-                                t0, t2, t3 = 0xBA, 0xBB, 0xC2
-                            elif i == 2:
-                                t2, t3 = 0xC3, 0xC4
-                        elif mood == 1 and i == 0:
-                            t2, t3 = 0xBC, 0xC2
-                        _put_2x2(17, xc, (t0, t1, t2, t3), 1, "b12:v6_hill_sky")
-                    mtn_kind += 1
-                    bx = hx + hw + 2
+            bx = 0
+            while bx + 2 < nbx:
+                c = bx << 1
+                run = 0
+                while bx + run < nbx and run < 10 and for_ok[bx + run]:
+                    run += 1
+                if run < 3 or (bx > 0 and not _is_2x2_empty(r_m2, c - 2)):
+                    bx += 1
                     continue
 
-            if (run >= 10 and (bx + 10 >= nbx or _is_2x2_empty(17, c + 20)) and
-                _span_clear(17, c, 10) and _span_clear(15, c, 10) and
-                _span_clear(13, c, 10) and _is_2x2_empty(11, c + 14)):
-                amap[12][c + 14] = 0xCB; amap[12][c + 15] = 0xCC
-                set_pal(11, c + 14, 0)
-                wanted_pal[12][c + 14] = 0; cell_src[12][c + 14] = "b12:v6_mega"
-                wanted_pal[12][c + 15] = 0; cell_src[12][c + 15] = "b12:v6_mega"
-                for rr, arr in ((13, mega_r13), (14, mega_r14), (15, mega_r15), (16, mega_r16)):
-                    _put_row_span(rr, c, arr, 0, "b12:v6_mega")
-                for rr, arr in ((17, mega_r17), (18, mega_r18)):
-                    for i, tv in enumerate(arr):
-                        pal_i = 1 if (2 <= i <= 7 or 10 <= i <= 17) else 0
-                        amap[rr][c + i] = tv
-                        wanted_pal[rr][c + i] = pal_i
-                        cell_src[rr][c + i] = "b12:v6_hill" if pal_i == 1 else "b12:v6_mega"
-                        if not (i & 1):
-                            set_pal(rr, c + i, pal_i)
-                _put_2x2(19, c + 8, (0x3F, 0x2B, 0x2C, 0x2F), 0, "b12:v6_waterfall")
-                for_ok[bx + 4] = False
-                mtn_kind += 1
-                bx += 12
-                continue
+                mood = mtn_kind % (6 if band == 0 else 5)
 
-            if (run >= 4 and (bx + 4 >= nbx or _is_2x2_empty(17, c + 8)) and
-                _span_clear(17, c, 4) and _span_clear(15, c, 4) and
-                _is_2x2_empty(13, c + 2) and _is_2x2_empty(13, c + 4)):
-                _put_row_span(14, c, med_alp_r14 if mood == 4 else med_fuji_r14, 0, "b12:v6_med")
-                _put_row_span(15, c, med_alp_r15 if mood == 4 else med_fuji_r15, 0, "b12:v6_med")
-                _put_row_span(16, c, med_r16, 0, "b12:v6_med")
-                for rr, arr in ((17, med_r17), (18, med_r18)):
-                    for i, tv in enumerate(arr):
-                        pal_i = 1 if (2 <= i <= 5) else 0
-                        amap[rr][c + i] = tv
-                        wanted_pal[rr][c + i] = pal_i
-                        cell_src[rr][c + i] = "b12:v6_hill" if pal_i == 1 else "b12:v6_med"
-                        if not (i & 1):
-                            set_pal(rr, c + i, pal_i)
-                mtn_kind += 1
-                bx += 6
-                continue
+                if band == 0 and mood == 5 and run >= 4:
+                    for i in range(3):
+                        for_ok[bx + i] = False
+                    mtn_kind += 1
+                    bx += 4
+                    continue
 
-            if _span_clear(17, c, 3) and (bx + 3 >= nbx or _is_2x2_empty(17, c + 6)):
-                use_alp = (mood == 4)
-                if not use_alp and not _is_2x2_empty(15, c + 2):
-                    use_alp = 1
-                if not use_alp:
-                    amap[16][c + 2] = 0xCB; amap[16][c + 3] = 0xCC
-                    set_pal(15, c + 2, 0)
-                    wanted_pal[16][c + 2] = 0; cell_src[16][c + 2] = "b12:v6_mtn"
-                    wanted_pal[16][c + 3] = 0; cell_src[16][c + 3] = "b12:v6_mtn"
-                    r17 = (0x00, 0xCD, 0xCE, 0xCF, 0xD0, 0x00)
-                else:
-                    r17 = (0x00, 0xD1, 0xD2, 0xD1, 0xD0, 0x00)
-                r18 = (0xCD, 0x01, 0x01, 0x01, 0x01, 0xD0)
-                for dc in range(6):
-                    if r17[dc]:
-                        amap[17][c + dc] = r17[dc]
-                        wanted_pal[17][c + dc] = 0
-                        cell_src[17][c + dc] = "b12:v6_mtn"
-                    amap[18][c + dc] = r18[dc]
-                    wanted_pal[18][c + dc] = 0
-                    cell_src[18][c + dc] = "b12:v6_mtn"
-                set_pal(17, c, 0); set_pal(17, c + 2, 0); set_pal(17, c + 4, 0)
-                mtn_kind += 1
-                bx += 5
-            else:
-                bx += 1
+                if mood == 2:
+                    mtn_kind += 1
+                    bx += (5 if run > 5 else run) + 1
+                    continue
 
-        # Pass B3: Seamless Emerald Horizon Forest + Villages Stamped Directly On Forest (rows 19..20, Pal 1)
-        for bx in range(nbx):
-            if not for_ok[bx]:
-                continue
-            c = bx << 1
-            is_l = (bx == 0 or not for_ok[bx - 1])
-            is_r = (bx + 1 >= nbx or not for_ok[bx + 1])
-            u0, u1 = amap[18][c], amap[18][c + 1]
-            up0, up1 = _is_upper_for(u0), _is_upper_for(u1)
+                if mood in (1, 3):
+                    hw = 4 if run >= 6 else 2
+                    hx = bx + (1 if run > hw else 0)
+                    hc = hx << 1
+                    if (_span_clear(r_m2, hc, hw) and
+                        (hx == 0 or _is_2x2_empty(r_m2, hc - 2)) and
+                        (hx + hw >= nbx or _is_2x2_empty(r_m2, hc + (hw << 1)))):
+                        for i in range(hw):
+                            xc = hc + (i << 1)
+                            t0 = 0xB2 if i == 0 else 0xAE
+                            t1 = 0xB3 if (i + 1 == hw) else 0xAE
+                            t2, t3 = 0xAF, 0xB1
+                            if mood == 1 and hw >= 4:
+                                if i == 1:
+                                    t0, t2, t3 = 0xBA, 0xBB, 0xC2
+                                elif i == 2:
+                                    t2, t3 = 0xC3, 0xC4
+                            elif mood == 1 and i == 0:
+                                t2, t3 = 0xBC, 0xC2
+                            _put_2x2(r_m2, xc, (t0, t1, t2, t3), 1, "b13:v6_hill_sky")
+                        mtn_kind += 1
+                        bx = hx + hw + 2
+                        continue
 
-            if up0:          t0 = 0xB1
-            elif u0 == 0xCD: t0 = 0xB6
-            elif u0 == 0xD0: t0 = 0xB7
-            elif u0:         t0 = 0xB0
-            elif is_l:       t0 = 0xB2
-            else:            t0 = 0xAE
+                if (band == 0 and run >= 10 and
+                    not _is_kirby_gnd(amap[21][c + 8]) and not _is_kirby_gnd(amap[21][c + 9]) and
+                    (bx + 10 >= nbx or _is_2x2_empty(17, c + 20)) and
+                    _span_clear(17, c, 10) and _span_clear(15, c, 10) and
+                    _span_clear(13, c, 10) and _is_2x2_empty(11, c + 14)):
+                    amap[12][c + 14] = 0xCB; amap[12][c + 15] = 0xCC
+                    set_pal(11, c + 14, 0)
+                    wanted_pal[12][c + 14] = 0; cell_src[12][c + 14] = "b13:v6_mega"
+                    wanted_pal[12][c + 15] = 0; cell_src[12][c + 15] = "b13:v6_mega"
+                    for rr, arr in ((13, mega_r13), (14, mega_r14), (15, mega_r15), (16, mega_r16)):
+                        _put_row_span(rr, c, arr, 0, "b13:v6_mega")
+                    for rr, arr in ((17, mega_r17), (18, mega_r18)):
+                        for i, tv in enumerate(arr):
+                            pal_i = 1 if (2 <= i <= 7 or 10 <= i <= 17) else 0
+                            amap[rr][c + i] = tv
+                            wanted_pal[rr][c + i] = pal_i
+                            cell_src[rr][c + i] = "b13:v6_hill" if pal_i == 1 else "b13:v6_mega"
+                            if not (i & 1):
+                                set_pal(rr, c + i, pal_i)
+                    _put_2x2(19, c + 8, (0x3F, 0x2B, 0x2C, 0x2F), 0, "b13:v6_waterfall")
+                    for_ok[bx + 4] = False
+                    mtn_kind += 1
+                    bx += 12
+                    continue
 
-            if up1:          t1 = 0xAF
-            elif u1 == 0xCD: t1 = 0xB6
-            elif u1 == 0xD0: t1 = 0xB7
-            elif u1:         t1 = 0xB0
-            elif is_r:       t1 = 0xB3
-            else:            t1 = 0xAE
+                if (run >= 4 and (bx + 4 >= nbx or _is_2x2_empty(r_m2, c + 8)) and
+                    _span_clear(r_m2, c, 4) and _span_clear(r_m4, c, 4) and
+                    _is_2x2_empty(r_m6, c + 2) and _is_2x2_empty(r_m6, c + 4)):
+                    _put_row_span(14 + roff, c, med_alp_r14 if mood == 4 else med_fuji_r14, 0, "b13:v6_med")
+                    _put_row_span(15 + roff, c, med_alp_r15 if mood == 4 else med_fuji_r15, 0, "b13:v6_med")
+                    _put_row_span(16 + roff, c, med_r16, 0, "b13:v6_med")
+                    for rr, arr in ((17 + roff, med_r17), (18 + roff, med_r18)):
+                        for i, tv in enumerate(arr):
+                            pal_i = 1 if (2 <= i <= 5) else 0
+                            amap[rr][c + i] = tv
+                            wanted_pal[rr][c + i] = pal_i
+                            cell_src[rr][c + i] = "b13:v6_hill" if pal_i == 1 else "b13:v6_med"
+                            if not (i & 1):
+                                set_pal(rr, c + i, pal_i)
+                    mtn_kind += 1
+                    bx += 6
+                    continue
 
-            t2, t3 = 0xB8, 0xB9
-            if not is_l and not is_r:
-                ph = bx & 7
-                if ph == 1:
-                    t2, t3 = 0xBC, 0xC2
-                elif ph == 2:
-                    if up0:
-                        t0, t2, t3 = 0x26, 0xBB, 0xC2
-                    elif not u0:
-                        t0, t2, t3 = 0xBA, 0xBB, 0xC2
+                if _span_clear(r_m2, c, 3) and (bx + 3 >= nbx or _is_2x2_empty(r_m2, c + 6)):
+                    use_alp = (mood == 4)
+                    if not use_alp and not _is_2x2_empty(r_m4, c + 2):
+                        use_alp = 1
+                    if not use_alp:
+                        amap[base_r - 3][c + 2] = 0xCB; amap[base_r - 3][c + 3] = 0xCC
+                        set_pal(r_m4, c + 2, 0)
+                        wanted_pal[base_r - 3][c + 2] = 0; cell_src[base_r - 3][c + 2] = "b13:v6_mtn"
+                        wanted_pal[base_r - 3][c + 3] = 0; cell_src[base_r - 3][c + 3] = "b13:v6_mtn"
+                        r_top = (0x00, 0xCD, 0xCE, 0xCF, 0xD0, 0x00)
                     else:
+                        r_top = (0x00, 0xD1, 0xD2, 0xD1, 0xD0, 0x00)
+                    r_bot = (0xCD, 0x01, 0x01, 0x01, 0x01, 0xD0)
+                    for dc in range(6):
+                        if r_top[dc]:
+                            amap[r_m2][c + dc] = r_top[dc]
+                            wanted_pal[r_m2][c + dc] = 0
+                            cell_src[r_m2][c + dc] = "b13:v6_mtn"
+                        amap[base_r - 1][c + dc] = r_bot[dc]
+                        wanted_pal[base_r - 1][c + dc] = 0
+                        cell_src[base_r - 1][c + dc] = "b13:v6_mtn"
+                    set_pal(r_m2, c, 0); set_pal(r_m2, c + 2, 0); set_pal(r_m2, c + 4, 0)
+                    mtn_kind += 1
+                    bx += 5
+                else:
+                    bx += 1
+
+            # Pass B3: Seamless Pine Forest + Villages Stamped On Forest (rows base_r..base_r+1, Pal 1)
+            for bx in range(nbx):
+                if not for_ok[bx]:
+                    continue
+                c = bx << 1
+                is_l = (bx == 0 or not for_ok[bx - 1])
+                is_r = (bx + 1 >= nbx or not for_ok[bx + 1])
+                u0, u1 = amap[base_r - 1][c], amap[base_r - 1][c + 1]
+                up0, up1 = _is_upper_for(u0), _is_upper_for(u1)
+
+                if up0:          t0 = 0xB1
+                elif u0 == 0xCD: t0 = 0xB6
+                elif u0 == 0xD0: t0 = 0xB7
+                elif u0:         t0 = 0xB0
+                elif is_l:       t0 = 0xB2
+                else:            t0 = 0xAE
+
+                if up1:          t1 = 0xAF
+                elif u1 == 0xCD: t1 = 0xB6
+                elif u1 == 0xD0: t1 = 0xB7
+                elif u1:         t1 = 0xB0
+                elif is_r:       t1 = 0xB3
+                else:            t1 = 0xAE
+
+                t2, t3 = 0xB8, 0xB9
+                if not is_l and not is_r:
+                    ph = bx & 7
+                    if ph == 1:
+                        t2, t3 = 0xBC, 0xC2
+                    elif ph == 2:
+                        if up0:
+                            t0, t2, t3 = 0x26, 0xBB, 0xC2
+                        elif not u0:
+                            t0, t2, t3 = 0xBA, 0xBB, 0xC2
+                        else:
+                            t2, t3 = 0xC3, 0xC4
+                    elif ph == 3:
                         t2, t3 = 0xC3, 0xC4
-                elif ph == 3:
-                    t2, t3 = 0xC3, 0xC4
-                elif ph == 4:
-                    t2, t3 = 0xC5, 0xC6
-            _put_2x2(19, c, (t0, t1, t2, t3), 1, "b12:v6_forest")
+                    elif ph == 4:
+                        t2, t3 = 0xC5, 0xC6
+                _put_2x2(base_r, c, (t0, t1, t2, t3), 1, "b13:v6_forest")
 
         # Pass B4: Continuous Sparkling Kirby Sea (rows 21..25, Pal 0)
         for c in range(0, max_c, 2):

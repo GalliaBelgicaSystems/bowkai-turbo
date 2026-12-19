@@ -134,80 +134,104 @@
     },
     {
       "stamp": "el:big_cherry_tree",
-      "x": 32,
+      "x": 36,
       "y": 17,
       "pal": 3
     },
     {
       "stamp": "el:big_cherry_tree",
-      "x": 68,
+      "x": 82,
       "y": 17,
       "pal": 3
     },
     {
       "stamp": "el:big_cherry_tree",
-      "x": 90,
+      "x": 136,
       "y": 17,
       "pal": 3
     },
     {
       "stamp": "el:big_cherry_tree",
-      "x": 118,
-      "y": 17,
-      "pal": 3
-    },
-    {
-      "stamp": "el:big_cherry_tree",
-      "x": 156,
+      "x": 168,
       "y": 17,
       "pal": 3
     },
     {
       "stamp": "el:cloud_wide",
       "x": 6,
-      "y": 3,
+      "y": 2,
       "pal": 0
     },
     {
       "stamp": "el:cloud_compact",
-      "x": 32,
+      "x": 22,
       "y": 5,
       "pal": 0
     },
     {
       "stamp": "el:cloud_wide",
+      "x": 36,
+      "y": 3,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_compact",
       "x": 58,
-      "y": 3,
-      "pal": 0
-    },
-    {
-      "stamp": "el:cloud_compact",
-      "x": 84,
-      "y": 3,
+      "y": 2,
       "pal": 0
     },
     {
       "stamp": "el:cloud_wide",
-      "x": 110,
+      "x": 72,
+      "y": 4,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_compact",
+      "x": 90,
+      "y": 2,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_wide",
+      "x": 106,
       "y": 5,
       "pal": 0
     },
     {
       "stamp": "el:cloud_compact",
-      "x": 136,
+      "x": 124,
       "y": 3,
       "pal": 0
     },
     {
       "stamp": "el:cloud_wide",
+      "x": 144,
+      "y": 2,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_compact",
       "x": 162,
+      "y": 5,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_wide",
+      "x": 178,
       "y": 3,
       "pal": 0
     },
     {
       "stamp": "el:cloud_compact",
-      "x": 188,
-      "y": 5,
+      "x": 206,
+      "y": 2,
+      "pal": 0
+    },
+    {
+      "stamp": "el:cloud_wide",
+      "x": 218,
+      "y": 3,
       "pal": 0
     }
   ],

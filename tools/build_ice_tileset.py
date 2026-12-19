@@ -260,54 +260,55 @@ def build_tiles() -> dict[int, bytes]:
     tiles[0x68] = parse_tile(ice_pillar)
 
     # ------------------------------------------------------------------
-    # 0x69..0x6C: Breakable Frosted Cracked Brick Wall (2x2, Pal 3)
-    #   Warm chestnut/amber masonry with pure white (3) frost ledges &
-    #   crisp mortar cracks so breakables pop immediately against ice!
+    # 0x69..0x6C: Self-Contained Full 8x8 Frosted Cracked Brick Blocks (Pal 3)
+    #   Every single 8x8 tile is a complete, fully framed warm frosted brick
+    #   block (never cut-off half-bricks!) with snow-white frost highlights (3),
+    #   warm amber brick body (2), and crisp dark cracks/mortar (1).
     # ------------------------------------------------------------------
-    brk_tl = [
+    brk_a = [
         "13333331",
-        "12222221",
         "12221221",
+        "12212221",
         "11111111",
-        "22213333",
-        "22212222",
-        "22212212",
-        "11111111",
-    ]
-    brk_tr = [
-        "33333321",
-        "22222221",
-        "22122221",
-        "11111111",
-        "33133321",
-        "22122221",
-        "22122221",
+        "13313331",
+        "12212221",
+        "12212121",
         "11111111",
     ]
-    brk_bl = [
-        "13333313",
-        "12222212",
-        "12212212",
+    brk_b = [
+        "13331331",
+        "12221221",
+        "12121221",
         "11111111",
         "13333331",
-        "12222221",
+        "12212221",
         "12221221",
         "11111111",
     ]
-    brk_br = [
-        "33333321",
-        "22222221",
-        "22212221",
+    brk_c = [
+        "13313331",
+        "12212221",
+        "12212121",
         "11111111",
-        "33313321",
-        "22212221",
-        "22212221",
+        "13333331",
+        "12221221",
+        "12122221",
         "11111111",
     ]
-    tiles[0x69] = parse_tile(brk_tl)
-    tiles[0x6A] = parse_tile(brk_tr)
-    tiles[0x6B] = parse_tile(brk_bl)
-    tiles[0x6C] = parse_tile(brk_br)
+    brk_d = [
+        "13333331",
+        "12122221",
+        "12212221",
+        "11111111",
+        "13331331",
+        "12221221",
+        "12211221",
+        "11111111",
+    ]
+    tiles[0x69] = parse_tile(brk_a)
+    tiles[0x6A] = parse_tile(brk_b)
+    tiles[0x6B] = parse_tile(brk_c)
+    tiles[0x6C] = parse_tile(brk_d)
 
     # ------------------------------------------------------------------
     # 0x6D..0x70 + 0xAE..0xB1: Snow-Capped Warm Wooden One-Way Bridge

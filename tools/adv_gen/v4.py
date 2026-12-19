@@ -752,18 +752,18 @@ def _v4_breach_tunnel_sprint(ctx: CtxV4) -> int:
     for dx in range(5, wall_dx - 3, 4):
         ctx.crumble(dx, min(wall_dx - 4, dx + 2), r)
     ctx.floor(wall_dx - 3, w - 1, r)
-    for dr in range(1, 4):
-        ctx.put(r - dr, wall_dx, "*")
-    for dr in range(4, 6):
-        if r - dr >= ctx.r_min - 2:
-            ctx.put(r - dr, wall_dx, "%")
+    # Real sealed tunnel ceiling above the '*' bulkhead so player must blast through (never a jumpable 3-tile stub!)
+    if r - 5 >= ctx.r_min:
+        ctx.deck(max(wall_dx - 2, 4), min(w - 2, wall_dx + 2), r - 5, thick=2, top="#", fill="%")
+        for dr in range(1, 4):
+            ctx.put(r - dr, wall_dx, "*")
     if ctx.allow_ninjas and w - wall_dx >= 6:
         ctx.ninja(w - 2, r)
     return r
 
 
 def _v4_air_breach_chasm(ctx: CtxV4) -> int:
-    """Mid-chasm hanging '*' curtain over void: shoot at jump apex and dash through the blast hole!"""
+    """Mid-chasm hanging '*' curtain sealed to the ceiling over void: shoot at jump apex and dash through!"""
     r = ctx.r
     w = ctx.width
     gap = 6
@@ -772,11 +772,11 @@ def _v4_air_breach_chasm(ctx: CtxV4) -> int:
     ctx.floor(0, t0 - 1, r)
     ctx.pit_spikes(t0, t0 + gap - 1)
     top_cap = max(3, ctx.r_min - 1)
-    for dr in range(0, 6):
+    for dr in range(0, 5):
         if r - dr > top_cap:
             ctx.put(r - dr, wall_dx, "*")
-    if r - 6 >= top_cap:
-        ctx.put(r - 6, wall_dx, "%")
+    for rr in range(top_cap, max(top_cap, r - 4)):
+        ctx.put(rr, wall_dx, "%")
     ctx.floor(t0 + gap, w - 1, r)
     ctx.archer(w - 2, r, perch=2)
     return r
@@ -1085,10 +1085,10 @@ def _v4_easy_crumble_breach(ctx: CtxV4) -> int:
     ctx.crumble(5, 7, r)
     wall_dx = max(12, w - 5)
     ctx.floor(9, w - 1, r)
-    for dr in range(1, 4):
-        ctx.put(r - dr, wall_dx, "*")
-    if r - 4 >= ctx.r_min:
-        ctx.put(r - 4, wall_dx, "%")
+    if r - 5 >= ctx.r_min:
+        ctx.deck(max(10, wall_dx - 2), min(w - 2, wall_dx + 2), r - 5, thick=2, top="#", fill="%")
+        for dr in range(1, 4):
+            ctx.put(r - dr, wall_dx, "*")
     ctx.slime(wall_dx + 1, w - 1, r)
     return r
 

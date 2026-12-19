@@ -474,14 +474,71 @@ export const App: React.FC = () => {
     }
   };
 
+  // Remove any foreground custom-element bg_stamps whose cells overlap the painted cell set
+  // so painting a new tile on top of an existing element actually replaces/deletes the old one.
+  const pruneOverlappingFgStamps = (
+    prev: ArenaData,
+    paintedCells: Set<string>,
+    nextRows: string[]
+  ): { bg_stamps?: BgStampPlacement[]; rows: string[] } => {
+    const cur = prev.bg_stamps;
+    if (!cur || cur.length === 0 || paintedCells.size === 0) return { bg_stamps: cur, rows: nextRows };
+    const effTheme = getEffectiveTheme(prev);
+    const kept: BgStampPlacement[] = [];
+    const removed: BgStampPlacement[] = [];
+    for (const st of cur) {
+      const sdef = getStampOrElement(st.stamp, effTheme);
+      const isFg = Boolean(sdef && sdef.isCustomElement && sdef.role !== 'decor');
+      if (!isFg) {
+        kept.push(st);
+        continue;
+      }
+      const cells: Array<[number, number]> =
+        sdef && sdef.cells.length > 0
+          ? sdef.cells.map(([dx, dy]) => [st.x + dx, st.y + dy])
+          : [[st.x, st.y]];
+      if (cells.some(([cx, cy]) => paintedCells.has(`${cx},${cy}`))) {
+        removed.push(st);
+      } else {
+        kept.push(st);
+      }
+    }
+    if (removed.length === 0) return { bg_stamps: cur, rows: nextRows };
+    const grid = nextRows.map((r) => r.split(''));
+    const gridCols = grid[0]?.length || ARENA_COLS;
+    const gridRows = grid.length;
+    for (const st of removed) {
+      const sdef = getStampOrElement(st.stamp, effTheme);
+      const cellCols = getStampCollisionCells(sdef);
+      for (const [dx, dy, ch] of cellCols) {
+        const cx = st.x + dx;
+        const cy = st.y + dy;
+        if (
+          !paintedCells.has(`${cx},${cy}`) &&
+          cx >= 0 &&
+          cx < gridCols &&
+          cy >= 0 &&
+          cy < gridRows &&
+          grid[cy][cx] === ch
+        ) {
+          grid[cy][cx] = '.';
+        }
+      }
+    }
+    return { bg_stamps: kept, rows: grid.map((r) => r.join('')) };
+  };
+
   // Painting mutators
   const paintCell = useCallback((x: number, y: number, ch: string) => {
     setArena((prev) => {
       const row = prev.rows[y];
-      if (!row || x < 0 || x >= row.length || row[x] === ch) return prev;
+      if (!row || x < 0 || x >= row.length) return prev;
+      const painted = new Set<string>([`${x},${y}`]);
       const nextRows = [...prev.rows];
       nextRows[y] = row.slice(0, x) + ch + row.slice(x + 1);
-      return { ...prev, rows: nextRows };
+      const pruned = pruneOverlappingFgStamps(prev, painted, nextRows);
+      if (row[x] === ch && pruned.bg_stamps === prev.bg_stamps) return prev;
+      return { ...prev, rows: pruned.rows, ...(pruned.bg_stamps !== undefined ? { bg_stamps: pruned.bg_stamps } : {}) };
     });
     setIsDirty(true);
   }, []);
@@ -495,11 +552,14 @@ export const App: React.FC = () => {
       const minY = Math.max(0, Math.min(y0, y1));
       const maxY = Math.min(gridRows - 1, Math.max(y0, y1));
       const nextRows = [...prev.rows];
+      const painted = new Set<string>();
       for (let r = minY; r <= maxY; r++) {
         const span = ch.repeat(maxX - minX + 1);
         nextRows[r] = nextRows[r].slice(0, minX) + span + nextRows[r].slice(maxX + 1);
+        for (let c = minX; c <= maxX; c++) painted.add(`${c},${r}`);
       }
-      return { ...prev, rows: nextRows };
+      const pruned = pruneOverlappingFgStamps(prev, painted, nextRows);
+      return { ...prev, rows: pruned.rows, ...(pruned.bg_stamps !== undefined ? { bg_stamps: pruned.bg_stamps } : {}) };
     });
     setIsDirty(true);
   }, []);
@@ -511,15 +571,18 @@ export const App: React.FC = () => {
       const target = prev.rows[sy]?.[sx];
       if (!target || target === newCh) return prev;
       const grid = prev.rows.map((r) => r.split(''));
+      const painted = new Set<string>();
       const queue: Array<[number, number]> = [[sx, sy]];
       while (queue.length > 0) {
         const [x, y] = queue.pop()!;
         if (x < 0 || x >= gridCols || y < 0 || y >= gridRows) continue;
         if (grid[y][x] !== target) continue;
         grid[y][x] = newCh;
+        painted.add(`${x},${y}`);
         queue.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
       }
-      return { ...prev, rows: grid.map((r) => r.join('')) };
+      const pruned = pruneOverlappingFgStamps(prev, painted, grid.map((r) => r.join('')));
+      return { ...prev, rows: pruned.rows, ...(pruned.bg_stamps !== undefined ? { bg_stamps: pruned.bg_stamps } : {}) };
     });
     setIsDirty(true);
   }, []);
@@ -651,25 +714,66 @@ export const App: React.FC = () => {
         const nextSky = prev.sky ?? (nextTheme === 'japan' ? '0x21' : undefined);
         const cur = [...(prev.bg_stamps ?? [])];
         const isAdvStage = editorMode === 'adventure' || prev.mode === 'adventure';
-        const nextRows = cellCols.length > 0 ? prev.rows.map((r) => r.split('')) : null;
+        const newIsFg = Boolean(sdef.isCustomElement && sdef.role !== 'decor');
+        const nextRows = prev.rows.map((r) => r.split(''));
+        let rowsChanged = false;
         let placedAny = false;
         const addOne = (px: number, py: number) => {
-          const dup = cur.findIndex((s) => s.stamp === stampId && s.x === px && s.y === py);
-          if (dup >= 0) {
-            cur[dup] = { stamp: stampId, x: px, y: py, pal };
-            placedAny = true;
-          } else if (isAdvStage || cur.length < MAX_BG_STAMPS) {
+          // Compute cells occupied by the newly placed stamp/element
+          const newCells = new Set<string>();
+          if (sdef.cells.length > 0) {
+            for (const [dx, dy] of sdef.cells) newCells.add(`${px + dx},${py + dy}`);
+          } else {
+            for (let dy = 0; dy < sdef.h; dy++) {
+              for (let dx = 0; dx < sdef.w; dx++) newCells.add(`${px + dx},${py + dy}`);
+            }
+          }
+          // Delete any previously placed stamp that overlaps on the same layer (or exact same origin)
+          for (let i = cur.length - 1; i >= 0; i--) {
+            const old = cur[i];
+            const oldDef = getStampOrElement(old.stamp, effTheme);
+            const oldIsFg = Boolean(oldDef && oldDef.isCustomElement && oldDef.role !== 'decor');
+            const sameOrigin = old.x === px && old.y === py;
+            let overlaps = false;
+            if (oldIsFg === newIsFg) {
+              if (oldDef && oldDef.cells.length > 0) {
+                overlaps = oldDef.cells.some(([dx, dy]) => newCells.has(`${old.x + dx},${old.y + dy}`));
+              } else {
+                const ow = oldDef?.w ?? 1;
+                const oh = oldDef?.h ?? 1;
+                for (let dy = 0; dy < oh && !overlaps; dy++) {
+                  for (let dx = 0; dx < ow && !overlaps; dx++) {
+                    if (newCells.has(`${old.x + dx},${old.y + dy}`)) overlaps = true;
+                  }
+                }
+              }
+            }
+            if (sameOrigin || overlaps) {
+              const oldCols = getStampCollisionCells(oldDef);
+              for (const [dx, dy, ch] of oldCols) {
+                const cx = old.x + dx;
+                const cy = old.y + dy;
+                if (cx >= 0 && cx < gridCols && cy >= 0 && cy < gridRows && nextRows[cy][cx] === ch) {
+                  nextRows[cy][cx] = '.';
+                  rowsChanged = true;
+                }
+              }
+              cur.splice(i, 1);
+            }
+          }
+          if (isAdvStage || cur.length < MAX_BG_STAMPS) {
             cur.push({ stamp: stampId, x: px, y: py, pal });
             placedAny = true;
           } else {
             return;
           }
-          if (nextRows) {
+          if (cellCols.length > 0) {
             for (const [dx, dy, ch] of cellCols) {
               const cx = px + dx;
               const cy = py + dy;
               if (cx >= 0 && cx < gridCols && cy >= 0 && cy < gridRows) {
                 nextRows[cy][cx] = ch;
+                rowsChanged = true;
               }
             }
           }
@@ -684,7 +788,7 @@ export const App: React.FC = () => {
         if (!placedAny) return prev;
         return {
           ...prev,
-          ...(nextRows ? { rows: nextRows.map((r) => r.join('')) } : {}),
+          ...(rowsChanged ? { rows: nextRows.map((r) => r.join('')) } : {}),
           theme: nextTheme,
           ...(nextSky ? { sky: nextSky } : {}),
           bg_stamps: cur,

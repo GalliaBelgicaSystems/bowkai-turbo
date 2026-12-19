@@ -12257,8 +12257,8 @@
         ]
       ],
       "baseTheme": "japan",
-      "assignedCount": 44,
-      "uniqueTilesUsed": 148,
+      "assignedCount": 42,
+      "uniqueTilesUsed": 140,
       "maxTileSlots": 170,
       "roleBounds": [
         109,
@@ -12272,12 +12272,12 @@
       "roleUsage": {
         "solid": 3,
         "breakable": 4,
-        "oneway": 8,
+        "oneway": 4,
         "hazard": 18,
         "slope_l": 1,
         "slope_r": 1,
         "ladder": 4,
-        "decor": 109
+        "decor": 105
       },
       "elements": [
         {
@@ -12500,70 +12500,6 @@
               0,
               0,
               112
-            ]
-          ]
-        },
-        {
-          "id": "wood_scaffold_l",
-          "name": "Wood Scaffold Left",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 2,
-          "role": "oneway",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              119
-            ],
-            [
-              1,
-              0,
-              120
-            ],
-            [
-              0,
-              1,
-              234
-            ],
-            [
-              1,
-              1,
-              235
-            ]
-          ]
-        },
-        {
-          "id": "wood_scaffold_r",
-          "name": "Wood Scaffold Right",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 2,
-          "role": "oneway",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              121
-            ],
-            [
-              1,
-              0,
-              122
-            ],
-            [
-              0,
-              1,
-              236
-            ],
-            [
-              1,
-              1,
-              237
             ]
           ]
         },

@@ -128,7 +128,13 @@ export const App: React.FC = () => {
 
   const [isCompiling, setIsCompiling] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
+  const [autoSaveEnabled, setAutoSaveEnabled] = useState(true);
   const [statusMsg, setStatusMsg] = useState<string>('Ready');
+  const isSavingRef = useRef(false);
+  const arenaRevRef = useRef(0);
+  useEffect(() => {
+    arenaRevRef.current += 1;
+  }, [arena]);
 
   // Modals
   const [showNewModal, setShowNewModal] = useState(false);
@@ -289,24 +295,57 @@ export const App: React.FC = () => {
     }
   };
 
-  const saveCurrentLevel = useCallback(async (): Promise<{ success: boolean; path?: string; error?: string }> => {
-    if (editorMode === 'adventure') {
-      const res = await saveAdventureLevel(arena.id, arena);
-      if (res.success) {
-        setArena((prev) => ({ ...prev, has_override: true }));
-        setIsDirty(false);
-        await refreshList();
+  const saveCurrentLevel = useCallback(
+    async (silent = false): Promise<{ success: boolean; path?: string; error?: string }> => {
+      if (isSavingRef.current) return { success: false, error: 'Save already in progress' };
+      isSavingRef.current = true;
+      const revAtStart = arenaRevRef.current;
+      try {
+        if (editorMode === 'adventure') {
+          const res = await saveAdventureLevel(arena.id, arena);
+          if (res.success) {
+            if (!arena.has_override) {
+              setArena((prev) => (prev.has_override ? prev : { ...prev, has_override: true }));
+            }
+            if (arenaRevRef.current === revAtStart) setIsDirty(false);
+            if (!silent) await refreshList();
+          }
+          return res;
+        }
+        const res = await saveArenaToServer(arena, loadedId);
+        if (res.success) {
+          if (loadedId !== arena.id) setLoadedId(arena.id);
+          if (arenaRevRef.current === revAtStart) setIsDirty(false);
+          if (!silent) await refreshList();
+        }
+        return res;
+      } finally {
+        isSavingRef.current = false;
       }
-      return res;
-    }
-    const res = await saveArenaToServer(arena, loadedId);
-    if (res.success) {
-      setLoadedId(arena.id);
-      setIsDirty(false);
-      await refreshList();
-    }
-    return res;
-  }, [editorMode, arena, loadedId, refreshList]);
+    },
+    [editorMode, arena, loadedId, refreshList]
+  );
+
+  // Automatic silent save every 60 seconds whenever there are unsaved changes
+  const autoSaveCtxRef = useRef({ isDirty, isCompiling, activeTab, saveCurrentLevel });
+  autoSaveCtxRef.current = { isDirty, isCompiling, activeTab, saveCurrentLevel };
+  useEffect(() => {
+    if (!autoSaveEnabled) return;
+    const timer = window.setInterval(async () => {
+      const ctx = autoSaveCtxRef.current;
+      if (!ctx.isDirty || ctx.isCompiling || ctx.activeTab !== 'level' || isSavingRef.current) return;
+      try {
+        const res = await ctx.saveCurrentLevel(true);
+        if (res.success) {
+          const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          setStatusMsg(`Auto-saved ${res.path} (${ts})`);
+        }
+      } catch {
+        // Ignore transient auto-save errors; level remains marked dirty for next tick
+      }
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [autoSaveEnabled]);
 
   const handleSave = useCallback(async () => {
     try {
@@ -2168,7 +2207,17 @@ export const App: React.FC = () => {
       </main>
 
       <footer className="status-bar">
-        <span>{statusMsg}</span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+          <span>{statusMsg}</span>
+          <button
+            className={`btn-mini ${autoSaveEnabled ? 'active' : ''}`}
+            onClick={() => setAutoSaveEnabled((v) => !v)}
+            title="Automatically saves unsaved level edits every 60 seconds without interrupting editing"
+            style={{ fontSize: 10, padding: '1px 6px' }}
+          >
+            {autoSaveEnabled ? '⏱️ Auto-save: 60s' : '⏱️ Auto-save: OFF'}
+          </button>
+        </span>
         <span>
           {hoverPos
             ? `Tile (${hoverPos.x}, ${hoverPos.y}) · Screen row ${hoverPos.y + ARENA_ROW_OFF} · Px (${hoverPos.x * 8}, ${hoverPos.y * 8}) · Attr (${hoverPos.x >> 1}, ${(hoverPos.y + ARENA_ROW_OFF) >> 1}) · '${arena.rows[hoverPos.y]?.[hoverPos.x]}' (${hoverInfo?.name}, P${hoverInfo?.pal})`

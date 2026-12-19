@@ -1,4 +1,177 @@
-import { AdvEnemy, AdvHazard, MovingHazard } from './Arena';
+import {
+  ARENA_COLS,
+  ARENA_ROWS,
+  AdvEnemy,
+  AdvHazard,
+  ArenaData,
+  MovingHazard,
+  getEffectiveTheme,
+  getStampOrElement,
+  slotToRole,
+} from './Arena';
+
+export type CellSlopeRole = 0 | 1 | 2 | 3 | 4; // 0=empty, 1=oneway, 2=solid, 3=slope_l ('/'), 4=slope_r ('\')
+
+export interface TerrainSlopeGrid {
+  cols: number;
+  rows: number;
+  hasSlopes: boolean;
+  cells: Uint8Array; // length rows * cols
+}
+
+export function buildTerrainSlopeGrid(arena: ArenaData): TerrainSlopeGrid {
+  const rows = arena.rows.length || arena.height || ARENA_ROWS;
+  const cols = arena.rows[0]?.length || arena.width || ARENA_COLS;
+  const cells = new Uint8Array(rows * cols);
+  let hasSlopes = false;
+
+  for (let r = 0; r < rows; r++) {
+    const rowStr = arena.rows[r] ?? '';
+    const off = r * cols;
+    for (let c = 0; c < cols; c++) {
+      const ch = rowStr[c];
+      if (ch === '#' || ch === '%' || ch === '=' || ch === '|' || ch === '*' || ch === 'I' || ch === 'C') {
+        cells[off + c] = 2;
+      } else if (ch === '-') {
+        cells[off + c] = 1;
+      }
+    }
+  }
+
+  const effTheme = getEffectiveTheme(arena);
+  for (const st of arena.bg_stamps ?? []) {
+    const sdef = getStampOrElement(st.stamp, effTheme);
+    if (!sdef || !sdef.isCustomElement) continue;
+    if (sdef.cellSlots) {
+      for (const [dx, dy, slot] of sdef.cellSlots) {
+        const c = st.x + dx;
+        const r = st.y + dy;
+        if (c < 0 || c >= cols || r < 0 || r >= rows) continue;
+        const role = slotToRole(slot, sdef.roleBounds);
+        if (role === 'slope_l') {
+          cells[r * cols + c] = 3;
+          hasSlopes = true;
+        } else if (role === 'slope_r') {
+          cells[r * cols + c] = 4;
+          hasSlopes = true;
+        } else if (role === 'solid' || role === 'breakable') {
+          cells[r * cols + c] = 2;
+        } else if (role === 'oneway') {
+          cells[r * cols + c] = 1;
+        }
+      }
+    } else if (sdef.role !== 'decor') {
+      const code: CellSlopeRole =
+        sdef.role === 'slope_l'
+          ? 3
+          : sdef.role === 'slope_r'
+          ? 4
+          : sdef.role === 'oneway' || sdef.role === 'bridge'
+          ? 1
+          : sdef.role === 'solid' || sdef.role === 'breakable'
+          ? 2
+          : 0;
+      if (code === 0) continue;
+      if (code === 3 || code === 4) hasSlopes = true;
+      for (const [dx, dy] of sdef.cells) {
+        const c = st.x + dx;
+        const r = st.y + dy;
+        if (c >= 0 && c < cols && r >= 0 && r < rows) {
+          cells[r * cols + c] = code;
+        }
+      }
+    }
+  }
+
+  return { cols, rows, hasSlopes, cells };
+}
+
+/** Exact mirror of crt0.s @fe_chk_sl_slope for a single Wanyudo step at X=ex from current Y=curY. */
+export function stepSlimeSlopeY(ex: number, curY: number, grid: TerrainSlopeGrid): number {
+  if (!grid.hasSlopes) return curY;
+  const cx = Math.floor(ex) + 4;
+  const col = cx >> 3;
+  const subx = cx & 7;
+  if (col < 0 || col >= grid.cols) return curY;
+  const r = Math.floor((curY - 16) / 8);
+  if (r < 0 || r >= grid.rows) return curY;
+
+  const cellAt = (row: number): CellSlopeRole =>
+    row >= 0 && row < grid.rows ? (grid.cells[row * grid.cols + col] as CellSlopeRole) : 0;
+
+  const tAbove = r > 0 ? cellAt(r - 1) : 0;
+  if (tAbove === 3 || tAbove === 4) {
+    const off = tAbove === 3 ? 7 - subx : subx;
+    return (r - 1) * 8 + 16 + off;
+  }
+  const tCurr = cellAt(r);
+  if (tCurr === 3 || tCurr === 4) {
+    const off = tCurr === 3 ? 7 - subx : subx;
+    return r * 8 + 16 + off;
+  }
+  const tBelow = cellAt(r + 1);
+  if (tBelow === 3 || tBelow === 4) {
+    const off = tBelow === 3 ? 7 - subx : subx;
+    return (r + 1) * 8 + 16 + off;
+  }
+
+  // Flat ground transitions off slopes
+  if (tCurr === 1 || tCurr === 2) {
+    if (r === 0 || tAbove !== 2) {
+      return r * 8 + 16;
+    }
+    return curY;
+  }
+  if ((tBelow === 1 || tBelow === 2) && r + 1 < grid.rows) {
+    return (r + 1) * 8 + 16;
+  }
+  return curY;
+}
+
+/**
+ * Compute per-pixel Y profile for a Wanyudo patrolling [lo..hi], propagating outward from en.x
+ * in 2px steps just like _fast_adv_enemies_b5.
+ */
+export function buildSlimeYProfile(
+  en: AdvEnemy,
+  grid?: TerrainSlopeGrid | null
+): { lo: number; hi: number; ys: Float32Array } | null {
+  if (!grid || !grid.hasSlopes || en.kind !== 1 || en.maxx <= en.minx) return null;
+  const lo = Math.floor(Math.min(en.minx, en.maxx));
+  const hi = Math.ceil(Math.max(en.minx, en.maxx));
+  const len = hi - lo + 1;
+  if (len <= 1 || len > 4096) return null;
+  const ys = new Float32Array(len);
+  const startX = Math.max(lo, Math.min(hi, Math.round(en.x)));
+  const startIdx = startX - lo;
+  let yCur = stepSlimeSlopeY(startX, en.y, grid);
+  ys[startIdx] = yCur;
+  // Walk right from startX to hi
+  for (let x = startX + 1; x <= hi; x++) {
+    yCur = stepSlimeSlopeY(x, yCur, grid);
+    ys[x - lo] = yCur;
+  }
+  // Walk left from startX to lo
+  yCur = ys[startIdx];
+  for (let x = startX - 1; x >= lo; x--) {
+    yCur = stepSlimeSlopeY(x, yCur, grid);
+    ys[x - lo] = yCur;
+  }
+  return { lo, hi, ys };
+}
+
+export function lookupProfileY(
+  profile: { lo: number; hi: number; ys: Float32Array } | null,
+  x: number,
+  fallbackY: number
+): number {
+  if (!profile) return fallbackY;
+  const f = Math.max(0, Math.min(profile.ys.length - 1, x - profile.lo));
+  const i0 = Math.floor(f);
+  const i1 = Math.min(profile.ys.length - 1, i0 + 1);
+  const t = f - i0;
+  return profile.ys[i0] * (1 - t) + profile.ys[i1] * t;
+}
 
 export interface PatrolSample {
   /** Current simulated NES pixel X (top-left for enemies, center for firebar/saw) */
@@ -91,7 +264,11 @@ export function batBobOffset(elapsedSec: number): number {
 /**
  * Sample an Adventure enemy's real-time position & state at `elapsedSec` seconds.
  */
-export function sampleEnemyPatrol(en: AdvEnemy, elapsedSec: number): PatrolSample {
+export function sampleEnemyPatrol(
+  en: AdvEnemy,
+  elapsedSec: number,
+  slimeProfile?: { lo: number; hi: number; ys: Float32Array } | null
+): PatrolSample {
   const lo = Math.min(en.minx, en.maxx);
   const hi = Math.max(en.minx, en.maxx);
   const hasRange = hi > lo;
@@ -216,14 +393,14 @@ export function sampleEnemyPatrol(en: AdvEnemy, elapsedSec: number): PatrolSampl
     };
   }
 
-  // Kind 1 (default): Wanyudo / Slime — horizontal patrol 60 px/sec (2px every 2 frames)
+  // Kind 1 (default): Wanyudo / Slime — horizontal patrol 60 px/sec (2px every 2 frames) + 45-deg slope following
   if (!hasRange) {
     return { x: en.x, y: en.y, dir: en.vx > 0 ? 1 : -1, vertical: false };
   }
   const { pos, dir } = pingPong(en.x, lo, hi, en.vx, 60, elapsedSec);
   return {
     x: pos,
-    y: en.y,
+    y: lookupProfileY(slimeProfile ?? null, pos, en.y),
     dir,
     vertical: false,
   };

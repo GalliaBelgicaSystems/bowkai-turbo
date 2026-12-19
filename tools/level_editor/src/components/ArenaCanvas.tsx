@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ADV_ENEMY_CATALOG,
   ADV_ENEMY_LABELS,
@@ -27,8 +27,11 @@ import {
 } from '../model/Arena';
 import {
   batBobOffset,
+  buildSlimeYProfile,
+  buildTerrainSlopeGrid,
   enemyHasPatrolBounds,
   isVerticalBat,
+  lookupProfileY,
   sampleEnemyPatrol,
   sampleHazardPatrol,
   sampleMpHazardPatrol,
@@ -189,6 +192,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   const cellPx = 8 * zoom;
   const widthPx = gridCols * cellPx;
   const heightPx = totalNesRows * cellPx;
+
+  const slopeGrid = useMemo(
+    () => (isAdv ? buildTerrainSlopeGrid(arena) : null),
+    [isAdv, arena.rows, arena.bg_stamps, arena.theme]
+  );
 
   const effectiveTheme: BgThemeId = getEffectiveTheme(arena);
   const stampTheme: BgThemeId = effectiveTheme === 'classic' ? 'japan' : effectiveTheme;
@@ -1003,6 +1011,23 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 if (s === 0) ctx.moveTo(px, py);
                 else ctx.lineTo(px, py);
               }
+            } else if (en.kind === 1 && slopeGrid?.hasSlopes) {
+              const prof = buildSlimeYProfile(en, slopeGrid);
+              if (prof) {
+                const steps = Math.max(8, Math.round((en.maxx - en.minx) / 2));
+                for (let s = 0; s <= steps; s++) {
+                  const frac = s / steps;
+                  const wx = en.minx + (en.maxx - en.minx) * frac;
+                  const wy = lookupProfileY(prof, wx, en.y);
+                  const px = wx * zoom + cellPx * 0.6;
+                  const py = wy * zoom + cellPx * 0.6;
+                  if (s === 0) ctx.moveTo(px, py);
+                  else ctx.lineTo(px, py);
+                }
+              } else {
+                ctx.moveTo(en.minx * zoom + cellPx * 0.6, ey + cellPx * 0.6);
+                ctx.lineTo(en.maxx * zoom + cellPx * 0.6, ey + cellPx * 0.6);
+              }
             } else {
               ctx.moveTo(en.minx * zoom + cellPx * 0.6, ey + cellPx * 0.6);
               ctx.lineTo(en.maxx * zoom + cellPx * 0.6, ey + cellPx * 0.6);
@@ -1018,11 +1043,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               ctx.moveTo(cx - 4, en.maxx * zoom + cellPx * 0.6);
               ctx.lineTo(cx + 4, en.maxx * zoom + cellPx * 0.6);
             } else {
-              const cy = ey + cellPx * 0.6;
-              ctx.moveTo(en.minx * zoom + cellPx * 0.6, cy - 4);
-              ctx.lineTo(en.minx * zoom + cellPx * 0.6, cy + 4);
-              ctx.moveTo(en.maxx * zoom + cellPx * 0.6, cy - 4);
-              ctx.lineTo(en.maxx * zoom + cellPx * 0.6, cy + 4);
+              const prof = en.kind === 1 && slopeGrid?.hasSlopes ? buildSlimeYProfile(en, slopeGrid) : null;
+              const cy0 = lookupProfileY(prof, en.minx, en.y) * zoom + cellPx * 0.6;
+              const cy1 = lookupProfileY(prof, en.maxx, en.y) * zoom + cellPx * 0.6;
+              ctx.moveTo(en.minx * zoom + cellPx * 0.6, cy0 - 4);
+              ctx.lineTo(en.minx * zoom + cellPx * 0.6, cy0 + 4);
+              ctx.moveTo(en.maxx * zoom + cellPx * 0.6, cy1 - 4);
+              ctx.lineTo(en.maxx * zoom + cellPx * 0.6, cy1 + 4);
             }
             ctx.stroke();
           }
@@ -1278,6 +1305,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     selectedAdvEntity,
     selectedAdvTarget,
     hoverSelect,
+    slopeGrid,
     groundSelection,
     symmetryX,
     cellPx,
@@ -1391,7 +1419,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           const vertBat = isVerticalBat(en);
           const hasRange = enemyHasPatrolBounds(en);
           const halfBox = cellPx * 0.6;
-          const sample = sampleEnemyPatrol(en, elapsedSec);
+          const slimeProfile = en.kind === 1 ? buildSlimeYProfile(en, slopeGrid) : null;
+          const sample = sampleEnemyPatrol(en, elapsedSec, slimeProfile);
 
           // 1. Draw full patrol trajectory track
           ctx.save();
@@ -1464,8 +1493,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               const x0 = lo * zoom + halfBox;
               const x1 = hi * zoom + halfBox;
               const cy = en.y * zoom + halfBox;
+              const yAtWorldX = (wx: number) => lookupProfileY(slimeProfile, wx, en.y) * zoom + halfBox;
+              const cy0 = yAtWorldX(lo);
+              const cy1 = yAtWorldX(hi);
 
-              // Draw horizontal wave/arc/straight path
+              // Draw horizontal wave/slope/straight path
               ctx.strokeStyle = 'rgba(56, 189, 248, 0.32)';
               ctx.lineWidth = 6;
               ctx.beginPath();
@@ -1481,19 +1513,39 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   if (s === 0) ctx.moveTo(px, cy + dy);
                   else ctx.lineTo(px, cy + dy);
                 }
+              } else if (slimeProfile) {
+                const steps = Math.max(16, Math.round((hi - lo) / 2));
+                for (let s = 0; s <= steps; s++) {
+                  const wx = lo + ((hi - lo) * s) / steps;
+                  const px = wx * zoom + halfBox;
+                  const py = yAtWorldX(wx);
+                  if (s === 0) ctx.moveTo(px, py);
+                  else ctx.lineTo(px, py);
+                }
               } else {
                 ctx.moveTo(x0, cy);
                 ctx.lineTo(x1, cy);
               }
               ctx.stroke();
 
-              // Centerline rail
+              // Centerline rail (follows slope when Wanyudo climbs/descends)
               ctx.strokeStyle = '#38bdf8';
               ctx.lineWidth = 2;
               ctx.setLineDash([5, 4]);
               ctx.beginPath();
-              ctx.moveTo(x0, cy);
-              ctx.lineTo(x1, cy);
+              if (slimeProfile) {
+                const steps = Math.max(16, Math.round((hi - lo) / 2));
+                for (let s = 0; s <= steps; s++) {
+                  const wx = lo + ((hi - lo) * s) / steps;
+                  const px = wx * zoom + halfBox;
+                  const py = yAtWorldX(wx);
+                  if (s === 0) ctx.moveTo(px, py);
+                  else ctx.lineTo(px, py);
+                }
+              } else {
+                ctx.moveTo(x0, cy);
+                ctx.lineTo(x1, cy);
+              }
               ctx.stroke();
               ctx.setLineDash([]);
 
@@ -1501,25 +1553,32 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               ctx.strokeStyle = '#7dd3fc';
               ctx.lineWidth = 2;
               ctx.beginPath();
-              ctx.moveTo(x0, cy - 10);
-              ctx.lineTo(x0, cy + 10);
-              ctx.moveTo(x1, cy - 10);
-              ctx.lineTo(x1, cy + 10);
+              ctx.moveTo(x0, cy0 - 10);
+              ctx.lineTo(x0, cy0 + 10);
+              ctx.moveTo(x1, cy1 - 10);
+              ctx.lineTo(x1, cy1 + 10);
               ctx.stroke();
 
-              // Directional chevrons showing current travel direction
+              // Directional chevrons showing current travel direction (aligned to slope tangent!)
               const stepPx = Math.max(24, 24 * zoom);
-              const chevAngle = (sample.dir || (en.vx > 0 ? 1 : -1)) > 0 ? 0 : Math.PI;
+              const travelDir = (sample.dir || (en.vx > 0 ? 1 : -1)) > 0 ? 1 : -1;
               for (let px = x0 + stepPx * 0.5; px < x1 - 8; px += stepPx) {
-                drawChevron(px, cy, chevAngle, 4.5, 'rgba(186, 230, 253, 0.92)');
+                const wx = (px - halfBox) / zoom;
+                const py = yAtWorldX(wx);
+                let chevAngle = travelDir > 0 ? 0 : Math.PI;
+                if (slimeProfile) {
+                  const dySlope = yAtWorldX(wx + travelDir * 2) - yAtWorldX(wx - travelDir * 2);
+                  chevAngle = Math.atan2(dySlope, travelDir * 4 * zoom);
+                }
+                drawChevron(px, py, chevAngle, 4.5, 'rgba(186, 230, 253, 0.92)');
               }
 
               // Draggable endpoint handles when selected
               if (isSelected) {
                 const hovMin = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'min';
                 const hovMax = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'max';
-                drawHandle(x0, cy, `MIN ${lo}`, draggingPatrol?.end === 'min', hovMin);
-                drawHandle(x1, cy, `MAX ${hi}`, draggingPatrol?.end === 'max', hovMax);
+                drawHandle(x0, cy0, `MIN ${lo}`, draggingPatrol?.end === 'min', hovMin);
+                drawHandle(x1, cy1, `MAX ${hi}`, draggingPatrol?.end === 'max', hovMax);
               }
             }
           }
@@ -1544,7 +1603,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           if (en.kind !== 3 && (hasRange || en.kind === 2 || en.kind === 5)) {
             // Trailing ghost dots (3 prior snapshots)
             for (let k = 3; k >= 1; k--) {
-              const prev = sampleEnemyPatrol(en, Math.max(0, elapsedSec - k * 0.065));
+              const prev = sampleEnemyPatrol(en, Math.max(0, elapsedSec - k * 0.065), slimeProfile);
               ctx.fillStyle = color;
               ctx.globalAlpha = 0.14 * (4 - k);
               ctx.fillRect(prev.x * zoom, prev.y * zoom, cellPx * 1.2, cellPx * 1.2);
@@ -1732,6 +1791,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     selectedSlot,
     hoverSelect,
     draggingPatrol,
+    slopeGrid,
     zoom,
     cellPx,
     widthPx,
@@ -1790,8 +1850,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       const half = 4.8;
       const lo = Math.min(en.minx, en.maxx);
       const hi = Math.max(en.minx, en.maxx);
-      const minPt = vert ? { x: en.x + half, y: lo + half } : { x: lo + half, y: en.y + half };
-      const maxPt = vert ? { x: en.x + half, y: hi + half } : { x: hi + half, y: en.y + half };
+      const prof = !vert && en.kind === 1 ? buildSlimeYProfile(en, slopeGrid) : null;
+      const minY = lookupProfileY(prof, lo, en.y);
+      const maxY = lookupProfileY(prof, hi, en.y);
+      const minPt = vert ? { x: en.x + half, y: lo + half } : { x: lo + half, y: minY + half };
+      const maxPt = vert ? { x: en.x + half, y: hi + half } : { x: hi + half, y: maxY + half };
       if (Math.hypot(nesX - minPt.x, nesY - minPt.y) <= hitR) {
         return { category: 'enemy', index: selectedAdvTarget.index, end: 'min', vertical: vert };
       }

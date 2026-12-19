@@ -3817,6 +3817,239 @@ b5_cmp16:
 @bc16_r:
 	rts
 
+; Helper: read _arena_map[row=A, col=_zp_px] (flat & tall).
+; Clobbers A, X, Y, PTR (TEMP+0..1). Preserves TEMP+2..6, _zp_px, _zp_py, _zp_sx, _zp_sy, _zp_tmp.
+b5_tile_rc:
+	cmp ADV_ROWS
+	bcs @b5t_0
+	ldy <_zp_px
+	cpy ADV_COLS
+	bcs @b5t_0
+	ldx ADV_ROWS
+	cpx #27
+	bcs @b5t_tall
+	clc
+	adc #>(_arena_map)
+	sta <PTR+1
+	lda #0
+	sta <PTR
+	lda (PTR),y
+	rts
+@b5t_tall:
+	ldx ADV_COLS
+	cpx #65
+	bcc @b5t_64
+	cpx #97
+	bcs @b5t_128
+	sta <PTR
+	asl a
+	clc
+	adc <PTR
+	lsr a
+	ror <PTR
+	lsr a
+	ror <PTR
+	lsr a
+	ror <PTR
+	clc
+	adc #>(_arena_map)
+	sta <PTR+1
+	lda <PTR
+	and #$E0
+	sta <PTR
+	lda (PTR),y
+	rts
+@b5t_128:
+	lsr a
+	sta <PTR+1
+	lda #0
+	ror a
+	sta <PTR
+	lda <PTR+1
+	clc
+	adc #>(_arena_map)
+	sta <PTR+1
+	lda (PTR),y
+	rts
+@b5t_64:
+	lsr a
+	ror <PTR
+	lsr a
+	ror <PTR
+	clc
+	adc #>(_arena_map)
+	sta <PTR+1
+	lda <PTR
+	and #$C0
+	sta <PTR
+	lda (PTR),y
+	rts
+@b5t_0:
+	lda #0
+	rts
+
+; Helper: EN_SLIME (Wanyudo) 45-deg custom-tileset slope & flat ground snapping.
+; Entry: TEMP+0..1 = new ex, Y = i*2 (ADV_EN word index). Preserves FE_IDX/FE_EVT/FE_ET; reloads Y=i*2 on exit.
+b5_slime_slope:
+	lda _adv_custom_chr
+	beq @bss_ret
+	lda _adv_rbounds+2
+	cmp _adv_rbounds+4
+	bcs @bss_ret
+	; cx = ex + 4 -> _zp_tmp = cx & 7 (subx), _zp_px = cx >> 3 (col)
+	lda <TEMP+0
+	clc
+	adc #4
+	sta <_zp_px
+	and #7
+	sta <_zp_tmp
+	lda <TEMP+1
+	adc #0
+	cmp #8
+	bcs @bss_ret
+	lsr a
+	ror <_zp_px
+	lsr a
+	ror <_zp_px
+	lsr a
+	ror <_zp_px
+	; r = (ey - 16) >> 3 -> _zp_py
+	lda ADV_EN_Y,y
+	sec
+	sbc #16
+	sta <_zp_py
+	lda ADV_EN_Y+1,y
+	sbc #0
+	bmi @bss_ret
+	cmp #8
+	bcs @bss_ret
+	lsr a
+	ror <_zp_py
+	lsr a
+	ror <_zp_py
+	lsr a
+	ror <_zp_py
+	lda <_zp_py
+	cmp ADV_ROWS
+	bcc @bss_go
+@bss_ret:
+	rts
+@bss_go:
+	; 1. Check r - 1 for slope (uphill entry / multi-tile climb)
+	lda <_zp_py
+	beq @bss_chkr
+	sec
+	sbc #1
+	sta <TEMP+2
+	jsr b5_tile_rc
+	sta <TEMP+3		; save t_above
+	cmp _adv_rbounds+2
+	bcc @bss_chkr
+	cmp _adv_rbounds+4
+	bcc @bss_sl_hit
+@bss_chkr:
+	; 2. Check r for slope
+	lda <_zp_py
+	sta <TEMP+2
+	jsr b5_tile_rc
+	sta <_zp_sx		; save t_curr
+	cmp _adv_rbounds+2
+	bcc @bss_chkr1
+	cmp _adv_rbounds+4
+	bcc @bss_sl_hit
+@bss_chkr1:
+	; 3. Check r + 1 for slope (downhill continuation / drop-in)
+	lda <_zp_py
+	clc
+	adc #1
+	sta <TEMP+2
+	jsr b5_tile_rc
+	sta <_zp_sy		; save t_below
+	cmp _adv_rbounds+2
+	bcc @bss_flat
+	cmp _adv_rbounds+4
+	bcc @bss_sl_hit
+	bcs @bss_flat
+@bss_sl_hit:
+	; A = slope tile, TEMP+2 = cand_r, _zp_tmp = subx (0..7)
+	cmp _adv_rbounds+3
+	lda <_zp_tmp
+	bcs @bss_off_ok
+	eor #7			; '/' slope_l: 7 - subx
+@bss_off_ok:
+	sta <TEMP+3
+	jmp @bss_set_ey
+@bss_flat:
+	; Transition cleanly off slope onto flat ground at r or r+1 (without snapping onto walls)
+	lda <_zp_sx		; t_curr
+	jsr _adv_tile_col_fast
+	cmp #3
+	beq @bss_fl_below
+	cmp #2
+	bcc @bss_fl_below
+	lda <_zp_py
+	beq @bss_fl_r
+	lda <TEMP+3		; t_above
+	jsr _adv_tile_col_fast
+	cmp #4
+	bcs @bss_done		; wall at r-1 -> keep ey unchanged
+@bss_fl_r:
+	lda <_zp_py
+	sta <TEMP+2
+	lda #0
+	sta <TEMP+3
+	beq @bss_set_ey
+@bss_fl_below:
+	lda <_zp_sy		; t_below
+	jsr _adv_tile_col_fast
+	cmp #3
+	beq @bss_done
+	cmp #2
+	bcc @bss_done
+	lda <_zp_py
+	clc
+	adc #1
+	cmp ADV_ROWS
+	bcs @bss_done
+	sta <TEMP+2
+	lda #0
+	sta <TEMP+3
+@bss_set_ey:
+	; ey = (TEMP+2 << 3) + 16 + TEMP+3
+	lda #0
+	sta <TEMP+1
+	lda <TEMP+2
+	asl a
+	rol <TEMP+1
+	asl a
+	rol <TEMP+1
+	asl a
+	rol <TEMP+1
+	clc
+	adc #16
+	bcc @bss_c1
+	inc <TEMP+1
+@bss_c1:
+	clc
+	adc <TEMP+3
+	bcc @bss_c2
+	inc <TEMP+1
+@bss_c2:
+	sta <TEMP+0
+	lda <FE_IDX
+	asl a
+	tay
+	lda <TEMP+0
+	sta ADV_EN_Y,y
+	lda <TEMP+1
+	sta ADV_EN_Y+1,y
+	rts
+@bss_done:
+	lda <FE_IDX
+	asl a
+	tay
+	rts
+
 _fast_adv_enemies_b5:
 	lda #0
 	sta <FE_EVT
@@ -3947,10 +4180,13 @@ _fast_adv_enemies_b5:
 	sta ADV_EN_X,y
 	lda <TEMP+1
 	sta ADV_EN_X+1,y
-	; EN_BAT bobbing: if (et == EN_BAT && (frame_cnt & 3) == 0)
+	; EN_BAT bobbing: if (et == EN_BAT && (frame_cnt & 3) == 0); else EN_SLIME slope-following
 	lda <FE_ET
 	cmp #2
-	bne @fe_plr_j1
+	beq @fe_bat_bob
+	jsr b5_slime_slope
+	jmp @fe_plr_chk
+@fe_bat_bob:
 	lda _frame_cnt
 	and #3
 	bne @fe_plr_j1

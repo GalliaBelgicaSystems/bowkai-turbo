@@ -35,9 +35,10 @@ extern unsigned char __fastcall__ fast_b13_find_tile(unsigned char row);
 #define B13_ICICLE 0x80
 
 /* sw_flags bits */
-#define SWF_HAS_B  0x01
-#define SWF_STATE  0x02
-#define SWF_PEND   0x04
+#define SWF_HAS_B      0x01
+#define SWF_STATE      0x02
+#define SWF_PEND       0x04
+#define SWF_DRILL_DOOR 0x08
 
 unsigned char adv_on_ice;
 unsigned char adv_b13_mask;
@@ -185,6 +186,22 @@ static void adv_celeste_init_b13(void) {
         if (adv.en_type[c] == EN_NINJA) { mask |= B13_NINJA; break; }
     }
     if (adv_chk3_x) mask |= B13_CHK3;
+    if (adv_custom_chr && (mask & B13_TILES)) {
+        unsigned char rows = adv.rows, cols = adv.cols, rr, cc, tv;
+        unsigned char *rp;
+        for (rr = 0; rr < rows; rr++) {
+            rp = arena_map + b13_row_off(rr);
+            for (cc = 0; cc < cols; cc++) {
+                tv = rp[cc];
+                if ((tv == TILE_DRILL_SW || tv == TILE_DRILL_DOOR) && sw_cnt < MAX_SW_GATES) {
+                    sw_flags |= SWF_DRILL_DOOR;
+                    sw_c[sw_cnt] = cc;
+                    sw_r[sw_cnt] = (tv == TILE_DRILL_SW) ? (unsigned char)(rr | 0x80) : rr;
+                    sw_cnt++;
+                }
+            }
+        }
+    }
     if (!adv_custom_chr || (mask & B13_ICICLE)) {
         unsigned char rows = adv.rows, rr, fc;
         zp_st = adv_custom_chr ? 0x8C : 0;
@@ -224,9 +241,30 @@ static void adv_celeste_init_b13(void) {
     adv_b13_mask = mask;
 }
 
-/* fn = 2: Arrow struck TILE_TARGET ('G')! */
+/* fn = 2: Arrow struck TILE_TARGET ('G') or Drill Arrow boring inside wall (arrow index zp_i)! */
 static void adv_celeste_switch_b13(void) {
     unsigned char i;
+    if (adv_custom_chr) {
+        unsigned int ay;
+        unsigned char cc, rr;
+        if (!(sw_flags & SWF_DRILL_DOOR) || (sw_flags & SWF_STATE)) return;
+        ay = adv_ay[zp_i];
+        if (ay < ARENA_Y_TOP) return;
+        cc = (unsigned char)(adv_ax[zp_i] >> 3);
+        rr = (unsigned char)((ay - ARENA_Y_TOP) >> 3);
+        if (rr >= adv.rows || cc >= adv.cols ||
+            arena_map[b13_row_off(rr) + cc] != TILE_DRILL_SW) return;
+        sw_flags |= SWF_STATE;
+        for (i = 0; i < sw_cnt; i++) {
+            rr = (unsigned char)(sw_r[i] & 0x7F);
+            arena_map[b13_row_off(rr) + sw_c[i]] = (sw_r[i] & 0x80) ? TILE_DRILL_SW_ON : TILE_EMPTY;
+        }
+        sw_q_idx = 0;
+        shake_tmr = 10;
+        b13_spawn_pt(adv.px + 4, adv.py, SPR_SPARK, 3);
+        bank_sfx(SFX_POWERUP);
+        return;
+    }
     if (sw_flags & SWF_HAS_B) {
         /* Mario Multiverse ON/OFF mode (uses sw_tmr as 12-frame debounce) */
         if (sw_tmr > 0) return;
@@ -362,7 +400,7 @@ static void adv_celeste_step_b13(void) {
     /* 4. Target Switch timer (debounce in ON/OFF mode; 4s re-close in classic gate mode) */
     if (sw_tmr > 0) {
         sw_tmr--;
-        if (!(sw_flags & SWF_HAS_B) && sw_tmr == 0 && sw_cnt > 0) {
+        if (!(sw_flags & (SWF_HAS_B | SWF_DRILL_DOOR)) && sw_tmr == 0 && sw_cnt > 0) {
             px0 = adv.px;
             py0 = adv.py;
             t = 0;

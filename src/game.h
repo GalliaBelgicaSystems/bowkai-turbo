@@ -95,6 +95,11 @@
 #define TILE_SAND_FILL   0x1E
 #define TILE_ICICLE_DN   0x1F
 
+/* Custom-CHR Wall-Embedded Drill Switch & Locked Shrine Door (all COL_SOLID=4 in adv_col_lut) */
+#define TILE_DRILL_SW_ON 0x1C
+#define TILE_DRILL_SW    0x1D
+#define TILE_DRILL_DOOR  0x1E
+
 #define TILE_TORII_L   0x80
 #define TILE_TORII_M   0x81
 #define TILE_TORII_R   0x82

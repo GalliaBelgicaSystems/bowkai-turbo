@@ -846,6 +846,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                 continue;
             }
             if (kind == ARR_DRILL && a_bounce[i] > 0 && c1 >= COL_SOLID) {
+                if (adv_b13_mask & 1) { zp_i = i; bank_call_b13(2); }
                 if (a_bounce[i] == 3) {
                     a_bounce[i] = 2;
                     if (!adv.boss_lock && a_px[i] < 248 && a_py[i] < 232) {

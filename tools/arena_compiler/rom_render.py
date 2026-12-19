@@ -415,6 +415,15 @@ def _adv_skin_custom_b12(
                 lt = 0
                 lpal = 0xFF
                 continue
+            if t in (TILE_TARGET, TILE_GATE):
+                nt = 0x1D if t == TILE_TARGET else 0x1E
+                row[c] = nt
+                lt = nt
+                pal = 1 if is_para else 3
+                set_pal(rw, c, pal)
+                note_cell(rw, c, pal, "drill_sw:G" if t == TILE_TARGET else "drill_door:D")
+                lpal = pal
+                continue
             if t < 32:
                 cls = B12_CLS[t]
                 if cls == 2:

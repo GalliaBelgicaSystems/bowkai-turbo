@@ -937,6 +937,7 @@ void adv_decode_zone0_b6(unsigned char stage);
 void adv_decode_zone0_hi_b6(unsigned char stage);
 void adv_paint_backdrop_b10(unsigned char stage);
 void adv_apply_custom_stamps_b12(void);
+void adv_paint_para_tall_b4(void);
 void adv_paint_biome_horizon_b14(void);
 void adv_geysers_b14(void);
 void bank_adv_geysers_b14(void);

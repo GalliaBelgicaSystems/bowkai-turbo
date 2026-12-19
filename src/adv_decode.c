@@ -34,8 +34,13 @@ void adv_decode_rle_fixed(unsigned char stage, unsigned char zone) {
         mmc1_set_bank(13);
         adv_b13_dispatch(4);
     } else if ((adv_custom_chr & 28) && zp_tmp) {
-        mmc1_set_bank(14);
-        adv_paint_biome_horizon_b14();
+        if (adv.rows > 26 && (adv_custom_chr & 16)) {
+            mmc1_set_bank(4);
+            adv_paint_para_tall_b4();
+        } else {
+            mmc1_set_bank(14);
+            adv_paint_biome_horizon_b14();
+        }
     }
     mmc1_set_bank(back);
 }

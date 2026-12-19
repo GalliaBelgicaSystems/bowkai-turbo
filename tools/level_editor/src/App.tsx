@@ -1277,7 +1277,7 @@ export const App: React.FC = () => {
           // Move foreground landmarks resting on the selected columns (cherry trees, torii, ladders — skip sky clouds & pit water)
           stamps = stamps.map((st) => {
             if (isSolidGroundStamp(st)) return st;
-            if (st.stamp.includes('cloud') || st.stamp.includes('water') || st.stamp.includes('btn') || st.stamp.includes('dpad') || st.stamp.includes('spider')) {
+            if (st.stamp.includes('cloud') || st.stamp.includes('water') || st.stamp.includes('btn') || st.stamp.includes('dpad') || st.stamp.includes('tut_') || st.stamp.includes('spider')) {
               return st;
             }
             const def = getStampOrElement(st.stamp, effTheme);

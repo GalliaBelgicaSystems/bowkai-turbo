@@ -179,6 +179,30 @@
       "x": 202,
       "y": 24,
       "pal": 0
+    },
+    {
+      "stamp": "el:tut_drill_wall",
+      "x": 202,
+      "y": 7,
+      "pal": 1
+    },
+    {
+      "stamp": "el:tut_drill_tail",
+      "x": 200,
+      "y": 9,
+      "pal": 3
+    },
+    {
+      "stamp": "el:tut_drill_head",
+      "x": 202,
+      "y": 9,
+      "pal": 0
+    },
+    {
+      "stamp": "el:tut_drill_switch",
+      "x": 204,
+      "y": 9,
+      "pal": 3
     }
   ],
   "rows": [

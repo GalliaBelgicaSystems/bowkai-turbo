@@ -294,14 +294,14 @@ static void adv_celeste_step_b13(void) {
             unsigned char rt_m = (rc < adv.cols && mr < adv.rows) ? arena_map[b13_row_off(mr) + rc] : 0;
             unsigned char lt_u = (lc < adv.cols && ur < adv.rows) ? arena_map[b13_row_off(ur) + lc] : 0;
             unsigned char rt_u = (rc < adv.cols && ur < adv.rows) ? arena_map[b13_row_off(ur) + rc] : 0;
-            if (rt_m == 0xB2 || rt_u == 0xB2) {
+            if ((adv_custom_chr & 4) && (rt_m == 0xB2 || rt_u == 0xB2)) {
                 p_vy[0] = -36; p_vx[0] = -52; p_facing[0] = 1;
                 p_ground[0] = 0; p_coyote[0] = 0;
                 p_dash[0] = 0; p_dash_cd[0] = 0; p_airjump[0] = 1;
                 b13_spr_cd = 10;
                 b13_spawn_pt(adv.px + PLR_W, adv.py + 4, SPR_SPARK, 3);
                 bank_sfx(SFX_JUMP);
-            } else if (lt_m == 0xB3 || lt_u == 0xB3) {
+            } else if ((adv_custom_chr & 4) && (lt_m == 0xB3 || lt_u == 0xB3)) {
                 p_vy[0] = -36; p_vx[0] = 52; p_facing[0] = 0;
                 p_ground[0] = 0; p_coyote[0] = 0;
                 p_dash[0] = 0; p_dash_cd[0] = 0; p_airjump[0] = 1;

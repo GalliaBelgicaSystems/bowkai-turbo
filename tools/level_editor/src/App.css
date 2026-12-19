@@ -167,6 +167,31 @@ body {
   z-index: 105;
 }
 
+.ground-sculpt-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 6px;
+  padding: 2px 6px;
+  background: rgba(64, 216, 160, 0.12);
+  border: 1px solid rgba(64, 216, 160, 0.45);
+  border-radius: 6px;
+}
+
+.ground-sel-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: #58f898;
+  font-family: ui-monospace, monospace;
+  padding: 0 4px;
+}
+
+.ground-sel-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 0 4px;
+}
+
 .tool-group {
   display: flex;
   align-items: center;

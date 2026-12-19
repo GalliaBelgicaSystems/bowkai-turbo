@@ -24,7 +24,7 @@ import {
   mirrorChar,
 } from '../model/Arena';
 import { EditLayer } from './LayerPanel';
-import { ToolType } from './Toolbar';
+import { GroundSelection, ToolType } from './Toolbar';
 
 interface ArenaCanvasProps {
   arena: ArenaData;
@@ -65,6 +65,8 @@ interface ArenaCanvasProps {
   onBeginStroke: () => void;
   onHoverChange: (pos: { x: number; y: number } | null) => void;
   onHoverNesPxChange?: (pos: { x: number; y: number } | null) => void;
+  groundSelection?: GroundSelection | null;
+  onChangeGroundSelection?: (sel: GroundSelection | null) => void;
 }
 
 const PLAYER_COLORS = ['#e04030', '#4878ff', '#28c858', '#f0a820'];
@@ -130,6 +132,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   onBeginStroke,
   onHoverChange,
   onHoverNesPxChange,
+  groundSelection = null,
+  onChangeGroundSelection,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [images, setImages] = useState<Map<string, HTMLImageElement>>(new Map());
@@ -141,6 +145,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   const [dragging, setDragging] = useState(false);
   const [draggingAdv, setDraggingAdv] = useState<{ category: AdvEntityCategory; index: number } | null>(null);
   const [rectStart, setRectStart] = useState<{ x: number; y: number } | null>(null);
+  const [groundDragStart, setGroundDragStart] = useState<number | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
   const [parallaxFrame, setParallaxFrame] = useState<number>(0);
 
@@ -1122,6 +1127,38 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
       }
     }
+
+    // Ground Raise/Lower column selection overlay
+    if (groundSelection) {
+      const c0 = Math.max(0, Math.min(gridCols - 1, groundSelection.c0));
+      const c1 = Math.max(0, Math.min(gridCols - 1, groundSelection.c1));
+      const sx = c0 * cellPx;
+      const sy = ARENA_ROW_OFF * cellPx;
+      const sw = (c1 - c0 + 1) * cellPx;
+      const sh = gridRows * cellPx;
+      ctx.save();
+      ctx.fillStyle = 'rgba(64, 216, 160, 0.16)';
+      ctx.fillRect(sx, sy, sw, sh);
+      ctx.strokeStyle = '#40d8a0';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 3]);
+      ctx.strokeRect(sx + 1, sy + 1, sw - 2, sh - 2);
+      ctx.setLineDash([]);
+      const count = c1 - c0 + 1;
+      const lbl = `⛰️ ${count} col${count === 1 ? '' : 's'} · ↑ Raise / ↓ Lower`;
+      ctx.font = `bold ${Math.max(10, Math.min(13, Math.round(cellPx * 0.55)))}px ui-monospace, monospace`;
+      const tw = ctx.measureText(lbl).width + 10;
+      const lx = Math.max(2, Math.min(widthPx - tw - 2, sx + (sw - tw) / 2));
+      const ly = Math.max(2, sy + 4);
+      ctx.fillStyle = 'rgba(13, 17, 23, 0.88)';
+      ctx.fillRect(lx, ly, tw, 18);
+      ctx.strokeStyle = '#40d8a0';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(lx, ly, tw, 18);
+      ctx.fillStyle = '#58f898';
+      ctx.fillText(lbl, lx + 5, ly + 13);
+      ctx.restore();
+    }
   }, [
     arena,
     editorMode,
@@ -1149,6 +1186,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     selectedSlot,
     selectedAdvEntity,
     selectedAdvTarget,
+    groundSelection,
     symmetryX,
     cellPx,
     widthPx,
@@ -1233,6 +1271,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
     const cell = toArenaCell(e);
     if (!cell) return;
+
+    if (activeTool === 'ground') {
+      if (e.button === 2) {
+        onChangeGroundSelection?.(null);
+        return;
+      }
+      setGroundDragStart(cell.x);
+      onChangeGroundSelection?.({ c0: cell.x, c1: cell.x });
+      setDragging(true);
+      return;
+    }
 
     if (e.button === 2) {
       if (activeLayer === 'adv_entities' && nesPx && onEraseEntityAt) {
@@ -1329,6 +1378,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     onHoverNesPxChange?.(toNesPx(e));
     if (!dragging || !cell) return;
 
+    if (activeTool === 'ground' && groundDragStart !== null) {
+      onChangeGroundSelection?.({
+        c0: Math.min(groundDragStart, cell.x),
+        c1: Math.max(groundDragStart, cell.x),
+      });
+      return;
+    }
+
     if (activeLayer === 'adv_entities' && draggingAdv) {
       onMoveAdvEntity?.(draggingAdv.category, draggingAdv.index, cell.x * 8, (cell.y + ARENA_ROW_OFF) * 8);
       return;
@@ -1367,6 +1424,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     setDragging(false);
     setDraggingAdv(null);
     setRectStart(null);
+    setGroundDragStart(null);
   };
 
   return (
@@ -1388,6 +1446,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             setDragging(false);
             setDraggingAdv(null);
             setRectStart(null);
+            setGroundDragStart(null);
           }}
         />
       </div>

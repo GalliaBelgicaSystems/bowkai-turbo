@@ -57,7 +57,7 @@ import {
   validateArenaRemote,
 } from './io/api';
 import { FilterCombo } from './components/FilterCombo';
-import { Toolbar, ToolType } from './components/Toolbar';
+import { GroundSelection, Toolbar, ToolType } from './components/Toolbar';
 import { EditLayer, LayerPanel } from './components/LayerPanel';
 import { TilePalette } from './components/TilePalette';
 import { ArenaCanvas } from './components/ArenaCanvas';
@@ -86,7 +86,12 @@ export const App: React.FC = () => {
   const [isDirty, setIsDirty] = useState(false);
 
   const [activeTool, setActiveTool] = useState<ToolType>('brush');
+  const [groundSelection, setGroundSelection] = useState<GroundSelection | null>(null);
   const [activeLayer, setActiveLayer] = useState<EditLayer>('terrain');
+
+  useEffect(() => {
+    setGroundSelection(null);
+  }, [editorMode, loadedId, loadedAdvId]);
   const [selectedTileChar, setSelectedTileChar] = useState<string>('#');
   const [selectedStampId, setSelectedStampId] = useState<string>('cloud_lg');
   const [selectedStampPal, setSelectedStampPal] = useState<0 | 1 | 2 | 3>(2);
@@ -996,6 +1001,228 @@ export const App: React.FC = () => {
     ]
   );
 
+  const handleShiftGround = useCallback(
+    (dy: number) => {
+      if (!groundSelection || dy === 0) return;
+      const steps = Math.abs(dy);
+      const dir = dy < 0 ? -1 : 1; // -1 = raise (up), +1 = lower (down)
+      const isAdvMode = editorMode === 'adventure';
+
+      pushHistoryImmediate((prev) => {
+        const gCols = prev.rows[0]?.length || ARENA_COLS;
+        const gRows = prev.rows.length || ARENA_ROWS;
+        const c0 = Math.max(0, Math.min(gCols - 1, groundSelection.c0));
+        const c1 = Math.max(0, Math.min(gCols - 1, groundSelection.c1));
+
+        // Build target column set (plus horizontal mirror if Symmetry X in multiplayer)
+        const colSet = new Set<number>();
+        for (let x = c0; x <= c1; x++) {
+          colSet.add(x);
+          if (symmetryX && !isAdvMode) colSet.add(gCols - 1 - x);
+        }
+        const cols = Array.from(colSet).sort((a, b) => a - b);
+
+        const GROUND_CHARS = new Set(['#', '%', '=', 'I']);
+        const RIDER_CHARS = new Set(['S', '^', 'L', 'T', 'M', 'R', 'P', 'B', 'F', 'W', '*']);
+        const effTheme = getEffectiveTheme(prev);
+        const themeDef = THEME_BY_ID.get(effTheme);
+
+        // Detect whether this selection uses ASCII terrain rows or custom-element bg_stamps for ground
+        let hasAsciiInCols = false;
+        for (const x of cols) {
+          for (let r = 0; r < gRows; r++) {
+            if (GROUND_CHARS.has(prev.rows[r]?.[x] ?? '.')) {
+              hasAsciiInCols = true;
+              break;
+            }
+          }
+          if (hasAsciiInCols) break;
+        }
+        const isSolidGroundStamp = (st: BgStampPlacement): boolean => {
+          const def = getStampOrElement(st.stamp, effTheme);
+          return Boolean(def?.role && (def.role === 'solid' || def.role === 'slope_l' || def.role === 'slope_r'));
+        };
+        const hasStampGroundInCols = (prev.bg_stamps ?? []).some((st) => {
+          if (!isSolidGroundStamp(st)) return false;
+          const def = getStampOrElement(st.stamp, effTheme);
+          const w = def?.w ?? 1;
+          for (let dx = 0; dx < w; dx++) {
+            if (colSet.has(st.x + dx)) return true;
+          }
+          return false;
+        });
+        const useStampGround = !hasAsciiInCols && hasStampGroundInCols;
+
+        const grid = prev.rows.map((r) => r.split(''));
+        let stamps: BgStampPlacement[] = (prev.bg_stamps ?? []).map((s) => ({ ...s }));
+        let spawns = prev.spawns.map((sp) => ({ ...sp }));
+        let advEnemies = (prev.adv_enemies ?? []).map((en) => ({ ...en }));
+        let advPickups = (prev.adv_pickups ?? []).map((pu) => ({ ...pu }));
+
+        const fillStampId = themeDef?.elements?.some((e) => e.id === 'earth_speckled')
+          ? 'el:earth_speckled'
+          : themeDef?.elements?.find((e) => e.role === 'solid' && e.w === 1 && e.h === 1)
+            ? `el:${themeDef.elements.find((e) => e.role === 'solid' && e.w === 1 && e.h === 1)!.id}`
+            : null;
+        const fillStampPal: 0 | 1 | 2 | 3 =
+          themeDef?.elements?.find((e) => `el:${e.id}` === fillStampId)?.defaultPal ?? 1;
+
+        for (let s = 0; s < steps; s++) {
+          if (!useStampGround) {
+            // ASCII terrain mode: extrude new ground tiles from below (dir=-1) or lower ground down (dir=+1)
+            for (const x of cols) {
+              // Find continuous ground mass touching bottom row (gRows - 1)
+              let topGnd = gRows;
+              if (GROUND_CHARS.has(grid[gRows - 1][x])) {
+                topGnd = gRows - 1;
+                while (topGnd > 0 && GROUND_CHARS.has(grid[topGnd - 1][x])) {
+                  topGnd--;
+                }
+              }
+              // Include riders stacked immediately on top of topGnd (springs, spikes, torii, etc.)
+              let riderTop = topGnd;
+              while (riderTop > 0 && RIDER_CHARS.has(grid[riderTop - 1][x])) {
+                riderTop--;
+              }
+
+              if (dir === -1) {
+                // Raise by 1 tile from below
+                if (topGnd === gRows) {
+                  // Pit column: a fresh '#' ground tile rises from the bottom!
+                  grid[gRows - 1][x] = '#';
+                } else if (riderTop > 1) {
+                  const origTopChar = grid[topGnd][x];
+                  for (let r = riderTop; r < gRows; r++) {
+                    grid[r - 1][x] = grid[r][x];
+                  }
+                  // Keep crisp ground cap '#' on surface, '%' fill beneath it and at bottom
+                  if (origTopChar === '#' || origTopChar === '%') {
+                    grid[topGnd - 1][x] = '#';
+                    if (topGnd < gRows) grid[topGnd][x] = '%';
+                  }
+                  grid[gRows - 1][x] = '%';
+                }
+              } else {
+                // Lower by 1 tile
+                if (topGnd < gRows) {
+                  for (let r = gRows - 1; r > riderTop; r--) {
+                    grid[r][x] = grid[r - 1][x];
+                  }
+                  grid[riderTop][x] = '.';
+                  // Ensure the newly lowered surface stays '#' if it was '%'
+                  if (topGnd + 1 < gRows && grid[topGnd + 1][x] === '%') {
+                    grid[topGnd + 1][x] = '#';
+                  }
+                }
+              }
+            }
+          } else {
+            // Custom-stamp terrain mode (e.g., Stage 1 Z1)
+            const nextStamps: BgStampPlacement[] = [];
+            const coveredBottom = new Set<number>();
+            for (const st of stamps) {
+              if (!isSolidGroundStamp(st)) {
+                nextStamps.push(st);
+                continue;
+              }
+              const def = getStampOrElement(st.stamp, effTheme);
+              const w = def?.w ?? 1;
+              const h = def?.h ?? 1;
+              let overlaps = false;
+              for (let dx = 0; dx < w; dx++) {
+                if (colSet.has(st.x + dx)) {
+                  overlaps = true;
+                  break;
+                }
+              }
+              if (!overlaps) {
+                nextStamps.push(st);
+                continue;
+              }
+              const ny = st.y + dir;
+              if (dir === -1) {
+                if (ny >= 1) {
+                  const moved = { ...st, y: ny };
+                  nextStamps.push(moved);
+                  if (moved.y + h > gRows - 1) {
+                    for (let dx = 0; dx < w; dx++) coveredBottom.add(moved.x + dx);
+                  }
+                } else {
+                  nextStamps.push(st);
+                  if (st.y + h > gRows - 1) {
+                    for (let dx = 0; dx < w; dx++) coveredBottom.add(st.x + dx);
+                  }
+                }
+              } else {
+                if (ny < gRows) {
+                  nextStamps.push({ ...st, y: ny });
+                }
+              }
+            }
+            // Extrude fresh ground fill tiles from below for any uncovered bottom columns when raising
+            if (dir === -1 && fillStampId) {
+              for (const x of cols) {
+                if (!coveredBottom.has(x)) {
+                  nextStamps.push({ stamp: fillStampId, x, y: gRows - 1, pal: fillStampPal });
+                }
+              }
+            }
+            stamps = nextStamps;
+          }
+
+          // Move foreground landmarks resting on the selected columns (cherry trees, torii, ladders — skip sky clouds & pit water)
+          stamps = stamps.map((st) => {
+            if (isSolidGroundStamp(st)) return st;
+            if (st.stamp.includes('cloud') || st.stamp.includes('water') || st.stamp.includes('btn') || st.stamp.includes('dpad') || st.stamp.includes('spider')) {
+              return st;
+            }
+            const def = getStampOrElement(st.stamp, effTheme);
+            const w = def?.w ?? 1;
+            const h = def?.h ?? 1;
+            const cx = st.x + Math.floor(w / 2);
+            if (!colSet.has(cx)) return st;
+            const ny = Math.max(1, Math.min(gRows - h, st.y + dir));
+            return { ...st, y: ny };
+          });
+
+          // Ride spawns, adventure enemies, and pickups vertically with the raised/lowered ground
+          spawns = spawns.map((sp) =>
+            colSet.has(sp.x) ? { ...sp, y: Math.max(1, Math.min(gRows - 2, sp.y + dir)) } : sp
+          );
+          advEnemies = advEnemies.map((en) => {
+            const col = Math.floor(en.x / 8);
+            if (!colSet.has(col)) return en;
+            const minPy = ARENA_ROW_OFF * 8 + 8;
+            const maxPy = (ARENA_ROW_OFF + gRows - 1) * 8;
+            return { ...en, y: Math.max(minPy, Math.min(maxPy, en.y + dir * 8)) };
+          });
+          advPickups = advPickups.map((pu) => {
+            const col = Math.floor(pu.x / 8);
+            if (!colSet.has(col)) return pu;
+            const minPy = ARENA_ROW_OFF * 8 + 8;
+            const maxPy = (ARENA_ROW_OFF + gRows - 1) * 8;
+            return { ...pu, y: Math.max(minPy, Math.min(maxPy, pu.y + dir * 8)) };
+          });
+        }
+
+        return {
+          ...prev,
+          rows: grid.map((r) => r.join('')),
+          bg_stamps: stamps,
+          spawns,
+          adv_enemies: advEnemies,
+          adv_pickups: advPickups,
+        };
+      });
+
+      const count = groundSelection.c1 - groundSelection.c0 + 1;
+      setStatusMsg(
+        `${dir < 0 ? 'Raised' : 'Lowered'} ${count} ground col${count === 1 ? '' : 's'} (${groundSelection.c0}..${groundSelection.c1}) by ${steps} tile${steps === 1 ? '' : 's'}`
+      );
+    },
+    [groundSelection, editorMode, symmetryX, pushHistoryImmediate]
+  );
+
   // Keyboard shortcuts (Level Editor tab only)
   useEffect(() => {
     if (activeTab !== 'level') return;
@@ -1030,12 +1257,24 @@ export const App: React.FC = () => {
         handleSave();
         return;
       }
+      if (e.key === 'Escape' && groundSelection) {
+        e.preventDefault();
+        setGroundSelection(null);
+        return;
+      }
+      if (groundSelection && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        e.preventDefault();
+        const step = e.shiftKey ? 2 : 1;
+        handleShiftGround(e.key === 'ArrowUp' ? -step : step);
+        return;
+      }
       const k = e.key.toLowerCase();
       if (k === 'b') setActiveTool('brush');
       else if (k === 'e') setActiveTool('eraser');
       else if (k === 'r') setActiveTool('rect');
       else if (k === 'g') setActiveTool('fill');
       else if (k === 'i') setActiveTool('eyedropper');
+      else if (k === 'h') setActiveTool('ground');
       else if (k === 's') setSymmetryX((v) => !v);
       else {
         const hk = TILES.find((t) => t.hotkey === e.key);
@@ -1058,6 +1297,8 @@ export const App: React.FC = () => {
     handleUndo,
     handleRedo,
     handleSave,
+    groundSelection,
+    handleShiftGround,
   ]);
 
   const localValidation = useMemo(() => validateArenaLocal(arena), [arena]);
@@ -1213,8 +1454,12 @@ export const App: React.FC = () => {
           if (activeLayer !== 'background' || (t !== 'brush' && t !== 'eraser')) {
             setActiveLayer('terrain');
           }
+          if (t !== 'ground') setGroundSelection(null);
           setActiveTool(t);
         }}
+        groundSelection={groundSelection}
+        onShiftGround={handleShiftGround}
+        onClearGroundSelection={() => setGroundSelection(null)}
         symmetryX={symmetryX}
         onToggleSymmetryX={() => setSymmetryX((v) => !v)}
         canUndo={history.length > 0}
@@ -1296,7 +1541,10 @@ export const App: React.FC = () => {
             onSelectTile={(ch) => {
               setSelectedTileChar(ch);
               setActiveLayer('terrain');
-              if (activeTool === 'eraser' || activeTool === 'eyedropper') setActiveTool('brush');
+              if (activeTool === 'eraser' || activeTool === 'eyedropper' || activeTool === 'ground') {
+                setActiveTool('brush');
+                setGroundSelection(null);
+              }
             }}
             onChangeTheme={(nextTheme, defaultSky) => {
               pushHistoryImmediate((prev) => ({ ...prev, theme: nextTheme, sky: defaultSky }));
@@ -1376,6 +1624,8 @@ export const App: React.FC = () => {
             onHoverNesPxChange={(p) => {
               hoverNesPxRef.current = p;
             }}
+            groundSelection={groundSelection}
+            onChangeGroundSelection={setGroundSelection}
           />
         </section>
 

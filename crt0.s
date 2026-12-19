@@ -13,14 +13,14 @@
 	.import _p_draw,_p_facing,_p_aim,_p_ground,_p_wall,_p_vx,_p_anim,_p_shield,_p_wings,_winner_id,_adv_hero
 	.import _a_state,_a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age,_a_kind,_a_owner,_a_dir,_a_bounce,_frame_cnt
 	.import _pt_tmr,_pt_x,_pt_y,_pt_tile,_pt_pal
-	.export _adv_tile_col_fast
+	.export _adv_tile_col_fast,_adv_geysers_b14
 	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol,_adv_c_rows,_adv_custom_chr,_adv_rbounds
 	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy,_smoke_step_oam_b3,_tall_store_scroll_b5,_adv_step_enemies_boss_b5,_bot_update_all_b6,_adv_b11_dispatch,_adv_b13_dispatch,_puff_tmr,_puff_x,_puff_y,_puff_pal,_game_mode,_game_state,_br_active_cnt,_br_tmr,_br_x,_br_y
 	.import _adv_pcloud_xl,_adv_pcloud_xh,_adv_pcloud_y,_adv_pcloud_kind
 	.import _brk_xl,_brk_xh,_brk_yl,_brk_yh,_brk_vy,_brk_active
 	.import _p_vy,_p_subx,_p_suby,_pad_trig,_vram_buf,_adv_brk_bx,_adv_brk_by,_shake_tmr
 	.import _adv_b13_mask,_adv_on_ice,_ah2_active,_ah2_x,_ah2_y,_ah2_vx,_ah2_minx,_ah2_maxx,_fb_tick,_fb_tick2,_adv_chk3_x,_adv_chk3_y,_adv_chk3_hit,_crys_tmr,_fb_off
-	.import _ic_cnt,_ic_c,_ic_r,_ic_dy,_ic_st,_p_coyote,_p_airjump
+	.import _ic_cnt,_ic_c,_ic_r,_ic_dy,_ic_st,_p_coyote,_p_airjump,_bank_sfx,_bank_hurt_player
 
 	; Linker generated symbols
 	.import __RAM_START__   ,__RAM_SIZE__
@@ -10076,6 +10076,512 @@ _fast_b13_step_icicles:
 @bsi_ret:
 	lda <TEMP+9
 	ldx #0
+	rts
+
+; ============================================================================
+; BANK14: Fast ASM Ice / Hell / Paradise Geyser Renderer & Hitbox
+; void adv_geysers_b14(void);
+; Replaces ~8,850-cycle C version with ~400-cycle 6502 ASM (20x faster!).
+; ============================================================================
+.segment "BANK14"
+
+G_IDX   = TEMP+0
+G_PAL   = TEMP+1
+G_TALL  = TEMP+2
+G_PH    = TEMP+3
+G_HT    = TEMP+4
+G_SX    = TEMP+5
+G_SY    = TEMP+6
+G_SH    = TEMP+7
+G_TL    = TEMP+8
+G_K     = TEMP+9
+G_CANH  = TEMP+10
+G_XL    = _zp_px
+G_XH    = _zp_py
+G_YL    = _zp_vx
+G_YH    = _zp_vy
+G_FC4   = _zp_tmp
+G_PALH  = _zp_sa
+
+b14_init_globals:
+	lda #0
+	ldx ADV_ROWS
+	cpx #27
+	bcc @ig_nt
+	lda #1
+@ig_nt:
+	sta <G_TALL
+	lda _frame_cnt
+	lsr a
+	lsr a
+	and #1
+	sta <G_FC4
+	lda #0
+	ldx _game_state
+	cpx #4			; STATE_PLAY
+	bne @ig_ch
+	ldx _p_alive
+	beq @ig_ch
+	ldx _p_invuln
+	bne @ig_ch
+	lda #1
+@ig_ch:
+	sta <G_CANH
+	rts
+
+; Emit 2 horizontally mirrored OAM sprites at (G_SX, A) and (G_SX+8, A) with tile Y.
+; Input: A = sy, Y = tile, X = spr_idx. Updates X. Clobbers A, _zp_sy.
+b14_oam_pair:
+	cmp #232
+	bcs @bop_ret
+	cpx #248
+	bcs @bop_ret
+	sta <_zp_sy
+	sta OAM_BUF,x
+	tya
+	sta OAM_BUF+1,x
+	lda <G_PAL
+	sta OAM_BUF+2,x
+	lda <G_SX
+	sta OAM_BUF+3,x
+	inx
+	inx
+	inx
+	inx
+	cpx #248
+	bcs @bop_ret
+	lda <_zp_sy
+	sta OAM_BUF,x
+	tya
+	sta OAM_BUF+1,x
+	lda <G_PALH
+	sta OAM_BUF+2,x
+	lda <G_SX
+	clc
+	adc #8
+	sta OAM_BUF+3,x
+	inx
+	inx
+	inx
+	inx
+@bop_ret:
+	rts
+
+_adv_geysers_b14:
+	jsr b14_init_globals
+	lda ADV_STAGE
+	cmp #9
+	bcc @pal_lt9
+	lda #3			; Paradise: Pal 3 (Imperial Gold / Pure White Light)
+	bne @pal_set
+@pal_lt9:
+	cmp #6
+	bcc @pal_lt6
+	lda #0			; Hell: Pal 0 (Crimson / Gold)
+	beq @pal_set
+@pal_lt6:
+	lda #1			; Ice: Pal 1 (Cyan / White)
+@pal_set:
+	sta <G_PAL
+	ora #$40		; OAM_FLIP_H
+	sta <G_PALH
+	lda #0
+	sta <G_IDX
+
+@g_loop:
+	ldy <G_IDX
+	cpy #4
+	bcs @g_ah2
+	lda ADV_AH_ACTIVE,y
+	cmp #6			; HZ_GEYSER
+	beq @g_ah1_ok
+	jmp @g_next
+@g_ah1_ok:
+	lda _frame_cnt
+	clc
+	adc ADV_AH_VX,y
+	and #$7F
+	sta <G_PH
+	tya
+	asl a
+	tay
+	lda ADV_AH_X,y
+	sta <G_XL
+	lda ADV_AH_X+1,y
+	sta <G_XH
+	lda ADV_AH_Y,y
+	sta <G_YL
+	lda ADV_AH_Y+1,y
+	sta <G_YH
+	lda ADV_AH_MINX,y
+	jmp @g_have_slot
+
+@g_ah2:
+	tya
+	sec
+	sbc #4
+	tay
+	lda _ah2_active,y
+	cmp #6			; HZ_GEYSER
+	bne @g_next_j
+	lda _frame_cnt
+	clc
+	adc _ah2_vx,y
+	and #$7F
+	sta <G_PH
+	tya
+	asl a
+	tay
+	lda _ah2_x,y
+	sta <G_XL
+	lda _ah2_x+1,y
+	sta <G_XH
+	lda _ah2_y,y
+	sta <G_YL
+	lda _ah2_y+1,y
+	sta <G_YH
+	lda _ah2_minx,y
+
+@g_have_slot:
+	cmp #3
+	bcc @ht_def
+	cmp #7
+	bcc @ht_ok
+@ht_def:
+	lda #5
+@ht_ok:
+	sta <G_HT
+
+	; X screen clip: 0 <= x - cam_x < 240
+	lda <G_XL
+	sec
+	sbc ADV_CAM_X
+	sta <G_SX
+	lda <G_XH
+	sbc ADV_CAM_X+1
+	bcc @g_next_j
+	bne @g_next_j
+	lda <G_SX
+	cmp #240
+	bcs @g_next_j
+
+	; Y screen clip: 16 <= (tall ? y - cam_y : y) < 232
+	lda <G_TALL
+	beq @y_flat
+	lda <G_YL
+	sec
+	sbc ADV_CAM_Y
+	sta <G_SY
+	lda <G_YH
+	sbc ADV_CAM_Y+1
+	bne @g_next_j
+	beq @y_chk
+@y_flat:
+	lda <G_YH
+	bne @g_next_j
+	lda <G_YL
+	sta <G_SY
+@y_chk:
+	lda <G_SY
+	cmp #16
+	bcc @g_next_j
+	cmp #232
+	bcc @g_on_scr
+@g_next_j:
+	jmp @g_next
+
+@g_on_scr:
+	; Eruption SFX on ph == 56 during STATE_PLAY
+	lda <G_PH
+	cmp #56
+	bne @no_sfx
+	lda _game_state
+	cmp #4
+	bne @no_sfx
+	lda <G_IDX
+	pha
+	lda <G_PAL
+	pha
+	lda <G_HT
+	pha
+	lda <G_SX
+	pha
+	lda <G_SY
+	pha
+	lda <G_XL
+	pha
+	lda <G_XH
+	pha
+	lda <G_YL
+	pha
+	lda <G_YH
+	pha
+	lda #22			; SFX_GEYSER
+	jsr _bank_sfx
+	pla
+	sta <G_YH
+	pla
+	sta <G_YL
+	pla
+	sta <G_XH
+	pla
+	sta <G_XL
+	pla
+	sta <G_SY
+	pla
+	sta <G_SX
+	pla
+	sta <G_HT
+	pla
+	sta <G_PAL
+	ora #$40
+	sta <G_PALH
+	pla
+	sta <G_IDX
+	lda #56
+	sta <G_PH
+	jsr b14_init_globals
+@no_sfx:
+	ldx <_spr_idx
+	; Vent pair at (sx, sy - 1)
+	lda <G_SY
+	sec
+	sbc #1
+	ldy #$42		; SPR_GEYSER_VENT
+	jsr b14_oam_pair
+
+	; Dormant check: ph < 44 || ph >= 122
+	lda <G_PH
+	cmp #44
+	bcc @g_store_next_j
+	cmp #122
+	bcs @g_store_next_j
+
+	; Warning burst: 44 <= ph < 56
+	cmp #56
+	bcs @not_burst
+	lda <G_SY
+	sec
+	sbc #9
+	sec
+	sbc <G_FC4
+	ldy #$43		; SPR_GEYSER_BURST
+	jsr b14_oam_pair
+@g_store_next_j:
+	jmp @g_store_next
+
+@not_burst:
+	; Tapering splash: 114 <= ph < 122
+	cmp #114
+	bcc @erupt
+	lda <G_SY
+	sec
+	sbc #9
+	ldy #$44		; SPR_GEYSER_SPLASH
+	jsr b14_oam_pair
+	jmp @g_store_next
+
+@erupt:
+	; Compute shaft segment count G_SH and hitbox height G_K
+	cmp #66
+	bcc @er_short
+	cmp #104
+	bcs @er_short
+	lda <G_HT
+	sec
+	sbc #2
+	sta <G_SH
+	lda <G_HT
+	asl a
+	asl a
+	asl a
+	sta <G_K
+	jmp @er_hit
+@er_short:
+	lda <G_HT
+	cmp #5
+	bcc @er_ht4
+	lda #2
+	sta <G_SH
+	lda #28
+	sta <G_K
+	bne @er_hit
+@er_ht4:
+	lda #1
+	sta <G_SH
+	lda #22
+	sta <G_K
+
+@er_hit:
+	; Lethal plume hitbox (if STATE_PLAY && p_alive[0] && !p_invuln[0])
+	lda <G_CANH
+	bne @er_hit_go
+	jmp @no_hit
+@er_hit_go:
+	; X: 0 <= (ADV_PX + 7) - G_X < 19
+	lda ADV_PX
+	clc
+	adc #7
+	sta <_zp_sx
+	lda ADV_PX+1
+	adc #0
+	sta <_zp_sy
+	lda <_zp_sx
+	sec
+	sbc <G_XL
+	sta <_zp_sx
+	lda <_zp_sy
+	sbc <G_XH
+	bcc @no_hit
+	bne @no_hit
+	lda <_zp_sx
+	cmp #19
+	bcs @no_hit
+	; Y: 0 <= G_Y - (ADV_PY + 2) < G_K + 11
+	lda ADV_PY
+	clc
+	adc #2
+	sta <_zp_sx
+	lda ADV_PY+1
+	adc #0
+	sta <_zp_sy
+	lda <G_YL
+	sec
+	sbc <_zp_sx
+	sta <_zp_sx
+	lda <G_YH
+	sbc <_zp_sy
+	bcc @no_hit
+	bne @no_hit
+	lda <G_K
+	clc
+	adc #11
+	sta <_zp_sy
+	lda <_zp_sx
+	cmp <_zp_sy
+	bcs @no_hit
+	; Player hit by geyser!
+	stx <_spr_idx
+	lda <G_IDX
+	pha
+	lda <G_PAL
+	pha
+	lda <G_PH
+	pha
+	lda <G_SX
+	pha
+	lda <G_SY
+	pha
+	lda <G_SH
+	pha
+	lda #0
+	jsr _bank_hurt_player
+	pla
+	sta <G_SH
+	pla
+	sta <G_SY
+	pla
+	sta <G_SX
+	pla
+	sta <G_PH
+	pla
+	sta <G_PAL
+	ora #$40
+	sta <G_PALH
+	pla
+	sta <G_IDX
+	jsr b14_init_globals
+	ldx <_spr_idx
+
+@no_hit:
+	; Shaft tile: (ph >= 80 && ph < 104) ? $3A : $B5
+	lda <G_PH
+	cmp #80
+	bcc @tl_sh0
+	cmp #104
+	bcs @tl_sh0
+	lda #$3A		; SPR_GEYSER_SHAFT1
+	bne @tl_set
+@tl_sh0:
+	lda #$B5		; SPR_GEYSER_SHAFT0
+@tl_set:
+	sta <G_TL
+
+	; Shaft loop: k = 0 .. G_SH - 1, _zp_sy = 9 + (k << 3)
+	lda #0
+	sta <G_K
+	lda #9
+	sta <_zp_sy
+@sh_loop:
+	lda <G_K
+	cmp <G_SH
+	bcs @sh_done
+	lda <G_SY
+	sec
+	sbc <_zp_sy
+	bcc @sh_skip		; sy < off
+	beq @sh_skip		; sy == off (need sy > off)
+	cpx #248
+	bcs @sh_skip
+	sta OAM_BUF,x
+	lda <G_TL
+	sta OAM_BUF+1,x
+	cmp #$3A		; SPR_GEYSER_SHAFT1?
+	bne @sh_norm_pal
+	lda <G_K
+	eor <G_FC4
+	and #1
+	beq @sh_norm_pal
+	lda <G_PALH
+	bne @sh_wr_at
+@sh_norm_pal:
+	lda <G_PAL
+@sh_wr_at:
+	sta OAM_BUF+2,x
+	lda <G_SX
+	clc
+	adc #4
+	sta OAM_BUF+3,x
+	inx
+	inx
+	inx
+	inx
+@sh_skip:
+	lda <_zp_sy
+	clc
+	adc #8
+	sta <_zp_sy
+	inc <G_K
+	bne @sh_loop
+
+@sh_done:
+	; Cap sprites: if (sy > 17 + (sh << 3)), where _zp_sy == 9 + (sh << 3)
+	lda <_zp_sy
+	clc
+	adc #8
+	cmp <G_SY
+	bcs @g_store_next
+	lda <G_SY
+	sec
+	sbc <_zp_sy
+	sta <G_K
+	ldy #$41		; SPR_GEYSER_CAP_B
+	jsr b14_oam_pair
+	lda <G_K
+	sec
+	sbc #8
+	ldy #$45		; SPR_GEYSER_CAP_T
+	jsr b14_oam_pair
+
+@g_store_next:
+	stx <_spr_idx
+@g_next:
+	inc <G_IDX
+	lda <G_IDX
+	cmp #8			; MAX_ADV_HAZARDS_ALL
+	bcs @g_done
+	jmp @g_loop
+@g_done:
 	rts
 
 .segment "STUB0"

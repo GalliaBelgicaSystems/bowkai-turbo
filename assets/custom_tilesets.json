@@ -9892,1710 +9892,6 @@
       "sky": "0x21"
     },
     {
-      "id": "japan_simple",
-      "name": "Japan Village & Forest",
-      "chr0": 58,
-      "defaultSky": "0x12",
-      "hasScenery": true,
-      "palettes": [
-        [
-          "0x12",
-          "0x01",
-          "0x2C",
-          "0x30"
-        ],
-        [
-          "0x12",
-          "0x01",
-          "0x0A",
-          "0x2B"
-        ],
-        [
-          "0x12",
-          "0x0F",
-          "0x17",
-          "0x27"
-        ],
-        [
-          "0x12",
-          "0x17",
-          "0x26",
-          "0x36"
-        ]
-      ],
-      "baseTheme": "japan",
-      "assignedCount": 43,
-      "uniqueTilesUsed": 148,
-      "maxTileSlots": 160,
-      "roleBounds": [
-        109,
-        123,
-        141,
-        142,
-        143,
-        149,
-        105
-      ],
-      "roleUsage": {
-        "solid": 9,
-        "breakable": 4,
-        "oneway": 14,
-        "hazard": 2,
-        "slope_l": 1,
-        "slope_r": 1,
-        "ladder": 6,
-        "decor": 88
-      },
-      "elements": [
-        {
-          "id": "cobble_block",
-          "name": "Kirby Turf Block (2x2)",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 1,
-          "role": "solid",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              96
-            ],
-            [
-              1,
-              0,
-              96
-            ],
-            [
-              0,
-              1,
-              96
-            ],
-            [
-              1,
-              1,
-              96
-            ]
-          ]
-        },
-        {
-          "id": "grass_earth_block",
-          "name": "Kirby Turf Top (2x2)",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 1,
-          "role": "solid",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              100
-            ],
-            [
-              1,
-              0,
-              100
-            ],
-            [
-              0,
-              1,
-              96
-            ],
-            [
-              1,
-              1,
-              96
-            ]
-          ]
-        },
-        {
-          "id": "earth_speckled",
-          "name": "Kirby Turf Single",
-          "w": 1,
-          "h": 1,
-          "defaultPal": 1,
-          "role": "solid",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              104
-            ]
-          ]
-        },
-        {
-          "id": "brick_wall",
-          "name": "Breakable Cobble Wall",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 2,
-          "role": "breakable",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              105
-            ],
-            [
-              1,
-              0,
-              106
-            ],
-            [
-              0,
-              1,
-              107
-            ],
-            [
-              1,
-              1,
-              108
-            ]
-          ]
-        },
-        {
-          "id": "upward_slope",
-          "name": "Turf Slope Up",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 1,
-          "role": "slope_l",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              1,
-              0,
-              141
-            ],
-            [
-              0,
-              1,
-              141
-            ],
-            [
-              1,
-              1,
-              96
-            ]
-          ]
-        },
-        {
-          "id": "downward_slope",
-          "name": "Turf Slope Down",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 1,
-          "role": "slope_r",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              142
-            ],
-            [
-              0,
-              1,
-              96
-            ],
-            [
-              1,
-              1,
-              142
-            ]
-          ]
-        },
-        {
-          "id": "wood_deck",
-          "name": "Wood Deck (Light Plank)",
-          "w": 2,
-          "h": 1,
-          "defaultPal": 2,
-          "role": "oneway",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              110
-            ],
-            [
-              1,
-              0,
-              111
-            ]
-          ]
-        },
-        {
-          "id": "wood_deck_l",
-          "name": "Wood Deck Left Cap",
-          "w": 1,
-          "h": 1,
-          "defaultPal": 2,
-          "role": "oneway",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              109
-            ]
-          ]
-        },
-        {
-          "id": "wood_deck_r",
-          "name": "Wood Deck Right Cap",
-          "w": 1,
-          "h": 1,
-          "defaultPal": 2,
-          "role": "oneway",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              112
-            ]
-          ]
-        },
-        {
-          "id": "wood_scaffold_l",
-          "name": "Wood Scaffold Left",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 2,
-          "role": "oneway",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              119
-            ],
-            [
-              1,
-              0,
-              120
-            ],
-            [
-              0,
-              1,
-              234
-            ],
-            [
-              1,
-              1,
-              235
-            ]
-          ]
-        },
-        {
-          "id": "wood_scaffold_r",
-          "name": "Wood Scaffold Right",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 2,
-          "role": "oneway",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              121
-            ],
-            [
-              1,
-              0,
-              122
-            ],
-            [
-              0,
-              1,
-              236
-            ],
-            [
-              1,
-              1,
-              237
-            ]
-          ]
-        },
-        {
-          "id": "wood_ladder",
-          "name": "Wood Ladder",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 2,
-          "role": "ladder",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              143
-            ],
-            [
-              1,
-              0,
-              144
-            ],
-            [
-              0,
-              1,
-              145
-            ],
-            [
-              1,
-              1,
-              146
-            ]
-          ]
-        },
-        {
-          "id": "spikes_up",
-          "name": "Spikes Up (Full 8x8)",
-          "w": 1,
-          "h": 1,
-          "defaultPal": 0,
-          "role": "hazard",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              139
-            ]
-          ]
-        },
-        {
-          "id": "spikes_down",
-          "name": "Spikes Down (Full 8x8)",
-          "w": 1,
-          "h": 1,
-          "defaultPal": 0,
-          "role": "hazard",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              140
-            ]
-          ]
-        },
-        {
-          "id": "top_water_1",
-          "name": "top water_1",
-          "w": 4,
-          "h": 2,
-          "defaultPal": 0,
-          "role": "hazard",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              123
-            ],
-            [
-              1,
-              0,
-              124
-            ],
-            [
-              2,
-              0,
-              125
-            ],
-            [
-              3,
-              0,
-              126
-            ],
-            [
-              0,
-              1,
-              127
-            ],
-            [
-              1,
-              1,
-              128
-            ],
-            [
-              2,
-              1,
-              129
-            ],
-            [
-              3,
-              1,
-              130
-            ]
-          ]
-        },
-        {
-          "id": "top_water_3",
-          "name": "top water_3",
-          "w": 4,
-          "h": 2,
-          "defaultPal": 0,
-          "role": "hazard",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              131
-            ],
-            [
-              1,
-              0,
-              132
-            ],
-            [
-              2,
-              0,
-              133
-            ],
-            [
-              3,
-              0,
-              134
-            ],
-            [
-              0,
-              1,
-              135
-            ],
-            [
-              1,
-              1,
-              136
-            ],
-            [
-              2,
-              1,
-              137
-            ],
-            [
-              3,
-              1,
-              138
-            ]
-          ]
-        },
-        {
-          "id": "portal_vortex",
-          "name": "Portal Vortex (2x2)",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              230
-            ],
-            [
-              1,
-              0,
-              231
-            ],
-            [
-              0,
-              1,
-              232
-            ],
-            [
-              1,
-              1,
-              233
-            ]
-          ]
-        },
-        {
-          "id": "big_cherry_tree",
-          "name": "big cherry tree",
-          "w": 4,
-          "h": 4,
-          "defaultPal": 3,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              149
-            ],
-            [
-              1,
-              0,
-              150
-            ],
-            [
-              2,
-              0,
-              151
-            ],
-            [
-              3,
-              0,
-              152
-            ],
-            [
-              0,
-              1,
-              153
-            ],
-            [
-              1,
-              1,
-              154
-            ],
-            [
-              2,
-              1,
-              155
-            ],
-            [
-              3,
-              1,
-              156
-            ],
-            [
-              0,
-              2,
-              157
-            ],
-            [
-              1,
-              2,
-              158
-            ],
-            [
-              2,
-              2,
-              159
-            ],
-            [
-              3,
-              2,
-              160
-            ],
-            [
-              1,
-              3,
-              161
-            ],
-            [
-              2,
-              3,
-              162
-            ]
-          ]
-        },
-        {
-          "id": "big_torii",
-          "name": "big torii",
-          "w": 3,
-          "h": 3,
-          "defaultPal": 3,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              163
-            ],
-            [
-              1,
-              0,
-              164
-            ],
-            [
-              2,
-              0,
-              165
-            ],
-            [
-              0,
-              1,
-              166
-            ],
-            [
-              2,
-              1,
-              167
-            ],
-            [
-              0,
-              2,
-              168
-            ],
-            [
-              2,
-              2,
-              169
-            ]
-          ]
-        },
-        {
-          "id": "big_torii_flame_1",
-          "name": "big torii flame 1",
-          "w": 3,
-          "h": 3,
-          "defaultPal": 3,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              163
-            ],
-            [
-              1,
-              0,
-              164
-            ],
-            [
-              2,
-              0,
-              165
-            ],
-            [
-              0,
-              1,
-              166
-            ],
-            [
-              2,
-              1,
-              167
-            ],
-            [
-              0,
-              2,
-              168
-            ],
-            [
-              1,
-              2,
-              170
-            ],
-            [
-              2,
-              2,
-              169
-            ]
-          ]
-        },
-        {
-          "id": "big_torii_flame_2",
-          "name": "big torii flame 2",
-          "w": 3,
-          "h": 3,
-          "defaultPal": 3,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              163
-            ],
-            [
-              1,
-              0,
-              164
-            ],
-            [
-              2,
-              0,
-              165
-            ],
-            [
-              0,
-              1,
-              166
-            ],
-            [
-              2,
-              1,
-              167
-            ],
-            [
-              0,
-              2,
-              168
-            ],
-            [
-              1,
-              2,
-              171
-            ],
-            [
-              2,
-              2,
-              169
-            ]
-          ]
-        },
-        {
-          "id": "big_torii_flame_3",
-          "name": "big torii flame 3",
-          "w": 3,
-          "h": 3,
-          "defaultPal": 3,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              163
-            ],
-            [
-              1,
-              0,
-              164
-            ],
-            [
-              2,
-              0,
-              165
-            ],
-            [
-              0,
-              1,
-              166
-            ],
-            [
-              2,
-              1,
-              167
-            ],
-            [
-              0,
-              2,
-              168
-            ],
-            [
-              1,
-              2,
-              172
-            ],
-            [
-              2,
-              2,
-              169
-            ]
-          ]
-        },
-        {
-          "id": "big_torii_flame_4",
-          "name": "big torii flame 4",
-          "w": 3,
-          "h": 3,
-          "defaultPal": 3,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              163
-            ],
-            [
-              1,
-              0,
-              164
-            ],
-            [
-              2,
-              0,
-              165
-            ],
-            [
-              0,
-              1,
-              166
-            ],
-            [
-              2,
-              1,
-              167
-            ],
-            [
-              0,
-              2,
-              168
-            ],
-            [
-              1,
-              2,
-              173
-            ],
-            [
-              2,
-              2,
-              169
-            ]
-          ]
-        },
-        {
-          "id": "horizon_forest",
-          "name": "Horizon Forest (2x2)",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 1,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              174
-            ],
-            [
-              1,
-              0,
-              174
-            ],
-            [
-              0,
-              1,
-              184
-            ],
-            [
-              1,
-              1,
-              185
-            ]
-          ]
-        },
-        {
-          "id": "horizon_forest_mtn",
-          "name": "Horizon Forest Mtn (2x2)",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 1,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              176
-            ],
-            [
-              1,
-              0,
-              176
-            ],
-            [
-              0,
-              1,
-              184
-            ],
-            [
-              1,
-              1,
-              185
-            ]
-          ]
-        },
-        {
-          "id": "village_pagoda",
-          "name": "Forest Pagoda",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 1,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              186
-            ],
-            [
-              1,
-              0,
-              174
-            ],
-            [
-              0,
-              1,
-              187
-            ],
-            [
-              1,
-              1,
-              194
-            ]
-          ]
-        },
-        {
-          "id": "village_shrine",
-          "name": "Forest Shrine",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 1,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              174
-            ],
-            [
-              1,
-              0,
-              174
-            ],
-            [
-              0,
-              1,
-              195
-            ],
-            [
-              1,
-              1,
-              196
-            ]
-          ]
-        },
-        {
-          "id": "village_huts",
-          "name": "Forest Huts",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 1,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              174
-            ],
-            [
-              1,
-              0,
-              174
-            ],
-            [
-              0,
-              1,
-              188
-            ],
-            [
-              1,
-              1,
-              194
-            ]
-          ]
-        },
-        {
-          "id": "village_torii",
-          "name": "Forest Torii",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 1,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              174
-            ],
-            [
-              1,
-              0,
-              174
-            ],
-            [
-              0,
-              1,
-              197
-            ],
-            [
-              1,
-              1,
-              198
-            ]
-          ]
-        },
-        {
-          "id": "fuji_peak",
-          "name": "Grand Mt. Fuji (6x3)",
-          "w": 6,
-          "h": 3,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              2,
-              0,
-              203
-            ],
-            [
-              3,
-              0,
-              204
-            ],
-            [
-              1,
-              1,
-              205
-            ],
-            [
-              2,
-              1,
-              206
-            ],
-            [
-              3,
-              1,
-              207
-            ],
-            [
-              4,
-              1,
-              208
-            ],
-            [
-              0,
-              2,
-              205
-            ],
-            [
-              1,
-              2,
-              1
-            ],
-            [
-              2,
-              2,
-              1
-            ],
-            [
-              3,
-              2,
-              1
-            ],
-            [
-              4,
-              2,
-              1
-            ],
-            [
-              5,
-              2,
-              208
-            ]
-          ]
-        },
-        {
-          "id": "alpine_chain",
-          "name": "Alpine Mountain Chain (6x2)",
-          "w": 6,
-          "h": 2,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              1,
-              0,
-              209
-            ],
-            [
-              2,
-              0,
-              210
-            ],
-            [
-              3,
-              0,
-              209
-            ],
-            [
-              4,
-              0,
-              208
-            ],
-            [
-              0,
-              1,
-              205
-            ],
-            [
-              1,
-              1,
-              1
-            ],
-            [
-              2,
-              1,
-              1
-            ],
-            [
-              3,
-              1,
-              1
-            ],
-            [
-              4,
-              1,
-              1
-            ],
-            [
-              5,
-              1,
-              208
-            ]
-          ]
-        },
-        {
-          "id": "mountain_waterfall",
-          "name": "Mountain Waterfall (2x4)",
-          "w": 2,
-          "h": 4,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              61
-            ],
-            [
-              1,
-              0,
-              62
-            ],
-            [
-              0,
-              1,
-              63
-            ],
-            [
-              1,
-              1,
-              43
-            ],
-            [
-              0,
-              2,
-              63
-            ],
-            [
-              1,
-              2,
-              43
-            ],
-            [
-              0,
-              3,
-              44
-            ],
-            [
-              1,
-              3,
-              47
-            ]
-          ]
-        },
-        {
-          "id": "sea_horizon",
-          "name": "Sparkling Sea Top (2x2)",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              199
-            ],
-            [
-              1,
-              0,
-              200
-            ],
-            [
-              0,
-              1,
-              201
-            ],
-            [
-              1,
-              1,
-              202
-            ]
-          ]
-        },
-        {
-          "id": "sea_deep",
-          "name": "Sparkling Sea Deep (2x2)",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              180
-            ],
-            [
-              1,
-              0,
-              181
-            ],
-            [
-              0,
-              1,
-              181
-            ],
-            [
-              1,
-              1,
-              180
-            ]
-          ]
-        },
-        {
-          "id": "cloud_wide",
-          "name": "Cloud Wide (3x1)",
-          "w": 3,
-          "h": 1,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": true,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              189
-            ],
-            [
-              1,
-              0,
-              190
-            ],
-            [
-              2,
-              0,
-              191
-            ]
-          ]
-        },
-        {
-          "id": "cloud_compact",
-          "name": "Cloud Compact (2x1)",
-          "w": 2,
-          "h": 1,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": true,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              192
-            ],
-            [
-              1,
-              0,
-              193
-            ]
-          ]
-        },
-        {
-          "id": "dpad_right",
-          "name": "dpad right",
-          "w": 3,
-          "h": 3,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              1,
-              0,
-              242
-            ],
-            [
-              2,
-              0,
-              247
-            ],
-            [
-              0,
-              1,
-              243
-            ],
-            [
-              1,
-              1,
-              244
-            ],
-            [
-              2,
-              1,
-              245
-            ],
-            [
-              1,
-              2,
-              246
-            ],
-            [
-              2,
-              2,
-              248
-            ]
-          ]
-        },
-        {
-          "id": "btn_b",
-          "name": "button B",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 3,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              249
-            ],
-            [
-              1,
-              0,
-              250
-            ],
-            [
-              0,
-              1,
-              251
-            ],
-            [
-              1,
-              1,
-              252
-            ]
-          ]
-        },
-        {
-          "id": "btn_a_press",
-          "name": "button A press",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 3,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              253
-            ],
-            [
-              1,
-              0,
-              254
-            ],
-            [
-              0,
-              1,
-              255
-            ],
-            [
-              1,
-              1,
-              91
-            ]
-          ]
-        },
-        {
-          "id": "tut_drill_wall",
-          "name": "Tutorial: Drill Wall Frame",
-          "w": 6,
-          "h": 6,
-          "defaultPal": 1,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              2,
-              0,
-              213
-            ],
-            [
-              3,
-              0,
-              214
-            ],
-            [
-              4,
-              0,
-              214
-            ],
-            [
-              5,
-              0,
-              214
-            ],
-            [
-              1,
-              1,
-              218
-            ],
-            [
-              2,
-              1,
-              216
-            ],
-            [
-              3,
-              1,
-              216
-            ],
-            [
-              4,
-              1,
-              211
-            ],
-            [
-              5,
-              1,
-              241
-            ],
-            [
-              4,
-              2,
-              212
-            ],
-            [
-              5,
-              2,
-              241
-            ],
-            [
-              4,
-              3,
-              212
-            ],
-            [
-              5,
-              3,
-              241
-            ],
-            [
-              1,
-              4,
-              219
-            ],
-            [
-              2,
-              4,
-              217
-            ],
-            [
-              3,
-              4,
-              217
-            ],
-            [
-              4,
-              4,
-              211
-            ],
-            [
-              5,
-              4,
-              241
-            ],
-            [
-              2,
-              5,
-              240
-            ],
-            [
-              3,
-              5,
-              215
-            ],
-            [
-              4,
-              5,
-              215
-            ],
-            [
-              5,
-              5,
-              215
-            ]
-          ]
-        },
-        {
-          "id": "tut_drill_tail",
-          "name": "Tutorial: Drill Arrow Tail",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 3,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              220
-            ],
-            [
-              1,
-              0,
-              221
-            ],
-            [
-              0,
-              1,
-              222
-            ],
-            [
-              1,
-              1,
-              223
-            ]
-          ]
-        },
-        {
-          "id": "tut_drill_head",
-          "name": "Tutorial: Drill Auger Tip",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              224
-            ],
-            [
-              1,
-              0,
-              225
-            ],
-            [
-              0,
-              1,
-              226
-            ],
-            [
-              1,
-              1,
-              227
-            ]
-          ]
-        },
-        {
-          "id": "tut_drill_switch",
-          "name": "Tutorial: Wall Switch Hit",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 3,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              228
-            ],
-            [
-              1,
-              0,
-              229
-            ],
-            [
-              0,
-              1,
-              238
-            ],
-            [
-              1,
-              1,
-              239
-            ]
-          ]
-        }
-      ]
-    },
-    {
       "id": "japan_simple_spider",
       "name": "Japan Village (Spider Boss)",
       "chr0": 59,
@@ -13923,6 +12219,1732 @@
               4,
               2,
               215
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "japan_simple",
+      "name": "Japan Village & Forest",
+      "chr0": 58,
+      "defaultSky": "0x12",
+      "hasScenery": true,
+      "palettes": [
+        [
+          "0x12",
+          "0x01",
+          "0x2C",
+          "0x30"
+        ],
+        [
+          "0x12",
+          "0x01",
+          "0x0A",
+          "0x2B"
+        ],
+        [
+          "0x12",
+          "0x0F",
+          "0x17",
+          "0x27"
+        ],
+        [
+          "0x12",
+          "0x17",
+          "0x26",
+          "0x36"
+        ]
+      ],
+      "baseTheme": "japan",
+      "assignedCount": 44,
+      "uniqueTilesUsed": 147,
+      "maxTileSlots": 170,
+      "roleBounds": [
+        103,
+        111,
+        129,
+        130,
+        131,
+        135,
+        99
+      ],
+      "roleUsage": {
+        "solid": 3,
+        "breakable": 4,
+        "oneway": 8,
+        "hazard": 18,
+        "slope_l": 1,
+        "slope_r": 1,
+        "ladder": 4,
+        "decor": 108
+      },
+      "elements": [
+        {
+          "id": "kirby_turf_block_2x2",
+          "name": "Kirby Turf Block (2x2)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              96
+            ],
+            [
+              1,
+              0,
+              96
+            ],
+            [
+              0,
+              1,
+              96
+            ],
+            [
+              1,
+              1,
+              96
+            ]
+          ]
+        },
+        {
+          "id": "kirby_turf_top_2x2",
+          "name": "Kirby Turf Top (2x2)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              97
+            ],
+            [
+              1,
+              0,
+              97
+            ],
+            [
+              0,
+              1,
+              96
+            ],
+            [
+              1,
+              1,
+              96
+            ]
+          ]
+        },
+        {
+          "id": "kirby_turf_single",
+          "name": "Kirby Turf Single",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 1,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              98
+            ]
+          ]
+        },
+        {
+          "id": "breakable_cobble_wall",
+          "name": "Breakable Cobble Wall",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "breakable",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              99
+            ],
+            [
+              1,
+              0,
+              100
+            ],
+            [
+              0,
+              1,
+              101
+            ],
+            [
+              1,
+              1,
+              102
+            ]
+          ]
+        },
+        {
+          "id": "turf_slope_up",
+          "name": "Turf Slope Up",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_l",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              1,
+              0,
+              129
+            ],
+            [
+              0,
+              1,
+              129
+            ],
+            [
+              1,
+              1,
+              96
+            ]
+          ]
+        },
+        {
+          "id": "turf_slope_down",
+          "name": "Turf Slope Down",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_r",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              130
+            ],
+            [
+              0,
+              1,
+              96
+            ],
+            [
+              1,
+              1,
+              130
+            ]
+          ]
+        },
+        {
+          "id": "wood_deck_light_plank",
+          "name": "Wood Deck (Light Plank)",
+          "w": 2,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              103
+            ],
+            [
+              1,
+              0,
+              104
+            ]
+          ]
+        },
+        {
+          "id": "wood_deck_left_cap",
+          "name": "Wood Deck Left Cap",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              105
+            ]
+          ]
+        },
+        {
+          "id": "wood_deck_right_cap",
+          "name": "Wood Deck Right Cap",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 2,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              106
+            ]
+          ]
+        },
+        {
+          "id": "wood_scaffold_left",
+          "name": "Wood Scaffold Left",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              107
+            ],
+            [
+              1,
+              0,
+              108
+            ],
+            [
+              0,
+              1,
+              135
+            ],
+            [
+              1,
+              1,
+              136
+            ]
+          ]
+        },
+        {
+          "id": "wood_scaffold_right",
+          "name": "Wood Scaffold Right",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              109
+            ],
+            [
+              1,
+              0,
+              110
+            ],
+            [
+              0,
+              1,
+              137
+            ],
+            [
+              1,
+              1,
+              138
+            ]
+          ]
+        },
+        {
+          "id": "wood_ladder",
+          "name": "Wood Ladder",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "ladder",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              131
+            ],
+            [
+              1,
+              0,
+              132
+            ],
+            [
+              0,
+              1,
+              133
+            ],
+            [
+              1,
+              1,
+              134
+            ]
+          ]
+        },
+        {
+          "id": "spikes_up_full_8x8",
+          "name": "Spikes Up (Full 8x8)",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "hazard",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              111
+            ]
+          ]
+        },
+        {
+          "id": "spikes_down_full_8x8",
+          "name": "Spikes Down (Full 8x8)",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "hazard",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              112
+            ]
+          ]
+        },
+        {
+          "id": "top_water_1",
+          "name": "top water_1",
+          "w": 4,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "hazard",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              113
+            ],
+            [
+              1,
+              0,
+              114
+            ],
+            [
+              2,
+              0,
+              115
+            ],
+            [
+              3,
+              0,
+              116
+            ],
+            [
+              0,
+              1,
+              117
+            ],
+            [
+              1,
+              1,
+              118
+            ],
+            [
+              2,
+              1,
+              119
+            ],
+            [
+              3,
+              1,
+              120
+            ]
+          ]
+        },
+        {
+          "id": "top_water_3",
+          "name": "top water_3",
+          "w": 4,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "hazard",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              121
+            ],
+            [
+              1,
+              0,
+              122
+            ],
+            [
+              2,
+              0,
+              123
+            ],
+            [
+              3,
+              0,
+              124
+            ],
+            [
+              0,
+              1,
+              125
+            ],
+            [
+              1,
+              1,
+              126
+            ],
+            [
+              2,
+              1,
+              127
+            ],
+            [
+              3,
+              1,
+              128
+            ]
+          ]
+        },
+        {
+          "id": "portal_vortex_2x2",
+          "name": "Portal Vortex (2x2)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              139
+            ],
+            [
+              1,
+              0,
+              140
+            ],
+            [
+              0,
+              1,
+              141
+            ],
+            [
+              1,
+              1,
+              142
+            ]
+          ]
+        },
+        {
+          "id": "big_cherry_tree",
+          "name": "big cherry tree",
+          "w": 4,
+          "h": 4,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              143
+            ],
+            [
+              1,
+              0,
+              144
+            ],
+            [
+              2,
+              0,
+              145
+            ],
+            [
+              3,
+              0,
+              146
+            ],
+            [
+              0,
+              1,
+              147
+            ],
+            [
+              1,
+              1,
+              148
+            ],
+            [
+              2,
+              1,
+              149
+            ],
+            [
+              3,
+              1,
+              150
+            ],
+            [
+              0,
+              2,
+              151
+            ],
+            [
+              1,
+              2,
+              152
+            ],
+            [
+              2,
+              2,
+              153
+            ],
+            [
+              3,
+              2,
+              154
+            ],
+            [
+              1,
+              3,
+              155
+            ],
+            [
+              2,
+              3,
+              156
+            ]
+          ]
+        },
+        {
+          "id": "big_torii",
+          "name": "big torii",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              157
+            ],
+            [
+              1,
+              0,
+              158
+            ],
+            [
+              2,
+              0,
+              159
+            ],
+            [
+              0,
+              1,
+              160
+            ],
+            [
+              2,
+              1,
+              161
+            ],
+            [
+              0,
+              2,
+              162
+            ],
+            [
+              2,
+              2,
+              163
+            ]
+          ]
+        },
+        {
+          "id": "big_torii_flame_1",
+          "name": "big torii flame 1",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              157
+            ],
+            [
+              1,
+              0,
+              158
+            ],
+            [
+              2,
+              0,
+              159
+            ],
+            [
+              0,
+              1,
+              160
+            ],
+            [
+              2,
+              1,
+              161
+            ],
+            [
+              0,
+              2,
+              162
+            ],
+            [
+              1,
+              2,
+              164
+            ],
+            [
+              2,
+              2,
+              163
+            ]
+          ]
+        },
+        {
+          "id": "big_torii_flame_2",
+          "name": "big torii flame 2",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              157
+            ],
+            [
+              1,
+              0,
+              158
+            ],
+            [
+              2,
+              0,
+              159
+            ],
+            [
+              0,
+              1,
+              160
+            ],
+            [
+              2,
+              1,
+              161
+            ],
+            [
+              0,
+              2,
+              162
+            ],
+            [
+              1,
+              2,
+              165
+            ],
+            [
+              2,
+              2,
+              163
+            ]
+          ]
+        },
+        {
+          "id": "big_torii_flame_3",
+          "name": "big torii flame 3",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              157
+            ],
+            [
+              1,
+              0,
+              158
+            ],
+            [
+              2,
+              0,
+              159
+            ],
+            [
+              0,
+              1,
+              160
+            ],
+            [
+              2,
+              1,
+              161
+            ],
+            [
+              0,
+              2,
+              162
+            ],
+            [
+              1,
+              2,
+              166
+            ],
+            [
+              2,
+              2,
+              163
+            ]
+          ]
+        },
+        {
+          "id": "big_torii_flame_4",
+          "name": "big torii flame 4",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              157
+            ],
+            [
+              1,
+              0,
+              158
+            ],
+            [
+              2,
+              0,
+              159
+            ],
+            [
+              0,
+              1,
+              160
+            ],
+            [
+              2,
+              1,
+              161
+            ],
+            [
+              0,
+              2,
+              162
+            ],
+            [
+              1,
+              2,
+              167
+            ],
+            [
+              2,
+              2,
+              163
+            ]
+          ]
+        },
+        {
+          "id": "horizon_forest_2x2",
+          "name": "Horizon Forest (2x2)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              168
+            ],
+            [
+              1,
+              0,
+              168
+            ],
+            [
+              0,
+              1,
+              169
+            ],
+            [
+              1,
+              1,
+              170
+            ]
+          ]
+        },
+        {
+          "id": "horizon_forest_mtn_2x2",
+          "name": "Horizon Forest Mtn (2x2)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              171
+            ],
+            [
+              1,
+              0,
+              171
+            ],
+            [
+              0,
+              1,
+              169
+            ],
+            [
+              1,
+              1,
+              170
+            ]
+          ]
+        },
+        {
+          "id": "forest_pagoda",
+          "name": "Forest Pagoda",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              172
+            ],
+            [
+              1,
+              0,
+              168
+            ],
+            [
+              0,
+              1,
+              173
+            ],
+            [
+              1,
+              1,
+              174
+            ]
+          ]
+        },
+        {
+          "id": "forest_shrine",
+          "name": "Forest Shrine",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              168
+            ],
+            [
+              1,
+              0,
+              168
+            ],
+            [
+              0,
+              1,
+              175
+            ],
+            [
+              1,
+              1,
+              176
+            ]
+          ]
+        },
+        {
+          "id": "forest_huts",
+          "name": "Forest Huts",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              168
+            ],
+            [
+              1,
+              0,
+              168
+            ],
+            [
+              0,
+              1,
+              177
+            ],
+            [
+              1,
+              1,
+              174
+            ]
+          ]
+        },
+        {
+          "id": "forest_torii",
+          "name": "Forest Torii",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              168
+            ],
+            [
+              1,
+              0,
+              168
+            ],
+            [
+              0,
+              1,
+              178
+            ],
+            [
+              1,
+              1,
+              179
+            ]
+          ]
+        },
+        {
+          "id": "grand_mt_fuji_6x3",
+          "name": "Grand Mt. Fuji (6x3)",
+          "w": 6,
+          "h": 3,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              2,
+              0,
+              180
+            ],
+            [
+              3,
+              0,
+              181
+            ],
+            [
+              1,
+              1,
+              182
+            ],
+            [
+              2,
+              1,
+              183
+            ],
+            [
+              3,
+              1,
+              184
+            ],
+            [
+              4,
+              1,
+              185
+            ],
+            [
+              0,
+              2,
+              182
+            ],
+            [
+              1,
+              2,
+              186
+            ],
+            [
+              2,
+              2,
+              186
+            ],
+            [
+              3,
+              2,
+              186
+            ],
+            [
+              4,
+              2,
+              186
+            ],
+            [
+              5,
+              2,
+              185
+            ]
+          ]
+        },
+        {
+          "id": "alpine_mountain_chain_6x",
+          "name": "Alpine Mountain Chain (6x2)",
+          "w": 6,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              1,
+              0,
+              187
+            ],
+            [
+              2,
+              0,
+              188
+            ],
+            [
+              3,
+              0,
+              187
+            ],
+            [
+              4,
+              0,
+              185
+            ],
+            [
+              0,
+              1,
+              182
+            ],
+            [
+              1,
+              1,
+              186
+            ],
+            [
+              2,
+              1,
+              186
+            ],
+            [
+              3,
+              1,
+              186
+            ],
+            [
+              4,
+              1,
+              186
+            ],
+            [
+              5,
+              1,
+              185
+            ]
+          ]
+        },
+        {
+          "id": "mountain_waterfall_2x4",
+          "name": "Mountain Waterfall (2x4)",
+          "w": 2,
+          "h": 4,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              189
+            ],
+            [
+              1,
+              0,
+              190
+            ],
+            [
+              0,
+              1,
+              191
+            ],
+            [
+              1,
+              1,
+              192
+            ],
+            [
+              0,
+              2,
+              191
+            ],
+            [
+              1,
+              2,
+              192
+            ],
+            [
+              0,
+              3,
+              193
+            ],
+            [
+              1,
+              3,
+              194
+            ]
+          ]
+        },
+        {
+          "id": "sparkling_sea_top_2x2",
+          "name": "Sparkling Sea Top (2x2)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              195
+            ],
+            [
+              1,
+              0,
+              196
+            ],
+            [
+              0,
+              1,
+              197
+            ],
+            [
+              1,
+              1,
+              198
+            ]
+          ]
+        },
+        {
+          "id": "sparkling_sea_deep_2x2",
+          "name": "Sparkling Sea Deep (2x2)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              199
+            ],
+            [
+              1,
+              0,
+              200
+            ],
+            [
+              0,
+              1,
+              200
+            ],
+            [
+              1,
+              1,
+              199
+            ]
+          ]
+        },
+        {
+          "id": "sparkling_sea_deep_1x2",
+          "name": "Sparkling Sea Deep (1x2)",
+          "w": 2,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              199
+            ],
+            [
+              1,
+              0,
+              200
+            ]
+          ]
+        },
+        {
+          "id": "cloud_wide_3x1",
+          "name": "Cloud Wide (3x1)",
+          "w": 3,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              201
+            ],
+            [
+              1,
+              0,
+              202
+            ],
+            [
+              2,
+              0,
+              203
+            ]
+          ]
+        },
+        {
+          "id": "cloud_compact_2x1",
+          "name": "Cloud Compact (2x1)",
+          "w": 2,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              204
+            ],
+            [
+              1,
+              0,
+              205
+            ]
+          ]
+        },
+        {
+          "id": "dpad_right",
+          "name": "dpad right",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              1,
+              0,
+              206
+            ],
+            [
+              2,
+              0,
+              207
+            ],
+            [
+              0,
+              1,
+              208
+            ],
+            [
+              1,
+              1,
+              209
+            ],
+            [
+              2,
+              1,
+              210
+            ],
+            [
+              1,
+              2,
+              211
+            ],
+            [
+              2,
+              2,
+              212
+            ]
+          ]
+        },
+        {
+          "id": "button_b",
+          "name": "button B",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              213
+            ],
+            [
+              1,
+              0,
+              214
+            ],
+            [
+              0,
+              1,
+              215
+            ],
+            [
+              1,
+              1,
+              216
+            ]
+          ]
+        },
+        {
+          "id": "button_a_press",
+          "name": "button A press",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              217
+            ],
+            [
+              1,
+              0,
+              218
+            ],
+            [
+              0,
+              1,
+              219
+            ],
+            [
+              1,
+              1,
+              220
+            ]
+          ]
+        },
+        {
+          "id": "tutorial_drill_wall_fram",
+          "name": "Tutorial: Drill Wall Frame",
+          "w": 6,
+          "h": 6,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              2,
+              0,
+              221
+            ],
+            [
+              3,
+              0,
+              222
+            ],
+            [
+              4,
+              0,
+              222
+            ],
+            [
+              5,
+              0,
+              222
+            ],
+            [
+              1,
+              1,
+              223
+            ],
+            [
+              2,
+              1,
+              224
+            ],
+            [
+              3,
+              1,
+              224
+            ],
+            [
+              4,
+              1,
+              225
+            ],
+            [
+              5,
+              1,
+              226
+            ],
+            [
+              4,
+              2,
+              227
+            ],
+            [
+              5,
+              2,
+              226
+            ],
+            [
+              4,
+              3,
+              227
+            ],
+            [
+              5,
+              3,
+              226
+            ],
+            [
+              1,
+              4,
+              228
+            ],
+            [
+              2,
+              4,
+              229
+            ],
+            [
+              3,
+              4,
+              229
+            ],
+            [
+              4,
+              4,
+              225
+            ],
+            [
+              5,
+              4,
+              226
+            ],
+            [
+              2,
+              5,
+              230
+            ],
+            [
+              3,
+              5,
+              231
+            ],
+            [
+              4,
+              5,
+              231
+            ],
+            [
+              5,
+              5,
+              231
+            ]
+          ]
+        },
+        {
+          "id": "tutorial_drill_arrow_tai",
+          "name": "Tutorial: Drill Arrow Tail",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              232
+            ],
+            [
+              1,
+              0,
+              233
+            ],
+            [
+              0,
+              1,
+              234
+            ],
+            [
+              1,
+              1,
+              235
+            ]
+          ]
+        },
+        {
+          "id": "tutorial_drill_auger_tip",
+          "name": "Tutorial: Drill Auger Tip",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              236
+            ],
+            [
+              1,
+              0,
+              237
+            ],
+            [
+              0,
+              1,
+              238
+            ],
+            [
+              1,
+              1,
+              239
+            ]
+          ]
+        },
+        {
+          "id": "tutorial_wall_switch_hit",
+          "name": "Tutorial: Wall Switch Hit",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              240
+            ],
+            [
+              1,
+              0,
+              241
+            ],
+            [
+              0,
+              1,
+              242
+            ],
+            [
+              1,
+              1,
+              241
             ]
           ]
         }

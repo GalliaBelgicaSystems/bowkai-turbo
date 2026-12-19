@@ -192,12 +192,6 @@
       "pal": 1
     },
     {
-      "stamp": "el:big_torii",
-      "x": 14,
-      "y": 18,
-      "pal": 3
-    },
-    {
       "stamp": "el:top_water_1",
       "x": 20,
       "y": 24,
@@ -2551,12 +2545,6 @@
     },
     {
       "stamp": "el:big_cherry_tree",
-      "x": 4,
-      "y": 17,
-      "pal": 3
-    },
-    {
-      "stamp": "el:big_cherry_tree",
       "x": 36,
       "y": 15,
       "pal": 3
@@ -2679,6 +2667,48 @@
       "stamp": "el:cloud_compact",
       "x": 240,
       "y": 2,
+      "pal": 0
+    },
+    {
+      "stamp": "el:big_cherry_tree",
+      "x": 1,
+      "y": 17,
+      "pal": 3
+    },
+    {
+      "stamp": "el:big_cherry_tree",
+      "x": 12,
+      "y": 17,
+      "pal": 3
+    },
+    {
+      "stamp": "el:sea_horizon",
+      "x": 20,
+      "y": 21,
+      "pal": 0
+    },
+    {
+      "stamp": "el:sea_horizon",
+      "x": 22,
+      "y": 21,
+      "pal": 0
+    },
+    {
+      "stamp": "el:mountain_waterfall",
+      "x": 21,
+      "y": 17,
+      "pal": 0
+    },
+    {
+      "stamp": "el:sparkling_sea_deep_1x2",
+      "x": 20,
+      "y": 23,
+      "pal": 0
+    },
+    {
+      "stamp": "el:sparkling_sea_deep_1x2",
+      "x": 22,
+      "y": 23,
       "pal": 0
     }
   ],
@@ -2832,5 +2862,6 @@
       "label": "Heart"
     }
   ],
-  "has_override": true
+  "has_override": true,
+  "auto_scenery": false
 }

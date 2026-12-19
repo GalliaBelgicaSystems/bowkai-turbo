@@ -36,6 +36,7 @@ import {
   sampleHazardPatrol,
   sampleMpHazardPatrol,
 } from '../model/patrolPreview';
+import { BoxSelection, isStampInBox, normalizeBox } from '../model/regionOps';
 import { EditLayer } from './LayerPanel';
 import { GroundSelection, ToolType } from './Toolbar';
 
@@ -64,6 +65,8 @@ interface ArenaCanvasProps {
   onFillCell: (x: number, y: number, ch: string) => void;
   onPickTile: (ch: string) => void;
   onPlaceBgStamp: (stampId: string, x: number, y: number, pal: 0 | 1 | 2 | 3) => void;
+  onPaintBgRect?: (x0: number, y0: number, x1: number, y1: number, stampId: string, pal: 0 | 1 | 2 | 3) => void;
+  onFillBgStamp?: (x: number, y: number, stampId: string, pal: 0 | 1 | 2 | 3) => void;
   onRemoveBgStampAt: (x: number, y: number) => void;
   onEraseCell: (x: number, y: number, layer: EditLayer) => void;
   onMoveSpawn: (slot: number, x: number, y: number) => void;
@@ -82,6 +85,9 @@ interface ArenaCanvasProps {
   onHoverNesPxChange?: (pos: { x: number; y: number } | null) => void;
   groundSelection?: GroundSelection | null;
   onChangeGroundSelection?: (sel: GroundSelection | null) => void;
+  boxSelection?: BoxSelection | null;
+  onChangeBoxSelection?: (sel: BoxSelection | null) => void;
+  onMoveBoxSelection?: (dx: number, dy: number) => void;
 }
 
 const PLAYER_COLORS = ['#e04030', '#4878ff', '#28c858', '#f0a820'];
@@ -133,6 +139,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   onFillCell,
   onPickTile,
   onPlaceBgStamp,
+  onPaintBgRect,
+  onFillBgStamp,
   onRemoveBgStampAt,
   onEraseCell,
   onMoveSpawn,
@@ -151,6 +159,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   onHoverNesPxChange,
   groundSelection = null,
   onChangeGroundSelection,
+  boxSelection = null,
+  onChangeBoxSelection,
+  onMoveBoxSelection,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -181,6 +192,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   >(null);
   const [rectStart, setRectStart] = useState<{ x: number; y: number } | null>(null);
   const [groundDragStart, setGroundDragStart] = useState<number | null>(null);
+  const [boxDragStart, setBoxDragStart] = useState<{ x: number; y: number } | null>(null);
+  const [boxDidDrag, setBoxDidDrag] = useState(false);
+  const [boxMoveAnchor, setBoxMoveAnchor] = useState<{ x: number; y: number } | null>(null);
+  const [boxMoveDelta, setBoxMoveDelta] = useState<{ dx: number; dy: number } | null>(null);
+  const [lastBgBrushCell, setLastBgBrushCell] = useState<{ x: number; y: number } | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
   const [parallaxFrame, setParallaxFrame] = useState<number>(0);
 
@@ -1175,6 +1191,46 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.strokeRect(gx, gy, sz, sz);
         ctx.restore();
         drawTag(`+ ${ghostLabel}`, gx + sz / 2, gy - 2, 'rgba(20, 26, 36, 0.88)', true);
+      } else if (activeLayer === 'background' && activeTool === 'rect' && rectStart) {
+        const x0 = Math.min(rectStart.x, hover.x);
+        const x1 = Math.max(rectStart.x, hover.x);
+        const y0 = Math.min(rectStart.y, hover.y);
+        const y1 = Math.max(rectStart.y, hover.y);
+        const sdef = getStampOrElement(selectedStampId, effectiveTheme);
+        ctx.save();
+        if (sdef) {
+          const fIdx = sdef.parallax ? parallaxFrame : 0;
+          const ghostKey = sdef.isCustomElement
+            ? `el:${sdef.id}:${selectedStampPal}:0`
+            : `stamp:${sdef.id}:${selectedStampPal}:${fIdx}`;
+          const ghostImg = images.get(ghostKey);
+          if (ghostImg) {
+            ctx.globalAlpha = 0.55;
+            const sw = Math.max(1, sdef.w);
+            const sh = Math.max(1, sdef.h);
+            for (let ay = y0; ay + sh - 1 <= y1; ay += sh) {
+              for (let ax = x0; ax + sw - 1 <= x1; ax += sw) {
+                ctx.drawImage(
+                  ghostImg,
+                  ax * cellPx,
+                  (ay + ARENA_ROW_OFF) * cellPx,
+                  sw * cellPx,
+                  sh * cellPx
+                );
+              }
+            }
+          }
+        }
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#58a6ff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(
+          x0 * cellPx + 1,
+          (y0 + ARENA_ROW_OFF) * cellPx + 1,
+          (x1 - x0 + 1) * cellPx - 2,
+          (y1 - y0 + 1) * cellPx - 2
+        );
+        ctx.restore();
       } else if (activeLayer === 'background' && activeTool !== 'eraser') {
         const sdef = getStampOrElement(selectedStampId, effectiveTheme);
         if (sdef) {
@@ -1255,6 +1311,91 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       }
     }
 
+    // Marquee Rectangle Selection overlay (for moving / erasing / copying / filling groups!)
+    if (boxSelection) {
+      const bx0 = Math.max(0, Math.min(gridCols - 1, boxSelection.x0));
+      const bx1 = Math.max(0, Math.min(gridCols - 1, boxSelection.x1));
+      const by0 = Math.max(0, Math.min(gridRows - 1, boxSelection.y0));
+      const by1 = Math.max(0, Math.min(gridRows - 1, boxSelection.y1));
+      const sx = bx0 * cellPx;
+      const sy = (by0 + ARENA_ROW_OFF) * cellPx;
+      const sw = (bx1 - bx0 + 1) * cellPx;
+      const sh = (by1 - by0 + 1) * cellPx;
+      ctx.save();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.fillRect(sx, sy, sw, sh);
+      // Subtle highlight on every stamp/element captured by this box selection
+      for (const st of arena.bg_stamps ?? []) {
+        const sdef = getStampOrElement(st.stamp, effectiveTheme);
+        if (isStampInBox(st, sdef, { x0: bx0, y0: by0, x1: bx1, y1: by1 })) {
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.65)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(
+            st.x * cellPx + 0.5,
+            (st.y + ARENA_ROW_OFF) * cellPx + 0.5,
+            (sdef?.w ?? 1) * cellPx - 1,
+            (sdef?.h ?? 1) * cellPx - 1
+          );
+        }
+      }
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 3]);
+      ctx.strokeRect(sx + 1, sy + 1, sw - 2, sh - 2);
+      ctx.setLineDash([]);
+
+      // If currently dragging to move the group, show bright gold destination preview + vector arrow
+      if (boxMoveDelta && (boxMoveDelta.dx !== 0 || boxMoveDelta.dy !== 0)) {
+        const cdx = Math.max(-bx0, Math.min(gridCols - 1 - bx1, boxMoveDelta.dx));
+        const cdy = Math.max(-by0, Math.min(gridRows - 1 - by1, boxMoveDelta.dy));
+        const dxPx = (bx0 + cdx) * cellPx;
+        const dyPx = (by0 + cdy + ARENA_ROW_OFF) * cellPx;
+        ctx.fillStyle = 'rgba(255, 216, 107, 0.22)';
+        ctx.fillRect(dxPx, dyPx, sw, sh);
+        ctx.strokeStyle = '#ffd86b';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 3]);
+        ctx.strokeRect(dxPx + 1, dyPx + 1, sw - 2, sh - 2);
+        ctx.setLineDash([]);
+        // Arrow from source center to destination center
+        ctx.strokeStyle = '#ffd86b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(sx + sw / 2, sy + sh / 2);
+        ctx.lineTo(dxPx + sw / 2, dyPx + sh / 2);
+        ctx.stroke();
+
+        const mvLbl = `Move (${cdx >= 0 ? '+' : ''}${cdx}, ${cdy >= 0 ? '+' : ''}${cdy})`;
+        ctx.font = 'bold 11px ui-monospace, monospace';
+        const mtw = ctx.measureText(mvLbl).width + 10;
+        const mlx = Math.max(2, Math.min(widthPx - mtw - 2, dxPx + (sw - mtw) / 2));
+        const mly = Math.max(2, dyPx - 20);
+        ctx.fillStyle = 'rgba(13, 17, 23, 0.92)';
+        ctx.fillRect(mlx, mly, mtw, 17);
+        ctx.strokeStyle = '#ffd86b';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(mlx, mly, mtw, 17);
+        ctx.fillStyle = '#ffd86b';
+        ctx.fillText(mvLbl, mlx + 5, mly + 12);
+      } else {
+        const bw = bx1 - bx0 + 1;
+        const bh = by1 - by0 + 1;
+        const lbl = `▭ ${bw}×${bh} · Drag to Move · Del Erase · Ctrl+C Copy`;
+        ctx.font = 'bold 10px ui-monospace, monospace';
+        const tw = ctx.measureText(lbl).width + 10;
+        const lx = Math.max(2, Math.min(widthPx - tw - 2, sx));
+        const ly = sy >= 22 ? sy - 20 : sy + 4;
+        ctx.fillStyle = 'rgba(13, 17, 23, 0.9)';
+        ctx.fillRect(lx, ly, tw, 17);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(lx, ly, tw, 17);
+        ctx.fillStyle = '#7dd3fc';
+        ctx.fillText(lbl, lx + 5, ly + 12);
+      }
+      ctx.restore();
+    }
+
     // Ground Raise/Lower column selection overlay
     if (groundSelection) {
       const c0 = Math.max(0, Math.min(gridCols - 1, groundSelection.c0));
@@ -1316,6 +1457,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     hoverSelect,
     slopeGrid,
     groundSelection,
+    boxSelection,
+    boxMoveDelta,
     symmetryX,
     cellPx,
     widthPx,
@@ -1980,30 +2123,57 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       }
     }
 
-    // Dedicated Select Tool: click entities to select & inspect, drag to move, click empty space to deselect
+    // Dedicated Select Tool: click entities to select & inspect, or drag marquee box to move/erase/copy groups
     if (activeTool === 'select') {
       if (e.button !== 0) return;
+      const cellSel = toArenaCell(e);
+      // 1. If clicking inside an existing marquee selection box, start dragging the whole group!
+      if (
+        boxSelection &&
+        cellSel &&
+        cellSel.x >= boxSelection.x0 &&
+        cellSel.x <= boxSelection.x1 &&
+        cellSel.y >= boxSelection.y0 &&
+        cellSel.y <= boxSelection.y1
+      ) {
+        setBoxMoveAnchor(cellSel);
+        setBoxMoveDelta({ dx: 0, dy: 0 });
+        setDragging(true);
+        return;
+      }
+      // 2. Otherwise check if clicking an individual entity (enemy / hazard / pickup / MP entity)
       if (nesPx && showEntities) {
         if (isAdv) {
           const hit = hitTestAdvEntity(nesPx.x, nesPx.y);
           if (hit) {
+            onChangeBoxSelection?.(null);
             onSelectAdvTarget?.(hit);
             onBeginStroke();
             setDraggingAdv(hit);
             setDragging(true);
             return;
           }
-          onSelectAdvTarget?.(null);
-          return;
+        } else {
+          const mpHit = hitTestMpEntity(nesPx.x, nesPx.y);
+          if (mpHit) {
+            onChangeBoxSelection?.(null);
+            onSelectMpEntity?.(mpHit.category, mpHit.index);
+            onBeginStroke();
+            setDraggingMp(mpHit);
+            setDragging(true);
+            return;
+          }
         }
-        const mpHit = hitTestMpEntity(nesPx.x, nesPx.y);
-        if (mpHit) {
-          onSelectMpEntity?.(mpHit.category, mpHit.index);
-          onBeginStroke();
-          setDraggingMp(mpHit);
-          setDragging(true);
-          return;
-        }
+      }
+      // 3. Otherwise start dragging a marquee rectangle selection!
+      onSelectAdvTarget?.(null);
+      if (cellSel) {
+        setBoxDragStart(cellSel);
+        setBoxDidDrag(false);
+        onChangeBoxSelection?.({ x0: cellSel.x, y0: cellSel.y, x1: cellSel.x, y1: cellSel.y });
+        setDragging(true);
+      } else {
+        onChangeBoxSelection?.(null);
       }
       return;
     }
@@ -2060,8 +2230,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         onBeginStroke();
         applyAtCell(cell.x, cell.y, '.');
         setDragging(true);
+      } else if (activeTool === 'fill') {
+        onFillBgStamp?.(cell.x, cell.y, selectedStampId, selectedStampPal);
+      } else if (activeTool === 'rect') {
+        setRectStart(cell);
+        setDragging(true);
       } else {
         onPlaceBgStamp(selectedStampId, cell.x, cell.y, selectedStampPal);
+        setLastBgBrushCell(cell);
+        setDragging(true);
       }
       return;
     }
@@ -2202,7 +2379,18 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       }
       return;
     }
-    if (activeTool === 'select') return;
+    if (activeTool === 'select') {
+      if (boxMoveAnchor) {
+        setBoxMoveDelta({ dx: cell.x - boxMoveAnchor.x, dy: cell.y - boxMoveAnchor.y });
+        return;
+      }
+      if (boxDragStart) {
+        if (cell.x !== boxDragStart.x || cell.y !== boxDragStart.y) setBoxDidDrag(true);
+        onChangeBoxSelection?.(normalizeBox(boxDragStart, cell));
+        return;
+      }
+      return;
+    }
     if (activeLayer === 'spawns') {
       onMoveSpawn(selectedSlot, Math.min(gridCols - 2, cell.x), Math.min(gridRows - 2, cell.y));
       return;
@@ -2219,12 +2407,46 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       applyAtCell(cell.x, cell.y, '.');
       return;
     }
+    if (activeLayer === 'background' && activeTool === 'brush' && lastBgBrushCell) {
+      const sdef = getStampOrElement(selectedStampId, getEffectiveTheme(arena));
+      const sw = Math.max(1, sdef?.w ?? 1);
+      const sh = Math.max(1, sdef?.h ?? 1);
+      if (Math.abs(cell.x - lastBgBrushCell.x) >= sw || Math.abs(cell.y - lastBgBrushCell.y) >= sh) {
+        onPlaceBgStamp(selectedStampId, cell.x, cell.y, selectedStampPal);
+        setLastBgBrushCell(cell);
+      }
+      return;
+    }
     if (activeLayer === 'terrain' && (activeTool === 'brush' || activeTool === 'eraser')) {
       applyAtCell(cell.x, cell.y, activeTool === 'eraser' ? '.' : selectedTileChar);
     }
   };
 
   const handleMouseUp = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (dragging && activeTool === 'select') {
+      if (boxMoveAnchor && boxMoveDelta) {
+        if (boxMoveDelta.dx !== 0 || boxMoveDelta.dy !== 0) {
+          onMoveBoxSelection?.(boxMoveDelta.dx, boxMoveDelta.dy);
+        } else {
+          // Single click inside selection without moving: if clicking an entity, select it
+          const nesPx = toNesPx(e);
+          if (nesPx && showEntities && isAdv) {
+            const hit = hitTestAdvEntity(nesPx.x, nesPx.y);
+            if (hit) {
+              onChangeBoxSelection?.(null);
+              onSelectAdvTarget?.(hit);
+            }
+          }
+        }
+      } else if (boxDragStart && !boxDidDrag) {
+        // Single click on empty space (not dragged) -> clear selection cleanly
+        onChangeBoxSelection?.(null);
+      }
+    }
+    if (dragging && activeLayer === 'background' && activeTool === 'rect' && rectStart) {
+      const cell = toArenaCell(e) || hover || rectStart;
+      onPaintBgRect?.(rectStart.x, rectStart.y, cell.x, cell.y, selectedStampId, selectedStampPal);
+    }
     if (dragging && activeLayer === 'terrain' && activeTool === 'rect' && rectStart) {
       const cell = toArenaCell(e) || hover || rectStart;
       const ch = selectedTileChar;
@@ -2240,13 +2462,30 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     setDraggingMp(null);
     setRectStart(null);
     setGroundDragStart(null);
+    setBoxDragStart(null);
+    setBoxDidDrag(false);
+    setBoxMoveAnchor(null);
+    setBoxMoveDelta(null);
+    setLastBgBrushCell(null);
   };
+
+  const isHoverInsideBox = Boolean(
+    boxSelection &&
+      hover &&
+      hover.x >= boxSelection.x0 &&
+      hover.x <= boxSelection.x1 &&
+      hover.y >= boxSelection.y0 &&
+      hover.y <= boxSelection.y1
+  );
 
   const canvasCursor = (() => {
     if (draggingPatrol) return draggingPatrol.vertical ? 'ns-resize' : 'ew-resize';
-    if (draggingAdv || draggingMp) return 'grabbing';
+    if (draggingAdv || draggingMp || boxMoveAnchor) return 'grabbing';
     if (hoverSelect?.kind === 'patrol') return hoverSelect.vertical ? 'ns-resize' : 'ew-resize';
-    if (activeTool === 'select') return hoverSelect ? 'grab' : 'default';
+    if (activeTool === 'select') {
+      if (isHoverInsideBox) return 'move';
+      return hoverSelect ? 'grab' : 'crosshair';
+    }
     if (activeTool === 'eyedropper') return 'copy';
     return 'crosshair';
   })();
@@ -2274,6 +2513,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             setDraggingMp(null);
             setRectStart(null);
             setGroundDragStart(null);
+            setBoxDragStart(null);
+            setBoxDidDrag(false);
+            setBoxMoveAnchor(null);
+            setBoxMoveDelta(null);
+            setLastBgBrushCell(null);
           }}
         />
         <canvas

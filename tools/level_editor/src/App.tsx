@@ -35,6 +35,16 @@ import {
   validateArenaLocal,
 } from './model/Arena';
 import {
+  BoxSelection,
+  ClipboardRegion,
+  copyBoxSelection,
+  eraseBoxSelection,
+  fillBgStampInArena,
+  moveBoxSelection,
+  paintBgRectInArena,
+  pasteClipboardAt,
+} from './model/regionOps';
+import {
   AdventureLevelListItem,
   ArenaListItem,
   RepoAssetItem,
@@ -87,10 +97,13 @@ export const App: React.FC = () => {
 
   const [activeTool, setActiveTool] = useState<ToolType>('brush');
   const [groundSelection, setGroundSelection] = useState<GroundSelection | null>(null);
+  const [boxSelection, setBoxSelection] = useState<BoxSelection | null>(null);
+  const [clipboard, setClipboard] = useState<ClipboardRegion | null>(null);
   const [activeLayer, setActiveLayer] = useState<EditLayer>('terrain');
 
   useEffect(() => {
     setGroundSelection(null);
+    setBoxSelection(null);
   }, [editorMode, loadedId, loadedAdvId]);
   const [selectedTileChar, setSelectedTileChar] = useState<string>('#');
   const [selectedStampId, setSelectedStampId] = useState<string>('cloud_lg');
@@ -824,6 +837,150 @@ export const App: React.FC = () => {
     [pushHistoryImmediate]
   );
 
+  const handleFillBgStamp = useCallback(
+    (x: number, y: number, stampId: string, pal: 0 | 1 | 2 | 3) => {
+      const effTheme = getEffectiveTheme(arena);
+      const sdef = getStampOrElement(stampId, effTheme);
+      if (!sdef) return;
+      const isAdvStage = editorMode === 'adventure' || arena.mode === 'adventure';
+      let count = 0;
+      pushHistoryImmediate((prev) => {
+        const res = fillBgStampInArena(prev, x, y, stampId, pal, isAdvStage);
+        count = res.placedCount;
+        return res.next;
+      });
+      if (count > 0) {
+        setStatusMsg(`Filled ${count} × ${sdef.name} (${sdef.w}×${sdef.h})`);
+      } else {
+        setStatusMsg(`Nothing to fill at (${x}, ${y}) with ${sdef.name}`);
+      }
+    },
+    [arena, editorMode, pushHistoryImmediate]
+  );
+
+  const handlePaintBgRect = useCallback(
+    (x0: number, y0: number, x1: number, y1: number, stampId: string, pal: 0 | 1 | 2 | 3) => {
+      const effTheme = getEffectiveTheme(arena);
+      const sdef = getStampOrElement(stampId, effTheme);
+      if (!sdef) return;
+      const isAdvStage = editorMode === 'adventure' || arena.mode === 'adventure';
+      let count = 0;
+      pushHistoryImmediate((prev) => {
+        const res = paintBgRectInArena(prev, x0, y0, x1, y1, stampId, pal, isAdvStage);
+        count = res.placedCount;
+        return res.next;
+      });
+      if (count > 0) {
+        setStatusMsg(`Rect-filled ${count} × ${sdef.name} (${Math.abs(x1 - x0) + 1}×${Math.abs(y1 - y0) + 1})`);
+      }
+    },
+    [arena, editorMode, pushHistoryImmediate]
+  );
+
+  const handleEraseBoxSelection = useCallback(() => {
+    if (!boxSelection) return;
+    const isAdvStage = editorMode === 'adventure' || arena.mode === 'adventure';
+    let summary = { tiles: 0, stamps: 0, entities: 0 };
+    pushHistoryImmediate((prev) => {
+      const res = eraseBoxSelection(prev, boxSelection, isAdvStage);
+      summary = { tiles: res.tiles, stamps: res.stamps, entities: res.entities };
+      return res.next;
+    });
+    setSelectedAdvTarget(null);
+    setStatusMsg(
+      `Erased selection: ${summary.tiles} tile(s), ${summary.stamps} element(s), ${summary.entities} entit${summary.entities === 1 ? 'y' : 'ies'}`
+    );
+  }, [boxSelection, editorMode, arena.mode, pushHistoryImmediate]);
+
+  const handleMoveBoxSelection = useCallback(
+    (dx: number, dy: number) => {
+      if (!boxSelection || (dx === 0 && dy === 0)) return;
+      const isAdvStage = editorMode === 'adventure' || arena.mode === 'adventure';
+      let nextBox: BoxSelection = boxSelection;
+      pushHistoryImmediate((prev) => {
+        const res = moveBoxSelection(prev, boxSelection, dx, dy, isAdvStage);
+        nextBox = res.nextSel;
+        return res.next;
+      });
+      setBoxSelection(nextBox);
+      setStatusMsg(`Moved selection by (${dx >= 0 ? '+' : ''}${dx}, ${dy >= 0 ? '+' : ''}${dy}) tiles`);
+    },
+    [boxSelection, editorMode, arena.mode, pushHistoryImmediate]
+  );
+
+  const handleCopyBoxSelection = useCallback(() => {
+    if (!boxSelection) return;
+    const clip = copyBoxSelection(arena, boxSelection);
+    setClipboard(clip);
+    const entCnt = clip.advEnemies.length + clip.advHazards.length + clip.advPickups.length;
+    setStatusMsg(
+      `Copied ${clip.w}×${clip.h} selection (${clip.stamps.length} element(s), ${entCnt} entit${entCnt === 1 ? 'y' : 'ies'}) — Ctrl+V to paste`
+    );
+  }, [arena, boxSelection]);
+
+  const handlePasteBoxSelection = useCallback(() => {
+    if (!clipboard) return;
+    const isAdvStage = editorMode === 'adventure' || arena.mode === 'adventure';
+    const destX = hoverPos ? hoverPos.x : boxSelection ? Math.min((arena.rows[0]?.length || ARENA_COLS) - clipboard.w, boxSelection.x0 + 2) : 2;
+    const destY = hoverPos ? hoverPos.y : boxSelection ? boxSelection.y0 : 2;
+    let nextBox: BoxSelection = { x0: destX, y0: destY, x1: destX + clipboard.w - 1, y1: destY + clipboard.h - 1 };
+    pushHistoryImmediate((prev) => {
+      const res = pasteClipboardAt(prev, clipboard, destX, destY, isAdvStage);
+      nextBox = res.nextSel;
+      return res.next;
+    });
+    setBoxSelection(nextBox);
+    setActiveTool('select');
+    setStatusMsg(`Pasted ${clipboard.w}×${clipboard.h} group at (${nextBox.x0}, ${nextBox.y0}) — drag to reposition`);
+  }, [clipboard, editorMode, arena.mode, arena.rows, hoverPos, boxSelection, pushHistoryImmediate]);
+
+  const handleDuplicateBoxSelection = useCallback(() => {
+    if (!boxSelection) return;
+    const clip = copyBoxSelection(arena, boxSelection);
+    setClipboard(clip);
+    const isAdvStage = editorMode === 'adventure' || arena.mode === 'adventure';
+    const cols = arena.rows[0]?.length || ARENA_COLS;
+    const destX = boxSelection.x1 + 1 + clip.w <= cols ? boxSelection.x1 + 1 : Math.min(cols - clip.w, boxSelection.x0 + 2);
+    const destY = boxSelection.y0;
+    let nextBox: BoxSelection = boxSelection;
+    pushHistoryImmediate((prev) => {
+      const res = pasteClipboardAt(prev, clip, destX, destY, isAdvStage);
+      nextBox = res.nextSel;
+      return res.next;
+    });
+    setBoxSelection(nextBox);
+    setStatusMsg(`Duplicated ${clip.w}×${clip.h} group to (${nextBox.x0}, ${nextBox.y0}) — drag to move`);
+  }, [arena, boxSelection, editorMode, pushHistoryImmediate]);
+
+  const handleFillBoxSelection = useCallback(() => {
+    if (!boxSelection) return;
+    if (activeLayer === 'background') {
+      handlePaintBgRect(
+        boxSelection.x0,
+        boxSelection.y0,
+        boxSelection.x1,
+        boxSelection.y1,
+        selectedStampId,
+        selectedStampPal
+      );
+      return;
+    }
+    beginStroke();
+    paintRect(boxSelection.x0, boxSelection.y0, boxSelection.x1, boxSelection.y1, selectedTileChar);
+    setStatusMsg(
+      `Filled ${boxSelection.x1 - boxSelection.x0 + 1}×${boxSelection.y1 - boxSelection.y0 + 1} selection with '${selectedTileChar}'`
+    );
+  }, [
+    boxSelection,
+    activeLayer,
+    handlePaintBgRect,
+    selectedStampId,
+    selectedStampPal,
+    beginStroke,
+    paintRect,
+    selectedTileChar,
+  ]);
+
   const handleEraseCell = useCallback(
     (x: number, y: number, layer: EditLayer) => {
       let erased = false;
@@ -1374,6 +1531,11 @@ export const App: React.FC = () => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) return;
       if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (boxSelection) {
+          e.preventDefault();
+          handleEraseBoxSelection();
+          return;
+        }
         if (editorMode === 'adventure' && selectedAdvTarget) {
           e.preventDefault();
           if (selectedAdvTarget.category === 'enemy') handleRemoveAdvEnemy(selectedAdvTarget.index);
@@ -1409,7 +1571,27 @@ export const App: React.FC = () => {
         handleSave();
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && boxSelection) {
+        e.preventDefault();
+        handleCopyBoxSelection();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clipboard) {
+        e.preventDefault();
+        handlePasteBoxSelection();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && boxSelection) {
+        e.preventDefault();
+        handleDuplicateBoxSelection();
+        return;
+      }
       if (e.key === 'Escape') {
+        if (boxSelection) {
+          e.preventDefault();
+          setBoxSelection(null);
+          return;
+        }
         if (groundSelection) {
           e.preventDefault();
           setGroundSelection(null);
@@ -1421,12 +1603,22 @@ export const App: React.FC = () => {
           return;
         }
       }
+      if (boxSelection && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        e.preventDefault();
+        const step = e.shiftKey ? 4 : 1;
+        if (e.key === 'ArrowUp') handleMoveBoxSelection(0, -step);
+        else if (e.key === 'ArrowDown') handleMoveBoxSelection(0, step);
+        else if (e.key === 'ArrowLeft') handleMoveBoxSelection(-step, 0);
+        else if (e.key === 'ArrowRight') handleMoveBoxSelection(step, 0);
+        return;
+      }
       if (groundSelection && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault();
         const step = e.shiftKey ? 2 : 1;
         handleShiftGround(e.key === 'ArrowUp' ? -step : step);
         return;
       }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
       if (k === 'v') {
         setActiveTool('select');
@@ -1458,9 +1650,16 @@ export const App: React.FC = () => {
     showEntities,
     hoverPos,
     selectedAdvTarget,
+    boxSelection,
+    clipboard,
     beginStroke,
     handleEraseCell,
     handleEraseEntityAt,
+    handleEraseBoxSelection,
+    handleMoveBoxSelection,
+    handleCopyBoxSelection,
+    handlePasteBoxSelection,
+    handleDuplicateBoxSelection,
     handleRemoveAdvEnemy,
     handleRemoveAdvHazard,
     handleRemoveAdvPickup,
@@ -1625,10 +1824,10 @@ export const App: React.FC = () => {
             setShowEntities(true);
             setGroundSelection(null);
             setActiveTool('select');
-            setStatusMsg('Select tool: click an entity to edit properties, drag to move, or drag MIN/MAX patrol handles');
+            setStatusMsg('Select tool: click an entity to edit, or drag a rectangle to move / erase / copy / fill groups');
             return;
           }
-          if (activeLayer !== 'background' || (t !== 'brush' && t !== 'eraser')) {
+          if (activeLayer !== 'background' || (t !== 'brush' && t !== 'eraser' && t !== 'rect' && t !== 'fill')) {
             if (activeLayer !== 'adv_entities' || t !== 'brush') {
               setActiveLayer('terrain');
             }
@@ -1639,6 +1838,14 @@ export const App: React.FC = () => {
         groundSelection={groundSelection}
         onShiftGround={handleShiftGround}
         onClearGroundSelection={() => setGroundSelection(null)}
+        boxSelection={boxSelection}
+        hasClipboard={clipboard !== null}
+        onEraseBoxSelection={handleEraseBoxSelection}
+        onCopyBoxSelection={handleCopyBoxSelection}
+        onPasteBoxSelection={handlePasteBoxSelection}
+        onDuplicateBoxSelection={handleDuplicateBoxSelection}
+        onFillBoxSelection={handleFillBoxSelection}
+        onClearBoxSelection={() => setBoxSelection(null)}
         symmetryX={symmetryX}
         onToggleSymmetryX={() => setSymmetryX((v) => !v)}
         canUndo={history.length > 0}
@@ -1740,7 +1947,10 @@ export const App: React.FC = () => {
               setSelectedStampId(id);
               setSelectedStampPal(defaultPal);
               setActiveLayer('background');
-              setActiveTool('brush');
+              if (activeTool !== 'brush' && activeTool !== 'rect' && activeTool !== 'fill') {
+                setActiveTool('brush');
+                setGroundSelection(null);
+              }
             }}
             onSelectStampPal={setSelectedStampPal}
             selectedAdvEntity={selectedAdvEntity}
@@ -1790,6 +2000,8 @@ export const App: React.FC = () => {
               setStatusMsg(`Picked tile '${ch}' (${TILE_BY_CHAR.get(ch)?.name})`);
             }}
             onPlaceBgStamp={handlePlaceBgStamp}
+            onPaintBgRect={handlePaintBgRect}
+            onFillBgStamp={handleFillBgStamp}
             onRemoveBgStampAt={handleRemoveBgStampAt}
             onEraseCell={handleEraseCell}
             onMoveSpawn={moveSpawn}
@@ -1813,6 +2025,9 @@ export const App: React.FC = () => {
             }}
             groundSelection={groundSelection}
             onChangeGroundSelection={setGroundSelection}
+            boxSelection={boxSelection}
+            onChangeBoxSelection={setBoxSelection}
+            onMoveBoxSelection={handleMoveBoxSelection}
           />
         </section>
 

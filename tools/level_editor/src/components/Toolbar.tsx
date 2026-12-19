@@ -1,4 +1,5 @@
 import React from 'react';
+import { BoxSelection } from '../model/regionOps';
 
 export type ToolType = 'select' | 'brush' | 'eraser' | 'rect' | 'fill' | 'eyedropper' | 'ground';
 
@@ -13,6 +14,14 @@ interface ToolbarProps {
   groundSelection: GroundSelection | null;
   onShiftGround: (dy: number) => void;
   onClearGroundSelection: () => void;
+  boxSelection?: BoxSelection | null;
+  hasClipboard?: boolean;
+  onEraseBoxSelection?: () => void;
+  onCopyBoxSelection?: () => void;
+  onPasteBoxSelection?: () => void;
+  onDuplicateBoxSelection?: () => void;
+  onFillBoxSelection?: () => void;
+  onClearBoxSelection?: () => void;
   symmetryX: boolean;
   onToggleSymmetryX: () => void;
   canUndo: boolean;
@@ -48,6 +57,14 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   groundSelection,
   onShiftGround,
   onClearGroundSelection,
+  boxSelection = null,
+  hasClipboard = false,
+  onEraseBoxSelection,
+  onCopyBoxSelection,
+  onPasteBoxSelection,
+  onDuplicateBoxSelection,
+  onFillBoxSelection,
+  onClearBoxSelection,
   symmetryX,
   onToggleSymmetryX,
   canUndo,
@@ -139,7 +156,11 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             onClick={() => onSelectTool(id)}
             title={
               id === 'select'
-                ? 'Select & move entities (enemies, hazards, pickups, spawns), edit properties, and drag patrol bounds in real time (V)'
+                ? 'Click entity to edit/move, or drag a rectangle to select, move, erase, copy, or fill groups (V)'
+                : id === 'rect'
+                ? 'Draw filled rectangle with any terrain tile or custom element/stamp (R)'
+                : id === 'fill'
+                ? 'Flood-fill contiguous area with any terrain tile or custom element/stamp (G)'
                 : id === 'ground'
                 ? 'Drag across ground columns to select, then Raise (↑) or Lower (↓) platforms from below'
                 : undefined
@@ -148,6 +169,58 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {label}
           </button>
         ))}
+
+        {boxSelection && (
+          <div className="box-select-bar">
+            <span className="box-sel-badge" title="Active rectangle selection (drag inside to move, or use Arrow keys)">
+              ▭ {boxSelection.x1 - boxSelection.x0 + 1}×{boxSelection.y1 - boxSelection.y0 + 1}
+            </span>
+            <button
+              className="btn btn-warning"
+              onClick={onEraseBoxSelection}
+              title="Erase all tiles, elements & entities inside selection (Delete / Backspace)"
+            >
+              🗑️ Erase
+            </button>
+            <button
+              className="btn btn-success"
+              onClick={onDuplicateBoxSelection}
+              title="Duplicate selected group (Ctrl+D)"
+            >
+              📑 Dup
+            </button>
+            <button
+              className="btn"
+              onClick={onCopyBoxSelection}
+              title="Copy selected group (Ctrl+C)"
+            >
+              📋 Copy
+            </button>
+            {hasClipboard && (
+              <button
+                className="btn"
+                onClick={onPasteBoxSelection}
+                title="Paste copied group (Ctrl+V)"
+              >
+                📌 Paste
+              </button>
+            )}
+            <button
+              className="btn"
+              onClick={onFillBoxSelection}
+              title="Fill selection rectangle with active tile or element"
+            >
+              🪣 Fill
+            </button>
+            <button
+              className="btn"
+              onClick={onClearBoxSelection}
+              title="Clear selection (Esc)"
+            >
+              ✕
+            </button>
+          </div>
+        )}
 
         {(activeTool === 'ground' || groundSelection) && (
           <div className="ground-sculpt-bar">

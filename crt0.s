@@ -5502,6 +5502,23 @@ _adv_clouds_oam_b10:
 @cl_yz:
 	lda #0
 @cl_yok:
+	; Paradise stages (10..12): add gentle slow 4-step floating bob (+0,+1,+2,+1) to OAM clouds
+	ldy ADV_STAGE
+	cpy #9
+	bcc @cl_nobob
+	sta <TEMP+4
+	lda _frame_cnt
+	lsr a
+	lsr a
+	lsr a
+	lsr a
+	and #3
+	cmp #3
+	bne :+
+	lda #1
+:	clc
+	adc <TEMP+4
+@cl_nobob:
 	sta <TEMP+4        ; yoff
 
 	ldx <_spr_idx

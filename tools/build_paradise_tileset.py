@@ -25,6 +25,7 @@ Usage: python3 tools/build_paradise_tileset.py
 """
 
 import json
+import math
 import os
 from PIL import Image
 
@@ -131,6 +132,116 @@ def build_jet_black_hud(bank: bytearray) -> None:
         g = decode_2bpp_grid(raw)
         ng = [[3 if v >= 2 else 1 for v in row] for row in g]
         bank[code * 16 : (code + 1) * 16] = encode_2bpp_grid(ng)
+
+
+def build_translucent_wobbly_cloud_tiles(frame_idx: int) -> dict[int, bytes]:
+    """Generate 0xE3..0xE8: airy, translucent, wobbly mist-clouds for Paradise (Stages 10..12).
+    Uses a clean 50% translucent sky-dithered weave anchored to (x+y)&1 (zero vertical striping,
+    azure sky 0x21 breathes right through the entire cloud!) with soft pastel tint (color 2) and
+    delicate upper-puff white vapor glints (color 3) — zero solid opaque bars, zero flat edges —
+    plus a smooth 4-frame sinusoidal billow & horizontal scanline wobble via MMC3 R1!"""
+    phase = frame_idx * (math.pi * 0.5)
+    grid = [[0] * 24 for _ in range(16)]
+
+    # Base puffy cumulus silhouette (x=0..23, y=0..15):
+    # Left cap (0..7) curves up from wispy tip, Mid (8..15) forms a broad billowy puff
+    # that tiles seamlessly mod 8, Right cap (16..23) tapers down gracefully.
+    # For each pixel (x, y), displace sample coords by a smooth 4-frame wobble wave!
+    for y in range(16):
+        # Smooth horizontal scanline sway (+1 / 0 / -1 px ribbons rolling upward)
+        h_sway = 1.05 * math.sin(y * 0.52 - phase)
+        for x in range(24):
+            # Keep mid-tile horizontal coordinates periodic mod 8 so 4x2 & 6x2 clouds stay seamless
+            if 8 <= x < 16:
+                u = ((x - 8) - h_sway) % 8.0
+                # Broad, soft cumulus dome (gentle 1-puff arch per 8px, NOT spiky teeth!)
+                dome = math.sin(math.pi * (u / 8.0))  # 0 at tile seam, 1 at center
+                # Travelling vertical wobble across the puffs (top & bottom gently breathe!)
+                v_top = 0.85 * math.sin(2.0 * math.pi * (u / 8.0) + phase)
+                v_bot = 0.85 * math.sin(2.0 * math.pi * (u / 8.0) - phase + 1.0)
+                y_top = 3.2 - 1.9 * dome + v_top
+                y_bot = 12.6 + 1.1 * dome + v_bot
+            else:
+                sx = x - h_sway
+                # Left cap: smooth rounded puff from x=1..7 joining y_top=3.2 / y_bot=12.6 at x=8
+                # Right cap: smooth rounded puff from x=16..22 tapering from y_top=3.2 / y_bot=12.6 at x=16
+                if x < 8:
+                    # Normalized distance from seam x=8 toward outer tip x=0.8
+                    t = max(0.0, min(1.0, (sx - 0.8) / 7.2))
+                    puff = math.sin(math.pi * (t ** 0.75)) * 1.4
+                    y_top = 8.4 - 5.2 * (t ** 0.55) - puff + 0.75 * math.sin(sx * 0.7 + phase)
+                    y_bot = 9.0 + 3.6 * (t ** 0.55) + 0.7 * math.sin(sx * 0.7 - phase)
+                    if sx < 0.8:
+                        continue
+                else:
+                    t = max(0.0, min(1.0, (23.2 - sx) / 7.2))
+                    puff = math.sin(math.pi * (t ** 0.75)) * 1.4
+                    y_top = 8.4 - 5.2 * (t ** 0.55) - puff + 0.75 * math.sin(sx * 0.7 + phase)
+                    y_bot = 9.0 + 3.6 * (t ** 0.55) + 0.7 * math.sin(sx * 0.7 - phase)
+                    if sx > 23.2:
+                        continue
+
+            if y < y_top or y > y_bot:
+                continue
+
+            depth = min(y - y_top, y_bot - y)
+            # Clean, rock-steady 50% translucent screen-door dither (azure sky shows through every odd pixel!)
+            if ((x + y) & 1) != 0:
+                continue
+
+            # Soft wispy upper-puff white vapor highlights (color 3), rest soft pastel mist (color 2)
+            if y <= 7 and depth >= 1.5 and (y - y_top) <= 3.6:
+                grid[y][x] = 3
+            else:
+                grid[y][x] = 2
+
+    out: dict[int, bytes] = {}
+    tids = ((0xE3, 0, 0), (0xE4, 8, 0), (0xE5, 16, 0),
+            (0xE6, 0, 8), (0xE7, 8, 8), (0xE8, 16, 8))
+    for tid, x0, y0 in tids:
+        sub = [grid[y0 + dy][x0 : x0 + 8] for dy in range(8)]
+        out[tid] = encode_2bpp_grid(sub)
+    return out
+
+
+def build_translucent_oam_clouds() -> dict[int, bytes]:
+    """Matching translucent airy mist tiles for Paradise-only OAM parallax clouds
+    (0x4C, 0x4D, 0x5F in dedicated 1KB R3_ADV_RAIJIN bank 183, Stages 10..12)."""
+    oam_top = [
+        "........",
+        ".....3.3",
+        "...3.3.3",
+        "..3.3.3.",
+        ".3.3.3.3",
+        "2.3.3.3.",
+        ".2.2.2.2",
+        "2.2.2.2.",
+    ]
+    oam_mid = [
+        ".2.2.2.2",
+        "2.2.2.2.",
+        ".2.2.2.2",
+        "2.2.2.2.",
+        ".2.2.2.2",
+        "2.2.2.2.",
+        ".2.2.2..",
+        "........",
+    ]
+    oam_edge = [
+        "........",
+        "......3.",
+        "....3.3.",
+        "..3.3.2.",
+        ".2.2.2.2",
+        "2.2.2.2.",
+        "..2.2.2.",
+        "........",
+    ]
+    return {
+        0x4C: parse_tile(oam_top),
+        0x4D: parse_tile(oam_mid),
+        0x5F: parse_tile(oam_edge),
+    }
 
 
 def build_tiles() -> dict[int, bytes]:
@@ -705,50 +816,9 @@ def build_tiles() -> dict[int, bytes]:
     tiles[0xDD] = parse_tile(mtn_dither)
 
     # ------------------------------------------------------------------
-    # 0xE3..0xE8: BIG BILLOWING 16px-TALL CUMULUS CLOUD BANKS (Pal 0 cyan-shaded / Pal 1 sunlit cream!)
+    # 0xE3..0xE8: TRANSLUCENT, WOBBLY 16px-TALL MIST CLOUDS (frame 0; frames 1..3 wobble via MMC3 R1!)
     # ------------------------------------------------------------------
-    cld_tl = [
-        "........",
-        ".....333",
-        "...33333",
-        "..333333",
-        ".3333333",
-        ".3333333",
-        "33333333",
-        "33333333",
-    ]
-    cld_tm = [
-        "..333...",
-        ".33333..",
-        "33333333",
-        "33333333",
-        "33333333",
-        "33333333",
-        "33333333",
-        "33333333",
-    ]
-    cld_tr = flip_h(cld_tl)
-    cld_bl = [
-        "33333333",
-        "33333333",
-        "33333333",
-        ".3333333",
-        ".2333333",
-        "..222222",
-        "...22222",
-        "........",
-    ]
-    cld_bm = [
-        "33333333",
-        "33333333",
-        "33333333",
-        "33333333",
-        "33333333",
-        "22222222",
-        "22222222",
-        "........",
-    ]
-    cld_br = flip_h(cld_bl)
+    tiles.update(build_translucent_wobbly_cloud_tiles(0))
     sunbeam_a = [
         "....2332",
         "...2332.",
@@ -769,12 +839,6 @@ def build_tiles() -> dict[int, bytes]:
         "..232...",
         ".232....",
     ]
-    tiles[0xE3] = parse_tile(cld_tl)
-    tiles[0xE4] = parse_tile(cld_tm)
-    tiles[0xE5] = parse_tile(cld_tr)
-    tiles[0xE6] = parse_tile(cld_bl)
-    tiles[0xE7] = parse_tile(cld_bm)
-    tiles[0xE8] = parse_tile(cld_br)
     tiles[0xE9] = parse_tile(sunbeam_a)
     tiles[0xEA] = parse_tile(sunbeam_b)
 
@@ -1049,6 +1113,11 @@ def build_shimmer_r1_frame(base_r1: bytes, frame_idx: int) -> bytes:
                         g[y][x] = 3
             r1[loc * 16 : (loc + 1) * 16] = encode_2bpp_grid(g)
 
+    # 5. Translucent wobbly Paradise mist clouds (0xE3..0xE8): full 4-frame sinusoidal wobble!
+    for tid, raw in build_translucent_wobbly_cloud_tiles(frame_idx).items():
+        loc = tid - 0x80
+        r1[loc * 16 : (loc + 1) * 16] = raw
+
     return bytes(r1)
 
 
@@ -1143,9 +1212,17 @@ def main():
     for fi, k1_slot in enumerate(PARA_R1_FRAMES, start=1):
         sh_r1 = build_shimmer_r1_frame(base_r1, fi)
         full_chr[k1_slot * 1024 : (k1_slot + 2) * 1024] = sh_r1
+
+    # Also patch Paradise-only OAM parallax cloud sprites (0x4C, 0x4D, 0x5F) in 1KB R3_ADV_RAIJIN (slot 183)
+    # so behind-BG floating parallax clouds in Stages 10..12 match the translucent airy mist look!
+    r3_base = 183 * 1024
+    for tid, raw in build_translucent_oam_clouds().items():
+        loc = tid - 0x40
+        full_chr[r3_base + loc * 16 : r3_base + (loc + 1) * 16] = raw
+
     with open(TILES_CHR, "wb") as f:
         f.write(full_chr)
-    print(f"Patched Bank {PARA_BANK} + 3 MMC3 R1 2KB Celestial Shimmer frames at 1KB slots {PARA_R1_FRAMES} into {TILES_CHR}")
+    print(f"Patched Bank {PARA_BANK} + 3 MMC3 R1 2KB Celestial Shimmer frames at 1KB slots {PARA_R1_FRAMES} + R3_ADV_RAIJIN (183) translucent OAM clouds into {TILES_CHR}")
 
     update_custom_tilesets_json()
 

@@ -34,16 +34,16 @@ static unsigned char step_to8(unsigned char cur, unsigned char dst, unsigned cha
 
 static void set_chr0_b5(unsigned char b) { MMC1_SET_CHR0(b); }
 
-/* Closest 8-way aim direction from (ox, oy) toward player center */
+extern unsigned char __fastcall__ fast_adv_enemies_b5(void);
+extern unsigned char __fastcall__ fast_aim_8way_b5(void);
+
+/* Closest 8-way aim direction from (ox, oy) toward player center (ASM BANK5) */
 static unsigned char adv_aim_8way_to_p1(unsigned int ox, unsigned int oy) {
-    signed int sdx = (signed int)(adv.px + 6) - (signed int)ox;
-    signed int sdy = (signed int)(adv.py + 7) - (signed int)oy;
-    unsigned int adx = (sdx < 0) ? (unsigned int)(-sdx) : (unsigned int)sdx;
-    unsigned int ady = (sdy < 0) ? (unsigned int)(-sdy) : (unsigned int)sdy;
-    if ((adx >> 1) >= ady) return (sdx >= 0) ? DIR_E : DIR_W;
-    if ((ady >> 1) >= adx) return (sdy >= 0) ? DIR_S : DIR_N;
-    if (sdy < 0) return (sdx >= 0) ? DIR_NE : DIR_NW;
-    return (sdx >= 0) ? DIR_SE : DIR_SW;
+    zp_sx = (unsigned char)ox;
+    zp_sy = (unsigned char)(ox >> 8);
+    zp_px = (unsigned char)oy;
+    zp_py = (unsigned char)(oy >> 8);
+    return fast_aim_8way_b5();
 }
 
 static void adv_boss_aim_bolt(unsigned char kind) {
@@ -300,110 +300,35 @@ static void adv_step_boss_platformer(unsigned char jump_vy) {
 unsigned char fb_tick[MAX_ADV_HAZARDS];
 
 void adv_step_enemies_boss_b5(void) {
-    unsigned char i;
-    unsigned int cam0 = adv.cam_x, cam1 = adv.cam_y, px0 = adv.px, ex;
+    unsigned char i, ev;
+    unsigned int px0 = adv.px, ex;
     unsigned int py0 = adv.py, ey, ay;
 
     if (!adv.boss_lock) {
-    unsigned int pxr = px0 + PLR_W, pyb = py0 + PLR_H;
-    unsigned char tall = (adv.rows > 26);
-    /* Enemies: split across even/odd frames (5 per frame) to halve per-frame
-       cost. Movement doubles to preserve speed; fire timers decrement by 2
-       to preserve rate; headstomp windows (23px) tolerate 2-frame gaps.
-       Render stays 60Hz (smooth), player/arrows stay 60Hz (tight). */
-    for (i = (unsigned char)(frame_cnt & 1); i < MAX_ADV_ENEMIES; i += 2) {
-        unsigned char et = adv.en_type[i];
-        if (et == EN_NONE || et == EN_NINJA) continue;
-        ex = adv.en_x[i];
-        if ((unsigned int)(ex + 24 - cam0) >= 304) continue;
-        ey = adv.en_y[i];
-        if (tall && (ey < cam1 || ey + 16 >= cam1 + 248)) continue;
-
-        if (et == EN_SLIME || (et == EN_BAT && adv.en_vx[i] != 0)) {
-            if (adv.en_vx[i] > 0) {
-                ex += 2;
-                if (ex >= adv.en_maxx[i]) { ex = adv.en_maxx[i]; adv.en_vx[i] = -1; }
+    /* Enemies: pure 6502 ASM in BANK5 handles all 5 non-ninja types (5 staggered
+       slots/frame), screen clip, timers, and headstomp/hurt collision (~200-500 cyc).
+       C only runs on the rare frames a bolt fires, an enemy is stomped, or P1 is hit. */
+    ev = fast_adv_enemies_b5();
+    if (ev) {
+        unsigned char rj_i = zp_st, ar_i = zp_sa, hs_i = zp_i;
+        if (ev & 1) {
+            i = rj_i;
+            if (adv_enemy_bolts_full()) {
+                adv.en_tmr[i] = 12;
             } else {
-                ex -= 2;
-                if (ex <= adv.en_minx[i]) { ex = adv.en_minx[i]; adv.en_vx[i] = 1; }
+                ex = adv.en_x[i]; ey = adv.en_y[i];
+                adv.en_tmr[i] = 104;
+                adv_fire_arrow(4, ex + 4, ey + 4,
+                    adv_aim_8way_to_p1(ex + 4, ey + 4), ARR_BOLT);
             }
-            adv.en_x[i] = ex;
-            if (et == EN_BAT && (frame_cnt & 3) == 0) {
-                ey += ((frame_cnt & 32) ? 2 : -2);
-                adv.en_y[i] = ey;
-            }
-        } else if (et == EN_BAT) {
-            /* Vertical-patrol guide bat: outer split already runs at
-               30Hz; move 1px here to preserve speed. */
-            if (adv.en_vy[i] >= 0) {
-                ey += 1;
-                if ((unsigned int)ey >= adv.en_maxx[i]) adv.en_vy[i] = -1;
+        }
+        if (ev & 2) {
+            i = ar_i;
+            if (adv_enemy_bolts_full()) {
+                adv.en_tmr[i] = 12;
             } else {
-                ey -= 1;
-                if ((unsigned int)ey <= adv.en_minx[i]) adv.en_vy[i] = 1;
-            }
-            adv.en_y[i] = ey;
-        } else if (et == EN_RAIJIN) {
-            /* Ko-Raijin (Stages 10..12): flies in all 8 directions orbiting above
-               the player within its patrol leash and hurls aimed 8-way lightning bolts! */
-            ay = (frame_cnt & 64) ? (px0 + 44) : ((px0 > 44) ? (px0 - 44) : 8);
-            if (ay < adv.en_minx[i]) ay = adv.en_minx[i];
-            if (ay > adv.en_maxx[i]) ay = adv.en_maxx[i];
-            if (ex + 3 < ay) ex += 1;
-            else if (ex > ay + 3) ex -= 1;
-            ay = (py0 > 38) ? (py0 - 26) : 16;
-            if (frame_cnt & 32) { if (ay > 34) ay -= 12; }
-            else ay += 10;
-            if (ay < 30) ay = 30;
-            if (ay > ((unsigned int)adv.rows << 3) - 20) ay = ((unsigned int)adv.rows << 3) - 20;
-            if (ey + 3 < ay) ey += 1;
-            else if (ey > ay + 3) ey -= 1;
-            adv.en_x[i] = ex;
-            adv.en_y[i] = ey;
-            adv.en_vx[i] = (px0 > ex) ? 1 : -1;
-            zp_tmp = adv.en_tmr[i];
-            if (zp_tmp >= 2) adv.en_tmr[i] = (unsigned char)(zp_tmp - 2);
-            else if (zp_tmp == 1) adv.en_tmr[i] = 0;
-            if (adv.en_tmr[i] == 0) {
-                if (adv_enemy_bolts_full()) {
-                    adv.en_tmr[i] = 12;
-                } else {
-                    adv.en_tmr[i] = 104;
-                    adv_fire_arrow(4, ex + 4, ey + 4,
-                        adv_aim_8way_to_p1(ex + 4, ey + 4), ARR_BOLT);
-                }
-            }
-        } else if (et == EN_SKEL) {
-            /* Hell Shield Skeleton (Stages 7..9): marches with shield raised
-               (en_tmr >= 36 blocks frontal arrows), then opens his guard for a
-               spear-thrust attack window (en_tmr < 36, vulnerable!). */
-            zp_tmp = adv.en_tmr[i];
-            zp_tmp = (zp_tmp >= 2) ? (unsigned char)(zp_tmp - 2) : 118;
-            adv.en_tmr[i] = zp_tmp;
-            if (zp_tmp < 54) {
-                /* Shield brace (36..53) then guard OPEN spear-thrust (0..35) */
-                adv.en_vx[i] = (px0 > ex) ? 1 : -1;
-            } else {
-                /* Patrol march with shield up */
-                if (adv.en_vx[i] > 0) {
-                    if (++ex >= adv.en_maxx[i]) adv.en_vx[i] = -1;
-                } else {
-                    if (--ex <= adv.en_minx[i]) adv.en_vx[i] = 1;
-                }
-                adv.en_x[i] = ex;
-            }
-        } else {
-            { unsigned char t = adv.en_tmr[i];
-              if (t >= 2) adv.en_tmr[i] = (unsigned char)(t - 2);
-              else if (t == 1) adv.en_tmr[i] = 0; }
-            if (adv.en_tmr[i] == 0) {
-                if (adv_enemy_bolts_full()) {
-                    /* Cap in-flight enemy bolts: 8 arrow slots are shared with
-                       the player, and a full sky of bolts drags tall stages
-                       under the frame budget. Retry shortly instead. */
-                    adv.en_tmr[i] = 12;
-                } else {
                 unsigned char dir;
+                ex = adv.en_x[i]; ey = adv.en_y[i];
                 if (py0 >= 16 && ey < py0 - 16 &&
                     adv_col_at((px0 < ex) ? (ex - 4) : (ex + 12), ey + 10) < COL_ONEWAY) {
                     dir = (px0 < ex) ? DIR_SW : DIR_SE;
@@ -414,22 +339,15 @@ void adv_step_enemies_boss_b5(void) {
                 }
                 adv.en_tmr[i] = 95;
                 adv_fire_arrow(4, ex + 4, ey + 3, dir, ARR_BOLT);
-                }
             }
         }
-
-        /* Player headstomp or hurt check */
-        if (p_alive[0] &&
-            (unsigned int)(pxr - ex) <= (PLR_W + 9) &&
-            pyb >= ey && py0 <= ey + 9) {
-            if (p_vy[0] > 8 && pyb <= ey + 6) {
-                p_vy[0] = -46;
-                adv.en_type[i] = EN_NONE;
-                adv_spawn_particle(ex, ey, SPR_PUFF_L, 2);
-                adv_sfx(SFX_BREAK);
-            } else {
-                adv_hurt_player(0);
-            }
+        if (ev & 4) {
+            i = hs_i;
+            adv_spawn_particle(adv.en_x[i], adv.en_y[i], SPR_PUFF_L, 2);
+            adv_sfx(SFX_BREAK);
+        }
+        if (ev & 8) {
+            adv_hurt_player(0);
         }
     }
 

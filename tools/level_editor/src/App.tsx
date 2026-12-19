@@ -972,15 +972,28 @@ export const App: React.FC = () => {
     (category: AdvEntityCategory, index: number, nesX: number, nesY: number) => {
       setArena((prev) => {
         const maxPx = (prev.rows[0]?.length || ARENA_COLS) * 8;
+        const maxPy = ((prev.rows.length || ARENA_ROWS) + ARENA_ROW_OFF) * 8 - 8;
         if (category === 'enemy') {
           const list = prev.adv_enemies ?? [];
           if (!list[index]) return prev;
           const next = list.map((en, i) => {
             if (i !== index) return en;
+            if (en.kind === 2 && en.vx === 0) {
+              // Vertical guide bat: minx/maxx store Y patrol bounds
+              if (en.maxx > en.minx) {
+                const dy = nesY - en.y;
+                const span = en.maxx - en.minx;
+                const miny = Math.max(ARENA_ROW_OFF * 8, Math.min(maxPy - span, en.minx + dy));
+                const maxy = Math.min(maxPy, miny + span);
+                return { ...en, x: nesX, y: nesY, minx: miny, maxx: maxy };
+              }
+              return { ...en, x: nesX, y: nesY };
+            }
             if (en.maxx > en.minx) {
-              const half = Math.max(8, Math.round((en.maxx - en.minx) / 2));
-              const minx = Math.max(8, nesX - half);
-              const maxx = Math.min(Math.max(minx + 8, maxPx - 16), nesX + half);
+              const dx = nesX - en.x;
+              const span = en.maxx - en.minx;
+              const minx = Math.max(8, Math.min(Math.max(8, maxPx - 16 - span), en.minx + dx));
+              const maxx = Math.min(Math.max(minx + 8, maxPx - 16), minx + span);
               return { ...en, x: nesX, y: nesY, minx, maxx };
             }
             return { ...en, x: nesX, y: nesY };
@@ -995,9 +1008,14 @@ export const App: React.FC = () => {
             if (hz.kind === 2) {
               return { ...hz, minx: nesX, y: nesY };
             }
-            const half = hz.maxx > hz.minx ? Math.max(8, Math.round((hz.maxx - hz.minx) / 2)) : 32;
-            const minx = Math.max(8, nesX - half);
-            const maxx = Math.min(Math.max(minx + 8, maxPx - 16), nesX + half);
+            if (hz.kind === 6) {
+              // Geyser: minx stores plume height in tiles (3..6), preserve it!
+              return { ...hz, x: nesX, y: nesY };
+            }
+            const dx = nesX - hz.x;
+            const span = hz.maxx > hz.minx ? hz.maxx - hz.minx : 64;
+            const minx = Math.max(8, Math.min(Math.max(8, maxPx - 16 - span), (hz.maxx > hz.minx ? hz.minx + dx : nesX - 32)));
+            const maxx = Math.min(Math.max(minx + 8, maxPx - 16), minx + span);
             return { ...hz, x: nesX, y: nesY, minx, maxx };
           });
           return { ...prev, adv_hazards: next };
@@ -1006,6 +1024,29 @@ export const App: React.FC = () => {
         if (!list[index]) return prev;
         const next = list.map((pu, i) => (i === index ? { ...pu, x: nesX, y: nesY } : pu));
         return { ...prev, adv_pickups: next };
+      });
+      setIsDirty(true);
+    },
+    []
+  );
+
+  const handleDragAdvPatrol = useCallback(
+    (category: 'enemy' | 'hazard', index: number, patch: Partial<AdvEnemy> | Partial<AdvHazard>) => {
+      setArena((prev) => {
+        if (category === 'enemy') {
+          const list = prev.adv_enemies ?? [];
+          if (!list[index]) return prev;
+          return {
+            ...prev,
+            adv_enemies: list.map((en, i) => (i === index ? { ...en, ...(patch as Partial<AdvEnemy>) } : en)),
+          };
+        }
+        const list = prev.adv_hazards ?? [];
+        if (!list[index]) return prev;
+        return {
+          ...prev,
+          adv_hazards: list.map((hz, i) => (i === index ? { ...hz, ...(patch as Partial<AdvHazard>) } : hz)),
+        };
       });
       setIsDirty(true);
     },
@@ -1333,12 +1374,19 @@ export const App: React.FC = () => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) return;
       if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (editorMode === 'adventure' && selectedAdvTarget) {
+          e.preventDefault();
+          if (selectedAdvTarget.category === 'enemy') handleRemoveAdvEnemy(selectedAdvTarget.index);
+          else if (selectedAdvTarget.category === 'hazard') handleRemoveAdvHazard(selectedAdvTarget.index);
+          else handleRemoveAdvPickup(selectedAdvTarget.index);
+          return;
+        }
         const hp = hoverNesPxRef.current;
         if (showEntities && hp && handleEraseEntityAt(hp.x, hp.y)) {
           e.preventDefault();
           return;
         }
-        if (hoverPos) {
+        if (hoverPos && activeTool !== 'select') {
           e.preventDefault();
           beginStroke();
           handleEraseCell(hoverPos.x, hoverPos.y, activeLayer);
@@ -1361,10 +1409,17 @@ export const App: React.FC = () => {
         handleSave();
         return;
       }
-      if (e.key === 'Escape' && groundSelection) {
-        e.preventDefault();
-        setGroundSelection(null);
-        return;
+      if (e.key === 'Escape') {
+        if (groundSelection) {
+          e.preventDefault();
+          setGroundSelection(null);
+          return;
+        }
+        if (selectedAdvTarget) {
+          e.preventDefault();
+          setSelectedAdvTarget(null);
+          return;
+        }
       }
       if (groundSelection && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault();
@@ -1373,7 +1428,11 @@ export const App: React.FC = () => {
         return;
       }
       const k = e.key.toLowerCase();
-      if (k === 'b') setActiveTool('brush');
+      if (k === 'v') {
+        setActiveTool('select');
+        setShowEntities(true);
+        setGroundSelection(null);
+      } else if (k === 'b') setActiveTool('brush');
       else if (k === 'e') setActiveTool('eraser');
       else if (k === 'r') setActiveTool('rect');
       else if (k === 'g') setActiveTool('fill');
@@ -1385,6 +1444,7 @@ export const App: React.FC = () => {
         if (hk) {
           setSelectedTileChar(hk.char);
           setActiveLayer('terrain');
+          if (activeTool === 'select') setActiveTool('brush');
         }
       }
     };
@@ -1392,12 +1452,18 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     activeTab,
+    activeTool,
     activeLayer,
+    editorMode,
     showEntities,
     hoverPos,
+    selectedAdvTarget,
     beginStroke,
     handleEraseCell,
     handleEraseEntityAt,
+    handleRemoveAdvEnemy,
+    handleRemoveAdvHazard,
+    handleRemoveAdvPickup,
     handleUndo,
     handleRedo,
     handleSave,
@@ -1555,8 +1621,17 @@ export const App: React.FC = () => {
           <Toolbar
         activeTool={activeTool}
         onSelectTool={(t) => {
+          if (t === 'select') {
+            setShowEntities(true);
+            setGroundSelection(null);
+            setActiveTool('select');
+            setStatusMsg('Select tool: click an entity to edit properties, drag to move, or drag MIN/MAX patrol handles');
+            return;
+          }
           if (activeLayer !== 'background' || (t !== 'brush' && t !== 'eraser')) {
-            setActiveLayer('terrain');
+            if (activeLayer !== 'adv_entities' || t !== 'brush') {
+              setActiveLayer('terrain');
+            }
           }
           if (t !== 'ground') setGroundSelection(null);
           setActiveTool(t);
@@ -1645,7 +1720,7 @@ export const App: React.FC = () => {
             onSelectTile={(ch) => {
               setSelectedTileChar(ch);
               setActiveLayer('terrain');
-              if (activeTool === 'eraser' || activeTool === 'eyedropper' || activeTool === 'ground') {
+              if (activeTool === 'select' || activeTool === 'eraser' || activeTool === 'eyedropper' || activeTool === 'ground') {
                 setActiveTool('brush');
                 setGroundSelection(null);
               }
@@ -1673,7 +1748,10 @@ export const App: React.FC = () => {
               setSelectedAdvEntity(brush);
               setActiveLayer('adv_entities');
               setShowEntities(true);
-              if (activeTool === 'eraser' || activeTool === 'eyedropper') setActiveTool('brush');
+              if (activeTool === 'select' || activeTool === 'eraser' || activeTool === 'eyedropper' || activeTool === 'ground') {
+                setActiveTool('brush');
+                setGroundSelection(null);
+              }
             }}
             advEnemyCount={(arena.adv_enemies ?? []).length}
             advHazardCount={(arena.adv_hazards ?? []).length}
@@ -1723,6 +1801,11 @@ export const App: React.FC = () => {
             onSelectAdvTarget={setSelectedAdvTarget}
             onAddAdvEntity={handleAddAdvEntity}
             onMoveAdvEntity={handleMoveAdvEntity}
+            onDragAdvPatrol={handleDragAdvPatrol}
+            onSelectMpEntity={(layer, slot) => {
+              setActiveLayer(layer);
+              setSelectedSlot(slot);
+            }}
             onBeginStroke={beginStroke}
             onHoverChange={setHoverPos}
             onHoverNesPxChange={(p) => {

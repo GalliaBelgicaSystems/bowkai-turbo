@@ -8,8 +8,10 @@ import {
   ARENA_COLS,
   ARENA_ROW_OFF,
   ARENA_ROWS,
+  AdvEnemy,
   AdvEntityBrush,
   AdvEntityCategory,
+  AdvHazard,
   ArenaData,
   AttrClash,
   BG_STAMPS,
@@ -23,6 +25,14 @@ import {
   getStampOrElement,
   mirrorChar,
 } from '../model/Arena';
+import {
+  batBobOffset,
+  enemyHasPatrolBounds,
+  isVerticalBat,
+  sampleEnemyPatrol,
+  sampleHazardPatrol,
+  sampleMpHazardPatrol,
+} from '../model/patrolPreview';
 import { EditLayer } from './LayerPanel';
 import { GroundSelection, ToolType } from './Toolbar';
 
@@ -62,6 +72,8 @@ interface ArenaCanvasProps {
   onSelectAdvTarget?: (target: { category: AdvEntityCategory; index: number } | null) => void;
   onAddAdvEntity?: (brush: AdvEntityBrush, nesX: number, nesY: number) => void;
   onMoveAdvEntity?: (category: AdvEntityCategory, index: number, nesX: number, nesY: number) => void;
+  onDragAdvPatrol?: (category: 'enemy' | 'hazard', index: number, patch: Partial<AdvEnemy> | Partial<AdvHazard>) => void;
+  onSelectMpEntity?: (layer: 'spawns' | 'powerups' | 'hazards', slot: number) => void;
   onBeginStroke: () => void;
   onHoverChange: (pos: { x: number; y: number } | null) => void;
   onHoverNesPxChange?: (pos: { x: number; y: number } | null) => void;
@@ -129,6 +141,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   onSelectAdvTarget,
   onAddAdvEntity,
   onMoveAdvEntity,
+  onDragAdvPatrol,
+  onSelectMpEntity,
   onBeginStroke,
   onHoverChange,
   onHoverNesPxChange,
@@ -136,6 +150,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   onChangeGroundSelection,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const animStartRef = useRef<number>(performance.now());
   const [images, setImages] = useState<Map<string, HTMLImageElement>>(new Map());
   const [romPreviewImg, setRomPreviewImg] = useState<HTMLImageElement | null>(null);
   const romPreviewKeyRef = useRef<string>('');
@@ -144,6 +160,22 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   const romObjUrlRef = useRef<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [draggingAdv, setDraggingAdv] = useState<{ category: AdvEntityCategory; index: number } | null>(null);
+  const [draggingPatrol, setDraggingPatrol] = useState<{
+    category: 'enemy' | 'hazard';
+    index: number;
+    end: 'min' | 'max';
+    vertical: boolean;
+  } | null>(null);
+  const [draggingMp, setDraggingMp] = useState<{
+    category: 'spawns' | 'powerups' | 'hazards';
+    index: number;
+  } | null>(null);
+  const [hoverSelect, setHoverSelect] = useState<
+    | { kind: 'patrol'; category: 'enemy' | 'hazard'; index: number; end: 'min' | 'max'; vertical: boolean }
+    | { kind: 'adv'; category: AdvEntityCategory; index: number }
+    | { kind: 'mp'; category: 'spawns' | 'powerups' | 'hazards'; index: number }
+    | null
+  >(null);
   const [rectStart, setRectStart] = useState<{ x: number; y: number } | null>(null);
   const [groundDragStart, setGroundDragStart] = useState<number | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
@@ -946,20 +978,58 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               ? '#475569'
               : '#b83227';
           const isSel = selectedAdvTarget?.category === 'enemy' && selectedAdvTarget.index === idx;
+          const isHov = hoverSelect?.kind === 'adv' && hoverSelect.category === 'enemy' && hoverSelect.index === idx;
+          const vertBat = isVerticalBat(en);
           ctx.save();
-          if (en.maxx > en.minx) {
+          if (enemyHasPatrolBounds(en) && !isSel) {
             ctx.setLineDash([3, 3]);
-            ctx.strokeStyle = isSel ? '#58a6ff' : 'rgba(248, 81, 73, 0.55)';
-            ctx.lineWidth = isSel ? 2 : 1.5;
+            ctx.strokeStyle = isHov ? '#79c0ff' : 'rgba(248, 81, 73, 0.55)';
+            ctx.lineWidth = isHov ? 2 : 1.5;
             ctx.beginPath();
-            ctx.moveTo(en.minx * zoom + cellPx * 0.5, ey + cellPx * 0.5);
-            ctx.lineTo(en.maxx * zoom + cellPx * 0.5, ey + cellPx * 0.5);
+            if (vertBat) {
+              const cx = ex + cellPx * 0.6;
+              ctx.moveTo(cx, en.minx * zoom + cellPx * 0.6);
+              ctx.lineTo(cx, en.maxx * zoom + cellPx * 0.6);
+            } else if (en.kind === 2) {
+              // Subtle wave path for flying horizontal bat
+              const x0 = en.minx * zoom + cellPx * 0.6;
+              const x1 = en.maxx * zoom + cellPx * 0.6;
+              const cy = ey + cellPx * 0.6;
+              const steps = Math.max(8, Math.round((en.maxx - en.minx) / 4));
+              for (let s = 0; s <= steps; s++) {
+                const frac = s / steps;
+                const px = x0 + (x1 - x0) * frac;
+                const py = cy + Math.sin(frac * Math.PI * 2 * Math.max(1, (en.maxx - en.minx) / 64)) * 6 * zoom;
+                if (s === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+              }
+            } else {
+              ctx.moveTo(en.minx * zoom + cellPx * 0.6, ey + cellPx * 0.6);
+              ctx.lineTo(en.maxx * zoom + cellPx * 0.6, ey + cellPx * 0.6);
+            }
+            ctx.stroke();
+            // Small end ticks
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            if (vertBat) {
+              const cx = ex + cellPx * 0.6;
+              ctx.moveTo(cx - 4, en.minx * zoom + cellPx * 0.6);
+              ctx.lineTo(cx + 4, en.minx * zoom + cellPx * 0.6);
+              ctx.moveTo(cx - 4, en.maxx * zoom + cellPx * 0.6);
+              ctx.lineTo(cx + 4, en.maxx * zoom + cellPx * 0.6);
+            } else {
+              const cy = ey + cellPx * 0.6;
+              ctx.moveTo(en.minx * zoom + cellPx * 0.6, cy - 4);
+              ctx.lineTo(en.minx * zoom + cellPx * 0.6, cy + 4);
+              ctx.moveTo(en.maxx * zoom + cellPx * 0.6, cy - 4);
+              ctx.lineTo(en.maxx * zoom + cellPx * 0.6, cy + 4);
+            }
             ctx.stroke();
           }
           ctx.fillStyle = fill;
           ctx.fillRect(ex, ey, cellPx * 1.2, cellPx * 1.2);
-          ctx.strokeStyle = isSel ? '#58a6ff' : '#ffffff';
-          ctx.lineWidth = isSel ? 2.5 : 1;
+          ctx.strokeStyle = isSel ? '#58a6ff' : isHov ? '#a5d6ff' : '#ffffff';
+          ctx.lineWidth = isSel ? 2.5 : isHov ? 2 : 1;
           ctx.strokeRect(ex, ey, cellPx * 1.2, cellPx * 1.2);
           ctx.restore();
           const enemyName = en.label || ADV_ENEMY_LABELS[en.kind] || `Enemy ${en.kind}`;
@@ -1039,8 +1109,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       }
     }
 
-    // 7. Hover & Ghost Stamp / Rect preview cursor
-    if (hover) {
+    // 7. Hover & Ghost Stamp / Rect preview cursor (suppressed in Select mode so entities stay crisp)
+    if (hover && activeTool !== 'select') {
       if (activeLayer === 'adv_entities' && isAdv && activeTool !== 'eraser') {
         const gx = hover.x * cellPx;
         const gy = (hover.y + ARENA_ROW_OFF) * cellPx;
@@ -1207,8 +1277,462 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     selectedSlot,
     selectedAdvEntity,
     selectedAdvTarget,
+    hoverSelect,
     groundSelection,
     symmetryX,
+    cellPx,
+    widthPx,
+    heightPx,
+  ]);
+
+  // Reset patrol preview clock only when selecting a different entity (not while tweaking bounds/sliders!)
+  useEffect(() => {
+    animStartRef.current = performance.now();
+  }, [selectedAdvTarget?.category, selectedAdvTarget?.index]);
+
+  // Real-time animated patrol pattern overlay canvas (60fps only when an entity is selected or hovered in Select mode)
+  useEffect(() => {
+    const overlay = overlayCanvasRef.current;
+    if (!overlay) return;
+    const ctx = overlay.getContext('2d');
+    if (!ctx) return;
+
+    const previewAdvTarget: { category: AdvEntityCategory; index: number } | null =
+      isAdv && showEntities
+        ? selectedAdvTarget ?? (activeTool === 'select' && hoverSelect?.kind === 'adv' ? { category: hoverSelect.category, index: hoverSelect.index } : null)
+        : null;
+
+    const previewMpHazardIdx: number | null =
+      !isAdv && showEntities && (editorMode === 'multiplayer' || editorMode === 'trials')
+        ? activeTool === 'select' && hoverSelect?.kind === 'mp' && hoverSelect.category === 'hazards'
+          ? hoverSelect.index
+          : activeLayer === 'hazards' && arena.hazards[selectedSlot]
+          ? selectedSlot
+          : null
+        : null;
+
+    const needsAnim =
+      (previewAdvTarget && (previewAdvTarget.category === 'enemy' || previewAdvTarget.category === 'hazard')) ||
+      previewMpHazardIdx !== null;
+
+    if (!needsAnim) {
+      ctx.clearRect(0, 0, widthPx, heightPx);
+      return;
+    }
+
+    let rafId = 0;
+
+    const drawChevron = (cx: number, cy: number, angleRad: number, size: number, color: string) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angleRad);
+      ctx.beginPath();
+      ctx.moveTo(size, 0);
+      ctx.lineTo(-size * 0.65, -size * 0.65);
+      ctx.lineTo(-size * 0.25, 0);
+      ctx.lineTo(-size * 0.65, size * 0.65);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.restore();
+    };
+
+    const drawHandle = (hx: number, hy: number, label: string, active: boolean, isHovered: boolean) => {
+      const r = active || isHovered ? 7 : 5.5;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(hx, hy, r + 2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(10, 14, 22, 0.8)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(hx, hy, r, 0, Math.PI * 2);
+      ctx.fillStyle = active ? '#ffd86b' : isHovered ? '#79c0ff' : '#38bdf8';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      ctx.font = 'bold 9px ui-monospace, monospace';
+      const tw = Math.ceil(ctx.measureText(label).width) + 6;
+      const bx = Math.max(2, Math.min(widthPx - tw - 2, Math.round(hx - tw / 2)));
+      const by = Math.max(2, Math.round(hy + r + 4));
+      ctx.fillStyle = 'rgba(13, 17, 23, 0.9)';
+      ctx.fillRect(bx, by, tw, 12);
+      ctx.strokeStyle = active ? '#ffd86b' : '#38bdf8';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx, by, tw, 12);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(label, bx + 3, by + 9);
+      ctx.restore();
+    };
+
+    const drawMiniBadge = (text: string, cx: number, cy: number, bg: string) => {
+      ctx.save();
+      ctx.font = 'bold 9px ui-monospace, monospace';
+      const tw = Math.ceil(ctx.measureText(text).width) + 8;
+      const bx = Math.max(2, Math.min(widthPx - tw - 2, Math.round(cx - tw / 2)));
+      const by = Math.max(2, Math.round(cy - 13));
+      ctx.fillStyle = bg;
+      ctx.fillRect(bx, by, tw, 12);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(text, bx + 4, by + 9);
+      ctx.restore();
+    };
+
+    const renderFrame = (now: number) => {
+      const elapsedSec = (now - animStartRef.current) / 1000;
+      ctx.clearRect(0, 0, widthPx, heightPx);
+
+      if (previewAdvTarget?.category === 'enemy') {
+        const en = (arena.adv_enemies ?? [])[previewAdvTarget.index];
+        if (en) {
+          const isSelected = selectedAdvTarget?.category === 'enemy' && selectedAdvTarget.index === previewAdvTarget.index;
+          const color = ADV_ENEMY_COLOR[en.kind] ?? '#f85149';
+          const vertBat = isVerticalBat(en);
+          const hasRange = enemyHasPatrolBounds(en);
+          const halfBox = cellPx * 0.6;
+          const sample = sampleEnemyPatrol(en, elapsedSec);
+
+          // 1. Draw full patrol trajectory track
+          ctx.save();
+          if (en.kind === 3) {
+            // Skeleton Archer: pulsing aim reticle + directional fire preview
+            const cx = en.x * zoom + halfBox;
+            const cy = en.y * zoom + halfBox;
+            const pulseR = (10 + (sample.pulse ?? 0) * 18) * zoom;
+            ctx.strokeStyle = sample.firing ? 'rgba(255, 200, 64, 0.95)' : 'rgba(255, 152, 0, 0.55)';
+            ctx.lineWidth = sample.firing ? 2.5 : 1.5;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.arc(cx, cy, 20 * zoom, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.strokeStyle = 'rgba(255, 210, 90, 0.45)';
+            ctx.beginPath();
+            ctx.arc(cx, cy, pulseR, 0, Math.PI * 2);
+            ctx.stroke();
+            // Animated arrow flying left/right in aimed cone
+            const boltDist = ((elapsedSec * 110) % 72) * zoom;
+            const dir = en.vx > 0 ? 1 : -1;
+            const ax = cx + dir * boltDist;
+            ctx.strokeStyle = '#ffd86b';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + dir * 72 * zoom, cy);
+            ctx.stroke();
+            drawChevron(ax, cy, dir > 0 ? 0 : Math.PI, 6, '#ffffff');
+            if (sample.stateLabel) {
+              drawMiniBadge(sample.stateLabel, cx, cy - halfBox - 12, sample.firing ? '#d97706' : 'rgba(20,26,36,0.9)');
+            }
+          } else if (hasRange) {
+            const lo = Math.min(en.minx, en.maxx);
+            const hi = Math.max(en.minx, en.maxx);
+
+            if (vertBat) {
+              const cx = en.x * zoom + halfBox;
+              const y0 = lo * zoom + halfBox;
+              const y1 = hi * zoom + halfBox;
+              // Glow rail
+              ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+              ctx.lineWidth = 6;
+              ctx.beginPath();
+              ctx.moveTo(cx, y0);
+              ctx.lineTo(cx, y1);
+              ctx.stroke();
+              // Crisp dashed rail
+              ctx.strokeStyle = '#38bdf8';
+              ctx.lineWidth = 2;
+              ctx.setLineDash([5, 4]);
+              ctx.beginPath();
+              ctx.moveTo(cx, y0);
+              ctx.lineTo(cx, y1);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              // Directional chevrons along rail
+              const stepPx = Math.max(24, 24 * zoom);
+              for (let py = y0 + stepPx * 0.5; py < y1 - 8; py += stepPx) {
+                drawChevron(cx, py, sample.dir >= 0 ? Math.PI / 2 : -Math.PI / 2, 4.5, 'rgba(125, 211, 252, 0.9)');
+              }
+              if (isSelected) {
+                const hovMin = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'min';
+                const hovMax = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'max';
+                drawHandle(cx, y0, `MIN Y ${lo}`, draggingPatrol?.end === 'min', hovMin);
+                drawHandle(cx, y1, `MAX Y ${hi}`, draggingPatrol?.end === 'max', hovMax);
+              }
+            } else {
+              const x0 = lo * zoom + halfBox;
+              const x1 = hi * zoom + halfBox;
+              const cy = en.y * zoom + halfBox;
+
+              // Draw horizontal wave/arc/straight path
+              ctx.strokeStyle = 'rgba(56, 189, 248, 0.32)';
+              ctx.lineWidth = 6;
+              ctx.beginPath();
+              if (en.kind === 2 || en.kind === 5) {
+                // Flying Bat or Ko-Raijin: draw exact wave envelope
+                const amp = (en.kind === 2 ? 8 : 10) * zoom;
+                const steps = Math.max(16, Math.round((hi - lo) / 3));
+                for (let s = 0; s <= steps; s++) {
+                  const frac = s / steps;
+                  const px = x0 + (x1 - x0) * frac;
+                  const tWave = ((hi - lo) * frac) / (en.kind === 2 ? 60 : 52);
+                  const dy = en.kind === 2 ? batBobOffset(tWave) * zoom : Math.sin(tWave * 3.8) * amp;
+                  if (s === 0) ctx.moveTo(px, cy + dy);
+                  else ctx.lineTo(px, cy + dy);
+                }
+              } else {
+                ctx.moveTo(x0, cy);
+                ctx.lineTo(x1, cy);
+              }
+              ctx.stroke();
+
+              // Centerline rail
+              ctx.strokeStyle = '#38bdf8';
+              ctx.lineWidth = 2;
+              ctx.setLineDash([5, 4]);
+              ctx.beginPath();
+              ctx.moveTo(x0, cy);
+              ctx.lineTo(x1, cy);
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              // Vertical end caps
+              ctx.strokeStyle = '#7dd3fc';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(x0, cy - 10);
+              ctx.lineTo(x0, cy + 10);
+              ctx.moveTo(x1, cy - 10);
+              ctx.lineTo(x1, cy + 10);
+              ctx.stroke();
+
+              // Directional chevrons showing current travel direction
+              const stepPx = Math.max(24, 24 * zoom);
+              const chevAngle = (sample.dir || (en.vx > 0 ? 1 : -1)) > 0 ? 0 : Math.PI;
+              for (let px = x0 + stepPx * 0.5; px < x1 - 8; px += stepPx) {
+                drawChevron(px, cy, chevAngle, 4.5, 'rgba(186, 230, 253, 0.92)');
+              }
+
+              // Draggable endpoint handles when selected
+              if (isSelected) {
+                const hovMin = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'min';
+                const hovMax = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'max';
+                drawHandle(x0, cy, `MIN ${lo}`, draggingPatrol?.end === 'min', hovMin);
+                drawHandle(x1, cy, `MAX ${hi}`, draggingPatrol?.end === 'max', hovMax);
+              }
+            }
+          }
+
+          // 2. Ko-Raijin 8-way lightning rays when firing
+          if (en.kind === 5) {
+            const gx = sample.x * zoom + halfBox;
+            const gy = sample.y * zoom + halfBox;
+            const rayLen = (sample.firing ? 24 : 12) * zoom;
+            ctx.strokeStyle = sample.firing ? 'rgba(250, 204, 21, 0.9)' : 'rgba(250, 204, 21, 0.35)';
+            ctx.lineWidth = sample.firing ? 2 : 1;
+            for (let a = 0; a < 8; a++) {
+              const ang = (a * Math.PI) / 4;
+              ctx.beginPath();
+              ctx.moveTo(gx, gy);
+              ctx.lineTo(gx + Math.cos(ang) * rayLen, gy + Math.sin(ang) * rayLen);
+              ctx.stroke();
+            }
+          }
+
+          // 3. Animated patrol ghost + fading trail (for all moving enemies)
+          if (en.kind !== 3 && (hasRange || en.kind === 2 || en.kind === 5)) {
+            // Trailing ghost dots (3 prior snapshots)
+            for (let k = 3; k >= 1; k--) {
+              const prev = sampleEnemyPatrol(en, Math.max(0, elapsedSec - k * 0.065));
+              ctx.fillStyle = color;
+              ctx.globalAlpha = 0.14 * (4 - k);
+              ctx.fillRect(prev.x * zoom, prev.y * zoom, cellPx * 1.2, cellPx * 1.2);
+            }
+            ctx.globalAlpha = 1;
+
+            const gx = sample.x * zoom;
+            const gy = sample.y * zoom;
+            // Bright animated ghost box
+            ctx.fillStyle = color;
+            ctx.globalAlpha = sample.guarding ? 0.45 : 0.78;
+            ctx.fillRect(gx, gy, cellPx * 1.2, cellPx * 1.2);
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = sample.guarding ? '#ffd86b' : '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(gx - 0.5, gy - 0.5, cellPx * 1.2 + 1, cellPx * 1.2 + 1);
+
+            // Shield brace bar on front of Shield Skeleton while guarding
+            if (en.kind === 6 && sample.guarding) {
+              const sx = sample.dir >= 0 ? gx + cellPx * 1.2 + 2 : gx - 5;
+              ctx.fillStyle = '#38bdf8';
+              ctx.fillRect(sx, gy, 3, cellPx * 1.2);
+            }
+
+            // Direction arrow inside animated ghost
+            const ang = sample.vertical
+              ? sample.dir >= 0
+                ? Math.PI / 2
+                : -Math.PI / 2
+              : sample.dir >= 0
+              ? 0
+              : Math.PI;
+            if (sample.dir !== 0) {
+              drawChevron(gx + halfBox, gy + halfBox, ang, Math.max(4, cellPx * 0.28), '#ffffff');
+            }
+
+            if (sample.stateLabel) {
+              drawMiniBadge(
+                sample.stateLabel,
+                gx + halfBox,
+                gy - 3,
+                sample.guarding ? '#0369a1' : sample.firing ? '#b45309' : 'rgba(13, 17, 23, 0.88)'
+              );
+            }
+          }
+          ctx.restore();
+        }
+      } else if (previewAdvTarget?.category === 'hazard') {
+        const hz = (arena.adv_hazards ?? [])[previewAdvTarget.index];
+        if (hz) {
+          const isSelected = selectedAdvTarget?.category === 'hazard' && selectedAdvTarget.index === previewAdvTarget.index;
+          const sample = sampleHazardPatrol(hz, elapsedSec);
+          ctx.save();
+          if (hz.kind === 2) {
+            // Firebar: glowing orbit circle + 4 spinning flame orbs
+            const cx = hz.minx * zoom;
+            const cy = hz.y * zoom;
+            const rMax = 24 * zoom;
+            ctx.strokeStyle = 'rgba(255, 160, 48, 0.55)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.arc(cx, cy, rMax, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            const ang = sample.angle ?? 0;
+            ctx.strokeStyle = 'rgba(255, 190, 80, 0.75)';
+            ctx.lineWidth = Math.max(2, zoom * 1.2);
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(ang) * rMax, cy + Math.sin(ang) * rMax);
+            ctx.stroke();
+            for (let k = 0; k < 4; k++) {
+              const rk = k * 8 * zoom;
+              const ox = cx + Math.cos(ang) * rk;
+              const oy = cy + Math.sin(ang) * rk;
+              ctx.beginPath();
+              ctx.arc(ox, oy, Math.max(3, 3.2 * zoom), 0, Math.PI * 2);
+              ctx.fillStyle = k === 0 ? '#ffffff' : k === 3 ? '#ff5722' : '#ffab00';
+              ctx.fill();
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 1;
+              ctx.stroke();
+            }
+            if (sample.stateLabel) {
+              drawMiniBadge(`SPIN ${sample.stateLabel}`, cx, cy - rMax - 6, '#c2410c');
+            }
+          } else if (hz.kind === 6) {
+            // Geyser: live animated eruption cycle
+            const hx = hz.x * zoom;
+            const hy = hz.y * zoom;
+            const maxHt = Math.max(3, Math.min(6, hz.minx || 5)) * 8 * zoom;
+            const curHt = (sample.plumePx ?? 0) * zoom;
+            const isHell = (arena.theme ?? '').includes('hell');
+            const isPara = (arena.theme ?? '').includes('paradise') || (arena.theme ?? '').includes('sky');
+            // Max reach outline
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 3]);
+            ctx.strokeRect(hx, hy - maxHt, 16 * zoom, maxHt);
+            ctx.setLineDash([]);
+            if (curHt > 1) {
+              ctx.fillStyle = isPara
+                ? 'rgba(255, 232, 110, 0.85)'
+                : isHell
+                ? 'rgba(255, 92, 32, 0.82)'
+                : 'rgba(56, 189, 248, 0.82)';
+              ctx.fillRect(hx + 2 * zoom, hy - curHt, 12 * zoom, curHt);
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(hx, hy - curHt, 16 * zoom, Math.min(curHt, 6 * zoom));
+            }
+            if (sample.stateLabel) {
+              drawMiniBadge(sample.stateLabel, hx + 8 * zoom, hy - maxHt - 6, sample.firing ? '#0284c7' : 'rgba(13,17,23,0.88)');
+            }
+          } else if (hz.maxx > hz.minx) {
+            // Moving Saw: horizontal rail + draggable handles + animated saw ghost
+            const lo = Math.min(hz.minx, hz.maxx);
+            const hi = Math.max(hz.minx, hz.maxx);
+            const x0 = lo * zoom;
+            const x1 = hi * zoom;
+            const cy = hz.y * zoom;
+            ctx.strokeStyle = 'rgba(255, 145, 0, 0.35)';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(x0, cy);
+            ctx.lineTo(x1, cy);
+            ctx.stroke();
+            ctx.strokeStyle = '#fb923c';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.moveTo(x0, cy);
+            ctx.lineTo(x1, cy);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            // Animated saw blade
+            const sx = sample.x * zoom;
+            ctx.beginPath();
+            ctx.arc(sx, cy, Math.max(5, 5.5 * zoom), 0, Math.PI * 2);
+            ctx.fillStyle = '#ff6d00';
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            if (isSelected) {
+              const hovMin = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'min';
+              const hovMax = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'max';
+              drawHandle(x0, cy, `MIN ${lo}`, draggingPatrol?.end === 'min', hovMin);
+              drawHandle(x1, cy, `MAX ${hi}`, draggingPatrol?.end === 'max', hovMax);
+            }
+          }
+          ctx.restore();
+        }
+      } else if (previewMpHazardIdx !== null) {
+        const h = arena.hazards[previewMpHazardIdx];
+        if (h) {
+          const sample = sampleMpHazardPatrol(h, elapsedSec);
+          const gx = sample.x * zoom + cellPx / 2;
+          const gy = (sample.y + ARENA_ROW_OFF * 8) * zoom + cellPx / 2;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(gx, gy, Math.max(5, cellPx * 0.45), 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(240, 184, 64, 0.85)';
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      rafId = requestAnimationFrame(renderFrame);
+    };
+
+    rafId = requestAnimationFrame(renderFrame);
+    return () => cancelAnimationFrame(rafId);
+  }, [
+    arena,
+    editorMode,
+    isAdv,
+    showEntities,
+    selectedAdvTarget,
+    activeTool,
+    activeLayer,
+    selectedSlot,
+    hoverSelect,
+    draggingPatrol,
+    zoom,
     cellPx,
     widthPx,
     heightPx,
@@ -1253,6 +1777,42 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     }
   };
 
+  const hitTestPatrolHandle = (
+    nesX: number,
+    nesY: number
+  ): { category: 'enemy' | 'hazard'; index: number; end: 'min' | 'max'; vertical: boolean } | null => {
+    if (!isAdv || !showEntities || !selectedAdvTarget) return null;
+    const hitR = Math.max(6, 9 / zoom);
+    if (selectedAdvTarget.category === 'enemy') {
+      const en = (arena.adv_enemies ?? [])[selectedAdvTarget.index];
+      if (!en || !enemyHasPatrolBounds(en)) return null;
+      const vert = isVerticalBat(en);
+      const half = 4.8;
+      const lo = Math.min(en.minx, en.maxx);
+      const hi = Math.max(en.minx, en.maxx);
+      const minPt = vert ? { x: en.x + half, y: lo + half } : { x: lo + half, y: en.y + half };
+      const maxPt = vert ? { x: en.x + half, y: hi + half } : { x: hi + half, y: en.y + half };
+      if (Math.hypot(nesX - minPt.x, nesY - minPt.y) <= hitR) {
+        return { category: 'enemy', index: selectedAdvTarget.index, end: 'min', vertical: vert };
+      }
+      if (Math.hypot(nesX - maxPt.x, nesY - maxPt.y) <= hitR) {
+        return { category: 'enemy', index: selectedAdvTarget.index, end: 'max', vertical: vert };
+      }
+    } else if (selectedAdvTarget.category === 'hazard') {
+      const hz = (arena.adv_hazards ?? [])[selectedAdvTarget.index];
+      if (!hz || hz.kind === 2 || hz.kind === 6 || hz.maxx <= hz.minx) return null;
+      const lo = Math.min(hz.minx, hz.maxx);
+      const hi = Math.max(hz.minx, hz.maxx);
+      if (Math.hypot(nesX - lo, nesY - hz.y) <= hitR) {
+        return { category: 'hazard', index: selectedAdvTarget.index, end: 'min', vertical: false };
+      }
+      if (Math.hypot(nesX - hi, nesY - hz.y) <= hitR) {
+        return { category: 'hazard', index: selectedAdvTarget.index, end: 'max', vertical: false };
+      }
+    }
+    return null;
+  };
+
   const hitTestAdvEntity = (
     nesX: number,
     nesY: number
@@ -1267,6 +1827,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const hazards = arena.adv_hazards ?? [];
     for (let i = hazards.length - 1; i >= 0; i--) {
       const hz = hazards[i];
+      if (hz.kind === 6) {
+        const ht = Math.max(3, Math.min(6, hz.minx || 5)) * 8;
+        if (nesX >= hz.x - 2 && nesX <= hz.x + 18 && nesY >= hz.y - ht - 2 && nesY <= hz.y + 8) {
+          return { category: 'hazard', index: i };
+        }
+        continue;
+      }
       const hx = hz.kind === 2 ? hz.minx : hz.x;
       if (Math.abs(nesX - hx) <= 9 && Math.abs(nesY - hz.y) <= 9) {
         return { category: 'hazard', index: i };
@@ -1282,8 +1849,93 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     return null;
   };
 
+  const hitTestMpEntity = (
+    nesX: number,
+    nesY: number
+  ): { category: 'spawns' | 'powerups' | 'hazards'; index: number } | null => {
+    if (isAdv || !showEntities) return null;
+    if (editorMode === 'multiplayer' || editorMode === 'trials') {
+      const hazards = arena.hazards ?? [];
+      for (let i = hazards.length - 1; i >= 0; i--) {
+        const h = hazards[i];
+        const hx = h.x;
+        const hy = h.y + ARENA_ROW_OFF * 8;
+        if (nesX >= hx - 3 && nesX <= hx + 11 && nesY >= hy - 6 && nesY <= hy + 11) {
+          return { category: 'hazards', index: i };
+        }
+      }
+    }
+    if (editorMode === 'multiplayer') {
+      const powerups = arena.powerups ?? [];
+      for (let i = powerups.length - 1; i >= 0; i--) {
+        const p = powerups[i];
+        const px = p.x * 8;
+        const py = (p.y + ARENA_ROW_OFF) * 8;
+        if (nesX >= px - 2 && nesX <= px + 10 && nesY >= py - 4 && nesY <= py + 10) {
+          return { category: 'powerups', index: i };
+        }
+      }
+    }
+    const visibleSpawns = editorMode === 'multiplayer' ? (arena.spawns ?? []) : (arena.spawns ?? []).slice(0, 1);
+    for (let i = visibleSpawns.length - 1; i >= 0; i--) {
+      const sp = visibleSpawns[i];
+      const sx = sp.x * 8;
+      const sy = (sp.y + ARENA_ROW_OFF) * 8;
+      if (nesX >= sx - 2 && nesX <= sx + 18 && nesY >= sy - 4 && nesY <= sy + 18) {
+        return { category: 'spawns', index: i };
+      }
+    }
+    return null;
+  };
+
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const nesPx = toNesPx(e);
+
+    // Patrol bound handles can be grabbed directly in Select mode OR when on adv_entities layer
+    if (
+      e.button === 0 &&
+      nesPx &&
+      showEntities &&
+      isAdv &&
+      (activeTool === 'select' || activeLayer === 'adv_entities')
+    ) {
+      const ph = hitTestPatrolHandle(nesPx.x, nesPx.y);
+      if (ph) {
+        onBeginStroke();
+        setDraggingPatrol(ph);
+        setDragging(true);
+        return;
+      }
+    }
+
+    // Dedicated Select Tool: click entities to select & inspect, drag to move, click empty space to deselect
+    if (activeTool === 'select') {
+      if (e.button !== 0) return;
+      if (nesPx && showEntities) {
+        if (isAdv) {
+          const hit = hitTestAdvEntity(nesPx.x, nesPx.y);
+          if (hit) {
+            onSelectAdvTarget?.(hit);
+            onBeginStroke();
+            setDraggingAdv(hit);
+            setDragging(true);
+            return;
+          }
+          onSelectAdvTarget?.(null);
+          return;
+        }
+        const mpHit = hitTestMpEntity(nesPx.x, nesPx.y);
+        if (mpHit) {
+          onSelectMpEntity?.(mpHit.category, mpHit.index);
+          onBeginStroke();
+          setDraggingMp(mpHit);
+          setDragging(true);
+          return;
+        }
+      }
+      return;
+    }
+
     if (e.button === 0 && activeTool === 'eraser' && showEntities && nesPx && onEraseEntityAt) {
       if (onEraseEntityAt(nesPx.x, nesPx.y)) {
         return;
@@ -1393,11 +2045,68 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   };
 
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const nesPx = toNesPx(e);
     const cell = toArenaCell(e);
     setHover(cell);
     onHoverChange(cell);
-    onHoverNesPxChange?.(toNesPx(e));
-    if (!dragging || !cell) return;
+    onHoverNesPxChange?.(nesPx);
+
+    if (!dragging) {
+      if (nesPx && showEntities && (activeTool === 'select' || (isAdv && activeLayer === 'adv_entities'))) {
+        const ph = hitTestPatrolHandle(nesPx.x, nesPx.y);
+        if (ph) {
+          setHoverSelect({ kind: 'patrol', ...ph });
+        } else if (activeTool === 'select') {
+          if (isAdv) {
+            const hit = hitTestAdvEntity(nesPx.x, nesPx.y);
+            setHoverSelect(hit ? { kind: 'adv', ...hit } : null);
+          } else {
+            const mpHit = hitTestMpEntity(nesPx.x, nesPx.y);
+            setHoverSelect(mpHit ? { kind: 'mp', ...mpHit } : null);
+          }
+        } else {
+          setHoverSelect(null);
+        }
+      } else if (hoverSelect !== null) {
+        setHoverSelect(null);
+      }
+      return;
+    }
+
+    // Live drag of patrol MIN / MAX handle
+    if (draggingPatrol && nesPx) {
+      const snap = e.shiftKey ? 1 : 4;
+      const rawVal = draggingPatrol.vertical ? nesPx.y - 4.8 : nesPx.x - (draggingPatrol.category === 'enemy' ? 4.8 : 0);
+      const maxBound = draggingPatrol.vertical ? totalNesRows * 8 - 8 : gridCols * 8 - 12;
+      const minBound = draggingPatrol.vertical ? ARENA_ROW_OFF * 8 : 8;
+      const snapped = Math.max(minBound, Math.min(maxBound, Math.round(rawVal / snap) * snap));
+      if (draggingPatrol.category === 'enemy') {
+        const en = (arena.adv_enemies ?? [])[draggingPatrol.index];
+        if (en) {
+          if (draggingPatrol.end === 'min') {
+            const nextMin = Math.min(snapped, Math.max(minBound, en.maxx - 8));
+            onDragAdvPatrol?.('enemy', draggingPatrol.index, { minx: nextMin });
+          } else {
+            const nextMax = Math.max(snapped, Math.min(maxBound, en.minx + 8));
+            onDragAdvPatrol?.('enemy', draggingPatrol.index, { maxx: nextMax });
+          }
+        }
+      } else {
+        const hz = (arena.adv_hazards ?? [])[draggingPatrol.index];
+        if (hz) {
+          if (draggingPatrol.end === 'min') {
+            const nextMin = Math.min(snapped, Math.max(minBound, hz.maxx - 8));
+            onDragAdvPatrol?.('hazard', draggingPatrol.index, { minx: nextMin });
+          } else {
+            const nextMax = Math.max(snapped, Math.min(maxBound, hz.minx + 8));
+            onDragAdvPatrol?.('hazard', draggingPatrol.index, { maxx: nextMax });
+          }
+        }
+      }
+      return;
+    }
+
+    if (!cell) return;
 
     if (activeTool === 'ground' && groundDragStart !== null) {
       onChangeGroundSelection?.({
@@ -1407,10 +2116,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       return;
     }
 
-    if (activeLayer === 'adv_entities' && draggingAdv) {
+    if (draggingAdv) {
       onMoveAdvEntity?.(draggingAdv.category, draggingAdv.index, cell.x * 8, (cell.y + ARENA_ROW_OFF) * 8);
       return;
     }
+    if (draggingMp) {
+      if (draggingMp.category === 'spawns') {
+        onMoveSpawn(draggingMp.index, Math.min(gridCols - 2, cell.x), Math.min(gridRows - 2, cell.y));
+      } else if (draggingMp.category === 'powerups') {
+        onMovePowerup(draggingMp.index, cell.x, cell.y);
+      } else {
+        onMoveHazard(draggingMp.index, cell.x * 8, cell.y * 8);
+      }
+      return;
+    }
+    if (activeTool === 'select') return;
     if (activeLayer === 'spawns') {
       onMoveSpawn(selectedSlot, Math.min(gridCols - 2, cell.x), Math.min(gridRows - 2, cell.y));
       return;
@@ -1444,30 +2164,57 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     }
     setDragging(false);
     setDraggingAdv(null);
+    setDraggingPatrol(null);
+    setDraggingMp(null);
     setRectStart(null);
     setGroundDragStart(null);
   };
 
+  const canvasCursor = (() => {
+    if (draggingPatrol) return draggingPatrol.vertical ? 'ns-resize' : 'ew-resize';
+    if (draggingAdv || draggingMp) return 'grabbing';
+    if (hoverSelect?.kind === 'patrol') return hoverSelect.vertical ? 'ns-resize' : 'ew-resize';
+    if (activeTool === 'select') return hoverSelect ? 'grab' : 'default';
+    if (activeTool === 'eyedropper') return 'copy';
+    return 'crosshair';
+  })();
+
   return (
     <div className="canvas-viewport">
-      <div className="canvas-frame">
+      <div className="canvas-frame" style={{ position: 'relative' }}>
         <canvas
           ref={canvasRef}
           width={widthPx}
           height={heightPx}
-          style={{ width: widthPx, height: heightPx, cursor: activeTool === 'eyedropper' ? 'copy' : 'crosshair' }}
+          style={{ width: widthPx, height: heightPx, cursor: canvasCursor }}
           onContextMenu={(e) => e.preventDefault()}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
           onMouseLeave={() => {
             setHover(null);
+            setHoverSelect(null);
             onHoverChange(null);
             onHoverNesPxChange?.(null);
             setDragging(false);
             setDraggingAdv(null);
+            setDraggingPatrol(null);
+            setDraggingMp(null);
             setRectStart(null);
             setGroundDragStart(null);
+          }}
+        />
+        <canvas
+          ref={overlayCanvasRef}
+          width={widthPx}
+          height={heightPx}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: widthPx,
+            height: heightPx,
+            pointerEvents: 'none',
           }}
         />
       </div>

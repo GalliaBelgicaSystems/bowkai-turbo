@@ -1446,3 +1446,38 @@ body {
   padding: 6px 8px 8px;
   border-top: 1px solid var(--border-color);
 }
+
+.adv-entity-editor.pinned {
+  padding: 6px 0 0;
+  border-top: 1px solid rgba(88, 166, 255, 0.25);
+}
+
+.selected-entity-card {
+  border: 1px solid #58a6ff !important;
+  background: rgba(31, 111, 235, 0.1) !important;
+  box-shadow: 0 0 0 1px rgba(88, 166, 255, 0.18);
+}
+
+.patrol-pattern-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: #7dd3fc;
+  background: rgba(14, 165, 233, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 5px;
+  padding: 4px 8px;
+}
+
+.dir-toggle-row,
+.patrol-preset-row {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.dir-toggle-row .btn-mini,
+.patrol-preset-row .btn-mini {
+  flex: 1;
+  text-align: center;
+  padding: 4px 6px;
+}

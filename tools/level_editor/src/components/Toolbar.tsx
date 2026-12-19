@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type ToolType = 'brush' | 'eraser' | 'rect' | 'fill' | 'eyedropper' | 'ground';
+export type ToolType = 'select' | 'brush' | 'eraser' | 'rect' | 'fill' | 'eyedropper' | 'ground';
 
 export interface GroundSelection {
   c0: number;
@@ -124,6 +124,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       <div className="tool-group">
         {(
           [
+            ['select', '↖️ Select (V)'],
             ['brush', '🖌️ Brush (B)'],
             ['eraser', '🧽 Erase (E)'],
             ['rect', '▭ Rect (R)'],
@@ -137,7 +138,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             className={`btn ${activeTool === id ? 'active' : ''}`}
             onClick={() => onSelectTool(id)}
             title={
-              id === 'ground'
+              id === 'select'
+                ? 'Select & move entities (enemies, hazards, pickups, spawns), edit properties, and drag patrol bounds in real time (V)'
+                : id === 'ground'
                 ? 'Drag across ground columns to select, then Raise (↑) or Lower (↓) platforms from below'
                 : undefined
             }

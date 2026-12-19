@@ -1,11 +1,13 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   ADV_ENEMY_CATALOG,
   ADV_ENEMY_LABELS,
   ADV_HAZARD_CATALOG,
+  ADV_HAZARD_LABELS,
   ADV_PICKUP_CATALOG,
   ADV_PICKUP_LABELS,
   ARENA_COLS,
+  ARENA_ROW_OFF,
   ARENA_ROWS,
   AdvEnemy,
   AdvEntityCategory,
@@ -26,6 +28,7 @@ import {
   getEffectiveTheme,
   getStampOrElement,
 } from '../model/Arena';
+import { describeEnemyPattern, isVerticalBat } from '../model/patrolPreview';
 import { ArenaListItem } from '../io/api';
 
 interface InspectorProps {
@@ -87,6 +90,13 @@ export const Inspector: React.FC<InspectorProps> = ({
   onUpdateAdvPickup,
   onOpenAdvEntityPlacement,
 }) => {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (selectedAdvTarget) {
+      scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [selectedAdvTarget?.category, selectedAdvTarget?.index]);
+
   const isAdv = editorMode === 'adventure';
   const orderIdx = arenaList.findIndex((a) => a.id === arena.id);
   const effectiveTheme = getEffectiveTheme(arena);
@@ -98,6 +108,36 @@ export const Inspector: React.FC<InspectorProps> = ({
   const advEnemies = arena.adv_enemies ?? [];
   const advHazards = arena.adv_hazards ?? [];
   const advPickups = arena.adv_pickups ?? [];
+  const maxStagePx = gridCols * 8 - 12;
+  const minStagePy = ARENA_ROW_OFF * 8;
+  const maxStagePy = (gridRows + ARENA_ROW_OFF) * 8 - 8;
+
+  const selectedEnemy =
+    selectedAdvTarget?.category === 'enemy' ? advEnemies[selectedAdvTarget.index] ?? null : null;
+  const selectedHazard =
+    selectedAdvTarget?.category === 'hazard' ? advHazards[selectedAdvTarget.index] ?? null : null;
+  const selectedPickup =
+    selectedAdvTarget?.category === 'pickup' ? advPickups[selectedAdvTarget.index] ?? null : null;
+
+  const applyEnemyPatrolSpan = (idx: number, en: AdvEnemy, halfSpan: number) => {
+    if (!onUpdateAdvEnemy) return;
+    if (isVerticalBat(en)) {
+      const miny = Math.max(minStagePy, Math.round(en.y - halfSpan));
+      const maxy = Math.min(maxStagePy, Math.max(miny + 8, Math.round(en.y + halfSpan)));
+      onUpdateAdvEnemy(idx, { minx: miny, maxx: maxy });
+    } else {
+      const minx = Math.max(8, Math.round(en.x - halfSpan));
+      const maxx = Math.min(maxStagePx, Math.max(minx + 8, Math.round(en.x + halfSpan)));
+      onUpdateAdvEnemy(idx, { minx, maxx });
+    }
+  };
+
+  const applyHazardPatrolSpan = (idx: number, hz: AdvHazard, halfSpan: number) => {
+    if (!onUpdateAdvHazard) return;
+    const minx = Math.max(8, Math.round(hz.x - halfSpan));
+    const maxx = Math.min(maxStagePx, Math.max(minx + 8, Math.round(hz.x + halfSpan)));
+    onUpdateAdvHazard(idx, { minx, maxx });
+  };
 
   return (
     <div className="panel inspector-panel">
@@ -108,7 +148,7 @@ export const Inspector: React.FC<InspectorProps> = ({
         </span>
       </div>
 
-      <div className="inspector-scroll">
+      <div className="inspector-scroll" ref={scrollRef}>
         {/* Mode-specific Info Banners */}
         {editorMode === 'trials' && (
           <section className="insp-section mode-banner">
@@ -134,6 +174,455 @@ export const Inspector: React.FC<InspectorProps> = ({
 
         {isAdv ? (
           <>
+            {/* Pinned Selected Entity Properties Editor (updates canvas patrol preview in real time) */}
+            {selectedAdvTarget && (selectedEnemy || selectedHazard || selectedPickup) && (
+              <section className="insp-section selected-entity-card">
+                <div className="row-between">
+                  <h4>
+                    {selectedEnemy
+                      ? `👹 Enemy #${selectedAdvTarget.index + 1}`
+                      : selectedHazard
+                      ? `🔥 Hazard #${selectedAdvTarget.index + 1}`
+                      : `✨ Pickup #${selectedAdvTarget.index + 1}`}
+                  </h4>
+                  <div className="btn-row">
+                    {selectedEnemy && onRemoveAdvEnemy && (
+                      <button
+                        className="btn-mini danger"
+                        onClick={() => onRemoveAdvEnemy(selectedAdvTarget.index)}
+                        title="Delete enemy (Del)"
+                      >
+                        🗑️
+                      </button>
+                    )}
+                    {selectedHazard && onRemoveAdvHazard && (
+                      <button
+                        className="btn-mini danger"
+                        onClick={() => onRemoveAdvHazard(selectedAdvTarget.index)}
+                        title="Delete hazard (Del)"
+                      >
+                        🗑️
+                      </button>
+                    )}
+                    {selectedPickup && onRemoveAdvPickup && (
+                      <button
+                        className="btn-mini danger"
+                        onClick={() => onRemoveAdvPickup(selectedAdvTarget.index)}
+                        title="Delete pickup (Del)"
+                      >
+                        🗑️
+                      </button>
+                    )}
+                    <button
+                      className="btn-mini"
+                      onClick={() => onSelectAdvTarget?.(null)}
+                      title="Deselect (Esc)"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+
+                {selectedEnemy && onUpdateAdvEnemy && (() => {
+                  const idx = selectedAdvTarget.index;
+                  const en = selectedEnemy;
+                  const vertBat = isVerticalBat(en);
+                  const curSpan = Math.max(0, en.maxx - en.minx);
+                  return (
+                    <div className="adv-entity-editor pinned">
+                      <div className="patrol-pattern-pill">{describeEnemyPattern(en)}</div>
+                      <label className="field">
+                        <span>Enemy Type</span>
+                        <select
+                          className="select-input"
+                          value={en.kind}
+                          onChange={(e) => {
+                            const kind = Number(e.target.value);
+                            const needsRange = kind !== 3 && en.maxx <= en.minx;
+                            const half = kind === 2 || kind === 5 ? 36 : kind === 4 ? 32 : 24;
+                            onUpdateAdvEnemy(idx, {
+                              kind,
+                              label: ADV_ENEMY_LABELS[kind] ?? `Enemy ${kind}`,
+                              ...(kind === 3
+                                ? { vx: 0, minx: 0, maxx: 0, tmr: en.tmr || 46 }
+                                : needsRange
+                                ? {
+                                    vx: kind === 2 || kind === 5 ? 1 : -1,
+                                    minx: Math.max(8, en.x - half),
+                                    maxx: Math.min(maxStagePx, en.x + half),
+                                  }
+                                : {}),
+                            });
+                          }}
+                        >
+                          {ADV_ENEMY_CATALOG.map((item) => (
+                            <option key={item.kind} value={item.kind}>
+                              {item.label} — {item.desc}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <div className="haz-fields">
+                        <label>
+                          X
+                          <input
+                            type="number"
+                            className="num-input"
+                            min={0}
+                            max={maxStagePx}
+                            value={en.x}
+                            onChange={(e) => onUpdateAdvEnemy(idx, { x: Number(e.target.value) })}
+                          />
+                        </label>
+                        <label>
+                          Y
+                          <input
+                            type="number"
+                            className="num-input"
+                            min={minStagePy}
+                            max={maxStagePy}
+                            value={en.y}
+                            onChange={(e) => onUpdateAdvEnemy(idx, { y: Number(e.target.value) })}
+                          />
+                        </label>
+                      </div>
+
+                      {en.kind !== 3 && (
+                        <>
+                          <div className="field">
+                            <span>{en.kind === 2 ? 'Flight Mode / Start Direction' : 'Start Direction (vx)'}</span>
+                            <div className="dir-toggle-row">
+                              <button
+                                className={`btn-mini ${en.vx < 0 ? 'active' : ''}`}
+                                onClick={() => {
+                                  const patch: Partial<AdvEnemy> = { vx: -1 };
+                                  if (vertBat) {
+                                    const half = Math.max(24, Math.min(64, Math.round(curSpan / 2) || 36));
+                                    patch.minx = Math.max(8, en.x - half);
+                                    patch.maxx = Math.min(maxStagePx, en.x + half);
+                                  }
+                                  onUpdateAdvEnemy(idx, patch);
+                                }}
+                              >
+                                ← Left
+                              </button>
+                              {en.kind === 2 && (
+                                <button
+                                  className={`btn-mini ${en.vx === 0 ? 'active' : ''}`}
+                                  onClick={() => {
+                                    const half = Math.max(20, Math.min(56, Math.round(curSpan / 2) || 32));
+                                    const miny = Math.max(minStagePy, en.y - half);
+                                    const maxy = Math.min(maxStagePy, Math.max(miny + 16, en.y + half));
+                                    onUpdateAdvEnemy(idx, { vx: 0, minx: miny, maxx: maxy });
+                                  }}
+                                  title="Vertical Guide Bat: patrols vertically between MinY and MaxY"
+                                >
+                                  ↕ Vertical
+                                </button>
+                              )}
+                              <button
+                                className={`btn-mini ${en.vx > 0 ? 'active' : ''}`}
+                                onClick={() => {
+                                  const patch: Partial<AdvEnemy> = { vx: 1 };
+                                  if (vertBat) {
+                                    const half = Math.max(24, Math.min(64, Math.round(curSpan / 2) || 36));
+                                    patch.minx = Math.max(8, en.x - half);
+                                    patch.maxx = Math.min(maxStagePx, en.x + half);
+                                  }
+                                  onUpdateAdvEnemy(idx, patch);
+                                }}
+                              >
+                                → Right
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="haz-fields">
+                            <label>
+                              {vertBat ? 'MinY' : 'MinX'}
+                              <input
+                                type="number"
+                                className="num-input"
+                                min={vertBat ? minStagePy : 8}
+                                max={vertBat ? maxStagePy : maxStagePx}
+                                value={en.minx}
+                                onChange={(e) => onUpdateAdvEnemy(idx, { minx: Number(e.target.value) })}
+                              />
+                            </label>
+                            <label>
+                              {vertBat ? 'MaxY' : 'MaxX'}
+                              <input
+                                type="number"
+                                className="num-input"
+                                min={vertBat ? minStagePy : 8}
+                                max={vertBat ? maxStagePy : maxStagePx}
+                                value={en.maxx}
+                                onChange={(e) => onUpdateAdvEnemy(idx, { maxx: Number(e.target.value) })}
+                              />
+                            </label>
+                          </div>
+
+                          <label className="field">
+                            <span>Patrol Span: {curSpan}px</span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={vertBat ? 160 : 256}
+                              step={4}
+                              value={Math.min(vertBat ? 160 : 256, curSpan)}
+                              onChange={(e) => {
+                                const half = Math.round(Number(e.target.value) / 2);
+                                if (half <= 0) {
+                                  onUpdateAdvEnemy(idx, { minx: 0, maxx: 0 });
+                                } else {
+                                  applyEnemyPatrolSpan(idx, en, half);
+                                }
+                              }}
+                            />
+                          </label>
+
+                          <div className="patrol-preset-row">
+                            <button className="btn-mini" onClick={() => applyEnemyPatrolSpan(idx, en, 24)}>±24</button>
+                            <button className="btn-mini" onClick={() => applyEnemyPatrolSpan(idx, en, 48)}>±48</button>
+                            <button className="btn-mini" onClick={() => applyEnemyPatrolSpan(idx, en, 80)}>±80</button>
+                            <button
+                              className="btn-mini"
+                              onClick={() => applyEnemyPatrolSpan(idx, en, Math.max(16, Math.round(curSpan / 2)))}
+                              title="Center patrol bounds on enemy position"
+                            >
+                              Center
+                            </button>
+                          </div>
+                          <div className="muted" style={{ fontSize: 10 }}>
+                            Tip: Drag the blue MIN / MAX handles directly on the canvas (hold Shift for 1px).
+                          </div>
+                        </>
+                      )}
+
+                      {(en.kind === 3 || en.kind === 5 || en.kind === 6) && (
+                        <div className="haz-fields">
+                          <label>
+                            {en.kind === 3 ? 'Fire Timer' : en.kind === 6 ? 'Guard Phase' : 'Bolt Timer'}
+                            <input
+                              type="number"
+                              className="num-input"
+                              min={0}
+                              max={255}
+                              value={en.tmr}
+                              onChange={(e) => onUpdateAdvEnemy(idx, { tmr: Number(e.target.value) })}
+                            />
+                          </label>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {selectedHazard && onUpdateAdvHazard && (() => {
+                  const idx = selectedAdvTarget.index;
+                  const hz = selectedHazard;
+                  const curSpan = Math.max(0, hz.maxx - hz.minx);
+                  return (
+                    <div className="adv-entity-editor pinned">
+                      <label className="field">
+                        <span>Hazard Type</span>
+                        <select
+                          className="select-input"
+                          value={hz.kind}
+                          onChange={(e) => {
+                            const kind = Number(e.target.value);
+                            if (kind === 2) {
+                              onUpdateAdvHazard(idx, {
+                                kind,
+                                label: ADV_HAZARD_LABELS[kind] ?? 'Firebar',
+                                minx: hz.kind === 2 ? hz.minx : hz.x,
+                                x: 0,
+                                maxx: 0,
+                                vx: hz.vx || 1,
+                              });
+                            } else if (kind === 6) {
+                              onUpdateAdvHazard(idx, {
+                                kind,
+                                label: ADV_HAZARD_LABELS[kind] ?? 'Geyser',
+                                x: hz.kind === 2 ? hz.minx : hz.x,
+                                minx: 5,
+                                maxx: 0,
+                                vx: 0,
+                              });
+                            } else {
+                              const cx = hz.kind === 2 ? hz.minx : hz.x;
+                              onUpdateAdvHazard(idx, {
+                                kind,
+                                label: ADV_HAZARD_LABELS[kind] ?? 'Moving Saw',
+                                x: cx,
+                                minx: Math.max(8, cx - 32),
+                                maxx: Math.min(maxStagePx, cx + 32),
+                                vx: 1,
+                              });
+                            }
+                          }}
+                        >
+                          {ADV_HAZARD_CATALOG.map((item) => (
+                            <option key={item.kind} value={item.kind}>
+                              {item.label} — {item.desc}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <div className="haz-fields">
+                        <label>
+                          {hz.kind === 2 ? 'Pivot X' : 'X'}
+                          <input
+                            type="number"
+                            className="num-input"
+                            value={hz.kind === 2 ? hz.minx : hz.x}
+                            onChange={(e) =>
+                              hz.kind === 2
+                                ? onUpdateAdvHazard(idx, { minx: Number(e.target.value) })
+                                : onUpdateAdvHazard(idx, { x: Number(e.target.value) })
+                            }
+                          />
+                        </label>
+                        <label>
+                          Y
+                          <input
+                            type="number"
+                            className="num-input"
+                            value={hz.y}
+                            onChange={(e) => onUpdateAdvHazard(idx, { y: Number(e.target.value) })}
+                          />
+                        </label>
+                      </div>
+
+                      {hz.kind === 2 && (
+                        <div className="field">
+                          <span>Rotation Direction</span>
+                          <div className="dir-toggle-row">
+                            <button
+                              className={`btn-mini ${hz.vx >= 0 ? 'active' : ''}`}
+                              onClick={() => onUpdateAdvHazard(idx, { vx: 1 })}
+                            >
+                              ↻ Clockwise
+                            </button>
+                            <button
+                              className={`btn-mini ${hz.vx < 0 ? 'active' : ''}`}
+                              onClick={() => onUpdateAdvHazard(idx, { vx: -1 })}
+                            >
+                              ↺ Counter-CW
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {hz.kind === 6 && (
+                        <div className="field">
+                          <span>Plume Height: {Math.max(3, Math.min(6, hz.minx || 5))} tiles ({Math.max(3, Math.min(6, hz.minx || 5)) * 8}px)</span>
+                          <div className="patrol-preset-row">
+                            {[3, 4, 5, 6].map((t) => (
+                              <button
+                                key={t}
+                                className={`btn-mini ${Math.max(3, Math.min(6, hz.minx || 5)) === t ? 'active' : ''}`}
+                                onClick={() => onUpdateAdvHazard(idx, { minx: t })}
+                              >
+                                {t} tiles
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {hz.kind !== 2 && hz.kind !== 6 && (
+                        <>
+                          <div className="haz-fields">
+                            <label>
+                              MinX
+                              <input
+                                type="number"
+                                className="num-input"
+                                value={hz.minx}
+                                onChange={(e) => onUpdateAdvHazard(idx, { minx: Number(e.target.value) })}
+                              />
+                            </label>
+                            <label>
+                              MaxX
+                              <input
+                                type="number"
+                                className="num-input"
+                                value={hz.maxx}
+                                onChange={(e) => onUpdateAdvHazard(idx, { maxx: Number(e.target.value) })}
+                              />
+                            </label>
+                          </div>
+                          <div className="patrol-preset-row">
+                            <button className="btn-mini" onClick={() => applyHazardPatrolSpan(idx, hz, 24)}>±24</button>
+                            <button className="btn-mini" onClick={() => applyHazardPatrolSpan(idx, hz, 48)}>±48</button>
+                            <button className="btn-mini" onClick={() => applyHazardPatrolSpan(idx, hz, 80)}>±80</button>
+                            <button
+                              className="btn-mini"
+                              onClick={() => applyHazardPatrolSpan(idx, hz, Math.max(16, Math.round(curSpan / 2)))}
+                            >
+                              Center
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {selectedPickup && onUpdateAdvPickup && (() => {
+                  const idx = selectedAdvTarget.index;
+                  const pu = selectedPickup;
+                  return (
+                    <div className="adv-entity-editor pinned">
+                      <label className="field">
+                        <span>Item</span>
+                        <select
+                          className="select-input"
+                          value={pu.kind}
+                          onChange={(e) => {
+                            const kind = Number(e.target.value);
+                            onUpdateAdvPickup(idx, {
+                              kind,
+                              label: ADV_PICKUP_LABELS[kind] ?? `Pickup ${kind}`,
+                            });
+                          }}
+                        >
+                          {ADV_PICKUP_CATALOG.map((item) => (
+                            <option key={item.kind} value={item.kind}>
+                              {item.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="haz-fields">
+                        <label>
+                          X
+                          <input
+                            type="number"
+                            className="num-input"
+                            value={pu.x}
+                            onChange={(e) => onUpdateAdvPickup(idx, { x: Number(e.target.value) })}
+                          />
+                        </label>
+                        <label>
+                          Y
+                          <input
+                            type="number"
+                            className="num-input"
+                            value={pu.y}
+                            onChange={(e) => onUpdateAdvPickup(idx, { y: Number(e.target.value) })}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </section>
+            )}
+
             {/* Adventure Stage Metadata */}
             <section className="insp-section">
               <div className="row-between">
@@ -273,81 +762,6 @@ export const Inspector: React.FC<InspectorProps> = ({
                             )}
                           </div>
                         </div>
-                        {isSel && onUpdateAdvEnemy && (
-                          <div className="adv-entity-editor">
-                            <label className="field">
-                              <span>Type</span>
-                              <select
-                                className="select-input"
-                                value={en.kind}
-                                onChange={(e) => {
-                                  const kind = Number(e.target.value);
-                                  onUpdateAdvEnemy(i, {
-                                    kind,
-                                    label: ADV_ENEMY_LABELS[kind] ?? `Enemy ${kind}`,
-                                    ...(kind === 3 ? { vx: 0, minx: 0, maxx: 0, tmr: 46 } : {}),
-                                  });
-                                }}
-                              >
-                                {ADV_ENEMY_CATALOG.map((item) => (
-                                  <option key={item.kind} value={item.kind}>
-                                    {item.label}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                            <div className="haz-fields">
-                              <label>
-                                X
-                                <input
-                                  type="number"
-                                  className="num-input"
-                                  value={en.x}
-                                  onChange={(e) => onUpdateAdvEnemy(i, { x: Number(e.target.value) })}
-                                />
-                              </label>
-                              <label>
-                                Y
-                                <input
-                                  type="number"
-                                  className="num-input"
-                                  value={en.y}
-                                  onChange={(e) => onUpdateAdvEnemy(i, { y: Number(e.target.value) })}
-                                />
-                              </label>
-                              <label>
-                                MinX
-                                <input
-                                  type="number"
-                                  className="num-input"
-                                  value={en.minx}
-                                  onChange={(e) => onUpdateAdvEnemy(i, { minx: Number(e.target.value) })}
-                                />
-                              </label>
-                              <label>
-                                MaxX
-                                <input
-                                  type="number"
-                                  className="num-input"
-                                  value={en.maxx}
-                                  onChange={(e) => onUpdateAdvEnemy(i, { maxx: Number(e.target.value) })}
-                                />
-                              </label>
-                              <label>
-                                Dir (vx)
-                                <select
-                                  className="select-input"
-                                  value={en.vx}
-                                  onChange={(e) => onUpdateAdvEnemy(i, { vx: Number(e.target.value) })}
-                                >
-                                  <option value={-1}>← Left (-1)</option>
-                                  <option value={0}>Still (0)</option>
-                                  <option value={1}>→ Right (+1)</option>
-                                </select>
-                              </label>
-                            </div>
-                          </div>
-                        )}
                       </div>
                     );
                   })}
@@ -364,7 +778,7 @@ export const Inspector: React.FC<InspectorProps> = ({
                           onClick={() => onSelectAdvTarget?.(isSel ? null : { category: 'hazard', index: i })}
                         >
                           <span>
-                            {hz.label || (hz.kind === 2 ? 'Firebar' : 'Saw')} #{i + 1}
+                            {hz.label || ADV_HAZARD_LABELS[hz.kind] || (hz.kind === 2 ? 'Firebar' : 'Saw')} #{i + 1}
                           </span>
                           <div className="btn-row">
                             <span className="muted">
@@ -384,76 +798,6 @@ export const Inspector: React.FC<InspectorProps> = ({
                             )}
                           </div>
                         </div>
-                        {isSel && onUpdateAdvHazard && (
-                          <div className="adv-entity-editor">
-                            <label className="field">
-                              <span>Type</span>
-                              <select
-                                className="select-input"
-                                value={hz.kind}
-                                onChange={(e) => {
-                                  const kind = Number(e.target.value);
-                                  onUpdateAdvHazard(i, {
-                                    kind,
-                                    label: kind === 2 ? 'Firebar' : 'Saw',
-                                  });
-                                }}
-                              >
-                                {ADV_HAZARD_CATALOG.map((item) => (
-                                  <option key={item.kind} value={item.kind}>
-                                    {item.label}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                            <div className="haz-fields">
-                              <label>
-                                {hz.kind === 2 ? 'Pivot X' : 'X'}
-                                <input
-                                  type="number"
-                                  className="num-input"
-                                  value={hz.kind === 2 ? hz.minx : hz.x}
-                                  onChange={(e) =>
-                                    hz.kind === 2
-                                      ? onUpdateAdvHazard(i, { minx: Number(e.target.value) })
-                                      : onUpdateAdvHazard(i, { x: Number(e.target.value) })
-                                  }
-                                />
-                              </label>
-                              <label>
-                                Y
-                                <input
-                                  type="number"
-                                  className="num-input"
-                                  value={hz.y}
-                                  onChange={(e) => onUpdateAdvHazard(i, { y: Number(e.target.value) })}
-                                />
-                              </label>
-                              {hz.kind !== 2 && (
-                                <>
-                                  <label>
-                                    MinX
-                                    <input
-                                      type="number"
-                                      className="num-input"
-                                      value={hz.minx}
-                                      onChange={(e) => onUpdateAdvHazard(i, { minx: Number(e.target.value) })}
-                                    />
-                                  </label>
-                                  <label>
-                                    MaxX
-                                    <input
-                                      type="number"
-                                      className="num-input"
-                                      value={hz.maxx}
-                                      onChange={(e) => onUpdateAdvHazard(i, { maxx: Number(e.target.value) })}
-                                    />
-                                  </label>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        )}
                       </div>
                     );
                   })}
@@ -488,50 +832,6 @@ export const Inspector: React.FC<InspectorProps> = ({
                             )}
                           </div>
                         </div>
-                        {isSel && onUpdateAdvPickup && (
-                          <div className="adv-entity-editor">
-                            <label className="field">
-                              <span>Item</span>
-                              <select
-                                className="select-input"
-                                value={pu.kind}
-                                onChange={(e) => {
-                                  const kind = Number(e.target.value);
-                                  onUpdateAdvPickup(i, {
-                                    kind,
-                                    label: ADV_PICKUP_LABELS[kind] ?? `Pickup ${kind}`,
-                                  });
-                                }}
-                              >
-                                {ADV_PICKUP_CATALOG.map((item) => (
-                                  <option key={item.kind} value={item.kind}>
-                                    {item.label}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                            <div className="haz-fields">
-                              <label>
-                                X
-                                <input
-                                  type="number"
-                                  className="num-input"
-                                  value={pu.x}
-                                  onChange={(e) => onUpdateAdvPickup(i, { x: Number(e.target.value) })}
-                                />
-                              </label>
-                              <label>
-                                Y
-                                <input
-                                  type="number"
-                                  className="num-input"
-                                  value={pu.y}
-                                  onChange={(e) => onUpdateAdvPickup(i, { y: Number(e.target.value) })}
-                                />
-                              </label>
-                            </div>
-                          </div>
-                        )}
                       </div>
                     );
                   })}

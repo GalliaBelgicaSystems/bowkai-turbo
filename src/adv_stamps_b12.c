@@ -236,6 +236,13 @@ static void adv_skin_ice_b12(unsigned char flags) {
                         b12_rp[b12_c] = (b12_c & 1) ? 0x84 : 0x83;
                         lt = 0x83;
                         pal = 12;
+                    } else if (is_para && (b12_rw == (unsigned char)(rows - 1) ||
+                               (b12_c > 0 && (b12_rp[b12_c - 1] == 0x83 || b12_rp[b12_c - 1] == 0x84)) ||
+                               (b12_c + 1 < skin_cols && b12_rp[b12_c + 1] == TILE_SPIKE_UP))) {
+                        /* Pit-bottom & multi-tile floor hazard troughs in Heaven/Paradise become animated Boiling Liquid Gold Lava (0x83..0x84, Pal 1)! */
+                        b12_rp[b12_c] = (b12_c & 1) ? 0x84 : 0x83;
+                        lt = 0x83;
+                        pal = 4;
                     } else {
                         b12_rp[b12_c] = 0x8B;
                         lt = 0x8B;
@@ -508,9 +515,9 @@ static void b12_p_stamp(const unsigned char *tbl) {
     }
 }
 
-static unsigned char b12_p_rect(unsigned char r0, unsigned char c0, unsigned char w, unsigned char h, unsigned char p1_ok) {
+static unsigned char b12_p_rect(unsigned char r0, unsigned char c0, unsigned char whp) {
     unsigned char *p;
-    unsigned char t;
+    unsigned char t, w = (unsigned char)(whp >> 4), h = (unsigned char)((whp >> 1) & 7), p1_ok = (unsigned char)(whp & 1);
     if (r0 < 2 || (unsigned int)r0 + h >= adv.rows || c0 < 2 || (unsigned int)c0 + w >= adv.cols) return 0;
     p = arena_map + ADV_ROW_OFF(r0, adv.rows, adv.cols) + c0;
     for (b12_dy = 0; b12_dy < h; b12_dy++) {
@@ -527,14 +534,16 @@ static unsigned char b12_p_rect(unsigned char r0, unsigned char c0, unsigned cha
     return 1;
 }
 
-static unsigned char b12_p_wrap(unsigned char r0, unsigned char c0, unsigned char w, unsigned char h, unsigned char p1_ok) {
+static unsigned char b12_p_wrap(unsigned char r0, unsigned char c0, unsigned char whp) {
     unsigned char rows = adv.rows;
-    if (r0 >= 30 && !b12_p_rect((unsigned char)(r0 - 30), c0, w, h, p1_ok)) return 0;
-    if ((unsigned char)(r0 + 30) < rows && !b12_p_rect((unsigned char)(r0 + 30), c0, w, h, p1_ok)) return 0;
-    if (r0 >= 60 && !b12_p_rect((unsigned char)(r0 - 60), c0, w, h, p1_ok)) return 0;
-    if ((unsigned char)(r0 + 60) < rows && !b12_p_rect((unsigned char)(r0 + 60), c0, w, h, p1_ok)) return 0;
+    if (r0 >= 30 && !b12_p_rect((unsigned char)(r0 - 30), c0, whp)) return 0;
+    if ((unsigned char)(r0 + 30) < rows && !b12_p_rect((unsigned char)(r0 + 30), c0, whp)) return 0;
+    if (r0 >= 60 && !b12_p_rect((unsigned char)(r0 - 60), c0, whp)) return 0;
+    if ((unsigned char)(r0 + 60) < rows && !b12_p_rect((unsigned char)(r0 + 60), c0, whp)) return 0;
     return 1;
 }
+
+#define B12_WHP(w, h, p1) ((unsigned char)(((w) << 4) | ((h) << 1) | (p1)))
 
 static void adv_paint_para_tall_b12(unsigned char rows, unsigned char cols) {
     unsigned char pass, r, c, c_lim, sr, even_sr, kind, wide6, wide8, ok_tree, ok_eden, sk, r_al, w_ok;
@@ -549,29 +558,29 @@ static void adv_paint_para_tall_b12(unsigned char rows, unsigned char cols) {
             while ((unsigned char)(c + 6) < c_lim) {
                 if (B12_IS_ICE_GND(b12_rp[c]) && B12_IS_ICE_GND(b12_rp[c + 1]) &&
                     B12_IS_ICE_GND(b12_rp[c + 2]) && B12_IS_ICE_GND(b12_rp[c + 3]) &&
-                    b12_p_rect((unsigned char)(r - 2), c, 4, 2, 0)) {
+                    b12_p_rect((unsigned char)(r - 2), c, B12_WHP(4, 2, 0))) {
                     wide6 = (unsigned char)((unsigned char)(c + 8) < c_lim &&
                             B12_IS_ICE_GND(b12_rp[c + 4]) && B12_IS_ICE_GND(b12_rp[c + 5]) &&
-                            b12_p_rect((unsigned char)(r - 2), (unsigned char)(c + 4), 2, 2, 0));
+                            b12_p_rect((unsigned char)(r - 2), (unsigned char)(c + 4), B12_WHP(2, 2, 0)));
                     wide8 = (unsigned char)(wide6 && (unsigned char)(c + 10) < c_lim &&
                             B12_IS_ICE_GND(b12_rp[c + 6]) && B12_IS_ICE_GND(b12_rp[c + 7]) &&
-                            b12_p_rect((unsigned char)(r - 2), (unsigned char)(c + 6), 2, 2, 0));
+                            b12_p_rect((unsigned char)(r - 2), (unsigned char)(c + 6), B12_WHP(2, 2, 0)));
                     kind = (unsigned char)(((c >> 2) + r) & 3);
                     if (pass == 0) {
                         if (kind == 1) {
                             b12_pc = c; b12_pp = 4; b12_pp3 = 4;
-                            if (wide8 && b12_p_rect((unsigned char)(r - 3), c, 8, 3, 0)) {
+                            if (wide8 && b12_p_rect((unsigned char)(r - 3), c, B12_WHP(8, 3, 0))) {
                                 b12_pr = (unsigned char)(r - 3);
                                 b12_p_stamp(b12_tbl_pal8);
-                                if (r >= 7 && b12_p_rect((unsigned char)(r - 5), (unsigned char)(c + 4), 3, 2, 0)) {
+                                if (r >= 7 && b12_p_rect((unsigned char)(r - 5), (unsigned char)(c + 4), B12_WHP(3, 2, 0))) {
                                     b12_pr = (unsigned char)(r - 5); b12_pc = (unsigned char)(c + 4);
                                     b12_p_stamp(b12_tbl_rays);
                                 }
                                 c = (unsigned char)(c + 12);
-                            } else if (wide6 && b12_p_rect((unsigned char)(r - 3), c, 6, 3, 0)) {
+                            } else if (wide6 && b12_p_rect((unsigned char)(r - 3), c, B12_WHP(6, 3, 0))) {
                                 b12_pr = (unsigned char)(r - 3);
                                 b12_p_stamp(b12_tbl_pal6);
-                                if (r >= 7 && b12_p_rect((unsigned char)(r - 5), (unsigned char)(c + 3), 3, 2, 0)) {
+                                if (r >= 7 && b12_p_rect((unsigned char)(r - 5), (unsigned char)(c + 3), B12_WHP(3, 2, 0))) {
                                     b12_pr = (unsigned char)(r - 5); b12_pc = (unsigned char)(c + 3);
                                     b12_p_stamp(b12_tbl_rays);
                                 }
@@ -595,11 +604,11 @@ static void adv_paint_para_tall_b12(unsigned char rows, unsigned char cols) {
                         }
                     } else {
                         ok_tree = even_sr
-                            ? (unsigned char)(b12_p_rect((unsigned char)(r - 4), c, 4, 4, 0) &&
-                                              b12_p_wrap((unsigned char)(r - 4), c, 4, 4, 0))
-                            : (unsigned char)(r >= 7 && b12_p_rect((unsigned char)(r - 5), c, 4, 5, 0) &&
-                                              b12_p_wrap((unsigned char)(r - 5), c, 4, 4, 0));
-                        ok_eden = (unsigned char)(even_sr && b12_p_wrap((unsigned char)(r - 2), c, 4, 2, 0));
+                            ? (unsigned char)(b12_p_rect((unsigned char)(r - 4), c, B12_WHP(4, 4, 0)) &&
+                                              b12_p_wrap((unsigned char)(r - 4), c, B12_WHP(4, 4, 0)))
+                            : (unsigned char)(r >= 7 && b12_p_rect((unsigned char)(r - 5), c, B12_WHP(4, 5, 0)) &&
+                                              b12_p_wrap((unsigned char)(r - 5), c, B12_WHP(4, 4, 0)));
+                        ok_eden = (unsigned char)(even_sr && b12_p_wrap((unsigned char)(r - 2), c, B12_WHP(4, 2, 0)));
                         if (kind == 0 && ok_tree) {
                             b12_pr = (unsigned char)(r - 4); b12_pc = c;
                             b12_pp = 8; b12_pp3 = even_sr ? 8 : 0xFF;
@@ -609,7 +618,7 @@ static void adv_paint_para_tall_b12(unsigned char rows, unsigned char cols) {
                         } else if (kind == 2 && ok_eden) {
                             b12_pr = (unsigned char)(r - 2); b12_pc = c; b12_pp = 12; b12_pp3 = 12;
                             b12_p_stamp(b12_tbl_eden4);
-                            if (wide6 && b12_p_wrap((unsigned char)(r - 2), (unsigned char)(c + 4), 2, 2, 0)) {
+                            if (wide6 && b12_p_wrap((unsigned char)(r - 2), (unsigned char)(c + 4), B12_WHP(2, 2, 0))) {
                                 b12_pc = (unsigned char)(c + 4); b12_p_stamp(b12_tbl_eden2);
                                 c = (unsigned char)(c + 10);
                             } else {
@@ -622,7 +631,7 @@ static void adv_paint_para_tall_b12(unsigned char rows, unsigned char cols) {
                             b12_p_stamp(b12_tree_cells);
                             c = (unsigned char)(c + 8);
                             continue;
-                        } else if ((kind == 0 || kind == 2) && b12_p_wrap((unsigned char)(r - 2), c, 4, 2, 1)) {
+                        } else if ((kind == 0 || kind == 2) && b12_p_wrap((unsigned char)(r - 2), c, B12_WHP(4, 2, 1))) {
                             b12_pr = (unsigned char)(r - 2); b12_pc = c; b12_pp = 4; b12_pp3 = 4;
                             b12_p_stamp((kind == 0) ? b12_tbl_pal4 : b12_tbl_mtn4);
                             c = (unsigned char)(c + 8);
@@ -644,23 +653,23 @@ static void adv_paint_para_tall_b12(unsigned char rows, unsigned char cols) {
         c_lim = (!adv.has_portal && adv.boss_col > 8 && r_al < 18) ? adv.boss_col : cols;
         c = (unsigned char)((4 + ((r_al & 4) ? 6 : 0)) & 0xFE);
         while ((unsigned char)(c + 6) < c_lim) {
-            if (b12_p_rect(r_al, c, 4, 2, 0)) {
+            if (b12_p_rect(r_al, c, B12_WHP(4, 2, 0))) {
                 sk = (unsigned char)(((c >> 2) + (r_al >> 1)) & 3);
-                wide6 = (unsigned char)((unsigned char)(c + 8) < c_lim && b12_p_rect(r_al, c, 6, 2, 0));
-                w_ok = b12_p_wrap(r_al, c, wide6 ? 6 : 4, 2, 0);
+                wide6 = (unsigned char)((unsigned char)(c + 8) < c_lim && b12_p_rect(r_al, c, B12_WHP(6, 2, 0)));
+                w_ok = b12_p_wrap(r_al, c, wide6 ? B12_WHP(6, 2, 0) : B12_WHP(4, 2, 0));
                 b12_pr = r_al; b12_pc = c;
-                if (sk == 2 && b12_p_wrap(r_al, c, 4, 2, 0)) {
+                if (sk == 2 && b12_p_wrap(r_al, c, B12_WHP(4, 2, 0))) {
                     b12_pp = 8; b12_pp3 = 8; b12_p_stamp(b12_tbl_isle);
                 } else if (sk == 1 && wide6) {
-                    if (w_ok || b12_p_wrap(r_al, c, 6, 2, 1)) {
+                    if (w_ok || b12_p_wrap(r_al, c, B12_WHP(6, 2, 1))) {
                         b12_pp = 4; b12_pp3 = 4; b12_p_stamp(b12_tbl_rbow6);
                     }
-                } else if (wide6 && (w_ok || b12_p_wrap(r_al, c, 6, 2, 1))) {
+                } else if (wide6 && (w_ok || b12_p_wrap(r_al, c, B12_WHP(6, 2, 1)))) {
                     b12_pp = w_ok ? 0 : 4; b12_pp3 = b12_pp;
                     b12_p_stamp(b12_tbl_cld6);
-                } else if (b12_p_wrap(r_al, c, 4, 2, 0)) {
+                } else if (b12_p_wrap(r_al, c, B12_WHP(4, 2, 0))) {
                     b12_pp = 0; b12_pp3 = 0; b12_p_stamp(b12_tbl_cld2);
-                } else if (b12_p_wrap(r_al, c, 4, 2, 1)) {
+                } else if (b12_p_wrap(r_al, c, B12_WHP(4, 2, 1))) {
                     b12_pp = 4; b12_pp3 = 4; b12_p_stamp(b12_tbl_cld2);
                 }
             }

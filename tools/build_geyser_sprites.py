@@ -28,6 +28,7 @@ CHR_PATH = os.path.join(REPO_ROOT, "assets", "tiles.chr")
 
 R3_ADV_ICE = 246
 R3_ADV_SKEL = 216
+R3_ADV_RAIJIN = 183
 R4_ADV_NINJA_LO = 179
 R4_ADV_NINJA_HI = 182
 HERO_TRAV_BANKS = (13, 21, 22, 23)
@@ -151,7 +152,7 @@ def patch_chr_bytes(chr_mut: bytearray) -> None:
     ice_r3_off = R3_ADV_ICE * 1024
     chr_mut[ice_r3_off : ice_r3_off + 1024] = chr_mut[b13_r3_off : b13_r3_off + 1024]
 
-    # 2. Patch 0x41..0x45 into BOTH R3_ADV_ICE (246) and R3_ADV_SKEL (216)
+    # 2. Patch 0x41..0x45 into R3_ADV_ICE (246), R3_ADV_SKEL (216), AND R3_ADV_RAIJIN (183 -> Paradise Light Geyser!)
     r3_map = {
         0x41: g["cap_b"],
         0x42: g["vent"],
@@ -159,7 +160,7 @@ def patch_chr_bytes(chr_mut: bytearray) -> None:
         0x44: g["splash"],
         0x45: g["cap_t"],
     }
-    for k1 in (R3_ADV_ICE, R3_ADV_SKEL):
+    for k1 in (R3_ADV_ICE, R3_ADV_SKEL, R3_ADV_RAIJIN):
         base = k1 * 1024
         for tid, raw in r3_map.items():
             loc = tid - 0x40

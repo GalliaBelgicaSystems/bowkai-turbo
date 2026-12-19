@@ -1577,9 +1577,9 @@ def _prune_hazards(lst: list[HazardSpec], cap: int) -> list[HazardSpec]:
 
 
 def _inject_biome_geysers(w: WorldV4, stage_idx: int, max_col: int, rng: random.Random) -> None:
-    """Inject 2-3 timed Ice/Hell Geyser hazards (HZ_GEYSER=6) onto clean solid ledges
-    in Ice (Stages 4-6) and Hell (Stages 7-9) stages so players must time eruptions."""
-    if not (3 <= stage_idx <= 8):
+    """Inject 2-3 timed Ice, Hell, or Heaven Light Geyser hazards (HZ_GEYSER=6) onto clean solid ledges
+    in Ice (Stages 4-6), Hell (Stages 7-9), and Heaven/Paradise (Stages 10-12) stages."""
+    if stage_idx < 3:
         return
     # Reserve slots while respecting moving platforms & firebars within MAX_HAZARDS=8
     locked = sum(1 for h in w.hazards if h.kind in (HZ_PLAT, HZ_VPLAT, HZ_FIREBAR))

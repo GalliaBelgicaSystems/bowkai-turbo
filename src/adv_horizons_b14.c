@@ -315,7 +315,7 @@ void adv_geysers_b14(void) {
     unsigned char i, ph, ht, sx, sy, pal, k, sh, tl, at, tall;
     unsigned int x, y, dy;
     tall = (adv.rows > 26);
-    pal = (adv.stage >= 6) ? 0 : 1; /* Pal 0 Hell crimson/gold, Pal 1 Ice cyan/white */
+    pal = (adv.stage >= 9) ? 3 : ((adv.stage >= 6) ? 0 : 1); /* Pal 3 Paradise Gold/White Light, Pal 0 Hell crimson/gold, Pal 1 Ice cyan/white */
     for (i = 0; i < MAX_ADV_HAZARDS_ALL; i++) {
         if (i < MAX_ADV_HAZARDS) {
             if (adv.ah_active[i] != HZ_GEYSER) continue;

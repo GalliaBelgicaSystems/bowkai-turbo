@@ -411,6 +411,56 @@ def build_tiles() -> dict[int, bytes]:
         tiles[lid] = parse_tile(lad)
 
     # ------------------------------------------------------------------
+    # 0x83..0x86: ACTUAL LETHAL Boiling Liquid Gold / Celestial Sunfire Lava Pits (Pal 1, R1-animated!)
+    #   role = hazard (inside 0x7B..0x8C COL_SPIKE range!)
+    #   Pal 1: 0=0x21 azure sky, 1=0x27 molten imperial gold, 2=0x38 luminous cream-gold, 3=0x30 white-hot crest!
+    # ------------------------------------------------------------------
+    gold_lava_top_a = [
+        "........",
+        ".33..3..",
+        "32233223",
+        "21222212",
+        "11232111",
+        "12221121",
+        "11111232",
+        "12111121",
+    ]
+    gold_lava_top_b = [
+        "........",
+        "....33..",
+        "23322332",
+        "12212221",
+        "11112321",
+        "21122211",
+        "32111112",
+        "21112111",
+    ]
+    gold_lava_body_a = [
+        "11221111",
+        "12321121",
+        "11211232",
+        "11111121",
+        "21112111",
+        "32123211",
+        "21112111",
+        "11111112",
+    ]
+    gold_lava_body_b = [
+        "11112211",
+        "12112321",
+        "23211211",
+        "12111111",
+        "11121112",
+        "11232123",
+        "11121112",
+        "12111111",
+    ]
+    tiles[0x83] = parse_tile(gold_lava_top_a)
+    tiles[0x84] = parse_tile(gold_lava_top_b)
+    tiles[0x85] = parse_tile(gold_lava_body_a)
+    tiles[0x86] = parse_tile(gold_lava_body_b)
+
+    # ------------------------------------------------------------------
     # 0x0D/0x12 Crumble Cloud-Gold (Pal 1), 0x0E Sky-Crystal (Pal 0),
     # 0x0F Golden Springboard (Pal 2), 0x17 Celestial Portal (Pal 1)
     # ------------------------------------------------------------------
@@ -962,9 +1012,17 @@ def build_shimmer_r1_frame(base_r1: bytes, frame_idx: int) -> bytes:
         ng = [[g[y][(x - row_shift[y]) & 7] for x in range(8)] for y in range(8)]
         r1[loc * 16 : (loc + 1) * 16] = encode_2bpp_grid(ng)
 
-    # 1. Sparkling Celestial Lake & Waterfall ripples scroll horizontally by frame_idx * 2 px!
-    for tid in (0xF6, 0xF7, 0xF8, 0xF9):
+    # 1. Sparkling Celestial Lake/Waterfall (0xF6..0xF9) + Boiling Liquid Gold Lava Pits (0x83..0x86)!
+    for tid in (0x83, 0x84, 0x85, 0x86, 0xF6, 0xF7, 0xF8, 0xF9):
         roll_h(tid, (frame_idx * 2) & 7)
+    # Bubble sparkle glint on Liquid Gold surface crests (0x83..0x84)
+    if frame_idx in (1, 3):
+        for tid in (0x83, 0x84):
+            loc = tid - 0x80
+            g = decode_2bpp_grid(bytes(r1[loc * 16 : (loc + 1) * 16]))
+            bx = (2 if tid == 0x83 else 5) if frame_idx == 1 else (6 if tid == 0x83 else 1)
+            g[0][bx] = 3
+            r1[loc * 16 : (loc + 1) * 16] = encode_2bpp_grid(g)
 
     # 2. Diagonal Sunbeams pulse gently (swap subtle 2<->3 sparkle on alternate frames)
     if frame_idx in (1, 3):
@@ -1048,6 +1106,8 @@ def update_custom_tilesets_json() -> None:
          "cells": [[0, 0, 0xC9], [1, 0, 0xCA], [2, 0, 0xCB], [3, 0, 0xCC], [4, 0, 0xCD], [5, 0, 0xCE], [0, 1, 0xCF], [5, 1, 0xD0]]},
         {"id": "para_pagoda_island", "label": "Floating Pagoda Island", "role": "decor", "w": 4, "h": 1, "defaultPal": 2,
          "cells": [[0, 0, 0xEB], [1, 0, 0xEB], [2, 0, 0xED], [3, 0, 0xEB]]},
+        {"id": "para_gold_lava", "label": "Liquid Gold Lava (2x2)", "role": "hazard", "w": 2, "h": 2, "defaultPal": 1,
+         "cells": [[0, 0, 0x83], [1, 0, 0x84], [0, 1, 0x85], [1, 1, 0x86]]},
     ]
     by_id = {e.get("id"): idx for idx, e in enumerate(els)}
     for ne in new_els:

@@ -816,7 +816,7 @@ static void adv_render_sprites_b2(void) {
     fast_adv_pup_oam_b2();
 
     if ((adv_b13_mask & 0x1E) || (adv.has_portal && (adv_custom_chr & 2))) bank_call_b13(3);
-    if (adv.stage >= 3 && adv.stage <= 8) bank_adv_geysers_b14();
+    if (adv.stage >= 3) bank_adv_geysers_b14();
 
     if (!adv_custom_chr || tall) bank_adv_clouds();
     else { zp_sa = (adv.stage >= 6) ? 0x20 : 0x21; bank_call_b11(7); }

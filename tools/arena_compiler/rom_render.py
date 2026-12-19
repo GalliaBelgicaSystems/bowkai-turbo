@@ -502,6 +502,15 @@ def _adv_skin_custom_b12(
                         lt = 0x83
                         pal = 3
                         note_cell(rw, c, 3, "hell_lava:^")
+                    elif is_para and (
+                        rw == nrows - 1
+                        or (c > 0 and row[c - 1] in (0x83, 0x84))
+                        or (c + 1 < skin_cols and row[c + 1] == 0x14)
+                    ):
+                        row[c] = 0x84 if (c & 1) else 0x83
+                        lt = 0x83
+                        pal = 1
+                        note_cell(rw, c, 1, "para_gold_lava:^")
                     else:
                         row[c] = 0x8B
                         lt = 0x8B

@@ -975,11 +975,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           if (hz.kind === 6) {
             const htPx = Math.max(3, Math.min(6, hz.minx || 5)) * 8 * zoom;
             const isHell = (arena.theme ?? '').includes('hell');
-            ctx.fillStyle = isHell ? 'rgba(220, 48, 24, 0.55)' : 'rgba(40, 140, 248, 0.55)';
+            const isPara = (arena.theme ?? '').includes('paradise') || (arena.theme ?? '').includes('sky');
+            ctx.fillStyle = isPara ? 'rgba(255, 224, 96, 0.62)' : (isHell ? 'rgba(220, 48, 24, 0.55)' : 'rgba(40, 140, 248, 0.55)');
             ctx.fillRect(hx + 3 * zoom, hy - htPx, 10 * zoom, htPx);
-            ctx.fillStyle = isHell ? '#ffd86b' : '#ffffff';
+            ctx.fillStyle = isPara ? '#ffffff' : (isHell ? '#ffd86b' : '#ffffff');
             ctx.fillRect(hx, hy - htPx, 16 * zoom, 10 * zoom);
-            ctx.fillStyle = isHell ? '#ff6d00' : '#38bdf8';
+            ctx.fillStyle = isPara ? '#f59e0b' : (isHell ? '#ff6d00' : '#38bdf8');
             ctx.fillRect(hx, hy, 16 * zoom, 6 * zoom);
             if (isSel) {
               ctx.strokeStyle = '#58a6ff';
@@ -987,7 +988,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               ctx.strokeRect(hx - 1, hy - htPx - 1, 16 * zoom + 2, htPx + 6 * zoom + 2);
             }
             ctx.restore();
-            drawTag(hz.label || 'Geyser', hx + 8 * zoom, hy - htPx - 4, isSel ? '#1f6feb' : (isHell ? '#b91c1c' : '#0369a1'), true);
+            const gLbl = hz.label || (isPara ? 'Light Geyser' : 'Geyser');
+            const gCol = isPara ? '#b45309' : (isHell ? '#b91c1c' : '#0369a1');
+            drawTag(gLbl, hx + 8 * zoom, hy - htPx - 4, isSel ? '#1f6feb' : gCol, true);
             return;
           }
           if (hz.kind === 2) {

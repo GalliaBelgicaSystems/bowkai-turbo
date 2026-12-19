@@ -378,6 +378,27 @@ class CtxV4:
 # 28 Purpose-Built v4 Setpieces (SMB x Celeste x Bowkai Archery)
 # ---------------------------------------------------------------------------
 
+def _v4_ice_bumper_rebound(ctx: CtxV4) -> int:
+    """Ice Overshoot Trap: jump over a spiked pit onto slippery ice with a rotated
+    wall bumper spring ('S' -> 0xB2/0xB3) mounted on a 2-tile stopper pillar.
+    Overshooting or sliding too fast bounces the player straight back toward the pit!"""
+    r = ctx.r
+    w = ctx.width
+    ctx.ice_floor(0, 3, r)
+    ctx.pit_spikes(4, 6)
+    ctx.ice_floor(7, w - 1, r)
+    p0 = min(w - 3, 12)
+    ctx.put(r - 1, p0, "%")
+    ctx.put(r - 2, p0, "#")
+    if p0 + 1 < w:
+        ctx.put(r - 1, p0 + 1, "%")
+        ctx.put(r - 2, p0 + 1, "#")
+    if r - 2 >= ctx.r_min:
+        # Empty air at (r-1, p0-1) + solid pillar at (r-2, p0) auto-rotates 'S' into 0xB2/0xB3!
+        ctx.put(r - 2, p0 - 1, "S")
+    return r
+
+
 def _v4_ice_hyper_hurdles(ctx: CtxV4) -> int:
     """Long frictionless ice runway with low ceiling teeth & crisp spike hurdles."""
     r = ctx.r
@@ -1188,6 +1209,7 @@ class SetpieceMeta:
 
 
 SETPIECES_V4: dict[str, SetpieceMeta] = {
+    "ice_bumper_rebound":        SetpieceMeta(_v4_ice_bumper_rebound,        "ICE",        "precision",  0, 0.40, 15, 19, 0, 0),
     "ice_hyper_hurdles":         SetpieceMeta(_v4_ice_hyper_hurdles,         "ICE",        "traversal",  0, 0.45, 15, 19, 0, 0),
     "glacial_slope_launch":      SetpieceMeta(_v4_glacial_slope_launch,      "ICE",        "vertical",  -1, 0.50, 16, 20, 0, 0),
     "ricochet_wall_funnel":      SetpieceMeta(_v4_ricochet_wall_funnel,      "WALL",       "vertical",  -1, 0.65, 16, 19, 0, 0),
@@ -2046,6 +2068,7 @@ FLAT_PLANS_V4: dict[str, dict] = {
         "ice": True,
         "spikes": True,
         "pool": [
+            "ice_bumper_rebound",
             "ice_hyper_hurdles",
             "twin_spring_catapult",
             "pinball_saw_alley",
@@ -2060,6 +2083,7 @@ FLAT_PLANS_V4: dict[str, dict] = {
         "ice": True,
         "spikes": True,
         "pool": [
+            "ice_bumper_rebound",
             "committed_vplat_shaft",
             "crumble_elevator_handoff",
             "breach_tunnel_sprint",
@@ -2201,7 +2225,7 @@ def generate_flat_world_v4(
                 lo_w = min(meta.min_w, hi_w)
                 sp_w = rng.randint(lo_w, hi_w)
 
-            r_min_cur = 15 if (limit - (c + sp_w) < 16) else 8
+            r_min_cur = 16 if cfg["ice"] else (15 if (limit - (c + sp_w) < 16) else 8)
             ctx = CtxV4(
                 w=w,
                 rng=rng,
@@ -2325,6 +2349,7 @@ TALL_PLANS_V4: dict[str, dict] = {
         "thesis": ("ICE", "CRUMBLE"),
         "ice": True,
         "pool": [
+            "ice_bumper_rebound",
             "glacial_slope_launch",
             "ice_hyper_hurdles",
             "crumble_stair_ascent",
@@ -2339,6 +2364,7 @@ TALL_PLANS_V4: dict[str, dict] = {
         "thesis": ("WALL", "SAW"),
         "ice": True,
         "pool": [
+            "ice_bumper_rebound",
             "ricochet_wall_funnel",
             "inverted_T_overhang",
             "saw_catwalk_gauntlet",
@@ -2354,6 +2380,7 @@ TALL_PLANS_V4: dict[str, dict] = {
         "thesis": ("GONDOLA", "ICE"),
         "ice": True,
         "pool": [
+            "ice_bumper_rebound",
             "counter_gondola_transfer",
             "saw_sync_gondola",
             "ice_hyper_hurdles",
@@ -2367,6 +2394,7 @@ TALL_PLANS_V4: dict[str, dict] = {
         "thesis": ("FIREBAR", "DASH"),
         "ice": True,
         "pool": [
+            "ice_bumper_rebound",
             "firebar_stair_descent",
             "pendulum_firebar_vault",
             "split_firebar_alcove",

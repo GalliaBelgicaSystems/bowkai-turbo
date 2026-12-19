@@ -6765,6 +6765,40 @@
               255
             ]
           ]
+        },
+        {
+          "id": "ice_bumper_l",
+          "name": "Bumper Spring Left",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              178
+            ]
+          ]
+        },
+        {
+          "id": "ice_bumper_r",
+          "name": "Bumper Spring Right",
+          "w": 1,
+          "h": 1,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              179
+            ]
+          ]
         }
       ]
     },

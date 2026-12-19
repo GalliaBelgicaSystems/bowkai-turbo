@@ -285,19 +285,37 @@ static void adv_celeste_step_b13(void) {
             b13_spr_cd = 6;
             b13_spawn_pt(adv.px + 2, adv.py + 10, SPR_SPARK, 3);
             bank_sfx(SFX_JUMP);
-        } else if (!p_ground[0] && b13_spr_cd == 0 && p_alive[0] && adv.py >= ARENA_Y_TOP) {
+        } else if (b13_spr_cd == 0 && p_alive[0] && adv.py >= ARENA_Y_TOP) {
             unsigned char mr = (unsigned char)((adv.py + 6 - ARENA_Y_TOP) >> 3);
-            if (mr < adv.rows) {
-                unsigned int ro = b13_row_off(mr);
-                unsigned char lc = (adv.px >= 1) ? (unsigned char)((adv.px - 1) >> 3) : 0;
-                unsigned char rc = (unsigned char)((adv.px + PLR_W) >> 3);
-                if (lc < adv.cols && arena_map[ro + lc] == TILE_SPRING) {
+            unsigned char ur = (unsigned char)((adv.py + 2 - ARENA_Y_TOP) >> 3);
+            unsigned char lc = (adv.px >= 1) ? (unsigned char)((adv.px - 1) >> 3) : 0;
+            unsigned char rc = (unsigned char)((adv.px + PLR_W) >> 3);
+            unsigned char lt_m = (lc < adv.cols && mr < adv.rows) ? arena_map[b13_row_off(mr) + lc] : 0;
+            unsigned char rt_m = (rc < adv.cols && mr < adv.rows) ? arena_map[b13_row_off(mr) + rc] : 0;
+            unsigned char lt_u = (lc < adv.cols && ur < adv.rows) ? arena_map[b13_row_off(ur) + lc] : 0;
+            unsigned char rt_u = (rc < adv.cols && ur < adv.rows) ? arena_map[b13_row_off(ur) + rc] : 0;
+            if (rt_m == 0xB2 || rt_u == 0xB2) {
+                p_vy[0] = -36; p_vx[0] = -52; p_facing[0] = 1;
+                p_ground[0] = 0; p_coyote[0] = 0;
+                p_dash[0] = 0; p_dash_cd[0] = 0; p_airjump[0] = 1;
+                b13_spr_cd = 10;
+                b13_spawn_pt(adv.px + PLR_W, adv.py + 4, SPR_SPARK, 3);
+                bank_sfx(SFX_JUMP);
+            } else if (lt_m == 0xB3 || lt_u == 0xB3) {
+                p_vy[0] = -36; p_vx[0] = 52; p_facing[0] = 0;
+                p_ground[0] = 0; p_coyote[0] = 0;
+                p_dash[0] = 0; p_dash_cd[0] = 0; p_airjump[0] = 1;
+                b13_spr_cd = 10;
+                b13_spawn_pt(adv.px, adv.py + 4, SPR_SPARK, 3);
+                bank_sfx(SFX_JUMP);
+            } else if (!p_ground[0]) {
+                if (lt_m == TILE_SPRING) {
                     p_vy[0] = -68; p_vx[0] = 42; p_facing[0] = 0;
                     p_dash[0] = 0; p_dash_cd[0] = 0; p_airjump[0] = 1;
                     b13_spr_cd = 8;
                     b13_spawn_pt(adv.px, adv.py + 6, SPR_SPARK, 3);
                     bank_sfx(SFX_JUMP);
-                } else if (rc < adv.cols && arena_map[ro + rc] == TILE_SPRING) {
+                } else if (rt_m == TILE_SPRING) {
                     p_vy[0] = -68; p_vx[0] = -42; p_facing[0] = 1;
                     p_dash[0] = 0; p_dash_cd[0] = 0; p_airjump[0] = 1;
                     b13_spr_cd = 8;

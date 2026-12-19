@@ -385,23 +385,51 @@ def step_player(
         s.dash_cd = 0
         s.airjump = 1
         s.hit_spring = True
-    elif not s.gnd and s.py >= ARENA_Y_TOP:
-        if grid.tile_at(s.px - 1, s.py + 6) == "S":
-            s.vy = -68
-            s.vx = 42
-            s.facing = 0
-            s.dash = 0
-            s.dash_cd = 0
-            s.airjump = 1
-            s.hit_spring = True
-        elif grid.tile_at(s.px + PLR_W, s.py + 6) == "S":
-            s.vy = -68
-            s.vx = -42
+    elif s.py >= ARENA_Y_TOP:
+        def _is_wall_bumper(px_x: int, px_y: int, wall_dx: int) -> bool:
+            if grid.tile_at(px_x, px_y) != "S":
+                return False
+            if grid.tile_at(px_x, px_y + 8) != ".":
+                return False
+            return grid.col_at(px_x + wall_dx, px_y) >= COL_SOLID
+
+        if _is_wall_bumper(s.px + PLR_W, s.py + 6, +8) or _is_wall_bumper(s.px + PLR_W, s.py + 2, +8):
+            s.vy = -36
+            s.vx = -52
             s.facing = 1
+            s.gnd = 0
+            s.coyote = 0
             s.dash = 0
             s.dash_cd = 0
             s.airjump = 1
             s.hit_spring = True
+        elif _is_wall_bumper(s.px - 1, s.py + 6, -8) or _is_wall_bumper(s.px - 1, s.py + 2, -8):
+            s.vy = -36
+            s.vx = 52
+            s.facing = 0
+            s.gnd = 0
+            s.coyote = 0
+            s.dash = 0
+            s.dash_cd = 0
+            s.airjump = 1
+            s.hit_spring = True
+        elif not s.gnd:
+            if grid.tile_at(s.px - 1, s.py + 6) == "S":
+                s.vy = -68
+                s.vx = 42
+                s.facing = 0
+                s.dash = 0
+                s.dash_cd = 0
+                s.airjump = 1
+                s.hit_spring = True
+            elif grid.tile_at(s.px + PLR_W, s.py + 6) == "S":
+                s.vy = -68
+                s.vx = -42
+                s.facing = 1
+                s.dash = 0
+                s.dash_cd = 0
+                s.airjump = 1
+                s.hit_spring = True
 
     if crystals:
         for cx, cy in crystals:

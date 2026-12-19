@@ -516,6 +516,12 @@ def build_tiles() -> dict[int, bytes]:
     tiles[0x0F] = parse_tile(ice_spring)
     tiles[0x17] = parse_tile(portal_bg)
 
+    # 0xB2 / 0xB3: Rotated Sideways Kickback Bumper Springs (Pal 3)
+    #   0xB2 = Left-facing bumper (snowy pad on left, coils bolted to ice wall on right -> kicks player LEFT!)
+    #   0xB3 = Right-facing bumper (snowy pad on right, coils bolted to ice wall on left -> kicks player RIGHT!)
+    tiles[0xB2] = parse_tile(rot_ccw(ice_spring))
+    tiles[0xB3] = parse_tile(rot_cw(ice_spring))
+
     # ------------------------------------------------------------------
     # 0x95..0xA2: Frosted Sakura Cherry Tree with Hanging Icicles (4x4, Pal 0)
     #   Pal 0 = [sky, 0x01 midnight trunk, 0x21 ice-blue shadow, 0x30 snow-white canopy]
@@ -926,6 +932,16 @@ def main() -> None:
             "id": "ice_snow_pagoda", "name": "Snow Pagoda (1x2)", "w": 1, "h": 2, "defaultPal": 0,
             "role": "decor", "parallax": False, "coreTarget": None,
             "cells": [[0, 0, 0xFE], [0, 1, 0xFF]],
+        },
+        {
+            "id": "ice_bumper_l", "name": "Bumper Spring Left", "w": 1, "h": 1, "defaultPal": 3,
+            "role": "decor", "parallax": False, "coreTarget": None,
+            "cells": [[0, 0, 0xB2]],
+        },
+        {
+            "id": "ice_bumper_r", "name": "Bumper Spring Right", "w": 1, "h": 1, "defaultPal": 3,
+            "role": "decor", "parallax": False, "coreTarget": None,
+            "cells": [[0, 0, 0xB3]],
         },
     ]
     existing_ids = {e["id"] for e in ice_ts["elements"]}

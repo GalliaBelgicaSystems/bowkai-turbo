@@ -509,6 +509,14 @@ def _adv_skin_custom_b12(
                     if (is_simple or (is_ice and not tall)) and t == TILE_PORTAL:
                         pal = 0
                     elif (is_simple or is_ice) and t == TILE_SPRING:
+                        if is_ice and rw + 1 < nrows and not amap[rw + 1][c]:
+                            rt = row[c + 1] if (c + 1 < skin_cols) else 0
+                            if (rt < 32 and B12_CLS[rt] in (1, 2)) or (0x60 <= rt <= 0x68):
+                                row[c] = 0xB2
+                                lt = 0xB2
+                            elif lt in (0x60, 0x64):
+                                row[c] = 0xB3
+                                lt = 0xB3
                         pal = 3
                     elif is_ice:
                         pal = 3 if t == TILE_CRUMBLE else (1 if t == TILE_ICE else 0)
@@ -1718,35 +1726,54 @@ def simulate_adventure_stage(stage_data: dict):
             else:
                 c += 2
 
-        # Pass I4: High-Plateau Snowy Spruces (r=13 on r=14 Pal 1 ground) + Distant Alps/Village (r=11..12, Pal 0)
-        for c in range(0, max_c, 2):
-            if amap[13][c] == 0 and amap[13][c + 1] == 0 and _ice_is_gnd(amap[14][c]) and _ice_is_gnd(amap[14][c + 1]):
-                amap[13][c] = 0xF2; amap[13][c + 1] = 0xF3
-                set_pal(13, c, 1)
-                wanted_pal[13][c] = 1; cell_src[13][c] = "b13:ice_spruce"
-                wanted_pal[13][c + 1] = 1; cell_src[13][c + 1] = "b13:ice_spruce"
-        c = 4
-        while c + 6 < max_c:
-            run = 0
-            while c + (run << 1) < max_c and run < 3 and amap[13][c + (run << 1)] == 0xF2 and _ice_2x2_empty(11, c + (run << 1)):
-                run += 1
-            if run >= 3:
-                if (c >> 3) & 1:
-                    amap[11][c + 2] = 0xFE; wanted_pal[11][c + 2] = 0; cell_src[11][c + 2] = "b13:ice_vil"
-                    r12 = (0xED, 0xEC, 0xFF, 0xEE, 0xEC, 0xED)
+        # Pass I4: Terrace Snowy Spruces (r=19 on r=20, r=17 on r=18) + Seamless Alps/Village (r=17..18 / r=15..16, Pal 0)
+        for ti, r_sp in enumerate((19, 17)):
+            r_mn = r_sp - 2
+            for c in range(0, max_c, 2):
+                if amap[r_sp][c] == 0 and amap[r_sp][c + 1] == 0 and _ice_is_gnd(amap[r_sp + 1][c]) and _ice_is_gnd(amap[r_sp + 1][c + 1]):
+                    amap[r_sp][c] = 0xF2; amap[r_sp][c + 1] = 0xF3
+                    set_pal(r_sp, c, 1)
+                    wanted_pal[r_sp][c] = 1; cell_src[r_sp][c] = "b13:ice_spruce"
+                    wanted_pal[r_sp][c + 1] = 1; cell_src[r_sp][c + 1] = "b13:ice_spruce"
+            c = 2
+            while c + 6 < max_c:
+                run = 0
+                while c + (run << 1) < max_c and run < 4 and amap[r_sp][c + (run << 1)] == 0xF2 and _ice_2x2_empty(r_mn, c + (run << 1)):
+                    run += 1
+                if run >= 3:
+                    if ((c >> 3) + ti) & 1:
+                        amap[r_mn][c + 2] = 0xFE; wanted_pal[r_mn][c + 2] = 0; cell_src[r_mn][c + 2] = "b13:ice_vil"
+                        r_bot = (0xED, 0xEC, 0xFF, 0xEE, 0xEC, 0xED)
+                        for i, tv in enumerate(r_bot):
+                            amap[r_mn + 1][c + i] = tv; wanted_pal[r_mn + 1][c + i] = 0; cell_src[r_mn + 1][c + i] = "b13:ice_vil"
+                        for i in range(0, 6, 2):
+                            set_pal(r_mn, c + i, 0)
+                        c += 8
+                    elif run >= 4:
+                        r_top = (0, 0, 0xFC, 0xFA, 0xFB, 0xFD, 0, 0)
+                        r_bot = (0xFC, 0xFA, 0x01, 0x01, 0x01, 0x01, 0xFB, 0xFD)
+                        for i, tv in enumerate(r_top):
+                            if tv:
+                                amap[r_mn][c + i] = tv; wanted_pal[r_mn][c + i] = 0; cell_src[r_mn][c + i] = "b13:ice_alps"
+                        for i, tv in enumerate(r_bot):
+                            amap[r_mn + 1][c + i] = tv; wanted_pal[r_mn + 1][c + i] = 0; cell_src[r_mn + 1][c + i] = "b13:ice_alps"
+                        for i in range(0, 8, 2):
+                            set_pal(r_mn, c + i, 0)
+                        c += 10
+                    else:
+                        r_bot = (0xFC, 0xFA, 0xFB, 0xFA, 0xFB, 0xFD)
+                        for i, tv in enumerate(r_bot):
+                            amap[r_mn + 1][c + i] = tv; wanted_pal[r_mn + 1][c + i] = 0; cell_src[r_mn + 1][c + i] = "b13:ice_alps"
+                        for i in range(0, 6, 2):
+                            set_pal(r_mn, c + i, 0)
+                        c += 8
                 else:
-                    r12 = (0xFC, 0xFA, 0xFB, 0xFA, 0xFB, 0xFD)
-                for i, tv in enumerate(r12):
-                    amap[12][c + i] = tv; wanted_pal[12][c + i] = 0; cell_src[12][c + i] = "b13:ice_alps"
-                for i in range(0, 6, 2):
-                    set_pal(11, c + i, 0)
-                c += 10
-            else:
-                c += 2
+                    c += 2
 
-        # Pass I5: Crisp Winter Clouds in High Sky (r=3..4 / r=5..6, Pal 0)
-        for c in range(6, max_c - 6, 18):
-            cld_r = 5 if ((c >> 4) & 1) else 3
+        # Pass I5: Layered Fluffy Winter Clouds in Open Sky (r=3, r=5, r=7, Pal 0)
+        for c in range(6, max_c - 6, 14):
+            ph = (c >> 3) % 3
+            cld_r = 3 if ph == 0 else (7 if ph == 1 else 5)
             if _ice_2x2_empty(cld_r, c) and _ice_2x2_empty(cld_r, c + 2):
                 for dc, tv in enumerate((0xE3, 0xE4, 0xE5)):
                     amap[cld_r][c + dc] = tv

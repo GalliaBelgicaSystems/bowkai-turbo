@@ -248,7 +248,18 @@ static void adv_skin_ice_b12(unsigned char flags) {
                         }
                         pal = 0; /* Pal 0: seamless sea/ice backdrop behind 4-sprite OAM spinning vortex! */
                     } else if ((is_simple || is_ice) && t == TILE_SPRING) {
-                        pal = 12; /* Pal 3: full 8x8 Famicom springboard! */
+                        if (is_ice && (unsigned char)(b12_rw + 1) < rows && !b12_rp_dn[b12_c]) {
+                            /* Wall-mounted spring (air below): rotate to face away from adjacent solid wall! */
+                            rt = (b12_c + 1 < skin_cols) ? b12_rp[b12_c + 1] : 0;
+                            if ((rt < 32 && (b12_cls[rt] == 1 || b12_cls[rt] == 2)) || (rt >= 0x60 && rt <= 0x68)) {
+                                b12_rp[b12_c] = 0xB2; /* left-facing kickback bumper spring */
+                                lt = 0xB2;
+                            } else if (lt == 0x60 || lt == 0x64) {
+                                b12_rp[b12_c] = 0xB3; /* right-facing kickback bumper spring */
+                                lt = 0xB3;
+                            }
+                        }
+                        pal = 12; /* Pal 3: full 8x8 Famicom springboard / rotated bumper! */
                     } else if (is_ice) {
                         pal = (t == TILE_CRUMBLE) ? 12 : ((t == TILE_ICE) ? 4 : 0);
                     } else {
@@ -531,42 +542,59 @@ static void adv_paint_ice_horizon_b12(void) {
         }
     }
 
-    /* Pass I4: High-Plateau Snowy Spruces (r=13 on r=14 Pal 1 ground) + Distant Alps/Village (r=11..12, Pal 0) */
-    for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
-        p = arena_map + (13U << 8) + c;
-        if (!p[0] && !p[1] && B12_IS_ICE_GND(p[256]) && B12_IS_ICE_GND(p[257])) {
-            p[0] = 0xF2; p[1] = 0xF3;
-            b12_set_attr_rc(13, c, 4);
-        }
-    }
-    for (c = 4; (unsigned char)(c + 6) < max_c; ) {
-        run = 0;
-        while ((unsigned char)(c + (run << 1)) < max_c && run < 3 &&
-               arena_map[(13U << 8) + c + (run << 1)] == 0xF2 &&
-               b12_2x2_empty(11, (unsigned char)(c + (run << 1)))) {
-            run++;
-        }
-        if (run >= 3) {
-            p = arena_map + (11U << 8) + c;
-            p_dn = p + 256;
-            if ((c >> 3) & 1) {
-                p[2] = 0xFE;
-                p_dn[0] = 0xED; p_dn[1] = 0xEC; p_dn[2] = 0xFF;
-                p_dn[3] = 0xEE; p_dn[4] = 0xEC; p_dn[5] = 0xED;
-            } else {
-                p_dn[0] = 0xFC; p_dn[1] = 0xFA; p_dn[2] = 0xFB;
-                p_dn[3] = 0xFA; p_dn[4] = 0xFB; p_dn[5] = 0xFD;
+    /* Pass I4: Terrace Snowy Spruces (r=19 on r=20, r=17 on r=18) + Seamless Alps/Village behind them (r=17..18 / r=15..16, Pal 0) */
+    {
+        static const unsigned char b12_ice_tr[2] = { 19, 17 };
+        unsigned char ti, r_sp, r_mn;
+        for (ti = 0; ti < 2; ti++) {
+            r_sp = b12_ice_tr[ti];
+            r_mn = (unsigned char)(r_sp - 2);
+            for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
+                p = arena_map + ((unsigned int)r_sp << 8) + c;
+                if (!p[0] && !p[1] && B12_IS_ICE_GND(p[256]) && B12_IS_ICE_GND(p[257])) {
+                    p[0] = 0xF2; p[1] = 0xF3;
+                    b12_set_attr_rc(r_sp, c, 4);
+                }
             }
-            for (i = 0; i < 6; i = (unsigned char)(i + 2)) b12_set_attr_rc(11, (unsigned char)(c + i), 0);
-            c = (unsigned char)(c + 10);
-        } else {
-            c = (unsigned char)(c + 2);
+            for (c = 2; (unsigned char)(c + 6) < max_c; ) {
+                run = 0;
+                while ((unsigned char)(c + (run << 1)) < max_c && run < 4 &&
+                       arena_map[((unsigned int)r_sp << 8) + c + (run << 1)] == 0xF2 &&
+                       b12_2x2_empty(r_mn, (unsigned char)(c + (run << 1)))) {
+                    run++;
+                }
+                if (run >= 3) {
+                    p = arena_map + ((unsigned int)r_mn << 8) + c;
+                    p_dn = p + 256;
+                    if (((c >> 3) + ti) & 1) {
+                        p[2] = 0xFE;
+                        p_dn[0] = 0xED; p_dn[1] = 0xEC; p_dn[2] = 0xFF;
+                        p_dn[3] = 0xEE; p_dn[4] = 0xEC; p_dn[5] = 0xED;
+                        for (i = 0; i < 6; i = (unsigned char)(i + 2)) b12_set_attr_rc(r_mn, (unsigned char)(c + i), 0);
+                        c = (unsigned char)(c + 8);
+                    } else if (run >= 4) {
+                        p[2] = 0xFC; p[3] = 0xFA; p[4] = 0xFB; p[5] = 0xFD;
+                        p_dn[0] = 0xFC; p_dn[1] = 0xFA; p_dn[2] = 0x01; p_dn[3] = 0x01;
+                        p_dn[4] = 0x01; p_dn[5] = 0x01; p_dn[6] = 0xFB; p_dn[7] = 0xFD;
+                        for (i = 0; i < 8; i = (unsigned char)(i + 2)) b12_set_attr_rc(r_mn, (unsigned char)(c + i), 0);
+                        c = (unsigned char)(c + 10);
+                    } else {
+                        p_dn[0] = 0xFC; p_dn[1] = 0xFA; p_dn[2] = 0xFB;
+                        p_dn[3] = 0xFA; p_dn[4] = 0xFB; p_dn[5] = 0xFD;
+                        for (i = 0; i < 6; i = (unsigned char)(i + 2)) b12_set_attr_rc(r_mn, (unsigned char)(c + i), 0);
+                        c = (unsigned char)(c + 8);
+                    }
+                } else {
+                    c = (unsigned char)(c + 2);
+                }
+            }
         }
     }
 
-    /* Pass I5: Crisp Winter Clouds in High Sky (r=3..4 / r=5..6, Pal 0) */
-    for (c = 6; (unsigned char)(c + 6) < max_c; c = (unsigned char)(c + 18)) {
-        cld_r = ((c >> 4) & 1) ? 5 : 3;
+    /* Pass I5: Layered Fluffy Winter Clouds in Open Sky (r=3, r=5, r=7, Pal 0) */
+    for (c = 6; (unsigned char)(c + 6) < max_c; c = (unsigned char)(c + 14)) {
+        ph = (unsigned char)((c >> 3) % 3);
+        cld_r = (ph == 0) ? 3 : ((ph == 1) ? 7 : 5);
         if (b12_2x2_empty(cld_r, c) && b12_2x2_empty(cld_r, (unsigned char)(c + 2))) {
             p = arena_map + ((unsigned int)cld_r << 8) + c;
             p[0] = 0xE3; p[1] = 0xE4; p[2] = 0xE5;

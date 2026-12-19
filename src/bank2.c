@@ -762,6 +762,22 @@ static void adv_render_sprites_b2(void) {
         return;
     }
 
+    /* Hell Biome (Bank 52): zero-IRQ MMC3 R1 4-frame background heat-haze wobble & boiling lava shimmer!
+       R0 stays locked on 208 (HUD, obsidian ground, iron bridges, bricks, crumbles, springs rock-solid).
+       Also enforce night BG boss palettes once locked inside Gashadokuro / Yamata-no-Orochi chambers. */
+    if ((adv_custom_chr & 8) && (frame_cnt & 7) == 0) {
+        static const unsigned char hell_r1_tbl[4] = { 210, 240, 242, 244 };
+        *(volatile unsigned char *)0x8000 = 1;
+        *(volatile unsigned char *)0x8001 = hell_r1_tbl[(frame_cnt >> 3) & 3];
+    } else if (adv.boss_lock && (adv.boss_type == BOSS_GASHADOKURO || adv.boss_type == BOSS_OROCHI_FULL)) {
+        pal_col(0, 0x0F);
+        if (adv.boss_type == BOSS_GASHADOKURO) {
+            pal_col(13, 0x07); pal_col(14, 0x27); pal_col(15, 0x30);
+        } else {
+            pal_col(9, 0x07); pal_col(10, 0x16); pal_col(11, 0x27);
+        }
+    }
+
     /* Sprite 0: invisible behind-BG trigger bar on scanline 20 (TILE_DIVIDER) for split().
        Tall stages scroll the full screen and draw the HUD as sprites instead. */
     if (!tall) PUT_SPR2(8, (adv_custom_chr & 2) ? 19 : 15, SPR_S0_HIT, 0x23);

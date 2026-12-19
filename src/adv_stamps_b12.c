@@ -131,6 +131,7 @@ static void adv_skin_ice_b12(unsigned char flags) {
     unsigned char do_scenery = (unsigned char)(flags & 2);
     unsigned char is_simple = (unsigned char)(flags & 4);
     unsigned char is_ice = (unsigned char)(adv_custom_chr & 4);
+    unsigned char is_hell = (unsigned char)(adv_custom_chr & 8);
     /* Preserve giant BG boss chambers (Stage 7 Gashadokuro & Stage 8 Yamata-no-Orochi) */
     unsigned char skin_cols = (!adv.has_portal && (adv.stage == 6 || adv.stage == 7) && adv.boss_col < cols)
                               ? adv.boss_col : cols;
@@ -165,8 +166,8 @@ static void adv_skin_ice_b12(unsigned char flags) {
                         }
                         lt = 0x60;
                         pal = 8;
-                    } else if (is_ice) {
-                        /* 16x16 faceted glacial-teal crystal ice cubes (0x64..0x67, Pal 1 — matches ground top!) */
+                    } else if (is_ice || is_hell) {
+                        /* 16x16 faceted glacial-teal crystal ice cubes (Bank 51) or cracked magma-veined obsidian (Bank 52), Pal 1 */
                         b12_rp[b12_c] = (b12_rw & 1) ? ((b12_c & 1) ? 0x67 : 0x66)
                                                      : ((b12_c & 1) ? 0x65 : 0x64);
                         lt = 0x64;
@@ -216,7 +217,7 @@ static void adv_skin_ice_b12(unsigned char flags) {
                     lt = b12_rp[b12_c];
                     pal = is_ice ? 12 : (is_simple ? 8 : 0);
                     if (!is_simple && (unsigned char)(b12_rw + 1) < rows && !b12_rp_dn[b12_c]) {
-                        if (!is_ice || !odd_sr || (unsigned char)(b12_rw + 2) >= rows || !*(b12_rp_dn + b12_stride + b12_c)) {
+                        if ((!is_ice && !is_hell) || !odd_sr || (unsigned char)(b12_rw + 2) >= rows || !*(b12_rp_dn + b12_stride + b12_c)) {
                             b12_rp_dn[b12_c] = (unsigned char)(0xAE + b12_t0);
                             b12_set_attr_rc((unsigned char)(b12_rw + 1), b12_c, pal);
                         }
@@ -225,11 +226,18 @@ static void adv_skin_ice_b12(unsigned char flags) {
                     b12_rp[b12_c] = (b12_rw & 1) ? ((b12_c & 1) ? 0x6C : 0x6B)
                                                  : ((b12_c & 1) ? 0x6A : 0x69);
                     lt = 0x69;
-                    pal = is_ice ? 12 : 8;
+                    pal = is_ice ? 12 : (is_hell ? 0 : 8);
                 } else if (cls == 5) {
-                    b12_rp[b12_c] = 0x8B;
-                    lt = 0x8B;
-                    pal = is_simple ? 0 : 4;
+                    if (is_hell && b12_rw == (unsigned char)(rows - 1)) {
+                        /* Pit-bottom spikes in Hell Biome become actual lethal Boiling Molten Lava hazards (0x83..0x84, Pal 3)! */
+                        b12_rp[b12_c] = (b12_c & 1) ? 0x84 : 0x83;
+                        lt = 0x83;
+                        pal = 12;
+                    } else {
+                        b12_rp[b12_c] = 0x8B;
+                        lt = 0x8B;
+                        pal = is_simple ? 0 : 4;
+                    }
                 } else if (cls == 6) {
                     b12_rp[b12_c] = 0x8C;
                     adv_b13_mask |= 0x80;
@@ -241,13 +249,13 @@ static void adv_skin_ice_b12(unsigned char flags) {
                 } else if (cls == 8) {
                     if (t != TILE_PORTAL) adv_b13_mask |= 1;
                     lt = t;
-                    if ((is_simple || (is_ice && !b12_tall)) && t == TILE_PORTAL) {
+                    if ((is_simple || ((is_ice || is_hell) && !b12_tall)) && t == TILE_PORTAL) {
                         if (!adv.boss_x) {
                             adv.boss_x = (unsigned int)b12_c << 3;
                             adv.boss_y = ((unsigned int)b12_rw << 3) + ARENA_Y_TOP;
                         }
-                        pal = 0; /* Pal 0: seamless sea/ice backdrop behind 4-sprite OAM spinning vortex! */
-                    } else if ((is_simple || is_ice) && t == TILE_SPRING) {
+                        pal = is_hell ? 4 : 0; /* Seamless backdrop behind 4-sprite OAM spinning vortex! */
+                    } else if ((is_simple || is_ice || is_hell) && t == TILE_SPRING) {
                         if (is_ice && (unsigned char)(b12_rw + 1) < rows && !b12_rp_dn[b12_c]) {
                             /* Wall-mounted spring (air below): rotate to face away from adjacent solid wall! */
                             rt = (b12_c + 1 < skin_cols) ? b12_rp[b12_c + 1] : 0;
@@ -260,8 +268,8 @@ static void adv_skin_ice_b12(unsigned char flags) {
                             }
                         }
                         pal = 12; /* Pal 3: full 8x8 Famicom springboard / rotated bumper! */
-                    } else if (is_ice) {
-                        pal = (t == TILE_CRUMBLE) ? 12 : ((t == TILE_ICE) ? 4 : 0);
+                    } else if (is_ice || is_hell) {
+                        pal = (t == TILE_CRUMBLE) ? 12 : ((t == TILE_ICE || (is_hell && t == TILE_PORTAL)) ? 4 : 0);
                     } else {
                         pal = (is_simple && t == TILE_CRUMBLE) ? 8 : 0;
                     }
@@ -323,7 +331,7 @@ static void adv_skin_ice_b12(unsigned char flags) {
     /* Pass 3: 2x2 attribute-aligned scenery (grounded Fuji/volcano, distant mountains,
        pagodas, trees, cabins, Torii; sky clouds are OAM parallax!). Skipped when
        do_scenery == 0 (hand-crafted levels with clean sky / manual bg_stamps). */
-    if (do_scenery && !(is_ice && !b12_tall)) {
+    if (do_scenery && !((is_ice || is_hell) && !b12_tall)) {
     if (!b12_tall && !is_simple) {
         unsigned char c_end = (b12_lim > 12) ? (unsigned char)(b12_lim - 12) : 0;
         if (c_end > 224) c_end = 224;
@@ -365,13 +373,14 @@ static void adv_skin_ice_b12(unsigned char flags) {
                             b12_stamp_tbl(b12_tree_cells, (unsigned char)(b12_rw - 4), c2, 3);
                             break;
                         }
-                    } else if (is_ice) {
-                        /* Tall Ice Stages (4 & 6): Pal 0 Frosted Sakura Trees, Snow Pagoda/Village, Jagged Snow Alps */
+                    } else if (is_ice || is_hell) {
+                        /* Tall Ice (Pal 0) or Tall Hell (Pal 1): Sakura/Fire Tree, Snow/Burning Pagoda+Village, Snow Alps/Volcanoes */
+                        unsigned char spal = is_hell ? 1 : 0;
                         if (kind == 0 && b12_rect_clear((unsigned char)(b12_rw - 4), c2, 4, 4)) {
-                            b12_stamp_tbl(b12_tree_cells, (unsigned char)(b12_rw - 4), c2, 0);
+                            b12_stamp_tbl(b12_tree_cells, (unsigned char)(b12_rw - 4), c2, spal);
                             break;
                         } else if ((kind == 1 || kind == 2) && b12_rect_clear((unsigned char)(b12_rw - 2), c2, 4, 2)) {
-                            b12_fl = 0;
+                            b12_fl = spal;
                             b12_px = (unsigned char)(c2 + 1); b12_py = (unsigned char)(b12_rw - 2); adv_cst_put_b12(0xFE);
                             b12_px = c2; b12_py = (unsigned char)(b12_rw - 1); adv_cst_put_b12(0xEC);
                             b12_px++; adv_cst_put_b12(0xFF);
@@ -379,7 +388,7 @@ static void adv_skin_ice_b12(unsigned char flags) {
                             b12_px++; adv_cst_put_b12(0xED);
                             break;
                         } else if (b12_rect_clear((unsigned char)(b12_rw - 2), c2, 4, 2)) {
-                            b12_fl = 0;
+                            b12_fl = spal;
                             b12_px = c2; b12_py = (unsigned char)(b12_rw - 1); adv_cst_put_b12(0xFC);
                             b12_px++; adv_cst_put_b12(0xFA);
                             b12_px++; adv_cst_put_b12(0xFB);
@@ -451,160 +460,7 @@ static void b12_stamp_torii_chk(unsigned int cx_px, unsigned int cy_px, unsigned
     }
 }
 
-/* Bank 51 Ice Biome Layered Horizon Panorama for flat Stage 5 (rows == 26).
-   Lives in BANK12 (compiled with -O -Cl, plenty of headroom), strictly 2x2-aligned! */
-static unsigned char b12_2x2_empty(unsigned char r, unsigned char c) {
-    unsigned char *p = arena_map + ((unsigned int)r << 8) + c;
-    return (unsigned char)((p[0] | p[1] | p[256] | p[257]) == 0);
-}
-
-static void adv_paint_ice_horizon_b12(void) {
-    unsigned char max_c, c, run, i, ph, cld_r;
-    unsigned char *p, *p_dn;
-
-    if (adv.rows != 26) return;
-    b12_tall = 0;
-    max_c = (unsigned char)(adv.cols & 0xFE);
-
-    /* Pass I1: Bottom Horizon Layer — Gleaming Frozen Lake / Icy Water (r=21..24, Pal 0)
-       matching the Japan Biomes (water at bottom, forest on top, Alps on top of forest)! */
-    for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
-        unsigned char e21 = b12_2x2_empty(21, c);
-        unsigned char e23 = b12_2x2_empty(23, c);
-        if (e21) {
-            p = arena_map + (21U << 8) + c;
-            p[0] = 0xF6; p[1] = 0xF7;
-            p[256] = 0xF8; p[257] = 0xF9;
-            b12_set_attr_rc(21, c, 0);
-            if (e23) {
-                p = arena_map + (23U << 8) + c;
-                p[0] = 0xF9; p[1] = 0xF8;
-                p[256] = 0xF8; p[257] = 0xF9;
-                b12_set_attr_rc(23, c, 0);
-            }
-        } else {
-            if (e23) {
-                p = arena_map + (23U << 8) + c;
-                p[0] = 0xF6; p[1] = 0xF7;
-                p[256] = 0xF8; p[257] = 0xF9;
-                b12_set_attr_rc(23, c, 0);
-            }
-            p = arena_map + (21U << 8) + c;
-            if (!p[0] && !p[1] && B12_IS_ICE_GND(p[256]) && B12_IS_ICE_GND(p[257])) {
-                p[0] = 0xF2; p[1] = 0xF3;
-                b12_set_attr_rc(21, c, 4);
-            }
-        }
-    }
-
-    /* Pass I2: Middle Horizon Layer — Snow-Dusted Evergreen Pine Forest ON TOP of Frozen Lake (r=19..20, Pal 2)
-       + snowy spruces flush on r=20 terraces (r=19, Pal 1) so the treeline is continuous! */
-    for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
-        if (b12_2x2_empty(19, c)) {
-            p = arena_map + (19U << 8) + c;
-            p[0] = 0xF2; p[1] = 0xF3;
-            p[256] = 0xF4; p[257] = 0xF5;
-            b12_set_attr_rc(19, c, 8);
-        } else {
-            p = arena_map + (19U << 8) + c;
-            if (!p[0] && !p[1] && B12_IS_ICE_GND(p[256]) && B12_IS_ICE_GND(p[257])) {
-                p[0] = 0xF2; p[1] = 0xF3;
-                b12_set_attr_rc(19, c, 4);
-            }
-        }
-    }
-
-    /* Pass I3: Top Horizon Layer — Jagged Snow Alps & Snow-Covered Pagoda/Village ON TOP of Pine Forest (r=17..18, Pal 0) */
-    for (c = 2; (unsigned char)(c + 6) < max_c; ) {
-        run = 0;
-        while ((unsigned char)(c + (run << 1)) < max_c && run < 5 &&
-               arena_map[(19U << 8) + c + (run << 1)] == 0xF2 &&
-               b12_2x2_empty(17, (unsigned char)(c + (run << 1)))) {
-            run++;
-        }
-        if (run >= 3) {
-            ph = (unsigned char)((c >> 3) & 3);
-            p = arena_map + (17U << 8) + c;
-            p_dn = p + 256;
-            if ((ph & 1) == 0 && run >= 4) {
-                p[2] = 0xFC; p[3] = 0xFA; p[4] = 0xFB; p[5] = 0xFD;
-                p_dn[0] = 0xFC; p_dn[1] = 0xFA; p_dn[2] = 0x01; p_dn[3] = 0x01;
-                p_dn[4] = 0x01; p_dn[5] = 0x01; p_dn[6] = 0xFB; p_dn[7] = 0xFD;
-                for (i = 0; i < 8; i = (unsigned char)(i + 2)) b12_set_attr_rc(17, (unsigned char)(c + i), 0);
-                c = (unsigned char)(c + 10);
-            } else if ((ph & 1) == 0) {
-                p[2] = 0xFC; p[3] = 0xFA; p[4] = 0xFD;
-                p_dn[0] = 0xFC; p_dn[1] = 0xFA; p_dn[2] = 0x01; p_dn[3] = 0x01;
-                p_dn[4] = 0xFB; p_dn[5] = 0xFD;
-                for (i = 0; i < 6; i = (unsigned char)(i + 2)) b12_set_attr_rc(17, (unsigned char)(c + i), 0);
-                c = (unsigned char)(c + 8);
-            } else {
-                p[2] = 0xFE;
-                p_dn[0] = 0xED; p_dn[1] = 0xEC; p_dn[2] = 0xFF;
-                p_dn[3] = 0xEE; p_dn[4] = 0xEC; p_dn[5] = 0xED;
-                for (i = 0; i < 6; i = (unsigned char)(i + 2)) b12_set_attr_rc(17, (unsigned char)(c + i), 0);
-                c = (unsigned char)(c + 8);
-            }
-        } else {
-            c = (unsigned char)(c + 2);
-        }
-    }
-
-    /* Pass I4: High-Ridge Snowy Spruces (r=17 on r=18 Pal 1 ground) + Alps/Village behind them (r=15..16, Pal 0) */
-    for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
-        p = arena_map + (17U << 8) + c;
-        if (!p[0] && !p[1] && B12_IS_ICE_GND(p[256]) && B12_IS_ICE_GND(p[257])) {
-            p[0] = 0xF2; p[1] = 0xF3;
-            b12_set_attr_rc(17, c, 4);
-        }
-    }
-    for (c = 2; (unsigned char)(c + 6) < max_c; ) {
-        run = 0;
-        while ((unsigned char)(c + (run << 1)) < max_c && run < 4 &&
-               arena_map[(17U << 8) + c + (run << 1)] == 0xF2 &&
-               b12_2x2_empty(15, (unsigned char)(c + (run << 1)))) {
-            run++;
-        }
-        if (run >= 3) {
-            p = arena_map + (15U << 8) + c;
-            p_dn = p + 256;
-            if (((c >> 3) + 1) & 1) {
-                p[2] = 0xFE;
-                p_dn[0] = 0xED; p_dn[1] = 0xEC; p_dn[2] = 0xFF;
-                p_dn[3] = 0xEE; p_dn[4] = 0xEC; p_dn[5] = 0xED;
-                for (i = 0; i < 6; i = (unsigned char)(i + 2)) b12_set_attr_rc(15, (unsigned char)(c + i), 0);
-                c = (unsigned char)(c + 8);
-            } else if (run >= 4) {
-                p[2] = 0xFC; p[3] = 0xFA; p[4] = 0xFB; p[5] = 0xFD;
-                p_dn[0] = 0xFC; p_dn[1] = 0xFA; p_dn[2] = 0x01; p_dn[3] = 0x01;
-                p_dn[4] = 0x01; p_dn[5] = 0x01; p_dn[6] = 0xFB; p_dn[7] = 0xFD;
-                for (i = 0; i < 8; i = (unsigned char)(i + 2)) b12_set_attr_rc(15, (unsigned char)(c + i), 0);
-                c = (unsigned char)(c + 10);
-            } else {
-                p_dn[0] = 0xFC; p_dn[1] = 0xFA; p_dn[2] = 0xFB;
-                p_dn[3] = 0xFA; p_dn[4] = 0xFB; p_dn[5] = 0xFD;
-                for (i = 0; i < 6; i = (unsigned char)(i + 2)) b12_set_attr_rc(15, (unsigned char)(c + i), 0);
-                c = (unsigned char)(c + 8);
-            }
-        } else {
-            c = (unsigned char)(c + 2);
-        }
-    }
-
-    /* Pass I5: Layered Fluffy Winter Clouds in Open Sky (r=3, r=5, r=7, Pal 0) */
-    for (c = 6; (unsigned char)(c + 6) < max_c; c = (unsigned char)(c + 14)) {
-        ph = (unsigned char)((c >> 3) % 3);
-        cld_r = (ph == 0) ? 3 : ((ph == 1) ? 7 : 5);
-        if (b12_2x2_empty(cld_r, c) && b12_2x2_empty(cld_r, (unsigned char)(c + 2))) {
-            p = arena_map + ((unsigned int)cld_r << 8) + c;
-            p[0] = 0xE3; p[1] = 0xE4; p[2] = 0xE5;
-            b12_set_attr_rc(cld_r, c, 0);
-            b12_set_attr_rc(cld_r, (unsigned char)(c + 2), 0);
-        }
-    }
-}
-
-/* Bank 58/59 v6 Grand Panorama is painted in BANK13 (adv_b13_dispatch(4)) from adv_decode.c */
+/* Bank 51/52/58/59 flat-stage horizon panoramas are painted in BANK13 (adv_b13_dispatch(4)) from adv_decode.c */
 
 void adv_apply_custom_stamps_b12(void) {
     unsigned char slot;
@@ -644,9 +500,6 @@ void adv_apply_custom_stamps_b12(void) {
                 }
             }
         }
-    }
-    if ((adv_custom_chr & 4) && adv.rows == 26) {
-        adv_paint_ice_horizon_b12();
     }
 }
 

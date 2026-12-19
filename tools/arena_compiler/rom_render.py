@@ -314,15 +314,19 @@ def _render_grid_to_image(
     palettes_4,
     boss_bank: int = None,
     boss_split_col: int = None,
+    boss_palettes_4=None,
 ) -> Image.Image:
     get_img = _decode_bank_tiles(chr_bytes, bank, palettes_4)
     get_boss_img = (
-        _decode_bank_tiles(chr_bytes, boss_bank, palettes_4)
+        _decode_bank_tiles(chr_bytes, boss_bank, boss_palettes_4 or palettes_4)
         if (boss_bank is not None and boss_split_col is not None and boss_bank != bank)
         else None
     )
     sky_rgb = NES_RGB.get(palettes_4[0][0], (10, 10, 14))
     out = Image.new("RGB", (ncols * 8, nrows * 8), sky_rgb)
+    if boss_palettes_4 is not None and boss_split_col is not None and boss_split_col < ncols:
+        boss_sky_rgb = NES_RGB.get(boss_palettes_4[0][0], (10, 10, 14))
+        out.paste(boss_sky_rgb, (boss_split_col * 8, 0, ncols * 8, nrows * 8))
     for r in range(nrows):
         row = amap[r]
         py = r * 8
@@ -348,6 +352,7 @@ def _adv_skin_custom_b12(
     do_scenery: bool = True,
     is_simple: bool = False,
     is_ice: bool = False,
+    is_hell: bool = False,
     wanted_pal=None,
     cell_src=None,
 ):
@@ -421,7 +426,7 @@ def _adv_skin_custom_b12(
                         lt = 0x60
                         pal = 2
                         note_cell(rw, c, 2, "fill:%")
-                    elif is_ice:
+                    elif is_ice or is_hell:
                         row[c] = (0x67 if (c & 1) else 0x66) if (rw & 1) else (0x65 if (c & 1) else 0x64)
                         lt = 0x64
                         pal = 1
@@ -481,20 +486,26 @@ def _adv_skin_custom_b12(
                     pal = 3 if is_ice else (2 if is_simple else 0)
                     note_cell(rw, c, pal, "bridge:-")
                     if not is_simple and rw + 1 < nrows and not amap[rw + 1][c]:
-                        if not is_ice or not odd_sr or rw + 2 >= nrows or not amap[rw + 2][c]:
+                        if (not is_ice and not is_hell) or not odd_sr or rw + 2 >= nrows or not amap[rw + 2][c]:
                             amap[rw + 1][c] = 0xAE + t0
                             set_pal(rw + 1, c, pal)
                             note_cell(rw + 1, c, pal, "bridge_under:-")
                 elif cls == 4:
                     row[c] = (0x6C if (c & 1) else 0x6B) if (rw & 1) else (0x6A if (c & 1) else 0x69)
                     lt = 0x69
-                    pal = 3 if is_ice else 2
+                    pal = 3 if is_ice else (0 if is_hell else 2)
                     note_cell(rw, c, pal, "cracked:*")
                 elif cls == 5:
-                    row[c] = 0x8B
-                    lt = 0x8B
-                    pal = 0 if is_simple else 1
-                    note_cell(rw, c, pal, "spike_up:^")
+                    if is_hell and rw == nrows - 1:
+                        row[c] = 0x84 if (c & 1) else 0x83
+                        lt = 0x83
+                        pal = 3
+                        note_cell(rw, c, 3, "hell_lava:^")
+                    else:
+                        row[c] = 0x8B
+                        lt = 0x8B
+                        pal = 0 if is_simple else 1
+                        note_cell(rw, c, pal, "spike_up:^")
                 elif cls == 6:
                     row[c] = 0x8C
                     lt = 0x8C
@@ -506,9 +517,9 @@ def _adv_skin_custom_b12(
                     note_cell(rw, c, pal, "spike_lr")
                 elif cls == 8:
                     lt = t
-                    if (is_simple or (is_ice and not tall)) and t == TILE_PORTAL:
-                        pal = 0
-                    elif (is_simple or is_ice) and t == TILE_SPRING:
+                    if (is_simple or ((is_ice or is_hell) and not tall)) and t == TILE_PORTAL:
+                        pal = 1 if is_hell else 0
+                    elif (is_simple or is_ice or is_hell) and t == TILE_SPRING:
                         if is_ice and rw + 1 < nrows and not amap[rw + 1][c]:
                             rt = row[c + 1] if (c + 1 < skin_cols) else 0
                             if (rt < 32 and B12_CLS[rt] in (1, 2)) or (0x60 <= rt <= 0x68):
@@ -518,8 +529,8 @@ def _adv_skin_custom_b12(
                                 row[c] = 0xB3
                                 lt = 0xB3
                         pal = 3
-                    elif is_ice:
-                        pal = 3 if t == TILE_CRUMBLE else (1 if t == TILE_ICE else 0)
+                    elif is_ice or is_hell:
+                        pal = 3 if t == TILE_CRUMBLE else (1 if (t == TILE_ICE or (is_hell and t == TILE_PORTAL)) else 0)
                     else:
                         pal = 2 if (is_simple and t == TILE_CRUMBLE) else 0
                     lbl8 = {
@@ -579,7 +590,7 @@ def _adv_skin_custom_b12(
                     note_cell(rw, c, spal, "b12:slope_dn")
 
     # Pass 3: 2x2 attribute-aligned scenery (Fuji/volcano, distant mountains, trees, vignettes)
-    if do_scenery and not (is_ice and not tall):
+    if do_scenery and not ((is_ice or is_hell) and not tall):
         if not tall and not is_simple:
             c_end = min(224, (b12_lim - 12) if b12_lim > 12 else 0)
             for c in range(10, c_end, 20):
@@ -615,22 +626,23 @@ def _adv_skin_custom_b12(
                             if kind in (0, 2) and rect_clear(rw - 4, c2, 4, 4):
                                 stamp_tbl(B12_TREE_CELLS, rw - 4, c2, 3, "b12:tree")
                                 break
-                        elif is_ice:
+                        elif is_ice or is_hell:
+                            spal = 1 if is_hell else 0
                             if kind == 0 and rect_clear(rw - 4, c2, 4, 4):
-                                stamp_tbl(B12_TREE_CELLS, rw - 4, c2, 0, "b12:tree")
+                                stamp_tbl(B12_TREE_CELLS, rw - 4, c2, spal, "b12:tree")
                                 break
                             elif kind in (1, 2) and rect_clear(rw - 2, c2, 4, 2):
-                                cst_put(rw - 2, c2 + 1, 0xFE, 0, "b12:pagoda")
-                                cst_put(rw - 1, c2, 0xEC, 0, "b12:cabin")
-                                cst_put(rw - 1, c2 + 1, 0xFF, 0, "b12:pagoda")
-                                cst_put(rw - 1, c2 + 2, 0xEE, 0, "b12:pagoda")
-                                cst_put(rw - 1, c2 + 3, 0xED, 0, "b12:tree_sm")
+                                cst_put(rw - 2, c2 + 1, 0xFE, spal, "b12:pagoda")
+                                cst_put(rw - 1, c2, 0xEC, spal, "b12:cabin")
+                                cst_put(rw - 1, c2 + 1, 0xFF, spal, "b12:pagoda")
+                                cst_put(rw - 1, c2 + 2, 0xEE, spal, "b12:pagoda")
+                                cst_put(rw - 1, c2 + 3, 0xED, spal, "b12:tree_sm")
                                 break
                             elif rect_clear(rw - 2, c2, 4, 2):
-                                cst_put(rw - 1, c2, 0xFC, 0, "b12:mtn")
-                                cst_put(rw - 1, c2 + 1, 0xFA, 0, "b12:mtn")
-                                cst_put(rw - 1, c2 + 2, 0xFB, 0, "b12:mtn")
-                                cst_put(rw - 1, c2 + 3, 0xFD, 0, "b12:mtn")
+                                cst_put(rw - 1, c2, 0xFC, spal, "b12:mtn")
+                                cst_put(rw - 1, c2 + 1, 0xFA, spal, "b12:mtn")
+                                cst_put(rw - 1, c2 + 2, 0xFB, spal, "b12:mtn")
+                                cst_put(rw - 1, c2 + 3, 0xFD, spal, "b12:mtn")
                                 break
                         elif kind == 0 and rect_clear(rw - 4, c2, 4, 4):
                             stamp_tbl(B12_TREE_CELLS, rw - 4, c2, 3, "b12:tree")
@@ -1277,6 +1289,7 @@ def simulate_adventure_stage(stage_data: dict):
             do_scenery=do_scenery,
             is_simple=(bank >= 58),
             is_ice=(bank == 51),
+            is_hell=(bank == 52),
             wanted_pal=wanted_pal,
             cell_src=cell_src,
         )
@@ -1785,6 +1798,139 @@ def simulate_adventure_stage(stage_data: dict):
                 set_pal(cld_r, c, 0)
                 set_pal(cld_r, c + 2, 0)
 
+    elif is_custom_theme and bank == 52 and nrows == 26:
+        # Exact 1-to-1 mirror of adv_paint_hell_horizon_b12() in src/adv_stamps_b12.c
+        max_c = (
+            (boss_col & 0xFE)
+            if (not has_portal and stage in (6, 7) and 0 < boss_col < ncols)
+            else (ncols & 0xFE)
+        )
+
+        def _h_2x2_empty(r0: int, c0: int) -> bool:
+            return (
+                amap[r0][c0] == 0 and amap[r0][c0 + 1] == 0 and
+                amap[r0 + 1][c0] == 0 and amap[r0 + 1][c0 + 1] == 0
+            )
+
+        def _h_is_gnd(tv: int) -> bool:
+            return (0x60 <= tv <= 0x67) or tv == TILE_ICE
+
+        def _h_put2x2(r0: int, c0: int, t4, pal_i: int, src_lbl: str):
+            amap[r0][c0] = t4[0]
+            amap[r0][c0 + 1] = t4[1]
+            amap[r0 + 1][c0] = t4[2]
+            amap[r0 + 1][c0 + 1] = t4[3]
+            set_pal(r0, c0, pal_i)
+            for dr in (0, 1):
+                for dc in (0, 1):
+                    if t4[dr * 2 + dc] != 0:
+                        wanted_pal[r0 + dr][c0 + dc] = pal_i
+                        cell_src[r0 + dr][c0 + dc] = src_lbl
+
+        def _h_ridge(fr: int):
+            r_top = fr - 2
+            c = 2
+            while c + 6 < max_c:
+                run = 0
+                while c + (run << 1) < max_c and run < 4 and amap[fr][c + (run << 1)] == 0xF2 and _h_2x2_empty(r_top, c + (run << 1)):
+                    run += 1
+                if run >= 3:
+                    ph = ((c >> 3) + (fr >> 1)) & 3
+                    if (ph & 1) == 0 and run >= 4:
+                        rt = (0, 0, 0xFC, 0xFA, 0xFB, 0xFD, 0, 0)
+                        rb = (0xFC, 0xFA, 0x01, 0x01, 0x01, 0x01, 0xFB, 0xFD)
+                        for i, tv in enumerate(rt):
+                            if tv:
+                                amap[r_top][c + i] = tv; wanted_pal[r_top][c + i] = 1; cell_src[r_top][c + i] = "b12:hell_volc"
+                        for i, tv in enumerate(rb):
+                            amap[r_top + 1][c + i] = tv; wanted_pal[r_top + 1][c + i] = 1; cell_src[r_top + 1][c + i] = "b12:hell_volc"
+                        for i in range(0, 8, 2):
+                            set_pal(r_top, c + i, 1)
+                        if r_top >= 13 and _h_2x2_empty(r_top - 2, c + 2):
+                            amap[r_top - 1][c + 3] = 0xEB; wanted_pal[r_top - 1][c + 3] = 2; cell_src[r_top - 1][c + 3] = "b12:hell_smoke"
+                            set_pal(r_top - 2, c + 2, 2)
+                        c += 10
+                    elif (ph & 1) == 0:
+                        rt = (0, 0, 0xFC, 0xFA, 0xFD, 0)
+                        rb = (0xFC, 0xFA, 0x01, 0x01, 0xFB, 0xFD)
+                        for i, tv in enumerate(rt):
+                            if tv:
+                                amap[r_top][c + i] = tv; wanted_pal[r_top][c + i] = 1; cell_src[r_top][c + i] = "b12:hell_volc"
+                        for i, tv in enumerate(rb):
+                            amap[r_top + 1][c + i] = tv; wanted_pal[r_top + 1][c + i] = 1; cell_src[r_top + 1][c + i] = "b12:hell_volc"
+                        for i in range(0, 6, 2):
+                            set_pal(r_top, c + i, 1)
+                        if r_top >= 13 and _h_2x2_empty(r_top - 2, c + 2):
+                            amap[r_top - 1][c + 3] = 0xEB; wanted_pal[r_top - 1][c + 3] = 2; cell_src[r_top - 1][c + 3] = "b12:hell_smoke"
+                            set_pal(r_top - 2, c + 2, 2)
+                        c += 8
+                    else:
+                        amap[r_top][c + 2] = 0xFE; wanted_pal[r_top][c + 2] = 1; cell_src[r_top][c + 2] = "b12:hell_vil"
+                        rb = (0xED, 0xEC, 0xFF, 0xEE, 0xEC, 0xED)
+                        for i, tv in enumerate(rb):
+                            amap[r_top + 1][c + i] = tv; wanted_pal[r_top + 1][c + i] = 1; cell_src[r_top + 1][c + i] = "b12:hell_vil"
+                        for i in range(0, 6, 2):
+                            set_pal(r_top, c + i, 1)
+                        c += 8
+                else:
+                    c += 2
+
+        # Pass H1: Actual Lethal Boiling Molten Lava Pits (r=24..25, Pal 3)
+        for c in range(0, max_c, 2):
+            if amap[25][c] in (0, 0x83, 0x84) and amap[25][c + 1] in (0, 0x83, 0x84):
+                amap[25][c] = 0x85; amap[25][c + 1] = 0x86
+                set_pal(25, c, 3)
+                wanted_pal[25][c] = 3; cell_src[25][c] = "b12:hell_lava"
+                wanted_pal[25][c + 1] = 3; cell_src[25][c + 1] = "b12:hell_lava"
+                if _h_2x2_empty(23, c):
+                    amap[24][c] = 0x83; amap[24][c + 1] = 0x84
+                    set_pal(23, c, 3)
+                    wanted_pal[24][c] = 3; cell_src[24][c] = "b12:hell_lava"
+                    wanted_pal[24][c + 1] = 3; cell_src[24][c + 1] = "b12:hell_lava"
+
+        # Pass H2: Scorched Black Volcanic Thorn Forest (NO lava in horizon!)
+        for c in range(0, max_c, 2):
+            if _h_2x2_empty(21, c):
+                _h_put2x2(21, c, (0xF2, 0xF3, 0xF4, 0xF5), 2, "b12:hell_thorn")
+            elif amap[21][c] == 0 and amap[21][c + 1] == 0 and _h_is_gnd(amap[22][c]) and _h_is_gnd(amap[22][c + 1]):
+                amap[21][c] = 0xF2; amap[21][c + 1] = 0xF3
+                set_pal(21, c, 1)
+                wanted_pal[21][c] = 1; cell_src[21][c] = "b12:hell_thorn"
+                wanted_pal[21][c + 1] = 1; cell_src[21][c + 1] = "b12:hell_thorn"
+
+            if _h_2x2_empty(19, c):
+                _h_put2x2(19, c, (0xF2, 0xF3, 0xF4, 0xF5), 2, "b12:hell_thorn")
+            elif amap[19][c] == 0 and amap[19][c + 1] == 0 and _h_is_gnd(amap[20][c]) and _h_is_gnd(amap[20][c + 1]):
+                amap[19][c] = 0xF2; amap[19][c + 1] = 0xF3
+                set_pal(19, c, 1)
+                wanted_pal[19][c] = 1; cell_src[19][c] = "b12:hell_thorn"
+                wanted_pal[19][c + 1] = 1; cell_src[19][c + 1] = "b12:hell_thorn"
+
+            if amap[17][c] == 0 and amap[17][c + 1] == 0 and _h_is_gnd(amap[18][c]) and _h_is_gnd(amap[18][c + 1]):
+                amap[17][c] = 0xF2; amap[17][c + 1] = 0xF3
+                set_pal(17, c, 1)
+                wanted_pal[17][c] = 1; cell_src[17][c] = "b12:hell_thorn"
+                wanted_pal[17][c + 1] = 1; cell_src[17][c + 1] = "b12:hell_thorn"
+
+            if _h_2x2_empty(15, c) and _h_is_gnd(amap[17][c]) and _h_is_gnd(amap[17][c + 1]):
+                _h_put2x2(15, c, (0xF2, 0xF3, 0xF4, 0xF5), 2, "b12:hell_thorn")
+
+        # Pass H3: Erupting Jagged Volcanoes (+ Smoke Plumes) & Burning Villages/Pagodas (Pal 1)
+        _h_ridge(19)
+        _h_ridge(17)
+        _h_ridge(15)
+
+        # Pass H4: Billowing 2-Row Dark Ash/Ember Clouds in Open High Sky (r=3..4, r=7..8, Pal 2)
+        for c in range(6, max_c - 6, 14):
+            cld_r = 7 if ((c >> 3) & 1) else 3
+            if _h_2x2_empty(cld_r, c) and _h_2x2_empty(cld_r, c + 2):
+                for dc, tv in enumerate((0xE3, 0xE4, 0xE4, 0xE5)):
+                    amap[cld_r][c + dc] = tv; wanted_pal[cld_r][c + dc] = 2; cell_src[cld_r][c + dc] = "b12:hell_cloud"
+                for dc, tv in enumerate((0xE6, 0xE7, 0xE7, 0xE8)):
+                    amap[cld_r + 1][c + dc] = tv; wanted_pal[cld_r + 1][c + dc] = 2; cell_src[cld_r + 1][c + dc] = "b12:hell_cloud"
+                set_pal(cld_r, c, 2)
+                set_pal(cld_r, c + 2, 2)
+
     # Bottom row 25 border rule from adv_load.c (legacy tilesets only; custom tilesets preserve row 25's exact palette)
     if not tall and nrows >= 26 and not is_custom_theme:
         for c in range(ncols):
@@ -1794,12 +1940,22 @@ def simulate_adventure_stage(stage_data: dict):
     # Giant BG boss chambers (Stage 7 Gashadokuro = Bank 6, Stage 8 Yamata-no-Orochi = Bank 9)
     boss_bank = None
     boss_split_col = None
+    boss_palettes_4 = None
     if not has_portal and stage in (6, 7):
         boss_bank = 6 if stage == 6 else 9
+        bp = [list(p) for p in palettes_4]
+        for p in bp:
+            p[0] = 0x0F
+        if stage == 6:
+            bp[3] = [0x0F, 0x07, 0x27, 0x30]
+        else:
+            bp[2] = [0x0F, 0x07, 0x16, 0x27]
+        boss_palettes_4 = bp
         if is_custom_theme and 0 < boss_col < ncols:
             boss_split_col = boss_col
         else:
             bank = boss_bank
+            palettes_4 = boss_palettes_4
 
     return {
         "amap": amap,
@@ -1812,6 +1968,7 @@ def simulate_adventure_stage(stage_data: dict):
         "palettes_4": palettes_4,
         "boss_bank": boss_bank,
         "boss_split_col": boss_split_col,
+        "boss_palettes_4": boss_palettes_4,
         "theme_id": req_theme_id,
         "is_custom_theme": is_custom_theme,
     }
@@ -1824,6 +1981,7 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
         sim["amap"], sim["get_pal"], sim["ncols"], sim["nrows"], chr_bytes,
         sim["bank"], sim["palettes_4"],
         boss_bank=sim["boss_bank"], boss_split_col=sim["boss_split_col"],
+        boss_palettes_4=sim.get("boss_palettes_4"),
     )
     # Composite the 4 transparent OAM Portal Vortex sprites over TILE_PORTAL on Bank 58/59 Zone 0!
     if sim["bank"] >= 58 and stage_data.get("has_portal"):

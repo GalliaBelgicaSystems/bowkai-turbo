@@ -596,23 +596,23 @@ static const unsigned char adv_bg_pals[ADV_STAGE_COUNT][16] = {
         0x21, 0x0B, 0x1C, 0x30,
         0x21, 0x17, 0x27, 0x30
     },
-    {   /* Stage 7: Hell Biome I — Obsidian Caldera Night (sky 0x0F; red/brownish magma + Gashadokuro Pal 3 bone-white) */
-        0x0F, 0x06, 0x16, 0x27,
-        0x0F, 0x07, 0x16, 0x27,
-        0x0F, 0x07, 0x00, 0x17,
-        0x0F, 0x07, 0x27, 0x30
-    },
-    {   /* Stage 8: Hell Biome II — Crimson Magma Keep (sky 0x0F; fiery crimson/umber + Yamata-no-Orochi BG) */
-        0x0F, 0x06, 0x26, 0x37,
-        0x0F, 0x06, 0x16, 0x27,
-        0x0F, 0x07, 0x16, 0x27,
-        0x0F, 0x08, 0x27, 0x30
-    },
-    {   /* Stage 9: Hell Biome III — Blood-Sky Inferno Pagoda (sky 0x06; volcanic blood-red & scorched brown) */
-        0x06, 0x0F, 0x16, 0x37,
-        0x06, 0x0F, 0x17, 0x27,
+    {   /* Stage 7: Hell Biome I — Blood-Sky Caldera (sky 0x06; Pal0=HUD/iron bridges/crates, Pal1=lava-obsidian/volcanoes/burning villages/fire tree, Pal2=ash clouds/scorched thorn forest/smoke, Pal3=boiling lava hazard/brimstone crumble/spring/Torii) */
+        0x06, 0x0F, 0x10, 0x30,
+        0x06, 0x0F, 0x16, 0x27,
         0x06, 0x0F, 0x07, 0x17,
-        0x06, 0x0F, 0x27, 0x30
+        0x06, 0x16, 0x27, 0x38
+    },
+    {   /* Stage 8: Hell Biome II — Crimson Magma Keep (sky 0x06; Hell 4-palette architecture; switches to night palettes on Yamata-no-Orochi lock) */
+        0x06, 0x0F, 0x10, 0x30,
+        0x06, 0x0F, 0x16, 0x27,
+        0x06, 0x0F, 0x07, 0x17,
+        0x06, 0x16, 0x27, 0x38
+    },
+    {   /* Stage 9: Hell Biome III — Blood-Sky Inferno Pagoda (sky 0x06; Hell 4-palette architecture) */
+        0x06, 0x0F, 0x10, 0x30,
+        0x06, 0x0F, 0x16, 0x27,
+        0x06, 0x0F, 0x07, 0x17,
+        0x06, 0x16, 0x27, 0x38
     },
     {   /* Stage 10: Paradise Biome I — Lotus Gardens (radiant sky 0x21; winged clouds, white marble+gold, pink sakura/lotus/Torii) */
         0x21, 0x11, 0x28, 0x30,
@@ -672,6 +672,15 @@ const unsigned char *adv_bg_pal_b0(unsigned char stage) {
     ov = adv_pal_ov_idx[(unsigned char)((st << 1) | (adv.has_portal ? 0 : 1))];
     s = (ov != 0xFF) ? adv_pal_ov_tbl[ov] : adv_bg_pals[st];
     for (i = 0; i < 16; i++) adv_bg_pal_buf[i] = s[i];
+    if (adv_boss_rush && !adv.has_portal) {
+        if (st == 6) {
+            adv_bg_pal_buf[0] = 0x0F;
+            adv_bg_pal_buf[13] = 0x07; adv_bg_pal_buf[14] = 0x27; adv_bg_pal_buf[15] = 0x30;
+        } else if (st == 7) {
+            adv_bg_pal_buf[0] = 0x0F;
+            adv_bg_pal_buf[9] = 0x07; adv_bg_pal_buf[10] = 0x16; adv_bg_pal_buf[11] = 0x27;
+        }
+    }
     return adv_bg_pal_buf;
 }
 

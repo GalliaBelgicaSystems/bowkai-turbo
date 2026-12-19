@@ -30,9 +30,12 @@ void adv_decode_rle_fixed(unsigned char stage, unsigned char zone) {
     }
     mmc1_set_bank(12);
     adv_apply_custom_stamps_b12();
-    if ((adv_custom_chr & 6) == 2) {
+    if ((adv_custom_chr & 14) == 2) {
         mmc1_set_bank(13);
         adv_b13_dispatch(4);
+    } else if (adv_custom_chr & 12) {
+        mmc1_set_bank(14);
+        adv_paint_biome_horizon_b14();
     }
     mmc1_set_bank(back);
 }

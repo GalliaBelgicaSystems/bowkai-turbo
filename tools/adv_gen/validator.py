@@ -3,7 +3,7 @@
 from collections import deque
 from dataclasses import dataclass, field
 
-from .challenges import FIREBAR_ARM_PX, HZ_FIREBAR, HZ_PLAT, HZ_VPLAT, HZ_VSAW, PUP_CRYSTAL
+from .challenges import FIREBAR_ARM_PX, HZ_FIREBAR, HZ_GEYSER, HZ_PLAT, HZ_VPLAT, HZ_VSAW, PUP_CRYSTAL
 from .physics import (
     ADV_COLS,
     ARENA_ROWS,
@@ -134,6 +134,8 @@ def _haz_near_span(haz, src: Ledge, dst: Ledge) -> bool:
         return span_lo <= haz.x + radius + 8 and haz.x - radius - 8 <= span_hi
     if kind == HZ_VSAW:
         return span_lo <= haz.x + 8 and haz.x <= span_hi
+    if kind == HZ_GEYSER:
+        return span_lo <= haz.x + 16 and haz.x <= span_hi
     return span_lo <= haz.maxx + 8 and haz.minx <= span_hi
 
 
@@ -196,6 +198,19 @@ def _hits_active_hazards(
             else:
                 for bx, by in _firebar_balls(haz, frame, phase_frac):
                     if px + PLR_W >= bx - 4 and px <= bx + 4 and py + PLR_H >= by - 2 and py <= by + 2:
+                        return True
+            continue
+        if hkind == HZ_GEYSER:
+            ht = haz.minx if 3 <= haz.minx <= 6 else 5
+            full_h = ht * 8
+            if bat_mode == "SWEPT":
+                if px + PLR_W >= haz.x + 3 and px <= haz.x + 13 and py + PLR_H >= haz.y - full_h + 2 and py <= haz.y:
+                    return True
+            else:
+                ph = (frame + (haz.vx & 127) + int(128 * phase_frac)) & 127
+                if 56 <= ph < 114:
+                    cur_h = (28 if ht >= 5 else 22) if (ph < 66 or ph >= 104) else full_h
+                    if px + PLR_W >= haz.x + 3 and px <= haz.x + 13 and py + PLR_H >= haz.y - cur_h + 2 and py <= haz.y:
                         return True
             continue
         if hkind == HZ_VSAW:

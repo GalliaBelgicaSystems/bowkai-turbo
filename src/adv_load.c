@@ -327,9 +327,9 @@ void adv_load_stage_b2(unsigned char stage) {
         if (adv_boss_rush && !adv.has_portal) mmc3_set_r2(hero_r2_b2[h]);
         else {
             mmc3_set_r4(R4_ADV_NINJA_LO);
-            if (stage >= 6) {
+            if (stage >= 3) {
                 *(volatile unsigned char *)0x8000 = 3;
-                *(volatile unsigned char *)0x8001 = (stage >= 9) ? R3_ADV_RAIJIN : R3_ADV_SKEL;
+                *(volatile unsigned char *)0x8001 = (stage >= 9) ? R3_ADV_RAIJIN : ((stage >= 6) ? R3_ADV_SKEL : R3_ADV_ICE);
             }
         }
         c = stage_chr0_tbl[stage];

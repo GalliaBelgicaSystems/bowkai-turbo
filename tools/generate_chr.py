@@ -5577,6 +5577,15 @@ def build_chr():
             chr_data = bytes(_chr_mut)
             print(f"Applied {_ov_cnt} tile override(s) from assets/chr_overrides.json")
 
+    # Patch Ice & Hell animated Geyser sprite tiles (R3=246/216, R4=179/182, R2=13/21/22/23)
+    try:
+        import build_geyser_sprites as _bgs
+        _chr_g = bytearray(chr_data)
+        _bgs.patch_chr_bytes(_chr_g)
+        chr_data = bytes(_chr_g)
+    except Exception as _ge:
+        print(f"Warning: could not patch geyser sprites: {_ge}")
+
     os.makedirs(os.path.dirname(OUT_CHR), exist_ok=True)
     with open(OUT_CHR, "wb") as f:
         f.write(chr_data)

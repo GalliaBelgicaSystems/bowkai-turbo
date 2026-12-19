@@ -173,13 +173,13 @@ static void adv_celeste_init_b13(void) {
         if (adv.ap_type[c] == PUP_CRYSTAL) mask |= B13_CRYS;
     }
     for (c = 0; c < MAX_ADV_HAZARDS; c++) {
-        if (adv.ah_active[c] >= HZ_PLAT) mask |= B13_PLAT;
-        else if (adv.ah_active[c])       mask |= B13_VSAW;
+        if (adv.ah_active[c] == HZ_PLAT || adv.ah_active[c] == HZ_VPLAT) mask |= B13_PLAT;
+        else if (adv.ah_active[c] && adv.ah_active[c] != HZ_GEYSER)      mask |= B13_VSAW;
     }
     for (c = 0; c < MAX_ADV_HAZARDS_EX; c++) {
         fb_tick2[c] = 0;
-        if (ah2_active[c] >= HZ_PLAT) mask |= B13_PLAT;
-        else if (ah2_active[c])       mask |= B13_EX_HZ;
+        if (ah2_active[c] == HZ_PLAT || ah2_active[c] == HZ_VPLAT) mask |= B13_PLAT;
+        else if (ah2_active[c] && ah2_active[c] != HZ_GEYSER)      mask |= B13_EX_HZ;
     }
     for (c = 0; c < MAX_ADV_ENEMIES; c++) {
         if (adv.en_type[c] == EN_NINJA) { mask |= B13_NINJA; break; }

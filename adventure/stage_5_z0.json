@@ -146,6 +146,33 @@
       "vx": 1,
       "minx": 1644,
       "maxx": 1672
+    },
+    {
+      "kind": 6,
+      "label": "Geyser",
+      "x": 480,
+      "y": 168,
+      "vx": 0,
+      "minx": 6,
+      "maxx": 0
+    },
+    {
+      "kind": 6,
+      "label": "Geyser",
+      "x": 896,
+      "y": 168,
+      "vx": 64,
+      "minx": 6,
+      "maxx": 0
+    },
+    {
+      "kind": 6,
+      "label": "Geyser",
+      "x": 1440,
+      "y": 184,
+      "vx": 32,
+      "minx": 6,
+      "maxx": 0
     }
   ],
   "adv_pickups": [

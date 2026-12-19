@@ -378,6 +378,7 @@ export const ADV_ENEMY_CATALOG: AdvEntityCatalogItem[] = [
 export const ADV_HAZARD_CATALOG: AdvEntityCatalogItem[] = [
   { category: 'hazard', kind: 1, label: 'Moving Saw', desc: 'Patrolling saw blade', color: '#ff6d00' },
   { category: 'hazard', kind: 2, label: 'Firebar', desc: 'Rotating flame bar', color: '#ff9100' },
+  { category: 'hazard', kind: 6, label: 'Geyser', desc: 'Erupting ice/lava jet', color: '#38bdf8' },
 ];
 
 export const ADV_PICKUP_CATALOG: AdvEntityCatalogItem[] = [
@@ -413,13 +414,15 @@ export function createAdvEnemy(kind: number, x: number, y: number, maxPx: number
 }
 
 export function createAdvHazard(kind: number, x: number, y: number, maxPx: number): AdvHazard {
-  const label = kind === 2 ? 'Firebar' : 'Saw';
   if (kind === 2) {
-    return { kind: 2, label, x: 0, y, vx: 1, minx: x, maxx: 0 };
+    return { kind: 2, label: 'Firebar', x: 0, y, vx: 1, minx: x, maxx: 0 };
+  }
+  if (kind === 6) {
+    return { kind: 6, label: 'Geyser', x, y, vx: 0, minx: 5, maxx: 0 };
   }
   const minx = Math.max(8, x - 32);
   const maxx = Math.min(Math.max(minx + 8, maxPx - 16), x + 32);
-  return { kind: 1, label, x, y, vx: 1, minx, maxx };
+  return { kind: 1, label: 'Saw', x, y, vx: 1, minx, maxx };
 }
 
 export function createAdvPickup(kind: number, x: number, y: number): AdvPickup {

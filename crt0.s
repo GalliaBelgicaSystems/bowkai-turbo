@@ -8996,6 +8996,8 @@ _fast_b13_oam:
 	lda ADV_AH_ACTIVE,y
 	cmp #4
 	bcc @bo_p1_nx
+	cmp #6
+	bcs @bo_p1_nx
 	cmp #5
 	beq @bo_p1_p3
 	lda #2
@@ -9025,6 +9027,8 @@ _fast_b13_oam:
 	lda _ah2_active,y
 	cmp #4
 	bcc @bo_p2_nx
+	cmp #6
+	bcs @bo_p2_nx
 	cmp #5
 	beq @bo_p2_p3
 	lda #2
@@ -9628,6 +9632,8 @@ _fast_b13_step_plats:
 	lda ADV_AH_ACTIVE,y
 	cmp #4
 	bcc @bsp1_jnx
+	cmp #6
+	bcs @bsp1_jnx
 	sta <_zp_sa		; kind (4 or 5)
 	tya
 	asl a
@@ -9716,6 +9722,8 @@ _fast_b13_step_plats:
 	lda _ah2_active,y
 	cmp #4
 	bcc @bsp2_jnx
+	cmp #6
+	bcs @bsp2_jnx
 	sta <_zp_sa
 	tya
 	asl a

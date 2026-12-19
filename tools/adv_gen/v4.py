@@ -45,6 +45,7 @@ from .challenges import (
     EN_NINJA,
     EN_SLIME,
     HZ_FIREBAR,
+    HZ_GEYSER,
     HZ_PLAT,
     HZ_SAW,
     HZ_VPLAT,
@@ -247,6 +248,12 @@ class WorldV4:
         y_bot = 24 + min(self.rows - 3, rb) * 8
         if y_bot - y_top >= 24:
             self.hazards.append(HazardSpec(HZ_VPLAT, c * 8, (y_top + y_bot) // 2, speed, y_top, y_bot))
+
+    def geyser(self, c: int, floor_row: int, phase: int = 0, peak_tiles: int = 5) -> None:
+        if not (4 <= c < self.cols - 4) or not (7 <= floor_row < self.rows - 1):
+            return
+        ht = max(3, min(6, int(peak_tiles)))
+        self.hazards.append(HazardSpec(HZ_GEYSER, c * 8, 24 + floor_row * 8, phase & 127, ht, 0))
 
     def note(self, name: str, c0: int, c1: int, r0: int, r1: int, diff: float = 0.5) -> None:
         self.placed.append(PlacedChunk(name, min(c0, c1), max(c0, c1), r0, r1, diff, diff))
@@ -1556,13 +1563,69 @@ def _prune_hazards(lst: list[HazardSpec], cap: int) -> list[HazardSpec]:
     # Moving platforms (HZ_PLAT / HZ_VPLAT) are reachability-critical; preserve ALL of them first!
     plats = [h for h in lst if h.kind in (HZ_PLAT, HZ_VPLAT)]
     fbs = [h for h in lst if h.kind == HZ_FIREBAR]
-    other = [h for h in lst if h.kind not in (HZ_PLAT, HZ_VPLAT, HZ_FIREBAR)]
+    geys = [h for h in lst if h.kind == HZ_GEYSER]
+    other = [h for h in lst if h.kind not in (HZ_PLAT, HZ_VPLAT, HZ_FIREBAR, HZ_GEYSER)]
     if len(plats) >= cap:
         return plats[:cap]
     rem = cap - len(plats)
     if len(fbs) >= rem:
         return plats + _prune(fbs, rem)
-    return plats + fbs + _prune(other, rem - len(fbs))
+    rem2 = rem - len(fbs)
+    if len(geys) >= rem2:
+        return plats + fbs + _prune(geys, rem2)
+    return plats + fbs + geys + _prune(other, rem2 - len(geys))
+
+
+def _inject_biome_geysers(w: WorldV4, stage_idx: int, max_col: int, rng: random.Random) -> None:
+    """Inject 2-3 timed Ice/Hell Geyser hazards (HZ_GEYSER=6) onto clean solid ledges
+    in Ice (Stages 4-6) and Hell (Stages 7-9) stages so players must time eruptions."""
+    if not (3 <= stage_idx <= 8):
+        return
+    # Reserve slots while respecting moving platforms & firebars within MAX_HAZARDS=8
+    locked = sum(1 for h in w.hazards if h.kind in (HZ_PLAT, HZ_VPLAT, HZ_FIREBAR))
+    avail = MAX_HAZARDS - locked
+    if avail <= 0:
+        return
+    want = min(3 if w.flat else 2, avail)
+    solid_ch = ("#", "=", "I")
+    cands: list[tuple[int, int, int]] = []  # (col, floor_row, max_headroom)
+    c_hi = min(max_col - 8, w.cols - 8)
+    for r in range(8, w.rows - 1):
+        row_s = w.cv[r]
+        for c in range(18, c_hi, 2):
+            # Need 6-tile solid platform [c-2..c+3] with clean air above flanks for fair approach/landing
+            if any(row_s[cc] not in solid_ch for cc in range(c - 2, c + 4)):
+                continue
+            if any(w.cv[r - 1][cc] != "." or w.cv[r - 2][cc] != "." for cc in range(c - 2, c + 4)):
+                continue
+            # Measure clear vertical headroom above the 2-col vent [c..c+1]
+            head = 0
+            for dr in range(1, 7):
+                if r - dr >= 2 and w.cv[r - dr][c] == "." and w.cv[r - dr][c + 1] == ".":
+                    head = dr
+                else:
+                    break
+            if head < 5:
+                continue
+            gx, gy = c * 8, 24 + r * 8
+            # Don't overlap existing hazards or closely crowd an enemy spawn
+            if any(abs(h.x - gx) < 28 and abs(h.y - gy) < 40 for h in w.hazards):
+                continue
+            cands.append((c, r, 6 if head >= 6 else 5))
+    if not cands:
+        return
+    # Spread chosen geysers evenly across the zone (with staggered eruption phases!)
+    rng.shuffle(cands)
+    cands.sort(key=lambda t: (t[0] // max(24, c_hi // max(1, want + 1)), abs(t[1] - (w.rows // 2))))
+    placed: list[tuple[int, int]] = []
+    phases = (0, 64, 32, 96)
+    for c, r, ht in cands:
+        if len(placed) >= want:
+            break
+        if any(abs(c - pc) < 20 and abs(r - pr) < 10 for pc, pr in placed):
+            continue
+        w.geyser(c, r, phase=phases[len(placed) & 3], peak_tiles=ht)
+        placed.append((c, r))
 
 
 def _pick_checkpoint_v4(
@@ -2258,6 +2321,7 @@ def generate_flat_world_v4(
                 w.ground(c, boss_col - 1, boss_row)
 
         _top_up_enemies(w, boss_col, 4 if stage_idx >= 4 else 5)
+        _inject_biome_geysers(w, stage_idx, boss_col, rng)
         rows_out = ["".join(row) for row in w.cv]
         grid = TileGrid(rows_out)
         enemies = _prune(w.enemies, MAX_ENEMIES)
@@ -3134,6 +3198,7 @@ def generate_tall_world_v4(
             w.run_floor(arena_c0 - 3, arena_c0 + 1, end_floor)
 
         _top_up_enemies(w, cols - 8, 4 if stage_idx >= 4 else 5)
+        _inject_biome_geysers(w, stage_idx, cols - 8, rng)
         rows_out = ["".join(row) for row in w.cv]
         grid = TileGrid(rows_out)
         enemies = _prune(w.enemies, MAX_ENEMIES)

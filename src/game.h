@@ -188,7 +188,16 @@
 #define R4_ADV_NINJA_LO   179   /* 1KB R4 bank: Ninja + Shuriken + Pickup labels 1..5 + B6..BF */
 #define R4_ADV_NINJA_HI   182   /* 1KB R4 bank: Ninja + Shuriken + Pickup labels 6..9 + B6..BF */
 #define R3_ADV_RAIJIN     183   /* 1KB R3 bank: Stages 10..12 Ko-Raijin (0x70..0x7F) + 0x40..0x6F */
-#define R3_ADV_SKEL       216   /* 1KB R3 bank: Stages 7..9 Shield Skeleton (0x60..0x6F) + 0x40..0x5F,0x70..0x7F */
+#define R3_ADV_SKEL       216   /* 1KB R3 bank: Stages 7..9 Shield Skeleton (0x60..0x6F) + Geyser (0x41..0x45) */
+#define R3_ADV_ICE        246   /* 1KB R3 bank: Stages 4..6 Ice Traversal Wanyudo/Tengu + Geyser (0x41..0x45) */
+/* Animated 8-frame Ice & Hell Geyser OAM sprite tiles (unused MP/Range slots in Adventure traversal) */
+#define SPR_GEYSER_CAP_B  0x41
+#define SPR_GEYSER_VENT   0x42
+#define SPR_GEYSER_BURST  0x43
+#define SPR_GEYSER_SPLASH 0x44
+#define SPR_GEYSER_CAP_T  0x45
+#define SPR_GEYSER_SHAFT0 0xB5
+#define SPR_GEYSER_SHAFT1 0x3A
 #define SPR_TELE_F0      0xC8   /* CHR1 bank 13: Zone teleport beam F0 (16x8 H-mirrored) */
 #define SPR_TELE_F1      0xC9   /* CHR1 bank 13: Zone teleport beam F1 (16x40 H-mirrored) */
 #define SPR_TELE_F2_BASE 0xCE   /* CHR1 bank 13: Zone teleport beam F2 base (32x16 H-mirrored) */
@@ -512,6 +521,7 @@ void __fastcall__ fast_arrow_save(void);
 #define HZ_VSAW         3
 #define HZ_PLAT         4
 #define HZ_VPLAT        5
+#define HZ_GEYSER       6
 
 #define BOSS_TENGU      0
 #define BOSS_SHOGUN     1
@@ -923,6 +933,8 @@ void adv_decode_zone0_hi_b6(unsigned char stage);
 void adv_paint_backdrop_b10(unsigned char stage);
 void adv_apply_custom_stamps_b12(void);
 void adv_paint_biome_horizon_b14(void);
+void adv_geysers_b14(void);
+void bank_adv_geysers_b14(void);
 void spawn_bramble_b10(unsigned char bx, unsigned char by, unsigned char owner);
 unsigned char bolt_zap_b10(unsigned char bx, unsigned char by, unsigned char owner, unsigned char age, unsigned char is_teams);
 unsigned char bomb_detonate_b10(unsigned char bx, unsigned char by);

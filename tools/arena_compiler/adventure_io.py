@@ -299,7 +299,7 @@ def _extract_entities(en_rows, haz_rows, pup_rows):
             continue
         hazards.append({
             "kind": kind,
-            "label": "Firebar" if kind == 2 else "Saw",
+            "label": {2: "Firebar", 3: "V-Saw", 4: "H-Plat", 5: "V-Plat", 6: "Geyser"}.get(kind, "Saw"),
             "x": int(parts[1]),
             "y": int(parts[2]),
             "vx": int(parts[3]),
@@ -411,7 +411,7 @@ def get_level(sid: str):
         for hz in data.get("adv_hazards") or []:
             if not hz.get("label"):
                 kind = int(hz.get("kind", 0))
-                hz["label"] = "Firebar" if kind == 2 else "Saw"
+                hz["label"] = {2: "Firebar", 3: "V-Saw", 4: "H-Plat", 5: "V-Plat", 6: "Geyser"}.get(kind, "Saw")
         for pu in data.get("adv_pickups") or []:
             if not pu.get("label"):
                 kind = int(pu.get("kind", 0))

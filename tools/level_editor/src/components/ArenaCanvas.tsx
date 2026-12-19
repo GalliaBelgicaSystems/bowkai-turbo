@@ -966,12 +966,30 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           drawTag(enemyName, ex + cellPx * 0.6, ey - 2, isSel ? '#1f6feb' : bg, true);
         });
 
-        // Adventure Hazards (Firebars & Saws)
+        // Adventure Hazards (Firebars, Saws & Ice/Hell Geysers)
         (arena.adv_hazards ?? []).forEach((hz, idx) => {
           const hx = (hz.kind === 2 ? hz.minx : hz.x) * zoom;
           const hy = hz.y * zoom;
           const isSel = selectedAdvTarget?.category === 'hazard' && selectedAdvTarget.index === idx;
           ctx.save();
+          if (hz.kind === 6) {
+            const htPx = Math.max(3, Math.min(6, hz.minx || 5)) * 8 * zoom;
+            const isHell = (arena.theme ?? '').includes('hell');
+            ctx.fillStyle = isHell ? 'rgba(220, 48, 24, 0.55)' : 'rgba(40, 140, 248, 0.55)';
+            ctx.fillRect(hx + 3 * zoom, hy - htPx, 10 * zoom, htPx);
+            ctx.fillStyle = isHell ? '#ffd86b' : '#ffffff';
+            ctx.fillRect(hx, hy - htPx, 16 * zoom, 10 * zoom);
+            ctx.fillStyle = isHell ? '#ff6d00' : '#38bdf8';
+            ctx.fillRect(hx, hy, 16 * zoom, 6 * zoom);
+            if (isSel) {
+              ctx.strokeStyle = '#58a6ff';
+              ctx.lineWidth = 2;
+              ctx.strokeRect(hx - 1, hy - htPx - 1, 16 * zoom + 2, htPx + 6 * zoom + 2);
+            }
+            ctx.restore();
+            drawTag(hz.label || 'Geyser', hx + 8 * zoom, hy - htPx - 4, isSel ? '#1f6feb' : (isHell ? '#b91c1c' : '#0369a1'), true);
+            return;
+          }
           if (hz.kind === 2) {
             ctx.beginPath();
             ctx.arc(hx, hy, 22 * zoom, 0, Math.PI * 2);

@@ -298,20 +298,20 @@ static const unsigned char sfx_hurt_s[] = {
     SF(0x76,270), SF(0x75,350), SF(0x74,390), SF(0x73,430), SF(0x72,470), SF(0x71,510)
 };
 
-static const unsigned char sfx_len_tbl[22] = {
-    0, 9, 4, 7, 4, 7, 10, 16, 4, 9, 20, 14, 10, 10, 6, 14, 16, 10, 9, 7, 12, 0
+static const unsigned char sfx_len_tbl[23] = {
+    0, 9, 4, 7, 4, 7, 10, 16, 4, 9, 20, 14, 10, 10, 6, 14, 16, 10, 9, 7, 12, 0, 0
 };
-static const unsigned char sfx_nlen_tbl[22] = {
-    0, 0, 0, 3, 2, 0, 0, 8, 0, 0, 0, 0, 12, 3, 4, 0, 0, 0, 4, 2, 5, 3
+static const unsigned char sfx_nlen_tbl[23] = {
+    0, 0, 0, 3, 2, 0, 0, 8, 0, 0, 0, 0, 12, 3, 4, 0, 0, 0, 4, 2, 5, 3, 28
 };
-static const unsigned char * const sfx_ptr_tbl[22] = {
+static const unsigned char * const sfx_ptr_tbl[23] = {
     0, sfx_jump_s, sfx_draw_s, sfx_shoot_s, sfx_stick_s, sfx_pick_s, sfx_catch_s,
     sfx_death_s, sfx_menu_s, sfx_acc_s, sfx_win_s, sfx_pup_s, sfx_bomb_s, sfx_shd_s,
-    sfx_dash_s, sfx_ot_s, sfx_boot_s, sfx_port_s, sfx_brk_s, sfx_clg_s, sfx_hurt_s, 0
+    sfx_dash_s, sfx_ot_s, sfx_boot_s, sfx_port_s, sfx_brk_s, sfx_clg_s, sfx_hurt_s, 0, 0
 };
 
 /* Explicit SFX priority tiers (higher value protects active sound from lower-tier clicks) */
-static const unsigned char sfx_prio[22] = {
+static const unsigned char sfx_prio[23] = {
     0, /* SFX_NONE */
     1, /* SFX_JUMP */
     1, /* SFX_DRAW */
@@ -333,7 +333,8 @@ static const unsigned char sfx_prio[22] = {
     2, /* SFX_BREAK (enemy/boss hit!) */
     1, /* SFX_CLANG */
     3, /* SFX_HURT */
-    0  /* SFX_SLIDE */
+    0, /* SFX_SLIDE */
+    0  /* SFX_GEYSER (pressurized steam/lava eruption hiss — yields to combat SFX) */
 };
 
 /* 24-frame core Yokai Boss Death Shriek contour (4 reverberating echo waves = 96f = 1.6s).
@@ -619,6 +620,19 @@ static void step_sfx(void) {
         } else if (noise_sfx_id == SFX_SLIDE) {
             v = (noise_sfx_tmr > 0) ? 2 : 1;
             nlo = 0x05;
+        } else if (noise_sfx_id == SFX_GEYSER) {
+            /* Pressurized geyser eruption: low surge -> turbulent steam/lava roar -> tapering spray */
+            if (noise_sfx_tmr >= 22) {
+                v = (unsigned char)(10 - (noise_sfx_tmr - 22)); /* swell 4..8 */
+                if (v > 8) v = 8;
+                nlo = (unsigned char)(0x06 + ((noise_sfx_tmr - 22) >> 1)); /* sweep 0x09 -> 0x06 */
+            } else if (noise_sfx_tmr >= 10) {
+                v = (noise_sfx_tmr >= 16) ? 7 : 6;
+                nlo = (noise_sfx_tmr & 2) ? 0x04 : 0x05; /* churning high-velocity hiss */
+            } else {
+                v = (unsigned char)((noise_sfx_tmr >> 1) + 1); /* fade 5..1 */
+                nlo = (noise_sfx_tmr >= 5) ? 0x06 : 0x08;
+            }
         } else {
             v = (unsigned char)((noise_sfx_tmr << 1) + 1);
             nlo = (noise_sfx_id == SFX_STICK) ? 0x0A : 0x06;

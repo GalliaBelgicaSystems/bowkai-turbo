@@ -613,7 +613,7 @@ def _adv_skin_custom_b12(
                     cst_put(21, c + 1, 0xE1, 2, "b12:mtn")
                     cst_put(21, c + 2, 0xE1, 2, "b12:mtn")
 
-        if r_top_min <= r_top_max:
+        if not is_para and r_top_min <= r_top_max:
             c_end = min(230, (b12_lim - 8) if b12_lim > 8 else 0)
             r_s3 = (r_top_min | 1) if r_top_min >= 7 else 7
             r_end = (r_top_max + 1) if (r_top_max + 1 < nrows - 2) else (nrows - 2)
@@ -628,42 +628,6 @@ def _adv_skin_custom_b12(
                         if is_simple:
                             if kind in (0, 2) and rect_clear(rw - 4, c2, 4, 4):
                                 stamp_tbl(B12_TREE_CELLS, rw - 4, c2, 3, "b12:tree")
-                                break
-                        elif is_para:
-                            even_sr = (((rw + ARENA_ROW_OFF) % 30) & 1) == 0
-                            def _wrap_clear(r0: int, c0: int, w: int, h: int) -> bool:
-                                if not tall:
-                                    return True
-                                if r0 >= 30 and not rect_clear(r0 - 30, c0, w, h):
-                                    return False
-                                if r0 + 30 < nrows and not rect_clear(r0 + 30, c0, w, h):
-                                    return False
-                                if r0 >= 60 and not rect_clear(r0 - 60, c0, w, h):
-                                    return False
-                                if r0 + 60 < nrows and not rect_clear(r0 + 60, c0, w, h):
-                                    return False
-                                return True
-                            if kind == 0 and even_sr and rect_clear(rw - 4, c2, 4, 4) and _wrap_clear(rw - 4, c2, 4, 4):
-                                stamp_tbl(B12_TREE_CELLS, rw - 4, c2, 2, "b12:para_tree")
-                                break
-                            elif kind == 1 and rect_clear(rw - 2, c2, 4, 2):
-                                cst_put(rw - 2, c2 + 1, 0xFE, 1, "b12:para_palace")
-                                cst_put(rw - 1, c2, 0xEC, 1, "b12:para_palace")
-                                cst_put(rw - 1, c2 + 1, 0xFF, 1, "b12:para_palace")
-                                cst_put(rw - 1, c2 + 2, 0xEE, 1, "b12:para_palace")
-                                cst_put(rw - 1, c2 + 3, 0xEC, 1, "b12:para_palace")
-                                break
-                            elif kind == 2 and even_sr and rect_clear(rw - 2, c2, 4, 2) and _wrap_clear(rw - 2, c2, 4, 2):
-                                cst_put(rw - 1, c2, 0xF2, 3, "b12:para_eden")
-                                cst_put(rw - 1, c2 + 1, 0xF3, 3, "b12:para_eden")
-                                cst_put(rw - 1, c2 + 2, 0xF2, 3, "b12:para_eden")
-                                cst_put(rw - 1, c2 + 3, 0xF3, 3, "b12:para_eden")
-                                break
-                            elif rect_clear(rw - 2, c2, 4, 2):
-                                cst_put(rw - 1, c2, 0xFC, 1, "b12:para_mtn")
-                                cst_put(rw - 1, c2 + 1, 0xFA, 1, "b12:para_mtn")
-                                cst_put(rw - 1, c2 + 2, 0xFB, 1, "b12:para_mtn")
-                                cst_put(rw - 1, c2 + 3, 0xFD, 1, "b12:para_mtn")
                                 break
                         elif is_ice or is_hell:
                             spal = 1 if is_hell else 0
@@ -701,41 +665,6 @@ def _adv_skin_custom_b12(
                             cst_put(rw - 1, c2 + 1, 0xF1, 2, "b12:mtn")
                             cst_put(rw - 1, c2 + 2, 0xEB, 3, "b12:torii_sm")
                             break
-
-        if is_para and tall:
-            def _wrap_clear_sky(r0: int, c0: int, w: int, h: int) -> bool:
-                if r0 >= 30 and not rect_clear(r0 - 30, c0, w, h):
-                    return False
-                if r0 + 30 < nrows and not rect_clear(r0 + 30, c0, w, h):
-                    return False
-                if r0 >= 60 and not rect_clear(r0 - 60, c0, w, h):
-                    return False
-                if r0 + 60 < nrows and not rect_clear(r0 + 60, c0, w, h):
-                    return False
-                return True
-            for rw in range(5, nrows - 4, 10):
-                sr_s = (rw + ARENA_ROW_OFF) % 30
-                r_al = rw + 1 if (sr_s & 1) else rw
-                for c in range(6, ncols - 8, 18):
-                    c2 = c & 0xFE
-                    sk = ((c2 >> 3) + (r_al >> 2)) % 3
-                    if not rect_clear(r_al, c2, 4, 2):
-                        continue
-                    if sk != 1 and not _wrap_clear_sky(r_al, c2, 4, 2):
-                        sk = 1
-                    if sk == 0:
-                        cst_put(r_al, c2, 0xE3, 0, "b12:para_cloud")
-                        cst_put(r_al, c2 + 1, 0xE4, 0, "b12:para_cloud")
-                        cst_put(r_al, c2 + 2, 0xE4, 0, "b12:para_cloud")
-                        cst_put(r_al, c2 + 3, 0xE5, 0, "b12:para_cloud")
-                    elif sk == 1:
-                        cst_put(r_al, c2, 0xC9, 1, "b12:para_rainbow")
-                        cst_put(r_al, c2 + 1, 0xCA, 1, "b12:para_rainbow")
-                        cst_put(r_al, c2 + 2, 0xCB, 1, "b12:para_rainbow")
-                        cst_put(r_al, c2 + 3, 0xCC, 1, "b12:para_rainbow")
-                    else:
-                        cst_put(r_al, c2 + 1, 0xEB, 2, "b12:para_island")
-                        cst_put(r_al, c2 + 2, 0xED, 2, "b12:para_island")
 
     # Pass 4: Stamp Torii Checkpoint gates at chk1, chk2, chk3
     t_pal = 2 if is_para else 3
@@ -2081,6 +2010,152 @@ def simulate_adventure_stage(stage_data: dict):
                     for dc, tv in enumerate((0xE3, 0xE4, 0xE4, 0xE5)):
                         amap[cld_r][c + dc] = tv; wanted_pal[cld_r][c + dc] = 0; cell_src[cld_r][c + dc] = "b14:para_cloud"
                     set_pal(cld_r, c, 0); set_pal(cld_r, c + 2, 0)
+
+    elif is_custom_theme and bank == 53 and nrows != 26:
+        # Exact 1-to-1 mirror of table-driven adv_paint_para_tall_b14() in src/adv_horizons_b14.c
+        def _pt_is_gnd(tv: int) -> bool:
+            return (0x60 <= tv <= 0x67) or tv == TILE_ICE
+
+        def _pt_stamp(cells, r0: int, c0: int, pal_i, pal3, src_lbl: str):
+            for dx, dy, tid in cells:
+                rr, cc = r0 + dy, c0 + dx
+                if 0 <= rr < nrows and 0 <= cc < ncols and amap[rr][cc] == TILE_EMPTY:
+                    amap[rr][cc] = tid
+                    p = pal3 if dy == 3 else pal_i
+                    if p is not None:
+                        set_pal(rr, cc, p)
+                        wanted_pal[rr][cc] = p
+                    else:
+                        wanted_pal[rr][cc] = 1
+                    cell_src[rr][cc] = src_lbl
+
+        def _pt_rect_check(r0: int, c0: int, w: int, h: int, p1_ok: bool) -> bool:
+            if r0 < 2 or r0 + h >= nrows or c0 < 2 or c0 + w >= ncols:
+                return False
+            for dy in range(h):
+                row_a = amap[r0 + dy]
+                for dx in range(w):
+                    t = row_a[c0 + dx]
+                    if t == TILE_EMPTY:
+                        continue
+                    if not p1_ok:
+                        return False
+                    if ((0x95 <= t <= 0xA9) or (0xE3 <= t <= 0xE8) or
+                        t in (0xEB, 0xED, TILE_SPRING) or
+                        (0xF2 <= t <= 0xF5) or (0x8F <= t <= 0x92)):
+                        return False
+            return True
+
+        def _pt_wrap_ok(r0: int, c0: int, w: int, h: int, p1_ok: bool) -> bool:
+            if r0 >= 30 and not _pt_rect_check(r0 - 30, c0, w, h, p1_ok):
+                return False
+            if r0 + 30 < nrows and not _pt_rect_check(r0 + 30, c0, w, h, p1_ok):
+                return False
+            if r0 >= 60 and not _pt_rect_check(r0 - 60, c0, w, h, p1_ok):
+                return False
+            if r0 + 60 < nrows and not _pt_rect_check(r0 + 60, c0, w, h, p1_ok):
+                return False
+            return True
+
+        _PT_PAL6 = ((1,0,0xFE),(2,0,0xFE),(4,0,0xEC),(0,1,0xEC),(1,1,0xFF),(2,1,0xFF),(3,1,0xEE),(4,1,0xEC),(5,1,0xEE))
+        _PT_PAL4 = ((1,0,0xFE),(0,1,0xEC),(1,1,0xFF),(2,1,0xEE),(3,1,0xEC))
+        _PT_RAYS = ((1,1,0xE9),(2,1,0xEA),(2,0,0xE9),(3,0,0xEA))
+        _PT_EDEN4 = ((0,0,0xF2),(1,0,0xF3),(2,0,0xF2),(3,0,0xF3),(0,1,0xF4),(1,1,0xF5),(2,1,0xF4),(3,1,0xF5))
+        _PT_EDEN2 = ((0,0,0xF2),(1,0,0xF3),(0,1,0xF4),(1,1,0xF5))
+        _PT_MTN6 = ((2,0,0xFA),(3,0,0xFB),(0,1,0xFC),(1,1,0xFA),(2,1,0xFB),(3,1,0xFD),(4,1,0xFA),(5,1,0xFD))
+        _PT_MTN4 = ((0,0,0xFC),(1,0,0xFA),(2,0,0xFB),(3,0,0xFD))
+        _PT_CLD2 = ((0,0,0xE3),(1,0,0xE4),(2,0,0xE4),(3,0,0xE5),(0,1,0xE6),(1,1,0xE7),(2,1,0xE7),(3,1,0xE8))
+        _PT_CLD1 = ((0,0,0xE3),(1,0,0xE4),(2,0,0xE4),(3,0,0xE5))
+        _PT_RBOW = ((0,0,0xC9),(1,0,0xCA),(2,0,0xCB),(3,0,0xCC))
+        _PT_ISLE = ((0,0,0xEB),(1,0,0xEB),(2,0,0xED),(3,0,0xEB))
+
+        # Pass T1 (2 sub-passes: Pal 1 landmarks first, then Pal 2/3 Trees & Eden Hedges!)
+        for subp in (0, 1):
+            for r in range(6, nrows - 1):
+                even_sr = (((r + ARENA_ROW_OFF) % 30) & 1) == 0
+                c_lim = boss_col if (not has_portal and boss_col > 8 and r < 18) else ncols
+                c = (4 + ((r & 3) << 1)) & 0xFE
+                while c + 6 < c_lim:
+                    if (_pt_is_gnd(amap[r][c]) and _pt_is_gnd(amap[r][c + 1]) and
+                        _pt_is_gnd(amap[r][c + 2]) and _pt_is_gnd(amap[r][c + 3]) and
+                        _pt_rect_check(r - 2, c, 4, 2, False)):
+                        wide6 = (
+                            c + 8 < c_lim and
+                            _pt_is_gnd(amap[r][c + 4]) and _pt_is_gnd(amap[r][c + 5]) and
+                            _pt_rect_check(r - 2, c + 4, 2, 2, False)
+                        )
+                        kind = ((c >> 2) + r) & 3
+                        if subp == 0:
+                            if kind == 1:
+                                if wide6:
+                                    _pt_stamp(_PT_PAL6, r - 2, c, 1, 1, "b14:para_palace")
+                                    if r >= 6 and _pt_rect_check(r - 4, c + 2, 4, 2, False):
+                                        _pt_stamp(_PT_RAYS, r - 4, c + 2, 1, 1, "b14:para_sunbeam")
+                                    c += 10
+                                else:
+                                    _pt_stamp(_PT_PAL4, r - 2, c, 1, 1, "b14:para_palace")
+                                    c += 8
+                                continue
+                            elif kind == 3:
+                                if wide6:
+                                    _pt_stamp(_PT_MTN6, r - 2, c, 1, 1, "b14:para_mtn")
+                                    c += 10
+                                else:
+                                    _pt_stamp(_PT_MTN4, r - 1, c, 1, 1, "b14:para_mtn")
+                                    c += 8
+                                continue
+                        else:
+                            ok_tree = (
+                                (_pt_rect_check(r - 4, c, 4, 4, False) and _pt_wrap_ok(r - 4, c, 4, 4, False))
+                                if even_sr else
+                                (r >= 7 and _pt_rect_check(r - 5, c, 4, 5, False) and _pt_wrap_ok(r - 5, c, 4, 4, False))
+                            )
+                            ok_eden = even_sr and _pt_wrap_ok(r - 2, c, 4, 2, False)
+                            if kind == 0 and ok_tree:
+                                _pt_stamp(B12_TREE_CELLS, r - 4, c, 2, 2 if even_sr else None, "b14:para_tree")
+                                c += 8
+                                continue
+                            elif kind == 2 and ok_eden:
+                                _pt_stamp(_PT_EDEN4, r - 2, c, 3, 3, "b14:para_eden")
+                                if wide6 and _pt_wrap_ok(r - 2, c + 4, 2, 2, False):
+                                    _pt_stamp(_PT_EDEN2, r - 2, c + 4, 3, 3, "b14:para_eden")
+                                    c += 10
+                                else:
+                                    c += 8
+                                continue
+                            elif kind in (0, 2) and ok_tree:
+                                _pt_stamp(B12_TREE_CELLS, r - 4, c, 2, 2 if even_sr else None, "b14:para_tree")
+                                c += 8
+                                continue
+                            elif kind in (0, 2) and _pt_wrap_ok(r - 2, c, 4, 2, True):
+                                if kind == 0:
+                                    _pt_stamp(_PT_PAL4, r - 2, c, 1, 1, "b14:para_palace")
+                                else:
+                                    _pt_stamp(_PT_MTN4, r - 1, c, 1, 1, "b14:para_mtn")
+                                c += 8
+                                continue
+                    c += 2
+
+        # Pass T2: Lush Open-Sky Heaven Panorama
+        for r in range(4, nrows - 4, 6):
+            sr = (r + ARENA_ROW_OFF) % 30
+            r_al = r + 1 if (sr & 1) else r
+            c_lim = boss_col if (not has_portal and boss_col > 8 and r_al < 18) else ncols
+            c = (4 + (6 if (r_al & 4) else 0)) & 0xFE
+            while c + 6 < c_lim:
+                if _pt_rect_check(r_al, c, 4, 2, False):
+                    sk = ((c >> 2) + (r_al >> 1)) & 3
+                    w_ok = _pt_wrap_ok(r_al, c, 4, 2, False)
+                    if sk == 2 and w_ok:
+                        _pt_stamp(_PT_ISLE, r_al, c, 2, 2, "b14:para_island")
+                    elif sk == 1:
+                        if w_ok or _pt_wrap_ok(r_al, c, 4, 2, True):
+                            _pt_stamp(_PT_RBOW, r_al, c, 1, 1, "b14:para_rainbow")
+                    elif w_ok:
+                        _pt_stamp(_PT_CLD2 if sk == 0 else _PT_CLD1, r_al, c, 0, 0, "b14:para_cloud")
+                    elif _pt_wrap_ok(r_al, c, 4, 2, True):
+                        _pt_stamp(_PT_CLD2 if sk == 0 else _PT_CLD1, r_al, c, 1, 1, "b14:para_cloud")
+                c += 10
 
     # Bottom row 25 border rule from adv_load.c (legacy tilesets only; custom tilesets preserve row 25's exact palette)
     if not tall and nrows >= 26 and not is_custom_theme:

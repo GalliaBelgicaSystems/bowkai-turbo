@@ -75,15 +75,6 @@ static unsigned char b12_rect_clear(unsigned char r0, unsigned char c0, unsigned
     return 1;
 }
 
-static unsigned char b12_wrap_clear(unsigned char r0, unsigned char c0, unsigned char w, unsigned char h, unsigned char rows) {
-    if (!b12_tall) return 1;
-    if (r0 >= 30 && !b12_rect_clear((unsigned char)(r0 - 30), c0, w, h)) return 0;
-    if ((unsigned char)(r0 + 30) < rows && !b12_rect_clear((unsigned char)(r0 + 30), c0, w, h)) return 0;
-    if (r0 >= 60 && !b12_rect_clear((unsigned char)(r0 - 60), c0, w, h)) return 0;
-    if ((unsigned char)(r0 + 60) < rows && !b12_rect_clear((unsigned char)(r0 + 60), c0, w, h)) return 0;
-    return 1;
-}
-
 static const unsigned char b12_fuji_cells[] = {
     3,0,201, 4,0,202,
     3,1,203, 4,1,204, 5,1,205,
@@ -125,6 +116,8 @@ static const unsigned char b12_cls[32] = {
     0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 7, 7, 8, 8, 8, /* 0x00..0x0F: 0x0B/C=spike_lr(7), 0x0D/E/F=celeste(8) */
     1, 2, 2, 3, 5, 6, 2, 8,  4, 1, 2, 1, 2, 1, 2, 6  /* 0x10..0x1F: top(1), fill(2), bridge(3), crack(4), spkU(5), spkD/icicle(6), portal(8) */
 };
+
+static void adv_paint_para_tall_b12(unsigned char rows, unsigned char cols);
 
 static void b12_stamp_torii_chk(unsigned int cx_px, unsigned int cy_px, unsigned char rows, unsigned char cols);
 
@@ -365,7 +358,7 @@ static void adv_skin_ice_b12(unsigned char flags) {
             }
         }
     }
-    if (r_top_min <= r_top_max) {
+    if (!is_para && r_top_min <= r_top_max) {
         unsigned char c_end = (b12_lim > 8) ? (unsigned char)(b12_lim - 8) : 0;
         unsigned char r_s3 = (r_top_min >= 7) ? (unsigned char)(r_top_min | 1) : 7;
         unsigned char r_end = (r_top_max + 1 < rows - 2) ? (unsigned char)(r_top_max + 1) : (unsigned char)(rows - 2);
@@ -383,41 +376,6 @@ static void adv_skin_ice_b12(unsigned char flags) {
                     if (is_simple) {
                         if ((kind == 0 || kind == 2) && b12_rect_clear((unsigned char)(b12_rw - 4), c2, 4, 4)) {
                             b12_stamp_tbl(b12_tree_cells, (unsigned char)(b12_rw - 4), c2, 3);
-                            break;
-                        }
-                    } else if (is_para) {
-                        /* Tall Heaven / Paradise (Stages 10-12): Golden-Fruit Tree (Pal 2), Celestial Palace (Pal 1),
-                           Eden Flower Bushes (Pal 3), and Snow-Capped Golden Mountains (Pal 1). */
-                        unsigned char sr_p = (unsigned char)(b12_rw + ARENA_ROW_OFF);
-                        unsigned char even_sr;
-                        while (sr_p >= 30) sr_p = (unsigned char)(sr_p - 30);
-                        even_sr = (unsigned char)((sr_p & 1) == 0);
-                        if (kind == 0 && even_sr && b12_rect_clear((unsigned char)(b12_rw - 4), c2, 4, 4) &&
-                            b12_wrap_clear((unsigned char)(b12_rw - 4), c2, 4, 4, rows)) {
-                            b12_stamp_tbl(b12_tree_cells, (unsigned char)(b12_rw - 4), c2, 2);
-                            break;
-                        } else if (kind == 1 && b12_rect_clear((unsigned char)(b12_rw - 2), c2, 4, 2)) {
-                            b12_fl = 1;
-                            b12_px = (unsigned char)(c2 + 1); b12_py = (unsigned char)(b12_rw - 2); adv_cst_put_b12(0xFE);
-                            b12_px = c2; b12_py = (unsigned char)(b12_rw - 1); adv_cst_put_b12(0xEC);
-                            b12_px++; adv_cst_put_b12(0xFF);
-                            b12_px++; adv_cst_put_b12(0xEE);
-                            b12_px++; adv_cst_put_b12(0xEC);
-                            break;
-                        } else if (kind == 2 && even_sr && b12_rect_clear((unsigned char)(b12_rw - 2), c2, 4, 2) &&
-                            b12_wrap_clear((unsigned char)(b12_rw - 2), c2, 4, 2, rows)) {
-                            b12_fl = 3;
-                            b12_px = c2; b12_py = (unsigned char)(b12_rw - 1); adv_cst_put_b12(0xF2);
-                            b12_px++; adv_cst_put_b12(0xF3);
-                            b12_px++; adv_cst_put_b12(0xF2);
-                            b12_px++; adv_cst_put_b12(0xF3);
-                            break;
-                        } else if (b12_rect_clear((unsigned char)(b12_rw - 2), c2, 4, 2)) {
-                            b12_fl = 1;
-                            b12_px = c2; b12_py = (unsigned char)(b12_rw - 1); adv_cst_put_b12(0xFC);
-                            b12_px++; adv_cst_put_b12(0xFA);
-                            b12_px++; adv_cst_put_b12(0xFB);
-                            b12_px++; adv_cst_put_b12(0xFD);
                             break;
                         }
                     } else if (is_ice || is_hell) {
@@ -472,45 +430,222 @@ static void adv_skin_ice_b12(unsigned char flags) {
             }
         }
     }
-    if (is_para && b12_tall) {
-        /* Tall Paradise Open-Sky Accents: Fluffy Cyan Sky Clouds (Pal 0), Golden Rainbows (Pal 1),
-           and Floating Emerald+Gold Pagoda Islands (Pal 2) on clean 2x2-aligned open sky pockets! */
-        for (b12_rw = 5; (unsigned char)(b12_rw + 4) < rows; b12_rw = (unsigned char)(b12_rw + 10)) {
-            unsigned char sr_s = (unsigned char)(b12_rw + ARENA_ROW_OFF);
-            unsigned char r_al = b12_rw;
-            while (sr_s >= 30) sr_s = (unsigned char)(sr_s - 30);
-            if (sr_s & 1) r_al++;
-            for (b12_c = 6; (unsigned char)(b12_c + 8) < cols; b12_c = (unsigned char)(b12_c + 18)) {
-                unsigned char c2 = (unsigned char)(b12_c & 0xFE);
-                unsigned char sk = (unsigned char)(((c2 >> 3) + (r_al >> 2)) % 3);
-                if (!b12_rect_clear(r_al, c2, 4, 2)) continue;
-                if (sk != 1 && !b12_wrap_clear(r_al, c2, 4, 2, rows)) sk = 1;
-                if (sk == 0) {
-                    b12_fl = 0;
-                    b12_px = c2; b12_py = r_al; adv_cst_put_b12(0xE3);
-                    b12_px++; adv_cst_put_b12(0xE4);
-                    b12_px++; adv_cst_put_b12(0xE4);
-                    b12_px++; adv_cst_put_b12(0xE5);
-                } else if (sk == 1) {
-                    b12_fl = 1;
-                    b12_px = c2; b12_py = r_al; adv_cst_put_b12(0xC9);
-                    b12_px++; adv_cst_put_b12(0xCA);
-                    b12_px++; adv_cst_put_b12(0xCB);
-                    b12_px++; adv_cst_put_b12(0xCC);
-                } else {
-                    b12_fl = 2;
-                    b12_px = (unsigned char)(c2 + 1); b12_py = r_al; adv_cst_put_b12(0xEB);
-                    b12_px++; adv_cst_put_b12(0xED);
-                }
-            }
-        }
-    }
     }
 
     /* Pass 4: Stamp Torii Checkpoint gates at chk1, chk2, chk3 (with blinking lantern cell at center-base) */
     b12_stamp_torii_chk(adv.chk_x, adv.chk_y, rows, cols);
     b12_stamp_torii_chk(adv.chk2_x, adv.chk2_y, rows, cols);
     b12_stamp_torii_chk(adv_chk3_x, adv_chk3_y, rows, cols);
+
+    /* Pass 5: Lush Multi-Deck Tall Heaven / Paradise Scenery (Stages 10-12, after Torii checkpoints!) */
+    if (is_para && b12_tall && do_scenery) {
+        adv_paint_para_tall_b12(rows, cols);
+    }
+}
+
+static const unsigned char b12_tbl_pal6[] = {
+    1,0,0xFE, 2,0,0xFE, 4,0,0xEC,
+    0,1,0xEC, 1,1,0xFF, 2,1,0xFF, 3,1,0xEE, 4,1,0xEC, 5,1,0xEE, 255
+};
+static const unsigned char b12_tbl_pal4[] = {
+    1,0,0xFE,
+    0,1,0xEC, 1,1,0xFF, 2,1,0xEE, 3,1,0xEC, 255
+};
+static const unsigned char b12_tbl_rays[] = {
+    1,1,0xE9, 2,1,0xEA, 2,0,0xE9, 3,0,0xEA, 255
+};
+static const unsigned char b12_tbl_eden4[] = {
+    0,0,0xF2, 1,0,0xF3, 2,0,0xF2, 3,0,0xF3,
+    0,1,0xF4, 1,1,0xF5, 2,1,0xF4, 3,1,0xF5, 255
+};
+static const unsigned char b12_tbl_eden2[] = {
+    0,0,0xF2, 1,0,0xF3, 0,1,0xF4, 1,1,0xF5, 255
+};
+static const unsigned char b12_tbl_mtn6[] = {
+    2,0,0xFA, 3,0,0xFB,
+    0,1,0xFC, 1,1,0xFA, 2,1,0xFB, 3,1,0xFD, 4,1,0xFA, 5,1,0xFD, 255
+};
+static const unsigned char b12_tbl_mtn4[] = {
+    0,0,0xFC, 1,0,0xFA, 2,0,0xFB, 3,0,0xFD, 255
+};
+static const unsigned char b12_tbl_cld2[] = {
+    0,0,0xE3, 1,0,0xE4, 2,0,0xE4, 3,0,0xE5,
+    0,1,0xE6, 1,1,0xE7, 2,1,0xE7, 3,1,0xE8, 255
+};
+static const unsigned char b12_tbl_cld1[] = {
+    0,0,0xE3, 1,0,0xE4, 2,0,0xE4, 3,0,0xE5, 255
+};
+static const unsigned char b12_tbl_rbow[] = {
+    0,0,0xC9, 1,0,0xCA, 2,0,0xCB, 3,0,0xCC, 255
+};
+static const unsigned char b12_tbl_isle[] = {
+    0,0,0xEB, 1,0,0xEB, 2,0,0xED, 3,0,0xEB, 255
+};
+
+static unsigned char b12_pr, b12_pc, b12_pp, b12_pp3;
+
+static void b12_p_stamp(const unsigned char *tbl) {
+    unsigned char rr, cc, p;
+    while (*tbl != 255) {
+        cc = (unsigned char)(b12_pc + tbl[0]);
+        rr = (unsigned char)(b12_pr + tbl[1]);
+        b12_idx = ADV_ROW_OFF(rr, adv.rows, adv.cols) + cc;
+        if (arena_map[b12_idx] == TILE_EMPTY) {
+            arena_map[b12_idx] = tbl[2];
+            p = (tbl[1] == 3) ? b12_pp3 : b12_pp;
+            if (p != 0xFF) b12_set_attr_rc(rr, cc, p);
+        }
+        tbl += 3;
+    }
+}
+
+static unsigned char b12_p_rect(unsigned char r0, unsigned char c0, unsigned char w, unsigned char h, unsigned char p1_ok) {
+    unsigned char *p;
+    unsigned char t;
+    if (r0 < 2 || (unsigned int)r0 + h >= adv.rows || c0 < 2 || (unsigned int)c0 + w >= adv.cols) return 0;
+    p = arena_map + ADV_ROW_OFF(r0, adv.rows, adv.cols) + c0;
+    for (b12_dy = 0; b12_dy < h; b12_dy++) {
+        for (b12_dx = 0; b12_dx < w; b12_dx++) {
+            t = p[b12_dx];
+            if (t == TILE_EMPTY) continue;
+            if (!p1_ok) return 0;
+            if ((t >= 0x95 && t <= 0xA9) || (t >= 0xE3 && t <= 0xE8) ||
+                t == 0xEB || t == 0xED || (t >= 0xF2 && t <= 0xF5) ||
+                (t >= 0x8F && t <= 0x92) || t == TILE_SPRING) return 0;
+        }
+        p += b12_stride;
+    }
+    return 1;
+}
+
+static unsigned char b12_p_wrap(unsigned char r0, unsigned char c0, unsigned char w, unsigned char h, unsigned char p1_ok) {
+    unsigned char rows = adv.rows;
+    if (r0 >= 30 && !b12_p_rect((unsigned char)(r0 - 30), c0, w, h, p1_ok)) return 0;
+    if ((unsigned char)(r0 + 30) < rows && !b12_p_rect((unsigned char)(r0 + 30), c0, w, h, p1_ok)) return 0;
+    if (r0 >= 60 && !b12_p_rect((unsigned char)(r0 - 60), c0, w, h, p1_ok)) return 0;
+    if ((unsigned char)(r0 + 60) < rows && !b12_p_rect((unsigned char)(r0 + 60), c0, w, h, p1_ok)) return 0;
+    return 1;
+}
+
+static void adv_paint_para_tall_b12(unsigned char rows, unsigned char cols) {
+    unsigned char pass, r, c, c_lim, sr, even_sr, kind, wide6, ok_tree, ok_eden, sk, r_al, w_ok;
+    for (pass = 0; pass < 2; pass++) {
+        for (r = 6; (unsigned char)(r + 1) < rows; r++) {
+            sr = (unsigned char)(r + ARENA_ROW_OFF);
+            while (sr >= 30) sr = (unsigned char)(sr - 30);
+            even_sr = (unsigned char)((sr & 1) == 0);
+            c_lim = (!adv.has_portal && adv.boss_col > 8 && r < 18) ? adv.boss_col : cols;
+            b12_rp = arena_map + ADV_ROW_OFF(r, rows, cols);
+            c = (unsigned char)((4 + ((r & 3) << 1)) & 0xFE);
+            while ((unsigned char)(c + 6) < c_lim) {
+                if (B12_IS_ICE_GND(b12_rp[c]) && B12_IS_ICE_GND(b12_rp[c + 1]) &&
+                    B12_IS_ICE_GND(b12_rp[c + 2]) && B12_IS_ICE_GND(b12_rp[c + 3]) &&
+                    b12_p_rect((unsigned char)(r - 2), c, 4, 2, 0)) {
+                    wide6 = (unsigned char)((unsigned char)(c + 8) < c_lim &&
+                            B12_IS_ICE_GND(b12_rp[c + 4]) && B12_IS_ICE_GND(b12_rp[c + 5]) &&
+                            b12_p_rect((unsigned char)(r - 2), (unsigned char)(c + 4), 2, 2, 0));
+                    kind = (unsigned char)(((c >> 2) + r) & 3);
+                    if (pass == 0) {
+                        if (kind == 1) {
+                            b12_pr = (unsigned char)(r - 2); b12_pc = c; b12_pp = 4; b12_pp3 = 4;
+                            if (wide6) {
+                                b12_p_stamp(b12_tbl_pal6);
+                                if (r >= 6 && b12_p_rect((unsigned char)(r - 4), (unsigned char)(c + 2), 4, 2, 0)) {
+                                    b12_pr = (unsigned char)(r - 4); b12_pc = (unsigned char)(c + 2);
+                                    b12_p_stamp(b12_tbl_rays);
+                                }
+                                c = (unsigned char)(c + 10);
+                            } else {
+                                b12_p_stamp(b12_tbl_pal4);
+                                c = (unsigned char)(c + 8);
+                            }
+                            continue;
+                        } else if (kind == 3) {
+                            b12_pc = c; b12_pp = 4; b12_pp3 = 4;
+                            if (wide6) {
+                                b12_pr = (unsigned char)(r - 2); b12_p_stamp(b12_tbl_mtn6);
+                                c = (unsigned char)(c + 10);
+                            } else {
+                                b12_pr = (unsigned char)(r - 1); b12_p_stamp(b12_tbl_mtn4);
+                                c = (unsigned char)(c + 8);
+                            }
+                            continue;
+                        }
+                    } else {
+                        ok_tree = even_sr
+                            ? (unsigned char)(b12_p_rect((unsigned char)(r - 4), c, 4, 4, 0) &&
+                                              b12_p_wrap((unsigned char)(r - 4), c, 4, 4, 0))
+                            : (unsigned char)(r >= 7 && b12_p_rect((unsigned char)(r - 5), c, 4, 5, 0) &&
+                                              b12_p_wrap((unsigned char)(r - 5), c, 4, 4, 0));
+                        ok_eden = (unsigned char)(even_sr && b12_p_wrap((unsigned char)(r - 2), c, 4, 2, 0));
+                        if (kind == 0 && ok_tree) {
+                            b12_pr = (unsigned char)(r - 4); b12_pc = c;
+                            b12_pp = 8; b12_pp3 = even_sr ? 8 : 0xFF;
+                            b12_p_stamp(b12_tree_cells);
+                            c = (unsigned char)(c + 8);
+                            continue;
+                        } else if (kind == 2 && ok_eden) {
+                            b12_pr = (unsigned char)(r - 2); b12_pc = c; b12_pp = 12; b12_pp3 = 12;
+                            b12_p_stamp(b12_tbl_eden4);
+                            if (wide6 && b12_p_wrap((unsigned char)(r - 2), (unsigned char)(c + 4), 2, 2, 0)) {
+                                b12_pc = (unsigned char)(c + 4); b12_p_stamp(b12_tbl_eden2);
+                                c = (unsigned char)(c + 10);
+                            } else {
+                                c = (unsigned char)(c + 8);
+                            }
+                            continue;
+                        } else if ((kind == 0 || kind == 2) && ok_tree) {
+                            b12_pr = (unsigned char)(r - 4); b12_pc = c;
+                            b12_pp = 8; b12_pp3 = even_sr ? 8 : 0xFF;
+                            b12_p_stamp(b12_tree_cells);
+                            c = (unsigned char)(c + 8);
+                            continue;
+                        } else if ((kind == 0 || kind == 2) && b12_p_wrap((unsigned char)(r - 2), c, 4, 2, 1)) {
+                            b12_pc = c; b12_pp = 4; b12_pp3 = 4;
+                            if (kind == 0) {
+                                b12_pr = (unsigned char)(r - 2); b12_p_stamp(b12_tbl_pal4);
+                            } else {
+                                b12_pr = (unsigned char)(r - 1); b12_p_stamp(b12_tbl_mtn4);
+                            }
+                            c = (unsigned char)(c + 8);
+                            continue;
+                        }
+                    }
+                }
+                c = (unsigned char)(c + 2);
+            }
+        }
+    }
+
+    for (r = 4; (unsigned char)(r + 4) < rows; r = (unsigned char)(r + 6)) {
+        sr = (unsigned char)(r + ARENA_ROW_OFF);
+        r_al = r;
+        while (sr >= 30) sr = (unsigned char)(sr - 30);
+        if (sr & 1) r_al++;
+        c_lim = (!adv.has_portal && adv.boss_col > 8 && r_al < 18) ? adv.boss_col : cols;
+        c = (unsigned char)((4 + ((r_al & 4) ? 6 : 0)) & 0xFE);
+        while ((unsigned char)(c + 6) < c_lim) {
+            if (b12_p_rect(r_al, c, 4, 2, 0)) {
+                sk = (unsigned char)(((c >> 2) + (r_al >> 1)) & 3);
+                w_ok = b12_p_wrap(r_al, c, 4, 2, 0);
+                b12_pr = r_al; b12_pc = c;
+                if (sk == 2 && w_ok) {
+                    b12_pp = 8; b12_pp3 = 8; b12_p_stamp(b12_tbl_isle);
+                } else if (sk == 1) {
+                    if (w_ok || b12_p_wrap(r_al, c, 4, 2, 1)) {
+                        b12_pp = 4; b12_pp3 = 4; b12_p_stamp(b12_tbl_rbow);
+                    }
+                } else if (w_ok) {
+                    b12_pp = 0; b12_pp3 = 0;
+                    b12_p_stamp((sk == 0) ? b12_tbl_cld2 : b12_tbl_cld1);
+                } else if (b12_p_wrap(r_al, c, 4, 2, 1)) {
+                    b12_pp = 4; b12_pp3 = 4;
+                    b12_p_stamp((sk == 0) ? b12_tbl_cld2 : b12_tbl_cld1);
+                }
+            }
+            c = (unsigned char)(c + 10);
+        }
+    }
 }
 
 static void b12_stamp_torii_chk(unsigned int cx_px, unsigned int cy_px, unsigned char rows, unsigned char cols) {

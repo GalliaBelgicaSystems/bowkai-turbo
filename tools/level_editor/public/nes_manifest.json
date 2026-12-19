@@ -5050,15 +5050,9 @@
       "id": "japan_ice_biome",
       "name": "Japan Ice Biome",
       "chr0": 51,
-      "defaultSky": "0x21",
+      "defaultSky": "0x11",
       "hasScenery": true,
       "palettes": [
-        [
-          17,
-          1,
-          44,
-          48
-        ],
         [
           17,
           1,
@@ -5067,14 +5061,20 @@
         ],
         [
           17,
-          15,
-          0,
-          49
+          1,
+          28,
+          48
         ],
         [
           17,
-          2,
-          34,
+          11,
+          28,
+          48
+        ],
+        [
+          17,
+          23,
+          39,
           48
         ]
       ],
@@ -5204,7 +5204,7 @@
           "name": "ground_2",
           "w": 2,
           "h": 2,
-          "defaultPal": 2,
+          "defaultPal": 1,
           "role": "solid",
           "parallax": false,
           "coreTarget": null,
@@ -5362,7 +5362,7 @@
           "name": "brick wall",
           "w": 2,
           "h": 2,
-          "defaultPal": 2,
+          "defaultPal": 3,
           "role": "breakable",
           "parallax": false,
           "coreTarget": null,
@@ -5394,7 +5394,7 @@
           "name": "ladder",
           "w": 2,
           "h": 2,
-          "defaultPal": 2,
+          "defaultPal": 3,
           "role": "ladder",
           "parallax": false,
           "coreTarget": null,
@@ -5426,7 +5426,7 @@
           "name": "big cherry tree",
           "w": 4,
           "h": 4,
-          "defaultPal": 3,
+          "defaultPal": 0,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
@@ -5508,7 +5508,7 @@
           "name": "big torii",
           "w": 3,
           "h": 3,
-          "defaultPal": 2,
+          "defaultPal": 3,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
@@ -5555,7 +5555,7 @@
           "name": "big torii flame 1",
           "w": 3,
           "h": 3,
-          "defaultPal": 2,
+          "defaultPal": 3,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
@@ -5607,7 +5607,7 @@
           "name": "big torii flame 2",
           "w": 3,
           "h": 3,
-          "defaultPal": 2,
+          "defaultPal": 3,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
@@ -5659,7 +5659,7 @@
           "name": "big torii flame 3",
           "w": 3,
           "h": 3,
-          "defaultPal": 2,
+          "defaultPal": 3,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
@@ -5711,7 +5711,7 @@
           "name": "big torii flame 4",
           "w": 3,
           "h": 3,
-          "defaultPal": 2,
+          "defaultPal": 3,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
@@ -5763,7 +5763,7 @@
           "name": "cloud_1_way_05",
           "w": 4,
           "h": 3,
-          "defaultPal": 0,
+          "defaultPal": 3,
           "role": "oneway",
           "parallax": false,
           "coreTarget": null,
@@ -6374,7 +6374,7 @@
           "name": "torii-gate",
           "w": 1,
           "h": 1,
-          "defaultPal": 2,
+          "defaultPal": 3,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
@@ -6391,7 +6391,7 @@
           "name": "small-house",
           "w": 1,
           "h": 1,
-          "defaultPal": 2,
+          "defaultPal": 0,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
@@ -6408,7 +6408,7 @@
           "name": "small-cherry-tree",
           "w": 1,
           "h": 1,
-          "defaultPal": 3,
+          "defaultPal": 0,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
@@ -6425,7 +6425,7 @@
           "name": "pagoda",
           "w": 1,
           "h": 1,
-          "defaultPal": 2,
+          "defaultPal": 0,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
@@ -6502,6 +6502,267 @@
               0,
               0,
               241
+            ]
+          ]
+        },
+        {
+          "id": "dpad_right",
+          "name": "dpad right",
+          "w": 3,
+          "h": 3,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              1,
+              0,
+              242
+            ],
+            [
+              2,
+              0,
+              247
+            ],
+            [
+              0,
+              1,
+              243
+            ],
+            [
+              1,
+              1,
+              244
+            ],
+            [
+              2,
+              1,
+              245
+            ],
+            [
+              1,
+              2,
+              246
+            ],
+            [
+              2,
+              2,
+              248
+            ]
+          ]
+        },
+        {
+          "id": "btn_b",
+          "name": "button B",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              249
+            ],
+            [
+              1,
+              0,
+              250
+            ],
+            [
+              0,
+              1,
+              251
+            ],
+            [
+              1,
+              1,
+              252
+            ]
+          ]
+        },
+        {
+          "id": "btn_a_press",
+          "name": "button A press",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 3,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              253
+            ],
+            [
+              1,
+              0,
+              254
+            ],
+            [
+              0,
+              1,
+              255
+            ],
+            [
+              1,
+              1,
+              91
+            ]
+          ]
+        },
+        {
+          "id": "portal_vortex",
+          "name": "Portal Vortex (2x2)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              92
+            ],
+            [
+              1,
+              0,
+              93
+            ],
+            [
+              0,
+              1,
+              94
+            ],
+            [
+              1,
+              1,
+              95
+            ]
+          ]
+        },
+        {
+          "id": "ice_pine_forest",
+          "name": "Snowy Pine Forest (2x2)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              242
+            ],
+            [
+              1,
+              0,
+              243
+            ],
+            [
+              0,
+              1,
+              244
+            ],
+            [
+              1,
+              1,
+              245
+            ]
+          ]
+        },
+        {
+          "id": "ice_frozen_lake",
+          "name": "Frozen Lake (2x2)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              246
+            ],
+            [
+              1,
+              0,
+              247
+            ],
+            [
+              0,
+              1,
+              248
+            ],
+            [
+              1,
+              1,
+              249
+            ]
+          ]
+        },
+        {
+          "id": "ice_alps_peaks",
+          "name": "Snowy Alps Peaks (4x1)",
+          "w": 4,
+          "h": 1,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              252
+            ],
+            [
+              1,
+              0,
+              250
+            ],
+            [
+              2,
+              0,
+              251
+            ],
+            [
+              3,
+              0,
+              253
+            ]
+          ]
+        },
+        {
+          "id": "ice_snow_pagoda",
+          "name": "Snow Pagoda (1x2)",
+          "w": 1,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              254
+            ],
+            [
+              0,
+              1,
+              255
             ]
           ]
         }

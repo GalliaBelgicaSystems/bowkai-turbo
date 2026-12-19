@@ -578,23 +578,23 @@ static const unsigned char adv_bg_pals[ADV_STAGE_COUNT][16] = {
         0x11, 0x01, 0x1C, 0x30,
         0x11, 0x0F, 0x27, 0x30
     },
-    {   /* Stage 4: Ice Biome I — Arctic Indigo Dusk (sky 0x02; Pal0=glossy ice/Fuji, Pal1=snow ground/slopes, Pal2=frosted slate walls, Pal3=Torii/trees/pagoda) */
-        0x02, 0x01, 0x2C, 0x30,
-        0x02, 0x11, 0x21, 0x30,
-        0x02, 0x0F, 0x00, 0x21,
-        0x02, 0x0C, 0x22, 0x30
+    {   /* Stage 4: Ice Biome I — Arctic Indigo Dusk (sky 0x02; Pal0=HUD/Alps/lake/frosted Sakura, Pal1=snow+crystal ice+slopes+spikes, Pal2=snow pine forest, Pal3=warm frosted wood/brick/crumble/Torii/spring) */
+        0x02, 0x01, 0x21, 0x30,
+        0x02, 0x01, 0x1C, 0x30,
+        0x02, 0x0B, 0x1C, 0x30,
+        0x02, 0x17, 0x27, 0x30
     },
-    {   /* Stage 5: Ice Biome II — Glacial Winter Day (sky 0x11; Pal0=glossy ice/Fuji, Pal1=snow ground/slopes, Pal2=frosted slate walls, Pal3=Torii/trees/pagoda/HUD) */
-        0x11, 0x01, 0x2C, 0x30,
+    {   /* Stage 5: Ice Biome II — Glacial Winter Day (sky 0x11; Pal0=HUD/Alps/lake/frosted Sakura, Pal1=snow+crystal ice+slopes+spikes, Pal2=snow pine forest, Pal3=warm frosted wood/brick/crumble/Torii/spring) */
         0x11, 0x01, 0x21, 0x30,
-        0x11, 0x0F, 0x00, 0x31,
-        0x11, 0x02, 0x22, 0x30
+        0x11, 0x01, 0x1C, 0x30,
+        0x11, 0x0B, 0x1C, 0x30,
+        0x11, 0x17, 0x27, 0x30
     },
-    {   /* Stage 6: Ice Biome III — High Alpine Snow Sky (sky 0x21; Pal0=glossy ice/Fuji, Pal1=snow ground/slopes, Pal2=frosted stone walls, Pal3=Torii/trees/pagoda) */
-        0x21, 0x01, 0x2C, 0x30,
-        0x21, 0x02, 0x11, 0x30,
-        0x21, 0x00, 0x10, 0x30,
-        0x21, 0x01, 0x12, 0x30
+    {   /* Stage 6: Ice Biome III — High Alpine Snow Sky (sky 0x21; Pal0=Alps/clouds/frosted Sakura w/ 0x11 shadow, Pal1=snow+crystal ice+slopes+spikes, Pal2=snow pine forest, Pal3=warm frosted wood/brick/crumble/Torii/spring) */
+        0x21, 0x01, 0x11, 0x30,
+        0x21, 0x01, 0x1C, 0x30,
+        0x21, 0x0B, 0x1C, 0x30,
+        0x21, 0x17, 0x27, 0x30
     },
     {   /* Stage 7: Hell Biome I — Obsidian Caldera Night (sky 0x0F; red/brownish magma + Gashadokuro Pal 3 bone-white) */
         0x0F, 0x06, 0x16, 0x27,

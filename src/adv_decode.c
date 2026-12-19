@@ -30,7 +30,7 @@ void adv_decode_rle_fixed(unsigned char stage, unsigned char zone) {
     }
     mmc1_set_bank(12);
     adv_apply_custom_stamps_b12();
-    if (adv_custom_chr & 2) {
+    if ((adv_custom_chr & 6) == 2) {
         mmc1_set_bank(13);
         adv_b13_dispatch(4);
     }

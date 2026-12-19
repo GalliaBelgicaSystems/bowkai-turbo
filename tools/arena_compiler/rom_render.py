@@ -347,6 +347,7 @@ def _adv_skin_custom_b12(
     checkpoints,
     do_scenery: bool = True,
     is_simple: bool = False,
+    is_ice: bool = False,
     wanted_pal=None,
     cell_src=None,
 ):
@@ -369,7 +370,7 @@ def _adv_skin_custom_b12(
             cell_src[py][px] = ""
 
     def is_ice_gnd(x: int) -> bool:
-        return (0x60 <= x <= 0x66) or x == TILE_ICE
+        return (0x60 <= x <= 0x67) or x == TILE_ICE
 
     def cst_put(py: int, px: int, tid: int, fl: int, src: str = "b12:scenery"):
         if px < 0 or px >= ncols or py < 0 or py >= nrows:
@@ -418,10 +419,25 @@ def _adv_skin_custom_b12(
                         else:
                             row[c] = 0x61 if (c & 1) else 0x60
                         lt = 0x60
+                        pal = 2
                         note_cell(rw, c, 2, "fill:%")
+                    elif is_ice:
+                        row[c] = (0x67 if (c & 1) else 0x66) if (rw & 1) else (0x65 if (c & 1) else 0x64)
+                        lt = 0x64
+                        pal = 1
+                        note_cell(rw, c, 1, "fill:%")
+                        if c & 1:
+                            if lpal == 1:
+                                continue
+                        elif odd_sr and rw > 0:
+                            rt = amap[rw - 1][c]
+                            if 0x60 <= rt <= 0x67:
+                                lpal = 1
+                                continue
                     else:
                         row[c] = f1 if (c & 1) else f0
                         lt = 0x64
+                        pal = 2
                         note_cell(rw, c, 2, "fill:%")
                         if c & 1:
                             if lpal == 2:
@@ -431,7 +447,6 @@ def _adv_skin_custom_b12(
                             if 0x64 <= rt <= 0x66:
                                 lpal = 2
                                 continue
-                    pal = 2
                 elif cls == 1:
                     if rw < r_top_min:
                         r_top_min = rw
@@ -463,17 +478,18 @@ def _adv_skin_custom_b12(
                         t0 = 2 if (c & 1) else 1
                     row[c] = 0x6D + t0
                     lt = row[c]
-                    pal = 2 if is_simple else 0
+                    pal = 3 if is_ice else (2 if is_simple else 0)
                     note_cell(rw, c, pal, "bridge:-")
                     if not is_simple and rw + 1 < nrows and not amap[rw + 1][c]:
-                        amap[rw + 1][c] = 0xAE + t0
-                        set_pal(rw + 1, c, pal)
-                        note_cell(rw + 1, c, pal, "bridge_under:-")
+                        if not is_ice or not odd_sr or rw + 2 >= nrows or not amap[rw + 2][c]:
+                            amap[rw + 1][c] = 0xAE + t0
+                            set_pal(rw + 1, c, pal)
+                            note_cell(rw + 1, c, pal, "bridge_under:-")
                 elif cls == 4:
                     row[c] = (0x6C if (c & 1) else 0x6B) if (rw & 1) else (0x6A if (c & 1) else 0x69)
                     lt = 0x69
-                    pal = 2
-                    note_cell(rw, c, 2, "cracked:*")
+                    pal = 3 if is_ice else 2
+                    note_cell(rw, c, pal, "cracked:*")
                 elif cls == 5:
                     row[c] = 0x8B
                     lt = 0x8B
@@ -490,10 +506,12 @@ def _adv_skin_custom_b12(
                     note_cell(rw, c, pal, "spike_lr")
                 elif cls == 8:
                     lt = t
-                    if is_simple and t == TILE_PORTAL:
+                    if (is_simple or (is_ice and not tall)) and t == TILE_PORTAL:
                         pal = 0
-                    elif is_simple and t == TILE_SPRING:
+                    elif (is_simple or is_ice) and t == TILE_SPRING:
                         pal = 3
+                    elif is_ice:
+                        pal = 3 if t == TILE_CRUMBLE else (1 if t == TILE_ICE else 0)
                     else:
                         pal = 2 if (is_simple and t == TILE_CRUMBLE) else 0
                     lbl8 = {
@@ -553,7 +571,7 @@ def _adv_skin_custom_b12(
                     note_cell(rw, c, spal, "b12:slope_dn")
 
     # Pass 3: 2x2 attribute-aligned scenery (Fuji/volcano, distant mountains, trees, vignettes)
-    if do_scenery:
+    if do_scenery and not (is_ice and not tall):
         if not tall and not is_simple:
             c_end = min(224, (b12_lim - 12) if b12_lim > 12 else 0)
             for c in range(10, c_end, 20):
@@ -588,6 +606,23 @@ def _adv_skin_custom_b12(
                         if is_simple:
                             if kind in (0, 2) and rect_clear(rw - 4, c2, 4, 4):
                                 stamp_tbl(B12_TREE_CELLS, rw - 4, c2, 3, "b12:tree")
+                                break
+                        elif is_ice:
+                            if kind == 0 and rect_clear(rw - 4, c2, 4, 4):
+                                stamp_tbl(B12_TREE_CELLS, rw - 4, c2, 0, "b12:tree")
+                                break
+                            elif kind in (1, 2) and rect_clear(rw - 2, c2, 4, 2):
+                                cst_put(rw - 2, c2 + 1, 0xFE, 0, "b12:pagoda")
+                                cst_put(rw - 1, c2, 0xEC, 0, "b12:cabin")
+                                cst_put(rw - 1, c2 + 1, 0xFF, 0, "b12:pagoda")
+                                cst_put(rw - 1, c2 + 2, 0xEE, 0, "b12:pagoda")
+                                cst_put(rw - 1, c2 + 3, 0xED, 0, "b12:tree_sm")
+                                break
+                            elif rect_clear(rw - 2, c2, 4, 2):
+                                cst_put(rw - 1, c2, 0xFC, 0, "b12:mtn")
+                                cst_put(rw - 1, c2 + 1, 0xFA, 0, "b12:mtn")
+                                cst_put(rw - 1, c2 + 2, 0xFB, 0, "b12:mtn")
+                                cst_put(rw - 1, c2 + 3, 0xFD, 0, "b12:mtn")
                                 break
                         elif kind == 0 and rect_clear(rw - 4, c2, 4, 4):
                             stamp_tbl(B12_TREE_CELLS, rw - 4, c2, 3, "b12:tree")
@@ -1233,6 +1268,7 @@ def simulate_adventure_stage(stage_data: dict):
             (stage_data.get("checkpoint"), stage_data.get("checkpoint2"), stage_data.get("checkpoint3")),
             do_scenery=do_scenery,
             is_simple=(bank >= 58),
+            is_ice=(bank == 51),
             wanted_pal=wanted_pal,
             cell_src=cell_src,
         )
@@ -1592,6 +1628,132 @@ def simulate_adventure_stage(stage_data: dict):
                         wanted_pal[25][c + dc] = 0
                         cell_src[25][c + dc] = "b12:v6_sea"
                 set_pal(25, c, 0)
+
+    elif is_custom_theme and bank == 51 and nrows == 26:
+        # Exact 1-to-1 mirror of adv_paint_ice_horizon_b13() in src/adv_celeste_b13.c
+        max_c = ncols & 0xFE
+
+        def _ice_2x2_empty(r0: int, c0: int) -> bool:
+            return (
+                amap[r0][c0] == 0 and amap[r0][c0 + 1] == 0 and
+                amap[r0 + 1][c0] == 0 and amap[r0 + 1][c0 + 1] == 0
+            )
+
+        def _ice_is_gnd(tv: int) -> bool:
+            return (0x60 <= tv <= 0x67) or tv == TILE_ICE
+
+        def _ice_put2x2(r0: int, c0: int, t4, pal_i: int, src_lbl: str):
+            amap[r0][c0] = t4[0]
+            amap[r0][c0 + 1] = t4[1]
+            amap[r0 + 1][c0] = t4[2]
+            amap[r0 + 1][c0 + 1] = t4[3]
+            set_pal(r0, c0, pal_i)
+            for dr in (0, 1):
+                for dc in (0, 1):
+                    if t4[dr * 2 + dc] != 0:
+                        wanted_pal[r0 + dr][c0 + dc] = pal_i
+                        cell_src[r0 + dr][c0 + dc] = src_lbl
+
+        # Pass I1: Snow-Dusted Pine Forest (Pal 2 in chasms; Pal 1 snowy spruces flush on r=22 ground)
+        for c in range(0, max_c, 2):
+            e21 = _ice_2x2_empty(21, c)
+            e23 = _ice_2x2_empty(23, c)
+            if e21:
+                _ice_put2x2(21, c, (0xF2, 0xF3, 0xF4, 0xF5), 2, "b13:ice_pine")
+                if e23:
+                    _ice_put2x2(23, c, (0xF4, 0xF5, 0xF5, 0xF4), 2, "b13:ice_pine")
+            else:
+                if e23:
+                    _ice_put2x2(23, c, (0xF2, 0xF3, 0xF4, 0xF5), 2, "b13:ice_pine")
+                if amap[21][c] == 0 and amap[21][c + 1] == 0 and _ice_is_gnd(amap[22][c]) and _ice_is_gnd(amap[22][c + 1]):
+                    amap[21][c] = 0xF2
+                    amap[21][c + 1] = 0xF3
+                    set_pal(21, c, 1)
+                    wanted_pal[21][c] = 1; cell_src[21][c] = "b13:ice_spruce"
+                    wanted_pal[21][c + 1] = 1; cell_src[21][c + 1] = "b13:ice_spruce"
+
+        # Pass I2: Gleaming Frozen Lake with Ice Floes (r=19..20, Pal 0)
+        for c in range(0, max_c, 2):
+            if _ice_2x2_empty(19, c):
+                _ice_put2x2(19, c, (0xF6, 0xF7, 0xF8, 0xF9), 0, "b13:ice_lake")
+
+        # Pass I3: Jagged Snow Alps & Snow-Covered Pagoda/Village resting flush on Frozen Lake (r=17..18, Pal 0)
+        c = 2
+        while c + 6 < max_c:
+            run = 0
+            while c + (run << 1) < max_c and run < 5 and amap[19][c + (run << 1)] == 0xF6 and _ice_2x2_empty(17, c + (run << 1)):
+                run += 1
+            if run >= 3:
+                ph = (c >> 3) & 3
+                if (ph & 1) == 0 and run >= 4:
+                    r17 = (0, 0, 0xFC, 0xFA, 0xFB, 0xFD, 0, 0)
+                    r18 = (0xFC, 0xFA, 0x01, 0x01, 0x01, 0x01, 0xFB, 0xFD)
+                    for i, tv in enumerate(r17):
+                        if tv:
+                            amap[17][c + i] = tv; wanted_pal[17][c + i] = 0; cell_src[17][c + i] = "b13:ice_alps"
+                    for i, tv in enumerate(r18):
+                        amap[18][c + i] = tv; wanted_pal[18][c + i] = 0; cell_src[18][c + i] = "b13:ice_alps"
+                    for i in range(0, 8, 2):
+                        set_pal(17, c + i, 0)
+                    c += 10
+                elif (ph & 1) == 0:
+                    r17 = (0, 0, 0xFC, 0xFA, 0xFD, 0)
+                    r18 = (0xFC, 0xFA, 0x01, 0x01, 0xFB, 0xFD)
+                    for i, tv in enumerate(r17):
+                        if tv:
+                            amap[17][c + i] = tv; wanted_pal[17][c + i] = 0; cell_src[17][c + i] = "b13:ice_alps"
+                    for i, tv in enumerate(r18):
+                        amap[18][c + i] = tv; wanted_pal[18][c + i] = 0; cell_src[18][c + i] = "b13:ice_alps"
+                    for i in range(0, 6, 2):
+                        set_pal(17, c + i, 0)
+                    c += 8
+                else:
+                    amap[17][c + 2] = 0xFE; wanted_pal[17][c + 2] = 0; cell_src[17][c + 2] = "b13:ice_vil"
+                    r18 = (0xED, 0xEC, 0xFF, 0xEE, 0xEC, 0xED)
+                    for i, tv in enumerate(r18):
+                        amap[18][c + i] = tv; wanted_pal[18][c + i] = 0; cell_src[18][c + i] = "b13:ice_vil"
+                    for i in range(0, 6, 2):
+                        set_pal(17, c + i, 0)
+                    c += 8
+            else:
+                c += 2
+
+        # Pass I4: High-Plateau Snowy Spruces (r=13 on r=14 Pal 1 ground) + Distant Alps/Village (r=11..12, Pal 0)
+        for c in range(0, max_c, 2):
+            if amap[13][c] == 0 and amap[13][c + 1] == 0 and _ice_is_gnd(amap[14][c]) and _ice_is_gnd(amap[14][c + 1]):
+                amap[13][c] = 0xF2; amap[13][c + 1] = 0xF3
+                set_pal(13, c, 1)
+                wanted_pal[13][c] = 1; cell_src[13][c] = "b13:ice_spruce"
+                wanted_pal[13][c + 1] = 1; cell_src[13][c + 1] = "b13:ice_spruce"
+        c = 4
+        while c + 6 < max_c:
+            run = 0
+            while c + (run << 1) < max_c and run < 3 and amap[13][c + (run << 1)] == 0xF2 and _ice_2x2_empty(11, c + (run << 1)):
+                run += 1
+            if run >= 3:
+                if (c >> 3) & 1:
+                    amap[11][c + 2] = 0xFE; wanted_pal[11][c + 2] = 0; cell_src[11][c + 2] = "b13:ice_vil"
+                    r12 = (0xED, 0xEC, 0xFF, 0xEE, 0xEC, 0xED)
+                else:
+                    r12 = (0xFC, 0xFA, 0xFB, 0xFA, 0xFB, 0xFD)
+                for i, tv in enumerate(r12):
+                    amap[12][c + i] = tv; wanted_pal[12][c + i] = 0; cell_src[12][c + i] = "b13:ice_alps"
+                for i in range(0, 6, 2):
+                    set_pal(11, c + i, 0)
+                c += 10
+            else:
+                c += 2
+
+        # Pass I5: Crisp Winter Clouds in High Sky (r=3..4 / r=5..6, Pal 0)
+        for c in range(6, max_c - 6, 18):
+            cld_r = 5 if ((c >> 4) & 1) else 3
+            if _ice_2x2_empty(cld_r, c) and _ice_2x2_empty(cld_r, c + 2):
+                for dc, tv in enumerate((0xE3, 0xE4, 0xE5)):
+                    amap[cld_r][c + dc] = tv
+                    wanted_pal[cld_r][c + dc] = 0
+                    cell_src[cld_r][c + dc] = "b13:ice_cloud"
+                set_pal(cld_r, c, 0)
+                set_pal(cld_r, c + 2, 0)
 
     # Bottom row 25 border rule from adv_load.c (legacy tilesets only; custom tilesets preserve row 25's exact palette)
     if not tall and nrows >= 26 and not is_custom_theme:

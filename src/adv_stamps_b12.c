@@ -466,27 +466,28 @@ static void adv_paint_ice_horizon_b12(void) {
     b12_tall = 0;
     max_c = (unsigned char)(adv.cols & 0xFE);
 
-    /* Pass I1: Snow-Dusted Pine Forest (Pal 2 in chasms; Pal 1 snowy spruces flush on r=22 ground) */
+    /* Pass I1: Bottom Horizon Layer — Gleaming Frozen Lake / Icy Water (r=21..24, Pal 0)
+       matching the Japan Biomes (water at bottom, forest on top, Alps on top of forest)! */
     for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
         unsigned char e21 = b12_2x2_empty(21, c);
         unsigned char e23 = b12_2x2_empty(23, c);
         if (e21) {
             p = arena_map + (21U << 8) + c;
-            p[0] = 0xF2; p[1] = 0xF3;
-            p[256] = 0xF4; p[257] = 0xF5;
-            b12_set_attr_rc(21, c, 8);
+            p[0] = 0xF6; p[1] = 0xF7;
+            p[256] = 0xF8; p[257] = 0xF9;
+            b12_set_attr_rc(21, c, 0);
             if (e23) {
                 p = arena_map + (23U << 8) + c;
-                p[0] = 0xF4; p[1] = 0xF5;
-                p[256] = 0xF5; p[257] = 0xF4;
-                b12_set_attr_rc(23, c, 8);
+                p[0] = 0xF9; p[1] = 0xF8;
+                p[256] = 0xF8; p[257] = 0xF9;
+                b12_set_attr_rc(23, c, 0);
             }
         } else {
             if (e23) {
                 p = arena_map + (23U << 8) + c;
-                p[0] = 0xF2; p[1] = 0xF3;
-                p[256] = 0xF4; p[257] = 0xF5;
-                b12_set_attr_rc(23, c, 8);
+                p[0] = 0xF6; p[1] = 0xF7;
+                p[256] = 0xF8; p[257] = 0xF9;
+                b12_set_attr_rc(23, c, 0);
             }
             p = arena_map + (21U << 8) + c;
             if (!p[0] && !p[1] && B12_IS_ICE_GND(p[256]) && B12_IS_ICE_GND(p[257])) {
@@ -496,21 +497,28 @@ static void adv_paint_ice_horizon_b12(void) {
         }
     }
 
-    /* Pass I2: Gleaming Frozen Lake with Ice Floes (r=19..20, Pal 0) */
+    /* Pass I2: Middle Horizon Layer — Snow-Dusted Evergreen Pine Forest ON TOP of Frozen Lake (r=19..20, Pal 2)
+       + snowy spruces flush on r=20 terraces (r=19, Pal 1) so the treeline is continuous! */
     for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
         if (b12_2x2_empty(19, c)) {
             p = arena_map + (19U << 8) + c;
-            p[0] = 0xF6; p[1] = 0xF7;
-            p[256] = 0xF8; p[257] = 0xF9;
-            b12_set_attr_rc(19, c, 0);
+            p[0] = 0xF2; p[1] = 0xF3;
+            p[256] = 0xF4; p[257] = 0xF5;
+            b12_set_attr_rc(19, c, 8);
+        } else {
+            p = arena_map + (19U << 8) + c;
+            if (!p[0] && !p[1] && B12_IS_ICE_GND(p[256]) && B12_IS_ICE_GND(p[257])) {
+                p[0] = 0xF2; p[1] = 0xF3;
+                b12_set_attr_rc(19, c, 4);
+            }
         }
     }
 
-    /* Pass I3: Jagged Snow Alps & Snow-Covered Pagoda/Village resting flush on Frozen Lake (r=17..18, Pal 0) */
+    /* Pass I3: Top Horizon Layer — Jagged Snow Alps & Snow-Covered Pagoda/Village ON TOP of Pine Forest (r=17..18, Pal 0) */
     for (c = 2; (unsigned char)(c + 6) < max_c; ) {
         run = 0;
         while ((unsigned char)(c + (run << 1)) < max_c && run < 5 &&
-               arena_map[(19U << 8) + c + (run << 1)] == 0xF6 &&
+               arena_map[(19U << 8) + c + (run << 1)] == 0xF2 &&
                b12_2x2_empty(17, (unsigned char)(c + (run << 1)))) {
             run++;
         }
@@ -542,52 +550,44 @@ static void adv_paint_ice_horizon_b12(void) {
         }
     }
 
-    /* Pass I4: Terrace Snowy Spruces (r=19 on r=20, r=17 on r=18) + Seamless Alps/Village behind them (r=17..18 / r=15..16, Pal 0) */
-    {
-        static const unsigned char b12_ice_tr[2] = { 19, 17 };
-        unsigned char ti, r_sp, r_mn;
-        for (ti = 0; ti < 2; ti++) {
-            r_sp = b12_ice_tr[ti];
-            r_mn = (unsigned char)(r_sp - 2);
-            for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
-                p = arena_map + ((unsigned int)r_sp << 8) + c;
-                if (!p[0] && !p[1] && B12_IS_ICE_GND(p[256]) && B12_IS_ICE_GND(p[257])) {
-                    p[0] = 0xF2; p[1] = 0xF3;
-                    b12_set_attr_rc(r_sp, c, 4);
-                }
+    /* Pass I4: High-Ridge Snowy Spruces (r=17 on r=18 Pal 1 ground) + Alps/Village behind them (r=15..16, Pal 0) */
+    for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
+        p = arena_map + (17U << 8) + c;
+        if (!p[0] && !p[1] && B12_IS_ICE_GND(p[256]) && B12_IS_ICE_GND(p[257])) {
+            p[0] = 0xF2; p[1] = 0xF3;
+            b12_set_attr_rc(17, c, 4);
+        }
+    }
+    for (c = 2; (unsigned char)(c + 6) < max_c; ) {
+        run = 0;
+        while ((unsigned char)(c + (run << 1)) < max_c && run < 4 &&
+               arena_map[(17U << 8) + c + (run << 1)] == 0xF2 &&
+               b12_2x2_empty(15, (unsigned char)(c + (run << 1)))) {
+            run++;
+        }
+        if (run >= 3) {
+            p = arena_map + (15U << 8) + c;
+            p_dn = p + 256;
+            if (((c >> 3) + 1) & 1) {
+                p[2] = 0xFE;
+                p_dn[0] = 0xED; p_dn[1] = 0xEC; p_dn[2] = 0xFF;
+                p_dn[3] = 0xEE; p_dn[4] = 0xEC; p_dn[5] = 0xED;
+                for (i = 0; i < 6; i = (unsigned char)(i + 2)) b12_set_attr_rc(15, (unsigned char)(c + i), 0);
+                c = (unsigned char)(c + 8);
+            } else if (run >= 4) {
+                p[2] = 0xFC; p[3] = 0xFA; p[4] = 0xFB; p[5] = 0xFD;
+                p_dn[0] = 0xFC; p_dn[1] = 0xFA; p_dn[2] = 0x01; p_dn[3] = 0x01;
+                p_dn[4] = 0x01; p_dn[5] = 0x01; p_dn[6] = 0xFB; p_dn[7] = 0xFD;
+                for (i = 0; i < 8; i = (unsigned char)(i + 2)) b12_set_attr_rc(15, (unsigned char)(c + i), 0);
+                c = (unsigned char)(c + 10);
+            } else {
+                p_dn[0] = 0xFC; p_dn[1] = 0xFA; p_dn[2] = 0xFB;
+                p_dn[3] = 0xFA; p_dn[4] = 0xFB; p_dn[5] = 0xFD;
+                for (i = 0; i < 6; i = (unsigned char)(i + 2)) b12_set_attr_rc(15, (unsigned char)(c + i), 0);
+                c = (unsigned char)(c + 8);
             }
-            for (c = 2; (unsigned char)(c + 6) < max_c; ) {
-                run = 0;
-                while ((unsigned char)(c + (run << 1)) < max_c && run < 4 &&
-                       arena_map[((unsigned int)r_sp << 8) + c + (run << 1)] == 0xF2 &&
-                       b12_2x2_empty(r_mn, (unsigned char)(c + (run << 1)))) {
-                    run++;
-                }
-                if (run >= 3) {
-                    p = arena_map + ((unsigned int)r_mn << 8) + c;
-                    p_dn = p + 256;
-                    if (((c >> 3) + ti) & 1) {
-                        p[2] = 0xFE;
-                        p_dn[0] = 0xED; p_dn[1] = 0xEC; p_dn[2] = 0xFF;
-                        p_dn[3] = 0xEE; p_dn[4] = 0xEC; p_dn[5] = 0xED;
-                        for (i = 0; i < 6; i = (unsigned char)(i + 2)) b12_set_attr_rc(r_mn, (unsigned char)(c + i), 0);
-                        c = (unsigned char)(c + 8);
-                    } else if (run >= 4) {
-                        p[2] = 0xFC; p[3] = 0xFA; p[4] = 0xFB; p[5] = 0xFD;
-                        p_dn[0] = 0xFC; p_dn[1] = 0xFA; p_dn[2] = 0x01; p_dn[3] = 0x01;
-                        p_dn[4] = 0x01; p_dn[5] = 0x01; p_dn[6] = 0xFB; p_dn[7] = 0xFD;
-                        for (i = 0; i < 8; i = (unsigned char)(i + 2)) b12_set_attr_rc(r_mn, (unsigned char)(c + i), 0);
-                        c = (unsigned char)(c + 10);
-                    } else {
-                        p_dn[0] = 0xFC; p_dn[1] = 0xFA; p_dn[2] = 0xFB;
-                        p_dn[3] = 0xFA; p_dn[4] = 0xFB; p_dn[5] = 0xFD;
-                        for (i = 0; i < 6; i = (unsigned char)(i + 2)) b12_set_attr_rc(r_mn, (unsigned char)(c + i), 0);
-                        c = (unsigned char)(c + 8);
-                    }
-                } else {
-                    c = (unsigned char)(c + 2);
-                }
-            }
+        } else {
+            c = (unsigned char)(c + 2);
         }
     }
 

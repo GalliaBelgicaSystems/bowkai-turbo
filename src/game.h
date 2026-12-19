@@ -77,6 +77,14 @@
 #define TILE_CRUMBLE    0x0D
 #define TILE_ICE        0x0E
 #define TILE_SPRING     0x0F
+/* Raw RLE decode markers for 16x16 Horizontal Sonic Springs (collected into 16x16 OAM sprites in adv_celeste_b13.c) */
+#define TILE_RAW_SPR_R  0x05    /* '}' -> 16x16 Horizontal Right Spring (pushes RIGHT) */
+#define TILE_RAW_SPR_L  0x07    /* '{' -> 16x16 Horizontal Left Spring  (pushes LEFT)  */
+/* 16x16 Sonic Spring OAM sprite tiles (Adventure traversal R2=13/21/22/23 & R4=179/182; MP Bank 19 untouched) */
+#define SPR_SPRING_UT   0x3C    /* Vertical Spring TL (H-mirrored for TR) */
+#define SPR_SPRING_UB   0x3E    /* Vertical Spring BL (H-mirrored for BR) */
+#define SPR_SPRING_HL   0xBD    /* Horizontal Right Spring TL (V-mirrored BL; H-flipped for Left) */
+#define SPR_SPRING_HR   0xBE    /* Horizontal Right Spring TR (V-mirrored BR; H-flipped for Left) */
 
 #define TILE_STONE_TOP 0x10
 #define TILE_STONE     0x11
@@ -886,6 +894,12 @@ void __fastcall__ adv_b11_dispatch(unsigned char fn);
 void __fastcall__ bank_call_b13(unsigned char fn);
 void __fastcall__ adv_b13_dispatch(unsigned char fn);
 extern unsigned char adv_on_ice;
+extern unsigned char adv_spr_lock;
+#define MAX_B13_SPRINGS 12
+extern unsigned char b13_spr_cnt;
+extern unsigned char b13_spr_c[MAX_B13_SPRINGS];
+extern unsigned char b13_spr_r[MAX_B13_SPRINGS];
+extern unsigned char b13_spr_d[MAX_B13_SPRINGS];
 extern unsigned char adv_b13_mask;
 extern unsigned char ah2_active[MAX_ADV_HAZARDS_EX];
 extern unsigned int  ah2_x[MAX_ADV_HAZARDS_EX];

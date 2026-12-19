@@ -30,6 +30,8 @@ static unsigned char b9_char_to_tile(unsigned char stage, char ch) {
         case 'C': return TILE_CRUMBLE;
         case 'I': return TILE_ICE;
         case 'S': return TILE_SPRING;
+        case '}': return TILE_RAW_SPR_R;
+        case '{': return TILE_RAW_SPR_L;
         case 'G': return TILE_TARGET;
         case 'D': return TILE_GATE;
         case 'd': return TILE_GATE_OPEN;
@@ -56,7 +58,7 @@ static unsigned char b9_tile_pal(unsigned char t) {
         t == TILE_SPIKE_L || t == TILE_SPIKE_R || t == TILE_ICE || t == TILE_GATE)
         return 2;
     if (t == TILE_STAR_FULL || t == TILE_AMMO_FULL || t == TILE_HEART_FULL ||
-        t == TILE_SPRING || t == TILE_TARGET)
+        t == TILE_SPRING || t == TILE_RAW_SPR_R || t == TILE_RAW_SPR_L || t == TILE_TARGET)
         return 3;
     return 0;
 }

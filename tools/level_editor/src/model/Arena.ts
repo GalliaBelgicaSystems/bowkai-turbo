@@ -305,8 +305,10 @@ export const TILES: TileDef[] = [
   { char: 'v',  id: 'spike_dn',   name: 'Ceil Spike',    pt0: 0x15, col: 'COL_SPIKE',   pal: 2, group: 'hazard',    mirror: 'v', hotkey: '7' },
   { char: '<',  id: 'spike_l',    name: 'Left Spike',    pt0: 0x0B, col: 'COL_SPIKE',   pal: 2, group: 'hazard',    mirror: '>', advOnly: true, desc: 'Left-facing wall spike' },
   { char: '>',  id: 'spike_r',    name: 'Right Spike',   pt0: 0x0C, col: 'COL_SPIKE',   pal: 2, group: 'hazard',    mirror: '<', advOnly: true, desc: 'Right-facing wall spike' },
-  { char: 'C',  id: 'crumble',    name: 'Brittle Block', pt0: 0x0D, col: 'COL_SOLID',   pal: 1, group: 'adventure', mirror: 'C', advOnly: true, desc: 'Crumbles & disintegrates when walked on, then respawns' },
-  { char: 'S',  id: 'spring',     name: 'Bounce Spring', pt0: 0x0F, col: 'COL_EMPTY',   pal: 3, group: 'adventure', mirror: 'S', advOnly: true, desc: 'Launches archer high into the air' },
+  { char: 'C',  id: 'crumble',    name: 'Brittle Block',   pt0: 0x0D, col: 'COL_SOLID',   pal: 1, group: 'adventure', mirror: 'C', advOnly: true, desc: 'Crumbles & disintegrates when walked on, then respawns' },
+  { char: 'S',  id: 'spring',     name: 'Spring ↑ (16×16)', pt0: 0x0F, col: 'COL_EMPTY',  pal: 0, group: 'adventure', mirror: 'S', advOnly: true, desc: '16×16 Sonic bounce spring launching archer straight UP' },
+  { char: '}',  id: 'spring_r',   name: 'Spring → (16×16)', pt0: 0x05, col: 'COL_EMPTY',  pal: 0, group: 'adventure', mirror: '{', advOnly: true, desc: '16×16 Sonic horizontal spring blasting archer RIGHT' },
+  { char: '{',  id: 'spring_l',   name: 'Spring ← (16×16)', pt0: 0x07, col: 'COL_EMPTY',  pal: 0, group: 'adventure', mirror: '}', advOnly: true, desc: '16×16 Sonic horizontal spring blasting archer LEFT' },
   { char: 'I',  id: 'ice',        name: 'Slippery Ice',  pt0: 0x0E, col: 'COL_SOLID',   pal: 2, group: 'adventure', mirror: 'I', advOnly: true, desc: 'Low-friction icy floor' },
   { char: 'G',  id: 'sw_target',  name: 'Arrow Switch',  pt0: 0x8C, col: 'COL_SOLID',   pal: 3, group: 'adventure', mirror: 'G', advOnly: true, desc: 'Shoot with an arrow to open Locked Doors (D)' },
   { char: 'd',  id: 'drill_sw',   name: 'Drill Switch',  pt0: 0x8E, col: 'COL_SOLID',   pal: 0, group: 'adventure', mirror: 'd', advOnly: true, desc: 'Wall-embedded switch activated only by Drill Arrows' },
@@ -555,8 +557,9 @@ export function findAttrClashes(
   // Exact Bank-12 custom-tileset RLE palette map (matches src/adv_stamps_b12.c adv_skin_ice_b12)
   const isSimpleTheme = Boolean(themeDef?.custom && themeDef.chr0 >= 58);
   const b12CharPal = (ch: string): number | null => {
+    if (ch === 'S' || ch === '}' || ch === '{') return null; // 16x16 OAM Sprite springs — zero BG palette clash!
     if (isSimpleTheme) {
-      if (ch === '#' || ch === '%' || ch === '=' || ch === '|' || ch === '*' || ch === '-' || ch === 'C' || ch === 'S') return 2;
+      if (ch === '#' || ch === '%' || ch === '=' || ch === '|' || ch === '*' || ch === '-' || ch === 'C') return 2;
       if (ch === 'O') return 1;
       if (ch === '^' || ch === 'v' || ch === '<' || ch === '>' || ch === 'I') return 0;
       return null;
@@ -565,7 +568,7 @@ export function findAttrClashes(
     if (ch === '%' || ch === '=' || ch === '|' || ch === '*') return 2;
     if (ch === '-') return 0;
     if (ch === '^' || ch === 'v' || ch === '<' || ch === '>') return 1;
-    if (ch === 'C' || ch === 'I' || ch === 'S' || ch === 'O') return 0;
+    if (ch === 'C' || ch === 'I' || ch === 'O') return 0;
     return null; // Decor chars (L/W/T/M/R/P/B/F///\/A) are cleared to empty by Bank 12 Pass 1
   };
   const legacyExtraPal: Record<string, number> = {

@@ -49,6 +49,8 @@ TILE_SPIKE_R     = 0x0C
 TILE_CRUMBLE     = 0x0D
 TILE_ICE         = 0x0E
 TILE_SPRING      = 0x0F
+TILE_RAW_SPR_R   = 0x05
+TILE_RAW_SPR_L   = 0x07
 TILE_STONE_TOP   = 0x10
 TILE_STONE       = 0x11
 TILE_WOOD        = 0x12
@@ -83,7 +85,7 @@ TILE_GATE_OPEN   = 0x8E
 
 # Bank 12 custom-biome auto-skinner tables (exact match to src/adv_stamps_b12.c)
 B12_CLS = [
-    0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 7, 7, 8, 8, 8,
+    0, 0, 0, 0, 0, 8, 0, 8,  0, 0, 0, 7, 7, 8, 8, 8,
     1, 2, 2, 3, 5, 6, 2, 8,  4, 1, 2, 1, 2, 1, 2, 6,
 ]
 B12_FUJI_CELLS = [
@@ -223,6 +225,8 @@ def _u_char_to_tile(stage: int, ch: str) -> int:
     if ch == "C": return TILE_CRUMBLE
     if ch == "I": return TILE_ICE
     if ch == "S": return TILE_SPRING
+    if ch == "}": return TILE_RAW_SPR_R
+    if ch == "{": return TILE_RAW_SPR_L
     if ch == "G": return TILE_TARGET
     if ch == "D": return TILE_GATE
     if ch == "d": return TILE_GATE_OPEN
@@ -248,7 +252,7 @@ def _u_tile_pal(t: int) -> int:
     if ((TILE_SPIKE_UP <= t <= TILE_PORTAL) or t == TILE_ICICLE_DN or
         t in (TILE_SPIKE_L, TILE_SPIKE_R, TILE_ICE, TILE_GATE)):
         return 2
-    if t in (0x06, 0x04, 0x09, TILE_SPRING, TILE_TARGET):
+    if t in (0x06, 0x04, 0x09, TILE_SPRING, TILE_RAW_SPR_R, TILE_RAW_SPR_L, TILE_TARGET):
         return 3
     return 0
 
@@ -538,15 +542,15 @@ def _adv_skin_custom_b12(
                     lt = t
                     if (is_simple or ((is_ice or is_hell or is_para) and not tall)) and t == TILE_PORTAL:
                         pal = 1 if (is_hell or is_para) else 0
-                    elif (is_simple or is_ice or is_hell or is_para) and t == TILE_SPRING:
-                        if is_ice and rw + 1 < nrows and not amap[rw + 1][c]:
+                    elif (is_simple or is_ice or is_hell or is_para) and t in (TILE_SPRING, TILE_RAW_SPR_R, TILE_RAW_SPR_L):
+                        if is_ice and t == TILE_SPRING and rw + 1 < nrows and not amap[rw + 1][c]:
                             rt = row[c + 1] if (c + 1 < skin_cols) else 0
                             if (rt < 32 and B12_CLS[rt] in (1, 2)) or (0x60 <= rt <= 0x68):
-                                row[c] = 0xB2
-                                lt = 0xB2
+                                row[c] = TILE_RAW_SPR_L
+                                lt = TILE_RAW_SPR_L
                             elif lt in (0x60, 0x64):
-                                row[c] = 0xB3
-                                lt = 0xB3
+                                row[c] = TILE_RAW_SPR_R
+                                lt = TILE_RAW_SPR_R
                         pal = 2 if is_para else 3
                     elif is_para:
                         pal = 1
@@ -2225,6 +2229,50 @@ def simulate_adventure_stage(stage_data: dict):
             bank = boss_bank
             palettes_4 = boss_palettes_4
 
+    # Collect 16x16 OAM Sonic Springs (mirroring b13_collect_springs in src/adv_celeste_b13.c)
+    springs = []
+    _tdef = THEME_BY_ID.get(req_theme_id)
+    _rb0 = (_tdef.get("roleBounds") or [0x90])[0] if isinstance(_tdef, dict) else 0x90
+    def _is_solid_t(tv: int) -> bool:
+        if tv == 0:
+            return False
+        if tv >= 0x60:
+            if is_custom_theme:
+                return tv < _rb0
+            return tv in (0x8C, 0x8D, 0x8F)
+        if tv >= 0x20:
+            return False
+        if tv < 0x10:
+            return tv in (0x0D, 0x0E)
+        return bool(SOLID_1X[tv & 0x0F])
+
+    for r in range(nrows):
+        for c in range(ncols):
+            tv = amap[r][c]
+            if tv not in (TILE_SPRING, TILE_RAW_SPR_R, TILE_RAW_SPR_L):
+                continue
+            amap[r][c] = TILE_EMPTY
+            wanted_pal[r][c] = -1
+            cell_src[r][c] = ""
+            if c + 1 < ncols and amap[r][c + 1] == tv:
+                amap[r][c + 1] = TILE_EMPTY
+                wanted_pal[r][c + 1] = -1
+                cell_src[r][c + 1] = ""
+            r0 = r - 1 if r > 0 else 0
+            if tv == TILE_RAW_SPR_L:
+                sdir = 3
+                if c + 1 < ncols and _is_solid_t(amap[r][c + 1]) and c > 0:
+                    c0 = c - 1
+                else:
+                    c0 = c if (c + 1 < ncols) else max(0, c - 1)
+            else:
+                sdir = 2 if tv == TILE_RAW_SPR_R else 1
+                if c + 1 < ncols and not _is_solid_t(amap[r][c + 1]):
+                    c0 = c
+                else:
+                    c0 = max(0, c - 1)
+            springs.append((c0, r0, sdir))
+
     return {
         "amap": amap,
         "wanted_pal": wanted_pal,
@@ -2239,6 +2287,7 @@ def simulate_adventure_stage(stage_data: dict):
         "boss_palettes_4": boss_palettes_4,
         "theme_id": req_theme_id,
         "is_custom_theme": is_custom_theme,
+        "springs": springs,
     }
 
 
@@ -2275,6 +2324,26 @@ def render_adventure_stage(stage_data: dict, chr_bytes: bytes) -> Image.Image:
                         v = ((b0 >> (7 - c)) & 1) | (((b1 >> (7 - c)) & 1) << 1)
                         if v and 0 <= px0 + ox + c < img.width and 0 <= py0 + oy + r < img.height:
                             pix[px0 + ox + c, py0 + oy + r] = vpal[v]
+    # Composite 16x16 OAM Sonic Springs (SPR_PAL 0: black outline, Sonic crimson red, cream highlight)
+    if sim.get("springs"):
+        tools_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        from spring_tiles import get_spring_grids
+        up_g, right_g, left_g = get_spring_grids()
+        spal = [None, NES_RGB[0x0F], NES_RGB[0x16], NES_RGB[0x37]]
+        pix = img.load()
+        for c0, r0, sdir in sim["springs"]:
+            grid = up_g if sdir == 1 else (right_g if sdir == 2 else left_g)
+            px0, py0 = c0 * 8, r0 * 8
+            for y in range(16):
+                ry = py0 + y
+                if ry < 0 or ry >= img.height:
+                    continue
+                for x in range(16):
+                    v = grid[y][x]
+                    if v and 0 <= px0 + x < img.width:
+                        pix[px0 + x, ry] = spal[v]
     return img
 
 

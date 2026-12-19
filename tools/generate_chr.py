@@ -5579,6 +5579,11 @@ def build_chr():
 
     # Patch Ice, Hell & Heaven animated Geyser sprite tiles (R3=246/216/183, R4=179/182, R2=13/21/22/23)
     try:
+        from spring_tiles import patch_tiles_chr as _patch_springs
+        _patch_springs(OUT_CHR)
+    except Exception:
+        pass
+    try:
         import build_geyser_sprites as _bgs
         _chr_g = bytearray(chr_data)
         _bgs.patch_chr_bytes(_chr_g)

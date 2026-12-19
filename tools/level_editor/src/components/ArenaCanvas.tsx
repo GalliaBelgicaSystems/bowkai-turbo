@@ -620,7 +620,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           if (ch !== '.') {
             const img = images.get(`tile:${ch}`);
             if (img) {
-              ctx.drawImage(img, px, py, cellPx, cellPx);
+              if (ch === 'S' || ch === '}' || ch === '{') {
+                const r0 = r > 0 ? r - 1 : 0;
+                const c0 = c + 1 < gridCols ? c : Math.max(0, c - 1);
+                ctx.drawImage(img, c0 * cellPx, (r0 + ARENA_ROW_OFF) * cellPx, cellPx * 2, cellPx * 2);
+              } else {
+                ctx.drawImage(img, px, py, cellPx, cellPx);
+              }
             }
           }
         }
@@ -681,9 +687,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             if (ch === 'C') {
               ctx.fillStyle = 'rgba(249, 115, 22, 0.48)';
               ctx.fillRect(px, py, cellPx, cellPx);
-            } else if (ch === 'S') {
-              ctx.fillStyle = 'rgba(250, 204, 21, 0.50)';
-              ctx.fillRect(px, py, cellPx, cellPx);
+            } else if (ch === 'S' || ch === '}' || ch === '{') {
+              const r0 = r > 0 ? r - 1 : 0;
+              const c0 = c + 1 < gridCols ? c : Math.max(0, c - 1);
+              ctx.fillStyle =
+                ch === '}' ? 'rgba(34, 197, 94, 0.46)' : ch === '{' ? 'rgba(236, 72, 153, 0.46)' : 'rgba(250, 204, 21, 0.50)';
+              ctx.fillRect(c0 * cellPx, (r0 + ARENA_ROW_OFF) * cellPx, cellPx * 2, cellPx * 2);
             } else if (ch === 'I') {
               ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
               ctx.fillRect(px, py, cellPx, cellPx);
@@ -1294,6 +1303,26 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             (y1 - y0 + 1) * cellPx - 2
           );
         }
+      } else if (
+        activeLayer === 'terrain' &&
+        activeTool === 'brush' &&
+        (selectedTileChar === 'S' || selectedTileChar === '}' || selectedTileChar === '{')
+      ) {
+        const r0 = hover.y > 0 ? hover.y - 1 : 0;
+        const c0 = hover.x + 1 < gridCols ? hover.x : Math.max(0, hover.x - 1);
+        const gx = c0 * cellPx;
+        const gy = (r0 + ARENA_ROW_OFF) * cellPx;
+        const sprImg = images.get(`tile:${selectedTileChar}`);
+        ctx.save();
+        if (sprImg) {
+          ctx.globalAlpha = 0.72;
+          ctx.drawImage(sprImg, gx, gy, cellPx * 2, cellPx * 2);
+          ctx.globalAlpha = 1;
+        }
+        ctx.strokeStyle = '#ffd86b';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(gx + 1, gy + 1, cellPx * 2 - 2, cellPx * 2 - 2);
+        ctx.restore();
       } else {
         const hx = hover.x * cellPx;
         const hy = (hover.y + ARENA_ROW_OFF) * cellPx;

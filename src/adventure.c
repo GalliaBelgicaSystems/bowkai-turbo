@@ -302,19 +302,16 @@ static void adv_step_player(void) {
 
     if (dash > 0) {
         vx = p_facing[0] ? -DASH_VX : DASH_VX;
-    } else if ((draw && gnd) || duck) {
-        if (vx > decel) vx -= decel;
-        else if (vx < -decel) vx += decel;
-        else vx = 0;
-    } else {
-        if (pad & PAD_LEFT) {
+    } else if (!(adv_spr_lock & 0x7F)) {
+        unsigned char no_mv = (unsigned char)((draw && gnd) || duck);
+        if (!no_mv && (pad & PAD_LEFT)) {
             if (vx > nmaxvx) {
                 vx -= accel;
                 if (vx < nmaxvx) vx = nmaxvx;
             } else if (vx < nmaxvx && (frame_cnt & 1)) {
                 vx++;
             }
-        } else if (pad & PAD_RIGHT) {
+        } else if (!no_mv && (pad & PAD_RIGHT)) {
             if (vx < maxvx) {
                 vx += accel;
                 if (vx > maxvx) vx = maxvx;
@@ -401,7 +398,6 @@ static void adv_step_player(void) {
             p_coyote[0] = 0;
             p_jbuf[0] = 0;
             adv_spawn_particle(adv.px + 2, py + 10, SPR_PUFF_S, 0);
-            play_sfx_b1(SFX_JUMP);
         } else {
             unsigned char wdir = wall;
             if (wdir == 0 && !gnd) {
@@ -422,18 +418,17 @@ static void adv_step_player(void) {
                 }
                 p_jbuf[0] = 0;
                 adv_spawn_particle(adv.px + 2, py + 6, SPR_PUFF_S, 0);
-                play_sfx_b1(SFX_JUMP);
             } else if (p_wings[0] && p_airjump[0]) {
                 p_airjump[0] = 0;
                 vy = JUMP_VY;
                 p_jbuf[0] = 0;
                 adv_spawn_particle(adv.px + 2, py + 10, SPR_CATCH1, 0);
-                play_sfx_b1(SFX_JUMP);
             }
         }
+        if (!p_jbuf[0]) play_sfx_b1(SFX_JUMP);
     }
 
-    if (vy < -22 && !(pad & PAD_A)) vy = -22;
+    if (!adv_spr_lock && vy < -22 && !(pad & PAD_A)) vy = -22;
     if (dash > 0) {
         vy = 0;
     } else {

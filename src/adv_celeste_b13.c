@@ -20,6 +20,8 @@ extern void __fastcall__ fast_b13_step_plats(void);
 extern unsigned char __fastcall__ fast_b13_step_icicles(void);
 extern void __fastcall__ fast_b13_oam(void);
 extern unsigned char __fastcall__ fast_b13_find_tile(unsigned char row);
+extern unsigned char __fastcall__ fast_b13_springs_step(void);
+extern void __fastcall__ fast_b13_springs_oam(void);
 
 #define MAX_CRUMBLE   8
 #define MAX_SW_GATES 16
@@ -41,6 +43,7 @@ extern unsigned char __fastcall__ fast_b13_find_tile(unsigned char row);
 #define SWF_DRILL_DOOR 0x08
 
 unsigned char adv_on_ice;
+unsigned char adv_spr_lock;
 unsigned char adv_b13_mask;
 unsigned char ah2_active[MAX_ADV_HAZARDS_EX];
 unsigned int  ah2_x[MAX_ADV_HAZARDS_EX];
@@ -156,10 +159,20 @@ static void b13_apply_onoff(void) {
     sw_q_idx = 0;
 }
 
+/* 16x16 Sonic Springs (1=UP 'S', 2=RIGHT '}', 3=LEFT '{') stored in regular BSS, populated by BANK12 */
+#pragma bss-name (push, "BSS")
+unsigned char b13_spr_cnt;
+unsigned char b13_spr_c[MAX_B13_SPRINGS];
+unsigned char b13_spr_r[MAX_B13_SPRINGS];
+unsigned char b13_spr_d[MAX_B13_SPRINGS];
+#pragma bss-name (pop)
+
 /* fn = 0: Stage load init (PPU off) — scan Celeste/Multiverse tiles & entities. */
 static void adv_celeste_init_b13(void) {
     unsigned char c, mask = adv_custom_chr ? (unsigned char)(adv_b13_mask & (B13_TILES | B13_ICICLE)) : 0;
     adv_on_ice = 0;
+    adv_spr_lock = 0;
+    if (b13_spr_cnt) mask |= B13_TILES;
     sw_tmr = 0;
     sw_cnt = 0;
     sw_flags = 0;
@@ -295,6 +308,13 @@ static void adv_celeste_step_b13(void) {
     if (adv.boss_lock) return;
     m = adv_b13_mask;
     if (b13_spr_cd > 0) b13_spr_cd--;
+    if (adv_spr_lock) {
+        if (adv_spr_lock & 0x80) {
+            if (p_vy[0] >= 0) adv_spr_lock = 0;
+        } else {
+            adv_spr_lock--;
+        }
+    }
 
     /* ON/OFF crush-safe pending flip + chunked VRAM queue flush (max 6 tiles/frame) */
     if (sw_flags & SWF_PEND) b13_apply_onoff();
@@ -310,50 +330,21 @@ static void adv_celeste_step_b13(void) {
         if (sw_q_idx >= sw_cnt) sw_q_idx = 255;
     }
 
-    /* 1..3. Slippery Ice, Bounce Springs + Side Bumpers, Crumble Blocks */
+    /* 1..3. Slippery Ice, 16x16 OAM Sonic Springs, Crumble Blocks */
     if (m & B13_TILES) {
         t = fast_b13_plr_tiles();
-        if (t & 1) {
-            p_vy[0] = -76;
-            p_ground[0] = 0;
-            p_coyote[0] = 0;
-            p_dash[0] = 0;
-            p_dash_cd[0] = 0;
-            p_airjump[0] = 1;
-            b13_spr_cd = 6;
-            b13_spawn_pt(adv.px + 2, adv.py + 10, SPR_SPARK, 3);
-            bank_sfx(SFX_JUMP);
-        } else if (b13_spr_cd == 0 && (t & 0xF0)) {
-            if (t & 0x10) {
-                p_vy[0] = -36; p_vx[0] = -52; p_facing[0] = 1;
-                p_ground[0] = 0; p_coyote[0] = 0;
-                p_dash[0] = 0; p_dash_cd[0] = 0; p_airjump[0] = 1;
-                b13_spr_cd = 10;
-                b13_spawn_pt(adv.px + PLR_W, adv.py + 4, SPR_SPARK, 3);
-                bank_sfx(SFX_JUMP);
-            } else if (t & 0x20) {
-                p_vy[0] = -36; p_vx[0] = 52; p_facing[0] = 0;
-                p_ground[0] = 0; p_coyote[0] = 0;
-                p_dash[0] = 0; p_dash_cd[0] = 0; p_airjump[0] = 1;
-                b13_spr_cd = 10;
-                b13_spawn_pt(adv.px, adv.py + 4, SPR_SPARK, 3);
-                bank_sfx(SFX_JUMP);
-            } else if (t & 0x40) {
-                p_vy[0] = -68; p_vx[0] = 42; p_facing[0] = 0;
-                p_dash[0] = 0; p_dash_cd[0] = 0; p_airjump[0] = 1;
-                b13_spr_cd = 8;
-                b13_spawn_pt(adv.px, adv.py + 6, SPR_SPARK, 3);
-                bank_sfx(SFX_JUMP);
-            } else {
-                p_vy[0] = -68; p_vx[0] = -42; p_facing[0] = 1;
-                p_dash[0] = 0; p_dash_cd[0] = 0; p_airjump[0] = 1;
-                b13_spr_cd = 8;
-                b13_spawn_pt(adv.px + PLR_W, adv.py + 6, SPR_SPARK, 3);
+        if (t & 2) b13_trigger_crumble(zp_sx, zp_sy);
+        if (t & 4) b13_trigger_crumble(zp_st, zp_sa);
+
+        if (b13_spr_cnt && b13_spr_cd == 0) {
+            t = fast_b13_springs_step();
+            if (t) {
+                b13_spr_cd = (t == 1) ? 6 : 12;
+                b13_spawn_pt(((unsigned int)zp_sx << 3) + 4,
+                             ARENA_Y_TOP + ((unsigned int)zp_sy << 3) + 4, SPR_SPARK, 3);
                 bank_sfx(SFX_JUMP);
             }
         }
-        if (t & 2) b13_trigger_crumble(zp_sx, zp_sy);
-        if (t & 4) b13_trigger_crumble(zp_st, zp_sa);
 
         if (crm_act) {
             px0 = adv.px;
@@ -932,5 +923,6 @@ void __fastcall__ adv_b13_dispatch(unsigned char fn) {
     else {
         if (adv_b13_mask & 0x1E) fast_b13_oam();
         adv_portal_oam_b13();
+        fast_b13_springs_oam();
     }
 }

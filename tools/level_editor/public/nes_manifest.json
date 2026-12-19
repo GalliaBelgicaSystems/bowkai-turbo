@@ -126,12 +126,34 @@
     {
       "char": "S",
       "id": "spring",
-      "name": "Bounce Spring",
+      "name": "Spring \u2191 (16\u00d716)",
       "pt0": 15,
       "col": "COL_EMPTY",
-      "pal": 3,
+      "pal": 0,
       "group": "adventure",
       "mirror": "S",
+      "advOnly": true
+    },
+    {
+      "char": "}",
+      "id": "spring_r",
+      "name": "Spring \u2192 (16\u00d716)",
+      "pt0": 5,
+      "col": "COL_EMPTY",
+      "pal": 0,
+      "group": "adventure",
+      "mirror": "{",
+      "advOnly": true
+    },
+    {
+      "char": "{",
+      "id": "spring_l",
+      "name": "Spring \u2190 (16\u00d716)",
+      "pt0": 7,
+      "col": "COL_EMPTY",
+      "pal": 0,
+      "group": "adventure",
+      "mirror": "}",
       "advOnly": true
     },
     {

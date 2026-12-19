@@ -129,6 +129,26 @@ def render_archer_16x16(chr_data, pal_idx, facing_left=False):
     return im
 
 
+def render_spring_16x16(kind: str):
+    """Render crisp 16x16 Sonic OAM spring icon (SPR_PAL 0: black, crimson, cream) for Level Editor palette."""
+    tools_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    from spring_tiles import get_spring_grids
+    up_g, right_g, left_g = get_spring_grids()
+    grid = up_g if kind == "spring" else (right_g if kind == "spring_r" else left_g)
+    pal = [None, NES_RGB[0x0F], NES_RGB[0x16], NES_RGB[0x37]]
+    im = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    px = im.load()
+    for y in range(16):
+        for x in range(16):
+            v = grid[y][x]
+            if v:
+                r, g, b = pal[v]
+                px[x, y] = (r, g, b, 255)
+    return im
+
+
 def main():
     with open(CHR_PATH, "rb") as f:
         chr_data = f.read()
@@ -138,11 +158,17 @@ def main():
     os.makedirs(OUT_SPRITES, exist_ok=True)
     os.makedirs(OUT_THEMES, exist_ok=True)
 
+    spring_ids = {"spring", "spring_r", "spring_l"}
+    spring_imgs = {sid: render_spring_16x16(sid) for sid in spring_ids}
+
     # Classic PT0 bank 0 tiles (opaque fallback + transparent sky for live sky tinting)
     for tile in TILES:
-        render_bg_tile(chr_data, 0, tile["pt0"], BG_PALETTES[tile["pal"]], transparent_bg=False).save(
-            os.path.join(OUT_TILES, f"{tile['id']}.png")
-        )
+        if tile["id"] in spring_imgs:
+            spring_imgs[tile["id"]].save(os.path.join(OUT_TILES, f"{tile['id']}.png"))
+        else:
+            render_bg_tile(chr_data, 0, tile["pt0"], BG_PALETTES[tile["pal"]], transparent_bg=False).save(
+                os.path.join(OUT_TILES, f"{tile['id']}.png")
+            )
 
     render_bg_tile(chr_data, 0, 0x02, BG_PALETTES[0]).save(os.path.join(OUT_TILES, "divider.png"))
     render_bg_tile(chr_data, 0, 0x06, BG_PALETTES[3]).save(os.path.join(OUT_TILES, "star_full.png"))
@@ -195,6 +221,9 @@ def main():
         t_tiles_dir = os.path.join(OUT_THEMES, tid, "tiles")
         os.makedirs(t_tiles_dir, exist_ok=True)
         for tile in TILES:
+            if tile["id"] in spring_imgs:
+                spring_imgs[tile["id"]].save(os.path.join(t_tiles_dir, f"{tile['id']}.png"))
+                continue
             if use_custom_skin and tile["id"] in skin_map:
                 slot_idx, pal_idx = skin_map[tile["id"]]
             else:

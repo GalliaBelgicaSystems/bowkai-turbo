@@ -113,7 +113,7 @@ static void b12_stamp_tbl(const unsigned char *tbl, unsigned char r0, unsigned c
 }
 
 static const unsigned char b12_cls[32] = {
-    0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 7, 7, 8, 8, 8, /* 0x00..0x0F: 0x0B/C=spike_lr(7), 0x0D/E/F=celeste(8) */
+    0, 0, 0, 0, 0, 8, 0, 8,  0, 0, 0, 7, 7, 8, 8, 8, /* 0x00..0x0F: 0x05/0x07/0x0F=springs(8), 0x0B/C=spike_lr(7), 0x0D/E=celeste(8) */
     1, 2, 2, 3, 5, 6, 2, 8,  4, 1, 2, 1, 2, 1, 2, 6  /* 0x10..0x1F: top(1), fill(2), bridge(3), crack(4), spkU(5), spkD/icicle(6), portal(8) */
 };
 
@@ -272,19 +272,20 @@ static void adv_skin_ice_b12(unsigned char flags) {
                             adv.boss_y = ((unsigned int)b12_rw << 3) + ARENA_Y_TOP;
                         }
                         pal = (is_hell || is_para) ? 4 : 0; /* Seamless backdrop behind 4-sprite OAM spinning vortex! */
-                    } else if ((is_simple || is_ice || is_hell || is_para) && t == TILE_SPRING) {
-                        if (is_ice && (unsigned char)(b12_rw + 1) < rows && !b12_rp_dn[b12_c]) {
-                            /* Wall-mounted spring (air below): rotate to face away from adjacent solid wall! */
+                    } else if ((is_simple || is_ice || is_hell || is_para) &&
+                               (t == TILE_SPRING || t == TILE_RAW_SPR_R || t == TILE_RAW_SPR_L)) {
+                        if (is_ice && t == TILE_SPRING && (unsigned char)(b12_rw + 1) < rows && !b12_rp_dn[b12_c]) {
+                            /* Legacy Ice wall-mounted spring (air below): convert to 16x16 horizontal spring facing away from wall! */
                             rt = (b12_c + 1 < skin_cols) ? b12_rp[b12_c + 1] : 0;
                             if ((rt < 32 && (b12_cls[rt] == 1 || b12_cls[rt] == 2)) || (rt >= 0x60 && rt <= 0x68)) {
-                                b12_rp[b12_c] = 0xB2; /* left-facing kickback bumper spring */
-                                lt = 0xB2;
+                                b12_rp[b12_c] = TILE_RAW_SPR_L;
+                                lt = TILE_RAW_SPR_L;
                             } else if (lt == 0x60 || lt == 0x64) {
-                                b12_rp[b12_c] = 0xB3; /* right-facing kickback bumper spring */
-                                lt = 0xB3;
+                                b12_rp[b12_c] = TILE_RAW_SPR_R;
+                                lt = TILE_RAW_SPR_R;
                             }
                         }
-                        pal = is_para ? 8 : 12; /* Pal 2 Golden Springboard in Paradise; Pal 3 in Simple/Ice/Hell */
+                        pal = is_para ? 8 : 12; /* Pal 2 Golden Spring in Paradise; Pal 3 in Simple/Ice/Hell */
                     } else if (is_para) {
                         pal = 4; /* Pal 1: Golden-White Crystal Ice, Cloud-Gold Crumble & Portal (ZERO terrain bleeds!) */
                     } else if (is_ice || is_hell) {
@@ -482,9 +483,47 @@ static void b12_stamp_torii_chk(unsigned int cx_px, unsigned int cy_px, unsigned
 
 /* Bank 51/52/58/59 flat-stage horizon panoramas are painted in BANK13 (adv_b13_dispatch(4)) from adv_decode.c */
 
+/* Collect raw spring markers (S=0x0F Up, }=0x05 Right, {=0x07 Left) into 16x16 OAM springs and clear BG markers. */
+static void b12_collect_springs(void) {
+    unsigned char rows = adv.rows, cols = adv.cols, tv, c0, r0, dir;
+    b13_spr_cnt = 0;
+    for (b12_rw = 0; b12_rw < rows; b12_rw++) {
+        b12_rp = arena_map + ADV_ROW_OFF(b12_rw, rows, cols);
+        for (b12_c = 0; b12_c < cols; b12_c++) {
+            tv = b12_rp[b12_c];
+            if (tv != TILE_SPRING && tv != TILE_RAW_SPR_R && tv != TILE_RAW_SPR_L) continue;
+            b12_rp[b12_c] = TILE_EMPTY;
+            if ((unsigned char)(b12_c + 1) < cols && b12_rp[b12_c + 1] == tv) b12_rp[b12_c + 1] = TILE_EMPTY;
+            if (b13_spr_cnt >= MAX_B13_SPRINGS) continue;
+            r0 = (b12_rw > 0) ? (unsigned char)(b12_rw - 1) : 0;
+            if (tv == TILE_RAW_SPR_L) {
+                dir = 3;
+                if ((unsigned char)(b12_c + 1) < cols && adv_tile_col_fast(b12_rp[b12_c + 1]) >= COL_SOLID && b12_c > 0) {
+                    c0 = (unsigned char)(b12_c - 1);
+                } else {
+                    c0 = ((unsigned char)(b12_c + 1) < cols) ? b12_c : ((b12_c > 0) ? (unsigned char)(b12_c - 1) : 0);
+                }
+            } else {
+                dir = (tv == TILE_RAW_SPR_R) ? 2 : 1;
+                if ((unsigned char)(b12_c + 1) < cols && adv_tile_col_fast(b12_rp[b12_c + 1]) < COL_SOLID) {
+                    c0 = b12_c;
+                } else {
+                    c0 = (b12_c > 0) ? (unsigned char)(b12_c - 1) : 0;
+                }
+            }
+            b13_spr_c[b13_spr_cnt] = c0;
+            b13_spr_r[b13_spr_cnt] = r0;
+            b13_spr_d[b13_spr_cnt] = dir;
+            b13_spr_cnt++;
+        }
+    }
+    if (b13_spr_cnt) adv_b13_mask |= 0x01;
+}
+
 void adv_apply_custom_stamps_b12(void) {
     unsigned char slot;
     brk_active = 0;
+    b13_spr_cnt = 0;
     for (b12_i = 0; b12_i < MAX_BRK_DEBRIS; b12_i++) brk_vy[b12_i] = 127;
     if (adv.stage >= ADV_STAGE_COUNT) return;
     adv_b13_mask = 0;
@@ -521,6 +560,7 @@ void adv_apply_custom_stamps_b12(void) {
             }
         }
     }
+    b12_collect_springs();
     zp_tmp = (unsigned char)(adv_skin_ov[slot] & 2);
 }
 

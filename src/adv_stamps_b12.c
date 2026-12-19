@@ -747,6 +747,7 @@ void adv_apply_custom_stamps_b12(void) {
             }
         }
     }
+    zp_tmp = (unsigned char)(adv_skin_ov[slot] & 2);
 }
 
 /* ==========================================================================

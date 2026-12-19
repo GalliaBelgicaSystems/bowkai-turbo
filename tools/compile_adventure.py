@@ -611,6 +611,8 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                 if rl is not None:
                     torii_has[slot] = 1
                     torii_rleg = rl
+            elif should_auto_scenery(ov, is_override=True):
+                skin_ov[slot] |= 2
             if resolved_bank >= 58:
                 skin_ov[slot] |= 8 | (16 if resolved_bank == 59 else 0)
 

@@ -874,7 +874,7 @@ export const App: React.FC = () => {
       if (erased) {
         setIsDirty(true);
       } else if (editorMode === 'adventure' && arena.auto_scenery !== false) {
-        setStatusMsg('Empty sky cell — turn off "🌲 Auto-Scenery" in Inspector to remove procedural background props');
+        setStatusMsg('Empty sky cell — turn off "🌲 Auto-Scenery" in Inspector to disable procedural mountains, forests & background props');
       }
     },
     [editorMode, arena.auto_scenery]

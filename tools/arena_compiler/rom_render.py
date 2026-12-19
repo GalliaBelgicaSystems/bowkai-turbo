@@ -1295,10 +1295,10 @@ def simulate_adventure_stage(stage_data: dict):
 
     # 3. Bank 12 custom-biome auto-skinner (adv_skin_ice_b12 in src/adv_stamps_b12.c)
     bg_stamps = stage_data.get("bg_stamps") or []
+    do_scenery = adventure_io.should_auto_scenery(
+        stage_data, is_override=bool(stage_data.get("has_override"))
+    )
     if is_custom_theme and adventure_io.should_auto_skin_custom(rows, bg_stamps, req_theme_id):
-        do_scenery = adventure_io.should_auto_scenery(
-            stage_data, is_override=bool(stage_data.get("has_override"))
-        )
         _adv_skin_custom_b12(
             amap,
             set_pal,
@@ -1469,8 +1469,9 @@ def simulate_adventure_stage(stage_data: dict):
                     cell_src[fy][c] = "b13:kirby_slope"
 
         # Pass B1..B3: Adaptive Multi-Tier Horizon across Coastal (19), Mid-Terrace (17) & High Plateau (15)!
+        # Only runs when do_scenery is True (Auto-Scenery ON); OFF keeps pure clean sky!
         mtn_kind = 0
-        for band, base_r in enumerate((19, 17, 15)):
+        for band, base_r in (enumerate((19, 17, 15)) if do_scenery else ()):
             r_m2, r_m4, r_m6 = base_r - 2, base_r - 4, base_r - 6
             roff = base_r - 19
 
@@ -1653,8 +1654,8 @@ def simulate_adventure_stage(stage_data: dict):
                         t2, t3 = 0xC5, 0xC6
                 _put_2x2(base_r, c, (t0, t1, t2, t3), 1, "b13:v6_forest")
 
-        # Pass B4: Continuous Sparkling Kirby Sea (rows 21..25, Pal 0)
-        for c in range(0, max_c, 2):
+        # Pass B4: Continuous Sparkling Kirby Sea (rows 21..25, Pal 0) — only when do_scenery is True
+        for c in (range(0, max_c, 2) if do_scenery else ()):
             for fy in (21, 23):
                 if (_is_pal0_tile(amap[fy][c]) and _is_pal0_tile(amap[fy][c + 1]) and
                     _is_pal0_tile(amap[fy + 1][c]) and _is_pal0_tile(amap[fy + 1][c + 1])):
@@ -1673,7 +1674,7 @@ def simulate_adventure_stage(stage_data: dict):
                         cell_src[25][c + dc] = "b12:v6_sea"
                 set_pal(25, c, 0)
 
-    elif is_custom_theme and bank == 51 and nrows == 26:
+    elif do_scenery and is_custom_theme and bank == 51 and nrows == 26:
         # Exact 1-to-1 mirror of adv_paint_ice_horizon_b13() in src/adv_celeste_b13.c
         max_c = ncols & 0xFE
 
@@ -1821,7 +1822,7 @@ def simulate_adventure_stage(stage_data: dict):
                 set_pal(cld_r, c, 0)
                 set_pal(cld_r, c + 2, 0)
 
-    elif is_custom_theme and bank == 52 and nrows == 26:
+    elif do_scenery and is_custom_theme and bank == 52 and nrows == 26:
         # Exact 1-to-1 mirror of adv_paint_hell_horizon_b12() in src/adv_stamps_b12.c
         max_c = (
             (boss_col & 0xFE)
@@ -1954,7 +1955,7 @@ def simulate_adventure_stage(stage_data: dict):
                 set_pal(cld_r, c, 2)
                 set_pal(cld_r, c + 2, 2)
 
-    elif is_custom_theme and bank == 53 and nrows == 26:
+    elif do_scenery and is_custom_theme and bank == 53 and nrows == 26:
         # Exact 1-to-1 mirror of adv_paint_para_horizon_b14() in src/adv_horizons_b14.c
         max_c = ncols & 0xFE
 
@@ -2029,7 +2030,7 @@ def simulate_adventure_stage(stage_data: dict):
                         amap[cld_r][c + dc] = tv; wanted_pal[cld_r][c + dc] = 0; cell_src[cld_r][c + dc] = "b14:para_cloud"
                     set_pal(cld_r, c, 0); set_pal(cld_r, c + 2, 0)
 
-    elif is_custom_theme and bank == 53 and nrows != 26:
+    elif do_scenery and is_custom_theme and bank == 53 and nrows != 26:
         # Exact 1-to-1 mirror of table-driven adv_paint_para_tall_b14() in src/adv_horizons_b14.c
         def _pt_is_gnd(tv: int) -> bool:
             return (0x60 <= tv <= 0x67) or tv == TILE_ICE

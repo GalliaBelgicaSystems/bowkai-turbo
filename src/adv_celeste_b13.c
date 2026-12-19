@@ -647,7 +647,7 @@ static const unsigned char b13_med_body[] = {
 
 static void adv_paint_simple_horizon_b13(void) {
     unsigned char cols = adv.cols, rows = adv.rows, max_c, nbx, bx, c, fy, mtn_kind, ph, i;
-    unsigned char u0, u1, t0, t1, t2, t3, is_l, is_r, up0, up1, is_spider;
+    unsigned char u0, u1, t0, t1, t2, t3, is_l, is_r, up0, up1, is_spider, do_sc = zp_tmp;
     unsigned char *p, *p_up;
 
     if (rows != 26) return;
@@ -691,6 +691,7 @@ static void adv_paint_simple_horizon_b13(void) {
             }
         }
     }
+    if (!do_sc) return;
 
     /* Pass B1..B3: Adaptive Multi-Tier Horizon across Coastal (19), Mid-Terrace (17) & High Plateau (15)! */
     {

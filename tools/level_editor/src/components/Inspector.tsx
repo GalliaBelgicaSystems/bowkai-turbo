@@ -184,7 +184,7 @@ export const Inspector: React.FC<InspectorProps> = ({
                 <button
                   className={`btn btn-sm ${arena.auto_scenery === false ? '' : 'active'}`}
                   onClick={() => onUpdateMeta({ auto_scenery: arena.auto_scenery === false })}
-                  title="Toggle ROM procedural auto-scenery (random single-tile pagodas/cabins/trees/mountains). Turn OFF for pure clean sky and full manual control over background stamps."
+                  title="Toggle ROM procedural auto-scenery & horizon (mountains, forests, villages, props). Turn OFF for pure clean sky — nothing auto-filled."
                 >
                   {arena.auto_scenery === false ? '🌲 Auto-Scenery: OFF (Clean Sky)' : '🌲 Auto-Scenery: ON'}
                 </button>

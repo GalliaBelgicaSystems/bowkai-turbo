@@ -400,11 +400,13 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
   }
 
   const filtered = TILES.filter((t) => {
+    if (t.advOnly && editorMode !== 'adventure') return false;
     if (palFilter !== 'all' && String(t.pal) !== palFilter) return false;
     return true;
   });
 
   const sections: Array<{ title: string; tiles: TileDef[] }> = [
+    { title: '⚡ Adventure Mechanics', tiles: filtered.filter((t) => t.group === 'adventure') },
     { title: 'Solid & Platforms', tiles: filtered.filter((t) => t.group === 'solid' || t.group === 'oneway') },
     { title: 'Hazards', tiles: filtered.filter((t) => t.group === 'hazard') },
     { title: 'Torii & Roof', tiles: filtered.filter((t) => t.group === 'torii') },
@@ -471,6 +473,7 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
           <option value="0">P0</option>
           <option value="1">P1</option>
           <option value="2">P2</option>
+          <option value="3">P3</option>
         </select>
       </div>
 
@@ -539,7 +542,7 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
                     key={t.char}
                     className={`tile-card ${selectedTileChar === t.char ? 'selected' : ''}`}
                     onClick={() => onSelectTile(t.char)}
-                    title={`${displayName} ('${t.char}') — ${t.col} — ${palInfo.label}${t.hotkey ? ` [Key ${t.hotkey}]` : ''}`}
+                    title={`${displayName} ('${t.char}') — ${t.desc ? `${t.desc} — ` : ''}${t.col} — ${palInfo.label}${t.hotkey ? ` [Key ${t.hotkey}]` : ''}`}
                   >
                     <div className="tile-thumb-wrap" style={{ background: skyRgb }}>
                       <img src={`/themes/${theme}/tiles/${t.id}.png${q}`} alt={displayName} className="tile-thumb-img" />

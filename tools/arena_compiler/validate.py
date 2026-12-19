@@ -143,7 +143,7 @@ def validate_arena(data, filename="<memory>"):
             errors.append(f"Row {r} must be a {ARENA_COLS}-character string (got {len(row) if isinstance(row, str) else type(row).__name__})")
             continue
         for c, ch in enumerate(row):
-            if ch not in TILE_BY_CHAR:
+            if ch not in TILE_BY_CHAR or TILE_BY_CHAR[ch].get("advOnly"):
                 errors.append(f"Row {r} col {c}: unknown tile char '{ch}'")
             else:
                 tile_counts[ch] = tile_counts.get(ch, 0) + 1

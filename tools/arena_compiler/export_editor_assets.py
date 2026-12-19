@@ -158,8 +158,13 @@ def main():
         "pillar":    (0x64, 2),
         "bridge":    (0x6D, 0),
         "cracked":   (0x69, 2),
+        "crumble":   (0x0D, 3),
+        "ice":       (0x0E, 1),
+        "spring":    (0x0F, 3),
         "spike_up":  (0x8B, 1),
         "spike_dn":  (0x8C, 1),
+        "spike_l":   (0x0B, 1),
+        "spike_r":   (0x0C, 1),
         "portal":    (0x17, 0),
     }
     simple_skin_tile_map = {
@@ -169,10 +174,16 @@ def main():
         "pillar":    (0x62, 2),
         "bridge":    (0x6D, 2),
         "cracked":   (0x69, 2),
+        "crumble":   (0x0D, 2),
+        "ice":       (0x0E, 0),
+        "spring":    (0x0F, 3),
         "spike_up":  (0x8B, 0),
         "spike_dn":  (0x8C, 0),
+        "spike_l":   (0x0B, 0),
+        "spike_r":   (0x0C, 0),
         "portal":    (0x17, 0),
     }
+    bank0_glyph_ids = {"sw_target", "drill_sw", "locked_door"}
     fuji_maps = load_fuji_maps()
     stamp_png_cnt = 0
     for theme in BG_THEMES:
@@ -188,7 +199,15 @@ def main():
                 slot_idx, pal_idx = skin_map[tile["id"]]
             else:
                 slot_idx, pal_idx = tile["pt0"], tile["pal"]
-            render_bg_tile(chr_data, bank0, slot_idx, theme["palettes"][pal_idx], transparent_bg=True).save(
+            src_bank = bank0
+            if use_custom_skin and tile["id"] in bank0_glyph_ids:
+                src_bank = 0
+            elif slot_idx != 0x00:
+                base_off = src_bank * 4096 + slot_idx * 16
+                if not any(chr_data[base_off : base_off + 16]):
+                    src_bank = 0
+                    slot_idx = tile["pt0"]
+            render_bg_tile(chr_data, src_bank, slot_idx, theme["palettes"][pal_idx], transparent_bg=True).save(
                 os.path.join(t_tiles_dir, f"{tile['id']}.png")
             )
         if theme["hasScenery"]:

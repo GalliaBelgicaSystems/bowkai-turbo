@@ -662,7 +662,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             const ch = row[c] || '.';
             const px = c * cellPx;
             const colType = TILE_BY_CHAR.get(ch)?.col;
-            if (colType === 'COL_SOLID') {
+            if (ch === 'C') {
+              ctx.fillStyle = 'rgba(249, 115, 22, 0.48)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            } else if (ch === 'S') {
+              ctx.fillStyle = 'rgba(250, 204, 21, 0.50)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            } else if (ch === 'I') {
+              ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            } else if (colType === 'COL_SOLID') {
               ctx.fillStyle = 'rgba(56, 139, 253, 0.35)';
               ctx.fillRect(px, py, cellPx, cellPx);
             } else if (colType === 'COL_CRACKED') {

@@ -277,7 +277,7 @@ export interface BgStampPlacement {
 }
 
 export type CollisionType = 'COL_EMPTY' | 'COL_SOLID' | 'COL_ONEWAY' | 'COL_SPIKE' | 'COL_PORTAL' | 'COL_CRACKED';
-export type TileGroup = 'empty' | 'solid' | 'oneway' | 'hazard' | 'torii' | 'deco';
+export type TileGroup = 'empty' | 'solid' | 'oneway' | 'hazard' | 'adventure' | 'torii' | 'deco';
 
 export interface TileDef {
   char: string;
@@ -289,6 +289,8 @@ export interface TileDef {
   group: TileGroup;
   mirror: string;
   hotkey?: string;
+  advOnly?: boolean;
+  desc?: string;
 }
 
 export const TILES: TileDef[] = [
@@ -299,9 +301,17 @@ export const TILES: TileDef[] = [
   { char: '|',  id: 'pillar',    name: 'Steel Panel',   pt0: 0x16, col: 'COL_SOLID',   pal: 2, group: 'solid',  mirror: '|', hotkey: '4' },
   { char: '*',  id: 'cracked',   name: 'Cracked Block', pt0: 0x18, col: 'COL_CRACKED', pal: 1, group: 'solid',  mirror: '*', hotkey: '8' },
   { char: '-',  id: 'bridge',    name: '1-Way Bridge',  pt0: 0x13, col: 'COL_ONEWAY',  pal: 0, group: 'oneway', mirror: '-', hotkey: '5' },
-  { char: '^',  id: 'spike_up',  name: 'Floor Spike',   pt0: 0x14, col: 'COL_SPIKE',   pal: 2, group: 'hazard', mirror: '^', hotkey: '6' },
-  { char: 'v',  id: 'spike_dn',  name: 'Ceil Spike',    pt0: 0x15, col: 'COL_SPIKE',   pal: 2, group: 'hazard', mirror: 'v', hotkey: '7' },
-  { char: 'O',  id: 'portal',    name: 'Warp Portal',   pt0: 0x17, col: 'COL_PORTAL',  pal: 2, group: 'deco',   mirror: 'O', hotkey: '9' },
+  { char: '^',  id: 'spike_up',   name: 'Floor Spike',   pt0: 0x14, col: 'COL_SPIKE',   pal: 2, group: 'hazard',    mirror: '^', hotkey: '6' },
+  { char: 'v',  id: 'spike_dn',   name: 'Ceil Spike',    pt0: 0x15, col: 'COL_SPIKE',   pal: 2, group: 'hazard',    mirror: 'v', hotkey: '7' },
+  { char: '<',  id: 'spike_l',    name: 'Left Spike',    pt0: 0x0B, col: 'COL_SPIKE',   pal: 2, group: 'hazard',    mirror: '>', advOnly: true, desc: 'Left-facing wall spike' },
+  { char: '>',  id: 'spike_r',    name: 'Right Spike',   pt0: 0x0C, col: 'COL_SPIKE',   pal: 2, group: 'hazard',    mirror: '<', advOnly: true, desc: 'Right-facing wall spike' },
+  { char: 'C',  id: 'crumble',    name: 'Brittle Block', pt0: 0x0D, col: 'COL_SOLID',   pal: 1, group: 'adventure', mirror: 'C', advOnly: true, desc: 'Crumbles & disintegrates when walked on, then respawns' },
+  { char: 'S',  id: 'spring',     name: 'Bounce Spring', pt0: 0x0F, col: 'COL_EMPTY',   pal: 3, group: 'adventure', mirror: 'S', advOnly: true, desc: 'Launches archer high into the air' },
+  { char: 'I',  id: 'ice',        name: 'Slippery Ice',  pt0: 0x0E, col: 'COL_SOLID',   pal: 2, group: 'adventure', mirror: 'I', advOnly: true, desc: 'Low-friction icy floor' },
+  { char: 'G',  id: 'sw_target',  name: 'Arrow Switch',  pt0: 0x8C, col: 'COL_SOLID',   pal: 3, group: 'adventure', mirror: 'G', advOnly: true, desc: 'Shoot with an arrow to open Locked Doors (D)' },
+  { char: 'd',  id: 'drill_sw',   name: 'Drill Switch',  pt0: 0x8E, col: 'COL_SOLID',   pal: 0, group: 'adventure', mirror: 'd', advOnly: true, desc: 'Wall-embedded switch activated only by Drill Arrows' },
+  { char: 'D',  id: 'locked_door',name: 'Locked Door',   pt0: 0x8D, col: 'COL_SOLID',   pal: 2, group: 'adventure', mirror: 'D', advOnly: true, desc: 'Solid gate opened by Arrow Switch (G) or Drill Switch (d)' },
+  { char: 'O',  id: 'portal',     name: 'Warp Portal',   pt0: 0x17, col: 'COL_PORTAL',  pal: 2, group: 'deco',      mirror: 'O', hotkey: '9' },
   { char: 'L',  id: 'lantern',   name: 'Lantern',       pt0: 0x84, col: 'COL_EMPTY',  pal: 0, group: 'deco',   mirror: 'L' },
   { char: 'B',  id: 'bamboo',    name: 'Bamboo Stalk',  pt0: 0x85, col: 'COL_EMPTY',  pal: 1, group: 'deco',   mirror: 'B' },
   { char: 'F',  id: 'bamboo_lf', name: 'Grass Bush',    pt0: 0x86, col: 'COL_EMPTY',  pal: 1, group: 'deco',   mirror: 'F' },

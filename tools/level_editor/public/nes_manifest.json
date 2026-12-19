@@ -91,6 +91,94 @@
       "mirror": "v"
     },
     {
+      "char": "<",
+      "id": "spike_l",
+      "name": "Left Spike",
+      "pt0": 11,
+      "col": "COL_SPIKE",
+      "pal": 2,
+      "group": "hazard",
+      "mirror": ">",
+      "advOnly": true
+    },
+    {
+      "char": ">",
+      "id": "spike_r",
+      "name": "Right Spike",
+      "pt0": 12,
+      "col": "COL_SPIKE",
+      "pal": 2,
+      "group": "hazard",
+      "mirror": "<",
+      "advOnly": true
+    },
+    {
+      "char": "C",
+      "id": "crumble",
+      "name": "Brittle Block",
+      "pt0": 13,
+      "col": "COL_SOLID",
+      "pal": 1,
+      "group": "adventure",
+      "mirror": "C",
+      "advOnly": true
+    },
+    {
+      "char": "S",
+      "id": "spring",
+      "name": "Bounce Spring",
+      "pt0": 15,
+      "col": "COL_EMPTY",
+      "pal": 3,
+      "group": "adventure",
+      "mirror": "S",
+      "advOnly": true
+    },
+    {
+      "char": "I",
+      "id": "ice",
+      "name": "Slippery Ice",
+      "pt0": 14,
+      "col": "COL_SOLID",
+      "pal": 2,
+      "group": "adventure",
+      "mirror": "I",
+      "advOnly": true
+    },
+    {
+      "char": "G",
+      "id": "sw_target",
+      "name": "Arrow Switch",
+      "pt0": 140,
+      "col": "COL_SOLID",
+      "pal": 3,
+      "group": "adventure",
+      "mirror": "G",
+      "advOnly": true
+    },
+    {
+      "char": "d",
+      "id": "drill_sw",
+      "name": "Drill Switch",
+      "pt0": 142,
+      "col": "COL_SOLID",
+      "pal": 0,
+      "group": "adventure",
+      "mirror": "d",
+      "advOnly": true
+    },
+    {
+      "char": "D",
+      "id": "locked_door",
+      "name": "Locked Door",
+      "pt0": 141,
+      "col": "COL_SOLID",
+      "pal": 2,
+      "group": "adventure",
+      "mirror": "D",
+      "advOnly": true
+    },
+    {
       "char": "O",
       "id": "portal",
       "name": "Warp Portal",

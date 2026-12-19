@@ -353,6 +353,7 @@ def _adv_skin_custom_b12(
     is_simple: bool = False,
     is_ice: bool = False,
     is_hell: bool = False,
+    is_para: bool = False,
     wanted_pal=None,
     cell_src=None,
 ):
@@ -426,7 +427,7 @@ def _adv_skin_custom_b12(
                         lt = 0x60
                         pal = 2
                         note_cell(rw, c, 2, "fill:%")
-                    elif is_ice or is_hell:
+                    elif is_ice or is_hell or is_para:
                         row[c] = (0x67 if (c & 1) else 0x66) if (rw & 1) else (0x65 if (c & 1) else 0x64)
                         lt = 0x64
                         pal = 1
@@ -483,17 +484,17 @@ def _adv_skin_custom_b12(
                         t0 = 2 if (c & 1) else 1
                     row[c] = 0x6D + t0
                     lt = row[c]
-                    pal = 3 if is_ice else (2 if is_simple else 0)
+                    pal = 3 if is_ice else (2 if is_simple else (1 if is_para else 0))
                     note_cell(rw, c, pal, "bridge:-")
                     if not is_simple and rw + 1 < nrows and not amap[rw + 1][c]:
-                        if (not is_ice and not is_hell) or not odd_sr or rw + 2 >= nrows or not amap[rw + 2][c]:
+                        if (not is_ice and not is_hell and not is_para) or not odd_sr or rw + 2 >= nrows or not amap[rw + 2][c]:
                             amap[rw + 1][c] = 0xAE + t0
                             set_pal(rw + 1, c, pal)
                             note_cell(rw + 1, c, pal, "bridge_under:-")
                 elif cls == 4:
                     row[c] = (0x6C if (c & 1) else 0x6B) if (rw & 1) else (0x6A if (c & 1) else 0x69)
                     lt = 0x69
-                    pal = 3 if is_ice else (0 if is_hell else 2)
+                    pal = 3 if is_ice else (0 if is_hell else (1 if is_para else 2))
                     note_cell(rw, c, pal, "cracked:*")
                 elif cls == 5:
                     if is_hell and rw == nrows - 1:
@@ -517,9 +518,9 @@ def _adv_skin_custom_b12(
                     note_cell(rw, c, pal, "spike_lr")
                 elif cls == 8:
                     lt = t
-                    if (is_simple or ((is_ice or is_hell) and not tall)) and t == TILE_PORTAL:
-                        pal = 1 if is_hell else 0
-                    elif (is_simple or is_ice or is_hell) and t == TILE_SPRING:
+                    if (is_simple or ((is_ice or is_hell or is_para) and not tall)) and t == TILE_PORTAL:
+                        pal = 1 if (is_hell or is_para) else 0
+                    elif (is_simple or is_ice or is_hell or is_para) and t == TILE_SPRING:
                         if is_ice and rw + 1 < nrows and not amap[rw + 1][c]:
                             rt = row[c + 1] if (c + 1 < skin_cols) else 0
                             if (rt < 32 and B12_CLS[rt] in (1, 2)) or (0x60 <= rt <= 0x68):
@@ -528,7 +529,9 @@ def _adv_skin_custom_b12(
                             elif lt in (0x60, 0x64):
                                 row[c] = 0xB3
                                 lt = 0xB3
-                        pal = 3
+                        pal = 2 if is_para else 3
+                    elif is_para:
+                        pal = 1
                     elif is_ice or is_hell:
                         pal = 3 if t == TILE_CRUMBLE else (1 if (t == TILE_ICE or (is_hell and t == TILE_PORTAL)) else 0)
                     else:
@@ -590,7 +593,7 @@ def _adv_skin_custom_b12(
                     note_cell(rw, c, spal, "b12:slope_dn")
 
     # Pass 3: 2x2 attribute-aligned scenery (Fuji/volcano, distant mountains, trees, vignettes)
-    if do_scenery and not ((is_ice or is_hell) and not tall):
+    if do_scenery and not ((is_ice or is_hell or is_para) and not tall):
         if not tall and not is_simple:
             c_end = min(224, (b12_lim - 12) if b12_lim > 12 else 0)
             for c in range(10, c_end, 20):
@@ -625,6 +628,42 @@ def _adv_skin_custom_b12(
                         if is_simple:
                             if kind in (0, 2) and rect_clear(rw - 4, c2, 4, 4):
                                 stamp_tbl(B12_TREE_CELLS, rw - 4, c2, 3, "b12:tree")
+                                break
+                        elif is_para:
+                            even_sr = (((rw + ARENA_ROW_OFF) % 30) & 1) == 0
+                            def _wrap_clear(r0: int, c0: int, w: int, h: int) -> bool:
+                                if not tall:
+                                    return True
+                                if r0 >= 30 and not rect_clear(r0 - 30, c0, w, h):
+                                    return False
+                                if r0 + 30 < nrows and not rect_clear(r0 + 30, c0, w, h):
+                                    return False
+                                if r0 >= 60 and not rect_clear(r0 - 60, c0, w, h):
+                                    return False
+                                if r0 + 60 < nrows and not rect_clear(r0 + 60, c0, w, h):
+                                    return False
+                                return True
+                            if kind == 0 and even_sr and rect_clear(rw - 4, c2, 4, 4) and _wrap_clear(rw - 4, c2, 4, 4):
+                                stamp_tbl(B12_TREE_CELLS, rw - 4, c2, 2, "b12:para_tree")
+                                break
+                            elif kind == 1 and rect_clear(rw - 2, c2, 4, 2):
+                                cst_put(rw - 2, c2 + 1, 0xFE, 1, "b12:para_palace")
+                                cst_put(rw - 1, c2, 0xEC, 1, "b12:para_palace")
+                                cst_put(rw - 1, c2 + 1, 0xFF, 1, "b12:para_palace")
+                                cst_put(rw - 1, c2 + 2, 0xEE, 1, "b12:para_palace")
+                                cst_put(rw - 1, c2 + 3, 0xEC, 1, "b12:para_palace")
+                                break
+                            elif kind == 2 and even_sr and rect_clear(rw - 2, c2, 4, 2) and _wrap_clear(rw - 2, c2, 4, 2):
+                                cst_put(rw - 1, c2, 0xF2, 3, "b12:para_eden")
+                                cst_put(rw - 1, c2 + 1, 0xF3, 3, "b12:para_eden")
+                                cst_put(rw - 1, c2 + 2, 0xF2, 3, "b12:para_eden")
+                                cst_put(rw - 1, c2 + 3, 0xF3, 3, "b12:para_eden")
+                                break
+                            elif rect_clear(rw - 2, c2, 4, 2):
+                                cst_put(rw - 1, c2, 0xFC, 1, "b12:para_mtn")
+                                cst_put(rw - 1, c2 + 1, 0xFA, 1, "b12:para_mtn")
+                                cst_put(rw - 1, c2 + 2, 0xFB, 1, "b12:para_mtn")
+                                cst_put(rw - 1, c2 + 3, 0xFD, 1, "b12:para_mtn")
                                 break
                         elif is_ice or is_hell:
                             spal = 1 if is_hell else 0
@@ -663,7 +702,43 @@ def _adv_skin_custom_b12(
                             cst_put(rw - 1, c2 + 2, 0xEB, 3, "b12:torii_sm")
                             break
 
+        if is_para and tall:
+            def _wrap_clear_sky(r0: int, c0: int, w: int, h: int) -> bool:
+                if r0 >= 30 and not rect_clear(r0 - 30, c0, w, h):
+                    return False
+                if r0 + 30 < nrows and not rect_clear(r0 + 30, c0, w, h):
+                    return False
+                if r0 >= 60 and not rect_clear(r0 - 60, c0, w, h):
+                    return False
+                if r0 + 60 < nrows and not rect_clear(r0 + 60, c0, w, h):
+                    return False
+                return True
+            for rw in range(5, nrows - 4, 10):
+                sr_s = (rw + ARENA_ROW_OFF) % 30
+                r_al = rw + 1 if (sr_s & 1) else rw
+                for c in range(6, ncols - 8, 18):
+                    c2 = c & 0xFE
+                    sk = ((c2 >> 3) + (r_al >> 2)) % 3
+                    if not rect_clear(r_al, c2, 4, 2):
+                        continue
+                    if sk != 1 and not _wrap_clear_sky(r_al, c2, 4, 2):
+                        sk = 1
+                    if sk == 0:
+                        cst_put(r_al, c2, 0xE3, 0, "b12:para_cloud")
+                        cst_put(r_al, c2 + 1, 0xE4, 0, "b12:para_cloud")
+                        cst_put(r_al, c2 + 2, 0xE4, 0, "b12:para_cloud")
+                        cst_put(r_al, c2 + 3, 0xE5, 0, "b12:para_cloud")
+                    elif sk == 1:
+                        cst_put(r_al, c2, 0xC9, 1, "b12:para_rainbow")
+                        cst_put(r_al, c2 + 1, 0xCA, 1, "b12:para_rainbow")
+                        cst_put(r_al, c2 + 2, 0xCB, 1, "b12:para_rainbow")
+                        cst_put(r_al, c2 + 3, 0xCC, 1, "b12:para_rainbow")
+                    else:
+                        cst_put(r_al, c2 + 1, 0xEB, 2, "b12:para_island")
+                        cst_put(r_al, c2 + 2, 0xED, 2, "b12:para_island")
+
     # Pass 4: Stamp Torii Checkpoint gates at chk1, chk2, chk3
+    t_pal = 2 if is_para else 3
     for chk in checkpoints:
         if not chk or len(chk) < 2:
             continue
@@ -679,9 +754,9 @@ def _adv_skin_custom_b12(
         for dx, dy, tid in B12_TORII_CELLS:
             rr, px = r0 + dy, c0 + dx
             if 0 <= rr < nrows and 0 <= px < ncols and amap[rr][px] == TILE_EMPTY:
-                cst_put(rr, px, tid, 3, "chk:torii")
+                cst_put(rr, px, tid, t_pal, "chk:torii")
         if 0 <= fr - 1 < nrows and amap[fr - 1][cc] == TILE_EMPTY:
-            set_pal(fr - 1, cc, 3)
+            set_pal(fr - 1, cc, t_pal)
 
 
 def _diagnose_bleed(cells, actual_pal: int, attr_by: int) -> str:
@@ -1290,6 +1365,7 @@ def simulate_adventure_stage(stage_data: dict):
             is_simple=(bank >= 58),
             is_ice=(bank == 51),
             is_hell=(bank == 52),
+            is_para=(bank == 53),
             wanted_pal=wanted_pal,
             cell_src=cell_src,
         )
@@ -1930,6 +2006,81 @@ def simulate_adventure_stage(stage_data: dict):
                     amap[cld_r + 1][c + dc] = tv; wanted_pal[cld_r + 1][c + dc] = 2; cell_src[cld_r + 1][c + dc] = "b12:hell_cloud"
                 set_pal(cld_r, c, 2)
                 set_pal(cld_r, c + 2, 2)
+
+    elif is_custom_theme and bank == 53 and nrows == 26:
+        # Exact 1-to-1 mirror of adv_paint_para_horizon_b14() in src/adv_horizons_b14.c
+        max_c = ncols & 0xFE
+
+        def _p_2x2_empty(r0: int, c0: int) -> bool:
+            return (
+                amap[r0][c0] == 0 and amap[r0][c0 + 1] == 0 and
+                amap[r0 + 1][c0] == 0 and amap[r0 + 1][c0 + 1] == 0
+            )
+
+        def _p_put2x2(r0: int, c0: int, t4, pal_i: int, src_lbl: str):
+            amap[r0][c0] = t4[0]; amap[r0][c0 + 1] = t4[1]
+            amap[r0 + 1][c0] = t4[2]; amap[r0 + 1][c0 + 1] = t4[3]
+            set_pal(r0, c0, pal_i)
+            for dr in (0, 1):
+                for dc in (0, 1):
+                    if t4[dr * 2 + dc] != 0:
+                        wanted_pal[r0 + dr][c0 + dc] = pal_i
+                        cell_src[r0 + dr][c0 + dc] = src_lbl
+
+        for c in range(0, max_c, 2):
+            if _p_2x2_empty(23, c):
+                _p_put2x2(23, c, (0xF6, 0xF7, 0xF8, 0xF9), 0, "b14:para_lake")
+            if _p_2x2_empty(21, c):
+                _p_put2x2(21, c, (0xF2, 0xF3, 0xF4, 0xF5), 3, "b14:para_eden")
+            if _p_2x2_empty(19, c):
+                _p_put2x2(19, c, (0xF2, 0xF3, 0xF4, 0xF5), 3, "b14:para_eden")
+
+        c = 2
+        while c + 6 < max_c:
+            run = 0
+            while c + (run << 1) < max_c and run < 4 and amap[19][c + (run << 1)] == 0xF2 and _p_2x2_empty(17, c + (run << 1)):
+                run += 1
+            if run >= 3:
+                ph = (c >> 3) & 3
+                if (ph & 1) == 0 and run >= 4:
+                    rt = (0, 0, 0xFC, 0xFA, 0xFB, 0xFD, 0, 0)
+                    rb = (0xFC, 0xFA, 0x01, 0x01, 0x01, 0x01, 0xFB, 0xFD)
+                    for i, tv in enumerate(rt):
+                        if tv: amap[17][c + i] = tv; wanted_pal[17][c + i] = 1; cell_src[17][c + i] = "b14:para_mtn"
+                    for i, tv in enumerate(rb):
+                        amap[18][c + i] = tv; wanted_pal[18][c + i] = 1; cell_src[18][c + i] = "b14:para_mtn"
+                    for i in range(0, 8, 2): set_pal(17, c + i, 1)
+                    c += 10
+                elif (ph & 1) == 0:
+                    rt = (0, 0, 0xFC, 0xFA, 0xFD, 0)
+                    rb = (0xFC, 0xFA, 0x01, 0x01, 0xFB, 0xFD)
+                    for i, tv in enumerate(rt):
+                        if tv: amap[17][c + i] = tv; wanted_pal[17][c + i] = 1; cell_src[17][c + i] = "b14:para_mtn"
+                    for i, tv in enumerate(rb):
+                        amap[18][c + i] = tv; wanted_pal[18][c + i] = 1; cell_src[18][c + i] = "b14:para_mtn"
+                    for i in range(0, 6, 2): set_pal(17, c + i, 1)
+                    c += 8
+                else:
+                    amap[17][c + 2] = 0xFE; wanted_pal[17][c + 2] = 1; cell_src[17][c + 2] = "b14:para_palace"
+                    rb = (0xED, 0xEC, 0xFF, 0xEE, 0xEC, 0xED)
+                    for i, tv in enumerate(rb):
+                        amap[18][c + i] = tv; wanted_pal[18][c + i] = 1; cell_src[18][c + i] = "b14:para_palace"
+                    for i in range(0, 6, 2): set_pal(17, c + i, 1)
+                    c += 8
+            else:
+                c += 2
+
+        for c in range(6, max_c - 6, 14):
+            cld_r = 7 if ((c >> 3) & 1) else 3
+            if _p_2x2_empty(cld_r, c) and _p_2x2_empty(cld_r, c + 2):
+                if ((c >> 3) & 3) == 1:
+                    for dc, tv in enumerate((0xC9, 0xCA, 0xCB, 0xCC)):
+                        amap[cld_r][c + dc] = tv; wanted_pal[cld_r][c + dc] = 1; cell_src[cld_r][c + dc] = "b14:para_rainbow"
+                    set_pal(cld_r, c, 1); set_pal(cld_r, c + 2, 1)
+                else:
+                    for dc, tv in enumerate((0xE3, 0xE4, 0xE4, 0xE5)):
+                        amap[cld_r][c + dc] = tv; wanted_pal[cld_r][c + dc] = 0; cell_src[cld_r][c + dc] = "b14:para_cloud"
+                    set_pal(cld_r, c, 0); set_pal(cld_r, c + 2, 0)
 
     # Bottom row 25 border rule from adv_load.c (legacy tilesets only; custom tilesets preserve row 25's exact palette)
     if not tall and nrows >= 26 and not is_custom_theme:

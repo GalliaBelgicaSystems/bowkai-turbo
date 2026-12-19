@@ -246,10 +246,58 @@ static void adv_paint_hell_horizon_b14(void) {
     }
 }
 
+/* Bank 53 Heaven / Paradise Biome Layered Horizon for flat 26-row stages. */
+static void adv_paint_para_horizon_b14(void) {
+    unsigned char max_c, c, cld_r;
+    unsigned char *p;
+
+    max_c = (unsigned char)(adv.cols & 0xFE);
+
+    /* Pass P1: Sparkling Celestial Lake (r=23..24, Pal 0) + Eden Flower Bushes (r=19..22, Pal 3) */
+    for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
+        if (b14_2x2_empty(23, c)) {
+            p = arena_map + (23U << 8) + c;
+            p[0] = 0xF6; p[1] = 0xF7; p[256] = 0xF8; p[257] = 0xF9;
+            b14_set_attr_rc(23, c, 0);
+        }
+        if (b14_2x2_empty(21, c)) {
+            p = arena_map + (21U << 8) + c;
+            p[0] = 0xF2; p[1] = 0xF3; p[256] = 0xF4; p[257] = 0xF5;
+            b14_set_attr_rc(21, c, 12);
+        }
+        if (b14_2x2_empty(19, c)) {
+            p = arena_map + (19U << 8) + c;
+            p[0] = 0xF2; p[1] = 0xF3; p[256] = 0xF4; p[257] = 0xF5;
+            b14_set_attr_rc(19, c, 12);
+        }
+    }
+
+    /* Pass P2: Snow-Capped Golden Mountains & Celestial Palace (r=17..18, Pal 1) */
+    b14_paint_ridge(19, max_c, 4, 0);
+
+    /* Pass P3: Fluffy Cyan Sky Clouds (Pal 0) & Golden Rainbows (Pal 1) in high sky */
+    for (c = 6; (unsigned char)(c + 6) < max_c; c = (unsigned char)(c + 14)) {
+        cld_r = ((c >> 3) & 1) ? 7 : 3;
+        if (b14_2x2_empty(cld_r, c) && b14_2x2_empty(cld_r, (unsigned char)(c + 2))) {
+            p = arena_map + ((unsigned int)cld_r << 8) + c;
+            if (((c >> 3) & 3) == 1) {
+                p[0] = 0xC9; p[1] = 0xCA; p[2] = 0xCB; p[3] = 0xCC;
+                b14_set_attr_rc(cld_r, c, 4);
+                b14_set_attr_rc(cld_r, (unsigned char)(c + 2), 4);
+            } else {
+                p[0] = 0xE3; p[1] = 0xE4; p[2] = 0xE4; p[3] = 0xE5;
+                b14_set_attr_rc(cld_r, c, 0);
+                b14_set_attr_rc(cld_r, (unsigned char)(c + 2), 0);
+            }
+        }
+    }
+}
+
 void adv_paint_biome_horizon_b14(void) {
     if (adv.rows != 26) return;
-    if (adv_custom_chr & 4)      adv_paint_ice_horizon_b14();
-    else if (adv_custom_chr & 8) adv_paint_hell_horizon_b14();
+    if (adv_custom_chr & 4)       adv_paint_ice_horizon_b14();
+    else if (adv_custom_chr & 8)  adv_paint_hell_horizon_b14();
+    else if (adv_custom_chr & 16) adv_paint_para_horizon_b14();
 }
 
 static void b14_put_spr(unsigned char sx, unsigned char sy, unsigned char tl, unsigned char at) {

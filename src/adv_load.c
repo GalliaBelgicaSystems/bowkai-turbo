@@ -130,7 +130,7 @@ void adv_load_stage_b2(unsigned char stage) {
        In Boss Rush on giant-BG boss stages (7=Gashadokuro, 8=Orochi), keep legacy BG CHR bank active. */
     c = (unsigned char)((stage << 1) | (adv.zone ? 1 : 0));
     adv_custom_chr = (adv_chr0_ov[c] >= 48 && adv_chr0_ov[c] != 0xFF && !(adv_boss_rush && adv.zone && (stage == 6 || stage == 7)))
-                     ? ((adv_chr0_ov[c] >= 58) ? 3 : ((adv_chr0_ov[c] == 51) ? 7 : ((adv_chr0_ov[c] == 52) ? 11 : 1))) : 0;
+                     ? ((adv_chr0_ov[c] >= 58) ? 3 : ((adv_chr0_ov[c] == 51) ? 7 : ((adv_chr0_ov[c] == 52) ? 11 : ((adv_chr0_ov[c] == 53) ? 19 : 1)))) : 0;
     for (sh = 0; sh < 6; sh++) {
         adv_rbounds[sh] = adv_custom_chr ? adv_rb_ov[c][sh] : 0x60;
     }

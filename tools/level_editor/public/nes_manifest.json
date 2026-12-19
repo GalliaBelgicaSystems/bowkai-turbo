@@ -8533,26 +8533,26 @@
       "palettes": [
         [
           33,
-          17,
-          40,
+          15,
+          44,
           48
         ],
         [
           33,
-          18,
-          40,
+          39,
+          56,
           48
         ],
         [
           33,
-          23,
-          40,
+          26,
+          39,
           48
         ],
         [
           33,
-          22,
-          37,
+          10,
+          42,
           48
         ]
       ],
@@ -8840,7 +8840,7 @@
           "name": "brick wall",
           "w": 2,
           "h": 2,
-          "defaultPal": 2,
+          "defaultPal": 1,
           "role": "breakable",
           "parallax": false,
           "coreTarget": null,
@@ -8872,7 +8872,7 @@
           "name": "ladder",
           "w": 2,
           "h": 2,
-          "defaultPal": 2,
+          "defaultPal": 3,
           "role": "ladder",
           "parallax": false,
           "coreTarget": null,
@@ -8904,7 +8904,7 @@
           "name": "big cherry tree",
           "w": 4,
           "h": 4,
-          "defaultPal": 3,
+          "defaultPal": 2,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
@@ -9980,6 +9980,146 @@
               0,
               0,
               241
+            ]
+          ]
+        },
+        {
+          "id": "para_eden_bushes",
+          "label": "Eden Flower Bushes",
+          "role": "decor",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 3,
+          "cells": [
+            [
+              0,
+              0,
+              242
+            ],
+            [
+              1,
+              0,
+              243
+            ],
+            [
+              0,
+              1,
+              244
+            ],
+            [
+              1,
+              1,
+              245
+            ]
+          ]
+        },
+        {
+          "id": "para_gold_palace",
+          "label": "Celestial Palace",
+          "role": "decor",
+          "w": 3,
+          "h": 2,
+          "defaultPal": 1,
+          "cells": [
+            [
+              1,
+              0,
+              254
+            ],
+            [
+              0,
+              1,
+              236
+            ],
+            [
+              1,
+              1,
+              255
+            ],
+            [
+              2,
+              1,
+              238
+            ]
+          ]
+        },
+        {
+          "id": "para_gold_mtns",
+          "label": "Golden Mountains",
+          "role": "decor",
+          "w": 4,
+          "h": 1,
+          "defaultPal": 1,
+          "cells": [
+            [
+              0,
+              0,
+              252
+            ],
+            [
+              1,
+              0,
+              250
+            ],
+            [
+              2,
+              0,
+              251
+            ],
+            [
+              3,
+              0,
+              253
+            ]
+          ]
+        },
+        {
+          "id": "para_rainbow",
+          "label": "Celestial Rainbow",
+          "role": "decor",
+          "w": 4,
+          "h": 1,
+          "defaultPal": 1,
+          "cells": [
+            [
+              0,
+              0,
+              201
+            ],
+            [
+              1,
+              0,
+              202
+            ],
+            [
+              2,
+              0,
+              203
+            ],
+            [
+              3,
+              0,
+              204
+            ]
+          ]
+        },
+        {
+          "id": "para_pagoda_island",
+          "label": "Floating Pagoda Island",
+          "role": "decor",
+          "w": 2,
+          "h": 1,
+          "defaultPal": 2,
+          "cells": [
+            [
+              0,
+              0,
+              235
+            ],
+            [
+              1,
+              0,
+              237
             ]
           ]
         }

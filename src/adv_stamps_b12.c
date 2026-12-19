@@ -75,6 +75,15 @@ static unsigned char b12_rect_clear(unsigned char r0, unsigned char c0, unsigned
     return 1;
 }
 
+static unsigned char b12_wrap_clear(unsigned char r0, unsigned char c0, unsigned char w, unsigned char h, unsigned char rows) {
+    if (!b12_tall) return 1;
+    if (r0 >= 30 && !b12_rect_clear((unsigned char)(r0 - 30), c0, w, h)) return 0;
+    if ((unsigned char)(r0 + 30) < rows && !b12_rect_clear((unsigned char)(r0 + 30), c0, w, h)) return 0;
+    if (r0 >= 60 && !b12_rect_clear((unsigned char)(r0 - 60), c0, w, h)) return 0;
+    if ((unsigned char)(r0 + 60) < rows && !b12_rect_clear((unsigned char)(r0 + 60), c0, w, h)) return 0;
+    return 1;
+}
+
 static const unsigned char b12_fuji_cells[] = {
     3,0,201, 4,0,202,
     3,1,203, 4,1,204, 5,1,205,
@@ -132,6 +141,7 @@ static void adv_skin_ice_b12(unsigned char flags) {
     unsigned char is_simple = (unsigned char)(flags & 4);
     unsigned char is_ice = (unsigned char)(adv_custom_chr & 4);
     unsigned char is_hell = (unsigned char)(adv_custom_chr & 8);
+    unsigned char is_para = (unsigned char)(adv_custom_chr & 16);
     /* Preserve giant BG boss chambers (Stage 7 Gashadokuro & Stage 8 Yamata-no-Orochi) */
     unsigned char skin_cols = (!adv.has_portal && (adv.stage == 6 || adv.stage == 7) && adv.boss_col < cols)
                               ? adv.boss_col : cols;
@@ -166,8 +176,8 @@ static void adv_skin_ice_b12(unsigned char flags) {
                         }
                         lt = 0x60;
                         pal = 8;
-                    } else if (is_ice || is_hell) {
-                        /* 16x16 faceted glacial-teal crystal ice cubes (Bank 51) or cracked magma-veined obsidian (Bank 52), Pal 1 */
+                    } else if (is_ice || is_hell || is_para) {
+                        /* 16x16 crystal ice (B51), magma obsidian (B52), or gilded white marble (B53), Pal 1 */
                         b12_rp[b12_c] = (b12_rw & 1) ? ((b12_c & 1) ? 0x67 : 0x66)
                                                      : ((b12_c & 1) ? 0x65 : 0x64);
                         lt = 0x64;
@@ -215,9 +225,9 @@ static void adv_skin_ice_b12(unsigned char flags) {
                     }
                     b12_rp[b12_c] = (unsigned char)(0x6D + b12_t0);
                     lt = b12_rp[b12_c];
-                    pal = is_ice ? 12 : (is_simple ? 8 : 0);
+                    pal = is_ice ? 12 : (is_simple ? 8 : (is_para ? 4 : 0));
                     if (!is_simple && (unsigned char)(b12_rw + 1) < rows && !b12_rp_dn[b12_c]) {
-                        if ((!is_ice && !is_hell) || !odd_sr || (unsigned char)(b12_rw + 2) >= rows || !*(b12_rp_dn + b12_stride + b12_c)) {
+                        if ((!is_ice && !is_hell && !is_para) || !odd_sr || (unsigned char)(b12_rw + 2) >= rows || !*(b12_rp_dn + b12_stride + b12_c)) {
                             b12_rp_dn[b12_c] = (unsigned char)(0xAE + b12_t0);
                             b12_set_attr_rc((unsigned char)(b12_rw + 1), b12_c, pal);
                         }
@@ -226,7 +236,7 @@ static void adv_skin_ice_b12(unsigned char flags) {
                     b12_rp[b12_c] = (b12_rw & 1) ? ((b12_c & 1) ? 0x6C : 0x6B)
                                                  : ((b12_c & 1) ? 0x6A : 0x69);
                     lt = 0x69;
-                    pal = is_ice ? 12 : (is_hell ? 0 : 8);
+                    pal = is_ice ? 12 : (is_hell ? 0 : (is_para ? 4 : 8));
                 } else if (cls == 5) {
                     if (is_hell && b12_rw == (unsigned char)(rows - 1)) {
                         /* Pit-bottom spikes in Hell Biome become actual lethal Boiling Molten Lava hazards (0x83..0x84, Pal 3)! */
@@ -249,13 +259,13 @@ static void adv_skin_ice_b12(unsigned char flags) {
                 } else if (cls == 8) {
                     if (t != TILE_PORTAL) adv_b13_mask |= 1;
                     lt = t;
-                    if ((is_simple || ((is_ice || is_hell) && !b12_tall)) && t == TILE_PORTAL) {
+                    if ((is_simple || ((is_ice || is_hell || is_para) && !b12_tall)) && t == TILE_PORTAL) {
                         if (!adv.boss_x) {
                             adv.boss_x = (unsigned int)b12_c << 3;
                             adv.boss_y = ((unsigned int)b12_rw << 3) + ARENA_Y_TOP;
                         }
-                        pal = is_hell ? 4 : 0; /* Seamless backdrop behind 4-sprite OAM spinning vortex! */
-                    } else if ((is_simple || is_ice || is_hell) && t == TILE_SPRING) {
+                        pal = (is_hell || is_para) ? 4 : 0; /* Seamless backdrop behind 4-sprite OAM spinning vortex! */
+                    } else if ((is_simple || is_ice || is_hell || is_para) && t == TILE_SPRING) {
                         if (is_ice && (unsigned char)(b12_rw + 1) < rows && !b12_rp_dn[b12_c]) {
                             /* Wall-mounted spring (air below): rotate to face away from adjacent solid wall! */
                             rt = (b12_c + 1 < skin_cols) ? b12_rp[b12_c + 1] : 0;
@@ -267,7 +277,9 @@ static void adv_skin_ice_b12(unsigned char flags) {
                                 lt = 0xB3;
                             }
                         }
-                        pal = 12; /* Pal 3: full 8x8 Famicom springboard / rotated bumper! */
+                        pal = is_para ? 8 : 12; /* Pal 2 Golden Springboard in Paradise; Pal 3 in Simple/Ice/Hell */
+                    } else if (is_para) {
+                        pal = 4; /* Pal 1: Golden-White Crystal Ice, Cloud-Gold Crumble & Portal (ZERO terrain bleeds!) */
                     } else if (is_ice || is_hell) {
                         pal = (t == TILE_CRUMBLE) ? 12 : ((t == TILE_ICE || (is_hell && t == TILE_PORTAL)) ? 4 : 0);
                     } else {
@@ -331,7 +343,7 @@ static void adv_skin_ice_b12(unsigned char flags) {
     /* Pass 3: 2x2 attribute-aligned scenery (grounded Fuji/volcano, distant mountains,
        pagodas, trees, cabins, Torii; sky clouds are OAM parallax!). Skipped when
        do_scenery == 0 (hand-crafted levels with clean sky / manual bg_stamps). */
-    if (do_scenery && !((is_ice || is_hell) && !b12_tall)) {
+    if (do_scenery && !((is_ice || is_hell || is_para) && !b12_tall)) {
     if (!b12_tall && !is_simple) {
         unsigned char c_end = (b12_lim > 12) ? (unsigned char)(b12_lim - 12) : 0;
         if (c_end > 224) c_end = 224;
@@ -371,6 +383,41 @@ static void adv_skin_ice_b12(unsigned char flags) {
                     if (is_simple) {
                         if ((kind == 0 || kind == 2) && b12_rect_clear((unsigned char)(b12_rw - 4), c2, 4, 4)) {
                             b12_stamp_tbl(b12_tree_cells, (unsigned char)(b12_rw - 4), c2, 3);
+                            break;
+                        }
+                    } else if (is_para) {
+                        /* Tall Heaven / Paradise (Stages 10-12): Golden-Fruit Tree (Pal 2), Celestial Palace (Pal 1),
+                           Eden Flower Bushes (Pal 3), and Snow-Capped Golden Mountains (Pal 1). */
+                        unsigned char sr_p = (unsigned char)(b12_rw + ARENA_ROW_OFF);
+                        unsigned char even_sr;
+                        while (sr_p >= 30) sr_p = (unsigned char)(sr_p - 30);
+                        even_sr = (unsigned char)((sr_p & 1) == 0);
+                        if (kind == 0 && even_sr && b12_rect_clear((unsigned char)(b12_rw - 4), c2, 4, 4) &&
+                            b12_wrap_clear((unsigned char)(b12_rw - 4), c2, 4, 4, rows)) {
+                            b12_stamp_tbl(b12_tree_cells, (unsigned char)(b12_rw - 4), c2, 2);
+                            break;
+                        } else if (kind == 1 && b12_rect_clear((unsigned char)(b12_rw - 2), c2, 4, 2)) {
+                            b12_fl = 1;
+                            b12_px = (unsigned char)(c2 + 1); b12_py = (unsigned char)(b12_rw - 2); adv_cst_put_b12(0xFE);
+                            b12_px = c2; b12_py = (unsigned char)(b12_rw - 1); adv_cst_put_b12(0xEC);
+                            b12_px++; adv_cst_put_b12(0xFF);
+                            b12_px++; adv_cst_put_b12(0xEE);
+                            b12_px++; adv_cst_put_b12(0xEC);
+                            break;
+                        } else if (kind == 2 && even_sr && b12_rect_clear((unsigned char)(b12_rw - 2), c2, 4, 2) &&
+                            b12_wrap_clear((unsigned char)(b12_rw - 2), c2, 4, 2, rows)) {
+                            b12_fl = 3;
+                            b12_px = c2; b12_py = (unsigned char)(b12_rw - 1); adv_cst_put_b12(0xF2);
+                            b12_px++; adv_cst_put_b12(0xF3);
+                            b12_px++; adv_cst_put_b12(0xF2);
+                            b12_px++; adv_cst_put_b12(0xF3);
+                            break;
+                        } else if (b12_rect_clear((unsigned char)(b12_rw - 2), c2, 4, 2)) {
+                            b12_fl = 1;
+                            b12_px = c2; b12_py = (unsigned char)(b12_rw - 1); adv_cst_put_b12(0xFC);
+                            b12_px++; adv_cst_put_b12(0xFA);
+                            b12_px++; adv_cst_put_b12(0xFB);
+                            b12_px++; adv_cst_put_b12(0xFD);
                             break;
                         }
                     } else if (is_ice || is_hell) {
@@ -425,6 +472,39 @@ static void adv_skin_ice_b12(unsigned char flags) {
             }
         }
     }
+    if (is_para && b12_tall) {
+        /* Tall Paradise Open-Sky Accents: Fluffy Cyan Sky Clouds (Pal 0), Golden Rainbows (Pal 1),
+           and Floating Emerald+Gold Pagoda Islands (Pal 2) on clean 2x2-aligned open sky pockets! */
+        for (b12_rw = 5; (unsigned char)(b12_rw + 4) < rows; b12_rw = (unsigned char)(b12_rw + 10)) {
+            unsigned char sr_s = (unsigned char)(b12_rw + ARENA_ROW_OFF);
+            unsigned char r_al = b12_rw;
+            while (sr_s >= 30) sr_s = (unsigned char)(sr_s - 30);
+            if (sr_s & 1) r_al++;
+            for (b12_c = 6; (unsigned char)(b12_c + 8) < cols; b12_c = (unsigned char)(b12_c + 18)) {
+                unsigned char c2 = (unsigned char)(b12_c & 0xFE);
+                unsigned char sk = (unsigned char)(((c2 >> 3) + (r_al >> 2)) % 3);
+                if (!b12_rect_clear(r_al, c2, 4, 2)) continue;
+                if (sk != 1 && !b12_wrap_clear(r_al, c2, 4, 2, rows)) sk = 1;
+                if (sk == 0) {
+                    b12_fl = 0;
+                    b12_px = c2; b12_py = r_al; adv_cst_put_b12(0xE3);
+                    b12_px++; adv_cst_put_b12(0xE4);
+                    b12_px++; adv_cst_put_b12(0xE4);
+                    b12_px++; adv_cst_put_b12(0xE5);
+                } else if (sk == 1) {
+                    b12_fl = 1;
+                    b12_px = c2; b12_py = r_al; adv_cst_put_b12(0xC9);
+                    b12_px++; adv_cst_put_b12(0xCA);
+                    b12_px++; adv_cst_put_b12(0xCB);
+                    b12_px++; adv_cst_put_b12(0xCC);
+                } else {
+                    b12_fl = 2;
+                    b12_px = (unsigned char)(c2 + 1); b12_py = r_al; adv_cst_put_b12(0xEB);
+                    b12_px++; adv_cst_put_b12(0xED);
+                }
+            }
+        }
+    }
     }
 
     /* Pass 4: Stamp Torii Checkpoint gates at chk1, chk2, chk3 (with blinking lantern cell at center-base) */
@@ -442,7 +522,7 @@ static void b12_stamp_torii_chk(unsigned int cx_px, unsigned int cy_px, unsigned
     if (cc < 1 || cc + 1 >= cols || fr < 3 || fr >= rows) return;
     c0 = (unsigned char)(cc - 1);
     r0 = (unsigned char)(fr - 3);
-    b12_fl = 3;
+    b12_fl = (adv_custom_chr & 16) ? 2 : 3;
     while (*tbl != 255) {
         b12_px = (unsigned char)(c0 + tbl[0]);
         b12_py = (unsigned char)(r0 + tbl[1]);

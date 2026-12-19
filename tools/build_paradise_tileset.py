@@ -558,98 +558,166 @@ def build_tiles() -> dict[int, bytes]:
         tiles[tid] = parse_tile(sub)
 
     # ------------------------------------------------------------------
-    # 0xC9..0xCC: Golden-and-White Celestial Rainbow Arch (4x1, Pal 1, R1 shimmered!)
+    # 0xC9..0xD0: GRAND 6x2 Celestial Rainbow Arch emerging from fluffy clouds (48x16px, Pal 1, R1 shimmered!)
     # ------------------------------------------------------------------
-    rb_l = [
-        ".....111",
-        "...11222",
-        "..122333",
-        ".1233000",
-        ".1230...",
-        "1230....",
-        "1230....",
-        "1230....",
-    ]
-    rb_m = [
-        "11111111",
-        "22222222",
-        "33333333",
-        "00000000",
-        "........",
-        "........",
-        "........",
-        "........",
-    ]
-    tiles[0xC9] = parse_tile(rb_l)
-    tiles[0xCA] = parse_tile(rb_m)
-    tiles[0xCB] = parse_tile(rb_m)
-    tiles[0xCC] = parse_tile(flip_h(rb_l))
+    rb_48x16 = []
+    for y in range(16):
+        row_s = []
+        for x in range(48):
+            dx = x - 23.5
+            dy = 17.0 - y
+            dist = (dx * dx + (dy * 1.18) ** 2) ** 0.5
+            ch = "."
+            if 18.0 <= dist <= 22.8:
+                if dist >= 21.5:
+                    ch = "1"  # Outer bright gold rim
+                elif dist >= 20.1:
+                    ch = "2"  # Luminous cream-gold middle band
+                elif dist >= 18.8:
+                    ch = "3"  # Radiant pure white inner band
+                else:
+                    ch = "2"  # Soft golden inner glow
+            # Fluffy pure-white cloud tufts anchoring left & right rainbow legs (y >= 11)
+            if y >= 11:
+                if (x <= 10 and (x + (15 - y) * 2) >= 4) or (x >= 37 and ((47 - x) + (15 - y) * 2) >= 4):
+                    if y == 15:
+                        ch = "2" if (x <= 9 or x >= 38) else ch
+                    elif (x in (0, 10, 37, 47) and y == 11):
+                        pass
+                    else:
+                        ch = "3"
+            row_s.append(ch)
+        rb_48x16.append("".join(row_s))
+
+    # Slice top row (0xC9..0xCE) and anchored legs (0xCF left, 0xD0 right)
+    for tc in range(6):
+        sub = [rb_48x16[y][tc * 8 : (tc + 1) * 8] for y in range(8)]
+        tiles[0xC9 + tc] = parse_tile(sub)
+    tiles[0xCF] = parse_tile([rb_48x16[8 + y][0:8] for y in range(8)])
+    tiles[0xD0] = parse_tile([rb_48x16[8 + y][40:48] for y in range(8)])
 
     # ------------------------------------------------------------------
-    # 0xE3..0xE8: Fluffy Cyan-Shaded Sky Clouds (Pal 0: 3=white, 2=cyan underside)
-    # 0xE9..0xEA: Diagonal Shimmering Golden Sunbeams (Pal 1)
+    # 0xD1..0xDD + 0xEC, 0xEE, 0xFE, 0xFF: MONUMENTAL 8x3 Celestial Palace & Pearly Gates (64x24px, Pal 1!)
+    #   Directly modeled from heaven_nes_3x.png: towering golden central pagoda spire, twin pinnacles,
+    #   gleaming white marble colonnade with golden pillars, sanctuary entrance, and Pearly Gates wing!
+    # ------------------------------------------------------------------
+    pal_64x24 = [
+        # 0       8       16      24      32      40      48      56
+        "...........................11...................................",  # 0
+        "...........................11...................................",  # 1
+        "..........................1111..................................",  # 2
+        ".........................112211.................................",  # 3
+        "..................1.....11222211.....1..........................",  # 4
+        ".................111...1112222111...111.........................",  # 5
+        ".................121..111112211111..121.........................",  # 6
+        "................11211.111111111111.11211........................",  # 7
+        "....11.........11111111112222221111111111.........11............",  # 8
+        "...2222.......1111221111122222211111221111.......2222...........",  # 9
+        "..333333.....111111111111111111111111111111.....333333..........",  # 10
+        ".33333333...33333333333333333333333333333333...33333333....1..1.",  # 11
+        ".31313133...33113333113331111113331133331133...31313133...312213",  # 12
+        ".31313133...33113333113331222213331133331133...31313133..3312213",  # 13
+        ".33333333...33333333333331222213333333333333...33333333..3312213",  # 14
+        "3333333333333333333333333333333333333333333333333333333333333333",  # 15
+        "333333333333333333333333331111333333333333333333333333333..11..3",  # 16
+        "331133113333311333113333312222133333113331133333113311333.1221.3",  # 17
+        "3311331133333113331133333121121333331133311333331133113331212113",  # 18
+        "3311331133333113331133333122221333331133311333331133113331212113",  # 19
+        "3311331133333113331133333121121333331133311333331133113331212113",  # 20
+        "3311331133333113331133333122221333331133311333331133113331212113",  # 21
+        "3333333333333333333333333322223333333333333333333333333333333333",  # 22
+        "3333333333333333333333333333333333333333333333333333333333333333",  # 23
+    ]
+    pal_slice_map = [
+        # Row 0 (dy=0): cols 2, 3, 4 (spires!)
+        (2, 0, 0xD1), (3, 0, 0xD2), (4, 0, 0xD3),
+        # Row 1 (dy=1): cols 0..7 (golden roofs + left/right rotundas + gate arch!)
+        (0, 1, 0xD4), (1, 1, 0xD5), (2, 1, 0xD6), (3, 1, 0xD7),
+        (4, 1, 0xD8), (5, 1, 0xD9), (6, 1, 0xDA), (7, 1, 0xDB),
+        # Row 2 (dy=2): center sanctuary entrance (0xDC)
+        (3, 2, 0xDC),
+    ]
+    for tc, tr, tid in pal_slice_map:
+        sub = [pal_64x24[tr * 8 + y][tc * 8 : (tc + 1) * 8] for y in range(8)]
+        tiles[tid] = parse_tile(sub)
+
+    # 0xDD: Dithered sunlit-gold/snow alpine mountain fill tile (Pal 1)
+    mtn_dither = [
+        "32322111",
+        "23221111",
+        "32221111",
+        "22211111",
+        "22111111",
+        "21111111",
+        "11111111",
+        "11111111",
+    ]
+    tiles[0xDD] = parse_tile(mtn_dither)
+
+    # ------------------------------------------------------------------
+    # 0xE3..0xE8: BIG BILLOWING 16px-TALL CUMULUS CLOUD BANKS (Pal 0 cyan-shaded / Pal 1 sunlit cream!)
     # ------------------------------------------------------------------
     cld_tl = [
-        "......33",
-        "....3333",
+        "........",
+        ".....333",
+        "...33333",
         "..333333",
+        ".3333333",
         ".3333333",
         "33333333",
         "33333333",
-        ".2222222",
-        "..222222",
     ]
     cld_tm = [
+        "..333...",
+        ".33333..",
         "33333333",
         "33333333",
         "33333333",
         "33333333",
         "33333333",
         "33333333",
-        "22222222",
-        "22222222",
     ]
     cld_tr = flip_h(cld_tl)
     cld_bl = [
-        "..333333",
-        "....2222",
-        "........",
-        "........",
-        "........",
-        "........",
-        "........",
+        "33333333",
+        "33333333",
+        "33333333",
+        ".3333333",
+        ".2333333",
+        "..222222",
+        "...22222",
         "........",
     ]
     cld_bm = [
         "33333333",
+        "33333333",
+        "33333333",
+        "33333333",
+        "33333333",
         "22222222",
-        "........",
-        "........",
-        "........",
-        "........",
-        "........",
+        "22222222",
         "........",
     ]
     cld_br = flip_h(cld_bl)
     sunbeam_a = [
-        "....232.",
-        "....232.",
-        "...232..",
-        "...232..",
-        "..232...",
-        "..232...",
-        ".232....",
-        ".232....",
+        "....2332",
+        "...2332.",
+        "...2332.",
+        "..2332..",
+        "..2332..",
+        ".2332...",
+        ".2332...",
+        "2332....",
     ]
     sunbeam_b = [
-        ".....22.",
-        "....22..",
-        "....22..",
-        "...22...",
-        "...22...",
-        "..22....",
-        "..22....",
-        ".22.....",
+        ".....232",
+        "....232.",
+        "....232.",
+        "...232..",
+        "...232..",
+        "..232...",
+        "..232...",
+        ".232....",
     ]
     tiles[0xE3] = parse_tile(cld_tl)
     tiles[0xE4] = parse_tile(cld_tm)
@@ -912,12 +980,15 @@ def build_shimmer_r1_frame(base_r1: bytes, frame_idx: int) -> bytes:
         for tid in range(0x95, 0xA1):
             shimmer_rows(tid, [s, s, 0, 0, 0, 0, 0, 0])
 
-    # 4. Torii sacred flame / sparkle (0xAA..0xAD) & Rainbow twinkle
+    # 4. Rainbow twinkle (0xCB, 0xCC peak)
     if frame_idx == 2:
-        for tid in (0xCA, 0xCB):
+        for tid in (0xCB, 0xCC):
             loc = tid - 0x80
             g = decode_2bpp_grid(bytes(r1[loc * 16 : (loc + 1) * 16]))
-            g[1][2] = 3; g[1][6] = 3
+            for y in range(8):
+                for x in range(8):
+                    if g[y][x] == 2 and ((x + y) & 3) == 0:
+                        g[y][x] = 3
             r1[loc * 16 : (loc + 1) * 16] = encode_2bpp_grid(g)
 
     return bytes(r1)
@@ -965,14 +1036,18 @@ def update_custom_tilesets_json() -> None:
     new_els = [
         {"id": "para_eden_bushes", "label": "Eden Flower Bushes", "role": "decor", "w": 2, "h": 2, "defaultPal": 3,
          "cells": [[0, 0, 0xF2], [1, 0, 0xF3], [0, 1, 0xF4], [1, 1, 0xF5]]},
-        {"id": "para_gold_palace", "label": "Celestial Palace", "role": "decor", "w": 3, "h": 2, "defaultPal": 1,
-         "cells": [[1, 0, 0xFE], [0, 1, 0xEC], [1, 1, 0xFF], [2, 1, 0xEE]]},
-        {"id": "para_gold_mtns", "label": "Golden Mountains", "role": "decor", "w": 4, "h": 1, "defaultPal": 1,
-         "cells": [[0, 0, 0xFC], [1, 0, 0xFA], [2, 0, 0xFB], [3, 0, 0xFD]]},
-        {"id": "para_rainbow", "label": "Celestial Rainbow", "role": "decor", "w": 4, "h": 1, "defaultPal": 1,
-         "cells": [[0, 0, 0xC9], [1, 0, 0xCA], [2, 0, 0xCB], [3, 0, 0xCC]]},
-        {"id": "para_pagoda_island", "label": "Floating Pagoda Island", "role": "decor", "w": 2, "h": 1, "defaultPal": 2,
-         "cells": [[0, 0, 0xEB], [1, 0, 0xED]]},
+        {"id": "para_gold_palace", "label": "Grand Celestial Palace", "role": "decor", "w": 8, "h": 3, "defaultPal": 1,
+         "cells": [
+             [2, 0, 0xD1], [3, 0, 0xD2], [4, 0, 0xD3],
+             [0, 1, 0xD4], [1, 1, 0xD5], [2, 1, 0xD6], [3, 1, 0xD7], [4, 1, 0xD8], [5, 1, 0xD9], [6, 1, 0xDA], [7, 1, 0xDB],
+             [0, 2, 0xEC], [1, 2, 0xFF], [2, 2, 0xFF], [3, 2, 0xDC], [4, 2, 0xFF], [5, 2, 0xFF], [6, 2, 0xEC], [7, 2, 0xEE],
+         ]},
+        {"id": "para_gold_mtns", "label": "Golden Mountains", "role": "decor", "w": 6, "h": 2, "defaultPal": 1,
+         "cells": [[1, 0, 0xFA], [2, 0, 0xFB], [4, 0, 0xFA], [0, 1, 0xFC], [1, 1, 0xDD], [2, 1, 0xDD], [3, 1, 0xFC], [4, 1, 0xDD], [5, 1, 0xFD]]},
+        {"id": "para_rainbow", "label": "Grand Celestial Rainbow", "role": "decor", "w": 6, "h": 2, "defaultPal": 1,
+         "cells": [[0, 0, 0xC9], [1, 0, 0xCA], [2, 0, 0xCB], [3, 0, 0xCC], [4, 0, 0xCD], [5, 0, 0xCE], [0, 1, 0xCF], [5, 1, 0xD0]]},
+        {"id": "para_pagoda_island", "label": "Floating Pagoda Island", "role": "decor", "w": 4, "h": 1, "defaultPal": 2,
+         "cells": [[0, 0, 0xEB], [1, 0, 0xEB], [2, 0, 0xED], [3, 0, 0xEB]]},
     ]
     by_id = {e.get("id"): idx for idx, e in enumerate(els)}
     for ne in new_els:

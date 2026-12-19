@@ -443,16 +443,22 @@ static void adv_skin_ice_b12(unsigned char flags) {
     }
 }
 
+static const unsigned char b12_tbl_pal8[] = {
+    2,0,0xD1, 3,0,0xD2, 4,0,0xD3,
+    0,1,0xD4, 1,1,0xD5, 2,1,0xD6, 3,1,0xD7, 4,1,0xD8, 5,1,0xD9, 6,1,0xDA, 7,1,0xDB,
+    0,2,0xEC, 1,2,0xFF, 2,2,0xFF, 3,2,0xDC, 4,2,0xFF, 5,2,0xFF, 6,2,0xEC, 7,2,0xEE, 255
+};
 static const unsigned char b12_tbl_pal6[] = {
-    1,0,0xFE, 2,0,0xFE, 4,0,0xEC,
-    0,1,0xEC, 1,1,0xFF, 2,1,0xFF, 3,1,0xEE, 4,1,0xEC, 5,1,0xEE, 255
+    1,0,0xD1, 2,0,0xD2, 3,0,0xD3,
+    0,1,0xD5, 1,1,0xD6, 2,1,0xD7, 3,1,0xD8, 4,1,0xD9, 5,1,0xDB,
+    0,2,0xEC, 1,2,0xFF, 2,2,0xDC, 3,2,0xFF, 4,2,0xEC, 5,2,0xEE, 255
 };
 static const unsigned char b12_tbl_pal4[] = {
     1,0,0xFE,
     0,1,0xEC, 1,1,0xFF, 2,1,0xEE, 3,1,0xEC, 255
 };
 static const unsigned char b12_tbl_rays[] = {
-    1,1,0xE9, 2,1,0xEA, 2,0,0xE9, 3,0,0xEA, 255
+    0,1,0xE9, 1,1,0xEA, 1,0,0xE9, 2,0,0xEA, 255
 };
 static const unsigned char b12_tbl_eden4[] = {
     0,0,0xF2, 1,0,0xF3, 2,0,0xF2, 3,0,0xF3,
@@ -462,21 +468,24 @@ static const unsigned char b12_tbl_eden2[] = {
     0,0,0xF2, 1,0,0xF3, 0,1,0xF4, 1,1,0xF5, 255
 };
 static const unsigned char b12_tbl_mtn6[] = {
-    2,0,0xFA, 3,0,0xFB,
-    0,1,0xFC, 1,1,0xFA, 2,1,0xFB, 3,1,0xFD, 4,1,0xFA, 5,1,0xFD, 255
+    1,0,0xFA, 2,0,0xFB, 4,0,0xFA,
+    0,1,0xFC, 1,1,0xDD, 2,1,0xDD, 3,1,0xFC, 4,1,0xDD, 5,1,0xFD, 255
 };
 static const unsigned char b12_tbl_mtn4[] = {
-    0,0,0xFC, 1,0,0xFA, 2,0,0xFB, 3,0,0xFD, 255
+    1,0,0xFA, 2,0,0xFB,
+    0,1,0xFC, 1,1,0xDD, 2,1,0xDD, 3,1,0xFD, 255
+};
+static const unsigned char b12_tbl_cld6[] = {
+    0,0,0xE3, 1,0,0xE4, 2,0,0xE4, 3,0,0xE4, 4,0,0xE4, 5,0,0xE5,
+    0,1,0xE6, 1,1,0xE7, 2,1,0xE7, 3,1,0xE7, 4,1,0xE7, 5,1,0xE8, 255
 };
 static const unsigned char b12_tbl_cld2[] = {
     0,0,0xE3, 1,0,0xE4, 2,0,0xE4, 3,0,0xE5,
     0,1,0xE6, 1,1,0xE7, 2,1,0xE7, 3,1,0xE8, 255
 };
-static const unsigned char b12_tbl_cld1[] = {
-    0,0,0xE3, 1,0,0xE4, 2,0,0xE4, 3,0,0xE5, 255
-};
-static const unsigned char b12_tbl_rbow[] = {
-    0,0,0xC9, 1,0,0xCA, 2,0,0xCB, 3,0,0xCC, 255
+static const unsigned char b12_tbl_rbow6[] = {
+    0,0,0xC9, 1,0,0xCA, 2,0,0xCB, 3,0,0xCC, 4,0,0xCD, 5,0,0xCE,
+    0,1,0xCF, 5,1,0xD0, 255
 };
 static const unsigned char b12_tbl_isle[] = {
     0,0,0xEB, 1,0,0xEB, 2,0,0xED, 3,0,0xEB, 255
@@ -528,7 +537,7 @@ static unsigned char b12_p_wrap(unsigned char r0, unsigned char c0, unsigned cha
 }
 
 static void adv_paint_para_tall_b12(unsigned char rows, unsigned char cols) {
-    unsigned char pass, r, c, c_lim, sr, even_sr, kind, wide6, ok_tree, ok_eden, sk, r_al, w_ok;
+    unsigned char pass, r, c, c_lim, sr, even_sr, kind, wide6, wide8, ok_tree, ok_eden, sk, r_al, w_ok;
     for (pass = 0; pass < 2; pass++) {
         for (r = 6; (unsigned char)(r + 1) < rows; r++) {
             sr = (unsigned char)(r + ARENA_ROW_OFF);
@@ -544,29 +553,42 @@ static void adv_paint_para_tall_b12(unsigned char rows, unsigned char cols) {
                     wide6 = (unsigned char)((unsigned char)(c + 8) < c_lim &&
                             B12_IS_ICE_GND(b12_rp[c + 4]) && B12_IS_ICE_GND(b12_rp[c + 5]) &&
                             b12_p_rect((unsigned char)(r - 2), (unsigned char)(c + 4), 2, 2, 0));
+                    wide8 = (unsigned char)(wide6 && (unsigned char)(c + 10) < c_lim &&
+                            B12_IS_ICE_GND(b12_rp[c + 6]) && B12_IS_ICE_GND(b12_rp[c + 7]) &&
+                            b12_p_rect((unsigned char)(r - 2), (unsigned char)(c + 6), 2, 2, 0));
                     kind = (unsigned char)(((c >> 2) + r) & 3);
                     if (pass == 0) {
                         if (kind == 1) {
-                            b12_pr = (unsigned char)(r - 2); b12_pc = c; b12_pp = 4; b12_pp3 = 4;
-                            if (wide6) {
+                            b12_pc = c; b12_pp = 4; b12_pp3 = 4;
+                            if (wide8 && b12_p_rect((unsigned char)(r - 3), c, 8, 3, 0)) {
+                                b12_pr = (unsigned char)(r - 3);
+                                b12_p_stamp(b12_tbl_pal8);
+                                if (r >= 7 && b12_p_rect((unsigned char)(r - 5), (unsigned char)(c + 4), 3, 2, 0)) {
+                                    b12_pr = (unsigned char)(r - 5); b12_pc = (unsigned char)(c + 4);
+                                    b12_p_stamp(b12_tbl_rays);
+                                }
+                                c = (unsigned char)(c + 12);
+                            } else if (wide6 && b12_p_rect((unsigned char)(r - 3), c, 6, 3, 0)) {
+                                b12_pr = (unsigned char)(r - 3);
                                 b12_p_stamp(b12_tbl_pal6);
-                                if (r >= 6 && b12_p_rect((unsigned char)(r - 4), (unsigned char)(c + 2), 4, 2, 0)) {
-                                    b12_pr = (unsigned char)(r - 4); b12_pc = (unsigned char)(c + 2);
+                                if (r >= 7 && b12_p_rect((unsigned char)(r - 5), (unsigned char)(c + 3), 3, 2, 0)) {
+                                    b12_pr = (unsigned char)(r - 5); b12_pc = (unsigned char)(c + 3);
                                     b12_p_stamp(b12_tbl_rays);
                                 }
                                 c = (unsigned char)(c + 10);
                             } else {
+                                b12_pr = (unsigned char)(r - 2);
                                 b12_p_stamp(b12_tbl_pal4);
                                 c = (unsigned char)(c + 8);
                             }
                             continue;
                         } else if (kind == 3) {
-                            b12_pc = c; b12_pp = 4; b12_pp3 = 4;
+                            b12_pr = (unsigned char)(r - 2); b12_pc = c; b12_pp = 4; b12_pp3 = 4;
                             if (wide6) {
-                                b12_pr = (unsigned char)(r - 2); b12_p_stamp(b12_tbl_mtn6);
+                                b12_p_stamp(b12_tbl_mtn6);
                                 c = (unsigned char)(c + 10);
                             } else {
-                                b12_pr = (unsigned char)(r - 1); b12_p_stamp(b12_tbl_mtn4);
+                                b12_p_stamp(b12_tbl_mtn4);
                                 c = (unsigned char)(c + 8);
                             }
                             continue;
@@ -601,12 +623,8 @@ static void adv_paint_para_tall_b12(unsigned char rows, unsigned char cols) {
                             c = (unsigned char)(c + 8);
                             continue;
                         } else if ((kind == 0 || kind == 2) && b12_p_wrap((unsigned char)(r - 2), c, 4, 2, 1)) {
-                            b12_pc = c; b12_pp = 4; b12_pp3 = 4;
-                            if (kind == 0) {
-                                b12_pr = (unsigned char)(r - 2); b12_p_stamp(b12_tbl_pal4);
-                            } else {
-                                b12_pr = (unsigned char)(r - 1); b12_p_stamp(b12_tbl_mtn4);
-                            }
+                            b12_pr = (unsigned char)(r - 2); b12_pc = c; b12_pp = 4; b12_pp3 = 4;
+                            b12_p_stamp((kind == 0) ? b12_tbl_pal4 : b12_tbl_mtn4);
                             c = (unsigned char)(c + 8);
                             continue;
                         }
@@ -617,6 +635,7 @@ static void adv_paint_para_tall_b12(unsigned char rows, unsigned char cols) {
         }
     }
 
+    /* Pass T2: Big Billowing Cumulus Cloud Banks (6x2 & 4x2), Grand 6x2 Rainbows & Floating Pagoda Islands */
     for (r = 4; (unsigned char)(r + 4) < rows; r = (unsigned char)(r + 6)) {
         sr = (unsigned char)(r + ARENA_ROW_OFF);
         r_al = r;
@@ -627,23 +646,25 @@ static void adv_paint_para_tall_b12(unsigned char rows, unsigned char cols) {
         while ((unsigned char)(c + 6) < c_lim) {
             if (b12_p_rect(r_al, c, 4, 2, 0)) {
                 sk = (unsigned char)(((c >> 2) + (r_al >> 1)) & 3);
-                w_ok = b12_p_wrap(r_al, c, 4, 2, 0);
+                wide6 = (unsigned char)((unsigned char)(c + 8) < c_lim && b12_p_rect(r_al, c, 6, 2, 0));
+                w_ok = b12_p_wrap(r_al, c, wide6 ? 6 : 4, 2, 0);
                 b12_pr = r_al; b12_pc = c;
-                if (sk == 2 && w_ok) {
+                if (sk == 2 && b12_p_wrap(r_al, c, 4, 2, 0)) {
                     b12_pp = 8; b12_pp3 = 8; b12_p_stamp(b12_tbl_isle);
-                } else if (sk == 1) {
-                    if (w_ok || b12_p_wrap(r_al, c, 4, 2, 1)) {
-                        b12_pp = 4; b12_pp3 = 4; b12_p_stamp(b12_tbl_rbow);
+                } else if (sk == 1 && wide6) {
+                    if (w_ok || b12_p_wrap(r_al, c, 6, 2, 1)) {
+                        b12_pp = 4; b12_pp3 = 4; b12_p_stamp(b12_tbl_rbow6);
                     }
-                } else if (w_ok) {
-                    b12_pp = 0; b12_pp3 = 0;
-                    b12_p_stamp((sk == 0) ? b12_tbl_cld2 : b12_tbl_cld1);
+                } else if (wide6 && (w_ok || b12_p_wrap(r_al, c, 6, 2, 1))) {
+                    b12_pp = w_ok ? 0 : 4; b12_pp3 = b12_pp;
+                    b12_p_stamp(b12_tbl_cld6);
+                } else if (b12_p_wrap(r_al, c, 4, 2, 0)) {
+                    b12_pp = 0; b12_pp3 = 0; b12_p_stamp(b12_tbl_cld2);
                 } else if (b12_p_wrap(r_al, c, 4, 2, 1)) {
-                    b12_pp = 4; b12_pp3 = 4;
-                    b12_p_stamp((sk == 0) ? b12_tbl_cld2 : b12_tbl_cld1);
+                    b12_pp = 4; b12_pp3 = 4; b12_p_stamp(b12_tbl_cld2);
                 }
             }
-            c = (unsigned char)(c + 10);
+            c = (unsigned char)(c + 12);
         }
     }
 }

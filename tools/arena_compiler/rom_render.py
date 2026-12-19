@@ -2057,16 +2057,28 @@ def simulate_adventure_stage(stage_data: dict):
                 return False
             return True
 
-        _PT_PAL6 = ((1,0,0xFE),(2,0,0xFE),(4,0,0xEC),(0,1,0xEC),(1,1,0xFF),(2,1,0xFF),(3,1,0xEE),(4,1,0xEC),(5,1,0xEE))
+        _PT_PAL8 = (
+            (2,0,0xD1),(3,0,0xD2),(4,0,0xD3),
+            (0,1,0xD4),(1,1,0xD5),(2,1,0xD6),(3,1,0xD7),(4,1,0xD8),(5,1,0xD9),(6,1,0xDA),(7,1,0xDB),
+            (0,2,0xEC),(1,2,0xFF),(2,2,0xFF),(3,2,0xDC),(4,2,0xFF),(5,2,0xFF),(6,2,0xEC),(7,2,0xEE),
+        )
+        _PT_PAL6 = (
+            (1,0,0xD1),(2,0,0xD2),(3,0,0xD3),
+            (0,1,0xD5),(1,1,0xD6),(2,1,0xD7),(3,1,0xD8),(4,1,0xD9),(5,1,0xDB),
+            (0,2,0xEC),(1,2,0xFF),(2,2,0xDC),(3,2,0xFF),(4,2,0xEC),(5,2,0xEE),
+        )
         _PT_PAL4 = ((1,0,0xFE),(0,1,0xEC),(1,1,0xFF),(2,1,0xEE),(3,1,0xEC))
-        _PT_RAYS = ((1,1,0xE9),(2,1,0xEA),(2,0,0xE9),(3,0,0xEA))
+        _PT_RAYS = ((0,1,0xE9),(1,1,0xEA),(1,0,0xE9),(2,0,0xEA))
         _PT_EDEN4 = ((0,0,0xF2),(1,0,0xF3),(2,0,0xF2),(3,0,0xF3),(0,1,0xF4),(1,1,0xF5),(2,1,0xF4),(3,1,0xF5))
         _PT_EDEN2 = ((0,0,0xF2),(1,0,0xF3),(0,1,0xF4),(1,1,0xF5))
-        _PT_MTN6 = ((2,0,0xFA),(3,0,0xFB),(0,1,0xFC),(1,1,0xFA),(2,1,0xFB),(3,1,0xFD),(4,1,0xFA),(5,1,0xFD))
-        _PT_MTN4 = ((0,0,0xFC),(1,0,0xFA),(2,0,0xFB),(3,0,0xFD))
+        _PT_MTN6 = ((1,0,0xFA),(2,0,0xFB),(4,0,0xFA),(0,1,0xFC),(1,1,0xDD),(2,1,0xDD),(3,1,0xFC),(4,1,0xDD),(5,1,0xFD))
+        _PT_MTN4 = ((1,0,0xFA),(2,0,0xFB),(0,1,0xFC),(1,1,0xDD),(2,1,0xDD),(3,1,0xFD))
+        _PT_CLD6 = (
+            (0,0,0xE3),(1,0,0xE4),(2,0,0xE4),(3,0,0xE4),(4,0,0xE4),(5,0,0xE5),
+            (0,1,0xE6),(1,1,0xE7),(2,1,0xE7),(3,1,0xE7),(4,1,0xE7),(5,1,0xE8),
+        )
         _PT_CLD2 = ((0,0,0xE3),(1,0,0xE4),(2,0,0xE4),(3,0,0xE5),(0,1,0xE6),(1,1,0xE7),(2,1,0xE7),(3,1,0xE8))
-        _PT_CLD1 = ((0,0,0xE3),(1,0,0xE4),(2,0,0xE4),(3,0,0xE5))
-        _PT_RBOW = ((0,0,0xC9),(1,0,0xCA),(2,0,0xCB),(3,0,0xCC))
+        _PT_RBOW6 = ((0,0,0xC9),(1,0,0xCA),(2,0,0xCB),(3,0,0xCC),(4,0,0xCD),(5,0,0xCE),(0,1,0xCF),(5,1,0xD0))
         _PT_ISLE = ((0,0,0xEB),(1,0,0xEB),(2,0,0xED),(3,0,0xEB))
 
         # Pass T1 (2 sub-passes: Pal 1 landmarks first, then Pal 2/3 Trees & Eden Hedges!)
@@ -2084,13 +2096,23 @@ def simulate_adventure_stage(stage_data: dict):
                             _pt_is_gnd(amap[r][c + 4]) and _pt_is_gnd(amap[r][c + 5]) and
                             _pt_rect_check(r - 2, c + 4, 2, 2, False)
                         )
+                        wide8 = (
+                            wide6 and c + 10 < c_lim and
+                            _pt_is_gnd(amap[r][c + 6]) and _pt_is_gnd(amap[r][c + 7]) and
+                            _pt_rect_check(r - 2, c + 6, 2, 2, False)
+                        )
                         kind = ((c >> 2) + r) & 3
                         if subp == 0:
                             if kind == 1:
-                                if wide6:
-                                    _pt_stamp(_PT_PAL6, r - 2, c, 1, 1, "b14:para_palace")
-                                    if r >= 6 and _pt_rect_check(r - 4, c + 2, 4, 2, False):
-                                        _pt_stamp(_PT_RAYS, r - 4, c + 2, 1, 1, "b14:para_sunbeam")
+                                if wide8 and _pt_rect_check(r - 3, c, 8, 3, False):
+                                    _pt_stamp(_PT_PAL8, r - 3, c, 1, 1, "b14:para_palace")
+                                    if r >= 7 and _pt_rect_check(r - 5, c + 4, 3, 2, False):
+                                        _pt_stamp(_PT_RAYS, r - 5, c + 4, 1, 1, "b14:para_sunbeam")
+                                    c += 12
+                                elif wide6 and _pt_rect_check(r - 3, c, 6, 3, False):
+                                    _pt_stamp(_PT_PAL6, r - 3, c, 1, 1, "b14:para_palace")
+                                    if r >= 7 and _pt_rect_check(r - 5, c + 3, 3, 2, False):
+                                        _pt_stamp(_PT_RAYS, r - 5, c + 3, 1, 1, "b14:para_sunbeam")
                                     c += 10
                                 else:
                                     _pt_stamp(_PT_PAL4, r - 2, c, 1, 1, "b14:para_palace")
@@ -2101,7 +2123,7 @@ def simulate_adventure_stage(stage_data: dict):
                                     _pt_stamp(_PT_MTN6, r - 2, c, 1, 1, "b14:para_mtn")
                                     c += 10
                                 else:
-                                    _pt_stamp(_PT_MTN4, r - 1, c, 1, 1, "b14:para_mtn")
+                                    _pt_stamp(_PT_MTN4, r - 2, c, 1, 1, "b14:para_mtn")
                                     c += 8
                                 continue
                         else:
@@ -2128,15 +2150,13 @@ def simulate_adventure_stage(stage_data: dict):
                                 c += 8
                                 continue
                             elif kind in (0, 2) and _pt_wrap_ok(r - 2, c, 4, 2, True):
-                                if kind == 0:
-                                    _pt_stamp(_PT_PAL4, r - 2, c, 1, 1, "b14:para_palace")
-                                else:
-                                    _pt_stamp(_PT_MTN4, r - 1, c, 1, 1, "b14:para_mtn")
+                                _pt_stamp(_PT_PAL4 if kind == 0 else _PT_MTN4, r - 2, c, 1, 1,
+                                          "b14:para_palace" if kind == 0 else "b14:para_mtn")
                                 c += 8
                                 continue
                     c += 2
 
-        # Pass T2: Lush Open-Sky Heaven Panorama
+        # Pass T2: Big Billowing Cumulus Cloud Banks, Grand 6x2 Rainbows & Floating Pagoda Islands
         for r in range(4, nrows - 4, 6):
             sr = (r + ARENA_ROW_OFF) % 30
             r_al = r + 1 if (sr & 1) else r
@@ -2145,17 +2165,20 @@ def simulate_adventure_stage(stage_data: dict):
             while c + 6 < c_lim:
                 if _pt_rect_check(r_al, c, 4, 2, False):
                     sk = ((c >> 2) + (r_al >> 1)) & 3
-                    w_ok = _pt_wrap_ok(r_al, c, 4, 2, False)
-                    if sk == 2 and w_ok:
+                    wide6 = (c + 8 < c_lim) and _pt_rect_check(r_al, c, 6, 2, False)
+                    w_ok = _pt_wrap_ok(r_al, c, 6 if wide6 else 4, 2, False)
+                    if sk == 2 and _pt_wrap_ok(r_al, c, 4, 2, False):
                         _pt_stamp(_PT_ISLE, r_al, c, 2, 2, "b14:para_island")
-                    elif sk == 1:
-                        if w_ok or _pt_wrap_ok(r_al, c, 4, 2, True):
-                            _pt_stamp(_PT_RBOW, r_al, c, 1, 1, "b14:para_rainbow")
-                    elif w_ok:
-                        _pt_stamp(_PT_CLD2 if sk == 0 else _PT_CLD1, r_al, c, 0, 0, "b14:para_cloud")
+                    elif sk == 1 and wide6:
+                        if w_ok or _pt_wrap_ok(r_al, c, 6, 2, True):
+                            _pt_stamp(_PT_RBOW6, r_al, c, 1, 1, "b14:para_rainbow")
+                    elif wide6 and (w_ok or _pt_wrap_ok(r_al, c, 6, 2, True)):
+                        _pt_stamp(_PT_CLD6, r_al, c, 0 if w_ok else 1, 0 if w_ok else 1, "b14:para_cloud")
+                    elif _pt_wrap_ok(r_al, c, 4, 2, False):
+                        _pt_stamp(_PT_CLD2, r_al, c, 0, 0, "b14:para_cloud")
                     elif _pt_wrap_ok(r_al, c, 4, 2, True):
-                        _pt_stamp(_PT_CLD2 if sk == 0 else _PT_CLD1, r_al, c, 1, 1, "b14:para_cloud")
-                c += 10
+                        _pt_stamp(_PT_CLD2, r_al, c, 1, 1, "b14:para_cloud")
+                c += 12
 
     # Bottom row 25 border rule from adv_load.c (legacy tilesets only; custom tilesets preserve row 25's exact palette)
     if not tall and nrows >= 26 and not is_custom_theme:

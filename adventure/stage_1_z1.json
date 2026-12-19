@@ -2676,39 +2676,51 @@
       "pal": 3
     },
     {
-      "stamp": "el:big_cherry_tree",
+      "stamp": "el:sea_horizon",
+      "x": 20,
+      "y": 21,
+      "pal": 0
+    },
+    {
+      "stamp": "el:sea_horizon",
+      "x": 22,
+      "y": 21,
+      "pal": 0
+    },
+    {
+      "stamp": "el:sparkling_sea_deep_1x2",
+      "x": 20,
+      "y": 23,
+      "pal": 0
+    },
+    {
+      "stamp": "el:sparkling_sea_deep_1x2",
+      "x": 22,
+      "y": 23,
+      "pal": 0
+    },
+    {
+      "stamp": "el:village_pagoda",
+      "x": 6,
+      "y": 19,
+      "pal": 1
+    },
+    {
+      "stamp": "el:village_shrine",
+      "x": 8,
+      "y": 19,
+      "pal": 1
+    },
+    {
+      "stamp": "el:village_torii",
+      "x": 10,
+      "y": 19,
+      "pal": 1
+    },
+    {
+      "stamp": "el:alpine_chain",
       "x": 12,
-      "y": 17,
-      "pal": 3
-    },
-    {
-      "stamp": "el:sea_horizon",
-      "x": 20,
-      "y": 21,
-      "pal": 0
-    },
-    {
-      "stamp": "el:sea_horizon",
-      "x": 22,
-      "y": 21,
-      "pal": 0
-    },
-    {
-      "stamp": "el:mountain_waterfall",
-      "x": 21,
-      "y": 17,
-      "pal": 0
-    },
-    {
-      "stamp": "el:sparkling_sea_deep_1x2",
-      "x": 20,
-      "y": 23,
-      "pal": 0
-    },
-    {
-      "stamp": "el:sparkling_sea_deep_1x2",
-      "x": 22,
-      "y": 23,
+      "y": 19,
       "pal": 0
     }
   ],

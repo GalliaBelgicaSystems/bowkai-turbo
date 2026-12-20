@@ -3004,6 +3004,12 @@
       "x": 1696,
       "y": 168,
       "label": "Heart"
+    },
+    {
+      "kind": 2,
+      "label": "Wings",
+      "x": 896,
+      "y": 176
     }
   ],
   "has_override": true,

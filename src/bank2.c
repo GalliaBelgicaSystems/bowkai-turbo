@@ -27,7 +27,7 @@ unsigned char update_powerups_b2(void) {
     py = pup_y[i];
     for (j = 0; j < MAX_PLAYERS; j++) {
         if (!p_alive[j]) continue;
-        if (ABS_DIFF_LT(p_px[j] + 2, px, 13) && ABS_DIFF_LT(p_py[j] + 3, py, 14)) {
+        if (ABS_DIFF_LT(p_px[j] + 2, px, 13) && ABS_DIFF_LT(p_py[j] + 7, py, 16)) {
             if (t == PUP_SHIELD) {
                 p_shield[j] = 1;
             } else if (t == PUP_WINGS) {
@@ -437,9 +437,14 @@ static const unsigned char aim_flip2[8] = {
     0, 0, 0, OAM_FLIP_H,
     OAM_FLIP_H, OAM_FLIP_H | OAM_FLIP_V, OAM_FLIP_V, OAM_FLIP_V
 };
-static const unsigned char pup_tiles2[9] = {
-    0, SPR_PUP_SHIELD, SPR_PUP_WINGS, SPR_PUP_BOMB, SPR_PUP_BOLT,
-    SPR_PUP_RICOCHET, SPR_PUP_DRILL, SPR_PUP_BRAMBLE, SPR_PUP_CLOAK
+/* Arcade Bank 19 8x16 pickup item tile pairs (top + bottom) */
+static const unsigned char pup_top2[9] = {
+    0, 0x70, 0x72, SPR_BOMB_V0, SPR_BOLT_V,
+    SPR_PRISM_V, SPR_DRILL_V, 0x6C, 0x6F
+};
+static const unsigned char pup_bot2[9] = {
+    0, 0x71, 0x73, SPR_ARR_TAIL_V, SPR_ARR_TAIL_V,
+    SPR_ARR_TAIL_V, SPR_ARR_TAIL_V, SPR_ARR_TAIL_V, 0x7C
 };
 static const unsigned char pup_pals2[9] = { 0, 1, 0, 0, 3, 1, 3, 2, 1 };
 
@@ -489,11 +494,18 @@ static void draw_world_oam_b2(void) {
     d_d = (frame_cnt & 8) ? 1 : 0;
     for (i = 0; i < MAX_PUPS; i++) {
         if (pup_type[i]) {
+            unsigned char pt = pup_type[i];
+            unsigned char sy = (unsigned char)(pup_y[i] - d_d);
             zp_sx = pup_x[i];
-            zp_sy = pup_y[i]; if (d_d) zp_sy--;
-            zp_st = pup_tiles2[pup_type[i]];
-            zp_sa = pup_pals2[pup_type[i]];
+            zp_sy = sy;
+            zp_st = pup_bot2[pt];
+            zp_sa = pup_pals2[pt];
             fast_spr();
+            if (sy >= 8) {
+                zp_sy = (unsigned char)(sy - 8);
+                zp_st = (unsigned char)(pup_top2[pt] | ((pt == PUP_BOMB) ? d_d : 0));
+                fast_spr();
+            }
         } else if (game_mode != MODE_RANGE && pup_tmr[i] > 0 && pup_tmr[i] < 32) {
             PUT_SPR2(pup_x[i], pup_y[i], SPR_CHEST, 3);
         }
@@ -813,7 +825,7 @@ static void adv_render_sprites_b2(void) {
     /* Enemies & Pickups via fast BANK2 ASM emitters; all hazards (slots 0..7),
        Dash Crystals & 3rd Checkpoint via fast BANK13 ASM emitter. */
     fast_adv_en_oam_b2();
-    fast_adv_pup_oam_b2();
+    bank_call_b9(5);
 
     if ((adv_b13_mask & 0x1E) || (adv.has_portal && (adv_custom_chr & 2))) bank_call_b13(3);
     if (adv.stage >= 3) bank_adv_geysers_b14();

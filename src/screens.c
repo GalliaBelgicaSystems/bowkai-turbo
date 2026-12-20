@@ -459,7 +459,8 @@ void draw_hud_static_b0(void) {
         }
         put_str(1, 2, "ARROWS:");
         for (i = 0; i < MAX_AMMO; i++) vram_put(TILE_AMMO_FULL);
-        put_str(23, 2, turbo_mode ? "TURBO   " : "BOWKAI  ");
+        put_str(12, 2, "NORMAL      ");
+        put_str(25, 2, turbo_mode ? "TURBO " : "BOWKAI");
         return;
     }
 
@@ -472,22 +473,25 @@ void draw_hud_static_b0(void) {
         for (i = 0; i < ADV_MAX_HP; i++) vram_put(TILE_HEART_FULL);
         vram_put(TILE_EMPTY);
         for (i = 0; i < MAX_AMMO; i++) vram_put(TILE_AMMO_FULL);
-        put_str(11, 1, "STG ");
-        {
-            /* Two digits: the campaign runs to stage 12. */
-            unsigned char sn = (unsigned char)(adv.stage + 1);
-            if (sn >= 10) {
-                vram_put('1');
-                vram_put((unsigned char)('0' + (sn - 10)));
-            } else {
-                vram_put((unsigned char)('0' + sn));
-            }
-        }
         if (adv.boss_lock && adv.boss_max_hp > 0) {
+            put_str(10, 1, "NORMAL  ");
             put_str(20, 1, "B:");
             for (i = 0; i < adv.boss_max_hp; i++) {
                 vram_put((i < adv.boss_hp) ? TILE_HEART_FULL : TILE_HEART_NONE);
             }
+        } else {
+            put_str(11, 1, "STG ");
+            {
+                /* Two digits: the campaign runs to stage 12. */
+                unsigned char sn = (unsigned char)(adv.stage + 1);
+                if (sn >= 10) {
+                    vram_put('1');
+                    vram_put((unsigned char)('0' + (sn - 10)));
+                } else {
+                    vram_put((unsigned char)('0' + sn));
+                }
+            }
+            put_str(18, 1, "NORMAL");
         }
     } else if (game_mode == MODE_TRIALS) {
         put_str(0, 1, "P1");

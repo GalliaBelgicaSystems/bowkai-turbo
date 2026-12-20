@@ -181,6 +181,7 @@ static void adv_celeste_init_b13(void) {
     ic_cnt = 0;
     b13_spr_cd = 0;
     adv_chk3_hit = 0;
+    bank_call_b9(0);
     for (c = 0; c < MAX_CRUMBLE; c++) crm_tmr[c] = 0;
     for (c = 0; c < MAX_ADV_PUPS; c++) {
         crys_tmr[c] = 0;

@@ -5584,6 +5584,11 @@ def build_chr():
     except Exception:
         pass
     try:
+        from item_tiles import patch_tiles_chr as _patch_items
+        _patch_items(OUT_CHR)
+    except Exception:
+        pass
+    try:
         import build_geyser_sprites as _bgs
         _chr_g = bytearray(chr_data)
         _bgs.patch_chr_bytes(_chr_g)

@@ -154,8 +154,10 @@ static void adv_step_boss_proj(unsigned char mode) {
             p_ammo[0]++;
             p_dash_cd[0] = 0;
             if (p_arrtype[0] == ARR_NORMAL) {
-                p_arrtype[0] = ARR_BOLT;
-                p_spec_cnt[0] = MAX_AMMO;
+                zp_st = ARR_BOLT;
+                zp_sa = MAX_AMMO;
+                zp_sx = 1;
+                bank_call_b9(1);
             }
             hud_dirty |= 1;
             adv_spawn_particle(adv.px + 2, adv.py + 2, SPR_CATCH2, 1);
@@ -402,7 +404,7 @@ void adv_step_enemies_boss_b5(void) {
         ex = adv.ap_x[i];
         if (p_alive[0] &&
             (unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 10) &&
-            ABS_DIFF16_LT(py0 + 7, adv.ap_y[i] + 4, 12)) {
+            ABS_DIFF16_LT(py0 + 7, adv.ap_y[i], 15)) {
             if (pt == PUP_HEART) {
                 if (adv.hp >= ADV_MAX_HP) continue;
                 adv.hp++;
@@ -413,17 +415,17 @@ void adv_step_enemies_boss_b5(void) {
                 p_wings[0] = 1;
                 p_airjump[0] = 1;
             } else {
-                if (pt == PUP_DRILL && p_arrtype[0] == ARR_DRILL && p_spec_cnt[0] >= 3) continue;
-                if (pt == PUP_BOMB)          p_arrtype[0] = ARR_BOMB;
-                else if (pt == PUP_RICOCHET) p_arrtype[0] = ARR_LASER;
-                else if (pt == PUP_DRILL)    p_arrtype[0] = ARR_DRILL;
-                else if (pt == PUP_BRAMBLE)  p_arrtype[0] = ARR_BRAMBLE;
-                else                         p_arrtype[0] = ARR_BOLT;
-                p_spec_cnt[0] = 3;
-                if (p_ammo[0] < MAX_AMMO) {
-                    p_ammo[0] = MAX_AMMO;
-                    hud_dirty |= 1;
-                }
+                if (pt == PUP_DRILL && p_arrtype[0] == ARR_DRILL && p_spec_cnt[0] >= ADV_SPEC_MAX) continue;
+                if (pt == PUP_BOMB)          zp_st = ARR_BOMB;
+                else if (pt == PUP_RICOCHET) zp_st = ARR_LASER;
+                else if (pt == PUP_DRILL)    zp_st = ARR_DRILL;
+                else if (pt == PUP_BRAMBLE)  zp_st = ARR_BRAMBLE;
+                else                         zp_st = ARR_BOLT;
+                zp_sa = ADV_SPEC_MAX;
+                zp_sx = 0;
+                bank_call_b9(1);
+                if (p_ammo[0] < MAX_AMMO) p_ammo[0] = MAX_AMMO;
+                hud_dirty |= 1;
             }
             if (pt != PUP_DRILL) adv.ap_type[i] = PUP_NONE;
             pup_msg_id = pt;

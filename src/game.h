@@ -488,6 +488,10 @@ void __fastcall__ fast_arrow_save(void);
 #define ARR_DRILL      4
 #define ARR_BRAMBLE    5
 
+/* Adventure 3-slot special arrow inventory (NORMAL unlimited + up to 3 special types, 10 shots each) */
+#define ADV_ARROW_SLOTS 3
+#define ADV_SPEC_MAX    10
+
 /* Game Modes & Match Variants */
 #define MODE_FFA       0
 #define MODE_TEAMS     1
@@ -808,6 +812,9 @@ extern unsigned int adv_ax[MAX_ARROWS];
 extern unsigned int adv_ay[MAX_ARROWS];
 extern unsigned int adv_pwx[MAX_PARTICLES];
 extern unsigned int adv_pwy[MAX_PARTICLES];
+extern unsigned char adv_arr_type[ADV_ARROW_SLOTS];
+extern unsigned char adv_arr_cnt[ADV_ARROW_SLOTS];
+extern unsigned char adv_arr_sel;
 #define MAX_BRK_DEBRIS 8
 extern unsigned int  adv_brk_bx;
 extern unsigned int  adv_brk_by;
@@ -821,7 +828,7 @@ void fast_adv_step_brk_b11(void);
 void fast_adv_draw_brk_b2(void);
 void fast_adv_pt_oam_b2(void);
 void fast_adv_en_oam_b2(void);
-void fast_adv_pup_oam_b2(void);
+void fast_adv_pup_oam_b9(void);
 unsigned char __fastcall__ fast_flat_tile_b11(unsigned char col);
 void fast_adv_put_cell_b11(void);
 unsigned char fast_adv_slope_probe_b11(void);
@@ -893,6 +900,8 @@ void __fastcall__ fast_adv_boss48_oam_b11(void);
 void __fastcall__ adv_b11_dispatch(unsigned char fn);
 void __fastcall__ bank_call_b13(unsigned char fn);
 void __fastcall__ adv_b13_dispatch(unsigned char fn);
+void __fastcall__ bank_call_b9(unsigned char fn);
+void __fastcall__ adv_b9_dispatch(unsigned char fn);
 extern unsigned char adv_on_ice;
 extern unsigned char adv_spr_lock;
 #define MAX_B13_SPRINGS 12

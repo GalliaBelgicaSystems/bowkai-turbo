@@ -14,6 +14,9 @@ unsigned int adv_ax[MAX_ARROWS];
 unsigned int adv_ay[MAX_ARROWS];
 unsigned int adv_pwx[MAX_PARTICLES];
 unsigned int adv_pwy[MAX_PARTICLES];
+unsigned char adv_arr_type[ADV_ARROW_SLOTS];
+unsigned char adv_arr_cnt[ADV_ARROW_SLOTS];
+unsigned char adv_arr_sel;
 
 static const signed char adv_dir_vx[8] = { 60,  42,   0, -42, -60, -42,  0, 42 };
 static const signed char adv_dir_vy[8] = {  0, -42, -60, -42,   0,  42, 60, 42 };
@@ -185,43 +188,13 @@ unsigned char adv_fire_arrow_b1(unsigned char owner, unsigned int wx, unsigned i
     return 1;
 }
 
-/* Tall sprite HUD lives in BANK1 asm (_adv_draw_hud_b1 in crt0.s). */
+/* Tall sprite HUD (_adv_draw_hud_b1) lives in BANK14; flat HUD text emitter lives in BANK9. */
 
 static unsigned char adv_append_hud(unsigned char *vbuf, unsigned char pos) {
-    unsigned char i, hp, am, dark;
     (void)vbuf;
-    /* Tall stages draw the HUD as sprites; nothing to append to VRAM. */
-    if (adv.rows > 26) return pos;
-    hp = adv.hp;
-    am = p_ammo[0];
-    dark = (unsigned char)(adv_custom_chr & 2);
-    vram_buf[pos++] = 0x20 | NT_UPD_HORZ;
-    vram_buf[pos++] = dark ? 0x26 : 0x22;
-    vram_buf[pos++] = dark ? ADV_MAX_HP : (unsigned char)(1 + ADV_MAX_HP + MAX_AMMO);
-    vram_buf[pos++] = (hp > 0) ? TILE_HEART_FULL : TILE_HEART_NONE;
-    vram_buf[pos++] = (hp > 1) ? TILE_HEART_FULL : TILE_HEART_NONE;
-    vram_buf[pos++] = (hp > 2) ? TILE_HEART_FULL : TILE_HEART_NONE;
-    if (dark) {
-        vram_buf[pos++] = 0x20 | NT_UPD_HORZ;
-        vram_buf[pos++] = 0x48;
-        vram_buf[pos++] = MAX_AMMO;
-    } else {
-        vram_buf[pos++] = TILE_EMPTY;
-    }
-    vram_buf[pos++] = (am > 0) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
-    vram_buf[pos++] = (am > 1) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
-    vram_buf[pos++] = (am > 2) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
-    if (adv.boss_lock) {
-        vram_buf[pos++] = 0x20 | NT_UPD_HORZ;
-        vram_buf[pos++] = dark ? 0x36 : 0x34;
-        vram_buf[pos++] = (unsigned char)(2 + adv.boss_max_hp);
-        vram_buf[pos++] = 'B';
-        vram_buf[pos++] = ':';
-        for (i = 0; i < adv.boss_max_hp; i++) {
-            vram_buf[pos++] = (i < adv.boss_hp) ? TILE_HEART_FULL : TILE_HEART_NONE;
-        }
-    }
-    return pos;
+    zp_tmp = pos;
+    bank_call_b9(4);
+    return zp_tmp;
 }
 
 static void adv_step_player(void) {
@@ -250,6 +223,10 @@ static void adv_step_player(void) {
     t = adv_dpad_aim[pad >> 4];
     p_aim[0] = (t == 255) ? (p_facing[0] ? DIR_W : DIR_E) : t;
 
+    if ((trig & PAD_SELECT) && !(pad & PAD_START)) {
+        bank_call_b9(2);
+    }
+
     if (trig & PAD_B) {
         p_catch[0] = CATCH_FRAMES;
         if (p_ammo[0] > 0) {
@@ -266,6 +243,7 @@ static void adv_step_player(void) {
             unsigned char kind = (p_spec_cnt[0] > 0) ? p_arrtype[0] : ARR_NORMAL;
             if (adv_fire_arrow_b1(0, adv.px + (PLR_W >> 1), py + (PLR_H >> 1) - 1, p_aim[0], kind)) {
                 p_ammo[0]--;
+                if (kind != ARR_NORMAL) bank_call_b9(3);
                 hud_dirty |= 1;
                 play_sfx_b1(SFX_SHOOT);
             }
@@ -677,8 +655,10 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                 p_ammo[0]++;
                 p_dash_cd[0] = 0;
                 if (p_arrtype[0] == ARR_NORMAL) {
-                    p_arrtype[0] = (kind == ARR_BOMB) ? ARR_BOMB : ARR_BOLT;
-                    p_spec_cnt[0] = MAX_AMMO;
+                    zp_st = (kind == ARR_BOMB) ? ARR_BOMB : ARR_BOLT;
+                    zp_sa = MAX_AMMO;
+                    zp_sx = 1;
+                    bank_call_b9(1);
                 }
                 a_state[i] = ARROW_FREE;
                 hud_dirty |= 1;
@@ -1108,7 +1088,7 @@ void adv_step_b1(unsigned char *vbuf) {
             }
         }
 
-        if (hud_dirty) {
+        if (hud_dirty && vpos <= 56) {
             hud_dirty = 0;
             vpos = adv_append_hud(vbuf, vpos);
         }

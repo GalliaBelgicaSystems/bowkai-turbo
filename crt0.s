@@ -4,7 +4,7 @@
 	USE_NESLIB_EXTRAS = 1
 
 	.export _exit,__STARTUP__:absolute=1
-	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_bank_call_b13,_bank_call_b9,_fast_adv_boss48_oam_b11,_fast_adv_pcloud_oam_b11,_fast_adv_step_brk_b11,_fast_adv_draw_brk_b2,_fast_adv_pt_oam_b2,_fast_adv_en_oam_b2,_fast_adv_pup_oam_b9,_fast_adv_arr_oam_b2,_fast_flat_tile_b11,_fast_adv_put_cell_b11,_fast_adv_slope_probe_b11,_fast_adv_torii_behind_b11,_fast_adv_bomb_brk_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2,_fast_n_tile_b6,_fast_ninja_step_b6,_fast_b13_tile_at,_fast_b13_plr_tiles,_fast_b13_step_ent,_fast_b13_step_plats,_fast_b13_step_icicles,_fast_b13_oam,_fast_b13_find_tile,_fast_b13_springs_step,_fast_b13_springs_oam,_fast_tall_stream_col_b5,_fast_tall_stream_row_b5
+	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_bank_call_b13,_bank_call_b9,_fast_adv_boss48_oam_b11,_fast_adv_pcloud_oam_b11,_fast_adv_step_brk_b11,_fast_adv_draw_brk_b2,_fast_adv_pt_oam_b2,_fast_adv_en_oam_b2,_fast_adv_pup_oam_b9,_fast_adv_arr_oam_b2,_fast_flat_tile_b11,_fast_adv_put_cell_b11,_fast_adv_wf_b11,_fast_adv_slope_probe_b11,_fast_adv_torii_behind_b11,_fast_adv_bomb_brk_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2,_fast_n_tile_b6,_fast_ninja_step_b6,_fast_b13_tile_at,_fast_b13_plr_tiles,_fast_b13_step_ent,_fast_b13_step_plats,_fast_b13_step_icicles,_fast_b13_oam,_fast_b13_find_tile,_fast_b13_springs_step,_fast_b13_springs_oam,_fast_tall_stream_col_b5,_fast_tall_stream_row_b5
 	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_move_x,_fast_move_y,_fast_plr_save,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run,_fast_boss_proj_oam,_fast_boss_proj_step,_adv_draw_hud_b1,_fast_adv_arrow_step,_fast_adv_arrow_en_hit,_fast_adv_sync_screen
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.exportzp _mmc1_bank,_adv_sp_idx,_adv_sp_x,_adv_sp_c,_nmi_cnt
@@ -6501,6 +6501,103 @@ _fast_adv_put_cell_b11:
 	inx
 	stx <_zp_tmp
 @pc_ret:
+	rts
+
+; ============================================================================
+; BANK11: Fast Stage 3-2 big waterfall animator (cols 24..31, rows 12..23)
+;   Input/Output: A = phase (0..11). Cascades 2-row Sparkling Sea Top (0xC7/0xC8
+;   + 0xC9/0xCA) downward to row 23 and repeats via _fast_adv_put_cell_b11.
+; ============================================================================
+_fast_adv_wf_b11:
+	sta <TEMP+3
+	lda _shake_tmr
+	ora ADV_CRACK_CNT
+	ora ADV_CAM_X+1
+	bne @wf_ret
+	lda _adv_vram_ack
+	cmp _adv_vram_seq
+	bne @wf_ret
+	lda ADV_CAM_X
+	lsr a
+	lsr a
+	lsr a
+	sta <_zp_sx
+	lda _arena_map+(12*256)+24
+	cmp #$C7
+	bne @wf_inc
+	lda #0
+	sta <TEMP+3
+@wf_inc:
+	inc <TEMP+3
+	lda <TEMP+3
+	cmp #12
+	bcc @wf_go
+	lda #0
+	sta <TEMP+3
+@wf_go:
+	lda #0
+	sta <_zp_tmp
+	lda <TEMP+3
+	beq @wf_r23
+	clc
+	adc #11
+	bne @wf_rclr
+@wf_r23:
+	lda #23
+@wf_rclr:
+	sta <_zp_py
+	ldx #$B4
+	ldy #$B5
+	lsr a
+	bcc @wf_dp
+	ldx #$B5
+	ldy #$B4
+@wf_dp:
+	jsr @wf_row
+	lda <TEMP+3
+	clc
+	adc #12
+	sta <_zp_py
+	ldx #$C7
+	ldy #$C8
+	jsr @wf_row
+	lda <TEMP+3
+	cmp #11
+	bcs @wf_done
+	inc <_zp_py
+	ldx #$C9
+	ldy #$CA
+	jsr @wf_row
+@wf_done:
+	ldx <_zp_tmp
+	lda #$FF
+	sta _vram_buf,x
+	lda #<(_vram_buf)
+	ldx #>(_vram_buf)
+	jsr _set_vram_update
+	inc _adv_vram_seq
+@wf_ret:
+	lda <TEMP+3
+	ldx #0
+	rts
+
+@wf_row:
+	stx <TEMP+4
+	sty <TEMP+5
+	lda #24
+	sta <_zp_px
+@wfr_l:
+	lda <TEMP+4
+	sta <_zp_st
+	jsr _fast_adv_put_cell_b11
+	inc <_zp_px
+	lda <TEMP+5
+	sta <_zp_st
+	jsr _fast_adv_put_cell_b11
+	inc <_zp_px
+	lda <_zp_px
+	cmp #32
+	bne @wfr_l
 	rts
 
 ; ============================================================================

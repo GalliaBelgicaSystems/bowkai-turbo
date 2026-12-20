@@ -627,6 +627,14 @@ static void adv_custom_slope_ladder_b11(void) {
 /* Animated BG Torii checkpoint: stays unlit until player passes through,
    ignites flame 1 -> 2 -> 3 -> 4 (8 frames each), then pulses slowly between frames 3 and 4.
    Handles Stages 1-3 (JSON override chk1) AND Stages 4-9 (all procedural chk1..chk3, flat & tall!). */
+static void b11_flush_vbuf(void) {
+    if (zp_tmp) {
+        vram_buf[zp_tmp] = NT_UPD_EOF;
+        set_vram_update(vram_buf);
+        adv_vram_seq++;
+    }
+}
+
 static void adv_step_custom_chk_b11(void) {
     if (adv.boss_lock || !adv_chk_ncells) return;
     if (adv_vram_ack != adv_vram_seq) return;
@@ -640,7 +648,7 @@ static void adv_step_custom_chk_b11(void) {
     /* Procedural custom biome stages (Stages 4-9, flat & tall): animate all lit Torii chk1..chk3! */
     if (adv.stage >= 3) {
         if (!(adv.chk_hit & 3) && !adv_chk3_hit) return;
-        b11_sp_tmr = 0;
+        zp_tmp = 0;
         b11_c = adv_chk_frm[b11_b][0];
         for (b11_i = 0; b11_i < 3; b11_i++) {
             if (b11_i == 0) {
@@ -671,16 +679,12 @@ static void adv_step_custom_chk_b11(void) {
                 }
                 b11_u2 = ((b11_sp_sx & 32) ? NAMETABLE_B : NAMETABLE_A) +
                          ((unsigned int)b11_px << 5) + (b11_sp_sx & 31);
-                vram_buf[b11_sp_tmr++] = MSB(b11_u2);
-                vram_buf[b11_sp_tmr++] = LSB(b11_u2);
-                vram_buf[b11_sp_tmr++] = b11_c;
+                vram_buf[zp_tmp++] = MSB(b11_u2);
+                vram_buf[zp_tmp++] = LSB(b11_u2);
+                vram_buf[zp_tmp++] = b11_c;
             }
         }
-        if (b11_sp_tmr) {
-            vram_buf[b11_sp_tmr] = NT_UPD_EOF;
-            set_vram_update(vram_buf);
-            adv_vram_seq++;
-        }
+        b11_flush_vbuf();
         return;
     }
 
@@ -699,7 +703,7 @@ static void adv_step_custom_chk_b11(void) {
         }
     }
     if (!b11_c) return;
-    b11_sp_tmr = 0;
+    zp_tmp = 0;
     for (b11_i = 0; b11_i < adv_chk_ncells; b11_i++) {
         b11_sp_sx = (unsigned char)(b11_px + adv_chk_dx[b11_i]);
         b11_sp_sy = (unsigned char)(b11_py + adv_chk_dy[b11_i]);
@@ -709,16 +713,12 @@ static void adv_step_custom_chk_b11(void) {
         if (b11_u1 >= adv.cam_x && b11_u1 < adv.cam_x + 256) {
             b11_u2 = ((b11_sp_sx & 32) ? NAMETABLE_B : NAMETABLE_A) +
                      (((unsigned int)(b11_sp_sy + ARENA_ROW_OFF)) << 5) + (b11_sp_sx & 31);
-            vram_buf[b11_sp_tmr++] = MSB(b11_u2);
-            vram_buf[b11_sp_tmr++] = LSB(b11_u2);
-            vram_buf[b11_sp_tmr++] = b11_a;
+            vram_buf[zp_tmp++] = MSB(b11_u2);
+            vram_buf[zp_tmp++] = LSB(b11_u2);
+            vram_buf[zp_tmp++] = b11_a;
         }
     }
-    if (b11_sp_tmr) {
-        vram_buf[b11_sp_tmr] = NT_UPD_EOF;
-        set_vram_update(vram_buf);
-        adv_vram_seq++;
-    }
+    b11_flush_vbuf();
 }
 
 /* Animated 1-way cloud platforms (cycles cloud_1_way_06 <-> cloud_1_way_07).
@@ -750,11 +750,7 @@ static void adv_step_custom_cld_b11(void) {
         }
         break;
     }
-    if (zp_tmp) {
-        vram_buf[zp_tmp] = NT_UPD_EOF;
-        set_vram_update(vram_buf);
-        adv_vram_seq++;
-    }
+    b11_flush_vbuf();
 }
 
 /* Slow animated water (top_water_1 <-> top_water_3) for custom tileset stages.
@@ -773,7 +769,7 @@ static void adv_step_custom_wtr_b11(void) {
     zp_tmp = 0;
     for (; b11_i < b11_sp_tmr; b11_i++) {
         b11_px = adv_wtr_col[b11_i];
-        if ((unsigned char)(b11_px + 3 - zp_sx) >= 33) continue;
+        if ((unsigned char)(b11_px + 3 - zp_sx) >= 35) continue;
         b11_py = adv_wtr_row[b11_i];
         zp_py = (unsigned char)(b11_py + adv_wtr_dy[0]);
         if (fast_flat_tile_b11((unsigned char)(b11_px + adv_wtr_dx[0])) == b11_sp_sx) continue;
@@ -783,14 +779,13 @@ static void adv_step_custom_wtr_b11(void) {
             zp_st = b11_b ? adv_wtr_frm[1][b11_c] : adv_wtr_frm[0][b11_c];
             fast_adv_put_cell_b11();
         }
-        break;
+        if (zp_tmp >= 48) break;
     }
-    if (zp_tmp) {
-        vram_buf[zp_tmp] = NT_UPD_EOF;
-        set_vram_update(vram_buf);
-        adv_vram_seq++;
-    }
+    b11_flush_vbuf();
 }
+
+extern unsigned char __fastcall__ fast_adv_wf_b11(unsigned char ph);
+static unsigned char b11_wf_ph;
 
 extern void __fastcall__ fast_adv_pcloud_oam_b11(void);
 
@@ -920,5 +915,7 @@ void __fastcall__ adv_b11_dispatch(unsigned char fn) {
         if ((frame_cnt & 7) == 5)      adv_step_custom_chk_b11();
         else if ((frame_cnt & 7) == 1) adv_step_custom_cld_b11();
         else if ((frame_cnt & 7) == 3) adv_step_custom_wtr_b11();
+        else if ((frame_cnt & 3) == 2 && adv.stage == 2 && adv.zone)
+            b11_wf_ph = fast_adv_wf_b11(b11_wf_ph);
     }
 }

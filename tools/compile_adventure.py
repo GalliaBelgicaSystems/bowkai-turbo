@@ -664,7 +664,7 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                             cld_anim_data = _extract_2f_anim(req_theme, ("cloud_1_way_06", "cloud_1_way_07"), 9)
                         if cld_anim_data is not None and 0 <= sx0 < ncols and 0 <= sy0 < nrows:
                             slot_clds.append((sx0 & 0xFF, sy0 & 0xFF))
-                    if sid == "el:top_water_1":
+                    if sid in ("el:top_water_1", "el:top_water_3"):
                         if wtr_anim_data is None:
                             wtr_anim_data = _extract_2f_anim(req_theme, ("top_water_1", "top_water_3"), 8)
                         if wtr_anim_data is not None and 0 <= sx0 < ncols and 0 <= sy0 < nrows:

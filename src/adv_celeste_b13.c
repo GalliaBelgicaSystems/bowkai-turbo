@@ -302,11 +302,10 @@ static void adv_celeste_switch_b13(void) {
     bank_sfx(SFX_POWERUP);
 }
 
-/* fn = 1: Per-frame tick (called from adv_step_b1 when !adv.boss_lock). */
+/* fn = 1: Per-frame tick (runs crumble/ice during boss_lock too; full mechanics outside boss_lock). */
 static void adv_celeste_step_b13(void) {
     unsigned char i, t, m;
     unsigned int px0, py0, u1, u2;
-    if (adv.boss_lock) return;
     m = adv_b13_mask;
     if (b13_spr_cd > 0) b13_spr_cd--;
     if (adv_spr_lock) {
@@ -337,7 +336,7 @@ static void adv_celeste_step_b13(void) {
         if (t & 2) b13_trigger_crumble(zp_sx, zp_sy);
         if (t & 4) b13_trigger_crumble(zp_st, zp_sa);
 
-        if (b13_spr_cnt) {
+        if (b13_spr_cnt && !adv.boss_lock) {
             t = fast_b13_springs_step(b13_spr_cd);
             if (t) {
                 b13_spr_cd = (t == 1) ? 6 : 12;
@@ -378,6 +377,7 @@ static void adv_celeste_step_b13(void) {
             }
         }
     }
+    if (adv.boss_lock) return;
 
     /* 4. Target Switch timer (debounce in ON/OFF mode; 4s re-close in classic gate mode) */
     if (sw_tmr > 0) {

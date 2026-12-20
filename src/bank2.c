@@ -827,7 +827,7 @@ static void adv_render_sprites_b2(void) {
     fast_adv_en_oam_b2();
     bank_call_b9(5);
 
-    if ((adv_b13_mask & 0x1E) || (adv.has_portal && (adv_custom_chr & 2))) bank_call_b13(3);
+    if (b13_spr_cnt || (adv_b13_mask & 0x1E) || (adv.has_portal && (adv_custom_chr & 2))) bank_call_b13(3);
     if (adv.stage >= 3) bank_adv_geysers_b14();
 
     if (!adv_custom_chr || tall) bank_adv_clouds();

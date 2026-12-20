@@ -1123,11 +1123,12 @@ void adv_step_b1(unsigned char *vbuf) {
         if (vram_ok) adv_vram_seq++;
     }
 
-    /* Celeste/SMB mechanics (crumble, springs, ice, switches, saws, plats, icicles, crystals, chk1..3) */
-    if (!adv.boss_lock && ((adv_b13_mask & 0xCF) ||
+    /* Celeste/SMB mechanics (crumble/ice work in boss rooms too; springs/hazards/chk outside boss lock) */
+    if ((adv.boss_lock && (adv_b13_mask & 1)) ||
+        (!adv.boss_lock && ((adv_b13_mask & 0xCF) ||
         (!(adv.chk_hit & 1) && adv.chk_x && adv.px + PLR_W >= adv.chk_x) ||
         (!(adv.chk_hit & 2) && adv.chk2_x && adv.px + PLR_W >= adv.chk2_x) ||
-        (!adv_chk3_hit && adv_chk3_x && adv.px + PLR_W >= adv_chk3_x))) {
+        (!adv_chk3_hit && adv_chk3_x && adv.px + PLR_W >= adv_chk3_x)))) {
         bank_call_b13(1);
     }
 

@@ -746,7 +746,7 @@ void draw_pup_dialog_b0(unsigned char pt) {
     };
     static const char * const dlg_desc[10] = {
         "BLOCKS 1 HIT FROM FOES!",
-        "PRESS A MID-AIR TO JUMP!",
+        "YOU CAN NOW DOUBLE JUMP!",
         "THEY EXPLODE ON IMPACT!",
         "FAST STRAIGHT LIGHTNING!",
         "THEY BOUNCE OFF WALLS!",

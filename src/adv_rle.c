@@ -456,7 +456,7 @@ static const AdvPupDef adv_b4_pup_data[7][6] = {
         { PUP_BOMB, 560, 144 },
         { PUP_BOMB, 1312, 176 },
         { PUP_HEART, 1696, 168 },
-        { PUP_NONE, 0, 240 },
+        { PUP_WINGS, 896, 176 },
         { PUP_NONE, 0, 240 },
         { PUP_NONE, 0, 240 },
     },

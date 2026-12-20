@@ -1082,13 +1082,13 @@
       "kind": 3,
       "label": "Bomb Arrow",
       "x": 816,
-      "y": 128
+      "y": 120
     },
     {
       "kind": 9,
       "label": "Heart",
       "x": 1064,
-      "y": 112
+      "y": 104
     }
   ],
   "has_override": true

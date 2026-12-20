@@ -1006,6 +1006,7 @@ static void start_round(void) {
     /* Fresh view, nothing pending: the NMI ack pair restarts unconfirmed. */
     adv_vram_seq = 0;
     adv_vram_ack = 0;
+    adv_pup_dlg = 0;
     trade_tmr = 0;
     shake_tmr = 0;
     ot_active = 0;
@@ -1063,6 +1064,7 @@ static void start_match(void) {
     adv_cp_zone = 0;
     adv_total_hits = 0;
     adv_total_sec = 0;
+    adv_seen_pups = 0;
     arena_idx = (game_mode == MODE_RANGE) ? ARENA_DOJO : ((arena_opt < ARENA_COUNT) ? arena_opt : ARENA_DOJO);
     start_round();
 }
@@ -1096,6 +1098,7 @@ static void begin_ui_screen(void) {
     /* Disarm any pending adventure unit (view changes anyway). */
     adv_vram_seq = 0;
     adv_vram_ack = 0;
+    adv_pup_dlg = 0;
     oam_clear();
     shake_tmr = 0;
     ot_active = 0;
@@ -1230,15 +1233,23 @@ void main(void) {
                 continue;
             }
             if (pad_trig[0] & PAD_START) {
-                game_state = STATE_PAUSED;
                 mmc1_set_bank(0);
                 bgm_pause_b0(1);
+            enter_pause_dlg:
+                game_state = STATE_PAUSED;
                 set_vram_update(NULL);
                 /* Disarm any pending adventure unit (banner redraws view). */
                 adv_vram_seq = 0;
                 adv_vram_ack = 0;
                 ppu_off();
-                draw_pause_banner_b0();
+                mmc1_set_bank(0);
+                if (adv_pup_dlg) {
+                    draw_pup_dialog_b0(adv_pup_dlg);
+                    adv_pup_dlg = 0x80;
+                    state_timer = 15;
+                } else {
+                    draw_pause_banner_b0();
+                }
                 if (game_mode == MODE_ADVENTURE) {
                     render_sprites();
                     if (adv.rows <= 26) adv_arm_split();
@@ -1251,6 +1262,7 @@ void main(void) {
             if (game_mode == MODE_ADVENTURE) {
                 mmc1_set_bank(1);
                 adv_step_b1(vram_buf);
+                if (adv_pup_dlg && !(adv_pup_dlg & 0x80)) goto enter_pause_dlg;
                 if (br_active_cnt || adv_br_pend) {
                     mmc1_set_bank(10);
                     adv_step_brambles_b10();
@@ -1585,9 +1597,18 @@ void main(void) {
                 enter_menu(1);
             }
         } else if (game_state == STATE_PAUSED) {
-            if (pad_trig[0] & PAD_START) {
+            if (adv_pup_dlg) {
+                if (state_timer > 0) state_timer--;
+                else if (pad_trig[0] & (PAD_A | PAD_B | PAD_START)) {
+                    adv_pup_dlg = 0;
+                    hud_dirty |= 1;
+                    bank0_sfx(SFX_ACCEPT);
+                    goto resume_play;
+                }
+            } else if (pad_trig[0] & PAD_START) {
                 mmc1_set_bank(0);
                 bgm_pause_b0(0);
+            resume_play:
                 clear_banner_reload_arena();
                 game_state = STATE_PLAY;
                 if (game_mode == MODE_ADVENTURE && adv.rows > 26) bank_tall_scroll();

@@ -448,6 +448,10 @@ static void adv_celeste_step_b13(void) {
         p_dash_cd[0] = 0;
         p_airjump[0] = 1;
         crys_tmr[i] = 150;
+        if (!(adv_seen_pups & (1U << PUP_CRYSTAL))) {
+            adv_seen_pups |= (1U << PUP_CRYSTAL);
+            adv_pup_dlg = PUP_CRYSTAL;
+        }
         b13_spawn_pt(adv.ap_x[i], adv.ap_y[i], SPR_CATCH2, 3);
         bank_sfx(SFX_CATCH);
     }

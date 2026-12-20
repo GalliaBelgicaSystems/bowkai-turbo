@@ -154,7 +154,7 @@ static unsigned char b9_emit_arr_text(unsigned char pos, unsigned char width) {
     if (width == 12 && held > 0) {
         while (col < 9) { vram_buf[pos++] = ' '; col++; }
         vram_buf[pos++] = (unsigned char)('1' + adv_arr_sel);
-        vram_buf[pos++] = '/';
+        vram_buf[pos++] = '-';
         vram_buf[pos++] = (unsigned char)('1' + held);
         col = 12;
     }

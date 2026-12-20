@@ -428,6 +428,10 @@ void adv_step_enemies_boss_b5(void) {
                 hud_dirty |= 1;
             }
             if (pt != PUP_DRILL) adv.ap_type[i] = PUP_NONE;
+            if (!(adv_seen_pups & (1U << pt))) {
+                adv_seen_pups |= (1U << pt);
+                adv_pup_dlg = pt;
+            }
             pup_msg_id = pt;
             pup_msg_p = 0;
             pup_msg_tmr = 120;

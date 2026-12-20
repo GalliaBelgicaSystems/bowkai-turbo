@@ -730,6 +730,68 @@ void adv_draw_banner_b0(const char *line1, const char *line2) {
     adv_draw_nt_str(c0, adv_banner_row(vr, 15), line2);
 }
 
+#pragma bss-name(push, "ADV_BSS")
+void draw_pup_dialog_b0(unsigned char pt) {
+    static const char * const dlg_name[10] = {
+        "MIRROR SHIELD!",
+        "TENGU WINGS!",
+        "BOMB ARROWS!",
+        "BOLT ARROWS!",
+        "PRISM ARROWS!",
+        "DRILL ARROWS!",
+        "BRAMBLE ARROWS!",
+        "SHADOW CLOAK!",
+        "LIFE HEART!",
+        "DASH CRYSTAL!"
+    };
+    static const char * const dlg_desc[10] = {
+        "BLOCKS 1 HIT FROM FOES!",
+        "PRESS A MID-AIR TO JUMP!",
+        "THEY EXPLODE ON IMPACT!",
+        "FAST STRAIGHT LIGHTNING!",
+        "THEY BOUNCE OFF WALLS!",
+        "THEY BORE THROUGH WALLS!",
+        "SPROUT THORNS ON IMPACT!",
+        "HIDES YOU FROM ENEMIES!",
+        "RESTORES 1 LOST HEART!",
+        "REFRESHES DASH AND JUMP!"
+    };
+    unsigned char c0, vr, rr, r, i, dark, fill, ab, x, len;
+    const char *nm;
+    const char *pfx = "PICKED UP ";
+    if (pt < 1 || pt > 10) return;
+    c0 = (unsigned char)(adv.cam_x >> 3);
+    vr = (adv.rows > 26) ? (unsigned char)(adv.cam_y >> 3) : 0;
+    dark = (unsigned char)(adv_custom_chr & 2);
+    fill = dark ? ' ' : TILE_EMPTY;
+    ab = dark ? 0x00 : 0xFF;
+
+    for (rr = 0; rr <= 7; rr++) {
+        r = adv_banner_row(vr, (unsigned char)(10 + rr));
+        for (i = 2; i <= 29; i++) {
+            unsigned char cc = (unsigned char)(c0 + i);
+            adv_put_nt_tile(cc, r, (rr == 0 || rr == 7) ? TILE_DIVIDER : fill);
+            if ((i & 1) == 0 || i == 29) {
+                vram_adr(((cc & 32) ? 0x27C0 : 0x23C0) + (((unsigned int)r >> 2) << 3) + ((cc & 31) >> 2));
+                vram_put(ab);
+            }
+        }
+    }
+
+    nm = dlg_name[pt - 1];
+    len = 10;
+    for (i = 0; nm[i]; i++) len++;
+    x = (unsigned char)((32 - len) >> 1);
+    r = adv_banner_row(vr, 12);
+    for (i = 0; i < 10; i++) adv_put_nt_tile((unsigned char)(c0 + x++), r, (unsigned char)pfx[i]);
+    for (i = 0; nm[i]; i++)  adv_put_nt_tile((unsigned char)(c0 + x++), r, (unsigned char)nm[i]);
+
+    adv_draw_nt_str(c0, adv_banner_row(vr, 14), dlg_desc[pt - 1]);
+    adv_draw_nt_str(c0, adv_banner_row(vr, 16),
+        (pt >= PUP_BOMB && pt <= PUP_BRAMBLE) ? "SELECT:CYCLE   PRESS A" : "PRESS A OR START");
+}
+#pragma bss-name(pop)
+
 
 /* HUD tile refresh: lives here (BANK0) so the fixed bank keeps room. */
 static const unsigned char hud_nt_lsb[4] = { 0x23, 0x2B, 0x33, 0x3B };

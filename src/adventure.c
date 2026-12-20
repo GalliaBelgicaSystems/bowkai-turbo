@@ -17,6 +17,8 @@ unsigned int adv_pwy[MAX_PARTICLES];
 unsigned char adv_arr_type[ADV_ARROW_SLOTS];
 unsigned char adv_arr_cnt[ADV_ARROW_SLOTS];
 unsigned char adv_arr_sel;
+unsigned int  adv_seen_pups;
+unsigned char adv_pup_dlg;
 
 static const signed char adv_dir_vx[8] = { 60,  42,   0, -42, -60, -42,  0, 42 };
 static const signed char adv_dir_vy[8] = {  0, -42, -60, -42,   0,  42, 60, 42 };

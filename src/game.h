@@ -815,6 +815,8 @@ extern unsigned int adv_pwy[MAX_PARTICLES];
 extern unsigned char adv_arr_type[ADV_ARROW_SLOTS];
 extern unsigned char adv_arr_cnt[ADV_ARROW_SLOTS];
 extern unsigned char adv_arr_sel;
+extern unsigned int  adv_seen_pups;
+extern unsigned char adv_pup_dlg;
 #define MAX_BRK_DEBRIS 8
 extern unsigned int  adv_brk_bx;
 extern unsigned int  adv_brk_by;
@@ -1005,6 +1007,7 @@ void draw_range_banner_b0(void);
 void draw_pause_banner_b0(void);
 void draw_trials_fail_b0(void);
 void adv_draw_banner_b0(const char *line1, const char *line2);
+void draw_pup_dialog_b0(unsigned char pt);
 const unsigned char *adv_bg_pal_b0(unsigned char stage);
 void draw_award_banner_b0(const char *line1, const char *line2, const char *line3);
 void init_title_demo_b0(void);

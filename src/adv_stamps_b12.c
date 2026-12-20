@@ -153,6 +153,7 @@ static void adv_skin_ice_b12(unsigned char flags) {
         lpal = 0xFF;
         lt = TILE_STONE;
         for (b12_c = 0; b12_c < skin_cols; b12_c++) {
+            if (!(b12_c & 31)) audio_pump_fixed();
             t = b12_rp[b12_c];
             if (!t) { lt = 0; lpal = 0xFF; continue; }
             if (t == TILE_TARGET || t == TILE_GATE) {
@@ -331,6 +332,7 @@ static void adv_skin_ice_b12(unsigned char flags) {
             b12_rp_dn = b12_rp + b12_stride;
             B12_SET_ROW_AP(b12_rw);
             for (b12_c = 6; b12_c < b12_lim; b12_c++) {
+                if (!(b12_c & 31)) audio_pump_fixed();
                 t = b12_rp_dn[b12_c];
                 if ((t & 0xFC) != 0x60) continue;
                 if (b12_rp[b12_c] || b12_rp_up[b12_c]) continue;
@@ -356,6 +358,7 @@ static void adv_skin_ice_b12(unsigned char flags) {
         unsigned char c_end = (b12_lim > 12) ? (unsigned char)(b12_lim - 12) : 0;
         if (c_end > 224) c_end = 224;
         for (b12_c = 10; b12_c < c_end; b12_c = (unsigned char)(b12_c + 20)) {
+            audio_pump_fixed();
             if (((b12_c >> 4) & 3) == 1 && b12_rect_clear(14, b12_c, 8, 8)) {
                 b12_stamp_tbl(b12_fuji_cells, 14, b12_c, 0);
             } else if (rows > 22 &&
@@ -382,8 +385,10 @@ static void adv_skin_ice_b12(unsigned char flags) {
         for (b12_c = 12; b12_c < c_end; b12_c = (unsigned char)(b12_c + c_step)) {
             unsigned char c2 = (unsigned char)(b12_c & 0xFE);
             unsigned char kind = (unsigned char)((c2 >> 3) & 3);
+            audio_pump_fixed();
             b12_rp = arena_map + ADV_ROW_OFF(r_s3, rows, cols);
             for (b12_rw = r_s3; b12_rw < r_end; b12_rw = (unsigned char)(b12_rw + 2)) {
+                audio_pump_fixed();
                 if (B12_IS_ICE_GND(b12_rp[c2]) &&
                     B12_IS_ICE_GND(b12_rp[c2 + 1]) &&
                     B12_IS_ICE_GND(b12_rp[c2 + 2]) &&
@@ -490,6 +495,7 @@ static void b12_collect_springs(void) {
     for (b12_rw = 0; b12_rw < rows; b12_rw++) {
         b12_rp = arena_map + ADV_ROW_OFF(b12_rw, rows, cols);
         for (b12_c = 0; b12_c < cols; b12_c++) {
+            if (!(b12_c & 31)) audio_pump_fixed();
             tv = b12_rp[b12_c];
             if (tv != TILE_SPRING && tv != TILE_RAW_SPR_R && tv != TILE_RAW_SPR_L) continue;
             b12_rp[b12_c] = TILE_EMPTY;
@@ -536,6 +542,7 @@ void adv_apply_custom_stamps_b12(void) {
         b12_tall = (adv.rows > 26);
         b12_sh = b12_tall ? ((adv.cols > 64) ? 7 : 6) : 8;
         for (;;) {
+            audio_pump_fixed();
             b12_op = adv_cst_stream[b12_off++];
             if (!b12_op) break;
             b12_px = adv_cst_stream[b12_off++];

@@ -524,6 +524,7 @@ void draw_hud_static_b0(void) {
 void adv_clear_arena_nt_b0(void) {
     vram_adr(NTADR_A(0, 3));
     vram_fill(TILE_EMPTY, 27 * 32);
+    audio_pump_fixed();
     vram_adr(0x23C8);
     vram_fill(0x00, 56);
 }
@@ -545,6 +546,7 @@ static void put_tall_b0(unsigned char x, unsigned char y, unsigned char t) {
     unsigned char r0 = (adv.cam_y >= ARENA_Y_TOP) ? (unsigned char)((adv.cam_y - ARENA_Y_TOP) >> 3) : 0;
     unsigned int rw = ((unsigned int)(r0 + ARENA_ROW_OFF + y)) % 30;
     unsigned int base = (cw & 32) ? NAMETABLE_B : NAMETABLE_A;
+    audio_pump_fixed();
     vram_adr(base + (rw << 5) + (cw & 31));
     vram_put(t);
 }

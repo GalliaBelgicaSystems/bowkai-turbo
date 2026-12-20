@@ -32,6 +32,7 @@ static void b14_paint_ridge(unsigned char fr, unsigned char max_c, unsigned char
     unsigned char *p, *p_dn;
     unsigned char r_top = (unsigned char)(fr - 2);
     for (c = 2; (unsigned char)(c + 6) < max_c; ) {
+        audio_pump_fixed();
         run = 0;
         while ((unsigned char)(c + (run << 1)) < max_c && run < 4 &&
                arena_map[((unsigned int)fr << 8) + c + (run << 1)] == 0xF2 &&
@@ -95,6 +96,7 @@ static void adv_paint_ice_horizon_b14(void) {
     for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
         unsigned char e21 = b14_2x2_empty(21, c);
         unsigned char e23 = b14_2x2_empty(23, c);
+        audio_pump_fixed();
         if (e21) {
             p = arena_map + (21U << 8) + c;
             p[0] = 0xF6; p[1] = 0xF7;
@@ -123,6 +125,7 @@ static void adv_paint_ice_horizon_b14(void) {
 
     /* Pass I2: Snow-Dusted Pine Forest (r=19..20, Pal 2) + r=20 terrace spruces (Pal 1) */
     for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
+        audio_pump_fixed();
         if (b14_2x2_empty(19, c)) {
             p = arena_map + (19U << 8) + c;
             p[0] = 0xF2; p[1] = 0xF3;
@@ -142,6 +145,7 @@ static void adv_paint_ice_horizon_b14(void) {
 
     /* Pass I4: High-Ridge Snowy Spruces (r=17, Pal 1) + Alps/Village behind them (r=15..16, Pal 0) */
     for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
+        audio_pump_fixed();
         p = arena_map + (17U << 8) + c;
         if (!p[0] && !p[1] && B14_IS_GND(p[256]) && B14_IS_GND(p[257])) {
             p[0] = 0xF2; p[1] = 0xF3;
@@ -152,6 +156,7 @@ static void adv_paint_ice_horizon_b14(void) {
 
     /* Pass I5: Layered Fluffy Winter Clouds in Open Sky (r=3, r=5, r=7, Pal 0) */
     for (c = 6; (unsigned char)(c + 6) < max_c; c = (unsigned char)(c + 14)) {
+        audio_pump_fixed();
         ph = (unsigned char)((c >> 3) % 3);
         cld_r = (ph == 0) ? 3 : ((ph == 1) ? 7 : 5);
         if (b14_2x2_empty(cld_r, c) && b14_2x2_empty(cld_r, (unsigned char)(c + 2))) {
@@ -174,6 +179,7 @@ static void adv_paint_hell_horizon_b14(void) {
 
     /* Pass H1: Actual Lethal Boiling Molten Lava Pits (r=24..25, Pal 3) */
     for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
+        audio_pump_fixed();
         p = arena_map + (25U << 8) + c;
         if ((p[0] == 0 || p[0] == 0x83 || p[0] == 0x84) &&
             (p[1] == 0 || p[1] == 0x83 || p[1] == 0x84)) {
@@ -189,6 +195,7 @@ static void adv_paint_hell_horizon_b14(void) {
 
     /* Pass H2: Scorched Black Volcanic Thorn Forest (NO lava in horizon!) */
     for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
+        audio_pump_fixed();
         if (b14_2x2_empty(21, c)) {
             p = arena_map + (21U << 8) + c;
             p[0] = 0xF2; p[1] = 0xF3;
@@ -234,6 +241,7 @@ static void adv_paint_hell_horizon_b14(void) {
 
     /* Pass H4: Billowing 2-Row Dark Ash/Ember Clouds in Open High Sky (r=3..4, r=7..8, Pal 2) */
     for (c = 6; (unsigned char)(c + 6) < max_c; c = (unsigned char)(c + 14)) {
+        audio_pump_fixed();
         cld_r = ((c >> 3) & 1) ? 7 : 3;
         if (b14_2x2_empty(cld_r, c) && b14_2x2_empty(cld_r, (unsigned char)(c + 2))) {
             p = arena_map + ((unsigned int)cld_r << 8) + c;
@@ -255,6 +263,7 @@ static void adv_paint_para_horizon_b14(void) {
 
     /* Pass P1: Sparkling Celestial Lake (r=23..24, Pal 0) + Eden Flower Bushes (r=19..22, Pal 3) */
     for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
+        audio_pump_fixed();
         if (b14_2x2_empty(23, c)) {
             p = arena_map + (23U << 8) + c;
             p[0] = 0xF6; p[1] = 0xF7; p[256] = 0xF8; p[257] = 0xF9;
@@ -277,6 +286,7 @@ static void adv_paint_para_horizon_b14(void) {
 
     /* Pass P3: Fluffy Cyan Sky Clouds (Pal 0) & Golden Rainbows (Pal 1) in high sky */
     for (c = 6; (unsigned char)(c + 6) < max_c; c = (unsigned char)(c + 14)) {
+        audio_pump_fixed();
         cld_r = ((c >> 3) & 1) ? 7 : 3;
         if (b14_2x2_empty(cld_r, c) && b14_2x2_empty(cld_r, (unsigned char)(c + 2))) {
             p = arena_map + ((unsigned int)cld_r << 8) + c;

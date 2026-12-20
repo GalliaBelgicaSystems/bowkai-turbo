@@ -540,16 +540,18 @@ void bgm_start_round_b0(void) {
 
 void bgm_prepare_load_b0(unsigned char stage) {
     /* Sync NMI frame shadow so cooperative audio_pump_fixed() during RLE unpack
-     * ticks at exact 60Hz. Keep stage music running uninterrupted across Zone 0
-     * -> Zone 1 transitions; silence APU cleanly for new stages/arenas. */
-    nmi_last = nmi_cnt;
+     * ticks at exact 60Hz (nmi_cnt - 1 ticks the current frame before ppu_off).
+     * Keep stage music running uninterrupted across Zone 0 -> Zone 1 wraps;
+     * silence APU cleanly for new stages/arenas. */
     if (music_on && game_mode == MODE_ADVENTURE && !adv_boss_rush && adv_zone_cur != 0 && !shriek_active) {
         unsigned char trk = (unsigned char)(BGM_STAGE1 + ((stage < 12) ? stage : 0));
         if (bgm_track == trk && !bgm_paused) {
+            nmi_last = (unsigned char)(nmi_cnt - 1);
             bgm_pumping = 1;
             return;
         }
     }
+    nmi_last = nmi_cnt;
     bgm_pumping = 0;
     bgm_stop_b0();
 }

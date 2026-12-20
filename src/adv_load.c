@@ -117,8 +117,10 @@ void adv_load_stage_b2(unsigned char stage) {
     const AdvBossDef *bs;
 
     p = (unsigned char *)0x7C00;
-    for (off = 0; off < sizeof(AdvState); off++) p[off] = 0;
-    for (off = 0; off < 512; off++) adv_attrs[off] = 0;
+    memfill(p, 0, sizeof(AdvState));
+    audio_pump_fixed();
+    memfill(adv_attrs, 0, 512);
+    audio_pump_fixed();
 
     (void)adv_stage_cols;
     if (stage >= ADV_STAGE_COUNT) stage = 0;
@@ -139,7 +141,9 @@ void adv_load_stage_b2(unsigned char stage) {
     /* Banked decode: maps BANK4 (Zone 1) or BANK6 (Zone 0), fills adv.* metadata/entities & unpacks RLE,
        then applies custom stamps/horizon from BANK12 inside adv_decode_rle_fixed. */
     adv_decode_rle_fixed(stage, adv.zone);
+    audio_pump_fixed();
     bank_call_b13(0);
+    audio_pump_fixed();
     ncols = adv.cols;
     nrows = adv.rows;
     if (!adv.has_portal) {
@@ -409,6 +413,7 @@ static void adv_write_vram_cols(unsigned char c_start, unsigned char count) {
                 vram_put(adv_attrs[((unsigned int)ar << 6) + gcol]);
             }
         }
+        audio_pump_fixed();
     }
 }
 
@@ -425,15 +430,22 @@ static void adv_draw_init_tall_b2(void) {
         r0 = (adv.rows <= 30) ? 0 : (unsigned char)(adv.rows - 30);
     }
     vram_adr(NAMETABLE_A);
-    vram_fill(TILE_EMPTY, 960);
+    vram_fill(TILE_EMPTY, 480);
+    audio_pump_fixed();
+    vram_fill(TILE_EMPTY, 480);
+    audio_pump_fixed();
     vram_adr(NAMETABLE_B);
-    vram_fill(TILE_EMPTY, 960);
+    vram_fill(TILE_EMPTY, 480);
+    audio_pump_fixed();
+    vram_fill(TILE_EMPTY, 480);
+    audio_pump_fixed();
     if (adv.cols > 64) {
         for (c = (unsigned char)(c0 & 0xFC); (unsigned int)c < (unsigned int)c0 + ncols && c < adv.cols; c += 4) {
             unsigned char nc = c & 63;
             unsigned char acol = (nc & 31) >> 2;
             unsigned int aadr = ((nc & 32) ? 0x27C0 : 0x23C0) + acol;
             unsigned char ar;
+            audio_pump_fixed();
             for (ar = 0; ar < 8; ar++) {
                 vram_adr(aadr + ((unsigned int)ar << 3));
                 vram_put(adv_attrs[((unsigned int)ar << 6) + (c >> 2)]);
@@ -448,14 +460,17 @@ static void adv_draw_init_tall_b2(void) {
     for (w = r0; (unsigned int)w < (unsigned int)r0 + 30; w++) {
         unsigned int ro = adv_row_off_b2(w);
         R = (unsigned char)(((unsigned int)w + ARENA_ROW_OFF) % 30);
+        audio_pump_fixed();
         for (c = c0; (unsigned int)c < (unsigned int)c0 + ncols && c < adv.cols; c++) {
             unsigned int base = (c & 32) ? NAMETABLE_B : NAMETABLE_A;
+            if (!(c & 7)) audio_pump_fixed();
             vram_adr(base + ((unsigned int)R << 5) + (c & 31));
             vram_put(arena_map[ro + c]);
         }
     }
     adv.last_cam_col = c0;
     adv.last_cam_row = r0;
+    audio_pump_fixed();
 }
 
 void adv_draw_init_vram_b2(void) {

@@ -180,7 +180,7 @@ void adv_decode_bank4(unsigned char stage) {
         unsigned char *row_ap = adv_attrs;
         row_qhi = (unsigned char)(ARENA_ROW_OFF & 2);
         while (*rle) {
-            if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
+            audio_pump_fixed();
             cnt = *rle++;
             t = u_char_to_tile(stage, (char)(*rle++));
             p2 = (t != TILE_EMPTY) ? u_tile_pal(t) : 0;
@@ -201,7 +201,7 @@ void adv_decode_bank4(unsigned char stage) {
                             row_qhi = (unsigned char)(sr & 2);
                             row_ap = adv_attrs + (((unsigned int)(sr >> 2)) << 6);
                         }
-                        if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
+                        audio_pump_fixed();
                     }
                 }
             } else if (!tall) {
@@ -219,12 +219,13 @@ void adv_decode_bank4(unsigned char stage) {
                         sr = (unsigned char)(r + ARENA_ROW_OFF);
                         row_qhi = (unsigned char)(sr & 2);
                         row_ap = adv_attrs + (((unsigned int)(sr >> 2)) << 6);
-                        if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
+                        audio_pump_fixed();
                     }
                 }
             } else {
                 pv = &u_q_val[p2 << 2];
                 while (cnt-- && r < nrows) {
+                    if (!(c & 15)) audio_pump_fixed();
                     *dst++ = t;
                     sr = (unsigned char)((r + ARENA_ROW_OFF) % 30);
                     q = (unsigned char)((sr & 2) | ((c & 2) >> 1));
@@ -241,7 +242,7 @@ void adv_decode_bank4(unsigned char stage) {
                         c = 0; r++;
                         row_off += row_step;
                         dst = arena_map + row_off;
-                        if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
+                        audio_pump_fixed();
                     }
                 }
             }
@@ -252,6 +253,7 @@ void adv_decode_bank4(unsigned char stage) {
         unsigned char oc, orow;
         for (orow = 1; orow < 22; orow++) {
             unsigned int ro = (unsigned int)orow << 8;
+            audio_pump_fixed();
             for (oc = (unsigned char)(adv.boss_col + 1); oc < (unsigned char)(adv.boss_col + 31); oc++) {
                 arena_map[ro + oc] = TILE_EMPTY;
             }
@@ -259,6 +261,7 @@ void adv_decode_bank4(unsigned char stage) {
         for (orow = 0; orow < GASHA_TH; orow++) {
             unsigned int ro = (unsigned int)(orow + 1) << 8;
             sr = (unsigned char)(orow + 4);
+            audio_pump_fixed();
             for (oc = 0; oc < GASHA_TW; oc++) {
                 c = (unsigned char)(adv.boss_col + 18 + oc);
                 arena_map[ro + c] = gasha_tile_map[orow][oc];
@@ -402,6 +405,7 @@ void adv_paint_para_tall_b4(void) {
     b4_stride = (cols > 64) ? 128U : 64U;
     for (pass = 0; pass < 2; pass++) {
         for (r = 6; (unsigned char)(r + 1) < rows; r++) {
+            audio_pump_fixed();
             sr = (unsigned char)(r + ARENA_ROW_OFF);
             while (sr >= 30) sr = (unsigned char)(sr - 30);
             even_sr = (unsigned char)((sr & 1) == 0);
@@ -409,6 +413,7 @@ void adv_paint_para_tall_b4(void) {
             rp = arena_map + ADV_ROW_OFF(r, rows, cols);
             c = (unsigned char)((4 + ((r & 3) << 1)) & 0xFE);
             while ((unsigned char)(c + 6) < c_lim) {
+                audio_pump_fixed();
                 b4_pc = c;
                 if (B4_IS_GND(rp[c]) && B4_IS_GND(rp[c + 1]) &&
                     B4_IS_GND(rp[c + 2]) && B4_IS_GND(rp[c + 3]) &&
@@ -483,6 +488,7 @@ void adv_paint_para_tall_b4(void) {
     }
 
     for (r = 4; (unsigned char)(r + 4) < rows; r = (unsigned char)(r + 6)) {
+        audio_pump_fixed();
         sr = (unsigned char)(r + ARENA_ROW_OFF);
         r_al = r;
         while (sr >= 30) sr = (unsigned char)(sr - 30);
@@ -490,6 +496,7 @@ void adv_paint_para_tall_b4(void) {
         c_lim = (!adv.has_portal && adv.boss_col > 8 && r_al < 18) ? adv.boss_col : cols;
         c = (unsigned char)((4 + ((r_al & 4) ? 6 : 0)) & 0xFE);
         while ((unsigned char)(c + 6) < c_lim) {
+            audio_pump_fixed();
             b4_pc = c;
             if (b4_p_rect(r_al, B4_WHP(4, 2, 0))) {
                 sk = (unsigned char)(((c >> 2) + (r_al >> 1)) & 3);

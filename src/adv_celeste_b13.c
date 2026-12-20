@@ -204,6 +204,7 @@ static void adv_celeste_init_b13(void) {
         unsigned char rows = adv.rows, cols = adv.cols, rr, cc, tv;
         unsigned char *rp;
         for (rr = 0; rr < rows; rr++) {
+            audio_pump_fixed();
             rp = arena_map + b13_row_off(rr);
             for (cc = 0; cc < cols; cc++) {
                 tv = rp[cc];
@@ -221,6 +222,7 @@ static void adv_celeste_init_b13(void) {
         zp_st = adv_custom_chr ? 0x8C : 0;
         mask &= (unsigned char)(~B13_ICICLE);
         for (rr = 0; rr < rows; rr++) {
+            audio_pump_fixed();
             zp_sx = 0;
             for (;;) {
                 fc = fast_b13_find_tile(rr);
@@ -661,6 +663,7 @@ static void adv_paint_simple_horizon_b13(void) {
     for (fy = 0; fy < 26; fy++) {
         p = arena_map + ((unsigned int)fy << 8);
         for (c = 0; c < cols; c++) {
+            audio_pump_fixed();
             u0 = p[c];
             if (b13_is_kirby_gnd(u0)) {
                 unsigned char up_s, dn_s, lt_s, rt_s, nt;
@@ -714,6 +717,7 @@ static void adv_paint_simple_horizon_b13(void) {
                 }
                 B13_BSET(b13_raw_bits, bx);
             }
+            audio_pump_fixed();
             for (bx = 0; bx < nbx; bx++) {
                 if (B13_BGET(b13_raw_bits, bx) &&
                     (bx == 0 || B13_BGET(b13_raw_bits, (unsigned char)(bx - 1))) &&
@@ -732,6 +736,7 @@ static void adv_paint_simple_horizon_b13(void) {
 
             for (bx = 0; (unsigned char)(bx + 2) < nbx; bx++) {
                 unsigned char run = 0, mood;
+                audio_pump_fixed();
                 c = (unsigned char)(bx << 1);
                 while ((unsigned char)(bx + run) < nbx && run < 10 &&
                        B13_BGET(b13_for_bits, (unsigned char)(bx + run))) {
@@ -839,6 +844,7 @@ static void adv_paint_simple_horizon_b13(void) {
 
             /* Pass B3: Seamless Pine Forest + Villages Stamped On Forest (rows base_r..base_r+1, Pal 1) */
             for (bx = 0; bx < nbx; bx++) {
+                audio_pump_fixed();
                 if (!B13_BGET(b13_for_bits, bx)) continue;
                 c = (unsigned char)(bx << 1);
                 is_l = (unsigned char)(bx == 0 || !B13_BGET(b13_for_bits, (unsigned char)(bx - 1)));
@@ -893,6 +899,7 @@ static void adv_paint_simple_horizon_b13(void) {
 
     /* Pass B4: Continuous Sparkling Kirby Sea (rows 21..25 = screen rows 24..28, Pal 0) */
     for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
+        audio_pump_fixed();
         for (fy = 21; fy <= 23; fy = (unsigned char)(fy + 2)) {
             p = arena_map + ((unsigned int)fy << 8) + c;
             if (b13_is_pal0_tile(p[0]) && b13_is_pal0_tile(p[1]) &&

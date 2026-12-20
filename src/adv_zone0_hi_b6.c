@@ -605,11 +605,12 @@ void adv_decode_zone0_hi_b6(unsigned char stage) {
     dst = arena_map;
     r = 0; c = 0;
     while (*rle) {
-        if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
+        audio_pump_fixed();
         cnt = *rle++;
         t = z0h_char_to_tile(stage, (char)(*rle++));
         p2 = (t != TILE_EMPTY) ? z0h_tile_pal(t) : 0;
         while (cnt-- && r < nrows) {
+            if (!(c & 15)) audio_pump_fixed();
             *dst++ = t;
             if (p2 != 0) {
                 if (tall) {
@@ -625,7 +626,7 @@ void adv_decode_zone0_hi_b6(unsigned char stage) {
                 adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | (p2 << sh));
             }
             c++;
-            if (c == ncols) { c = 0; r++; row_off += row_step; dst = arena_map + row_off; if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed(); }
+            if (c == ncols) { c = 0; r++; row_off += row_step; dst = arena_map + row_off; audio_pump_fixed(); }
         }
     }
 }

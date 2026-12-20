@@ -1,24 +1,16 @@
 #!/usr/bin/env python3
-"""Build 9 crisp 8x8 NES 2bpp background tutorial tiles (COL_EMPTY decor, Bank 58 japan_simple)
-showing a Wall Jump trajectory (incoming NE dotted jump arrow -> wall kick starburst flash ->
-rebound dashed left arrow) + modular 2x2 Kirby Jade-Mint speckled wall block (reusing existing
-COL_EMPTY turf decor tiles 0xD5/0xD6/0xF0/0xD7), matching the user's Telegram reference with
-transparent sky (color 0) and 100% real NES 2C02 2x2 attribute compliance!
+"""Build 17 crisp 8x8 NES 2bpp background tutorial tiles (COL_EMPTY decor, Bank 59 japan_simple_spider,
+Stage 3 Z1 Tsuchigumo Spider Boss) for the Wall Jump tutorial:
+  - tut_walljump_arrows (4x4, Pal 0, transparent sky): 9 tiles at 0xCB..0xD2 & 0x3F
+  - tut_walljump_wall   (2x2, Pal 1, Kirby jade-mint speckled wall decor): 4 tiles at 0xBA, 0xBB, 0xBC, 0xC2
+    (copied verbatim from Bank 58 0xD5, 0xD6, 0xF0, 0xD7)
+  - btn_a_press         (2x2, Pal 3, A-button press prompt): 4 tiles at 0xC3, 0xC4, 0x3D, 0x3E
+    (copied verbatim from Bank 58 0xFD, 0xFE, 0xFF, 0x5B)
 
-Tile allocation in Bank 58 (9 unused COL_EMPTY slots: 0x40, 0x5C..0x5F, 0xEA..0xED):
-  Pal 0 [0x12 sky, 0x01 dark navy, 0x2C bright cyan, 0x30 pure white]:
-    0x5C  (0,0) Rebound left arrowhead (<-) + upper shaft
-    0x5D  (1,0) Upper rebound dashed line
-    0x5E  (2,0) Upper rebound dash approaching impact
-    0x5F  (3,0) Upward diagonal kick sparks + top of starburst rays
-    0xEA  (2,1) Converging rebound dash + incoming upper-right dot
-    0xEB  (3,1) Bright white + cyan starburst wall-kick impact flash (flush right edge)
-    0xEC  (1,2) Incoming mid diagonal dotted jump arc
-    0xED  (2,2) Incoming upper-mid diagonal jump dot
-    0x40  (0,3) Incoming bottom-left NE jump arrow (ne) + start dots
-
-  Pal 1 [0x12 sky, 0x01 dark navy, 0x0A dark pine dots, 0x2B jade-mint turf] (0 new slots!):
-    Reuses 0xD5 (TL), 0xD6 (TR), 0xF0 (BL), 0xD7 (BR) for tut_walljump_wall (2x2).
+Reclaims only unused decor slots in Stage 3 Z1 (fuji_peak, alpine_chain, mountain_waterfall,
+village_pagoda, village_shrine, village_huts), keeping ALL 12 spiderweb pieces, cherry trees,
+torii, clouds, sea, forest, slopes, and gameplay tiles 100% untouched.
+Bank 58 (japan_simple, Stages 1 & 2) is NOT modified!
 """
 
 import json
@@ -27,23 +19,40 @@ import os
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TILES_CHR = os.path.join(REPO_ROOT, "assets", "tiles.chr")
 JS_CHR = os.path.join(REPO_ROOT, "assets", "custom_tilesets", "japan_simple.chr")
+SPIDER_CHR = os.path.join(REPO_ROOT, "assets", "custom_tilesets", "japan_simple_spider.chr")
 CT_JSON = os.path.join(REPO_ROOT, "assets", "custom_tilesets.json")
-BANK_IDX = 58
+SRC_BANK_IDX = 58
+BANK_IDX = 59
 
-# Exact Bank 58 (japan_simple) slot map for the 9 non-empty tiles of the 4x4 arrow/impact canvas
+# Bank 59 (japan_simple_spider) slot map for the 9 non-empty tiles of the 4x4 arrow/impact canvas
 CELL_SLOTS = {
-    (0, 0): 0x5C,
-    (1, 0): 0x5D,
-    (2, 0): 0x5E,
-    (3, 0): 0x5F,
-    (2, 1): 0xEA,
-    (3, 1): 0xEB,
-    (1, 2): 0xEC,
-    (2, 2): 0xED,
-    (0, 3): 0x40,
+    (0, 0): 0xCB,
+    (1, 0): 0xCC,
+    (2, 0): 0xCD,
+    (3, 0): 0xCE,
+    (2, 1): 0xCF,
+    (3, 1): 0xD0,
+    (1, 2): 0xD1,
+    (2, 2): 0xD2,
+    (0, 3): 0x3F,
 }
 
-# Cleanly aligned 32x32 grid ensuring ONLY the 9 CELL_SLOTS tiles have non-zero pixels!
+# Bank 58 -> Bank 59 tile copies for tut_walljump_wall (Pal 1) and btn_a_press (Pal 3)
+WALL_COPY = [(0xD5, 0xBA), (0xD6, 0xBB), (0xF0, 0xBC), (0xD7, 0xC2)]
+BTNA_COPY = [(0xFD, 0xC3), (0xFE, 0xC4), (0xFF, 0x3D), (0x5B, 0x3E)]
+
+RECLAIMED_SPIDER_ELS = {
+    "fuji_peak",
+    "alpine_chain",
+    "mountain_waterfall",
+    "village_pagoda",
+    "village_shrine",
+    "village_huts",
+}
+
+# 32x32 (4x4 tiles) Wall-Jump Arrows + Wall-Kick Impact Starburst
+# Pal 0: '.' = 0 (transparent sky), '1' = 0x01 dark navy crisp shadow,
+#        '2' = 0x2C bright cyan starburst rays, '3' = 0x30 pure white arrows/dots/core
 # Starburst core centered at y=6..10 (dead-center on the adjacent 16x16 wall block y=0..15!)
 ARROWS_32X32 = [
     #01234567|89012345|67890123|45678901
@@ -80,7 +89,6 @@ ARROWS_32X32 = [
     "................................",  # 30
     "................................",  # 31
 ]
-ARROWS_32X32 = [r.strip() for r in ARROWS_32X32]
 
 
 def parse_tile(rows: list[str]) -> bytes:
@@ -102,7 +110,7 @@ def parse_tile(rows: list[str]) -> bytes:
     return bytes(p0) + bytes(p1)
 
 
-def build_tiles() -> dict[int, bytes]:
+def build_arrow_tiles() -> dict[int, bytes]:
     assert len(ARROWS_32X32) == 32
     for i, r in enumerate(ARROWS_32X32):
         assert len(r) == 32, f"Row {i} len {len(r)} != 32"
@@ -119,20 +127,50 @@ def build_tiles() -> dict[int, bytes]:
     return tiles
 
 
+def build_all_tiles(src_b58: bytes | bytearray) -> dict[int, bytes]:
+    tiles = build_arrow_tiles()
+    for src_id, dst_id in WALL_COPY + BTNA_COPY:
+        tiles[dst_id] = bytes(src_b58[src_id * 16 : (src_id + 1) * 16])
+    return tiles
+
+
 def patch_chr_bytes(chr_mut: bytearray) -> None:
-    tiles = build_tiles()
-    base = BANK_IDX * 4096
+    src_base = SRC_BANK_IDX * 4096
+    src_b58 = chr_mut[src_base : src_base + 4096]
+    tiles = build_all_tiles(src_b58)
+    dst_base = BANK_IDX * 4096
     for tid, raw in tiles.items():
-        chr_mut[base + tid * 16 : base + (tid + 1) * 16] = raw
+        chr_mut[dst_base + tid * 16 : dst_base + (tid + 1) * 16] = raw
 
 
 def update_custom_tilesets_json() -> None:
     with open(CT_JSON, "r", encoding="utf-8") as f:
         doc = json.load(f)
-    ts = next((t for t in doc.get("tilesets", []) if t.get("id") == "japan_simple"), None)
-    assert ts is not None, "japan_simple missing"
+
+    # Ensure Wall Jump tutorial is NOT in japan_simple (Bank 58, Stages 1 & 2)
+    ts58 = next((t for t in doc.get("tilesets", []) if t.get("id") == "japan_simple"), None)
+    if ts58 is not None:
+        els58 = [e for e in ts58.get("elements", []) if e.get("id") not in ("tut_walljump_arrows", "tut_walljump_wall")]
+        ts58["elements"] = els58
+        ts58["assignedCount"] = len(els58)
+        ts58["uniqueTilesUsed"] = len({c[2] for e in els58 for c in e.get("cells", [])})
+
+    # Register in japan_simple_spider (Bank 59, Stage 3 Z1 Spider Boss)
+    ts59 = next((t for t in doc.get("tilesets", []) if t.get("id") == "japan_simple_spider"), None)
+    assert ts59 is not None, "japan_simple_spider missing"
 
     new_els = [
+        {
+            "id": "btn_a_press",
+            "name": "button A press",
+            "w": 2,
+            "h": 2,
+            "defaultPal": 3,
+            "role": "decor",
+            "parallax": False,
+            "coreTarget": None,
+            "cells": [[0, 0, 0xC3], [1, 0, 0xC4], [0, 1, 0x3D], [1, 1, 0x3E]],
+        },
         {
             "id": "tut_walljump_arrows",
             "name": "Tutorial: Wall Jump Arrows",
@@ -153,83 +191,36 @@ def update_custom_tilesets_json() -> None:
             "role": "decor",
             "parallax": False,
             "coreTarget": None,
-            "cells": [[0, 0, 0xD5], [1, 0, 0xD6], [0, 1, 0xF0], [1, 1, 0xD7]],
+            "cells": [[0, 0, 0xBA], [1, 0, 0xBB], [0, 1, 0xBC], [1, 1, 0xC2]],
         },
     ]
 
-    els = ts.get("elements", [])
-    by_id = {e.get("id"): i for i, e in enumerate(els)}
+    els59 = [e for e in ts59.get("elements", []) if e.get("id") not in RECLAIMED_SPIDER_ELS]
+    by_id = {e.get("id"): i for i, e in enumerate(els59)}
     for ne in new_els:
         if ne["id"] in by_id:
-            els[by_id[ne["id"]]] = ne
+            els59[by_id[ne["id"]]] = ne
         else:
-            els.append(ne)
-    ts["assignedCount"] = len(els)
-    ts["uniqueTilesUsed"] = len({c[2] for e in els for c in e.get("cells", [])})
+            els59.append(ne)
+    ts59["elements"] = els59
+    ts59["assignedCount"] = len(els59)
+    ts59["uniqueTilesUsed"] = len({c[2] for e in els59 for c in e.get("cells", [])})
 
     with open(CT_JSON, "w", encoding="utf-8") as f:
         json.dump(doc, f, indent=2)
-    print(f"Updated {CT_JSON} with 2 Wall Jump Tutorial elements in japan_simple")
-
-
-def save_preview(out_path: str) -> None:
-    from PIL import Image
-    tiles = build_tiles()
-    with open(JS_CHR, "rb") as f:
-        bank = bytearray(f.read())
-    for tid, raw in tiles.items():
-        bank[tid * 16 : (tid + 1) * 16] = raw
-
-    # Bank 58 NES RGB palettes
-    PALS = {
-        0: [(28, 84, 216), (0, 30, 116), (60, 232, 236), (236, 238, 236)],  # 12, 01, 2C, 30
-        1: [(28, 84, 216), (0, 30, 116), (0, 88, 0),     (88, 248, 152)],   # 12, 01, 0A, 2B
-        3: [(28, 84, 216), (136, 72, 0), (236, 88, 60),  (248, 216, 184)],  # 12, 17, 26, 36
-    }
-
-    def decode_tile(tid):
-        raw = bank[tid * 16 : (tid + 1) * 16]
-        out = []
-        for y in range(8):
-            b0, b1 = raw[y], raw[y + 8]
-            row = []
-            for x in range(8):
-                bit = 7 - x
-                row.append(((b0 >> bit) & 1) | (((b1 >> bit) & 1) << 1))
-            out.append(row)
-        return out
-
-    # Preview 8x6 tiles (64x48 px): tut_walljump_arrows at (1,1) + tut_walljump_wall at (5,1)
-    W, H, S = 8 * 8, 6 * 8, 6
-    im = Image.new("RGB", (W * S, H * S), PALS[0][0])
-    px = im.load()
-
-    def blit(tc, tr, tid, pal):
-        g = decode_tile(tid)
-        for y in range(8):
-            for x in range(8):
-                col = PALS[pal][g[y][x]]
-                for dy in range(S):
-                    for dx in range(S):
-                        px[(tc * 8 + x) * S + dx, (tr * 8 + y) * S + dy] = col
-
-    for (tx, ty), tid in CELL_SLOTS.items():
-        blit(1 + tx, 1 + ty, tid, 0)
-    for tx, ty, tid in ((0, 0, 0xD5), (1, 0, 0xD6), (0, 1, 0xF0), (1, 1, 0xD7)):
-        blit(5 + tx, 1 + ty, tid, 1)
-
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    im.save(out_path)
-    print(f"Saved preview to {out_path}")
+    print(f"Updated {CT_JSON}: moved Wall Jump tutorial (+ button A press) into japan_simple_spider (Bank 59)")
 
 
 def main() -> None:
-    tiles = build_tiles()
     with open(JS_CHR, "rb") as f:
+        src_b58 = f.read()
+    tiles = build_all_tiles(src_b58)
+
+    with open(SPIDER_CHR, "rb") as f:
         bank = bytearray(f.read())
     for tid, raw in tiles.items():
         bank[tid * 16 : (tid + 1) * 16] = raw
-    with open(JS_CHR, "wb") as f:
+    with open(SPIDER_CHR, "wb") as f:
         f.write(bank)
 
     with open(TILES_CHR, "rb") as f:
@@ -237,7 +228,7 @@ def main() -> None:
     patch_chr_bytes(full_chr)
     with open(TILES_CHR, "wb") as f:
         f.write(full_chr)
-    print(f"Patched {len(tiles)} Wall Jump Tutorial tiles into {JS_CHR} and Bank {BANK_IDX} of {TILES_CHR}")
+    print(f"Patched {len(tiles)} Wall Jump + A-Button tiles into {SPIDER_CHR} and Bank {BANK_IDX} of {TILES_CHR}")
 
     update_custom_tilesets_json()
 

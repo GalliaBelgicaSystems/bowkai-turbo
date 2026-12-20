@@ -636,7 +636,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
         if (a_owner[i] == 0 && !adv.boss_lock && p_catch[0] == 0) {
             k = fast_adv_arrow_en_hit(i);
             if (k == 255) {
-                if (c1 < COL_ONEWAY && kind != ARR_DRILL) continue;
+                if (c1 < COL_ONEWAY && kind != ARR_DRILL && kind != ARR_LASER) continue;
             } else {
                 ax = adv_ax[i];
                 ay = adv_ay[i];
@@ -816,6 +816,23 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
             }
         }
 
+        /* Prism Arrow (ARR_LASER) 90-degree mirror bounce off 45-degree custom slope tiles */
+        if (a_owner[i] == 0 && kind == ARR_LASER && a_bounce[i] > 0 &&
+            adv_custom_chr && adv_rbounds[2] < adv_rbounds[4]) {
+            zp_i = i;
+            zp_sx = (unsigned char)(old_x >> 3);
+            zp_sy = (old_y >= ARENA_Y_TOP) ? (unsigned char)((old_y - ARENA_Y_TOP) >> 3) : 255;
+            zp_tmp = 0;
+            bank_call_b9(6);
+            if (zp_tmp) {
+                if (!adv.boss_lock && a_px[i] < 248 && a_py[i] < 232) {
+                    SPAWN_VFX(a_px[i], a_py[i], VFX_PRISM_BOUNCE, 10);
+                }
+                play_sfx_b1(SFX_CLANG);
+                continue;
+            }
+        }
+
         /* Arrow vs Terrain (c1 already precomputed in fast_adv_arrow_step!) */
         if (c1 >= COL_ONEWAY) {
             if (a_owner[i] != 0) {
@@ -835,6 +852,10 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
             }
             if (c1 >= COL_SOLID || c1 == COL_SPIKE ||
                 (a_vy[i] > 0 && ((ay - ARENA_Y_TOP) & 7) <= 3)) {
+                if (adv_custom_chr && (adv_b13_mask & 1) && c1 >= COL_SOLID) {
+                    zp_i = i;
+                    bank_call_b13(2);
+                }
                 if (kind == ARR_LASER && a_bounce[i] > 0 && c1 >= COL_SOLID) {
                     unsigned char mask = 0;
                     a_bounce[i]--;

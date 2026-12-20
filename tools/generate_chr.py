@@ -5579,11 +5579,6 @@ def build_chr():
 
     # Patch Ice, Hell & Heaven animated Geyser sprite tiles (R3=246/216/183, R4=179/182, R2=13/21/22/23)
     try:
-        from spring_tiles import patch_tiles_chr as _patch_springs
-        _patch_springs(OUT_CHR)
-    except Exception:
-        pass
-    try:
         from item_tiles import patch_tiles_chr as _patch_items
         _patch_items(OUT_CHR)
     except Exception:
@@ -5595,6 +5590,15 @@ def build_chr():
         chr_data = bytes(_chr_g)
     except Exception as _ge:
         print(f"Warning: could not patch geyser sprites: {_ge}")
+
+    # Patch animated Sonic 16x16 spring sprite tiles (R2=0x3C/0x3E, R3=0x40, R4=0xBD/0xBE) after R3_ADV_ICE is built
+    try:
+        import spring_tiles as _st
+        _chr_s = bytearray(chr_data)
+        _st.patch_chr_bytes(_chr_s)
+        chr_data = bytes(_chr_s)
+    except Exception as _se:
+        print(f"Warning: could not patch spring sprites: {_se}")
 
     # Patch Wall-Embedded Drill Switch (0x1D/0x1C) & Locked Shrine Door (0x1E) into all custom biome banks
     try:

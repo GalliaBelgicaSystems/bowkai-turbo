@@ -20,7 +20,7 @@ extern void __fastcall__ fast_b13_step_plats(void);
 extern unsigned char __fastcall__ fast_b13_step_icicles(void);
 extern void __fastcall__ fast_b13_oam(void);
 extern unsigned char __fastcall__ fast_b13_find_tile(unsigned char row);
-extern unsigned char __fastcall__ fast_b13_springs_step(void);
+extern unsigned char __fastcall__ fast_b13_springs_step(unsigned char cd);
 extern void __fastcall__ fast_b13_springs_oam(void);
 
 #define MAX_CRUMBLE   8
@@ -337,8 +337,8 @@ static void adv_celeste_step_b13(void) {
         if (t & 2) b13_trigger_crumble(zp_sx, zp_sy);
         if (t & 4) b13_trigger_crumble(zp_st, zp_sa);
 
-        if (b13_spr_cnt && b13_spr_cd == 0) {
-            t = fast_b13_springs_step();
+        if (b13_spr_cnt) {
+            t = fast_b13_springs_step(b13_spr_cd);
             if (t) {
                 b13_spr_cd = (t == 1) ? 6 : 12;
                 b13_spawn_pt(((unsigned int)zp_sx << 3) + 4,

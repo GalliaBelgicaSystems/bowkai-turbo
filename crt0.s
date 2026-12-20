@@ -10839,16 +10839,33 @@ _fast_b13_step_icicles:
 ; ============================================================================
 ; BANK13: Fast ASM 16x16 OAM Sonic Springs Step & Renderer
 ; ============================================================================
-; unsigned char __fastcall__ fast_b13_springs_step(void);
-; Checks player overlap against all 16x16 springs (1=UP, 2=RIGHT, 3=LEFT).
-; On hit: sets p_vx/p_vy/p_facing/adv_spr_lock/resets, stores (c0,r0) in
-; (_zp_sx,_zp_sy), returns dir (1..3). Returns 0 if no spring triggered.
+; unsigned char __fastcall__ fast_b13_springs_step(unsigned char cd);
+; Ticks all spring squash/stretch timers, then if cd==0 checks player overlap
+; against all 16x16 springs (1=UP, 2=RIGHT, 3=LEFT).
+; On hit: starts 18-frame anim, sets p_vx/p_vy/p_facing/adv_spr_lock/resets,
+; stores (c0,r0) in (_zp_sx,_zp_sy), returns dir (1..3). Returns 0 if no hit.
 _fast_b13_springs_step:
+	pha			; save b13_spr_cd
+	ldy _b13_spr_cnt
+	beq @ssp_pop_none
+@ssp_dec:
+	dey
+	lda _b13_spr_d,y
+	cmp #4
+	bcc @ssp_dec_nx
+	sbc #4			; C=1 from cmp #4
+	sta _b13_spr_d,y
+@ssp_dec_nx:
+	tya
+	bne @ssp_dec
+	pla			; restore b13_spr_cd
+	bne @ssp_none_j
 	lda _p_alive
-	beq @ssp_none_j
-	lda _b13_spr_cnt
 	bne @ssp_go
 @ssp_none_j:
+	jmp @ssp_none
+@ssp_pop_none:
+	pla
 	jmp @ssp_none
 @ssp_go:
 	; Precompute px_end = ADV_PX + 11 -> TEMP+6/7, py_end = ADV_PY + 13 -> TEMP+8/9
@@ -10918,8 +10935,9 @@ _fast_b13_springs_step:
 	bne @ssp_nx
 	cpx #29
 	bcs @ssp_nx
-	; Overlap! Dispatch by direction
+	; Overlap! Dispatch by direction (bits 0..1; bits 2..7 hold anim timer)
 	lda _b13_spr_d,y
+	and #3
 	cmp #1
 	bne @ssp_horiz
 	; Vertical UP spring: require p_vy[0] >= 0
@@ -10954,7 +10972,9 @@ _fast_b13_springs_step:
 	ldx #14
 	stx _adv_spr_lock
 @ssp_hit:
-	tax			; save return dir in X
+	tax			; save return dir (1..3) in X
+	ora #$48		; start 18-frame Sonic contract->sproing->rebound animation (18 << 2)
+	sta _b13_spr_d,y
 	lda #0
 	sta _p_ground
 	sta _p_coyote
@@ -11046,22 +11066,80 @@ _fast_b13_springs_oam:
 	sta <TEMP+2
 	lda <TEMP+3
 	sbc ADV_CAM_Y+1
-	bne @sso_nx
+	bne @sso_nx_j
 	lda <TEMP+2
 	cmp #224
-	bcs @sso_nx
+	bcs @sso_nx_j
 @sso_flat:
 	ldx <TEMP+2
 	dex			; sy = wy - 1 (or dy - 1)
 	stx <TEMP+5		; sy
-	; Table offset = (b13_spr_d[y] - 1) << 3 -> TEMP+6
+	; Decode dir (bits 0..1) and Sonic squash/stretch anim timer (bits 2..7 = tmr*4)
 	lda _b13_spr_d,y
+	pha
+	and #3
+	sta <TEMP+2		; dir (1=UP, 2=RIGHT, 3=LEFT)
 	sec
 	sbc #1
 	asl a
 	asl a
 	asl a
-	sta <TEMP+6
+	sta <TEMP+6		; table offset (0, 8, 16)
+	pla
+	and #$FC		; tmr << 2 (0..72)
+	ldx #0			; coil_off = 0 (no 5th sprite)
+	cmp #8			; tmr < 2 -> IDLE
+	bcc @ssa_idle
+	cmp #24			; tmr 2..5 -> MINI_EXT (-3, coil=2)
+	bcc @ssa_mext
+	cmp #36			; tmr 6..8 -> REBOUND (+2, coil=0)
+	bcc @ssa_reb
+	cmp #64			; tmr 9..15 -> EXTEND (-6, coil=1)
+	bcc @ssa_ext
+	lda #4			; tmr 16..18 -> CONTRACT (+4, coil=0)
+	bne @ssa_done
+@ssa_ext:
+	lda #<(-6)
+	ldx #1
+	bne @ssa_done
+@ssa_reb:
+	lda #2
+	bne @ssa_done
+@ssa_mext:
+	lda #<(-3)
+	ldx #2
+	bne @ssa_done
+@ssa_idle:
+	lda #0
+@ssa_done:
+	sta <TEMP+3		; pad_off (signed: 0, +4, -6, +2, -3)
+	stx <TEMP+8		; coil_off (0=none, 1=full, 2=mini)
+	; Prevent OAM wraparound when extending near screen edges
+	cpx #0
+	beq @ssa_ok
+	lda <TEMP+2
+	cmp #1
+	bne @ssa_c2
+	lda <TEMP+5
+	cmp #6
+	bcs @ssa_ok
+	bcc @ssa_clamp
+@ssa_c2:
+	cmp #2
+	bne @ssa_c3
+	lda <TEMP+4
+	cmp #234
+	bcc @ssa_ok
+	bcs @ssa_clamp
+@ssa_c3:
+	lda <TEMP+4
+	cmp #6
+	bcs @ssa_ok
+@ssa_clamp:
+	lda #0
+	sta <TEMP+3
+	sta <TEMP+8
+@ssa_ok:
 	sty <TEMP+7		; save loop index y
 	ldx <_spr_idx
 	ldy <TEMP+6
@@ -11096,10 +11174,91 @@ _fast_b13_springs_oam:
 	sta OAM_BUF+13,x
 	lda b13_spr_oam_tbl+7,y
 	sta OAM_BUF+14,x
+	; Apply Sonic squash/stretch bumper offset (+ optional 5th centered coil sprite)
+	lda <TEMP+3
+	bne @sso_anim
+	jmp @sso_adv16
+@sso_anim:
+	lda <TEMP+2
+	cmp #1
+	bne @sso_ph
+	; UP spring: shift top bumper pair (sprites 0 & 1) vertically by pad_off
+	lda <TEMP+5
+	clc
+	adc <TEMP+3
+	sta OAM_BUF+0,x
+	sta OAM_BUF+4,x
+	lda <TEMP+8
+	beq @sso_adv16
+	cpx #233
+	bcs @sso_adv16
+	lda <TEMP+5
+	clc
+	adc <TEMP+8
+	sta OAM_BUF+16,x
+	lda <TEMP+4
+	clc
+	adc #4
+	sta OAM_BUF+19,x
+	jmp @sso_coil_fin
+@sso_ph:
+	cmp #2
+	bne @sso_pl
+	; RIGHT spring: shift right bumper pair (sprites 1 & 3) by -pad_off
+	lda <TEMP+4
+	clc
+	adc #8
+	sec
+	sbc <TEMP+3
+	sta OAM_BUF+7,x
+	sta OAM_BUF+15,x
+	lda <TEMP+8
+	beq @sso_adv16
+	cpx #233
+	bcs @sso_adv16
+	lda <TEMP+4
+	clc
+	adc #8
+	sec
+	sbc <TEMP+8
+	sta OAM_BUF+19,x
+	jmp @sso_hcoil_y
+@sso_pl:
+	; LEFT spring: shift left bumper pair (sprites 0 & 2) by +pad_off
+	lda <TEMP+4
+	clc
+	adc <TEMP+3
+	sta OAM_BUF+3,x
+	sta OAM_BUF+11,x
+	lda <TEMP+8
+	beq @sso_adv16
+	cpx #233
+	bcs @sso_adv16
+	lda <TEMP+4
+	clc
+	adc <TEMP+8
+	sta OAM_BUF+19,x
+@sso_hcoil_y:
+	lda <TEMP+5
+	clc
+	adc #4
+	sta OAM_BUF+16,x
+@sso_coil_fin:
+	lda #$40		; SPR_SPRING_COIL (90-deg symmetric criss-cross stem)
+	sta OAM_BUF+17,x
+	lda #$00		; SPR_PAL 0
+	sta OAM_BUF+18,x
+	txa
+	clc
+	adc #20
+	sta <_spr_idx
+	jmp @sso_done
+@sso_adv16:
 	txa
 	clc
 	adc #16
 	sta <_spr_idx
+@sso_done:
 	ldy <TEMP+7
 @sso_nx:
 	iny

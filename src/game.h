@@ -83,6 +83,7 @@
 /* 16x16 Sonic Spring OAM sprite tiles (Adventure traversal R2=13/21/22/23 & R4=179/182; MP Bank 19 untouched) */
 #define SPR_SPRING_UT   0x3C    /* Vertical Spring TL (H-mirrored for TR) */
 #define SPR_SPRING_UB   0x3E    /* Vertical Spring BL (H-mirrored for BR) */
+#define SPR_SPRING_COIL 0x40    /* 90-deg symmetric stretched coil stem (centered 5th OAM sprite) */
 #define SPR_SPRING_HL   0xBD    /* Horizontal Right Spring TL (V-mirrored BL; H-flipped for Left) */
 #define SPR_SPRING_HR   0xBE    /* Horizontal Right Spring TR (V-mirrored BR; H-flipped for Left) */
 

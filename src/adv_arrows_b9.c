@@ -216,11 +216,70 @@ static void adv_append_hud_b9(void) {
     zp_tmp = pos;
 }
 
+/* fn = 6: Prism Arrow (ARR_LASER) 90-degree mirror bounce off 45-degree custom slope tiles.
+   Inputs: zp_i = arrow index, zp_sx = old tile col, zp_sy = old tile row (255 if < ARENA_Y_TOP).
+   Output: zp_tmp = 1 if reflected, 0 otherwise. */
+static void adv_prism_slope_b9(void) {
+    unsigned char i = zp_i;
+    unsigned int ax = adv_ax[i];
+    unsigned int ay = adv_ay[i];
+    unsigned char sc, sr, st;
+    signed char vx, vy, nvx, nvy;
+    unsigned int dx, dy;
+    if (ay < ARENA_Y_TOP) return;
+    sc = (unsigned char)(ax >> 3);
+    sr = (unsigned char)((ay - ARENA_Y_TOP) >> 3);
+    if (sr >= adv.rows || sc >= adv.cols) return;
+    if (sc == zp_sx && sr == zp_sy) return;
+    st = arena_map[ADV_ROW_OFF(sr, adv.rows, adv.cols) + sc];
+    if (st < adv_rbounds[2] || st >= adv_rbounds[4]) return;
+    vx = a_vx[i];
+    vy = a_vy[i];
+    if (st < adv_rbounds[3]) {
+        nvx = (signed char)(-vy);
+        nvy = (signed char)(-vx);
+    } else {
+        nvx = vy;
+        nvy = vx;
+    }
+    if (nvx == vx && nvy == vy) return;
+    a_bounce[i]--;
+    a_vx[i] = nvx;
+    a_vy[i] = nvy;
+    ax = ((unsigned int)sc << 3) + 4;
+    ay = (unsigned int)ARENA_Y_TOP + ((unsigned int)sr << 3) + 4;
+    adv_ax[i] = ax;
+    adv_ay[i] = ay;
+    a_subx[i] = 0;
+    a_suby[i] = 0;
+    dx = ax - adv.cam_x;
+    dy = ay - adv.cam_y;
+    a_px[i] = (dx > 248U) ? 255 : (unsigned char)dx;
+    a_py[i] = (dy >= 232U) ? 255 : (unsigned char)dy;
+    {
+        unsigned char d;
+        if (nvy < -24) {
+            if (nvx > 24)       d = DIR_NE;
+            else if (nvx < -24) d = DIR_NW;
+            else                d = DIR_N;
+        } else if (nvy > 24) {
+            if (nvx > 24)       d = DIR_SE;
+            else if (nvx < -24) d = DIR_SW;
+            else                d = DIR_S;
+        } else {
+            d = (nvx >= 0) ? DIR_E : DIR_W;
+        }
+        a_dir[i] = d;
+    }
+    zp_tmp = 1;
+}
+
 void __fastcall__ adv_b9_dispatch(unsigned char fn) {
     if (fn == 0)      adv_arr_reset_b9();
     else if (fn == 1) adv_arr_add_b9();
     else if (fn == 2) adv_arr_cycle_b9();
     else if (fn == 3) adv_arr_consume_b9();
     else if (fn == 5) fast_adv_pup_oam_b9();
+    else if (fn == 6) adv_prism_slope_b9();
     else              adv_append_hud_b9();
 }

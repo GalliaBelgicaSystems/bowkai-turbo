@@ -1887,6 +1887,11 @@ _fast_adv_portal_chk_b1:
 	jsr b1_pprobe
 	cmp #1                  ; COL_PORTAL
 	beq b1_pp_ret1
+	lda #6                  ; upper body (catches floor-2 portals even if 1x1)
+	ldy #2
+	jsr b1_pprobe
+	cmp #1
+	beq b1_pp_ret1
 	lda #2
 	ldy #7
 	jsr b1_pprobe

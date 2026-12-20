@@ -4,8 +4,8 @@
 	USE_NESLIB_EXTRAS = 1
 
 	.export _exit,__STARTUP__:absolute=1
-	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_bank_call_b13,_bank_call_b9,_fast_adv_boss48_oam_b11,_fast_adv_pcloud_oam_b11,_fast_adv_step_brk_b11,_fast_adv_draw_brk_b2,_fast_adv_pt_oam_b2,_fast_adv_en_oam_b2,_fast_adv_pup_oam_b9,_fast_adv_arr_oam_b2,_fast_flat_tile_b11,_fast_adv_put_cell_b11,_fast_adv_wf_b11,_fast_adv_slope_probe_b11,_fast_adv_torii_behind_b11,_fast_adv_bomb_brk_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2,_fast_n_tile_b6,_fast_ninja_step_b6,_fast_b13_tile_at,_fast_b13_plr_tiles,_fast_b13_step_ent,_fast_b13_step_plats,_fast_b13_step_icicles,_fast_b13_oam,_fast_b13_find_tile,_fast_b13_springs_step,_fast_b13_springs_oam,_fast_tall_stream_col_b5,_fast_tall_stream_row_b5
-	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_move_x,_fast_move_y,_fast_plr_save,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run,_fast_boss_proj_oam,_fast_boss_proj_step,_adv_draw_hud_b1,_fast_adv_arrow_step,_fast_adv_arrow_en_hit,_fast_adv_sync_screen
+	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_bank_call_b13,_bank_call_b9,_fast_adv_boss48_oam_b11,_fast_adv_pcloud_oam_b11,_fast_adv_step_brk_b11,_fast_adv_draw_brk_b2,_fast_adv_pt_oam_b2,_fast_adv_en_oam_b2,_fast_adv_pup_oam_b9,_fast_adv_hud_b9,_fast_adv_arr_oam_b2,_fast_flat_tile_b11,_fast_adv_put_cell_b11,_fast_adv_wtr_step_b11,_fast_adv_wf_b11,_fast_adv_slope_probe_b11,_fast_adv_torii_behind_b11,_fast_adv_bomb_brk_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2,_fast_n_tile_b6,_fast_ninja_step_b6,_fast_b13_tile_at,_fast_b13_plr_tiles,_fast_b13_step_ent,_fast_b13_step_plats,_fast_b13_step_icicles,_fast_b13_oam,_fast_b13_find_tile,_fast_b13_springs_step,_fast_b13_portal_oam,_fast_b13_springs_oam,_fast_b13_drill_open,_fast_tall_stream_col_b5,_fast_tall_stream_row_b5
+	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_move_x,_fast_move_y,_fast_plr_save,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run,_fast_boss_proj_oam,_fast_boss_proj_step,_adv_draw_hud_b1,_fast_adv_arrow_step,_fast_adv_arrow_en_hit,_fast_adv_sync_screen,_fast_adv_plr_post_b1,_fast_adv_portal_chk_b1,_fast_adv_flush_crack_q_b1,_fast_adv_gnd_still_b1
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.exportzp _mmc1_bank,_adv_sp_idx,_adv_sp_x,_adv_sp_c,_nmi_cnt
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
@@ -13,10 +13,10 @@
 	.import _p_draw,_p_facing,_p_aim,_p_ground,_p_wall,_p_vx,_p_anim,_p_shield,_p_wings,_winner_id,_adv_hero
 	.import _a_state,_a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age,_a_kind,_a_owner,_a_dir,_a_bounce,_frame_cnt
 	.import _pt_tmr,_pt_x,_pt_y,_pt_tile,_pt_pal
-	.export _adv_tile_col_fast,_adv_geysers_b14,_fast_adv_enemies_b5,_fast_aim_8way_b5
+	.export _adv_tile_col_fast,_adv_geysers_b14,_fast_adv_enemies_b5,_fast_aim_8way_b5,_fast_adv_pickups_b5
 	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol,_adv_c_rows,_adv_custom_chr,_adv_rbounds
 	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy,_smoke_step_oam_b3,_tall_store_scroll_b5,_adv_step_enemies_boss_b5,_bot_update_all_b6,_adv_b11_dispatch,_adv_b13_dispatch,_adv_b9_dispatch,_puff_tmr,_puff_x,_puff_y,_puff_pal,_game_mode,_game_state,_br_active_cnt,_br_tmr,_br_x,_br_y
-	.import _p_arrtype,_p_spec_cnt,_pup_msg_tmr
+	.import _p_arrtype,_p_spec_cnt,_pup_msg_tmr,_adv_arr_type,_adv_arr_cnt,_adv_arr_sel
 	.import _adv_pcloud_xl,_adv_pcloud_xh,_adv_pcloud_y,_adv_pcloud_kind
 	.import _brk_xl,_brk_xh,_brk_yl,_brk_yh,_brk_vy,_brk_active
 	.import _p_vy,_p_subx,_p_suby,_pad_trig,_vram_buf,_adv_brk_bx,_adv_brk_by,_shake_tmr
@@ -1729,6 +1729,8 @@ _fast_adv_arrow_step:
 	sta <_zp_sy
 	lda _adv_ay+1,y
 	sta <_zp_st
+	lda #0
+	sta <PTR+1
 	lda _adv_ax,y
 	ldx _adv_ax+1,y
 	ldy ADV_ROWS
@@ -1740,12 +1742,273 @@ _fast_adv_arrow_step:
 	jsr _fast_adv_col
 @as_cdone:
 	sta <_zp_sa         ; return terrain col class in _zp_sa!
+	lda #0
+	ldx <PTR+1
+	beq @as_t0
+	lda (PTR),y
+@as_t0:
+	sta <_zp_st         ; return raw tile byte in _zp_st!
 	lda #1
 	ldx #0
 	rts
 @oob:
 	lda #0
 	sta _a_state,x
+	ldx #0
+	rts
+
+; unsigned char __fastcall__ fast_adv_plr_post_b1(void);
+; BANK1: fast ASM player safe-ledge save + 3-point spike collision check (~250 cyc vs ~1300 in C).
+; Returns 1 if player hit a spike (caller calls adv_hurt_player_b1), else 0.
+ADV_SAFE_X      = $7C00 + 8
+ADV_SAFE_Y      = $7C00 + 10
+
+b1_pprobe:
+	; Input: A = dx (0..15), Y = dy (0..15). Returns collision class in A.
+	clc
+	adc ADV_PX
+	pha
+	lda ADV_PX+1
+	adc #0
+	tax
+	tya
+	clc
+	adc ADV_PY
+	sta <_zp_sy
+	lda ADV_PY+1
+	adc #0
+	sta <_zp_st
+	pla
+	ldy ADV_ROWS
+	cpy #27
+	bcc @b1_pp_flat
+	jmp _fast_adv_col_tall
+@b1_pp_flat:
+	jmp _fast_adv_col
+
+_fast_adv_plr_post_b1:
+	; do_safe = (p_ground[0] != 0 && boss_lock == 0 && (frame_cnt & 3) == 0)
+	lda #0
+	sta <TEMP+4
+	lda _p_ground
+	beq @pp_nosafe
+	lda ADV_BOSS_LOCK
+	bne @pp_nosafe
+	lda _frame_cnt
+	and #3
+	bne @pp_nosafe
+	inc <TEMP+4
+@pp_nosafe:
+	lda _p_invuln
+	beq @pp_run
+	lda <TEMP+4
+	bne @pp_run
+	lda #0
+	ldx #0
+	rts
+@pp_run:
+	lda #3
+	ldy #12                 ; PLR_H - 2
+	jsr b1_pprobe
+	sta <TEMP+2             ; c1
+	lda #8                  ; PLR_W - 4
+	ldy #12
+	jsr b1_pprobe
+	sta <TEMP+3             ; c2
+	lda <TEMP+4
+	beq @pp_chk_sp
+	lda <TEMP+2
+	cmp #3                  ; COL_SPIKE
+	beq @pp_chk_sp
+	lda <TEMP+3
+	cmp #3
+	beq @pp_chk_sp
+	lda #6
+	ldy #15                 ; PLR_H + 1
+	jsr b1_pprobe
+	cmp #4                  ; COL_SOLID
+	bcc @pp_chk_sp
+	lda ADV_PX
+	sta ADV_SAFE_X
+	lda ADV_PX+1
+	sta ADV_SAFE_X+1
+	lda ADV_PY
+	sta ADV_SAFE_Y
+	lda ADV_PY+1
+	sta ADV_SAFE_Y+1
+@pp_chk_sp:
+	lda _p_invuln
+	bne b1_pp_ret0
+	lda <TEMP+2
+	cmp #3
+	beq b1_pp_ret1
+	lda <TEMP+3
+	cmp #3
+	beq b1_pp_ret1
+	lda #6                  ; PLR_W >> 1
+	ldy #3
+	jsr b1_pprobe
+	cmp #3
+	beq b1_pp_ret1
+b1_pp_ret0:
+	lda #0
+	ldx #0
+	rts
+b1_pp_ret1:
+	lda #1
+	ldx #0
+	rts
+
+; unsigned char __fastcall__ fast_adv_portal_chk_b1(void);
+; BANK1: checks if adv.px + 256 >= (adv.cols << 3) and any of 3 mid-body points is COL_PORTAL (1).
+_fast_adv_portal_chk_b1:
+	lda ADV_COLS
+	asl a
+	sta <TEMP+2
+	lda #0
+	rol a
+	asl <TEMP+2
+	rol a
+	asl <TEMP+2
+	rol a
+	sta <TEMP+3             ; TEMP+2..3 = adv.cols << 3
+	lda ADV_PX+1
+	clc
+	adc #1                  ; high byte of adv.px + 256
+	cmp <TEMP+3
+	bcc b1_pp_ret0
+	bne @pt_in
+	lda ADV_PX
+	cmp <TEMP+2
+	bcc b1_pp_ret0
+@pt_in:
+	lda #6                  ; PLR_W >> 1
+	ldy #7                  ; PLR_H >> 1
+	jsr b1_pprobe
+	cmp #1                  ; COL_PORTAL
+	beq b1_pp_ret1
+	lda #2
+	ldy #7
+	jsr b1_pprobe
+	cmp #1
+	beq b1_pp_ret1
+	lda #9                  ; PLR_W - 3
+	ldy #7
+	jsr b1_pprobe
+	cmp #1
+	beq b1_pp_ret1
+	jmp b1_pp_ret0
+
+; unsigned char __fastcall__ fast_adv_flush_crack_q_b1(unsigned char vpos);
+; BANK1: fast flat-map crack_q nametable flush (up to 4 tiles/frame in ~200 cyc vs ~3340 in C).
+_fast_adv_flush_crack_q_b1:
+	tax                     ; X = vpos
+	; cam_col = adv.cam_x >> 3
+	lda ADV_CAM_X+1
+	sta <TEMP+2
+	lda ADV_CAM_X
+	lsr <TEMP+2
+	ror a
+	lsr <TEMP+2
+	ror a
+	lsr <TEMP+2
+	ror a
+	sta <TEMP+2             ; TEMP+2 = cam_col
+@fcq_lp:
+	cpx #10                 ; vpos <= 9
+	bcs @fcq_done
+	ldy ADV_CRACK_CNT
+	beq @fcq_done
+	dey
+	sty ADV_CRACK_CNT
+	lda ADV_CRACK_C,y
+	sta <TEMP+3             ; qc
+	clc
+	adc #1
+	sec
+	sbc <TEMP+2             ; qc + 1 - cam_col
+	cmp #35                 ; visible within 34 cols
+	bcs @fcq_lp
+	lda ADV_CRACK_R,y       ; cr
+	sta <TEMP+4
+	clc
+	adc #>(_arena_map)
+	sta <PTR+1
+	lda #0
+	sta <PTR
+	ldy <TEMP+3
+	lda (PTR),y
+	sta <TEMP+5             ; tile byte
+	lda <TEMP+4
+	clc
+	adc #3                  ; r = cr + ARENA_ROW_OFF
+	sta <TEMP+4
+	lsr a
+	lsr a
+	lsr a
+	ora #$20
+	sta <TEMP+6
+	lda <TEMP+3
+	and #$20
+	beq @fcq_nt0
+	lda <TEMP+6
+	ora #$04
+	sta <TEMP+6
+@fcq_nt0:
+	lda <TEMP+6
+	sta _vram_buf,x
+	lda <TEMP+4
+	and #$07
+	asl a
+	asl a
+	asl a
+	asl a
+	asl a
+	sta <TEMP+6
+	lda <TEMP+3
+	and #$1F
+	ora <TEMP+6
+	sta _vram_buf+1,x
+	lda <TEMP+5
+	sta _vram_buf+2,x
+	inx
+	inx
+	inx
+	bne @fcq_lp
+@fcq_done:
+	txa
+	ldx #0
+	rts
+
+; unsigned char __fastcall__ fast_adv_gnd_still_b1(void);
+; BANK1: fast grounded vertical check when gnd==1, vy==0, suby==0, p_drop==0, dash==0.
+; Verifies (adv.py + PLR_H) is tile-aligned and left/right foot rests on COL_SOLID(>=4) or COL_ONEWAY(2).
+_fast_adv_gnd_still_b1:
+	lda ADV_PY
+	clc
+	adc #14                 ; PLR_H (ARENA_Y_TOP=24 is multiple of 8)
+	and #7
+	bne b1_gs_no
+	lda #1
+	ldy #14
+	jsr b1_pprobe
+	cmp #4
+	bcs b1_gs_yes
+	cmp #2
+	beq b1_gs_yes
+	lda #10                 ; PLR_W - 2
+	ldy #14
+	jsr b1_pprobe
+	cmp #4
+	bcs b1_gs_yes
+	cmp #2
+	beq b1_gs_yes
+b1_gs_no:
+	lda #0
+	ldx #0
+	rts
+b1_gs_yes:
+	lda #1
 	ldx #0
 	rts
 
@@ -3832,6 +4095,72 @@ b5_slime_slope:
 	txa
 	asl a
 	tay
+	rts
+
+; unsigned char __fastcall__ fast_adv_pickups_b5(void);
+; BANK5: 30Hz pickup overlap probe (checks 3 of 6 slots/frame in ~70 cyc vs ~350 in C).
+; Returns pickup index 0..5 if touched by P1, else 255.
+_fast_adv_pickups_b5:
+	lda _p_alive
+	beq @pk_none
+	lda ADV_PX
+	clc
+	adc #12                 ; PLR_W
+	sta <TEMP+0
+	lda ADV_PX+1
+	adc #0
+	sta <TEMP+1
+	lda ADV_PY
+	clc
+	adc #21                 ; py + 7 + 14 (ABS_DIFF16_LT(py+7, ap_y, 15) => (py+21 - ap_y) < 29)
+	sta <TEMP+2
+	lda ADV_PY+1
+	adc #0
+	sta <TEMP+3
+	lda _frame_cnt
+	and #1
+	tax
+@pk_lp:
+	lda ADV_AP_TYPE,x
+	beq @pk_nx
+	cmp #10                 ; PUP_CRYSTAL
+	beq @pk_nx
+	txa
+	asl a
+	tay
+	; (uint16)(px + PLR_W - ap_x) <= PLR_W + 10 (22) => < 23
+	lda <TEMP+0
+	sec
+	sbc ADV_AP_X,y
+	sta <TEMP+4
+	lda <TEMP+1
+	sbc ADV_AP_X+1,y
+	bne @pk_nx
+	lda <TEMP+4
+	cmp #23
+	bcs @pk_nx
+	; ABS_DIFF16_LT(py+7, ap_y, 15) => (uint16)(py + 21 - ap_y) < 29
+	lda <TEMP+2
+	sec
+	sbc ADV_AP_Y,y
+	sta <TEMP+4
+	lda <TEMP+3
+	sbc ADV_AP_Y+1,y
+	bne @pk_nx
+	lda <TEMP+4
+	cmp #29
+	bcs @pk_nx
+	txa
+	ldx #0
+	rts
+@pk_nx:
+	inx
+	inx
+	cpx #6
+	bcc @pk_lp
+@pk_none:
+	lda #255
+	ldx #0
 	rts
 
 _fast_adv_enemies_b5:
@@ -6501,6 +6830,74 @@ _fast_adv_put_cell_b11:
 	inx
 	stx <_zp_tmp
 @pc_ret:
+	rts
+
+; ============================================================================
+; BANK11: Fast top_water scan + 4x2 stamp emitter (~220 cyc scan / ~450 cyc stamp)
+;   Inputs: A = cnt, zp_px/zp_py = ptr to adv_wtr_col+off, zp_subx/zp_suby = ptr to adv_wtr_row+off,
+;           zp_st = tile0 (0x7B or 0x83), zp_sx = cam_col, zp_tmp = 0
+; ============================================================================
+_fast_adv_wtr_step_b11:
+	sta <TEMP+8		; cnt
+	lda <_zp_px
+	sta <TEMP+4
+	lda <_zp_py
+	sta <TEMP+5		; TEMP+4..5 = col_ptr
+	lda <_zp_subx
+	sta <TEMP+6
+	lda <_zp_suby
+	sta <TEMP+7		; TEMP+6..7 = row_ptr
+	ldy #0
+@ws_lp:
+	lda (TEMP+4),y		; col
+	sta <TEMP+2
+	clc
+	adc #3
+	sec
+	sbc <_zp_sx
+	cmp #35
+	bcs @ws_next
+	lda (TEMP+6),y		; row
+	sta <TEMP+3
+	clc
+	adc #>(_arena_map)
+	sta <PTR+1
+	lda #0
+	sta <PTR
+	sty <TEMP+9
+	ldy <TEMP+2
+	lda (PTR),y
+	cmp <_zp_st
+	bne @ws_stamp
+	ldy <TEMP+9
+@ws_next:
+	iny
+	cpy <TEMP+8
+	bcc @ws_lp
+	rts
+@ws_stamp:
+	lda <TEMP+2
+	sta <_zp_px
+	lda <TEMP+3
+	sta <_zp_py
+	lda #2
+	sta <TEMP+3
+@ws_row:
+	lda #4
+	sta <TEMP+2
+@ws_col:
+	jsr _fast_adv_put_cell_b11
+	inc <_zp_st
+	inc <_zp_px
+	dec <TEMP+2
+	bne @ws_col
+	lda <_zp_px
+	sec
+	sbc #4
+	sta <_zp_px
+	inc <_zp_py
+	dec <TEMP+3
+	bne @ws_row
 	rts
 
 ; ============================================================================
@@ -11111,6 +11508,146 @@ b13_spr_oam_tbl:
 	.byte $BE,$40, $BD,$40, $BE,$C0, $BD,$C0	; d=3 LEFT  (H-flipped RIGHT)
 
 ; void __fastcall__ fast_b13_springs_oam(void);
+b13_vtx_tiles_a:
+	.byte $EC,$ED,$EE,$EF
+	.byte $ED,$EC,$EF,$EE
+	.byte $EF,$EE,$ED,$EC
+	.byte $EE,$EF,$EC,$ED
+b13_vtx_attr_a:
+	.byte $01,$41,$C1,$81
+
+; ============================================================================
+; BANK13: Fast flat-map Drill Switch + Door arena_map opener (~300 cyc vs ~5600 in C)
+;   Inputs: A = sw_cnt, zp_px/zp_py = ptr to sw_c, zp_subx/zp_suby = ptr to sw_r
+; ============================================================================
+_fast_b13_drill_open:
+	sta <TEMP+8             ; sw_cnt
+	lda <_zp_px
+	sta <TEMP+4
+	lda <_zp_py
+	sta <TEMP+5             ; sw_c ptr
+	lda <_zp_subx
+	sta <TEMP+6
+	lda <_zp_suby
+	sta <TEMP+7             ; sw_r ptr
+	ldy #0
+@do_lp:
+	cpy <TEMP+8
+	bcs @do_done
+	lda (TEMP+6),y          ; sw_r[y] (bit 7 = switch, 0..6 = row)
+	tax
+	and #$7F
+	clc
+	adc #>(_arena_map)
+	sta <PTR+1
+	lda #0
+	sta <PTR
+	lda (TEMP+4),y          ; sw_c[y]
+	sty <TEMP+9
+	tay
+	txa
+	bmi @do_sw
+	lda #0                  ; TILE_EMPTY
+	beq @do_st
+@do_sw:
+	lda #$1C                ; TILE_DRILL_SW_ON
+@do_st:
+	sta (PTR),y
+	ldy <TEMP+9
+	iny
+	bne @do_lp
+@do_done:
+	rts
+
+; ============================================================================
+; BANK13: Fast 4-sprite spinning Portal Vortex OAM (~20 cyc offscreen / ~130 cyc onscreen)
+;   Handles all visibility & bounds checks directly in ASM (zero C overhead!).
+; ============================================================================
+ADV_BOSS_X      = $7C00 + 24
+ADV_BOSS_Y      = $7C00 + 26
+ADV_HAS_PORTAL  = $7C00 + 275
+
+_fast_b13_portal_oam:
+	lda ADV_HAS_PORTAL
+	beq @po_ret
+	lda _adv_custom_chr
+	and #2
+	beq @po_ret
+	lda ADV_BOSS_X
+	ora ADV_BOSS_X+1
+	beq @po_ret
+	lda ADV_ROWS
+	cmp #27
+	bcs @po_ret
+	lda <_spr_idx
+	cmp #237
+	bcs @po_ret
+	; Check boss_x - cam_x in [0..255] (or boss_x + 16 > cam_x && boss_x < cam_x + 256)
+	lda ADV_BOSS_X
+	sec
+	sbc ADV_CAM_X
+	sta <_zp_sx
+	lda ADV_BOSS_X+1
+	sbc ADV_CAM_X+1
+	beq @po_vis
+	cmp #$FF
+	bne @po_ret
+	lda <_zp_sx
+	cmp #$F1                ; boss_x + 16 > cam_x => diff >= -15 ($F1)
+	bcs @po_vis
+@po_ret:
+	rts
+@po_vis:
+	lda ADV_BOSS_Y
+	sec
+	sbc #1
+	sta <_zp_sy
+	lda _frame_cnt
+	lsr a
+	lsr a
+	lsr a
+	and #3
+	tax
+	lda b13_vtx_attr_a,x
+	sta <_zp_sa
+	txa
+	asl a
+	asl a
+	tay
+	ldx <_spr_idx
+	lda <_zp_sy
+	sta OAM_BUF+0,x
+	sta OAM_BUF+4,x
+	clc
+	adc #8
+	sta OAM_BUF+8,x
+	sta OAM_BUF+12,x
+	lda <_zp_sx
+	sta OAM_BUF+3,x
+	sta OAM_BUF+11,x
+	clc
+	adc #8
+	sta OAM_BUF+7,x
+	sta OAM_BUF+15,x
+	lda <_zp_sa
+	sta OAM_BUF+2,x
+	sta OAM_BUF+6,x
+	sta OAM_BUF+10,x
+	sta OAM_BUF+14,x
+	lda b13_vtx_tiles_a+0,y
+	sta OAM_BUF+1,x
+	lda b13_vtx_tiles_a+1,y
+	sta OAM_BUF+5,x
+	lda b13_vtx_tiles_a+2,y
+	sta OAM_BUF+9,x
+	lda b13_vtx_tiles_a+3,y
+	sta OAM_BUF+13,x
+	txa
+	clc
+	adc #16
+	sta <_spr_idx
+	rts
+
 _fast_b13_springs_oam:
 	lda _b13_spr_cnt
 	beq @sso_ret_j
@@ -12168,6 +12705,284 @@ _adv_draw_hud_b1:
 ; BANK9: Fast Adventure 8x16 pickups OAM emitter (top at sy-8, bottom at sy)
 ; ============================================================================
 .segment "BANK9"
+b9_astr: .byte "NORMALBOMB  BOLT  PRISM DRILL BRAMB "
+b9_aoff: .byte 0, 6, 12, 18, 24, 30
+b9_alen: .byte 6, 4, 4, 5, 5, 5
+
+; Emit 3 threshold tiles (A = value, Y = full tile, TEMP+5 = empty tile) at _vram_buf,x
+b9_hud_3tiles:
+	sta <TEMP+6
+	lda #0
+	sta <TEMP+7
+@h3_lp:
+	lda <TEMP+7
+	cmp <TEMP+6
+	bcc @h3_f
+	lda <TEMP+5
+	bcs @h3_w
+@h3_f:
+	tya
+@h3_w:
+	sta _vram_buf,x
+	inx
+	inc <TEMP+7
+	lda <TEMP+7
+	cmp #3
+	bcc @h3_lp
+	rts
+
+; Emit arrow HUD text (A = width 8/12, X = vpos in/out)
+b9_hud_arr_txt:
+	sta <TEMP+1             ; width
+	lda _p_arrtype
+	cmp #6
+	bcc @hat_k
+	lda #0
+@hat_k:
+	sta <TEMP+2             ; kind
+	; held = count of non-empty special slots 0..2
+	lda #0
+	sta <TEMP+3
+	ldy #2
+@hat_hlp:
+	lda _adv_arr_type,y
+	beq @hat_hnx
+	lda _adv_arr_cnt,y
+	beq @hat_hnx
+	inc <TEMP+3
+@hat_hnx:
+	dey
+	bpl @hat_hlp
+	; Copy label bytes
+	ldy <TEMP+2
+	lda b9_alen,y
+	sta <TEMP+4             ; col = n
+	sta <TEMP+5             ; copy countdown
+	lda b9_aoff,y
+	tay
+@hat_clp:
+	lda b9_astr,y
+	sta _vram_buf,x
+	inx
+	iny
+	dec <TEMP+5
+	bne @hat_clp
+	; If kind != ARR_NORMAL, append ":NN"
+	lda <TEMP+2
+	beq @hat_slot
+	lda #':'
+	sta _vram_buf,x
+	inx
+	lda _p_spec_cnt
+	cmp #10
+	bcc @hat_lt10
+	sec
+	sbc #10
+	pha
+	lda #'1'
+	sta _vram_buf,x
+	inx
+	pla
+	clc
+	adc #'0'
+	sta _vram_buf,x
+	inx
+	bne @hat_c3
+@hat_lt10:
+	clc
+	adc #'0'
+	pha
+	lda #'0'
+	sta _vram_buf,x
+	inx
+	pla
+	sta _vram_buf,x
+	inx
+@hat_c3:
+	lda <TEMP+4
+	clc
+	adc #3
+	sta <TEMP+4
+@hat_slot:
+	lda <TEMP+1
+	cmp #12
+	bne @hat_pad
+	lda <TEMP+3
+	beq @hat_pad
+@hat_sp9:
+	lda <TEMP+4
+	cmp #9
+	bcs @hat_wrsl
+	lda #' '
+	sta _vram_buf,x
+	inx
+	inc <TEMP+4
+	bne @hat_sp9
+@hat_wrsl:
+	lda _adv_arr_sel
+	clc
+	adc #'1'
+	sta _vram_buf,x
+	lda #'-'
+	sta _vram_buf+1,x
+	lda <TEMP+3
+	clc
+	adc #'1'
+	sta _vram_buf+2,x
+	inx
+	inx
+	inx
+	lda #12
+	sta <TEMP+4
+@hat_pad:
+	lda <TEMP+4
+	cmp <TEMP+1
+	bcs @hat_ret
+	lda #' '
+	sta _vram_buf,x
+	inx
+	inc <TEMP+4
+	bne @hat_pad
+@hat_ret:
+	rts
+
+; ============================================================================
+; BANK9: Fast Adventure flat HUD text renderer (~260 cycles vs ~1800 in C)
+;   In/Out: zp_tmp = vpos in _vram_buf
+; ============================================================================
+_fast_adv_hud_b9:
+	lda ADV_ROWS
+	cmp #27
+	bcc @fh_go
+	rts
+@fh_go:
+	ldx <_zp_tmp
+	lda _adv_custom_chr
+	and #2
+	sta <TEMP+0             ; dark (0 or 2)
+	lda #$60                ; 0x20 | NT_UPD_HORZ
+	sta _vram_buf,x
+	lda <TEMP+0
+	bne @fh_d1
+	lda #$22
+	ldy #7                  ; 1 + ADV_MAX_HP + MAX_AMMO
+	bne @fh_h1
+@fh_d1:
+	lda #$26
+	ldy #3                  ; ADV_MAX_HP
+@fh_h1:
+	sta _vram_buf+1,x
+	tya
+	sta _vram_buf+2,x
+	inx
+	inx
+	inx
+	; 3 hearts
+	lda #$0A                ; TILE_HEART_NONE
+	sta <TEMP+5
+	ldy #$09                ; TILE_HEART_FULL
+	lda ADV_HP
+	jsr b9_hud_3tiles
+	lda <TEMP+0
+	beq @fh_light
+	; Dark custom-CHR HUD: row 2 ammo + space + 12-char arrow text
+	lda #$60
+	sta _vram_buf,x
+	lda #$48
+	sta _vram_buf+1,x
+	lda #16                 ; MAX_AMMO + 1 + 12
+	sta _vram_buf+2,x
+	inx
+	inx
+	inx
+	lda #$05                ; TILE_AMMO_NONE
+	sta <TEMP+5
+	ldy #$04                ; TILE_AMMO_FULL
+	lda _p_ammo
+	jsr b9_hud_3tiles
+	lda #' '
+	sta _vram_buf,x
+	inx
+	lda #12
+	jsr b9_hud_arr_txt
+	jmp @fh_boss
+@fh_light:
+	lda #0                  ; TILE_EMPTY
+	sta _vram_buf,x
+	inx
+	lda #$05                ; TILE_AMMO_NONE
+	sta <TEMP+5
+	ldy #$04                ; TILE_AMMO_FULL
+	lda _p_ammo
+	jsr b9_hud_3tiles
+	lda #$60
+	sta _vram_buf,x
+	lda ADV_BOSS_LOCK
+	beq @fh_lnb
+	lda #$2A
+	sta _vram_buf+1,x
+	lda #8
+	sta _vram_buf+2,x
+	inx
+	inx
+	inx
+	lda #8
+	bne @fh_ltx
+@fh_lnb:
+	lda #$32
+	sta _vram_buf+1,x
+	lda #12
+	sta _vram_buf+2,x
+	inx
+	inx
+	inx
+	lda #12
+@fh_ltx:
+	jsr b9_hud_arr_txt
+@fh_boss:
+	lda ADV_BOSS_LOCK
+	beq @fh_done
+	lda #$60
+	sta _vram_buf,x
+	lda <TEMP+0
+	bne @fh_bd
+	lda #$34
+	bne @fh_ba
+@fh_bd:
+	lda #$36
+@fh_ba:
+	sta _vram_buf+1,x
+	lda ADV_BOSS_MAX_HP
+	clc
+	adc #2
+	sta _vram_buf+2,x
+	lda #'B'
+	sta _vram_buf+3,x
+	lda #':'
+	sta _vram_buf+4,x
+	txa
+	clc
+	adc #5
+	tax
+	ldy #0
+@fh_blp:
+	cpy ADV_BOSS_MAX_HP
+	bcs @fh_done
+	cpy ADV_BOSS_HP
+	bcc @fh_bf
+	lda #$0A
+	bcs @fh_bw
+@fh_bf:
+	lda #$09
+@fh_bw:
+	sta _vram_buf,x
+	inx
+	iny
+	bne @fh_blp
+@fh_done:
+	stx <_zp_tmp
+	rts
+
 _adv_pup_top_b9:
 	.byte $00, $18, $1A, $CC, $D3, $D7, $DB, $1B, $41, $3B
 _adv_pup_bot_b9:

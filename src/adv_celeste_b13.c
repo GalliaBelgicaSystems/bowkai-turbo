@@ -21,7 +21,9 @@ extern unsigned char __fastcall__ fast_b13_step_icicles(void);
 extern void __fastcall__ fast_b13_oam(void);
 extern unsigned char __fastcall__ fast_b13_find_tile(unsigned char row);
 extern unsigned char __fastcall__ fast_b13_springs_step(unsigned char cd);
+extern void __fastcall__ fast_b13_portal_oam(void);
 extern void __fastcall__ fast_b13_springs_oam(void);
+extern void __fastcall__ fast_b13_drill_open(unsigned char cnt);
 
 #define MAX_CRUMBLE   8
 #define MAX_SW_GATES 16
@@ -261,23 +263,24 @@ static void adv_celeste_init_b13(void) {
 static void adv_celeste_switch_b13(void) {
     unsigned char i;
     if (adv_custom_chr) {
-        unsigned int ay;
-        unsigned char cc, rr;
         if (!(sw_flags & SWF_DRILL_DOOR) || (sw_flags & SWF_STATE)) return;
-        ay = adv_ay[zp_i];
-        if (ay < ARENA_Y_TOP) return;
-        cc = (unsigned char)(adv_ax[zp_i] >> 3);
-        rr = (unsigned char)((ay - ARENA_Y_TOP) >> 3);
-        if (rr >= adv.rows || cc >= adv.cols ||
-            arena_map[b13_row_off(rr) + cc] != TILE_DRILL_SW) return;
         sw_flags |= SWF_STATE;
-        for (i = 0; i < sw_cnt; i++) {
-            rr = (unsigned char)(sw_r[i] & 0x7F);
-            arena_map[b13_row_off(rr) + sw_c[i]] = (sw_r[i] & 0x80) ? TILE_DRILL_SW_ON : TILE_EMPTY;
+        if (adv.rows <= 26) {
+            unsigned int pc = (unsigned int)sw_c;
+            unsigned int pr = (unsigned int)sw_r;
+            zp_px = (unsigned char)pc;
+            zp_py = (unsigned char)(pc >> 8);
+            zp_subx = (unsigned char)pr;
+            zp_suby = (unsigned char)(pr >> 8);
+            fast_b13_drill_open(sw_cnt);
+        } else {
+            for (i = 0; i < sw_cnt; i++) {
+                unsigned char rr = (unsigned char)(sw_r[i] & 0x7F);
+                arena_map[b13_row_off(rr) + sw_c[i]] = (sw_r[i] & 0x80) ? TILE_DRILL_SW_ON : TILE_EMPTY;
+            }
         }
         sw_q_idx = 0;
         shake_tmr = 10;
-        b13_spawn_pt(adv.px + 4, adv.py, SPR_SPARK, 3);
         bank_sfx(SFX_POWERUP);
         return;
     }
@@ -484,34 +487,7 @@ static void adv_celeste_step_b13(void) {
     }
 }
 
-static const unsigned char b13_vtx_tiles[16] = {
-    0xEC, 0xED, 0xEE, 0xEF,
-    0xED, 0xEC, 0xEF, 0xEE,
-    0xEF, 0xEE, 0xED, 0xEC,
-    0xEE, 0xEF, 0xEC, 0xED
-};
-static const unsigned char b13_vtx_attr[4] = {
-    1, 1 | OAM_FLIP_H, 1 | OAM_FLIP_H | OAM_FLIP_V, 1 | OAM_FLIP_V
-};
-
-static void adv_portal_oam_b13(void) {
-    unsigned char sx, sy, ph, at, ti, k;
-    if (!adv.has_portal || !(adv_custom_chr & 2) || !adv.boss_x || adv.rows > 26) return;
-    if (spr_idx > 236) return;
-    if (adv.boss_x + 16 <= adv.cam_x || adv.boss_x >= adv.cam_x + 256) return;
-    sx = (unsigned char)(adv.boss_x - adv.cam_x);
-    sy = (unsigned char)(adv.boss_y - 1);
-    ph = (unsigned char)((frame_cnt >> 3) & 3);
-    at = b13_vtx_attr[ph];
-    ti = (unsigned char)(ph << 2);
-    for (k = 0; k < 4; k++) {
-        OAM_BUF[spr_idx + 0] = (k & 2) ? (unsigned char)(sy + 8) : sy;
-        OAM_BUF[spr_idx + 1] = b13_vtx_tiles[ti + k];
-        OAM_BUF[spr_idx + 2] = at;
-        OAM_BUF[spr_idx + 3] = (k & 1) ? (unsigned char)(sx + 8) : sx;
-        spr_idx = (unsigned char)(spr_idx + 4);
-    }
-}
+/* Portal OAM checks & sprite emission live completely in BANK13 ASM (fast_b13_portal_oam). */
 
 /* ==========================================================================
    Bank 58/59 v6 Grand Multi-Row Coastal Panorama + 6-Mood Scenic Variety
@@ -934,7 +910,7 @@ void __fastcall__ adv_b13_dispatch(unsigned char fn) {
     else if (fn == 4) adv_paint_simple_horizon_b13();
     else {
         if (adv_b13_mask & 0x1E) fast_b13_oam();
-        adv_portal_oam_b13();
+        fast_b13_portal_oam();
         fast_b13_springs_oam();
     }
 }

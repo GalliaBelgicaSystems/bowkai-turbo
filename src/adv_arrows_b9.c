@@ -6,18 +6,15 @@
    each) are held in adv_arr_type[0..2] / adv_arr_cnt[0..2] (ADV_BSS) and cycled
    with SELECT. Compiled into BANK9/RODATA9/ADV_BSS (~4 KB free). */
 
-static const char b9_arr_lbl[6][6] = {
-    "NORMAL", "BOMB  ", "BOLT  ", "PRISM ", "DRILL ", "BRAMB "
-};
-static const unsigned char b9_arr_len[6] = { 6, 4, 4, 5, 5, 5 };
+extern void __fastcall__ fast_adv_hud_b9(void);
 
 static void adv_arr_sync_b9(void) {
-    unsigned char s = adv_arr_sel;
-    if (s >= 1 && s <= ADV_ARROW_SLOTS) {
-        s--;
-        if (adv_arr_type[s] != ARR_NORMAL && adv_arr_cnt[s] > 0) {
-            p_arrtype[0] = adv_arr_type[s];
-            p_spec_cnt[0] = adv_arr_cnt[s];
+    zp_i = adv_arr_sel;
+    if (zp_i >= 1 && zp_i <= ADV_ARROW_SLOTS) {
+        zp_i--;
+        if (adv_arr_type[zp_i] != ARR_NORMAL && adv_arr_cnt[zp_i] > 0) {
+            p_arrtype[0] = adv_arr_type[zp_i];
+            p_spec_cnt[0] = adv_arr_cnt[zp_i];
             return;
         }
     }
@@ -108,15 +105,14 @@ static void adv_arr_cycle_b9(void) {
 }
 
 static void adv_arr_consume_b9(void) {
-    unsigned char s;
     if (adv_arr_sel >= 1 && adv_arr_sel <= ADV_ARROW_SLOTS) {
-        s = (unsigned char)(adv_arr_sel - 1);
-        if (adv_arr_cnt[s] > 0) adv_arr_cnt[s]--;
-        if (adv_arr_cnt[s] == 0) {
-            while (s < (ADV_ARROW_SLOTS - 1)) {
-                adv_arr_type[s] = adv_arr_type[s + 1];
-                adv_arr_cnt[s]  = adv_arr_cnt[s + 1];
-                s++;
+        zp_i = (unsigned char)(adv_arr_sel - 1);
+        if (adv_arr_cnt[zp_i] > 0) adv_arr_cnt[zp_i]--;
+        if (adv_arr_cnt[zp_i] == 0) {
+            while (zp_i < (ADV_ARROW_SLOTS - 1)) {
+                adv_arr_type[zp_i] = adv_arr_type[zp_i + 1];
+                adv_arr_cnt[zp_i]  = adv_arr_cnt[zp_i + 1];
+                zp_i++;
             }
             adv_arr_type[ADV_ARROW_SLOTS - 1] = ARR_NORMAL;
             adv_arr_cnt[ADV_ARROW_SLOTS - 1]  = 0;
@@ -127,93 +123,6 @@ static void adv_arr_consume_b9(void) {
         p_spec_cnt[0]--;
         if (p_spec_cnt[0] == 0) p_arrtype[0] = ARR_NORMAL;
     }
-}
-
-static unsigned char b9_emit_arr_text(unsigned char pos, unsigned char width) {
-    unsigned char kind = p_arrtype[0];
-    unsigned char cnt = p_spec_cnt[0];
-    unsigned char i, n, col, held = 0;
-    if (kind > ARR_BRAMBLE) kind = ARR_NORMAL;
-    for (i = 0; i < ADV_ARROW_SLOTS; i++) {
-        if (adv_arr_type[i] != ARR_NORMAL && adv_arr_cnt[i] > 0) held++;
-    }
-    n = b9_arr_len[kind];
-    for (i = 0; i < n; i++) vram_buf[pos++] = (unsigned char)b9_arr_lbl[kind][i];
-    col = n;
-    if (kind != ARR_NORMAL) {
-        vram_buf[pos++] = ':';
-        if (cnt >= 10) {
-            vram_buf[pos++] = '1';
-            vram_buf[pos++] = (unsigned char)('0' + (cnt - 10));
-        } else {
-            vram_buf[pos++] = '0';
-            vram_buf[pos++] = (unsigned char)('0' + cnt);
-        }
-        col = (unsigned char)(col + 3);
-    }
-    if (width == 12 && held > 0) {
-        while (col < 9) { vram_buf[pos++] = ' '; col++; }
-        vram_buf[pos++] = (unsigned char)('1' + adv_arr_sel);
-        vram_buf[pos++] = '-';
-        vram_buf[pos++] = (unsigned char)('1' + held);
-        col = 12;
-    }
-    while (col < width) { vram_buf[pos++] = ' '; col++; }
-    return pos;
-}
-
-static void adv_append_hud_b9(void) {
-    unsigned char i, hp, am, dark, pos;
-    if (adv.rows > 26) return;
-    pos = zp_tmp;
-    hp = adv.hp;
-    am = p_ammo[0];
-    dark = (unsigned char)(adv_custom_chr & 2);
-
-    vram_buf[pos++] = 0x20 | NT_UPD_HORZ;
-    vram_buf[pos++] = dark ? 0x26 : 0x22;
-    vram_buf[pos++] = dark ? ADV_MAX_HP : (unsigned char)(1 + ADV_MAX_HP + MAX_AMMO);
-    vram_buf[pos++] = (hp > 0) ? TILE_HEART_FULL : TILE_HEART_NONE;
-    vram_buf[pos++] = (hp > 1) ? TILE_HEART_FULL : TILE_HEART_NONE;
-    vram_buf[pos++] = (hp > 2) ? TILE_HEART_FULL : TILE_HEART_NONE;
-
-    if (dark) {
-        vram_buf[pos++] = 0x20 | NT_UPD_HORZ;
-        vram_buf[pos++] = 0x48;
-        vram_buf[pos++] = (unsigned char)(MAX_AMMO + 1 + 12);
-        vram_buf[pos++] = (am > 0) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
-        vram_buf[pos++] = (am > 1) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
-        vram_buf[pos++] = (am > 2) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
-        vram_buf[pos++] = ' ';
-        pos = b9_emit_arr_text(pos, 12);
-    } else {
-        vram_buf[pos++] = TILE_EMPTY;
-        vram_buf[pos++] = (am > 0) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
-        vram_buf[pos++] = (am > 1) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
-        vram_buf[pos++] = (am > 2) ? TILE_AMMO_FULL : TILE_AMMO_NONE;
-        vram_buf[pos++] = 0x20 | NT_UPD_HORZ;
-        if (adv.boss_lock) {
-            vram_buf[pos++] = 0x2A;
-            vram_buf[pos++] = 8;
-            pos = b9_emit_arr_text(pos, 8);
-        } else {
-            vram_buf[pos++] = 0x32;
-            vram_buf[pos++] = 12;
-            pos = b9_emit_arr_text(pos, 12);
-        }
-    }
-
-    if (adv.boss_lock) {
-        vram_buf[pos++] = 0x20 | NT_UPD_HORZ;
-        vram_buf[pos++] = dark ? 0x36 : 0x34;
-        vram_buf[pos++] = (unsigned char)(2 + adv.boss_max_hp);
-        vram_buf[pos++] = 'B';
-        vram_buf[pos++] = ':';
-        for (i = 0; i < adv.boss_max_hp; i++) {
-            vram_buf[pos++] = (i < adv.boss_hp) ? TILE_HEART_FULL : TILE_HEART_NONE;
-        }
-    }
-    zp_tmp = pos;
 }
 
 /* fn = 6: Prism Arrow (ARR_LASER) 90-degree mirror bounce off 45-degree custom slope tiles.
@@ -281,5 +190,5 @@ void __fastcall__ adv_b9_dispatch(unsigned char fn) {
     else if (fn == 3) adv_arr_consume_b9();
     else if (fn == 5) fast_adv_pup_oam_b9();
     else if (fn == 6) adv_prism_slope_b9();
-    else              adv_append_hud_b9();
+    else              fast_adv_hud_b9();
 }

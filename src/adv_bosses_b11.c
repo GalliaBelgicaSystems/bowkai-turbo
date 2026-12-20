@@ -753,34 +753,28 @@ static void adv_step_custom_cld_b11(void) {
     b11_flush_vbuf();
 }
 
+extern void __fastcall__ fast_adv_wtr_step_b11(unsigned char cnt);
+
 /* Slow animated water (top_water_1 <-> top_water_3) for custom tileset stages.
-   Uses ASM flat-map probe + cell emitter (~1500 cycles vs ~21800 in C). */
+   Full ASM scan + 2-row NT_UPD_HORZ 4x2 stamp (~220 cyc scan / ~500 cyc stamp). */
 static void adv_step_custom_wtr_b11(void) {
+    (void)adv_wtr_dx; (void)adv_wtr_dy;
     if (adv.rows > 26 || !adv_wtr_ncells || shake_tmr || adv.crack_q_cnt) return;
     if (adv_vram_ack != adv_vram_seq) return;
     b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
     b11_c = adv_wtr_cnt[b11_a];
     if (!b11_c) return;
     b11_i = adv_wtr_off[b11_a];
-    b11_sp_tmr = (unsigned char)(b11_i + b11_c);
-    b11_b = (unsigned char)((frame_cnt >> 5) & 1);
-    b11_sp_sx = b11_b ? adv_wtr_frm[1][0] : adv_wtr_frm[0][0];
+    b11_u1 = (unsigned int)(adv_wtr_col + b11_i);
+    b11_u2 = (unsigned int)(adv_wtr_row + b11_i);
+    zp_px = (unsigned char)b11_u1;
+    zp_py = (unsigned char)(b11_u1 >> 8);
+    zp_subx = (unsigned char)b11_u2;
+    zp_suby = (unsigned char)(b11_u2 >> 8);
+    zp_st = ((frame_cnt >> 5) & 1) ? adv_wtr_frm[1][0] : adv_wtr_frm[0][0];
     zp_sx = (unsigned char)(adv.cam_x >> 3);
     zp_tmp = 0;
-    for (; b11_i < b11_sp_tmr; b11_i++) {
-        b11_px = adv_wtr_col[b11_i];
-        if ((unsigned char)(b11_px + 3 - zp_sx) >= 35) continue;
-        b11_py = adv_wtr_row[b11_i];
-        zp_py = (unsigned char)(b11_py + adv_wtr_dy[0]);
-        if (fast_flat_tile_b11((unsigned char)(b11_px + adv_wtr_dx[0])) == b11_sp_sx) continue;
-        for (b11_c = 0; b11_c < adv_wtr_ncells; b11_c++) {
-            zp_px = (unsigned char)(b11_px + adv_wtr_dx[b11_c]);
-            zp_py = (unsigned char)(b11_py + adv_wtr_dy[b11_c]);
-            zp_st = b11_b ? adv_wtr_frm[1][b11_c] : adv_wtr_frm[0][b11_c];
-            fast_adv_put_cell_b11();
-        }
-        if (zp_tmp >= 48) break;
-    }
+    fast_adv_wtr_step_b11(b11_c);
     b11_flush_vbuf();
 }
 
@@ -914,7 +908,7 @@ void __fastcall__ adv_b11_dispatch(unsigned char fn) {
         else if (brk_active) brk_active = 1;
         if ((frame_cnt & 7) == 5)      adv_step_custom_chk_b11();
         else if ((frame_cnt & 7) == 1) adv_step_custom_cld_b11();
-        else if ((frame_cnt & 7) == 3) adv_step_custom_wtr_b11();
+        else if ((frame_cnt & 3) == 3) adv_step_custom_wtr_b11();
         else if ((frame_cnt & 3) == 2 && adv.stage == 2 && adv.zone)
             b11_wf_ph = fast_adv_wf_b11(b11_wf_ph);
     }

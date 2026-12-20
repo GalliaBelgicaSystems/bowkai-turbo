@@ -36,6 +36,7 @@ static void set_chr0_b5(unsigned char b) { MMC1_SET_CHR0(b); }
 
 extern unsigned char __fastcall__ fast_adv_enemies_b5(void);
 extern unsigned char __fastcall__ fast_aim_8way_b5(void);
+extern unsigned char __fastcall__ fast_adv_pickups_b5(void);
 
 /* Closest 8-way aim direction from (ox, oy) toward player center (ASM BANK5) */
 static unsigned char adv_aim_8way_to_p1(unsigned int ox, unsigned int oy) {
@@ -359,6 +360,7 @@ void adv_step_enemies_boss_b5(void) {
        tip ball only.
        Both kinds share one hitbox: hazard top-left in ex, its y+4 in ay
        (mirrors tools/adv_gen/validator.py; table is in fixed PRG3). */
+    if (adv_b13_mask & 0x02) {
     for (i = 0; i < MAX_ADV_HAZARDS; i++) {
         if (!adv.ah_active[i] || adv.ah_active[i] >= HZ_VSAW) continue;
         /* Firebars stay 60Hz (pixel-exact hitbox edges in the suite + smooth
@@ -395,50 +397,47 @@ void adv_step_enemies_boss_b5(void) {
             ABS_DIFF16_LT(py0 + 7, ay, 10))
             adv_hurt_player(0);
     }
-
-    /* Pickups (Heart / Shield / Wings / Special Arrows): static, pickup check
-       at 30Hz is imperceptible (1-frame delay max). */
-    for (i = (unsigned char)(frame_cnt & 1); i < MAX_ADV_PUPS; i += 2) {
-        unsigned char pt = adv.ap_type[i];
-        if (pt == PUP_NONE || pt == PUP_CRYSTAL) continue;
-        ex = adv.ap_x[i];
-        if (p_alive[0] &&
-            (unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 10) &&
-            ABS_DIFF16_LT(py0 + 7, adv.ap_y[i], 15)) {
-            if (pt == PUP_HEART) {
-                if (adv.hp >= ADV_MAX_HP) continue;
-                adv.hp++;
-                hud_dirty |= 1;
-            } else if (pt == PUP_SHIELD) {
-                p_shield[0] = 1;
-            } else if (pt == PUP_WINGS) {
-                p_wings[0] = 1;
-                p_airjump[0] = 1;
-            } else {
-                if (pt == PUP_DRILL && p_arrtype[0] == ARR_DRILL && p_spec_cnt[0] >= ADV_SPEC_MAX) continue;
-                if (pt == PUP_BOMB)          zp_st = ARR_BOMB;
-                else if (pt == PUP_RICOCHET) zp_st = ARR_LASER;
-                else if (pt == PUP_DRILL)    zp_st = ARR_DRILL;
-                else if (pt == PUP_BRAMBLE)  zp_st = ARR_BRAMBLE;
-                else                         zp_st = ARR_BOLT;
-                zp_sa = ADV_SPEC_MAX;
-                zp_sx = 0;
-                bank_call_b9(1);
-                if (p_ammo[0] < MAX_AMMO) p_ammo[0] = MAX_AMMO;
-                hud_dirty |= 1;
-            }
-            if (pt != PUP_DRILL) adv.ap_type[i] = PUP_NONE;
-            if (!(adv_seen_pups & (1U << pt))) {
-                adv_seen_pups |= (1U << pt);
-                adv_pup_dlg = pt;
-            }
-            pup_msg_id = pt;
-            pup_msg_p = 0;
-            pup_msg_tmr = 120;
-            adv_spawn_particle(ex, adv.ap_y[i], SPR_SPARK, 3);
-            adv_sfx(SFX_POWERUP);
-        }
     }
+
+    /* Pickups (Heart / Shield / Wings / Special Arrows): 30Hz ASM probe (~70 cyc). */
+    i = fast_adv_pickups_b5();
+    if (i != 255) {
+        unsigned char pt = adv.ap_type[i];
+        ex = adv.ap_x[i];
+        if (pt == PUP_HEART) {
+            if (adv.hp >= ADV_MAX_HP) goto adv_pup_done;
+            adv.hp++;
+            hud_dirty |= 1;
+        } else if (pt == PUP_SHIELD) {
+            p_shield[0] = 1;
+        } else if (pt == PUP_WINGS) {
+            p_wings[0] = 1;
+            p_airjump[0] = 1;
+        } else {
+            if (pt == PUP_DRILL && p_arrtype[0] == ARR_DRILL && p_spec_cnt[0] >= ADV_SPEC_MAX) goto adv_pup_done;
+            if (pt == PUP_BOMB)          zp_st = ARR_BOMB;
+            else if (pt == PUP_RICOCHET) zp_st = ARR_LASER;
+            else if (pt == PUP_DRILL)    zp_st = ARR_DRILL;
+            else if (pt == PUP_BRAMBLE)  zp_st = ARR_BRAMBLE;
+            else                         zp_st = ARR_BOLT;
+            zp_sa = ADV_SPEC_MAX;
+            zp_sx = 0;
+            bank_call_b9(1);
+            if (p_ammo[0] < MAX_AMMO) p_ammo[0] = MAX_AMMO;
+            hud_dirty |= 1;
+        }
+        if (pt != PUP_DRILL) adv.ap_type[i] = PUP_NONE;
+        if (!(adv_seen_pups & (1U << pt))) {
+            adv_seen_pups |= (1U << pt);
+            adv_pup_dlg = pt;
+        }
+        pup_msg_id = pt;
+        pup_msg_p = 0;
+        pup_msg_tmr = 120;
+        adv_spawn_particle(ex, adv.ap_y[i], SPR_SPARK, 3);
+        adv_sfx(SFX_POWERUP);
+    }
+adv_pup_done: ;
     } /* !adv.boss_lock */
 
     /* End Boss AI */

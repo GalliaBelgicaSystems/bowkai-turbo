@@ -14361,6 +14361,95 @@
               239
             ]
           ]
+        },
+        {
+          "id": "tut_walljump_arrows",
+          "name": "Tutorial: Wall Jump Arrows",
+          "w": 4,
+          "h": 4,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              92
+            ],
+            [
+              1,
+              0,
+              93
+            ],
+            [
+              2,
+              0,
+              94
+            ],
+            [
+              3,
+              0,
+              95
+            ],
+            [
+              2,
+              1,
+              234
+            ],
+            [
+              3,
+              1,
+              235
+            ],
+            [
+              1,
+              2,
+              236
+            ],
+            [
+              2,
+              2,
+              237
+            ],
+            [
+              0,
+              3,
+              64
+            ]
+          ]
+        },
+        {
+          "id": "tut_walljump_wall",
+          "name": "Tutorial: Wall Jump Block",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              213
+            ],
+            [
+              1,
+              0,
+              214
+            ],
+            [
+              0,
+              1,
+              240
+            ],
+            [
+              1,
+              1,
+              215
+            ]
+          ]
         }
       ]
     }

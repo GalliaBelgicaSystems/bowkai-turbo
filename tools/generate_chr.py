@@ -5609,7 +5609,7 @@ def build_chr():
     except Exception as _de:
         print(f"Warning: could not patch drill switch tiles: {_de}")
 
-    # Patch Bank 58 Drill-Switch Background Tutorial Sign (0xD3..0xE5, 0xEE..0xEF)
+    # Patch Bank 58 Drill-Switch & Wall-Jump Background Tutorial Signs
     try:
         import build_drill_tutorial_tiles as _bdt
         _chr_t = bytearray(chr_data)
@@ -5617,6 +5617,13 @@ def build_chr():
         chr_data = bytes(_chr_t)
     except Exception as _te:
         print(f"Warning: could not patch drill tutorial tiles: {_te}")
+    try:
+        import build_walljump_tutorial_tiles as _bwt
+        _chr_w = bytearray(chr_data)
+        _bwt.patch_chr_bytes(_chr_w)
+        chr_data = bytes(_chr_w)
+    except Exception as _we:
+        print(f"Warning: could not patch wall-jump tutorial tiles: {_we}")
 
     os.makedirs(os.path.dirname(OUT_CHR), exist_ok=True)
     with open(OUT_CHR, "wb") as f:

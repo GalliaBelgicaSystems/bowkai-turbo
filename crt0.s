@@ -3818,7 +3818,8 @@ b5_slime_slope:
 	inc <TEMP+1
 @bss_c2:
 	sta <TEMP+0
-	lda <FE_IDX
+	ldx <FE_IDX
+	txa
 	asl a
 	tay
 	lda <TEMP+0
@@ -3827,7 +3828,8 @@ b5_slime_slope:
 	sta ADV_EN_Y+1,y
 	rts
 @bss_done:
-	lda <FE_IDX
+	ldx <FE_IDX
+	txa
 	asl a
 	tay
 	rts
@@ -4433,10 +4435,12 @@ _fast_adv_enemies_b5:
 	lda <TEMP+0
 	cmp #22
 	bcs @fe_next
-	; Y: 0 <= (ADV_PY + 14) - ey <= 23 (< 24)
+	; Y: d = (ADV_PY + 18) - ey (pyb + 4 - ey)
+	;   Stomp (falling, p_vy > 0): 0 <= d < 12 (pyb in [ey-4..ey+7], 12px tall)
+	;   Hurt  (otherwise):         4 <= d < 28 (pyb in [ey..ey+23])
 	lda ADV_PY
 	clc
-	adc #14
+	adc #18
 	sta <TEMP+0
 	lda ADV_PY+1
 	adc #0
@@ -4449,17 +4453,17 @@ _fast_adv_enemies_b5:
 	sbc ADV_EN_Y+1,y
 	bne @fe_next
 	lda <TEMP+0
-	cmp #24
+	cmp #28
 	bcs @fe_next
-	; Headstomp if p_vy[0] > 8 && (pyb - ey) <= 6 (< 7)
-	cmp #7
+	; Headstomp if p_vy[0] > 0 && d < 12
+	cmp #12
 	bcs @fe_hurt
 	lda _p_vy
-	bmi @fe_hurt
-	cmp #9
-	bcc @fe_hurt
+	bmi @fe_chk_hurt
+	beq @fe_chk_hurt
 	lda #$D2		; -46
 	sta _p_vy
+	ldx <FE_IDX		; restore slot index (in case helper clobbered X)
 	lda #0			; EN_NONE
 	sta ADV_EN_TYPE,x
 	stx <_zp_i
@@ -4467,6 +4471,10 @@ _fast_adv_enemies_b5:
 	ora #$04
 	sta <FE_EVT
 	bne @fe_next
+@fe_chk_hurt:
+	lda <TEMP+0
+	cmp #4			; pyb < ey -> grazing top while rising/clearing, no hurt
+	bcc @fe_next
 @fe_hurt:
 	lda <FE_EVT
 	ora #$08

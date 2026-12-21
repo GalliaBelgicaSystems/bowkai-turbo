@@ -109,15 +109,17 @@ def patch_chr_bytes(chr_mut):
         chr_mut[off : off + 16] = tdata
 
     # 4) Build R5_ADV_ICE_SKEL (bank 251) = Hero R5 (55) + Shield Skeleton 4 poses from R3_ADV_SKEL (216)
-    #    Pose 0..1 ($60..$67) -> $E0..$E7 (unused tall-HUD digits), Pose 2..3 ($68..$6F) -> $C0..$C7 (unused archer)
-    #    Allows Wanyudo (R3 $60..$6F) + Shield Skeleton (R5) to coexist in Ice/non-Hell zones!
+    #    Walk 0..1 ($60..$67) -> $E0..$E7, Brace ($68..$6B) -> $F4..$F7, Thrust ($6C..$6F) -> $E8..$EB
+    #    Preserves $C0..$C7 (Skeleton Archer!), $C8..$DF (all special arrows), $EC..$F3 (bomb VFX), & $FA..$FF (prism/puff)!
     skel_r5_dst = R5_ADV_ICE_SKEL * 1024
     skel_r3_src = R3_ADV_SKEL * 1024
     chr_mut[skel_r5_dst : skel_r5_dst + 1024] = chr_mut[r5_src : r5_src + 1024]
     # Walk 0 & Walk 1: R3 local 0x20..0x27 ($60..$67) -> R5 local 0x20..0x27 ($E0..$E7)
     chr_mut[skel_r5_dst + 0x20 * 16 : skel_r5_dst + 0x28 * 16] = chr_mut[skel_r3_src + 0x20 * 16 : skel_r3_src + 0x28 * 16]
-    # Brace & Thrust: R3 local 0x28..0x2F ($68..$6F) -> R5 local 0x00..0x07 ($C0..$C7)
-    chr_mut[skel_r5_dst + 0x00 * 16 : skel_r5_dst + 0x08 * 16] = chr_mut[skel_r3_src + 0x28 * 16 : skel_r3_src + 0x30 * 16]
+    # Brace: R3 local 0x28..0x2B ($68..$6B) -> R5 local 0x34..0x37 ($F4..$F7)
+    chr_mut[skel_r5_dst + 0x34 * 16 : skel_r5_dst + 0x38 * 16] = chr_mut[skel_r3_src + 0x28 * 16 : skel_r3_src + 0x2C * 16]
+    # Thrust: R3 local 0x2C..0x2F ($6C..$6F) -> R5 local 0x28..0x2B ($E8..$EB)
+    chr_mut[skel_r5_dst + 0x28 * 16 : skel_r5_dst + 0x2C * 16] = chr_mut[skel_r3_src + 0x2C * 16 : skel_r3_src + 0x30 * 16]
 
     return luts
 

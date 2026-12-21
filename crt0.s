@@ -13562,10 +13562,10 @@ _fast_adv_oni_oam_b9:
 	ora #$E0
 	bne @sk_st
 @sk_r5_grd:
-	lda #$C0
+	lda #$F4
 	bne @sk_st
 @sk_r5_atk:
-	lda #$C4
+	lda #$E8
 @sk_st:
 	sta <_zp_st
 	lda ADV_EN_VX,y

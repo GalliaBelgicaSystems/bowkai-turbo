@@ -113,14 +113,12 @@ static void adv_draw_boss48_b11(void) {
                     if (adv.boss_tmr > 20)      b11_a = B48_FOX_WHIP1;
                     else if (adv.boss_tmr > 12) b11_a = B48_FOX_WHIP2;
                     else                        b11_a = B48_FOX_WHIP3;
+                } else if (!adv.boss_gnd) {
+                    b11_a = (adv.boss_vy <= 0) ? B48_FOX_JUP : B48_FOX_JDN;
                 } else if (adv.boss_phase == 1) {
-                    if (adv.boss_tmr >= 20)      b11_a = B48_FOX_SGND;
-                    else if (adv.boss_tmr <= 14 && !adv.boss_gnd) b11_a = B48_FOX_SAIR;
-                    else if (!adv.boss_gnd)      b11_a = (adv.boss_vy <= 0) ? B48_FOX_JUP : B48_FOX_JDN;
-                    else                         b11_a = B48_FOX_SGND;
+                    b11_a = B48_FOX_WHIP1;
                 } else {
-                    if (!adv.boss_gnd) b11_a = (adv.boss_vy <= 0) ? B48_FOX_JUP : B48_FOX_JDN;
-                    else               b11_a = (frame_cnt & 4) ? B48_FOX_R1 : B48_FOX_R2;
+                    b11_a = (unsigned char)(B48_FOX_R1 + ((frame_cnt >> 2) & 3));
                 }
                 if (adv.boss_dir) b11_b = OAM_FLIP_H;
             } else if (b11_c == BOSS_RAIJIN) {
@@ -184,10 +182,10 @@ draw_now:
             zp_sa = b11_b;
             fast_adv_boss48_oam_b11();
 
-            /* Fox 24x16 extended tail whip strike */
-            if (b11_c == BOSS_TAMAMO && adv.boss_phase == 2 && adv.boss_tmr <= 12 && spr_idx < 216) {
+            /* Fox 16x16 extended tail whip frost burst (0xF0..0xF1, 0xF3..0xF4) */
+            if (b11_c == BOSS_TAMAMO && adv.boss_phase == 2 && adv.boss_tmr <= 12 && spr_idx < 224) {
                 zp_sa = (unsigned char)(1 | b11_b);
-                for (zp_i = 0; zp_i < 3; zp_i++) {
+                for (zp_i = 0; zp_i < 2; zp_i++) {
                     b11_minx = adv.boss_dir ? (b11_u1 - 8 - ((unsigned int)zp_i << 3))
                                             : (b11_u1 + 48 + ((unsigned int)zp_i << 3));
                     if (b11_minx >= 248U) continue;

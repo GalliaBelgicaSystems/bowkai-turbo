@@ -45,6 +45,7 @@ from .challenges import (
     EN_NINJA,
     EN_SLIME,
     HZ_FIREBAR,
+    HZ_GEYSER,
     HZ_PLAT,
     HZ_SAW,
     HZ_VPLAT,
@@ -248,6 +249,12 @@ class WorldV4:
         if y_bot - y_top >= 24:
             self.hazards.append(HazardSpec(HZ_VPLAT, c * 8, (y_top + y_bot) // 2, speed, y_top, y_bot))
 
+    def geyser(self, c: int, floor_row: int, phase: int = 0, peak_tiles: int = 5) -> None:
+        if not (4 <= c < self.cols - 4) or not (7 <= floor_row < self.rows - 1):
+            return
+        ht = max(3, min(6, int(peak_tiles)))
+        self.hazards.append(HazardSpec(HZ_GEYSER, c * 8, 24 + floor_row * 8, phase & 127, ht, 0))
+
     def note(self, name: str, c0: int, c1: int, r0: int, r1: int, diff: float = 0.5) -> None:
         self.placed.append(PlacedChunk(name, min(c0, c1), max(c0, c1), r0, r1, diff, diff))
 
@@ -377,6 +384,27 @@ class CtxV4:
 # ---------------------------------------------------------------------------
 # 28 Purpose-Built v4 Setpieces (SMB x Celeste x Bowkai Archery)
 # ---------------------------------------------------------------------------
+
+def _v4_ice_bumper_rebound(ctx: CtxV4) -> int:
+    """Ice Overshoot Trap: jump over a spiked pit onto slippery ice with a rotated
+    wall bumper spring ('S' -> 0xB2/0xB3) mounted on a 2-tile stopper pillar.
+    Overshooting or sliding too fast bounces the player straight back toward the pit!"""
+    r = ctx.r
+    w = ctx.width
+    ctx.ice_floor(0, 3, r)
+    ctx.pit_spikes(4, 6)
+    ctx.ice_floor(7, w - 1, r)
+    p0 = min(w - 3, 12)
+    ctx.put(r - 1, p0, "%")
+    ctx.put(r - 2, p0, "#")
+    if p0 + 1 < w:
+        ctx.put(r - 1, p0 + 1, "%")
+        ctx.put(r - 2, p0 + 1, "#")
+    if r - 2 >= ctx.r_min:
+        # Empty air at (r-1, p0-1) + solid pillar at (r-2, p0) auto-rotates 'S' into 0xB2/0xB3!
+        ctx.put(r - 2, p0 - 1, "S")
+    return r
+
 
 def _v4_ice_hyper_hurdles(ctx: CtxV4) -> int:
     """Long frictionless ice runway with low ceiling teeth & crisp spike hurdles."""
@@ -731,18 +759,18 @@ def _v4_breach_tunnel_sprint(ctx: CtxV4) -> int:
     for dx in range(5, wall_dx - 3, 4):
         ctx.crumble(dx, min(wall_dx - 4, dx + 2), r)
     ctx.floor(wall_dx - 3, w - 1, r)
-    for dr in range(1, 4):
-        ctx.put(r - dr, wall_dx, "*")
-    for dr in range(4, 6):
-        if r - dr >= ctx.r_min - 2:
-            ctx.put(r - dr, wall_dx, "%")
+    # Real sealed tunnel ceiling above the '*' bulkhead so player must blast through (never a jumpable 3-tile stub!)
+    if r - 5 >= ctx.r_min:
+        ctx.deck(max(wall_dx - 2, 4), min(w - 2, wall_dx + 2), r - 5, thick=2, top="#", fill="%")
+        for dr in range(1, 4):
+            ctx.put(r - dr, wall_dx, "*")
     if ctx.allow_ninjas and w - wall_dx >= 6:
         ctx.ninja(w - 2, r)
     return r
 
 
 def _v4_air_breach_chasm(ctx: CtxV4) -> int:
-    """Mid-chasm hanging '*' curtain over void: shoot at jump apex and dash through the blast hole!"""
+    """Mid-chasm hanging '*' curtain sealed to the ceiling over void: shoot at jump apex and dash through!"""
     r = ctx.r
     w = ctx.width
     gap = 6
@@ -751,11 +779,11 @@ def _v4_air_breach_chasm(ctx: CtxV4) -> int:
     ctx.floor(0, t0 - 1, r)
     ctx.pit_spikes(t0, t0 + gap - 1)
     top_cap = max(3, ctx.r_min - 1)
-    for dr in range(0, 6):
+    for dr in range(0, 5):
         if r - dr > top_cap:
             ctx.put(r - dr, wall_dx, "*")
-    if r - 6 >= top_cap:
-        ctx.put(r - 6, wall_dx, "%")
+    for rr in range(top_cap, max(top_cap, r - 4)):
+        ctx.put(rr, wall_dx, "%")
     ctx.floor(t0 + gap, w - 1, r)
     ctx.archer(w - 2, r, perch=2)
     return r
@@ -1064,10 +1092,10 @@ def _v4_easy_crumble_breach(ctx: CtxV4) -> int:
     ctx.crumble(5, 7, r)
     wall_dx = max(12, w - 5)
     ctx.floor(9, w - 1, r)
-    for dr in range(1, 4):
-        ctx.put(r - dr, wall_dx, "*")
-    if r - 4 >= ctx.r_min:
-        ctx.put(r - 4, wall_dx, "%")
+    if r - 5 >= ctx.r_min:
+        ctx.deck(max(10, wall_dx - 2), min(w - 2, wall_dx + 2), r - 5, thick=2, top="#", fill="%")
+        for dr in range(1, 4):
+            ctx.put(r - dr, wall_dx, "*")
     ctx.slime(wall_dx + 1, w - 1, r)
     return r
 
@@ -1188,6 +1216,7 @@ class SetpieceMeta:
 
 
 SETPIECES_V4: dict[str, SetpieceMeta] = {
+    "ice_bumper_rebound":        SetpieceMeta(_v4_ice_bumper_rebound,        "ICE",        "precision",  0, 0.40, 15, 19, 0, 0),
     "ice_hyper_hurdles":         SetpieceMeta(_v4_ice_hyper_hurdles,         "ICE",        "traversal",  0, 0.45, 15, 19, 0, 0),
     "glacial_slope_launch":      SetpieceMeta(_v4_glacial_slope_launch,      "ICE",        "vertical",  -1, 0.50, 16, 20, 0, 0),
     "ricochet_wall_funnel":      SetpieceMeta(_v4_ricochet_wall_funnel,      "WALL",       "vertical",  -1, 0.65, 16, 19, 0, 0),
@@ -1534,13 +1563,69 @@ def _prune_hazards(lst: list[HazardSpec], cap: int) -> list[HazardSpec]:
     # Moving platforms (HZ_PLAT / HZ_VPLAT) are reachability-critical; preserve ALL of them first!
     plats = [h for h in lst if h.kind in (HZ_PLAT, HZ_VPLAT)]
     fbs = [h for h in lst if h.kind == HZ_FIREBAR]
-    other = [h for h in lst if h.kind not in (HZ_PLAT, HZ_VPLAT, HZ_FIREBAR)]
+    geys = [h for h in lst if h.kind == HZ_GEYSER]
+    other = [h for h in lst if h.kind not in (HZ_PLAT, HZ_VPLAT, HZ_FIREBAR, HZ_GEYSER)]
     if len(plats) >= cap:
         return plats[:cap]
     rem = cap - len(plats)
     if len(fbs) >= rem:
         return plats + _prune(fbs, rem)
-    return plats + fbs + _prune(other, rem - len(fbs))
+    rem2 = rem - len(fbs)
+    if len(geys) >= rem2:
+        return plats + fbs + _prune(geys, rem2)
+    return plats + fbs + geys + _prune(other, rem2 - len(geys))
+
+
+def _inject_biome_geysers(w: WorldV4, stage_idx: int, max_col: int, rng: random.Random) -> None:
+    """Inject 2-3 timed Ice, Hell, or Heaven Light Geyser hazards (HZ_GEYSER=6) onto clean solid ledges
+    in Ice (Stages 4-6), Hell (Stages 7-9), and Heaven/Paradise (Stages 10-12) stages."""
+    if stage_idx < 3:
+        return
+    # Reserve slots while respecting moving platforms & firebars within MAX_HAZARDS=8
+    locked = sum(1 for h in w.hazards if h.kind in (HZ_PLAT, HZ_VPLAT, HZ_FIREBAR))
+    avail = MAX_HAZARDS - locked
+    if avail <= 0:
+        return
+    want = min(3 if w.flat else 2, avail)
+    solid_ch = ("#", "=", "I")
+    cands: list[tuple[int, int, int]] = []  # (col, floor_row, max_headroom)
+    c_hi = min(max_col - 8, w.cols - 8)
+    for r in range(8, w.rows - 1):
+        row_s = w.cv[r]
+        for c in range(18, c_hi, 2):
+            # Need 6-tile solid platform [c-2..c+3] with clean air above flanks for fair approach/landing
+            if any(row_s[cc] not in solid_ch for cc in range(c - 2, c + 4)):
+                continue
+            if any(w.cv[r - 1][cc] != "." or w.cv[r - 2][cc] != "." for cc in range(c - 2, c + 4)):
+                continue
+            # Measure clear vertical headroom above the 2-col vent [c..c+1]
+            head = 0
+            for dr in range(1, 7):
+                if r - dr >= 2 and w.cv[r - dr][c] == "." and w.cv[r - dr][c + 1] == ".":
+                    head = dr
+                else:
+                    break
+            if head < 5:
+                continue
+            gx, gy = c * 8, 24 + r * 8
+            # Don't overlap existing hazards or closely crowd an enemy spawn
+            if any(abs(h.x - gx) < 28 and abs(h.y - gy) < 40 for h in w.hazards):
+                continue
+            cands.append((c, r, 6 if head >= 6 else 5))
+    if not cands:
+        return
+    # Spread chosen geysers evenly across the zone (with staggered eruption phases!)
+    rng.shuffle(cands)
+    cands.sort(key=lambda t: (t[0] // max(24, c_hi // max(1, want + 1)), abs(t[1] - (w.rows // 2))))
+    placed: list[tuple[int, int]] = []
+    phases = (0, 64, 32, 96)
+    for c, r, ht in cands:
+        if len(placed) >= want:
+            break
+        if any(abs(c - pc) < 20 and abs(r - pr) < 10 for pc, pr in placed):
+            continue
+        w.geyser(c, r, phase=phases[len(placed) & 3], peak_tiles=ht)
+        placed.append((c, r))
 
 
 def _pick_checkpoint_v4(
@@ -2046,6 +2131,7 @@ FLAT_PLANS_V4: dict[str, dict] = {
         "ice": True,
         "spikes": True,
         "pool": [
+            "ice_bumper_rebound",
             "ice_hyper_hurdles",
             "twin_spring_catapult",
             "pinball_saw_alley",
@@ -2060,6 +2146,7 @@ FLAT_PLANS_V4: dict[str, dict] = {
         "ice": True,
         "spikes": True,
         "pool": [
+            "ice_bumper_rebound",
             "committed_vplat_shaft",
             "crumble_elevator_handoff",
             "breach_tunnel_sprint",
@@ -2201,7 +2288,7 @@ def generate_flat_world_v4(
                 lo_w = min(meta.min_w, hi_w)
                 sp_w = rng.randint(lo_w, hi_w)
 
-            r_min_cur = 15 if (limit - (c + sp_w) < 16) else 8
+            r_min_cur = 16 if cfg["ice"] else (15 if (limit - (c + sp_w) < 16) else 8)
             ctx = CtxV4(
                 w=w,
                 rng=rng,
@@ -2234,6 +2321,7 @@ def generate_flat_world_v4(
                 w.ground(c, boss_col - 1, boss_row)
 
         _top_up_enemies(w, boss_col, 4 if stage_idx >= 4 else 5)
+        _inject_biome_geysers(w, stage_idx, boss_col, rng)
         rows_out = ["".join(row) for row in w.cv]
         grid = TileGrid(rows_out)
         enemies = _prune(w.enemies, MAX_ENEMIES)
@@ -2325,6 +2413,7 @@ TALL_PLANS_V4: dict[str, dict] = {
         "thesis": ("ICE", "CRUMBLE"),
         "ice": True,
         "pool": [
+            "ice_bumper_rebound",
             "glacial_slope_launch",
             "ice_hyper_hurdles",
             "crumble_stair_ascent",
@@ -2339,6 +2428,7 @@ TALL_PLANS_V4: dict[str, dict] = {
         "thesis": ("WALL", "SAW"),
         "ice": True,
         "pool": [
+            "ice_bumper_rebound",
             "ricochet_wall_funnel",
             "inverted_T_overhang",
             "saw_catwalk_gauntlet",
@@ -2354,6 +2444,7 @@ TALL_PLANS_V4: dict[str, dict] = {
         "thesis": ("GONDOLA", "ICE"),
         "ice": True,
         "pool": [
+            "ice_bumper_rebound",
             "counter_gondola_transfer",
             "saw_sync_gondola",
             "ice_hyper_hurdles",
@@ -2367,6 +2458,7 @@ TALL_PLANS_V4: dict[str, dict] = {
         "thesis": ("FIREBAR", "DASH"),
         "ice": True,
         "pool": [
+            "ice_bumper_rebound",
             "firebar_stair_descent",
             "pendulum_firebar_vault",
             "split_firebar_alcove",
@@ -3106,6 +3198,7 @@ def generate_tall_world_v4(
             w.run_floor(arena_c0 - 3, arena_c0 + 1, end_floor)
 
         _top_up_enemies(w, cols - 8, 4 if stage_idx >= 4 else 5)
+        _inject_biome_geysers(w, stage_idx, cols - 8, rng)
         rows_out = ["".join(row) for row in w.cv]
         grid = TileGrid(rows_out)
         enemies = _prune(w.enemies, MAX_ENEMIES)

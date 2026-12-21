@@ -219,6 +219,7 @@ export interface TilesetElementPayload {
   pal: number;
   role: ElementRole;
   cellRoles?: TileRole[][];
+  origCells?: [number, number, number][];
   coreTarget?: string;
   pixels: number[][];
 }

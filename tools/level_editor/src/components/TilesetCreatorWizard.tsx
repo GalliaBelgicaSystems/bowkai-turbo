@@ -93,6 +93,10 @@ interface SourceSheet {
 
 interface WalkthroughItem {
   uid: string;
+  /** Original element ID when loaded from a saved custom tileset (preserved on save so existing level stamps never break!) */
+  origId?: string;
+  /** Original [dx, dy, slot] cells when loaded from a saved custom tileset (for in-place CHR slot preservation) */
+  origCells?: [number, number, number][];
   /** Which loaded SourceSheet this box belongs to (empty string if loaded from a saved CHR tileset) */
   sheetId: string;
   name: string;
@@ -1313,6 +1317,8 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     const copy: WalkthroughItem = {
       ...curItem,
       uid: `dup_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      origId: undefined,
+      origCells: undefined,
       name: copyName,
       crop: { ...curItem.crop },
       localPal: [...curItem.localPal] as [string, string, string, string],
@@ -1843,6 +1849,8 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
           const mappedSid = sheetIdRemap.get(origSid) ?? '';
           return {
             uid: mode === 'merge' ? `m_${targetId}_${Date.now().toString(36)}_${idx}` : it.uid || `restored_${idx}`,
+            origId: mode === 'merge' ? undefined : (typeof it.origId === 'string' && it.origId ? it.origId : undefined),
+            origCells: mode === 'merge' ? undefined : (Array.isArray(it.origCells) ? it.origCells : undefined),
             sheetId: mappedSid,
             name: it.name || `element_${idx + 1}`,
             crop: it.crop || { x: 0, y: 0, w: (it.tilesW || 2) * 8, h: (it.tilesH || 2) * 8 },
@@ -2048,13 +2056,14 @@ export const TilesetCreatorWizard: React.FC<TilesetCreatorWizardProps> = ({
     setSaving(true);
     try {
       const elementsPayload: TilesetElementPayload[] = keptElementsWithFinalPixels.map(({ item, finalPixels }) => ({
-        id: slugify(item.name, item.uid),
+        id: item.origId || slugify(item.name, item.uid),
         name: item.name,
         w: item.tilesW,
         h: item.tilesH,
         pal: item.globalPalIdx,
         role: item.role,
         cellRoles: item.cellRoles,
+        origCells: item.origCells,
         coreTarget: item.coreTarget || undefined,
         pixels: finalPixels,
       }));

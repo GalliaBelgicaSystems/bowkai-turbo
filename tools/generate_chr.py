@@ -699,16 +699,16 @@ def build_chr():
         sheet, 24, 21,
         lambda p, x, y: 0 if p[3] < 128 else (1 if p[0] <= 165 else (3 if p[0] >= 186 else 2)),
     ))
-    # 0x17: Arcane Warp Portal Vortex ('O')
+    # 0x17: Arcane Warp Portal Vortex ('O') — swirling galaxy spiral
     pt0[0x17] = encode_tile(parse_8x8([
-        "..3333..",
-        ".322223.",
-        "32133123",
-        "323..323",
-        "323..323",
-        "32133123",
-        ".322223.",
-        "..3333..",
+        "..1122..",
+        ".122321.",
+        "12333221",
+        "12333321",
+        "12333321",
+        "12233321",
+        ".123221.",
+        "..2211..",
     ]))
     # 0x18: Destructible Cracked Stone Block ('*')
     pt0[0x18] = encode_tile(parse_8x8([
@@ -5297,6 +5297,12 @@ def build_chr():
                         _s = _ct_bank * 4096 + _ti * 16
                         _d = _dst_off + (0x26 + _k) * 16
                         _chr_mut[_d : _d + 16] = _chr_mut[_s : _s + 16]
+                    # Also pack the 4 16x16 Swirling Portal Vortex OAM sprite tiles (0xEC..0xEF) from Bank 58 (0xE6..0xE9)!
+                    for _k in range(4):
+                        _s = 58 * 4096 + (0xE6 + _k) * 16
+                        _d = _dst_off + (0x2C + _k) * 16
+                        if any(_chr_mut[_s : _s + 16]):
+                            _chr_mut[_d : _d + 16] = _chr_mut[_s : _s + 16]
             chr_data = bytes(_chr_mut)
             print(f"Applied {_ct_cnt} custom tileset bank(s) from assets/custom_tilesets/")
 
@@ -5570,6 +5576,54 @@ def build_chr():
         if _ov_cnt:
             chr_data = bytes(_chr_mut)
             print(f"Applied {_ov_cnt} tile override(s) from assets/chr_overrides.json")
+
+    # Patch Ice, Hell & Heaven animated Geyser sprite tiles (R3=246/216/183, R4=179/182, R2=13/21/22/23)
+    try:
+        from item_tiles import patch_tiles_chr as _patch_items
+        _patch_items(OUT_CHR)
+    except Exception:
+        pass
+    try:
+        import build_geyser_sprites as _bgs
+        _chr_g = bytearray(chr_data)
+        _bgs.patch_chr_bytes(_chr_g)
+        chr_data = bytes(_chr_g)
+    except Exception as _ge:
+        print(f"Warning: could not patch geyser sprites: {_ge}")
+
+    # Patch animated Sonic 16x16 spring sprite tiles (R2=0x3C/0x3E, R3=0x40, R4=0xBD/0xBE) after R3_ADV_ICE is built
+    try:
+        import spring_tiles as _st
+        _chr_s = bytearray(chr_data)
+        _st.patch_chr_bytes(_chr_s)
+        chr_data = bytes(_chr_s)
+    except Exception as _se:
+        print(f"Warning: could not patch spring sprites: {_se}")
+
+    # Patch Wall-Embedded Drill Switch (0x1D/0x1C) & Locked Shrine Door (0x1E) into all custom biome banks
+    try:
+        import build_drill_switch_tiles as _bds
+        _chr_d = bytearray(chr_data)
+        _bds.patch_chr_bytes(_chr_d)
+        chr_data = bytes(_chr_d)
+    except Exception as _de:
+        print(f"Warning: could not patch drill switch tiles: {_de}")
+
+    # Patch Bank 58 Drill-Switch & Wall-Jump Background Tutorial Signs
+    try:
+        import build_drill_tutorial_tiles as _bdt
+        _chr_t = bytearray(chr_data)
+        _bdt.patch_chr_bytes(_chr_t)
+        chr_data = bytes(_chr_t)
+    except Exception as _te:
+        print(f"Warning: could not patch drill tutorial tiles: {_te}")
+    try:
+        import build_walljump_tutorial_tiles as _bwt
+        _chr_w = bytearray(chr_data)
+        _bwt.patch_chr_bytes(_chr_w)
+        chr_data = bytes(_chr_w)
+    except Exception as _we:
+        print(f"Warning: could not patch wall-jump tutorial tiles: {_we}")
 
     os.makedirs(os.path.dirname(OUT_CHR), exist_ok=True)
     with open(OUT_CHR, "wb") as f:

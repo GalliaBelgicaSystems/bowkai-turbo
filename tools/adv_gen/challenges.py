@@ -37,6 +37,7 @@ HZ_FIREBAR = 2  # rotating Mario-style firebar: pivot (x,y), vx=arm speed, phase
 HZ_VSAW = 3     # vertical patrolling saw: x=world x, y=start y, vx=vy speed, minx=min_y, maxx=max_y
 HZ_PLAT = 4     # horizontal moving lift (24px wide): x=start x, y=world y, vx=speed, minx=min_x, maxx=max_x
 HZ_VPLAT = 5    # vertical moving lift (24px wide): x=world x, y=start y, vx=vy speed, minx=min_y, maxx=max_y
+HZ_GEYSER = 6   # erupting Ice/Hell geyser: x=vent left x, y=floor top y, vx=phase(0..127), minx=peak_tiles(3..6)
 FIREBAR_STEPS = 32  # angular LUT steps shared with NES runtime + validator
 FIREBAR_ARM_PX = 24  # fixed arm length; src/firebar.c bakes it into fb_off
 

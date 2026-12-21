@@ -77,6 +77,15 @@
 #define TILE_CRUMBLE    0x0D
 #define TILE_ICE        0x0E
 #define TILE_SPRING     0x0F
+/* Raw RLE decode markers for 16x16 Horizontal Sonic Springs (collected into 16x16 OAM sprites in adv_celeste_b13.c) */
+#define TILE_RAW_SPR_R  0x05    /* '}' -> 16x16 Horizontal Right Spring (pushes RIGHT) */
+#define TILE_RAW_SPR_L  0x07    /* '{' -> 16x16 Horizontal Left Spring  (pushes LEFT)  */
+/* 16x16 Sonic Spring OAM sprite tiles (Adventure traversal R2=13/21/22/23 & R4=179/182; MP Bank 19 untouched) */
+#define SPR_SPRING_UT   0x3C    /* Vertical Spring TL (H-mirrored for TR) */
+#define SPR_SPRING_UB   0x3E    /* Vertical Spring BL (H-mirrored for BR) */
+#define SPR_SPRING_COIL 0x40    /* 90-deg symmetric stretched coil stem (centered 5th OAM sprite) */
+#define SPR_SPRING_HL   0xBD    /* Horizontal Right Spring TL (V-mirrored BL; H-flipped for Left) */
+#define SPR_SPRING_HR   0xBE    /* Horizontal Right Spring TR (V-mirrored BR; H-flipped for Left) */
 
 #define TILE_STONE_TOP 0x10
 #define TILE_STONE     0x11
@@ -94,6 +103,11 @@
 #define TILE_SAND_TOP    0x1D
 #define TILE_SAND_FILL   0x1E
 #define TILE_ICICLE_DN   0x1F
+
+/* Custom-CHR Wall-Embedded Drill Switch & Locked Shrine Door (all COL_SOLID=4 in adv_col_lut) */
+#define TILE_DRILL_SW_ON 0x1C
+#define TILE_DRILL_SW    0x1D
+#define TILE_DRILL_DOOR  0x1E
 
 #define TILE_TORII_L   0x80
 #define TILE_TORII_M   0x81
@@ -188,7 +202,16 @@
 #define R4_ADV_NINJA_LO   179   /* 1KB R4 bank: Ninja + Shuriken + Pickup labels 1..5 + B6..BF */
 #define R4_ADV_NINJA_HI   182   /* 1KB R4 bank: Ninja + Shuriken + Pickup labels 6..9 + B6..BF */
 #define R3_ADV_RAIJIN     183   /* 1KB R3 bank: Stages 10..12 Ko-Raijin (0x70..0x7F) + 0x40..0x6F */
-#define R3_ADV_SKEL       216   /* 1KB R3 bank: Stages 7..9 Shield Skeleton (0x60..0x6F) + 0x40..0x5F,0x70..0x7F */
+#define R3_ADV_SKEL       216   /* 1KB R3 bank: Stages 7..9 Shield Skeleton (0x60..0x6F) + Geyser (0x41..0x45) */
+#define R3_ADV_ICE        246   /* 1KB R3 bank: Stages 4..6 Ice Traversal Wanyudo/Tengu + Geyser (0x41..0x45) */
+/* Animated 8-frame Ice & Hell Geyser OAM sprite tiles (unused MP/Range slots in Adventure traversal) */
+#define SPR_GEYSER_CAP_B  0x41
+#define SPR_GEYSER_VENT   0x42
+#define SPR_GEYSER_BURST  0x43
+#define SPR_GEYSER_SPLASH 0x44
+#define SPR_GEYSER_CAP_T  0x45
+#define SPR_GEYSER_SHAFT0 0xB5
+#define SPR_GEYSER_SHAFT1 0x3A
 #define SPR_TELE_F0      0xC8   /* CHR1 bank 13: Zone teleport beam F0 (16x8 H-mirrored) */
 #define SPR_TELE_F1      0xC9   /* CHR1 bank 13: Zone teleport beam F1 (16x40 H-mirrored) */
 #define SPR_TELE_F2_BASE 0xCE   /* CHR1 bank 13: Zone teleport beam F2 base (32x16 H-mirrored) */
@@ -466,6 +489,10 @@ void __fastcall__ fast_arrow_save(void);
 #define ARR_DRILL      4
 #define ARR_BRAMBLE    5
 
+/* Adventure 3-slot special arrow inventory (NORMAL unlimited + up to 3 special types, 10 shots each) */
+#define ADV_ARROW_SLOTS 3
+#define ADV_SPEC_MAX    10
+
 /* Game Modes & Match Variants */
 #define MODE_FFA       0
 #define MODE_TEAMS     1
@@ -512,6 +539,7 @@ void __fastcall__ fast_arrow_save(void);
 #define HZ_VSAW         3
 #define HZ_PLAT         4
 #define HZ_VPLAT        5
+#define HZ_GEYSER       6
 
 #define BOSS_TENGU      0
 #define BOSS_SHOGUN     1
@@ -785,6 +813,11 @@ extern unsigned int adv_ax[MAX_ARROWS];
 extern unsigned int adv_ay[MAX_ARROWS];
 extern unsigned int adv_pwx[MAX_PARTICLES];
 extern unsigned int adv_pwy[MAX_PARTICLES];
+extern unsigned char adv_arr_type[ADV_ARROW_SLOTS];
+extern unsigned char adv_arr_cnt[ADV_ARROW_SLOTS];
+extern unsigned char adv_arr_sel;
+extern unsigned int  adv_seen_pups;
+extern unsigned char adv_pup_dlg;
 #define MAX_BRK_DEBRIS 8
 extern unsigned int  adv_brk_bx;
 extern unsigned int  adv_brk_by;
@@ -798,7 +831,7 @@ void fast_adv_step_brk_b11(void);
 void fast_adv_draw_brk_b2(void);
 void fast_adv_pt_oam_b2(void);
 void fast_adv_en_oam_b2(void);
-void fast_adv_pup_oam_b2(void);
+void fast_adv_pup_oam_b9(void);
 unsigned char __fastcall__ fast_flat_tile_b11(unsigned char col);
 void fast_adv_put_cell_b11(void);
 unsigned char fast_adv_slope_probe_b11(void);
@@ -870,7 +903,15 @@ void __fastcall__ fast_adv_boss48_oam_b11(void);
 void __fastcall__ adv_b11_dispatch(unsigned char fn);
 void __fastcall__ bank_call_b13(unsigned char fn);
 void __fastcall__ adv_b13_dispatch(unsigned char fn);
+void __fastcall__ bank_call_b9(unsigned char fn);
+void __fastcall__ adv_b9_dispatch(unsigned char fn);
 extern unsigned char adv_on_ice;
+extern unsigned char adv_spr_lock;
+#define MAX_B13_SPRINGS 12
+extern unsigned char b13_spr_cnt;
+extern unsigned char b13_spr_c[MAX_B13_SPRINGS];
+extern unsigned char b13_spr_r[MAX_B13_SPRINGS];
+extern unsigned char b13_spr_d[MAX_B13_SPRINGS];
 extern unsigned char adv_b13_mask;
 extern unsigned char ah2_active[MAX_ADV_HAZARDS_EX];
 extern unsigned int  ah2_x[MAX_ADV_HAZARDS_EX];
@@ -922,6 +963,10 @@ void adv_decode_zone0_b6(unsigned char stage);
 void adv_decode_zone0_hi_b6(unsigned char stage);
 void adv_paint_backdrop_b10(unsigned char stage);
 void adv_apply_custom_stamps_b12(void);
+void adv_paint_para_tall_b4(void);
+void adv_paint_biome_horizon_b14(void);
+void adv_geysers_b14(void);
+void bank_adv_geysers_b14(void);
 void spawn_bramble_b10(unsigned char bx, unsigned char by, unsigned char owner);
 unsigned char bolt_zap_b10(unsigned char bx, unsigned char by, unsigned char owner, unsigned char age, unsigned char is_teams);
 unsigned char bomb_detonate_b10(unsigned char bx, unsigned char by);
@@ -963,6 +1008,7 @@ void draw_range_banner_b0(void);
 void draw_pause_banner_b0(void);
 void draw_trials_fail_b0(void);
 void adv_draw_banner_b0(const char *line1, const char *line2);
+void draw_pup_dialog_b0(unsigned char pt);
 const unsigned char *adv_bg_pal_b0(unsigned char stage);
 void draw_award_banner_b0(const char *line1, const char *line2, const char *line3);
 void init_title_demo_b0(void);

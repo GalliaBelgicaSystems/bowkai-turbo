@@ -216,7 +216,7 @@ static void audio_frame(void) {
 
 void audio_pump_fixed(void) {
     unsigned char back;
-    if (nmi_last == nmi_cnt) return;
+    if (!bgm_pumping || nmi_last == nmi_cnt) return;
     back = mmc1_bank;
     do {
         nmi_last++;
@@ -225,10 +225,19 @@ void audio_pump_fixed(void) {
     mmc1_set_bank(back);
 }
 
+static void bgm_pump_begin(void) {
+    if (game_mode == MODE_ADVENTURE && music_on) {
+        nmi_last = nmi_cnt;
+        bgm_pumping = 1;
+        audio_frame();
+    }
+}
+
 static void prep_banner_b0(void) {
     adv_sp_idx = 0;
     set_vram_update(NULL);
     ppu_off();
+    audio_pump_fixed();
     mmc1_set_bank(0);
 }
 
@@ -958,23 +967,23 @@ static void fmt_num_rbuf(unsigned char n) {
 static void start_round(void) {
     char sname[20];
     adv_sp_idx = 0;
-    ppu_off();
-    set_vram_update(NULL);
-    game_state = STATE_ROUND_IN;
-    /* adv_bg_pal_b0 lives in BANK0: map it explicitly instead of relying on
-       whatever bank the menu happened to leave behind. Keep stage music pumping
-       across Zone 0 -> Zone 1 wraps; hard-silence APU for new stages/arenas. */
+    /* Keep stage music pumping at 60Hz across Zone 0 -> Zone 1 wraps before
+       ppu_off() waits for NMI; hard-silence APU for new stages/arenas. */
     mmc1_set_bank(0);
     bgm_prepare_load_b0(adv_stage_cur);
+    audio_pump_fixed();
+    ppu_off();
+    audio_pump_fixed();
+    set_vram_update(NULL);
+    game_state = STATE_ROUND_IN;
+    /* adv_bg_pal_b0 lives in BANK0 (still mapped after audio_pump_fixed). */
     pal_bg((game_mode == MODE_ADVENTURE) ? adv_bg_pal_b0(adv_stage_cur) : bg_pal);
     if (game_mode == MODE_ADVENTURE) {
         const char *sp;
         unsigned char k = 0;
         mmc1_set_bank(2);
         adv_load_stage_b2(adv_stage_cur);
-        if (bgm_pumping) audio_pump_fixed();
         adv_draw_init_vram_b2();
-        if (bgm_pumping) audio_pump_fixed();
         mmc1_set_bank(0);
         /* Stage names live in BANK0 (BANK2 rodata is full). */
         sp = adv_stage_name_b0(adv.stage);
@@ -1006,6 +1015,7 @@ static void start_round(void) {
     /* Fresh view, nothing pending: the NMI ack pair restarts unconfirmed. */
     adv_vram_seq = 0;
     adv_vram_ack = 0;
+    adv_pup_dlg = 0;
     trade_tmr = 0;
     shake_tmr = 0;
     ot_active = 0;
@@ -1014,13 +1024,16 @@ static void start_round(void) {
     ot_ammo_tmr = 0;
     pal_col(14, 0x27);
     state_timer = turbo_mode ? 34 : 50;
+    audio_pump_fixed();
     ppu_on_all();
     refresh_hud_vram_b0();
     bgm_start_round_b0();
 }
 
 static void clear_banner_reload_arena(void) {
+    bgm_pump_begin();
     ppu_off();
+    audio_pump_fixed();
     set_vram_update(NULL);
     /* Full view redraw: nothing pending anymore. */
     adv_vram_seq = 0;
@@ -1035,7 +1048,9 @@ static void clear_banner_reload_arena(void) {
     } else {
         bank_arena_restore(arena_idx);
     }
+    audio_pump_fixed();
     ppu_on_all();
+    bgm_pumping = 0;
 }
 
 static void start_match(void) {
@@ -1063,30 +1078,9 @@ static void start_match(void) {
     adv_cp_zone = 0;
     adv_total_hits = 0;
     adv_total_sec = 0;
+    adv_seen_pups = 0;
     arena_idx = (game_mode == MODE_RANGE) ? ARENA_DOJO : ((arena_opt < ARENA_COUNT) ? arena_opt : ARENA_DOJO);
     start_round();
-}
-
-static void enter_splash(void) {
-    adv_sp_idx = 0;
-    ppu_off();
-    set_vram_update(NULL);
-    /* Disarm any pending adventure unit (view changes anyway). */
-    adv_vram_seq = 0;
-    adv_vram_ack = 0;
-    oam_clear();
-    shake_tmr = 0;
-    ot_active = 0;
-    scroll(0, 0);
-    pal_bg(palette_splash);
-    pal_spr(palette_splash);
-    pal_bright(0);
-    mmc1_set_bank(0);
-    bgm_stop_b0();
-    draw_splash_screen_b0();
-    splash_timer = 0;
-    game_state = STATE_SPLASH;
-    ppu_on_all();
 }
 
 static void begin_ui_screen(void) {
@@ -1096,6 +1090,7 @@ static void begin_ui_screen(void) {
     /* Disarm any pending adventure unit (view changes anyway). */
     adv_vram_seq = 0;
     adv_vram_ack = 0;
+    adv_pup_dlg = 0;
     oam_clear();
     shake_tmr = 0;
     ot_active = 0;
@@ -1103,6 +1098,19 @@ static void begin_ui_screen(void) {
     pal_spr(spr_pal);
     pal_bright(4);
     scroll(0, 0);
+}
+
+static void enter_splash(void) {
+    begin_ui_screen();
+    pal_bg(palette_splash);
+    pal_spr(palette_splash);
+    pal_bright(0);
+    mmc1_set_bank(0);
+    bgm_stop_b0();
+    draw_splash_screen_b0();
+    splash_timer = 0;
+    game_state = STATE_SPLASH;
+    ppu_on_all();
 }
 
 static void enter_title(unsigned char start_bgm) {
@@ -1202,15 +1210,9 @@ void main(void) {
         if (shake_tmr > 0) shake_tmr--;
         if (game_mode == MODE_ADVENTURE && adv.rows > 26 &&
             (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
-        } else if (shake_tmr > 0) {
-            if (game_mode == MODE_ADVENTURE && (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
-                scroll(0, 0);
-            } else {
-                scroll((shake_tmr & 2) ? 2 : 0, (shake_tmr & 1) ? 2 : 0);
-            }
-        } else if (game_mode == MODE_ADVENTURE && adv.rows <= 26 &&
-                   (game_state == STATE_PLAY || game_state == STATE_PAUSED)) {
-            scroll(0, 0);
+        } else if (shake_tmr > 0 && !(game_mode == MODE_ADVENTURE &&
+                   (game_state == STATE_PLAY || game_state == STATE_PAUSED))) {
+            scroll((shake_tmr & 2) ? 2 : 0, (shake_tmr & 1) ? 2 : 0);
         } else {
             scroll(0, 0);
         }
@@ -1230,15 +1232,23 @@ void main(void) {
                 continue;
             }
             if (pad_trig[0] & PAD_START) {
-                game_state = STATE_PAUSED;
                 mmc1_set_bank(0);
                 bgm_pause_b0(1);
+            enter_pause_dlg:
+                game_state = STATE_PAUSED;
                 set_vram_update(NULL);
                 /* Disarm any pending adventure unit (banner redraws view). */
                 adv_vram_seq = 0;
                 adv_vram_ack = 0;
                 ppu_off();
-                draw_pause_banner_b0();
+                mmc1_set_bank(0);
+                if (adv_pup_dlg) {
+                    draw_pup_dialog_b0(adv_pup_dlg);
+                    adv_pup_dlg = 0x80;
+                    state_timer = 15;
+                } else {
+                    draw_pause_banner_b0();
+                }
                 if (game_mode == MODE_ADVENTURE) {
                     render_sprites();
                     if (adv.rows <= 26) adv_arm_split();
@@ -1251,6 +1261,7 @@ void main(void) {
             if (game_mode == MODE_ADVENTURE) {
                 mmc1_set_bank(1);
                 adv_step_b1(vram_buf);
+                if (adv_pup_dlg && !(adv_pup_dlg & 0x80)) goto enter_pause_dlg;
                 if (br_active_cnt || adv_br_pend) {
                     mmc1_set_bank(10);
                     adv_step_brambles_b10();
@@ -1267,9 +1278,13 @@ void main(void) {
                             adv_cp_y = 0;
                             game_state = STATE_ROUND_END;
                             state_timer = 50;
+                            bgm_pump_begin();
                             prep_adv_end_banner_b0();
                             draw_banner_b0("AREA 2", "NEXT ZONE...");
+                            audio_pump_fixed();
                             ppu_on_all();
+                            audio_pump_fixed();
+                            bgm_pumping = 0;
                             bank0_sfx(SFX_WIN);
                         } else if (adv.clear) {
                             adv_total_hits += adv.hits_taken;
@@ -1555,6 +1570,7 @@ void main(void) {
             state_timer--;
             if (state_timer == 0) {
                 clear_banner_reload_arena();
+                audio_frame();
                 ppu_wait_nmi();
                 poll_all_pads();
                 game_state = STATE_PLAY;
@@ -1585,9 +1601,18 @@ void main(void) {
                 enter_menu(1);
             }
         } else if (game_state == STATE_PAUSED) {
-            if (pad_trig[0] & PAD_START) {
+            if (adv_pup_dlg) {
+                if (state_timer > 0) state_timer--;
+                else if (pad_trig[0] & (PAD_A | PAD_B | PAD_START)) {
+                    adv_pup_dlg = 0;
+                    hud_dirty |= 1;
+                    bank0_sfx(SFX_ACCEPT);
+                    goto resume_play;
+                }
+            } else if (pad_trig[0] & PAD_START) {
                 mmc1_set_bank(0);
                 bgm_pause_b0(0);
+            resume_play:
                 clear_banner_reload_arena();
                 game_state = STATE_PLAY;
                 if (game_mode == MODE_ADVENTURE && adv.rows > 26) bank_tall_scroll();

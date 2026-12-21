@@ -20,7 +20,13 @@ _AC_DIR = os.path.join(REPO_ROOT, "tools", "arena_compiler")
 if _AC_DIR not in sys.path:
     sys.path.insert(0, _AC_DIR)
 from tiles import SKY_BY_ID, THEME_BY_ID, get_stamp_def, get_theme_breakable_bounds, get_theme_role_bounds
-from adventure_io import STAGE_META as ADV_STAGE_META
+from adventure_io import (
+    STAGE_META as ADV_STAGE_META,
+    get_default_theme,
+    resolve_adventure_render_config,
+    should_auto_scenery,
+    should_auto_skin_custom,
+)
 
 from tools.adv_gen.challenges import HZ_FIREBAR, PUP_CRYSTAL, PUP_HEART
 from tools.adv_gen.common import BOSS_CHAMBERS, MAX_ENEMIES, MAX_HAZARDS, MAX_PICKUPS
@@ -528,6 +534,7 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
     pal_idx_ov = [0xFF] * (TOTAL_STAGES * 2)
     pal_tbl = []
     cst_off = [0] * (TOTAL_STAGES * 2)
+    skin_ov = [0] * (TOTAL_STAGES * 2)
     cst_stream = [0x00]  # byte 0 = empty stream sentinel
     chk_col_ov = [0xFF] * (TOTAL_STAGES * 2)
     chk_row_ov = [0] * (TOTAL_STAGES * 2)
@@ -546,6 +553,16 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
     pcloud_cnt = [0] * (TOTAL_STAGES * 2)
     pclouds = []
 
+    def _intern_pal(palettes_4, label: str) -> int:
+        pal16 = []
+        for p in palettes_4:
+            pal16.extend([int(p[0]), int(p[1]), int(p[2]), int(p[3])])
+        match_idx = next((idx for idx, (_, p16) in enumerate(pal_tbl) if p16 == pal16), None)
+        if match_idx is not None:
+            return match_idx
+        pal_tbl.append((label, pal16))
+        return len(pal_tbl) - 1
+
     for sidx in range(TOTAL_STAGES):
         meta = ADV_STAGE_META[sidx] if sidx < len(ADV_STAGE_META) else {"theme": "japan", "sky": "0x21"}
         for zone in (0, 1):
@@ -554,40 +571,55 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
             if not ov:
                 continue
 
-            req_theme = ov.get("theme") or meta["theme"]
+            default_theme = get_default_theme(sidx, zone)
+            req_theme = ov.get("theme") or default_theme
             req_sky = ov.get("sky") or meta["sky"]
             tinfo = THEME_BY_ID.get(req_theme)
-            if tinfo and (req_theme != meta["theme"] or tinfo.get("custom")):
-                chr0_ov[slot] = int(tinfo["chr0"])
+            _, resolved_bank, resolved_pals, needs_pal_ov = resolve_adventure_render_config(
+                sidx, zone, req_theme, req_sky
+            )
+            if tinfo:
+                chr0_ov[slot] = 0xFF if resolved_bank == 0 else resolved_bank
             if tinfo and tinfo.get("custom"):
                 rb_ov[slot] = get_theme_role_bounds(req_theme)
                 brk_lo_ov[slot], brk_hi_ov[slot] = get_theme_breakable_bounds(req_theme)
 
-            if tinfo and (req_theme != meta["theme"] or req_sky != meta["sky"] or tinfo.get("custom")):
-                sky_hex = SKY_BY_ID.get(req_sky, {"hex": int(tinfo["palettes"][0][0])})["hex"]
-                pal16 = []
-                for p in tinfo["palettes"]:
-                    pal16.extend([sky_hex, int(p[1]), int(p[2]), int(p[3])])
-                match_idx = next((idx for idx, (_, p16) in enumerate(pal_tbl) if p16 == pal16), None)
-                if match_idx is not None:
-                    pal_idx_ov[slot] = match_idx
-                else:
-                    pal_idx_ov[slot] = len(pal_tbl)
-                    pal_tbl.append((f"STG {sidx + 1} Z{zone} ({req_theme}, sky={req_sky})", pal16))
+            if needs_pal_ov:
+                pal_idx_ov[slot] = _intern_pal(
+                    resolved_pals, f"STG {sidx + 1} Z{zone} ({req_theme}, sky={req_sky})"
+                )
 
             if zone == 1:
-                ncols, nrows = stages[sidx][1], len(stages[sidx][3])
+                ov_rows = stages[sidx][3]
+                ncols, nrows = stages[sidx][1], len(ov_rows)
             elif sidx in z0_map:
                 zst = z0_map[sidx][1]
-                ncols, nrows = zst.cols, len(zst.rows)
+                ov_rows = zst.rows
+                ncols, nrows = zst.cols, len(ov_rows)
             else:
+                ov_rows = []
                 ncols, nrows = 0, 0
+
+            stamps = ov.get("bg_stamps") or []
+            if should_auto_skin_custom(ov_rows, stamps, req_theme):
+                skin_ov[slot] = (
+                    1
+                    | (2 if should_auto_scenery(ov, is_override=True) else 0)
+                    | (4 if resolved_bank >= 58 else 0)
+                )
+                rl = _extract_torii_rleg(req_theme)
+                if rl is not None:
+                    torii_has[slot] = 1
+                    torii_rleg = rl
+            elif should_auto_scenery(ov, is_override=True):
+                skin_ov[slot] |= 2
+            if resolved_bank >= 58:
+                skin_ov[slot] |= 8 | (16 if resolved_bank == 59 else 0)
 
             b_ladder = rb_ov[slot][5] if (tinfo and tinfo.get("custom")) else 0xC8
             ov_chk = ov.get("checkpoint")
             chk_tcol = (int(ov_chk[0]) // 8) if isinstance(ov_chk, list) and len(ov_chk) >= 2 and int(ov_chk[0]) > 0 else -1
             chk_trow = ((int(ov_chk[1]) - 24) // 8) if chk_tcol >= 0 else -1
-            stamps = ov.get("bg_stamps") or []
             if stamps and ncols > 0 and nrows > 0:
                 slot_clds = []
                 slot_wtrs = []
@@ -600,10 +632,10 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                         continue
                     sx0 = int(st.get("x", 0))
                     sy0 = int(st.get("y", 0))
-                    if sid in ("el:clouds_02", "el:clouds_06"):
+                    if sid in ("el:clouds_02", "el:clouds_06", "el:cloud_wide", "el:cloud_compact"):
                         oy = max(24, sy0 * 8 + 23)
                         if oy < 224:
-                            slot_pclouds.append(((sx0 * 8) & 511, oy & 0xFF, 0 if sid == "el:clouds_02" else 1))
+                            slot_pclouds.append(((sx0 * 8) & 511, oy & 0xFF, 0 if sid in ("el:clouds_02", "el:cloud_wide") else 1))
                         continue
                     sp = int(st.get("pal", sdef.get("defaultPal", 0))) & 3
                     is_custom_el = sid.startswith("el:") or ("role" in sdef)
@@ -632,7 +664,7 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                             cld_anim_data = _extract_2f_anim(req_theme, ("cloud_1_way_06", "cloud_1_way_07"), 9)
                         if cld_anim_data is not None and 0 <= sx0 < ncols and 0 <= sy0 < nrows:
                             slot_clds.append((sx0 & 0xFF, sy0 & 0xFF))
-                    if sid == "el:top_water_1":
+                    if sid in ("el:top_water_1", "el:top_water_3"):
                         if wtr_anim_data is None:
                             wtr_anim_data = _extract_2f_anim(req_theme, ("top_water_1", "top_water_3"), 8)
                         if wtr_anim_data is not None and 0 <= sx0 < ncols and 0 <= sy0 < nrows:
@@ -669,14 +701,14 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                     cst_off[slot] = len(cst_stream)
                     cst_stream.extend(enc)
 
-    # Stage 2 Z0/Z1 & Stage 3 Z0 (slots 2, 3, 4): Bank 48 Japan Base (japan_base_front_element)
-    # Stage 3 Z1 (slot 5): Bank 50 Japan Spider Boss (japan_spider_boss + spider_web boss backdrop)
+    # Stage 2 Z0/Z1 & Stage 3 Z0 (slots 2, 3, 4): Bank 58 Japan Bamboo & Cobble (japan_simple)
+    # Stage 3 Z1 (slot 5): Bank 59 Japan Cobble Spider Boss (japan_simple_spider + spider_web boss backdrop)
     # Stages 4-6 (slots 6..11): Bank 51 Ice Biome (japan_ice_biome)
     # Stages 7-9 (slots 12..17): Bank 52 Hell Biome (japan_hell_biome)
     # Stages 10-12 (slots 18..23): Bank 53 Celestial Paradise Biome (japan_paradise_biome)
     for _theme_key, _slot_specs, _use_pal0 in (
-        ("japan_base_front_element", ((1, 0, True), (1, 1, True), (2, 0, True)), True),
-        ("japan_spider_boss",        ((2, 1, True),), True),
+        ("japan_simple",             ((1, 0, True), (1, 1, True), (2, 0, True)), True),
+        ("japan_simple_spider",      ((2, 1, True),), True),
         ("japan_ice_biome",          ((3, 0, False), (3, 1, False), (4, 0, True), (4, 1, True), (5, 0, False), (5, 1, False)), False),
         ("japan_hell_biome",         ((6, 0, True), (6, 1, True), (7, 0, True), (7, 1, True), (8, 0, False), (8, 1, False)), False),
         ("japan_paradise_biome",     ((9, 0, False), (9, 1, False), (10, 0, False), (10, 1, False), (11, 0, False), (11, 1, False)), False),
@@ -689,15 +721,18 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
             _brl = _extract_torii_rleg(_bid)
             for _sidx, _z, _want_pcloud in _slot_specs:
                 _sl = _sidx * 2 + _z
-                if chr0_ov[_sl] == 0:
+                if (_sidx, _z) not in ov_map and chr0_ov[_sl] == 0:
                     chr0_ov[_sl] = int(_bt["chr0"])
                     rb_ov[_sl] = list(_brb)
                     brk_lo_ov[_sl] = _bblo
                     brk_hi_ov[_sl] = _bbhi
-                    if _use_pal0 and pal_idx_ov[_sl] == 0xFF and len(pal_tbl) >= 1:
-                        pal_idx_ov[_sl] = 0
+                    skin_ov[_sl] = 3 | ((4 | 8 | (16 if int(_bt["chr0"]) == 59 else 0)) if int(_bt["chr0"]) >= 58 else 0)
+                    _, _, _rpals, _rneed = resolve_adventure_render_config(_sidx, _z, _bid, None)
+                    if _rneed and pal_idx_ov[_sl] == 0xFF:
+                        pal_idx_ov[_sl] = _intern_pal(_rpals, f"STG {_sidx + 1} Z{_z} ({_bid})")
                     if _brl is not None:
                         torii_has[_sl] = 1
+                        torii_rleg = _brl
                     if _want_pcloud and pcloud_cnt[_sl] == 0 and len(pclouds) >= 8:
                         # Share existing multi-layer clouds_02 (0.50x) + clouds_06 (0.25x) parallax slice (0 RODATA11 bytes)
                         pcloud_off[_sl] = 0
@@ -714,7 +749,7 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                                 for _dx, _dy, _tid in _sdef.get("cells", []):
                                     _gx, _gy = _wx + int(_dx), _wy + int(_dy)
                                     if 0 <= _gx < _ncols and 0 <= _gy < _nrows:
-                                        _sgrid[_gy][_gx] = (int(_tid) & 0xFF, 0, False)
+                                        _sgrid[_gy][_gx] = (int(_tid) & 0xFF, 0)
                         _senc = _encode_cst_grid(_sgrid, _ncols, _nrows)
                         if len(_senc) > 1:
                             cst_off[_sl] = len(cst_stream)
@@ -749,6 +784,7 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
         "#endif",
         "",
         "#ifdef ADV_OV_STAMPS",
+        f"static const unsigned char adv_skin_ov[{TOTAL_STAGES * 2}] = {{ " + ", ".join(str(x) for x in skin_ov) + " };",
         f"static const unsigned int  adv_cst_off[{TOTAL_STAGES * 2}] = {{ " + ", ".join(str(x) for x in cst_off) + " };",
         f"static const unsigned char adv_cst_stream[{len(cst_stream)}] = {{",
     ])
@@ -1118,6 +1154,8 @@ def main():
             "        case 'C': return TILE_CRUMBLE;",
             "        case 'I': return TILE_ICE;",
             "        case 'S': return TILE_SPRING;",
+            "        case '}': return TILE_RAW_SPR_R;",
+            "        case '{': return TILE_RAW_SPR_L;",
             "        case 'G': return TILE_TARGET;",
             "        case 'D': return TILE_GATE;",
             "        case 'd': return TILE_GATE_OPEN;",
@@ -1144,7 +1182,7 @@ def main():
             "        t == TILE_SPIKE_L || t == TILE_SPIKE_R || t == TILE_ICE || t == TILE_GATE)",
             "        return 2;",
             "    if (t == TILE_STAR_FULL || t == TILE_AMMO_FULL || t == TILE_HEART_FULL ||",
-            "        t == TILE_SPRING || t == TILE_TARGET)",
+            "        t == TILE_SPRING || t == TILE_RAW_SPR_R || t == TILE_RAW_SPR_L || t == TILE_TARGET)",
             "        return 3;",
             "    return 0;",
             "}",
@@ -1244,11 +1282,12 @@ def main():
             "    dst = arena_map;",
             "    r = 0; c = 0;",
             "    while (*rle) {",
-            "        if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();",
+            "        audio_pump_fixed();",
             "        cnt = *rle++;",
             f"        t = {prefix}_char_to_tile(stage, (char)(*rle++));",
             f"        p2 = (t != TILE_EMPTY) ? {prefix}_tile_pal(t) : 0;",
             "        while (cnt-- && r < nrows) {",
+            "            if (!(c & 15)) audio_pump_fixed();",
             "            *dst++ = t;",
             "            if (p2 != 0) {",
             "                if (tall) {",
@@ -1264,7 +1303,7 @@ def main():
             "                adv_attrs[aidx] = (unsigned char)((adv_attrs[aidx] & ~(3 << sh)) | (p2 << sh));",
             "            }",
             "            c++;",
-            "            if (c == ncols) { c = 0; r++; row_off += row_step; dst = arena_map + row_off; if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed(); }",
+            "            if (c == ncols) { c = 0; r++; row_off += row_step; dst = arena_map + row_off; audio_pump_fixed(); }",
             "        }",
             "    }",
         ])
@@ -1274,12 +1313,14 @@ def main():
                 "        unsigned char oc, orow;",
                 "        for (orow = 1; orow < 22; orow++) {",
                 "            unsigned int ro = (unsigned int)orow << 8;",
+                "            audio_pump_fixed();",
                 "            for (oc = (unsigned char)(adv.boss_col + 1); oc < (unsigned char)(adv.boss_col + 31); oc++)",
                 "                arena_map[ro + oc] = TILE_EMPTY;",
                 "        }",
                 "        for (orow = 0; orow < OROCHI_TH; orow++) {",
                 "            unsigned int ro = (unsigned int)(orow + 1) << 8;",
                 "            sr = (unsigned char)(orow + 4);",
+                "            audio_pump_fixed();",
                 "            for (oc = 0; oc < OROCHI_TW; oc++) {",
                 "                c = (unsigned char)(adv.boss_col + 3 + oc);",
                 "                arena_map[ro + c] = orochi_tile_map[orow][oc];",

@@ -129,6 +129,26 @@ def render_archer_16x16(chr_data, pal_idx, facing_left=False):
     return im
 
 
+def render_spring_16x16(kind: str):
+    """Render crisp 16x16 Sonic OAM spring icon (SPR_PAL 0: black, crimson, cream) for Level Editor palette."""
+    tools_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    from spring_tiles import get_spring_grids
+    up_g, right_g, left_g = get_spring_grids()
+    grid = up_g if kind == "spring" else (right_g if kind == "spring_r" else left_g)
+    pal = [None, NES_RGB[0x0F], NES_RGB[0x16], NES_RGB[0x37]]
+    im = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    px = im.load()
+    for y in range(16):
+        for x in range(16):
+            v = grid[y][x]
+            if v:
+                r, g, b = pal[v]
+                px[x, y] = (r, g, b, 255)
+    return im
+
+
 def main():
     with open(CHR_PATH, "rb") as f:
         chr_data = f.read()
@@ -138,26 +158,85 @@ def main():
     os.makedirs(OUT_SPRITES, exist_ok=True)
     os.makedirs(OUT_THEMES, exist_ok=True)
 
+    spring_ids = {"spring", "spring_r", "spring_l"}
+    spring_imgs = {sid: render_spring_16x16(sid) for sid in spring_ids}
+
     # Classic PT0 bank 0 tiles (opaque fallback + transparent sky for live sky tinting)
     for tile in TILES:
-        render_bg_tile(chr_data, 0, tile["pt0"], BG_PALETTES[tile["pal"]], transparent_bg=False).save(
-            os.path.join(OUT_TILES, f"{tile['id']}.png")
-        )
+        if tile["id"] in spring_imgs:
+            spring_imgs[tile["id"]].save(os.path.join(OUT_TILES, f"{tile['id']}.png"))
+        else:
+            render_bg_tile(chr_data, 0, tile["pt0"], BG_PALETTES[tile["pal"]], transparent_bg=False).save(
+                os.path.join(OUT_TILES, f"{tile['id']}.png")
+            )
 
     render_bg_tile(chr_data, 0, 0x02, BG_PALETTES[0]).save(os.path.join(OUT_TILES, "divider.png"))
     render_bg_tile(chr_data, 0, 0x06, BG_PALETTES[3]).save(os.path.join(OUT_TILES, "star_full.png"))
     render_bg_tile(chr_data, 0, 0x04, BG_PALETTES[3]).save(os.path.join(OUT_TILES, "ammo_full.png"))
 
     # Per-theme transparent-sky tiles + scenic background stamps (with 3-step parallax frames!)
+    # For custom Bank-12 auto-skinned tilesets (chr0 >= 48 with roleBounds[0] > 0x60), map core
+    # terrain palette icons to their actual skinned CHR slots & subpalettes (matching adv_skin_ice_b12).
+    custom_skin_tile_map = {
+        "stone_top": (0x60, 1),
+        "stone":     (0x64, 2),
+        "wood":      (0x64, 2),
+        "pillar":    (0x64, 2),
+        "bridge":    (0x6D, 0),
+        "cracked":   (0x69, 2),
+        "crumble":   (0x0D, 3),
+        "ice":       (0x0E, 1),
+        "spring":    (0x0F, 3),
+        "spike_up":  (0x8B, 1),
+        "spike_dn":  (0x8C, 1),
+        "spike_l":   (0x0B, 1),
+        "spike_r":   (0x0C, 1),
+        "portal":    (0x17, 0),
+    }
+    simple_skin_tile_map = {
+        "stone_top": (0x60, 2),
+        "stone":     (0x62, 2),
+        "wood":      (0x62, 2),
+        "pillar":    (0x62, 2),
+        "bridge":    (0x6D, 2),
+        "cracked":   (0x69, 2),
+        "crumble":   (0x0D, 2),
+        "ice":       (0x0E, 0),
+        "spring":    (0x0F, 3),
+        "spike_up":  (0x8B, 0),
+        "spike_dn":  (0x8C, 0),
+        "spike_l":   (0x0B, 0),
+        "spike_r":   (0x0C, 0),
+        "portal":    (0x17, 0),
+    }
+    bank0_glyph_ids = {"sw_target", "drill_sw", "locked_door"}
     fuji_maps = load_fuji_maps()
     stamp_png_cnt = 0
     for theme in BG_THEMES:
         tid = theme["id"]
         bank0 = theme["chr0"]
+        rb = theme.get("roleBounds")
+        use_custom_skin = bool(theme.get("custom") and bank0 >= 48 and isinstance(rb, list) and len(rb) >= 1 and rb[0] > 0x60)
+        skin_map = simple_skin_tile_map if bank0 >= 58 else custom_skin_tile_map
         t_tiles_dir = os.path.join(OUT_THEMES, tid, "tiles")
         os.makedirs(t_tiles_dir, exist_ok=True)
         for tile in TILES:
-            render_bg_tile(chr_data, bank0, tile["pt0"], theme["palettes"][tile["pal"]], transparent_bg=True).save(
+            if tile["id"] in spring_imgs:
+                spring_imgs[tile["id"]].save(os.path.join(t_tiles_dir, f"{tile['id']}.png"))
+                continue
+            if use_custom_skin and tile["id"] in skin_map:
+                slot_idx, pal_idx = skin_map[tile["id"]]
+            else:
+                slot_idx, pal_idx = tile["pt0"], tile["pal"]
+            src_bank = bank0
+            if use_custom_skin and tile["id"] in bank0_glyph_ids:
+                src_bank = 0
+            elif slot_idx != 0x00:
+                base_off = src_bank * 4096 + slot_idx * 16
+                if not any(chr_data[base_off : base_off + 16]):
+                    src_bank = 0
+                    slot_idx = tile["pt0"]
+            render_bg_tile(chr_data, src_bank, slot_idx, theme["palettes"][pal_idx], transparent_bg=True).save(
                 os.path.join(t_tiles_dir, f"{tile['id']}.png")
             )
         if theme["hasScenery"]:

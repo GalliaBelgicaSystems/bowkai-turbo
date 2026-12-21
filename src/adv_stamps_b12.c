@@ -26,7 +26,7 @@ static const unsigned char b12_qval[16] = {
     0x03, 0x0C, 0x30, 0xC0
 };
 
-#define B12_IS_ICE_GND(x) (((x) >= 0x60 && (x) <= 0x66) || (x) == TILE_ICE)
+#define B12_IS_ICE_GND(x) (((x) >= 0x60 && (x) <= 0x67) || (x) == TILE_ICE)
 #define B12_SET_ROW_AP(rw) do { \
     b12_sr = (unsigned char)((rw) + ARENA_ROW_OFF); \
     if (b12_tall) { while (b12_sr >= 30) b12_sr = (unsigned char)(b12_sr - 30); } \
@@ -113,18 +113,26 @@ static void b12_stamp_tbl(const unsigned char *tbl, unsigned char r0, unsigned c
 }
 
 static const unsigned char b12_cls[32] = {
-    0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 7, 7, 8, 8, 8, /* 0x00..0x0F: 0x0B/C=spike_lr(7), 0x0D/E/F=celeste(8) */
+    0, 0, 0, 0, 0, 8, 0, 8,  0, 0, 0, 7, 7, 8, 8, 8, /* 0x00..0x0F: 0x05/0x07/0x0F=springs(8), 0x0B/C=spike_lr(7), 0x0D/E=celeste(8) */
     1, 2, 2, 3, 5, 6, 2, 8,  4, 1, 2, 1, 2, 1, 2, 6  /* 0x10..0x1F: top(1), fill(2), bridge(3), crack(4), spkU(5), spkD/icicle(6), portal(8) */
 };
 
 static void b12_stamp_torii_chk(unsigned int cx_px, unsigned int cy_px, unsigned char rows, unsigned char cols);
 
-/* Procedural Custom-Biome Auto-Skinner (Bank 51 Ice Stages 4-6 & Bank 52 Hell Stages 7-9):
+/* Procedural Custom-Biome Auto-Skinner (Bank 48/50/51/52/53/58/59):
    Fast row-pointer pass skinning RLE terrain with custom ground/masonry/one-way platforms/
-   breakable blocks/spikes, auto-placing 45-deg slopes (0x8D '/' & 0x8E '\'), and stamping
-   Mt. Fuji/volcano, distant mountains, pagodas, trees, cabins, and Torii gates. */
-static void adv_skin_ice_b12(void) {
+   breakable blocks/spikes, auto-placing 45-deg slopes (0x8D '/' & 0x8E '\'), and (when
+   flags & 2) stamping scenery + Torii checkpoint gates.
+   When (flags & 4), applies Bank 58/59 japan_simple / japan_simple_spider rules:
+   Pal 2 cobblestone (#/%) + wooden bridge (-), Pal 0 steel spikes, Pal 2 slopes,
+   and Sakura Cherry Tree-only Pass 3 scenery. */
+static void adv_skin_ice_b12(unsigned char flags) {
     unsigned char t, lt, rt, cls, pal, lpal, cols = adv.cols, rows = adv.rows;
+    unsigned char do_scenery = (unsigned char)(flags & 2);
+    unsigned char is_simple = (unsigned char)(flags & 4);
+    unsigned char is_ice = (unsigned char)(adv_custom_chr & 4);
+    unsigned char is_hell = (unsigned char)(adv_custom_chr & 8);
+    unsigned char is_para = (unsigned char)(adv_custom_chr & 16);
     /* Preserve giant BG boss chambers (Stage 7 Gashadokuro & Stage 8 Yamata-no-Orochi) */
     unsigned char skin_cols = (!adv.has_portal && (adv.stage == 6 || adv.stage == 7) && adv.boss_col < cols)
                               ? adv.boss_col : cols;
@@ -132,7 +140,7 @@ static void adv_skin_ice_b12(void) {
     b12_tall = (rows > 26);
     b12_stride = b12_tall ? ((cols > 96) ? 128U : ((cols > 64) ? 96U : 64U)) : 256U;
 
-    /* Pass 1: Convert base tiles to Bank 51/52 tiles + 4-role biome palettes */
+    /* Pass 1: Convert base tiles to custom bank tiles + 4-role biome palettes */
     adv_b13_mask = 0;
     b12_rp = arena_map;
     for (b12_rw = 0; b12_rw < rows; b12_rw++) {
@@ -145,29 +153,68 @@ static void adv_skin_ice_b12(void) {
         lpal = 0xFF;
         lt = TILE_STONE;
         for (b12_c = 0; b12_c < skin_cols; b12_c++) {
+            if (!(b12_c & 31)) audio_pump_fixed();
             t = b12_rp[b12_c];
             if (!t) { lt = 0; lpal = 0xFF; continue; }
+            if (t == TILE_TARGET || t == TILE_GATE) {
+                b12_rp[b12_c] = (t == TILE_TARGET) ? TILE_DRILL_SW : TILE_DRILL_DOOR;
+                adv_b13_mask |= 1;
+                lt = b12_rp[b12_c];
+                pal = is_para ? 4 : 12; /* Pal 3 vermilion/gold (or Pal 1 gold in Paradise) */
+                B12_PUT_AP(b12_c, pal);
+                lpal = pal;
+                continue;
+            }
             if (t < 32) {
                 cls = b12_cls[t];
                 if (cls == 2) {
-                    b12_rp[b12_c] = (b12_c & 1) ? f1 : f0;
-                    lt = 0x64;
-                    if (b12_c & 1) {
-                        if (lpal == 8) continue;
-                    } else if (odd_sr && b12_rw > 0) {
-                        rt = b12_rp_up[b12_c];
-                        if (rt >= 0x64 && rt <= 0x66) { lpal = 8; continue; }
+                    if (is_simple) {
+                        unsigned char up = (b12_rw > 0) ? b12_rp_up[b12_c] : 0;
+                        if (up == 0x60 || up == 0x61) {
+                            b12_rp[b12_c] = (b12_c & 1) ? 0x63 : 0x62;
+                        } else {
+                            b12_rp[b12_c] = (b12_c & 1) ? 0x61 : 0x60;
+                        }
+                        lt = 0x60;
+                        pal = 8;
+                    } else if (is_ice || is_hell || is_para) {
+                        /* 16x16 crystal ice (B51), magma obsidian (B52), or gilded white marble (B53), Pal 1 */
+                        b12_rp[b12_c] = (b12_rw & 1) ? ((b12_c & 1) ? 0x67 : 0x66)
+                                                     : ((b12_c & 1) ? 0x65 : 0x64);
+                        lt = 0x64;
+                        pal = 4;
+                        if (b12_c & 1) {
+                            if (lpal == 4) continue;
+                        } else if (odd_sr && b12_rw > 0) {
+                            rt = b12_rp_up[b12_c];
+                            if (rt >= 0x60 && rt <= 0x67) { lpal = 4; continue; }
+                        }
+                    } else {
+                        b12_rp[b12_c] = (b12_c & 1) ? f1 : f0;
+                        lt = 0x64;
+                        pal = 8;
+                        if (b12_c & 1) {
+                            if (lpal == 8) continue;
+                        } else if (odd_sr && b12_rw > 0) {
+                            rt = b12_rp_up[b12_c];
+                            if (rt >= 0x64 && rt <= 0x66) { lpal = 8; continue; }
+                        }
                     }
-                    pal = 8;
                 } else if (cls == 1) {
                     if (b12_rw < r_top_min) r_top_min = b12_rw;
                     if (b12_rw > r_top_max) r_top_max = b12_rw;
-                    rt = (b12_c + 1 < skin_cols) ? b12_rp[b12_c + 1] : TILE_STONE;
-                    if (!lt && rt)      b12_rp[b12_c] = 0x62;
-                    else if (!rt && lt) b12_rp[b12_c] = 0x63;
-                    else                b12_rp[b12_c] = (b12_c & 1) ? 0x61 : 0x60;
-                    lt = 0x60;
-                    pal = 4;
+                    if (is_simple) {
+                        b12_rp[b12_c] = (b12_c & 1) ? 0x61 : 0x60;
+                        lt = 0x60;
+                        pal = 8;
+                    } else {
+                        rt = (b12_c + 1 < skin_cols) ? b12_rp[b12_c + 1] : TILE_STONE;
+                        if (!lt && rt)      b12_rp[b12_c] = 0x62;
+                        else if (!rt && lt) b12_rp[b12_c] = 0x63;
+                        else                b12_rp[b12_c] = (b12_c & 1) ? 0x61 : 0x60;
+                        lt = 0x60;
+                        pal = 4;
+                    }
                 } else if (cls == 3) {
                     rt = (b12_c + 1 < skin_cols) ? b12_rp[b12_c + 1] : 0;
                     if (lt < 0x6D || lt > 0x70) {
@@ -179,32 +226,82 @@ static void adv_skin_ice_b12(void) {
                     }
                     b12_rp[b12_c] = (unsigned char)(0x6D + b12_t0);
                     lt = b12_rp[b12_c];
-                    pal = 0;
-                    if ((unsigned char)(b12_rw + 1) < rows && !b12_rp_dn[b12_c]) {
-                        b12_rp_dn[b12_c] = (unsigned char)(0xAE + b12_t0);
-                        b12_set_attr_rc((unsigned char)(b12_rw + 1), b12_c, 0);
+                    pal = is_ice ? 12 : (is_simple ? 8 : (is_para ? 4 : 0));
+                    if (!is_simple && (unsigned char)(b12_rw + 1) < rows && !b12_rp_dn[b12_c]) {
+                        if ((!is_ice && !is_hell && !is_para) || !odd_sr || (unsigned char)(b12_rw + 2) >= rows || !*(b12_rp_dn + b12_stride + b12_c)) {
+                            b12_rp_dn[b12_c] = (unsigned char)(0xAE + b12_t0);
+                            b12_set_attr_rc((unsigned char)(b12_rw + 1), b12_c, pal);
+                        }
                     }
                 } else if (cls == 4) {
                     b12_rp[b12_c] = (b12_rw & 1) ? ((b12_c & 1) ? 0x6C : 0x6B)
                                                  : ((b12_c & 1) ? 0x6A : 0x69);
                     lt = 0x69;
-                    pal = 8;
+                    pal = is_ice ? 12 : (is_hell ? 0 : (is_para ? 4 : 8));
                 } else if (cls == 5) {
-                    b12_rp[b12_c] = 0x8B;
-                    lt = 0x8B;
-                    pal = 4;
+                    if (is_hell && b12_rw == (unsigned char)(rows - 1)) {
+                        /* Pit-bottom spikes in Hell Biome become actual lethal Boiling Molten Lava hazards (0x83..0x84, Pal 3)! */
+                        b12_rp[b12_c] = (b12_c & 1) ? 0x84 : 0x83;
+                        lt = 0x83;
+                        pal = 12;
+                    } else if (is_para && (b12_rw == (unsigned char)(rows - 1) ||
+                               (b12_c > 0 && (b12_rp[b12_c - 1] == 0x83 || b12_rp[b12_c - 1] == 0x84)) ||
+                               (b12_c + 1 < skin_cols && b12_rp[b12_c + 1] == TILE_SPIKE_UP))) {
+                        /* Pit-bottom & multi-tile floor hazard troughs in Heaven/Paradise become animated Boiling Liquid Gold Lava (0x83..0x84, Pal 1)! */
+                        b12_rp[b12_c] = (b12_c & 1) ? 0x84 : 0x83;
+                        lt = 0x83;
+                        pal = 4;
+                    } else {
+                        b12_rp[b12_c] = 0x8B;
+                        lt = 0x8B;
+                        pal = is_simple ? 0 : 4;
+                    }
                 } else if (cls == 6) {
                     b12_rp[b12_c] = 0x8C;
                     adv_b13_mask |= 0x80;
                     lt = 0x8C;
-                    pal = 4;
+                    pal = is_simple ? 0 : 4;
                 } else if (cls == 7) {
                     lt = t;
-                    pal = 4;
+                    pal = is_simple ? 0 : 4;
                 } else if (cls == 8) {
                     if (t != TILE_PORTAL) adv_b13_mask |= 1;
                     lt = t;
-                    pal = 0;
+                    if ((is_simple || ((is_ice || is_hell || is_para) && !b12_tall)) && t == TILE_PORTAL) {
+                        if (!adv.boss_x) {
+                            adv.boss_x = (unsigned int)b12_c << 3;
+                            adv.boss_y = ((unsigned int)b12_rw << 3) + ARENA_Y_TOP;
+                        }
+                        pal = (is_hell || is_para) ? 4 : 0; /* Seamless backdrop behind 4-sprite OAM spinning vortex! */
+                    } else if (b12_tall && t == TILE_PORTAL) {
+                        /* Tall Zone-0 RLE places a single 'O' at floor-2; expand to a 2x2 floor-flush glowing portal! */
+                        if ((unsigned char)(b12_rw + 1) < rows && (unsigned char)(b12_c + 1) < skin_cols && !b12_rp_dn[b12_c]) {
+                            b12_rp[b12_c + 1] = TILE_PORTAL;
+                            b12_rp_dn[b12_c] = TILE_PORTAL;
+                            b12_rp_dn[b12_c + 1] = TILE_PORTAL;
+                        }
+                        pal = 4; /* Bright Pal 1 glow on Ice/Hell/Paradise tall stages */
+                    } else if ((is_simple || is_ice || is_hell || is_para) &&
+                               (t == TILE_SPRING || t == TILE_RAW_SPR_R || t == TILE_RAW_SPR_L)) {
+                        if (is_ice && t == TILE_SPRING && (unsigned char)(b12_rw + 1) < rows && !b12_rp_dn[b12_c]) {
+                            /* Legacy Ice wall-mounted spring (air below): convert to 16x16 horizontal spring facing away from wall! */
+                            rt = (b12_c + 1 < skin_cols) ? b12_rp[b12_c + 1] : 0;
+                            if ((rt < 32 && (b12_cls[rt] == 1 || b12_cls[rt] == 2)) || (rt >= 0x60 && rt <= 0x68)) {
+                                b12_rp[b12_c] = TILE_RAW_SPR_L;
+                                lt = TILE_RAW_SPR_L;
+                            } else if (lt == 0x60 || lt == 0x64) {
+                                b12_rp[b12_c] = TILE_RAW_SPR_R;
+                                lt = TILE_RAW_SPR_R;
+                            }
+                        }
+                        pal = is_para ? 8 : 12; /* Pal 2 Golden Spring in Paradise; Pal 3 in Simple/Ice/Hell */
+                    } else if (is_para) {
+                        pal = 4; /* Pal 1: Golden-White Crystal Ice, Cloud-Gold Crumble & Portal (ZERO terrain bleeds!) */
+                    } else if (is_ice || is_hell) {
+                        pal = (t == TILE_CRUMBLE) ? 12 : ((t == TILE_ICE || (is_hell && t == TILE_PORTAL)) ? 4 : 0);
+                    } else {
+                        pal = (is_simple && t == TILE_CRUMBLE) ? 8 : 0;
+                    }
                 } else {
                     b12_rp[b12_c] = TILE_EMPTY;
                     lt = 0;
@@ -243,6 +340,7 @@ static void adv_skin_ice_b12(void) {
             b12_rp_dn = b12_rp + b12_stride;
             B12_SET_ROW_AP(b12_rw);
             for (b12_c = 6; b12_c < b12_lim; b12_c++) {
+                if (!(b12_c & 31)) audio_pump_fixed();
                 t = b12_rp_dn[b12_c];
                 if ((t & 0xFC) != 0x60) continue;
                 if (b12_rp[b12_c] || b12_rp_up[b12_c]) continue;
@@ -250,25 +348,31 @@ static void adv_skin_ice_b12(void) {
                 lt = b12_rp[b12_c - 1];
                 if (!lt && B12_IS_ICE_GND(rt) && !b12_rp_up[b12_c + 1]) {
                     b12_rp[b12_c] = 0x8D; /* upward_slope '/' */
-                    B12_PUT_AP(b12_c, 4);
+                    B12_PUT_AP(b12_c, is_simple ? 8 : 4);
                 } else if (!rt && B12_IS_ICE_GND(lt) && !b12_rp_up[b12_c - 1]) {
                     b12_rp[b12_c] = 0x8E; /* downward_slope '\' */
-                    B12_PUT_AP(b12_c, 4);
+                    B12_PUT_AP(b12_c, is_simple ? 8 : 4);
                 }
             }
             b12_rp = b12_rp_dn;
         }
     }
 
-    /* Pass 3: 2x2 attribute-aligned frosted/hellish scenery (grounded Fuji/volcano, distant mountains,
-       pagodas, trees, cabins, Torii; sky clouds are OAM parallax!) */
-    if (!b12_tall) {
+    /* Pass 3: 2x2 attribute-aligned scenery (grounded Fuji/volcano, distant mountains,
+       pagodas, trees, cabins, Torii; sky clouds are OAM parallax!). Skipped when
+       do_scenery == 0 (hand-crafted levels with clean sky / manual bg_stamps). */
+    if (do_scenery && !((is_ice || is_hell || is_para) && !b12_tall)) {
+    if (!b12_tall && !is_simple) {
         unsigned char c_end = (b12_lim > 12) ? (unsigned char)(b12_lim - 12) : 0;
         if (c_end > 224) c_end = 224;
         for (b12_c = 10; b12_c < c_end; b12_c = (unsigned char)(b12_c + 20)) {
+            audio_pump_fixed();
             if (((b12_c >> 4) & 3) == 1 && b12_rect_clear(14, b12_c, 8, 8)) {
                 b12_stamp_tbl(b12_fuji_cells, 14, b12_c, 0);
-            } else if (b12_rect_clear(20, b12_c, 4, 2)) {
+            } else if (rows > 22 &&
+                       B12_IS_ICE_GND(arena_map[ADV_ROW_OFF(22, rows, cols) + b12_c]) &&
+                       B12_IS_ICE_GND(arena_map[ADV_ROW_OFF(22, rows, cols) + b12_c + 2]) &&
+                       b12_rect_clear(20, b12_c, 4, 2)) {
                 /* Distant snowy/volcanic mountain range along horizon (0xF0/0xF1 peaks + 0xE1 fill) */
                 b12_fl = 2;
                 b12_px = b12_c; b12_py = 20; adv_cst_put_b12(0xF0);
@@ -280,7 +384,7 @@ static void adv_skin_ice_b12(void) {
             }
         }
     }
-    if (r_top_min <= r_top_max) {
+    if (!is_para && r_top_min <= r_top_max) {
         unsigned char c_end = (b12_lim > 8) ? (unsigned char)(b12_lim - 8) : 0;
         unsigned char r_s3 = (r_top_min >= 7) ? (unsigned char)(r_top_min | 1) : 7;
         unsigned char r_end = (r_top_max + 1 < rows - 2) ? (unsigned char)(r_top_max + 1) : (unsigned char)(rows - 2);
@@ -289,13 +393,42 @@ static void adv_skin_ice_b12(void) {
         for (b12_c = 12; b12_c < c_end; b12_c = (unsigned char)(b12_c + c_step)) {
             unsigned char c2 = (unsigned char)(b12_c & 0xFE);
             unsigned char kind = (unsigned char)((c2 >> 3) & 3);
+            audio_pump_fixed();
             b12_rp = arena_map + ADV_ROW_OFF(r_s3, rows, cols);
             for (b12_rw = r_s3; b12_rw < r_end; b12_rw = (unsigned char)(b12_rw + 2)) {
+                audio_pump_fixed();
                 if (B12_IS_ICE_GND(b12_rp[c2]) &&
                     B12_IS_ICE_GND(b12_rp[c2 + 1]) &&
                     B12_IS_ICE_GND(b12_rp[c2 + 2]) &&
                     B12_IS_ICE_GND(b12_rp[c2 + 3])) {
-                    if (kind == 0 && b12_rect_clear((unsigned char)(b12_rw - 4), c2, 4, 4)) {
+                    if (is_simple) {
+                        if ((kind == 0 || kind == 2) && b12_rect_clear((unsigned char)(b12_rw - 4), c2, 4, 4)) {
+                            b12_stamp_tbl(b12_tree_cells, (unsigned char)(b12_rw - 4), c2, 3);
+                            break;
+                        }
+                    } else if (is_ice || is_hell) {
+                        /* Tall Ice (Pal 0) or Tall Hell (Pal 1): Sakura/Fire Tree, Snow/Burning Pagoda+Village, Snow Alps/Volcanoes */
+                        unsigned char spal = is_hell ? 1 : 0;
+                        if (kind == 0 && b12_rect_clear((unsigned char)(b12_rw - 4), c2, 4, 4)) {
+                            b12_stamp_tbl(b12_tree_cells, (unsigned char)(b12_rw - 4), c2, spal);
+                            break;
+                        } else if ((kind == 1 || kind == 2) && b12_rect_clear((unsigned char)(b12_rw - 2), c2, 4, 2)) {
+                            b12_fl = spal;
+                            b12_px = (unsigned char)(c2 + 1); b12_py = (unsigned char)(b12_rw - 2); adv_cst_put_b12(0xFE);
+                            b12_px = c2; b12_py = (unsigned char)(b12_rw - 1); adv_cst_put_b12(0xEC);
+                            b12_px++; adv_cst_put_b12(0xFF);
+                            b12_px++; adv_cst_put_b12(0xEE);
+                            b12_px++; adv_cst_put_b12(0xED);
+                            break;
+                        } else if (b12_rect_clear((unsigned char)(b12_rw - 2), c2, 4, 2)) {
+                            b12_fl = spal;
+                            b12_px = c2; b12_py = (unsigned char)(b12_rw - 1); adv_cst_put_b12(0xFC);
+                            b12_px++; adv_cst_put_b12(0xFA);
+                            b12_px++; adv_cst_put_b12(0xFB);
+                            b12_px++; adv_cst_put_b12(0xFD);
+                            break;
+                        }
+                    } else if (kind == 0 && b12_rect_clear((unsigned char)(b12_rw - 4), c2, 4, 4)) {
                         b12_stamp_tbl(b12_tree_cells, (unsigned char)(b12_rw - 4), c2, 3);
                         break;
                     } else if (kind == 1 && b12_rect_clear((unsigned char)(b12_rw - 2), c2, 4, 2)) {
@@ -325,11 +458,13 @@ static void adv_skin_ice_b12(void) {
             }
         }
     }
+    }
 
     /* Pass 4: Stamp Torii Checkpoint gates at chk1, chk2, chk3 (with blinking lantern cell at center-base) */
     b12_stamp_torii_chk(adv.chk_x, adv.chk_y, rows, cols);
     b12_stamp_torii_chk(adv.chk2_x, adv.chk2_y, rows, cols);
     b12_stamp_torii_chk(adv_chk3_x, adv_chk3_y, rows, cols);
+    /* Pass 5 (Tall Paradise Scenery) now runs in BANK14 via adv_paint_biome_horizon_b14() */
 }
 
 static void b12_stamp_torii_chk(unsigned int cx_px, unsigned int cy_px, unsigned char rows, unsigned char cols) {
@@ -341,7 +476,7 @@ static void b12_stamp_torii_chk(unsigned int cx_px, unsigned int cy_px, unsigned
     if (cc < 1 || cc + 1 >= cols || fr < 3 || fr >= rows) return;
     c0 = (unsigned char)(cc - 1);
     r0 = (unsigned char)(fr - 3);
-    b12_fl = 3;
+    b12_fl = (adv_custom_chr & 16) ? 2 : 3;
     while (*tbl != 255) {
         b12_px = (unsigned char)(c0 + tbl[0]);
         b12_py = (unsigned char)(r0 + tbl[1]);
@@ -359,43 +494,89 @@ static void b12_stamp_torii_chk(unsigned int cx_px, unsigned int cy_px, unsigned
     }
 }
 
+/* Bank 51/52/58/59 flat-stage horizon panoramas are painted in BANK13 (adv_b13_dispatch(4)) from adv_decode.c */
+
+/* Collect raw spring markers (S=0x0F Up, }=0x05 Right, {=0x07 Left) into 16x16 OAM springs and clear BG markers. */
+static void b12_collect_springs(void) {
+    unsigned char rows = adv.rows, cols = adv.cols, tv, c0, r0, dir;
+    b13_spr_cnt = 0;
+    for (b12_rw = 0; b12_rw < rows; b12_rw++) {
+        b12_rp = arena_map + ADV_ROW_OFF(b12_rw, rows, cols);
+        for (b12_c = 0; b12_c < cols; b12_c++) {
+            if (!(b12_c & 31)) audio_pump_fixed();
+            tv = b12_rp[b12_c];
+            if (tv != TILE_SPRING && tv != TILE_RAW_SPR_R && tv != TILE_RAW_SPR_L) continue;
+            b12_rp[b12_c] = TILE_EMPTY;
+            if ((unsigned char)(b12_c + 1) < cols && b12_rp[b12_c + 1] == tv) b12_rp[b12_c + 1] = TILE_EMPTY;
+            if (b13_spr_cnt >= MAX_B13_SPRINGS) continue;
+            r0 = (b12_rw > 0) ? (unsigned char)(b12_rw - 1) : 0;
+            if (tv == TILE_RAW_SPR_L) {
+                dir = 3;
+                if ((unsigned char)(b12_c + 1) < cols && adv_tile_col_fast(b12_rp[b12_c + 1]) >= COL_SOLID && b12_c > 0) {
+                    c0 = (unsigned char)(b12_c - 1);
+                } else {
+                    c0 = ((unsigned char)(b12_c + 1) < cols) ? b12_c : ((b12_c > 0) ? (unsigned char)(b12_c - 1) : 0);
+                }
+            } else {
+                dir = (tv == TILE_RAW_SPR_R) ? 2 : 1;
+                if ((unsigned char)(b12_c + 1) < cols && adv_tile_col_fast(b12_rp[b12_c + 1]) < COL_SOLID) {
+                    c0 = b12_c;
+                } else {
+                    c0 = (b12_c > 0) ? (unsigned char)(b12_c - 1) : 0;
+                }
+            }
+            b13_spr_c[b13_spr_cnt] = c0;
+            b13_spr_r[b13_spr_cnt] = r0;
+            b13_spr_d[b13_spr_cnt] = dir;
+            b13_spr_cnt++;
+        }
+    }
+    if (b13_spr_cnt) adv_b13_mask |= 0x01;
+}
+
 void adv_apply_custom_stamps_b12(void) {
+    unsigned char slot;
     brk_active = 0;
+    b13_spr_cnt = 0;
     for (b12_i = 0; b12_i < MAX_BRK_DEBRIS; b12_i++) brk_vy[b12_i] = 127;
     if (adv.stage >= ADV_STAGE_COUNT) return;
-    b12_op = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
-    b12_off = adv_cst_off[b12_op];
-    if (!b12_off) {
-        if (adv_custom_chr) adv_skin_ice_b12();
-        return;
-    }
     adv_b13_mask = 0;
-    b12_tall = (adv.rows > 26);
-    b12_sh = b12_tall ? ((adv.cols > 64) ? 7 : 6) : 8;
-    for (;;) {
-        b12_op = adv_cst_stream[b12_off++];
-        if (!b12_op) break;
-        b12_px = adv_cst_stream[b12_off++];
-        b12_py = adv_cst_stream[b12_off++];
-        b12_fl = adv_cst_stream[b12_off++];
-        if (b12_op & 0x80) {
-            b12_cnt = (unsigned int)(b12_op & 0x7F);
-            b12_t0 = adv_cst_stream[b12_off++];
-            b12_t1 = adv_cst_stream[b12_off++];
-            while (b12_cnt--) {
-                adv_cst_put_b12(b12_t0);
-                b12_px++;
-                adv_cst_put_b12(b12_t1);
-                b12_px++;
-            }
-        } else {
-            b12_cnt = (unsigned int)b12_op;
-            while (b12_cnt--) {
-                adv_cst_put_b12(adv_cst_stream[b12_off++]);
-                b12_px++;
+    slot = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
+    if (adv_custom_chr && (adv_skin_ov[slot] & 1)) {
+        adv_skin_ice_b12(adv_skin_ov[slot]);
+    }
+    b12_off = adv_cst_off[slot];
+    if (b12_off) {
+        b12_tall = (adv.rows > 26);
+        b12_sh = b12_tall ? ((adv.cols > 64) ? 7 : 6) : 8;
+        for (;;) {
+            audio_pump_fixed();
+            b12_op = adv_cst_stream[b12_off++];
+            if (!b12_op) break;
+            b12_px = adv_cst_stream[b12_off++];
+            b12_py = adv_cst_stream[b12_off++];
+            b12_fl = adv_cst_stream[b12_off++];
+            if (b12_op & 0x80) {
+                b12_cnt = (unsigned int)(b12_op & 0x7F);
+                b12_t0 = adv_cst_stream[b12_off++];
+                b12_t1 = adv_cst_stream[b12_off++];
+                while (b12_cnt--) {
+                    adv_cst_put_b12(b12_t0);
+                    b12_px++;
+                    adv_cst_put_b12(b12_t1);
+                    b12_px++;
+                }
+            } else {
+                b12_cnt = (unsigned int)b12_op;
+                while (b12_cnt--) {
+                    adv_cst_put_b12(adv_cst_stream[b12_off++]);
+                    b12_px++;
+                }
             }
         }
     }
+    b12_collect_springs();
+    zp_tmp = (unsigned char)(adv_skin_ov[slot] & 2);
 }
 
 /* ==========================================================================

@@ -631,22 +631,26 @@ void smoke_step_oam_b3(void) {
                 static const unsigned char r_px[5] = { 44, 76, 124, 172, 188 };
                 static const unsigned char r_py[5] = { 212, 188, 212, 188, 212 };
                 static const unsigned char r_pt[5] = {
-                    SPR_PUP_BOMB, SPR_PUP_BOLT, SPR_PUP_RICOCHET, SPR_PUP_DRILL, SPR_PUP_BRAMBLE
+                    SPR_BOMB_V0, SPR_BOLT_V, SPR_PRISM_V, SPR_DRILL_V, 0x6C
                 };
                 static const unsigned char r_pp[5] = { 0, 3, 1, 3, 2 };
                 i = (frame_cnt & 8) ? 1 : 0;
                 for (k = 0; k < 5; k++) {
-                    if (spr_idx < 252) {
+                    if (spr_idx < 248) {
+                        unsigned char sy = (unsigned char)(r_py[k] - i);
                         zp_sx = r_px[k];
-                        zp_sy = (unsigned char)(r_py[k] - i);
-                        zp_st = r_pt[k];
+                        zp_sy = sy;
+                        zp_st = SPR_ARR_TAIL_V;
                         zp_sa = r_pp[k];
+                        fast_spr();
+                        zp_sy = (unsigned char)(sy - 8);
+                        zp_st = (unsigned char)(r_pt[k] | ((k == 0) ? i : 0));
                         fast_spr();
                     }
                     /* Highlight currently equipped arrow upgrade with a pulsing aim marker above it */
                     if (p_arrtype[0] == (unsigned char)(k + 1) && (frame_cnt & 4) && spr_idx < 252) {
                         zp_sx = r_px[k];
-                        zp_sy = (unsigned char)(r_py[k] - 10);
+                        zp_sy = (unsigned char)(r_py[k] - 18);
                         zp_st = SPR_AIM_DOT;
                         zp_sa = r_pp[k];
                         fast_spr();

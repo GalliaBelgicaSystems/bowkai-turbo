@@ -64,6 +64,8 @@ static unsigned char u_char_to_tile(unsigned char stage, char ch) {
         case 'C': return TILE_CRUMBLE;
         case 'I': return TILE_ICE;
         case 'S': return TILE_SPRING;
+        case '}': return TILE_RAW_SPR_R;
+        case '{': return TILE_RAW_SPR_L;
         case 'G': return TILE_TARGET;
         case 'D': return TILE_GATE;
         case 'd': return TILE_GATE_OPEN;
@@ -99,7 +101,7 @@ static unsigned char u_tile_pal(unsigned char t) {
         t == TILE_SPIKE_L || t == TILE_SPIKE_R || t == TILE_ICE || t == TILE_GATE)
         return 2;
     if (t == TILE_STAR_FULL || t == TILE_AMMO_FULL || t == TILE_HEART_FULL ||
-        t == TILE_SPRING || t == TILE_TARGET)
+        t == TILE_SPRING || t == TILE_RAW_SPR_R || t == TILE_RAW_SPR_L || t == TILE_TARGET)
         return 3;
     return 0;
 }
@@ -178,7 +180,7 @@ void adv_decode_bank4(unsigned char stage) {
         unsigned char *row_ap = adv_attrs;
         row_qhi = (unsigned char)(ARENA_ROW_OFF & 2);
         while (*rle) {
-            if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
+            audio_pump_fixed();
             cnt = *rle++;
             t = u_char_to_tile(stage, (char)(*rle++));
             p2 = (t != TILE_EMPTY) ? u_tile_pal(t) : 0;
@@ -199,7 +201,7 @@ void adv_decode_bank4(unsigned char stage) {
                             row_qhi = (unsigned char)(sr & 2);
                             row_ap = adv_attrs + (((unsigned int)(sr >> 2)) << 6);
                         }
-                        if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
+                        audio_pump_fixed();
                     }
                 }
             } else if (!tall) {
@@ -217,12 +219,13 @@ void adv_decode_bank4(unsigned char stage) {
                         sr = (unsigned char)(r + ARENA_ROW_OFF);
                         row_qhi = (unsigned char)(sr & 2);
                         row_ap = adv_attrs + (((unsigned int)(sr >> 2)) << 6);
-                        if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
+                        audio_pump_fixed();
                     }
                 }
             } else {
                 pv = &u_q_val[p2 << 2];
                 while (cnt-- && r < nrows) {
+                    if (!(c & 15)) audio_pump_fixed();
                     *dst++ = t;
                     sr = (unsigned char)((r + ARENA_ROW_OFF) % 30);
                     q = (unsigned char)((sr & 2) | ((c & 2) >> 1));
@@ -239,7 +242,7 @@ void adv_decode_bank4(unsigned char stage) {
                         c = 0; r++;
                         row_off += row_step;
                         dst = arena_map + row_off;
-                        if (bgm_pumping && nmi_last != nmi_cnt) audio_pump_fixed();
+                        audio_pump_fixed();
                     }
                 }
             }
@@ -250,6 +253,7 @@ void adv_decode_bank4(unsigned char stage) {
         unsigned char oc, orow;
         for (orow = 1; orow < 22; orow++) {
             unsigned int ro = (unsigned int)orow << 8;
+            audio_pump_fixed();
             for (oc = (unsigned char)(adv.boss_col + 1); oc < (unsigned char)(adv.boss_col + 31); oc++) {
                 arena_map[ro + oc] = TILE_EMPTY;
             }
@@ -257,6 +261,7 @@ void adv_decode_bank4(unsigned char stage) {
         for (orow = 0; orow < GASHA_TH; orow++) {
             unsigned int ro = (unsigned int)(orow + 1) << 8;
             sr = (unsigned char)(orow + 4);
+            audio_pump_fixed();
             for (oc = 0; oc < GASHA_TW; oc++) {
                 c = (unsigned char)(adv.boss_col + 18 + oc);
                 arena_map[ro + c] = gasha_tile_map[orow][oc];
@@ -264,6 +269,252 @@ void adv_decode_bank4(unsigned char stage) {
                 aidx = (((unsigned int)sr >> 2) << 6) | (c >> 2);
                 adv_attrs[aidx] |= (unsigned char)(3 << sh);
             }
+        }
+    }
+}
+
+/* Tall Heaven / Paradise Multi-Deck Scenery (Stages 10-12, placed in BANK4 with 6.6KB free!). */
+#define B4_IS_GND(x) (((x) >= 0x60 && (x) <= 0x67) || (x) == TILE_ICE)
+static const unsigned char b4_qinv[4] = { 0xFC, 0xF3, 0xCF, 0x3F };
+static const unsigned char b4_tbl_pal8[] = {
+    2,0,0xD1, 3,0,0xD2, 4,0,0xD3,
+    0,1,0xD4, 1,1,0xD5, 2,1,0xD6, 3,1,0xD7, 4,1,0xD8, 5,1,0xD9, 6,1,0xDA, 7,1,0xDB,
+    0,2,0xEC, 1,2,0xFF, 2,2,0xFF, 3,2,0xDC, 4,2,0xFF, 5,2,0xFF, 6,2,0xEC, 7,2,0xEE, 255
+};
+static const unsigned char b4_tbl_pal6[] = {
+    1,0,0xD1, 2,0,0xD2, 3,0,0xD3,
+    0,1,0xD5, 1,1,0xD6, 2,1,0xD7, 3,1,0xD8, 4,1,0xD9, 5,1,0xDB,
+    0,2,0xEC, 1,2,0xFF, 2,2,0xDC, 3,2,0xFF, 4,2,0xEC, 5,2,0xEE, 255
+};
+static const unsigned char b4_tbl_pal4[] = {
+    1,0,0xFE,
+    0,1,0xEC, 1,1,0xFF, 2,1,0xEE, 3,1,0xEC, 255
+};
+static const unsigned char b4_tbl_rays[] = {
+    0,1,0xE9, 1,1,0xEA, 1,0,0xE9, 2,0,0xEA, 255
+};
+static const unsigned char b4_tbl_eden4[] = {
+    0,0,0xF2, 1,0,0xF3, 2,0,0xF2, 3,0,0xF3,
+    0,1,0xF4, 1,1,0xF5, 2,1,0xF4, 3,1,0xF5, 255
+};
+static const unsigned char b4_tbl_eden2[] = {
+    0,0,0xF2, 1,0,0xF3, 0,1,0xF4, 1,1,0xF5, 255
+};
+static const unsigned char b4_tbl_mtn6[] = {
+    1,0,0xFA, 2,0,0xFB, 4,0,0xFA,
+    0,1,0xFC, 1,1,0xDD, 2,1,0xDD, 3,1,0xFC, 4,1,0xDD, 5,1,0xFD, 255
+};
+static const unsigned char b4_tbl_mtn4[] = {
+    1,0,0xFA, 2,0,0xFB,
+    0,1,0xFC, 1,1,0xDD, 2,1,0xDD, 3,1,0xFD, 255
+};
+static const unsigned char b4_tbl_cld6[] = {
+    0,0,0xE3, 1,0,0xE4, 2,0,0xE4, 3,0,0xE4, 4,0,0xE4, 5,0,0xE5,
+    0,1,0xE6, 1,1,0xE7, 2,1,0xE7, 3,1,0xE7, 4,1,0xE7, 5,1,0xE8, 255
+};
+static const unsigned char b4_tbl_cld2[] = {
+    0,0,0xE3, 1,0,0xE4, 2,0,0xE4, 3,0,0xE5,
+    0,1,0xE6, 1,1,0xE7, 2,1,0xE7, 3,1,0xE8, 255
+};
+static const unsigned char b4_tbl_rbow6[] = {
+    0,0,0xC9, 1,0,0xCA, 2,0,0xCB, 3,0,0xCC, 4,0,0xCD, 5,0,0xCE,
+    0,1,0xCF, 5,1,0xD0, 255
+};
+static const unsigned char b4_tbl_isle[] = {
+    0,0,0xEB, 1,0,0xEB, 2,0,0xED, 3,0,0xEB, 255
+};
+static const unsigned char b4_tree_cells[] = {
+    0,0,149, 1,0,150, 2,0,151, 3,0,152,
+    0,1,153, 1,1,154, 2,1,155, 3,1,156,
+    0,2,157, 1,2,158, 2,2,159, 3,2,160,
+    1,3,161, 2,3,162, 255
+};
+
+static unsigned char b4_pr, b4_pc, b4_pp, b4_pp3, b4_dx, b4_dy;
+static unsigned int  b4_stride, b4_idx;
+
+static void __fastcall__ b4_set_attr_tall_rc(unsigned char r, unsigned char c, unsigned char pal4) {
+    unsigned char sr = (unsigned char)(r + ARENA_ROW_OFF);
+    unsigned char q;
+    while (sr >= 30) sr = (unsigned char)(sr - 30);
+    q = (unsigned char)((sr & 2) | ((c & 2) >> 1));
+    if (adv.cols > 64) b4_idx = (((unsigned int)(sr >> 2) & 7) << 6) | (c >> 2);
+    else b4_idx = (((unsigned int)(sr >> 2) & 7) << 3) | ((c & 31) >> 2) | ((c & 32) ? 64 : 0);
+    adv_attrs[b4_idx] = (unsigned char)((adv_attrs[b4_idx] & b4_qinv[q]) | u_q_val[pal4 | q]);
+}
+
+static void __fastcall__ b4_p_stamp(const unsigned char *tbl) {
+    unsigned char rr, cc, p;
+    while (*tbl != 255) {
+        cc = (unsigned char)(b4_pc + tbl[0]);
+        rr = (unsigned char)(b4_pr + tbl[1]);
+        b4_idx = ADV_ROW_OFF(rr, adv.rows, adv.cols) + cc;
+        if (arena_map[b4_idx] == TILE_EMPTY) {
+            arena_map[b4_idx] = tbl[2];
+            p = (tbl[1] == 3) ? b4_pp3 : b4_pp;
+            if (p != 0xFF) b4_set_attr_tall_rc(rr, cc, p);
+        }
+        tbl += 3;
+    }
+}
+
+static unsigned char __fastcall__ b4_p_rect(unsigned char r0, unsigned char whp) {
+    unsigned char *p;
+    unsigned char t, w = (unsigned char)(whp >> 4), h = (unsigned char)((whp >> 1) & 7), p1_ok = (unsigned char)(whp & 1);
+    if (r0 < 2 || (unsigned int)r0 + h >= adv.rows || b4_pc < 2 || (unsigned int)b4_pc + w >= adv.cols) return 0;
+    p = arena_map + ADV_ROW_OFF(r0, adv.rows, adv.cols) + b4_pc;
+    for (b4_dy = 0; b4_dy < h; b4_dy++) {
+        for (b4_dx = 0; b4_dx < w; b4_dx++) {
+            t = p[b4_dx];
+            if (t == TILE_EMPTY) continue;
+            if (!p1_ok) return 0;
+            if ((t >= 0x95 && t <= 0xA9) || (t >= 0xE3 && t <= 0xE8) ||
+                t == 0xEB || t == 0xED || (t >= 0xF2 && t <= 0xF5) ||
+                (t >= 0x8F && t <= 0x92) || t == TILE_SPRING) return 0;
+        }
+        p += b4_stride;
+    }
+    return 1;
+}
+
+static unsigned char __fastcall__ b4_p_wrap(unsigned char r0, unsigned char whp) {
+    unsigned char rr = r0, rows = adv.rows;
+    while (rr >= 30) {
+        rr = (unsigned char)(rr - 30);
+        if (!b4_p_rect(rr, whp)) return 0;
+    }
+    rr = r0;
+    while ((unsigned char)(rr + 30) < rows) {
+        rr = (unsigned char)(rr + 30);
+        if (!b4_p_rect(rr, whp)) return 0;
+    }
+    return 1;
+}
+
+static void __fastcall__ b4_p_put(const unsigned char *tbl, unsigned char r0, unsigned char p) {
+    b4_pr = r0; b4_pp = p; b4_pp3 = p;
+    b4_p_stamp(tbl);
+}
+
+#define B4_WHP(w, h, p1) ((unsigned char)(((w) << 4) | ((h) << 1) | (p1)))
+
+void adv_paint_para_tall_b4(void) {
+    unsigned char rows = adv.rows, cols = adv.cols;
+    unsigned char pass, r, c, c_lim, sr, even_sr, kind, wide6, wide8, ok_tree, ok_eden, sk, r_al, w_ok;
+    unsigned char *rp;
+    b4_stride = (cols > 64) ? 128U : 64U;
+    for (pass = 0; pass < 2; pass++) {
+        for (r = 6; (unsigned char)(r + 1) < rows; r++) {
+            audio_pump_fixed();
+            sr = (unsigned char)(r + ARENA_ROW_OFF);
+            while (sr >= 30) sr = (unsigned char)(sr - 30);
+            even_sr = (unsigned char)((sr & 1) == 0);
+            c_lim = (!adv.has_portal && adv.boss_col > 8 && r < 18) ? adv.boss_col : cols;
+            rp = arena_map + ADV_ROW_OFF(r, rows, cols);
+            c = (unsigned char)((4 + ((r & 3) << 1)) & 0xFE);
+            while ((unsigned char)(c + 6) < c_lim) {
+                audio_pump_fixed();
+                b4_pc = c;
+                if (B4_IS_GND(rp[c]) && B4_IS_GND(rp[c + 1]) &&
+                    B4_IS_GND(rp[c + 2]) && B4_IS_GND(rp[c + 3]) &&
+                    b4_p_rect((unsigned char)(r - 2), B4_WHP(4, 2, 0))) {
+                    b4_pc = (unsigned char)(c + 4);
+                    wide6 = (unsigned char)((unsigned char)(c + 8) < c_lim &&
+                            B4_IS_GND(rp[c + 4]) && B4_IS_GND(rp[c + 5]) &&
+                            b4_p_rect((unsigned char)(r - 2), B4_WHP(2, 2, 0)));
+                    b4_pc = (unsigned char)(c + 6);
+                    wide8 = (unsigned char)(wide6 && (unsigned char)(c + 10) < c_lim &&
+                            B4_IS_GND(rp[c + 6]) && B4_IS_GND(rp[c + 7]) &&
+                            b4_p_rect((unsigned char)(r - 2), B4_WHP(2, 2, 0)));
+                    b4_pc = c;
+                    kind = (unsigned char)(((c >> 2) + r) & 3);
+                    if (pass == 0) {
+                        if (kind == 1) {
+                            if (wide8 && b4_p_rect((unsigned char)(r - 3), B4_WHP(8, 3, 0))) {
+                                b4_p_put(b4_tbl_pal8, (unsigned char)(r - 3), 4);
+                                b4_pc = (unsigned char)(c + 4);
+                                if (r >= 7 && b4_p_rect((unsigned char)(r - 5), B4_WHP(3, 2, 0)))
+                                    b4_p_put(b4_tbl_rays, (unsigned char)(r - 5), 4);
+                                c = (unsigned char)(c + 12);
+                            } else if (wide6 && b4_p_rect((unsigned char)(r - 3), B4_WHP(6, 3, 0))) {
+                                b4_p_put(b4_tbl_pal6, (unsigned char)(r - 3), 4);
+                                b4_pc = (unsigned char)(c + 3);
+                                if (r >= 7 && b4_p_rect((unsigned char)(r - 5), B4_WHP(3, 2, 0)))
+                                    b4_p_put(b4_tbl_rays, (unsigned char)(r - 5), 4);
+                                c = (unsigned char)(c + 10);
+                            } else {
+                                b4_p_put(b4_tbl_pal4, (unsigned char)(r - 2), 4);
+                                c = (unsigned char)(c + 8);
+                            }
+                            continue;
+                        } else if (kind == 3) {
+                            b4_p_put(wide6 ? b4_tbl_mtn6 : b4_tbl_mtn4, (unsigned char)(r - 2), 4);
+                            c = (unsigned char)(c + (wide6 ? 10 : 8));
+                            continue;
+                        }
+                    } else {
+                        ok_tree = even_sr
+                            ? (unsigned char)(b4_p_rect((unsigned char)(r - 4), B4_WHP(4, 4, 0)) &&
+                                              b4_p_wrap((unsigned char)(r - 4), B4_WHP(4, 4, 0)))
+                            : (unsigned char)(r >= 7 && b4_p_rect((unsigned char)(r - 5), B4_WHP(4, 5, 0)) &&
+                                              b4_p_wrap((unsigned char)(r - 5), B4_WHP(4, 4, 0)));
+                        ok_eden = (unsigned char)(even_sr && b4_p_wrap((unsigned char)(r - 2), B4_WHP(4, 2, 0)));
+                        if (kind == 2 && ok_eden) {
+                            b4_p_put(b4_tbl_eden4, (unsigned char)(r - 2), 12);
+                            b4_pc = (unsigned char)(c + 4);
+                            if (wide6 && b4_p_wrap((unsigned char)(r - 2), B4_WHP(2, 2, 0))) {
+                                b4_p_put(b4_tbl_eden2, (unsigned char)(r - 2), 12);
+                                c = (unsigned char)(c + 10);
+                            } else {
+                                c = (unsigned char)(c + 8);
+                            }
+                            continue;
+                        } else if ((kind == 0 || kind == 2) && ok_tree) {
+                            b4_pr = (unsigned char)(r - 4);
+                            b4_pp = 8; b4_pp3 = even_sr ? 8 : 0xFF;
+                            b4_p_stamp(b4_tree_cells);
+                            c = (unsigned char)(c + 8);
+                            continue;
+                        } else if ((kind == 0 || kind == 2) && b4_p_wrap((unsigned char)(r - 2), B4_WHP(4, 2, 1))) {
+                            b4_p_put((kind == 0) ? b4_tbl_pal4 : b4_tbl_mtn4, (unsigned char)(r - 2), 4);
+                            c = (unsigned char)(c + 8);
+                            continue;
+                        }
+                    }
+                }
+                c = (unsigned char)(c + 2);
+            }
+        }
+    }
+
+    for (r = 4; (unsigned char)(r + 4) < rows; r = (unsigned char)(r + 6)) {
+        audio_pump_fixed();
+        sr = (unsigned char)(r + ARENA_ROW_OFF);
+        r_al = r;
+        while (sr >= 30) sr = (unsigned char)(sr - 30);
+        if (sr & 1) r_al++;
+        c_lim = (!adv.has_portal && adv.boss_col > 8 && r_al < 18) ? adv.boss_col : cols;
+        c = (unsigned char)((4 + ((r_al & 4) ? 6 : 0)) & 0xFE);
+        while ((unsigned char)(c + 6) < c_lim) {
+            audio_pump_fixed();
+            b4_pc = c;
+            if (b4_p_rect(r_al, B4_WHP(4, 2, 0))) {
+                sk = (unsigned char)(((c >> 2) + (r_al >> 1)) & 3);
+                wide6 = (unsigned char)((unsigned char)(c + 8) < c_lim && b4_p_rect(r_al, B4_WHP(6, 2, 0)));
+                w_ok = b4_p_wrap(r_al, wide6 ? B4_WHP(6, 2, 0) : B4_WHP(4, 2, 0));
+                if (sk == 2 && b4_p_wrap(r_al, B4_WHP(4, 2, 0))) {
+                    b4_p_put(b4_tbl_isle, r_al, 8);
+                } else if (sk == 1 && wide6) {
+                    if (w_ok || b4_p_wrap(r_al, B4_WHP(6, 2, 1))) b4_p_put(b4_tbl_rbow6, r_al, 4);
+                } else if (wide6 && (w_ok || b4_p_wrap(r_al, B4_WHP(6, 2, 1)))) {
+                    b4_p_put(b4_tbl_cld6, r_al, w_ok ? 0 : 4);
+                } else if (b4_p_wrap(r_al, B4_WHP(4, 2, 0))) {
+                    b4_p_put(b4_tbl_cld2, r_al, 0);
+                } else if (b4_p_wrap(r_al, B4_WHP(4, 2, 1))) {
+                    b4_p_put(b4_tbl_cld2, r_al, 4);
+                }
+            }
+            c = (unsigned char)(c + 12);
         }
     }
 }

@@ -4,15 +4,26 @@ import {
   ARENA_COLS,
   ARENA_ROW_OFF,
   ARENA_ROWS,
+  AdvEnemy,
+  AdvEntityBrush,
+  AdvEntityCategory,
+  AdvHazard,
+  AdvPickup,
   ArenaData,
   BgStampPlacement,
   EDITOR_MODES,
   EditorMode,
+  MAX_ADV_ENEMIES,
+  MAX_ADV_HAZARDS,
+  MAX_ADV_PUPS,
   MAX_BG_STAMPS,
   MovingHazard,
   THEME_BY_ID,
   TILE_BY_CHAR,
   TILES,
+  createAdvEnemy,
+  createAdvHazard,
+  createAdvPickup,
   createBlankArena,
   getEffectiveSkyRgb,
   getEffectiveTheme,
@@ -23,6 +34,16 @@ import {
   syncBgThemes,
   validateArenaLocal,
 } from './model/Arena';
+import {
+  BoxSelection,
+  ClipboardRegion,
+  copyBoxSelection,
+  eraseBoxSelection,
+  fillBgStampInArena,
+  moveBoxSelection,
+  paintBgRectInArena,
+  pasteClipboardAt,
+} from './model/regionOps';
 import {
   AdventureLevelListItem,
   ArenaListItem,
@@ -46,7 +67,7 @@ import {
   validateArenaRemote,
 } from './io/api';
 import { FilterCombo } from './components/FilterCombo';
-import { Toolbar, ToolType } from './components/Toolbar';
+import { GroundSelection, Toolbar, ToolType } from './components/Toolbar';
 import { EditLayer, LayerPanel } from './components/LayerPanel';
 import { TilePalette } from './components/TilePalette';
 import { ArenaCanvas } from './components/ArenaCanvas';
@@ -75,11 +96,21 @@ export const App: React.FC = () => {
   const [isDirty, setIsDirty] = useState(false);
 
   const [activeTool, setActiveTool] = useState<ToolType>('brush');
+  const [groundSelection, setGroundSelection] = useState<GroundSelection | null>(null);
+  const [boxSelection, setBoxSelection] = useState<BoxSelection | null>(null);
+  const [clipboard, setClipboard] = useState<ClipboardRegion | null>(null);
   const [activeLayer, setActiveLayer] = useState<EditLayer>('terrain');
+
+  useEffect(() => {
+    setGroundSelection(null);
+    setBoxSelection(null);
+  }, [editorMode, loadedId, loadedAdvId]);
   const [selectedTileChar, setSelectedTileChar] = useState<string>('#');
   const [selectedStampId, setSelectedStampId] = useState<string>('cloud_lg');
   const [selectedStampPal, setSelectedStampPal] = useState<0 | 1 | 2 | 3>(2);
   const [selectedSlot, setSelectedSlot] = useState<number>(0);
+  const [selectedAdvEntity, setSelectedAdvEntity] = useState<AdvEntityBrush>({ category: 'enemy', kind: 1 });
+  const [selectedAdvTarget, setSelectedAdvTarget] = useState<{ category: AdvEntityCategory; index: number } | null>(null);
   const [symmetryX, setSymmetryX] = useState<boolean>(true);
   const [zoom, setZoom] = useState<number>(3);
   const [romView, setRomView] = useState<boolean>(true);
@@ -90,13 +121,20 @@ export const App: React.FC = () => {
   const [showBg, setShowBg] = useState<boolean>(true);
   const [animateParallax, setAnimateParallax] = useState<boolean>(true);
   const [hoverPos, setHoverPos] = useState<{ x: number; y: number } | null>(null);
+  const hoverNesPxRef = useRef<{ x: number; y: number } | null>(null);
 
   const [history, setHistory] = useState<ArenaData[]>([]);
   const [redoStack, setRedoStack] = useState<ArenaData[]>([]);
 
   const [isCompiling, setIsCompiling] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
+  const [autoSaveEnabled, setAutoSaveEnabled] = useState(true);
   const [statusMsg, setStatusMsg] = useState<string>('Ready');
+  const isSavingRef = useRef(false);
+  const arenaRevRef = useRef(0);
+  useEffect(() => {
+    arenaRevRef.current += 1;
+  }, [arena]);
 
   // Modals
   const [showNewModal, setShowNewModal] = useState(false);
@@ -131,7 +169,10 @@ export const App: React.FC = () => {
     }
     try {
       const tsRes = await fetchTilesets();
-      if (tsRes.themes.length > 0) syncBgThemes(tsRes.themes);
+      if (tsRes.themes.length > 0) {
+        syncBgThemes(tsRes.themes);
+        setAssetRev((v) => v + 1);
+      }
       setFreeChrBanks(tsRes.freeBanks);
     } catch {
       // Static fallback
@@ -225,6 +266,7 @@ export const App: React.FC = () => {
     if (isDirty && !window.confirm('Discard unsaved edits and switch mode?')) return;
     const prevMode = editorMode;
     setEditorMode(nextMode);
+    setSelectedAdvTarget(null);
     if (nextMode === 'adventure') {
       setSymmetryX(false);
       setActiveLayer('terrain');
@@ -232,12 +274,16 @@ export const App: React.FC = () => {
       const targetId = loadedAdvId || advList[0]?.id || 'stage_1_z1';
       await handleSelectAdventure(targetId);
     } else if (nextMode === 'range') {
-      if (prevMode === 'adventure') setZoom(3);
+      if (prevMode === 'adventure') {
+        setZoom(3);
+        setActiveLayer('terrain');
+      }
       await handleSelectArena('dojo');
       setStatusMsg('Loaded Shooting Range (Bamboo Dojo + 6 targets + 5 arrow pedestals)');
     } else {
       if (prevMode === 'adventure') {
         setZoom(3);
+        setActiveLayer('terrain');
         await handleSelectArena(loadedId || arenaList[0]?.id || 'dojo');
       } else {
         setStatusMsg(
@@ -249,24 +295,57 @@ export const App: React.FC = () => {
     }
   };
 
-  const saveCurrentLevel = useCallback(async (): Promise<{ success: boolean; path?: string; error?: string }> => {
-    if (editorMode === 'adventure') {
-      const res = await saveAdventureLevel(arena.id, arena);
-      if (res.success) {
-        setArena((prev) => ({ ...prev, has_override: true }));
-        setIsDirty(false);
-        await refreshList();
+  const saveCurrentLevel = useCallback(
+    async (silent = false): Promise<{ success: boolean; path?: string; error?: string }> => {
+      if (isSavingRef.current) return { success: false, error: 'Save already in progress' };
+      isSavingRef.current = true;
+      const revAtStart = arenaRevRef.current;
+      try {
+        if (editorMode === 'adventure') {
+          const res = await saveAdventureLevel(arena.id, arena);
+          if (res.success) {
+            if (!arena.has_override) {
+              setArena((prev) => (prev.has_override ? prev : { ...prev, has_override: true }));
+            }
+            if (arenaRevRef.current === revAtStart) setIsDirty(false);
+            if (!silent) await refreshList();
+          }
+          return res;
+        }
+        const res = await saveArenaToServer(arena, loadedId);
+        if (res.success) {
+          if (loadedId !== arena.id) setLoadedId(arena.id);
+          if (arenaRevRef.current === revAtStart) setIsDirty(false);
+          if (!silent) await refreshList();
+        }
+        return res;
+      } finally {
+        isSavingRef.current = false;
       }
-      return res;
-    }
-    const res = await saveArenaToServer(arena, loadedId);
-    if (res.success) {
-      setLoadedId(arena.id);
-      setIsDirty(false);
-      await refreshList();
-    }
-    return res;
-  }, [editorMode, arena, loadedId, refreshList]);
+    },
+    [editorMode, arena, loadedId, refreshList]
+  );
+
+  // Automatic silent save every 60 seconds whenever there are unsaved changes
+  const autoSaveCtxRef = useRef({ isDirty, isCompiling, activeTab, saveCurrentLevel });
+  autoSaveCtxRef.current = { isDirty, isCompiling, activeTab, saveCurrentLevel };
+  useEffect(() => {
+    if (!autoSaveEnabled) return;
+    const timer = window.setInterval(async () => {
+      const ctx = autoSaveCtxRef.current;
+      if (!ctx.isDirty || ctx.isCompiling || ctx.activeTab !== 'level' || isSavingRef.current) return;
+      try {
+        const res = await ctx.saveCurrentLevel(true);
+        if (res.success) {
+          const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          setStatusMsg(`Auto-saved ${res.path} (${ts})`);
+        }
+      } catch {
+        // Ignore transient auto-save errors; level remains marked dirty for next tick
+      }
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [autoSaveEnabled]);
 
   const handleSave = useCallback(async () => {
     try {
@@ -309,6 +388,7 @@ export const App: React.FC = () => {
       }
       const res = await compileRomRemote();
       if (res.success) {
+        setAssetRev((v) => v + 1);
         setStatusMsg('Built build/Bowkai.nes & dist/Bowkai.nes cleanly!');
       } else {
         setModalTitle('ROM Compile Error');
@@ -347,20 +427,37 @@ export const App: React.FC = () => {
 
   const handleValidate = async () => {
     if (editorMode === 'adventure') {
-      const v = validateArenaLocal(arena);
-      const gridCols = arena.rows[0]?.length || ARENA_COLS;
-      const gridRows = arena.rows.length || ARENA_ROWS;
-      const lines = [
-        `Status: ${v.ok ? 'ADVENTURE STAGE VALID' : 'INVALID'}`,
-        `Grid: ${gridCols}×${gridRows} (${gridRows > 26 ? 'tall' : 'flat'})`,
-        `NES 2x2 Attribute Clashes: ${v.clashes.length}`,
-        '',
-        ...(v.errors.length ? ['ERRORS:', ...v.errors.map((e) => `  - ${e}`), ''] : []),
-        ...(v.warnings.length ? ['WARNINGS:', ...v.warnings.map((w) => `  - ${w}`)] : []),
-      ];
-      setModalTitle(`Stage Validation — ${arena.id}`);
-      setModalBody(lines.join('\n'));
-      return;
+      try {
+        const res = await validateArenaRemote(arena, false);
+        const gridCols = arena.rows[0]?.length || ARENA_COLS;
+        const gridRows = arena.rows.length || ARENA_ROWS;
+        const lines = [
+          `Status: ${res.ok ? 'ADVENTURE STAGE VALID' : 'INVALID'}`,
+          `Grid: ${gridCols}×${gridRows} (${gridRows > 26 ? 'tall' : 'flat'})`,
+          `NES 2x2 Palette Clashes (ROM-exact): ${res.stats?.attr_clashes ?? 0} (${(res.stats as any)?.bleeding_cells ?? 0} bleeding tiles)`,
+          '',
+          ...(res.errors?.length ? ['ERRORS:', ...res.errors.map((e) => `  - ${e}`), ''] : []),
+          ...(res.warnings?.length ? ['PALETTE BLEEDS / WARNINGS:', ...res.warnings.map((w) => `  - ${w}`)] : ['✓ Zero NES palette bleeds!']),
+        ];
+        setModalTitle(`ROM-Exact Stage Validation — ${arena.id}`);
+        setModalBody(lines.join('\n'));
+        return;
+      } catch {
+        const v = validateArenaLocal(arena);
+        const gridCols = arena.rows[0]?.length || ARENA_COLS;
+        const gridRows = arena.rows.length || ARENA_ROWS;
+        const lines = [
+          `Status: ${v.ok ? 'ADVENTURE STAGE VALID' : 'INVALID'}`,
+          `Grid: ${gridCols}×${gridRows} (${gridRows > 26 ? 'tall' : 'flat'})`,
+          `NES 2x2 Attribute Clashes: ${v.clashes.length}`,
+          '',
+          ...(v.errors.length ? ['ERRORS:', ...v.errors.map((e) => `  - ${e}`), ''] : []),
+          ...(v.warnings.length ? ['WARNINGS:', ...v.warnings.map((w) => `  - ${w}`)] : []),
+        ];
+        setModalTitle(`Stage Validation — ${arena.id}`);
+        setModalBody(lines.join('\n'));
+        return;
+      }
     }
     try {
       const res = await validateArenaRemote(arena, false);
@@ -389,17 +486,36 @@ export const App: React.FC = () => {
     setDescribeFmt(fmt);
     setShowDescribeModal(true);
     if (editorMode === 'adventure') {
-      setModalBody(
-        fmt === 'json'
-          ? JSON.stringify(arena, null, 2)
-          : `# Adventure Stage ${(arena.stage_idx ?? 0) + 1}: ${arena.name} (${arena.id})\n\n` +
-              `- Zone: ${arena.has_portal ? 'Zone 0 (Portal)' : `Zone 1 (Boss: ${arena.boss_name ?? 'Boss'})`}\n` +
-              `- Grid: ${arena.rows[0]?.length ?? 0}x${arena.rows.length}\n` +
-              `- Enemies: ${(arena.adv_enemies ?? []).length}, Hazards: ${(arena.adv_hazards ?? []).length}, Pickups: ${(arena.adv_pickups ?? []).length}\n\n` +
-              '```\n' +
-              arena.rows.join('\n') +
-              '\n```'
-      );
+      const v = validateArenaLocal(arena);
+      if (fmt === 'json') {
+        setModalBody(JSON.stringify({ ...arena, palette_clashes: v.clashes }, null, 2));
+      } else {
+        const clashLines =
+          v.clashes.length > 0
+            ? [
+                '',
+                `## NES 2x2 Palette Clashes (${v.clashes.length})`,
+                ...v.clashes.slice(0, 40).map((cl) => {
+                  const col0 = cl.attrBlockX * 2;
+                  const row0 = cl.attrBlockY * 2 - ARENA_ROW_OFF;
+                  const detail = cl.cells.map((c) => `(${c.x},${c.y}) ${c.char} P${c.pal}`).join(', ');
+                  return `- Cols ${col0}..${col0 + 1}, rows ${row0}..${row0 + 1} [${cl.palettes.map((p) => `P${p}`).join('+')}]: ${detail}`;
+                }),
+                ...(v.clashes.length > 40 ? [`- ... (${v.clashes.length - 40} more)`] : []),
+              ].join('\n')
+            : '\n- **NES 2x2 Palette Clashes:** 0 (CLEAN)';
+        setModalBody(
+          `# Adventure Stage ${(arena.stage_idx ?? 0) + 1}: ${arena.name} (${arena.id})\n\n` +
+            `- Zone: ${arena.has_portal ? 'Zone 0 (Portal)' : `Zone 1 (Boss: ${arena.boss_name ?? 'Boss'})`}\n` +
+            `- Theme: ${arena.theme ?? 'default'} (sky ${arena.sky ?? 'default'})\n` +
+            `- Grid: ${arena.rows[0]?.length ?? 0}x${arena.rows.length}\n` +
+            `- Enemies: ${(arena.adv_enemies ?? []).length}, Hazards: ${(arena.adv_hazards ?? []).length}, Pickups: ${(arena.adv_pickups ?? []).length}` +
+            clashLines +
+            '\n\n```\n' +
+            arena.rows.join('\n') +
+            '\n```'
+        );
+      }
       return;
     }
     const res = await describeArenaRemote(arena, fmt);
@@ -410,14 +526,71 @@ export const App: React.FC = () => {
     }
   };
 
+  // Remove any foreground custom-element bg_stamps whose cells overlap the painted cell set
+  // so painting a new tile on top of an existing element actually replaces/deletes the old one.
+  const pruneOverlappingFgStamps = (
+    prev: ArenaData,
+    paintedCells: Set<string>,
+    nextRows: string[]
+  ): { bg_stamps?: BgStampPlacement[]; rows: string[] } => {
+    const cur = prev.bg_stamps;
+    if (!cur || cur.length === 0 || paintedCells.size === 0) return { bg_stamps: cur, rows: nextRows };
+    const effTheme = getEffectiveTheme(prev);
+    const kept: BgStampPlacement[] = [];
+    const removed: BgStampPlacement[] = [];
+    for (const st of cur) {
+      const sdef = getStampOrElement(st.stamp, effTheme);
+      const isFg = Boolean(sdef && sdef.isCustomElement && sdef.role !== 'decor');
+      if (!isFg) {
+        kept.push(st);
+        continue;
+      }
+      const cells: Array<[number, number]> =
+        sdef && sdef.cells.length > 0
+          ? sdef.cells.map(([dx, dy]) => [st.x + dx, st.y + dy])
+          : [[st.x, st.y]];
+      if (cells.some(([cx, cy]) => paintedCells.has(`${cx},${cy}`))) {
+        removed.push(st);
+      } else {
+        kept.push(st);
+      }
+    }
+    if (removed.length === 0) return { bg_stamps: cur, rows: nextRows };
+    const grid = nextRows.map((r) => r.split(''));
+    const gridCols = grid[0]?.length || ARENA_COLS;
+    const gridRows = grid.length;
+    for (const st of removed) {
+      const sdef = getStampOrElement(st.stamp, effTheme);
+      const cellCols = getStampCollisionCells(sdef);
+      for (const [dx, dy, ch] of cellCols) {
+        const cx = st.x + dx;
+        const cy = st.y + dy;
+        if (
+          !paintedCells.has(`${cx},${cy}`) &&
+          cx >= 0 &&
+          cx < gridCols &&
+          cy >= 0 &&
+          cy < gridRows &&
+          grid[cy][cx] === ch
+        ) {
+          grid[cy][cx] = '.';
+        }
+      }
+    }
+    return { bg_stamps: kept, rows: grid.map((r) => r.join('')) };
+  };
+
   // Painting mutators
   const paintCell = useCallback((x: number, y: number, ch: string) => {
     setArena((prev) => {
       const row = prev.rows[y];
-      if (!row || x < 0 || x >= row.length || row[x] === ch) return prev;
+      if (!row || x < 0 || x >= row.length) return prev;
+      const painted = new Set<string>([`${x},${y}`]);
       const nextRows = [...prev.rows];
       nextRows[y] = row.slice(0, x) + ch + row.slice(x + 1);
-      return { ...prev, rows: nextRows };
+      const pruned = pruneOverlappingFgStamps(prev, painted, nextRows);
+      if (row[x] === ch && pruned.bg_stamps === prev.bg_stamps) return prev;
+      return { ...prev, rows: pruned.rows, ...(pruned.bg_stamps !== undefined ? { bg_stamps: pruned.bg_stamps } : {}) };
     });
     setIsDirty(true);
   }, []);
@@ -431,11 +604,14 @@ export const App: React.FC = () => {
       const minY = Math.max(0, Math.min(y0, y1));
       const maxY = Math.min(gridRows - 1, Math.max(y0, y1));
       const nextRows = [...prev.rows];
+      const painted = new Set<string>();
       for (let r = minY; r <= maxY; r++) {
         const span = ch.repeat(maxX - minX + 1);
         nextRows[r] = nextRows[r].slice(0, minX) + span + nextRows[r].slice(maxX + 1);
+        for (let c = minX; c <= maxX; c++) painted.add(`${c},${r}`);
       }
-      return { ...prev, rows: nextRows };
+      const pruned = pruneOverlappingFgStamps(prev, painted, nextRows);
+      return { ...prev, rows: pruned.rows, ...(pruned.bg_stamps !== undefined ? { bg_stamps: pruned.bg_stamps } : {}) };
     });
     setIsDirty(true);
   }, []);
@@ -447,15 +623,18 @@ export const App: React.FC = () => {
       const target = prev.rows[sy]?.[sx];
       if (!target || target === newCh) return prev;
       const grid = prev.rows.map((r) => r.split(''));
+      const painted = new Set<string>();
       const queue: Array<[number, number]> = [[sx, sy]];
       while (queue.length > 0) {
         const [x, y] = queue.pop()!;
         if (x < 0 || x >= gridCols || y < 0 || y >= gridRows) continue;
         if (grid[y][x] !== target) continue;
         grid[y][x] = newCh;
+        painted.add(`${x},${y}`);
         queue.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
       }
-      return { ...prev, rows: grid.map((r) => r.join('')) };
+      const pruned = pruneOverlappingFgStamps(prev, painted, grid.map((r) => r.join('')));
+      return { ...prev, rows: pruned.rows, ...(pruned.bg_stamps !== undefined ? { bg_stamps: pruned.bg_stamps } : {}) };
     });
     setIsDirty(true);
   }, []);
@@ -587,25 +766,66 @@ export const App: React.FC = () => {
         const nextSky = prev.sky ?? (nextTheme === 'japan' ? '0x21' : undefined);
         const cur = [...(prev.bg_stamps ?? [])];
         const isAdvStage = editorMode === 'adventure' || prev.mode === 'adventure';
-        const nextRows = cellCols.length > 0 ? prev.rows.map((r) => r.split('')) : null;
+        const newIsFg = Boolean(sdef.isCustomElement && sdef.role !== 'decor');
+        const nextRows = prev.rows.map((r) => r.split(''));
+        let rowsChanged = false;
         let placedAny = false;
         const addOne = (px: number, py: number) => {
-          const dup = cur.findIndex((s) => s.stamp === stampId && s.x === px && s.y === py);
-          if (dup >= 0) {
-            cur[dup] = { stamp: stampId, x: px, y: py, pal };
-            placedAny = true;
-          } else if (isAdvStage || cur.length < MAX_BG_STAMPS) {
+          // Compute cells occupied by the newly placed stamp/element
+          const newCells = new Set<string>();
+          if (sdef.cells.length > 0) {
+            for (const [dx, dy] of sdef.cells) newCells.add(`${px + dx},${py + dy}`);
+          } else {
+            for (let dy = 0; dy < sdef.h; dy++) {
+              for (let dx = 0; dx < sdef.w; dx++) newCells.add(`${px + dx},${py + dy}`);
+            }
+          }
+          // Delete any previously placed stamp that overlaps on the same layer (or exact same origin)
+          for (let i = cur.length - 1; i >= 0; i--) {
+            const old = cur[i];
+            const oldDef = getStampOrElement(old.stamp, effTheme);
+            const oldIsFg = Boolean(oldDef && oldDef.isCustomElement && oldDef.role !== 'decor');
+            const sameOrigin = old.x === px && old.y === py;
+            let overlaps = false;
+            if (oldIsFg === newIsFg) {
+              if (oldDef && oldDef.cells.length > 0) {
+                overlaps = oldDef.cells.some(([dx, dy]) => newCells.has(`${old.x + dx},${old.y + dy}`));
+              } else {
+                const ow = oldDef?.w ?? 1;
+                const oh = oldDef?.h ?? 1;
+                for (let dy = 0; dy < oh && !overlaps; dy++) {
+                  for (let dx = 0; dx < ow && !overlaps; dx++) {
+                    if (newCells.has(`${old.x + dx},${old.y + dy}`)) overlaps = true;
+                  }
+                }
+              }
+            }
+            if (sameOrigin || overlaps) {
+              const oldCols = getStampCollisionCells(oldDef);
+              for (const [dx, dy, ch] of oldCols) {
+                const cx = old.x + dx;
+                const cy = old.y + dy;
+                if (cx >= 0 && cx < gridCols && cy >= 0 && cy < gridRows && nextRows[cy][cx] === ch) {
+                  nextRows[cy][cx] = '.';
+                  rowsChanged = true;
+                }
+              }
+              cur.splice(i, 1);
+            }
+          }
+          if (isAdvStage || cur.length < MAX_BG_STAMPS) {
             cur.push({ stamp: stampId, x: px, y: py, pal });
             placedAny = true;
           } else {
             return;
           }
-          if (nextRows) {
+          if (cellCols.length > 0) {
             for (const [dx, dy, ch] of cellCols) {
               const cx = px + dx;
               const cy = py + dy;
               if (cx >= 0 && cx < gridCols && cy >= 0 && cy < gridRows) {
                 nextRows[cy][cx] = ch;
+                rowsChanged = true;
               }
             }
           }
@@ -620,7 +840,7 @@ export const App: React.FC = () => {
         if (!placedAny) return prev;
         return {
           ...prev,
-          ...(nextRows ? { rows: nextRows.map((r) => r.join('')) } : {}),
+          ...(rowsChanged ? { rows: nextRows.map((r) => r.join('')) } : {}),
           theme: nextTheme,
           ...(nextSky ? { sky: nextSky } : {}),
           bg_stamps: cur,
@@ -655,6 +875,150 @@ export const App: React.FC = () => {
     },
     [pushHistoryImmediate]
   );
+
+  const handleFillBgStamp = useCallback(
+    (x: number, y: number, stampId: string, pal: 0 | 1 | 2 | 3) => {
+      const effTheme = getEffectiveTheme(arena);
+      const sdef = getStampOrElement(stampId, effTheme);
+      if (!sdef) return;
+      const isAdvStage = editorMode === 'adventure' || arena.mode === 'adventure';
+      let count = 0;
+      pushHistoryImmediate((prev) => {
+        const res = fillBgStampInArena(prev, x, y, stampId, pal, isAdvStage);
+        count = res.placedCount;
+        return res.next;
+      });
+      if (count > 0) {
+        setStatusMsg(`Filled ${count} × ${sdef.name} (${sdef.w}×${sdef.h})`);
+      } else {
+        setStatusMsg(`Nothing to fill at (${x}, ${y}) with ${sdef.name}`);
+      }
+    },
+    [arena, editorMode, pushHistoryImmediate]
+  );
+
+  const handlePaintBgRect = useCallback(
+    (x0: number, y0: number, x1: number, y1: number, stampId: string, pal: 0 | 1 | 2 | 3) => {
+      const effTheme = getEffectiveTheme(arena);
+      const sdef = getStampOrElement(stampId, effTheme);
+      if (!sdef) return;
+      const isAdvStage = editorMode === 'adventure' || arena.mode === 'adventure';
+      let count = 0;
+      pushHistoryImmediate((prev) => {
+        const res = paintBgRectInArena(prev, x0, y0, x1, y1, stampId, pal, isAdvStage);
+        count = res.placedCount;
+        return res.next;
+      });
+      if (count > 0) {
+        setStatusMsg(`Rect-filled ${count} × ${sdef.name} (${Math.abs(x1 - x0) + 1}×${Math.abs(y1 - y0) + 1})`);
+      }
+    },
+    [arena, editorMode, pushHistoryImmediate]
+  );
+
+  const handleEraseBoxSelection = useCallback(() => {
+    if (!boxSelection) return;
+    const isAdvStage = editorMode === 'adventure' || arena.mode === 'adventure';
+    let summary = { tiles: 0, stamps: 0, entities: 0 };
+    pushHistoryImmediate((prev) => {
+      const res = eraseBoxSelection(prev, boxSelection, isAdvStage);
+      summary = { tiles: res.tiles, stamps: res.stamps, entities: res.entities };
+      return res.next;
+    });
+    setSelectedAdvTarget(null);
+    setStatusMsg(
+      `Erased selection: ${summary.tiles} tile(s), ${summary.stamps} element(s), ${summary.entities} entit${summary.entities === 1 ? 'y' : 'ies'}`
+    );
+  }, [boxSelection, editorMode, arena.mode, pushHistoryImmediate]);
+
+  const handleMoveBoxSelection = useCallback(
+    (dx: number, dy: number) => {
+      if (!boxSelection || (dx === 0 && dy === 0)) return;
+      const isAdvStage = editorMode === 'adventure' || arena.mode === 'adventure';
+      let nextBox: BoxSelection = boxSelection;
+      pushHistoryImmediate((prev) => {
+        const res = moveBoxSelection(prev, boxSelection, dx, dy, isAdvStage);
+        nextBox = res.nextSel;
+        return res.next;
+      });
+      setBoxSelection(nextBox);
+      setStatusMsg(`Moved selection by (${dx >= 0 ? '+' : ''}${dx}, ${dy >= 0 ? '+' : ''}${dy}) tiles`);
+    },
+    [boxSelection, editorMode, arena.mode, pushHistoryImmediate]
+  );
+
+  const handleCopyBoxSelection = useCallback(() => {
+    if (!boxSelection) return;
+    const clip = copyBoxSelection(arena, boxSelection);
+    setClipboard(clip);
+    const entCnt = clip.advEnemies.length + clip.advHazards.length + clip.advPickups.length;
+    setStatusMsg(
+      `Copied ${clip.w}×${clip.h} selection (${clip.stamps.length} element(s), ${entCnt} entit${entCnt === 1 ? 'y' : 'ies'}) — Ctrl+V to paste`
+    );
+  }, [arena, boxSelection]);
+
+  const handlePasteBoxSelection = useCallback(() => {
+    if (!clipboard) return;
+    const isAdvStage = editorMode === 'adventure' || arena.mode === 'adventure';
+    const destX = hoverPos ? hoverPos.x : boxSelection ? Math.min((arena.rows[0]?.length || ARENA_COLS) - clipboard.w, boxSelection.x0 + 2) : 2;
+    const destY = hoverPos ? hoverPos.y : boxSelection ? boxSelection.y0 : 2;
+    let nextBox: BoxSelection = { x0: destX, y0: destY, x1: destX + clipboard.w - 1, y1: destY + clipboard.h - 1 };
+    pushHistoryImmediate((prev) => {
+      const res = pasteClipboardAt(prev, clipboard, destX, destY, isAdvStage);
+      nextBox = res.nextSel;
+      return res.next;
+    });
+    setBoxSelection(nextBox);
+    setActiveTool('select');
+    setStatusMsg(`Pasted ${clipboard.w}×${clipboard.h} group at (${nextBox.x0}, ${nextBox.y0}) — drag to reposition`);
+  }, [clipboard, editorMode, arena.mode, arena.rows, hoverPos, boxSelection, pushHistoryImmediate]);
+
+  const handleDuplicateBoxSelection = useCallback(() => {
+    if (!boxSelection) return;
+    const clip = copyBoxSelection(arena, boxSelection);
+    setClipboard(clip);
+    const isAdvStage = editorMode === 'adventure' || arena.mode === 'adventure';
+    const cols = arena.rows[0]?.length || ARENA_COLS;
+    const destX = boxSelection.x1 + 1 + clip.w <= cols ? boxSelection.x1 + 1 : Math.min(cols - clip.w, boxSelection.x0 + 2);
+    const destY = boxSelection.y0;
+    let nextBox: BoxSelection = boxSelection;
+    pushHistoryImmediate((prev) => {
+      const res = pasteClipboardAt(prev, clip, destX, destY, isAdvStage);
+      nextBox = res.nextSel;
+      return res.next;
+    });
+    setBoxSelection(nextBox);
+    setStatusMsg(`Duplicated ${clip.w}×${clip.h} group to (${nextBox.x0}, ${nextBox.y0}) — drag to move`);
+  }, [arena, boxSelection, editorMode, pushHistoryImmediate]);
+
+  const handleFillBoxSelection = useCallback(() => {
+    if (!boxSelection) return;
+    if (activeLayer === 'background') {
+      handlePaintBgRect(
+        boxSelection.x0,
+        boxSelection.y0,
+        boxSelection.x1,
+        boxSelection.y1,
+        selectedStampId,
+        selectedStampPal
+      );
+      return;
+    }
+    beginStroke();
+    paintRect(boxSelection.x0, boxSelection.y0, boxSelection.x1, boxSelection.y1, selectedTileChar);
+    setStatusMsg(
+      `Filled ${boxSelection.x1 - boxSelection.x0 + 1}×${boxSelection.y1 - boxSelection.y0 + 1} selection with '${selectedTileChar}'`
+    );
+  }, [
+    boxSelection,
+    activeLayer,
+    handlePaintBgRect,
+    selectedStampId,
+    selectedStampPal,
+    beginStroke,
+    paintRect,
+    selectedTileChar,
+  ]);
 
   const handleEraseCell = useCallback(
     (x: number, y: number, layer: EditLayer) => {
@@ -703,9 +1067,501 @@ export const App: React.FC = () => {
         nextRows[y] = row.slice(0, x) + '.' + row.slice(x + 1);
         return { ...prev, rows: nextRows };
       });
-      if (erased) setIsDirty(true);
+      if (erased) {
+        setIsDirty(true);
+      } else if (editorMode === 'adventure' && arena.auto_scenery !== false) {
+        setStatusMsg('Empty sky cell — turn off "🌲 Auto-Scenery" in Inspector to disable procedural mountains, forests & background props');
+      }
+    },
+    [editorMode, arena.auto_scenery]
+  );
+
+  const handleRemoveAdvEnemy = useCallback(
+    (idx: number) => {
+      const target = (arena.adv_enemies ?? [])[idx];
+      pushHistoryImmediate((prev) => ({
+        ...prev,
+        adv_enemies: (prev.adv_enemies ?? []).filter((_, i) => i !== idx),
+      }));
+      setSelectedAdvTarget((cur) => (cur?.category === 'enemy' ? null : cur));
+      setStatusMsg(`Deleted Enemy #${idx + 1}${target?.label ? ` (${target.label})` : ''}`);
+    },
+    [arena.adv_enemies, pushHistoryImmediate]
+  );
+
+  const handleRemoveAdvHazard = useCallback(
+    (idx: number) => {
+      const target = (arena.adv_hazards ?? [])[idx];
+      pushHistoryImmediate((prev) => ({
+        ...prev,
+        adv_hazards: (prev.adv_hazards ?? []).filter((_, i) => i !== idx),
+      }));
+      setSelectedAdvTarget((cur) => (cur?.category === 'hazard' ? null : cur));
+      setStatusMsg(`Deleted Hazard #${idx + 1}${target?.label ? ` (${target.label})` : ''}`);
+    },
+    [arena.adv_hazards, pushHistoryImmediate]
+  );
+
+  const handleRemoveAdvPickup = useCallback(
+    (idx: number) => {
+      const target = (arena.adv_pickups ?? [])[idx];
+      pushHistoryImmediate((prev) => ({
+        ...prev,
+        adv_pickups: (prev.adv_pickups ?? []).filter((_, i) => i !== idx),
+      }));
+      setSelectedAdvTarget((cur) => (cur?.category === 'pickup' ? null : cur));
+      setStatusMsg(`Deleted Pickup #${idx + 1}${target?.label ? ` (${target.label})` : ''}`);
+    },
+    [arena.adv_pickups, pushHistoryImmediate]
+  );
+
+  const handleAddAdvEntity = useCallback(
+    (brush: AdvEntityBrush, nesX: number, nesY: number) => {
+      const maxPx = (arena.rows[0]?.length || ARENA_COLS) * 8;
+      if (brush.category === 'enemy') {
+        const cur = arena.adv_enemies ?? [];
+        if (cur.length >= MAX_ADV_ENEMIES) {
+          setStatusMsg(`Enemy limit reached (${MAX_ADV_ENEMIES}/${MAX_ADV_ENEMIES}) — delete one first`);
+          return;
+        }
+        const en = createAdvEnemy(brush.kind, nesX, nesY, maxPx);
+        pushHistoryImmediate((prev) => ({
+          ...prev,
+          adv_enemies: [...(prev.adv_enemies ?? []), en],
+        }));
+        setSelectedAdvTarget({ category: 'enemy', index: cur.length });
+        setStatusMsg(`Placed ${en.label} at (${nesX}, ${nesY})`);
+        return;
+      }
+      if (brush.category === 'hazard') {
+        const cur = arena.adv_hazards ?? [];
+        if (cur.length >= MAX_ADV_HAZARDS) {
+          setStatusMsg(`Hazard limit reached (${MAX_ADV_HAZARDS}/${MAX_ADV_HAZARDS}) — delete one first`);
+          return;
+        }
+        const hz = createAdvHazard(brush.kind, nesX, nesY, maxPx);
+        pushHistoryImmediate((prev) => ({
+          ...prev,
+          adv_hazards: [...(prev.adv_hazards ?? []), hz],
+        }));
+        setSelectedAdvTarget({ category: 'hazard', index: cur.length });
+        setStatusMsg(`Placed ${hz.label} at (${nesX}, ${nesY})`);
+        return;
+      }
+      const cur = arena.adv_pickups ?? [];
+      if (cur.length >= MAX_ADV_PUPS) {
+        setStatusMsg(`Pickup limit reached (${MAX_ADV_PUPS}/${MAX_ADV_PUPS}) — delete one first`);
+        return;
+      }
+      const pu = createAdvPickup(brush.kind, nesX, nesY);
+      pushHistoryImmediate((prev) => ({
+        ...prev,
+        adv_pickups: [...(prev.adv_pickups ?? []), pu],
+      }));
+      setSelectedAdvTarget({ category: 'pickup', index: cur.length });
+      setStatusMsg(`Placed ${pu.label} at (${nesX}, ${nesY})`);
+    },
+    [arena.rows, arena.adv_enemies, arena.adv_hazards, arena.adv_pickups, pushHistoryImmediate]
+  );
+
+  const handleMoveAdvEntity = useCallback(
+    (category: AdvEntityCategory, index: number, nesX: number, nesY: number) => {
+      setArena((prev) => {
+        const maxPx = (prev.rows[0]?.length || ARENA_COLS) * 8;
+        const maxPy = ((prev.rows.length || ARENA_ROWS) + ARENA_ROW_OFF) * 8 - 8;
+        if (category === 'enemy') {
+          const list = prev.adv_enemies ?? [];
+          if (!list[index]) return prev;
+          const next = list.map((en, i) => {
+            if (i !== index) return en;
+            if (en.kind === 2 && en.vx === 0) {
+              // Vertical guide bat: minx/maxx store Y patrol bounds
+              if (en.maxx > en.minx) {
+                const dy = nesY - en.y;
+                const span = en.maxx - en.minx;
+                const miny = Math.max(ARENA_ROW_OFF * 8, Math.min(maxPy - span, en.minx + dy));
+                const maxy = Math.min(maxPy, miny + span);
+                return { ...en, x: nesX, y: nesY, minx: miny, maxx: maxy };
+              }
+              return { ...en, x: nesX, y: nesY };
+            }
+            if (en.maxx > en.minx) {
+              const dx = nesX - en.x;
+              const span = en.maxx - en.minx;
+              const minx = Math.max(8, Math.min(Math.max(8, maxPx - 16 - span), en.minx + dx));
+              const maxx = Math.min(Math.max(minx + 8, maxPx - 16), minx + span);
+              return { ...en, x: nesX, y: nesY, minx, maxx };
+            }
+            return { ...en, x: nesX, y: nesY };
+          });
+          return { ...prev, adv_enemies: next };
+        }
+        if (category === 'hazard') {
+          const list = prev.adv_hazards ?? [];
+          if (!list[index]) return prev;
+          const next = list.map((hz, i) => {
+            if (i !== index) return hz;
+            if (hz.kind === 2) {
+              return { ...hz, minx: nesX, y: nesY };
+            }
+            if (hz.kind === 6) {
+              // Geyser: minx stores plume height in tiles (3..6), preserve it!
+              return { ...hz, x: nesX, y: nesY };
+            }
+            const dx = nesX - hz.x;
+            const span = hz.maxx > hz.minx ? hz.maxx - hz.minx : 64;
+            const minx = Math.max(8, Math.min(Math.max(8, maxPx - 16 - span), (hz.maxx > hz.minx ? hz.minx + dx : nesX - 32)));
+            const maxx = Math.min(Math.max(minx + 8, maxPx - 16), minx + span);
+            return { ...hz, x: nesX, y: nesY, minx, maxx };
+          });
+          return { ...prev, adv_hazards: next };
+        }
+        const list = prev.adv_pickups ?? [];
+        if (!list[index]) return prev;
+        const next = list.map((pu, i) => (i === index ? { ...pu, x: nesX, y: nesY } : pu));
+        return { ...prev, adv_pickups: next };
+      });
+      setIsDirty(true);
     },
     []
+  );
+
+  const handleDragAdvPatrol = useCallback(
+    (category: 'enemy' | 'hazard', index: number, patch: Partial<AdvEnemy> | Partial<AdvHazard>) => {
+      setArena((prev) => {
+        if (category === 'enemy') {
+          const list = prev.adv_enemies ?? [];
+          if (!list[index]) return prev;
+          return {
+            ...prev,
+            adv_enemies: list.map((en, i) => (i === index ? { ...en, ...(patch as Partial<AdvEnemy>) } : en)),
+          };
+        }
+        const list = prev.adv_hazards ?? [];
+        if (!list[index]) return prev;
+        return {
+          ...prev,
+          adv_hazards: list.map((hz, i) => (i === index ? { ...hz, ...(patch as Partial<AdvHazard>) } : hz)),
+        };
+      });
+      setIsDirty(true);
+    },
+    []
+  );
+
+  const handleUpdateAdvEnemy = useCallback(
+    (idx: number, patch: Partial<AdvEnemy>) => {
+      pushHistoryImmediate((prev) => ({
+        ...prev,
+        adv_enemies: (prev.adv_enemies ?? []).map((en, i) => (i === idx ? { ...en, ...patch } : en)),
+      }));
+    },
+    [pushHistoryImmediate]
+  );
+
+  const handleUpdateAdvHazard = useCallback(
+    (idx: number, patch: Partial<AdvHazard>) => {
+      pushHistoryImmediate((prev) => ({
+        ...prev,
+        adv_hazards: (prev.adv_hazards ?? []).map((hz, i) => (i === idx ? { ...hz, ...patch } : hz)),
+      }));
+    },
+    [pushHistoryImmediate]
+  );
+
+  const handleUpdateAdvPickup = useCallback(
+    (idx: number, patch: Partial<AdvPickup>) => {
+      pushHistoryImmediate((prev) => ({
+        ...prev,
+        adv_pickups: (prev.adv_pickups ?? []).map((pu, i) => (i === idx ? { ...pu, ...patch } : pu)),
+      }));
+    },
+    [pushHistoryImmediate]
+  );
+
+  const handleEraseEntityAt = useCallback(
+    (nesX: number, nesY: number): boolean => {
+      if (editorMode === 'adventure') {
+        const pickups = arena.adv_pickups ?? [];
+        for (let i = pickups.length - 1; i >= 0; i--) {
+          const pu = pickups[i];
+          if (nesX >= pu.x - 3 && nesX <= pu.x + 11 && nesY >= pu.y - 6 && nesY <= pu.y + 11) {
+            handleRemoveAdvPickup(i);
+            return true;
+          }
+        }
+        const hazards = arena.adv_hazards ?? [];
+        for (let i = hazards.length - 1; i >= 0; i--) {
+          const hz = hazards[i];
+          const hx = hz.kind === 2 ? hz.minx : hz.x;
+          const hy = hz.y;
+          if (Math.abs(nesX - hx) <= 9 && Math.abs(nesY - hy) <= 9) {
+            handleRemoveAdvHazard(i);
+            return true;
+          }
+        }
+        const enemies = arena.adv_enemies ?? [];
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const en = enemies[i];
+          if (nesX >= en.x - 3 && nesX <= en.x + 13 && nesY >= en.y - 6 && nesY <= en.y + 13) {
+            handleRemoveAdvEnemy(i);
+            return true;
+          }
+        }
+        return false;
+      }
+
+      if (editorMode === 'multiplayer' || editorMode === 'trials') {
+        const hazards = arena.hazards ?? [];
+        for (let i = hazards.length - 1; i >= 0; i--) {
+          const h = hazards[i];
+          const hx = h.x;
+          const hy = h.y + ARENA_ROW_OFF * 8;
+          if (nesX >= hx - 3 && nesX <= hx + 11 && nesY >= hy - 6 && nesY <= hy + 11) {
+            pushHistoryImmediate((prev) => ({
+              ...prev,
+              hazards: prev.hazards.filter((_, idx) => idx !== i),
+            }));
+            setStatusMsg(`Deleted Moving Shuriken #${i + 1}`);
+            return true;
+          }
+        }
+      }
+      return false;
+    },
+    [
+      editorMode,
+      arena.adv_pickups,
+      arena.adv_hazards,
+      arena.adv_enemies,
+      arena.hazards,
+      handleRemoveAdvPickup,
+      handleRemoveAdvHazard,
+      handleRemoveAdvEnemy,
+      pushHistoryImmediate,
+    ]
+  );
+
+  const handleShiftGround = useCallback(
+    (dy: number) => {
+      if (!groundSelection || dy === 0) return;
+      const steps = Math.abs(dy);
+      const dir = dy < 0 ? -1 : 1; // -1 = raise (up), +1 = lower (down)
+      const isAdvMode = editorMode === 'adventure';
+
+      pushHistoryImmediate((prev) => {
+        const gCols = prev.rows[0]?.length || ARENA_COLS;
+        const gRows = prev.rows.length || ARENA_ROWS;
+        const c0 = Math.max(0, Math.min(gCols - 1, groundSelection.c0));
+        const c1 = Math.max(0, Math.min(gCols - 1, groundSelection.c1));
+
+        // Build target column set (plus horizontal mirror if Symmetry X in multiplayer)
+        const colSet = new Set<number>();
+        for (let x = c0; x <= c1; x++) {
+          colSet.add(x);
+          if (symmetryX && !isAdvMode) colSet.add(gCols - 1 - x);
+        }
+        const cols = Array.from(colSet).sort((a, b) => a - b);
+
+        const GROUND_CHARS = new Set(['#', '%', '=', 'I']);
+        const RIDER_CHARS = new Set(['S', '^', 'L', 'T', 'M', 'R', 'P', 'B', 'F', 'W', '*']);
+        const effTheme = getEffectiveTheme(prev);
+        const themeDef = THEME_BY_ID.get(effTheme);
+
+        // Detect whether this selection uses ASCII terrain rows or custom-element bg_stamps for ground
+        let hasAsciiInCols = false;
+        for (const x of cols) {
+          for (let r = 0; r < gRows; r++) {
+            if (GROUND_CHARS.has(prev.rows[r]?.[x] ?? '.')) {
+              hasAsciiInCols = true;
+              break;
+            }
+          }
+          if (hasAsciiInCols) break;
+        }
+        const isSolidGroundStamp = (st: BgStampPlacement): boolean => {
+          const def = getStampOrElement(st.stamp, effTheme);
+          return Boolean(def?.role && (def.role === 'solid' || def.role === 'slope_l' || def.role === 'slope_r'));
+        };
+        const hasStampGroundInCols = (prev.bg_stamps ?? []).some((st) => {
+          if (!isSolidGroundStamp(st)) return false;
+          const def = getStampOrElement(st.stamp, effTheme);
+          const w = def?.w ?? 1;
+          for (let dx = 0; dx < w; dx++) {
+            if (colSet.has(st.x + dx)) return true;
+          }
+          return false;
+        });
+        const useStampGround = !hasAsciiInCols && hasStampGroundInCols;
+
+        const grid = prev.rows.map((r) => r.split(''));
+        let stamps: BgStampPlacement[] = (prev.bg_stamps ?? []).map((s) => ({ ...s }));
+        let spawns = prev.spawns.map((sp) => ({ ...sp }));
+        let advEnemies = (prev.adv_enemies ?? []).map((en) => ({ ...en }));
+        let advPickups = (prev.adv_pickups ?? []).map((pu) => ({ ...pu }));
+
+        const fillStampId = themeDef?.elements?.some((e) => e.id === 'earth_speckled')
+          ? 'el:earth_speckled'
+          : themeDef?.elements?.find((e) => e.role === 'solid' && e.w === 1 && e.h === 1)
+            ? `el:${themeDef.elements.find((e) => e.role === 'solid' && e.w === 1 && e.h === 1)!.id}`
+            : null;
+        const fillStampPal: 0 | 1 | 2 | 3 =
+          themeDef?.elements?.find((e) => `el:${e.id}` === fillStampId)?.defaultPal ?? 1;
+
+        for (let s = 0; s < steps; s++) {
+          if (!useStampGround) {
+            // ASCII terrain mode: extrude new ground tiles from below (dir=-1) or lower ground down (dir=+1)
+            for (const x of cols) {
+              // Find continuous ground mass touching bottom row (gRows - 1)
+              let topGnd = gRows;
+              if (GROUND_CHARS.has(grid[gRows - 1][x])) {
+                topGnd = gRows - 1;
+                while (topGnd > 0 && GROUND_CHARS.has(grid[topGnd - 1][x])) {
+                  topGnd--;
+                }
+              }
+              // Include riders stacked immediately on top of topGnd (springs, spikes, torii, etc.)
+              let riderTop = topGnd;
+              while (riderTop > 0 && RIDER_CHARS.has(grid[riderTop - 1][x])) {
+                riderTop--;
+              }
+
+              if (dir === -1) {
+                // Raise by 1 tile from below
+                if (topGnd === gRows) {
+                  // Pit column: a fresh '#' ground tile rises from the bottom!
+                  grid[gRows - 1][x] = '#';
+                } else if (riderTop > 1) {
+                  const origTopChar = grid[topGnd][x];
+                  for (let r = riderTop; r < gRows; r++) {
+                    grid[r - 1][x] = grid[r][x];
+                  }
+                  // Keep crisp ground cap '#' on surface, '%' fill beneath it and at bottom
+                  if (origTopChar === '#' || origTopChar === '%') {
+                    grid[topGnd - 1][x] = '#';
+                    if (topGnd < gRows) grid[topGnd][x] = '%';
+                  }
+                  grid[gRows - 1][x] = '%';
+                }
+              } else {
+                // Lower by 1 tile
+                if (topGnd < gRows) {
+                  for (let r = gRows - 1; r > riderTop; r--) {
+                    grid[r][x] = grid[r - 1][x];
+                  }
+                  grid[riderTop][x] = '.';
+                  // Ensure the newly lowered surface stays '#' if it was '%'
+                  if (topGnd + 1 < gRows && grid[topGnd + 1][x] === '%') {
+                    grid[topGnd + 1][x] = '#';
+                  }
+                }
+              }
+            }
+          } else {
+            // Custom-stamp terrain mode (e.g., Stage 1 Z1)
+            const nextStamps: BgStampPlacement[] = [];
+            const coveredBottom = new Set<number>();
+            for (const st of stamps) {
+              if (!isSolidGroundStamp(st)) {
+                nextStamps.push(st);
+                continue;
+              }
+              const def = getStampOrElement(st.stamp, effTheme);
+              const w = def?.w ?? 1;
+              const h = def?.h ?? 1;
+              let overlaps = false;
+              for (let dx = 0; dx < w; dx++) {
+                if (colSet.has(st.x + dx)) {
+                  overlaps = true;
+                  break;
+                }
+              }
+              if (!overlaps) {
+                nextStamps.push(st);
+                continue;
+              }
+              const ny = st.y + dir;
+              if (dir === -1) {
+                if (ny >= 1) {
+                  const moved = { ...st, y: ny };
+                  nextStamps.push(moved);
+                  if (moved.y + h > gRows - 1) {
+                    for (let dx = 0; dx < w; dx++) coveredBottom.add(moved.x + dx);
+                  }
+                } else {
+                  nextStamps.push(st);
+                  if (st.y + h > gRows - 1) {
+                    for (let dx = 0; dx < w; dx++) coveredBottom.add(st.x + dx);
+                  }
+                }
+              } else {
+                if (ny < gRows) {
+                  nextStamps.push({ ...st, y: ny });
+                }
+              }
+            }
+            // Extrude fresh ground fill tiles from below for any uncovered bottom columns when raising
+            if (dir === -1 && fillStampId) {
+              for (const x of cols) {
+                if (!coveredBottom.has(x)) {
+                  nextStamps.push({ stamp: fillStampId, x, y: gRows - 1, pal: fillStampPal });
+                }
+              }
+            }
+            stamps = nextStamps;
+          }
+
+          // Move foreground landmarks resting on the selected columns (cherry trees, torii, ladders — skip sky clouds & pit water)
+          stamps = stamps.map((st) => {
+            if (isSolidGroundStamp(st)) return st;
+            if (st.stamp.includes('cloud') || st.stamp.includes('water') || st.stamp.includes('btn') || st.stamp.includes('dpad') || st.stamp.includes('tut_') || st.stamp.includes('spider')) {
+              return st;
+            }
+            const def = getStampOrElement(st.stamp, effTheme);
+            const w = def?.w ?? 1;
+            const h = def?.h ?? 1;
+            const cx = st.x + Math.floor(w / 2);
+            if (!colSet.has(cx)) return st;
+            const ny = Math.max(1, Math.min(gRows - h, st.y + dir));
+            return { ...st, y: ny };
+          });
+
+          // Ride spawns, adventure enemies, and pickups vertically with the raised/lowered ground
+          spawns = spawns.map((sp) =>
+            colSet.has(sp.x) ? { ...sp, y: Math.max(1, Math.min(gRows - 2, sp.y + dir)) } : sp
+          );
+          advEnemies = advEnemies.map((en) => {
+            const col = Math.floor(en.x / 8);
+            if (!colSet.has(col)) return en;
+            const minPy = ARENA_ROW_OFF * 8 + 8;
+            const maxPy = (ARENA_ROW_OFF + gRows - 1) * 8;
+            return { ...en, y: Math.max(minPy, Math.min(maxPy, en.y + dir * 8)) };
+          });
+          advPickups = advPickups.map((pu) => {
+            const col = Math.floor(pu.x / 8);
+            if (!colSet.has(col)) return pu;
+            const minPy = ARENA_ROW_OFF * 8 + 8;
+            const maxPy = (ARENA_ROW_OFF + gRows - 1) * 8;
+            return { ...pu, y: Math.max(minPy, Math.min(maxPy, pu.y + dir * 8)) };
+          });
+        }
+
+        return {
+          ...prev,
+          rows: grid.map((r) => r.join('')),
+          bg_stamps: stamps,
+          spawns,
+          adv_enemies: advEnemies,
+          adv_pickups: advPickups,
+        };
+      });
+
+      const count = groundSelection.c1 - groundSelection.c0 + 1;
+      setStatusMsg(
+        `${dir < 0 ? 'Raised' : 'Lowered'} ${count} ground col${count === 1 ? '' : 's'} (${groundSelection.c0}..${groundSelection.c1}) by ${steps} tile${steps === 1 ? '' : 's'}`
+      );
+    },
+    [groundSelection, editorMode, symmetryX, pushHistoryImmediate]
   );
 
   // Keyboard shortcuts (Level Editor tab only)
@@ -713,6 +1569,31 @@ export const App: React.FC = () => {
     if (activeTab !== 'level') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (boxSelection) {
+          e.preventDefault();
+          handleEraseBoxSelection();
+          return;
+        }
+        if (editorMode === 'adventure' && selectedAdvTarget) {
+          e.preventDefault();
+          if (selectedAdvTarget.category === 'enemy') handleRemoveAdvEnemy(selectedAdvTarget.index);
+          else if (selectedAdvTarget.category === 'hazard') handleRemoveAdvHazard(selectedAdvTarget.index);
+          else handleRemoveAdvPickup(selectedAdvTarget.index);
+          return;
+        }
+        const hp = hoverNesPxRef.current;
+        if (showEntities && hp && handleEraseEntityAt(hp.x, hp.y)) {
+          e.preventDefault();
+          return;
+        }
+        if (hoverPos && activeTool !== 'select') {
+          e.preventDefault();
+          beginStroke();
+          handleEraseCell(hoverPos.x, hoverPos.y, activeLayer);
+          return;
+        }
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
@@ -729,24 +1610,104 @@ export const App: React.FC = () => {
         handleSave();
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && boxSelection) {
+        e.preventDefault();
+        handleCopyBoxSelection();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clipboard) {
+        e.preventDefault();
+        handlePasteBoxSelection();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && boxSelection) {
+        e.preventDefault();
+        handleDuplicateBoxSelection();
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (boxSelection) {
+          e.preventDefault();
+          setBoxSelection(null);
+          return;
+        }
+        if (groundSelection) {
+          e.preventDefault();
+          setGroundSelection(null);
+          return;
+        }
+        if (selectedAdvTarget) {
+          e.preventDefault();
+          setSelectedAdvTarget(null);
+          return;
+        }
+      }
+      if (boxSelection && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        e.preventDefault();
+        const step = e.shiftKey ? 4 : 1;
+        if (e.key === 'ArrowUp') handleMoveBoxSelection(0, -step);
+        else if (e.key === 'ArrowDown') handleMoveBoxSelection(0, step);
+        else if (e.key === 'ArrowLeft') handleMoveBoxSelection(-step, 0);
+        else if (e.key === 'ArrowRight') handleMoveBoxSelection(step, 0);
+        return;
+      }
+      if (groundSelection && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        e.preventDefault();
+        const step = e.shiftKey ? 2 : 1;
+        handleShiftGround(e.key === 'ArrowUp' ? -step : step);
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
-      if (k === 'b') setActiveTool('brush');
+      if (k === 'v') {
+        setActiveTool('select');
+        setShowEntities(true);
+        setGroundSelection(null);
+      } else if (k === 'b') setActiveTool('brush');
       else if (k === 'e') setActiveTool('eraser');
       else if (k === 'r') setActiveTool('rect');
       else if (k === 'g') setActiveTool('fill');
       else if (k === 'i') setActiveTool('eyedropper');
+      else if (k === 'h') setActiveTool('ground');
       else if (k === 's') setSymmetryX((v) => !v);
       else {
         const hk = TILES.find((t) => t.hotkey === e.key);
         if (hk) {
           setSelectedTileChar(hk.char);
           setActiveLayer('terrain');
+          if (activeTool === 'select') setActiveTool('brush');
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, handleUndo, handleRedo, handleSave]);
+  }, [
+    activeTab,
+    activeTool,
+    activeLayer,
+    editorMode,
+    showEntities,
+    hoverPos,
+    selectedAdvTarget,
+    boxSelection,
+    clipboard,
+    beginStroke,
+    handleEraseCell,
+    handleEraseEntityAt,
+    handleEraseBoxSelection,
+    handleMoveBoxSelection,
+    handleCopyBoxSelection,
+    handlePasteBoxSelection,
+    handleDuplicateBoxSelection,
+    handleRemoveAdvEnemy,
+    handleRemoveAdvHazard,
+    handleRemoveAdvPickup,
+    handleUndo,
+    handleRedo,
+    handleSave,
+    groundSelection,
+    handleShiftGround,
+  ]);
 
   const localValidation = useMemo(() => validateArenaLocal(arena), [arena]);
   const gridCols = arena.rows[0]?.length || ARENA_COLS;
@@ -898,11 +1859,32 @@ export const App: React.FC = () => {
           <Toolbar
         activeTool={activeTool}
         onSelectTool={(t) => {
-          if (activeLayer !== 'background' || (t !== 'brush' && t !== 'eraser')) {
-            setActiveLayer('terrain');
+          if (t === 'select') {
+            setShowEntities(true);
+            setGroundSelection(null);
+            setActiveTool('select');
+            setStatusMsg('Select tool: click an entity to edit, or drag a rectangle to move / erase / copy / fill groups');
+            return;
           }
+          if (activeLayer !== 'background' || (t !== 'brush' && t !== 'eraser' && t !== 'rect' && t !== 'fill')) {
+            if (activeLayer !== 'adv_entities' || t !== 'brush') {
+              setActiveLayer('terrain');
+            }
+          }
+          if (t !== 'ground') setGroundSelection(null);
           setActiveTool(t);
         }}
+        groundSelection={groundSelection}
+        onShiftGround={handleShiftGround}
+        onClearGroundSelection={() => setGroundSelection(null)}
+        boxSelection={boxSelection}
+        hasClipboard={clipboard !== null}
+        onEraseBoxSelection={handleEraseBoxSelection}
+        onCopyBoxSelection={handleCopyBoxSelection}
+        onPasteBoxSelection={handlePasteBoxSelection}
+        onDuplicateBoxSelection={handleDuplicateBoxSelection}
+        onFillBoxSelection={handleFillBoxSelection}
+        onClearBoxSelection={() => setBoxSelection(null)}
         symmetryX={symmetryX}
         onToggleSymmetryX={() => setSymmetryX((v) => !v)}
         canUndo={history.length > 0}
@@ -965,6 +1947,9 @@ export const App: React.FC = () => {
             animateParallax={animateParallax}
             onToggleAnimateParallax={() => setAnimateParallax((v) => !v)}
             bgStampCount={(arena.bg_stamps ?? []).length}
+            advEnemyCount={(arena.adv_enemies ?? []).length}
+            advHazardCount={(arena.adv_hazards ?? []).length}
+            advPickupCount={(arena.adv_pickups ?? []).length}
             spawnCount={arena.spawns.length}
             powerupCount={arena.powerups.length}
             hazardCount={arena.hazards.length}
@@ -981,7 +1966,10 @@ export const App: React.FC = () => {
             onSelectTile={(ch) => {
               setSelectedTileChar(ch);
               setActiveLayer('terrain');
-              if (activeTool === 'eraser' || activeTool === 'eyedropper') setActiveTool('brush');
+              if (activeTool === 'select' || activeTool === 'eraser' || activeTool === 'eyedropper' || activeTool === 'ground') {
+                setActiveTool('brush');
+                setGroundSelection(null);
+              }
             }}
             onChangeTheme={(nextTheme, defaultSky) => {
               pushHistoryImmediate((prev) => ({ ...prev, theme: nextTheme, sky: defaultSky }));
@@ -998,9 +1986,25 @@ export const App: React.FC = () => {
               setSelectedStampId(id);
               setSelectedStampPal(defaultPal);
               setActiveLayer('background');
-              setActiveTool('brush');
+              if (activeTool !== 'brush' && activeTool !== 'rect' && activeTool !== 'fill') {
+                setActiveTool('brush');
+                setGroundSelection(null);
+              }
             }}
             onSelectStampPal={setSelectedStampPal}
+            selectedAdvEntity={selectedAdvEntity}
+            onSelectAdvEntity={(brush) => {
+              setSelectedAdvEntity(brush);
+              setActiveLayer('adv_entities');
+              setShowEntities(true);
+              if (activeTool === 'select' || activeTool === 'eraser' || activeTool === 'eyedropper' || activeTool === 'ground') {
+                setActiveTool('brush');
+                setGroundSelection(null);
+              }
+            }}
+            advEnemyCount={(arena.adv_enemies ?? []).length}
+            advHazardCount={(arena.adv_hazards ?? []).length}
+            advPickupCount={(arena.adv_pickups ?? []).length}
           />
         </aside>
 
@@ -1035,13 +2039,34 @@ export const App: React.FC = () => {
               setStatusMsg(`Picked tile '${ch}' (${TILE_BY_CHAR.get(ch)?.name})`);
             }}
             onPlaceBgStamp={handlePlaceBgStamp}
+            onPaintBgRect={handlePaintBgRect}
+            onFillBgStamp={handleFillBgStamp}
             onRemoveBgStampAt={handleRemoveBgStampAt}
             onEraseCell={handleEraseCell}
             onMoveSpawn={moveSpawn}
             onMovePowerup={movePowerup}
             onMoveHazard={moveHazard}
+            onEraseEntityAt={handleEraseEntityAt}
+            selectedAdvEntity={selectedAdvEntity}
+            selectedAdvTarget={selectedAdvTarget}
+            onSelectAdvTarget={setSelectedAdvTarget}
+            onAddAdvEntity={handleAddAdvEntity}
+            onMoveAdvEntity={handleMoveAdvEntity}
+            onDragAdvPatrol={handleDragAdvPatrol}
+            onSelectMpEntity={(layer, slot) => {
+              setActiveLayer(layer);
+              setSelectedSlot(slot);
+            }}
             onBeginStroke={beginStroke}
             onHoverChange={setHoverPos}
+            onHoverNesPxChange={(p) => {
+              hoverNesPxRef.current = p;
+            }}
+            groundSelection={groundSelection}
+            onChangeGroundSelection={setGroundSelection}
+            boxSelection={boxSelection}
+            onChangeBoxSelection={setBoxSelection}
+            onMoveBoxSelection={handleMoveBoxSelection}
           />
         </section>
 
@@ -1164,12 +2189,35 @@ export const App: React.FC = () => {
               }
             }}
             onResetAdventure={handleResetAdventure}
+            onRemoveAdvEnemy={handleRemoveAdvEnemy}
+            onRemoveAdvHazard={handleRemoveAdvHazard}
+            onRemoveAdvPickup={handleRemoveAdvPickup}
+            selectedAdvTarget={selectedAdvTarget}
+            onSelectAdvTarget={setSelectedAdvTarget}
+            onUpdateAdvEnemy={handleUpdateAdvEnemy}
+            onUpdateAdvHazard={handleUpdateAdvHazard}
+            onUpdateAdvPickup={handleUpdateAdvPickup}
+            onOpenAdvEntityPlacement={() => {
+              setActiveLayer('adv_entities');
+              setShowEntities(true);
+              if (activeTool === 'eraser' || activeTool === 'eyedropper') setActiveTool('brush');
+            }}
           />
         </aside>
       </main>
 
       <footer className="status-bar">
-        <span>{statusMsg}</span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+          <span>{statusMsg}</span>
+          <button
+            className={`btn-mini ${autoSaveEnabled ? 'active' : ''}`}
+            onClick={() => setAutoSaveEnabled((v) => !v)}
+            title="Automatically saves unsaved level edits every 60 seconds without interrupting editing"
+            style={{ fontSize: 10, padding: '1px 6px' }}
+          >
+            {autoSaveEnabled ? '⏱️ Auto-save: 60s' : '⏱️ Auto-save: OFF'}
+          </button>
+        </span>
         <span>
           {hoverPos
             ? `Tile (${hoverPos.x}, ${hoverPos.y}) · Screen row ${hoverPos.y + ARENA_ROW_OFF} · Px (${hoverPos.x * 8}, ${hoverPos.y * 8}) · Attr (${hoverPos.x >> 1}, ${(hoverPos.y + ARENA_ROW_OFF) >> 1}) · '${arena.rows[hoverPos.y]?.[hoverPos.x]}' (${hoverInfo?.name}, P${hoverInfo?.pal})`

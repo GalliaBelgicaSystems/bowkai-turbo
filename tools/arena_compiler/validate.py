@@ -77,12 +77,39 @@ def find_attr_clashes(rows, bg_stamps=None, theme_id=None):
 
 
 def validate_arena(data, filename="<memory>"):
-    """Validate an arena dict. Returns dict with ok, errors, warnings, stats."""
+    """Validate an arena or Adventure stage dict. Returns dict with ok, errors, warnings, stats."""
     errors = []
     warnings = []
 
     if not isinstance(data, dict):
         return {"ok": False, "errors": [f"{filename}: top-level must be JSON object"], "warnings": [], "stats": {}}
+
+    # Adventure stage JSON validation (with ROM-exact Bank-12 palette-bleed detection)
+    if data.get("mode") == "adventure" or "stage_idx" in data:
+        rows = data.get("rows")
+        if not isinstance(rows, list) or len(rows) < ARENA_ROWS:
+            errors.append(f"Adventure rows must have at least {ARENA_ROWS} rows")
+            return {"ok": False, "errors": errors, "warnings": warnings, "stats": {}, "clashes": []}
+        ncols = len(rows[0])
+        if any(not isinstance(r, str) or len(r) != ncols for r in rows):
+            errors.append(f"All Adventure rows must have identical width {ncols}")
+            return {"ok": False, "errors": errors, "warnings": warnings, "stats": {}, "clashes": []}
+        import rom_render
+        bleed = rom_render.analyze_adventure_bleeds(data)
+        clashes = bleed["clashes"]
+        for cl in clashes:
+            warnings.append(
+                f"Attr block ({cl['attr_block_x']},{cl['attr_block_y']}) "
+                f"[cols {cl['col_range'][0]}..{cl['col_range'][1]}, rows {cl['row_range'][0]}..{cl['row_range'][1]}]: "
+                f"{cl['cause']}"
+            )
+        stats = {
+            "width": ncols,
+            "height": len(rows),
+            "attr_clashes": len(clashes),
+            "bleeding_cells": bleed["bleeding_cells"],
+        }
+        return {"ok": len(errors) == 0, "errors": errors, "warnings": warnings, "stats": stats, "clashes": clashes}
 
     aid = data.get("id", "")
     if not isinstance(aid, str) or not ID_RE.match(aid):
@@ -116,7 +143,7 @@ def validate_arena(data, filename="<memory>"):
             errors.append(f"Row {r} must be a {ARENA_COLS}-character string (got {len(row) if isinstance(row, str) else type(row).__name__})")
             continue
         for c, ch in enumerate(row):
-            if ch not in TILE_BY_CHAR:
+            if ch not in TILE_BY_CHAR or TILE_BY_CHAR[ch].get("advOnly"):
                 errors.append(f"Row {r} col {c}: unknown tile char '{ch}'")
             else:
                 tile_counts[ch] = tile_counts.get(ch, 0) + 1

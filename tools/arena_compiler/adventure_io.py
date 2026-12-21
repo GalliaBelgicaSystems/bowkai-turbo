@@ -17,30 +17,156 @@ import os
 import re
 import sys
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _THIS_DIR not in sys.path:
+    sys.path.insert(0, _THIS_DIR)
+
+REPO_ROOT = os.path.dirname(os.path.dirname(_THIS_DIR))
 ADV_DIR = os.path.join(REPO_ROOT, "adventure")
 RLE_C = os.path.join(REPO_ROOT, "src", "adv_rle.c")
 RLE_HI_C = os.path.join(REPO_ROOT, "src", "adv_rle_hi_b9.c")
 Z0_C = os.path.join(REPO_ROOT, "src", "adv_zone0_b6.c")
 Z0_HI_C = os.path.join(REPO_ROOT, "src", "adv_zone0_hi_b6.c")
 
+_ADV_PALS_CACHE = None
+
+
+def load_screens_adv_pals():
+    """Parse exact 12x4x4 adv_bg_pals table from src/screens.c (single source of truth with ROM)."""
+    global _ADV_PALS_CACHE
+    if _ADV_PALS_CACHE is not None:
+        return _ADV_PALS_CACHE
+    screens_txt = open(os.path.join(REPO_ROOT, "src", "screens.c"), encoding="utf-8").read()
+    m = re.search(r"adv_bg_pals\[ADV_STAGE_COUNT\]\[16\]\s*=\s*\{(.*?)\n\};", screens_txt, re.S)
+    pal_body = re.sub(r"/\*.*?\*/", "", m.group(1), flags=re.S)
+    vals = [int(x, 16) for x in re.findall(r"0x[0-9A-Fa-f]{2}", pal_body)]
+    assert len(vals) == 12 * 16, f"Expected 192 palette bytes in src/screens.c, got {len(vals)}"
+    adv_pals = []
+    for s in range(12):
+        row = vals[s * 16 : (s + 1) * 16]
+        adv_pals.append([row[0:4], row[4:8], row[8:12], row[12:16]])
+    _ADV_PALS_CACHE = adv_pals
+    return adv_pals
+
+
+def should_auto_skin_custom(rows, bg_stamps, theme_id: str) -> bool:
+    """Return True iff the ROM Bank-12 custom-biome auto-skinner (adv_skin_ice_b12) should run.
+
+    Runs on custom CHR0 banks (>= 48 with standard 0x60+ foreground terrain layout) whenever
+    the stage contains RLE ASCII terrain cells in `rows` that are not already covered by
+    hand-placed foreground `bg_stamps` (e.g. Stages 2..12, including Stage 3 Z1 with spider
+    webs, and user-edited RLE stages — while preserving purely hand-stamped stages like Stage 1 Z1).
+    """
+    from tiles import THEME_BY_ID, get_stamp_def, get_theme_role_bounds
+
+    tinfo = THEME_BY_ID.get(theme_id or "")
+    if not tinfo or not tinfo.get("custom") or int(tinfo.get("chr0", 0)) < 48:
+        return False
+    rb = get_theme_role_bounds(theme_id)
+    if not rb or rb[0] <= 0x60:
+        return False
+    if not rows:
+        return False
+
+    fg_covered = set()
+    for st in bg_stamps or []:
+        sid = st.get("stamp", "")
+        sdef = get_stamp_def(sid, theme_id)
+        if not sdef:
+            continue
+        is_custom_el = sid.startswith("el:") or ("role" in sdef)
+        if is_custom_el and sdef.get("role") != "decor":
+            sx0 = int(st.get("x", 0))
+            sy0 = int(st.get("y", 0))
+            for dx, dy, tidx in sdef.get("cells") or []:
+                if int(tidx) >= 0x60:
+                    fg_covered.add((sx0 + int(dx), sy0 + int(dy)))
+
+    for r, line in enumerate(rows):
+        for c, ch in enumerate(line):
+            if ch != "." and (c, r) not in fg_covered:
+                return True
+    return False
+
+
+def should_auto_scenery(stage_data: dict, is_override: bool = False) -> bool:
+    """Return True iff Bank-12 Pass-3 procedural auto-scenery (trees/pagodas/cabins/mountains) should run."""
+    if isinstance(stage_data, dict) and "auto_scenery" in stage_data:
+        return bool(stage_data["auto_scenery"])
+    return not is_override
+
+
+def resolve_adventure_render_config(stage_idx: int, zone: int, req_theme_id=None, req_sky_id=None):
+    """Resolve canonical (theme_id, chr0_bank, palettes_4, needs_pal_ov) shared by ROM & Level Editor."""
+    from tiles import SKY_BY_ID, THEME_BY_ID
+
+    sidx = stage_idx if 0 <= stage_idx < len(STAGE_META) else 0
+    meta = STAGE_META[sidx]
+    default_theme = get_default_theme(sidx, zone)
+    default_sky = meta["sky"]
+    theme_id = req_theme_id or default_theme
+    sky_id = req_sky_id or default_sky
+    tdef = THEME_BY_ID.get(theme_id) or THEME_BY_ID.get(default_theme)
+    adv_pals = load_screens_adv_pals()
+    base_stage_pals = adv_pals[sidx]
+
+    bank = int(tdef["chr0"]) if tdef else 48
+    if sidx >= 3 and theme_id == default_theme:
+        if sky_id == default_sky:
+            palettes_4 = [list(p) for p in base_stage_pals]
+        else:
+            sky_hex = SKY_BY_ID.get(sky_id, {"hex": base_stage_pals[0][0]})["hex"]
+            palettes_4 = [[sky_hex, p[1], p[2], p[3]] for p in base_stage_pals]
+    elif tdef:
+        sky_hex = SKY_BY_ID.get(sky_id, {"hex": int(tdef["palettes"][0][0])})["hex"]
+        palettes_4 = [[sky_hex, int(p[1]), int(p[2]), int(p[3])] for p in tdef["palettes"]]
+    else:
+        palettes_4 = [list(p) for p in base_stage_pals]
+
+    needs_pal_ov = (palettes_4 != base_stage_pals)
+    return theme_id, bank, palettes_4, needs_pal_ov
+
 STAGE_META = [
-    {"stage": 0,  "title": "TENGU SAKURA VALE",  "theme": "japan",      "sky": "0x21", "boss": "Daitengu"},
-    {"stage": 1,  "title": "ONI BAMBOO HILLS",   "theme": "japan_base_front_element", "sky": "0x21", "boss": "Oni"},
-    {"stage": 2,  "title": "TSUCHIGUMO SHRINE",  "theme": "japan_base_front_element", "sky": "0x21", "boss": "Tsuchigumo"},
-    {"stage": 3,  "title": "DEMON SPIRE",        "theme": "japan_ice_biome", "sky": "0x02", "boss": "Tamamo-no-Mae"},
-    {"stage": 4,  "title": "FROST TEMPLE",       "theme": "japan_ice_biome", "sky": "0x11", "boss": "Yuki-onna"},
-    {"stage": 5,  "title": "SKY SHRINE",         "theme": "japan_ice_biome", "sky": "0x21", "boss": "Raijin"},
-    {"stage": 6,  "title": "TIGER LAIR",         "theme": "japan_hell_biome", "sky": "0x0F", "boss": "Gashadokuro"},
-    {"stage": 7,  "title": "CRIMSON KEEP",       "theme": "japan_hell_biome", "sky": "0x0F", "boss": "Yamata-no-Orochi"},
-    {"stage": 8,  "title": "IRON PAGODA",        "theme": "japan_hell_biome", "sky": "0x06", "boss": "Nure-onna"},
-    {"stage": 9,  "title": "EMBER DUNES",        "theme": "hell",       "sky": "0x06", "boss": "Ushi-oni"},
-    {"stage": 10, "title": "WINTER PALACE",      "theme": "ice",        "sky": "0x11", "boss": "Kamaitachi"},
-    {"stage": 11, "title": "SKY ASCENT",         "theme": "sky",        "sky": "0x21", "boss": "Otakemaru"},
+    {"stage": 0,  "title": "TENGU SAKURA VALE",  "theme": "japan_simple", "sky": "0x11", "boss": "Daitengu"},
+    {"stage": 1,  "title": "ONI BAMBOO HILLS",   "theme": "japan_simple", "sky": "0x11", "boss": "Oni"},
+    {"stage": 2,  "title": "TSUCHIGUMO SHRINE",  "theme": "japan_simple", "theme_z1": "japan_simple_spider", "sky": "0x11", "boss": "Tsuchigumo"},
+    {"stage": 3,  "title": "DEMON SPIRE",        "theme": "japan_ice_biome",          "sky": "0x02", "boss": "Tamamo-no-Mae"},
+    {"stage": 4,  "title": "FROST TEMPLE",       "theme": "japan_ice_biome",          "sky": "0x11", "boss": "Yuki-onna"},
+    {"stage": 5,  "title": "SKY SHRINE",         "theme": "japan_ice_biome",          "sky": "0x21", "boss": "Raijin"},
+    {"stage": 6,  "title": "TIGER LAIR",         "theme": "japan_hell_biome",         "sky": "0x06", "boss": "Gashadokuro"},
+    {"stage": 7,  "title": "CRIMSON KEEP",       "theme": "japan_hell_biome",         "sky": "0x06", "boss": "Yamata-no-Orochi"},
+    {"stage": 8,  "title": "IRON PAGODA",        "theme": "japan_hell_biome",         "sky": "0x06", "boss": "Nure-onna"},
+    {"stage": 9,  "title": "LOTUS GARDENS",      "theme": "japan_paradise_biome",     "sky": "0x21", "boss": "Ushi-oni"},
+    {"stage": 10, "title": "CLOUD PALACE",       "theme": "japan_paradise_biome",     "sky": "0x22", "boss": "Kamaitachi"},
+    {"stage": 11, "title": "SKY ASCENT",         "theme": "japan_paradise_biome",     "sky": "0x12", "boss": "Otakemaru"},
 ]
 
+
+def get_default_theme(stage_idx: int, zone: int = 1) -> str:
+    if not (0 <= stage_idx < len(STAGE_META)):
+        return "japan_base_front_element"
+    meta = STAGE_META[stage_idx]
+    if zone == 1 and meta.get("theme_z1"):
+        return meta["theme_z1"]
+    return meta["theme"]
+
+
+def get_default_bg_stamps(stage_idx: int, zone: int = 1):
+    """Return built-in ROM backdrop stamps for procedural stages (e.g. Stage 3 Z1 Tsuchigumo spider webs)."""
+    if stage_idx == 2 and zone == 1:
+        stamps = []
+        for wrow, wy in ((0, 1), (1, 8), (2, 14)):
+            for wcol, wx in ((0, 202), (1, 209), (2, 216), (3, 223)):
+                stamps.append({"stamp": f"el:spider_web_r{wrow}c{wcol}", "x": wx, "y": wy, "pal": 0})
+        return stamps
+    return []
+
+
 EN_NAME_TO_ID = {"0": 0, "EN_SLIME": 1, "EN_BAT": 2, "EN_ARCHER": 3, "EN_NINJA": 4, "EN_RAIJIN": 5, "EN_SKEL": 6}
-EN_ID_TO_LABEL = {1: "Wanyudo / Slime", 2: "Tengu / Bat", 3: "Skeleton Archer", 4: "Running Ninja"}
+EN_ID_TO_LABEL = {
+    1: "Wanyudo / Slime", 2: "Tengu / Bat", 3: "Skeleton Archer",
+    4: "Running Ninja", 5: "Ko-Raijin", 6: "Shield Skeleton",
+}
 PUP_NAME_TO_ID = {
     "PUP_NONE": 0, "PUP_SHIELD": 1, "PUP_WINGS": 2,
     "PUP_BOMB": 3, "PUP_DRILL": 4, "PUP_BOLT": 5, "PUP_HEART": 9, "PUP_CRYSTAL": 10,
@@ -173,7 +299,7 @@ def _extract_entities(en_rows, haz_rows, pup_rows):
             continue
         hazards.append({
             "kind": kind,
-            "label": "Firebar" if kind == 2 else "Saw",
+            "label": {2: "Firebar", 3: "V-Saw", 4: "H-Plat", 5: "V-Plat", 6: "Geyser"}.get(kind, "Saw"),
             "x": int(parts[1]),
             "y": int(parts[2]),
             "vx": int(parts[3]),
@@ -233,7 +359,7 @@ def list_levels():
                 "width": cols,
                 "height": rows,
                 "layout": "tall" if rows > 26 else "flat",
-                "theme": meta["theme"],
+                "theme": get_default_theme(sidx, 0),
                 "sky": meta["sky"],
                 "boss": meta["boss"],
                 "has_portal": True,
@@ -254,7 +380,7 @@ def list_levels():
             "width": cols,
             "height": rows,
             "layout": "tall" if rows > 26 else "flat",
-            "theme": meta["theme"],
+            "theme": get_default_theme(sidx, 1),
             "sky": meta["sky"],
             "boss": meta["boss"],
             "boss_col": b4_boss[sidx],
@@ -273,6 +399,7 @@ def get_level(sid: str):
         with open(ov_path, "r", encoding="utf-8") as f:
             data = json.load(f)
         data["has_override"] = True
+        data.setdefault("auto_scenery", False)
         data.setdefault("spawns", [])
         data.setdefault("powerups", [])
         data.setdefault("hazards", [])
@@ -284,7 +411,7 @@ def get_level(sid: str):
         for hz in data.get("adv_hazards") or []:
             if not hz.get("label"):
                 kind = int(hz.get("kind", 0))
-                hz["label"] = "Firebar" if kind == 2 else "Saw"
+                hz["label"] = {2: "Firebar", 3: "V-Saw", 4: "H-Plat", 5: "V-Plat", 6: "Geyser"}.get(kind, "Saw")
         for pu in data.get("adv_pickups") or []:
             if not pu.get("label"):
                 kind = int(pu.get("kind", 0))
@@ -332,9 +459,10 @@ def get_level(sid: str):
         "boss_name": meta["boss"],
         "width": cols,
         "height": nrows,
-        "theme": meta["theme"],
+        "theme": get_default_theme(sidx, zone),
         "sky": meta["sky"],
-        "bg_stamps": [],
+        "auto_scenery": True,
+        "bg_stamps": get_default_bg_stamps(sidx, zone),
         "rows": rows,
         "spawns": [{"player": 1, "x": spawn_c, "y": max(1, spawn_r)}],
         "powerups": [],

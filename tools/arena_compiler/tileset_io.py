@@ -242,8 +242,15 @@ def _create_from_dict(req: dict) -> dict:
     with open(CHR_PATH, "rb") as f:
         chr_buf = bytearray(f.read())
 
-    # Clone base theme 4KB CHR bank so HUD font ($20..$5F) & core terrain defaults stay valid
-    bank_buf = bytearray(chr_buf[base_bank * 4096 : (base_bank + 1) * 4096])
+    # Preserve existing 4KB CHR bank in-place when updating a saved custom tileset so fixed
+    # ROM slots (HUD, drill switches, Kirby turf, slopes, horizon tiles, etc.) are NEVER wiped
+    # or reshuffled! Brand-new tilesets clone base_theme and dynamically pack from 0x60.
+    in_place_update = bool(existing is not None and not req.get("repack"))
+    if in_place_update:
+        bank_buf = bytearray(_read_custom_bank(existing))
+    else:
+        # Clone base theme 4KB CHR bank so HUD font ($20..$5F) & core terrain defaults stay valid
+        bank_buf = bytearray(chr_buf[base_bank * 4096 : (base_bank + 1) * 4096])
 
     tile_by_id = {t["id"]: t for t in tiles_mod.TILES}
     stamp_by_id = {s["id"]: s for s in tiles_mod.BG_STAMPS}
@@ -296,149 +303,302 @@ def _create_from_dict(req: dict) -> dict:
     used_el_ids = set()
 
     raw_elements = req.get("elements") or []
-    if raw_elements:
+    if raw_elements and not in_place_update:
         for s in ELEMENT_TILE_SLOTS:
             bank_buf[s * 16 : (s + 1) * 16] = zero_tile
 
-    # Pass 1: extract & deduplicate unique 8x8 tiles per role
-    role_unique_tiles = {r: [] for r in ALL_TILE_ROLES}
-    role_tile_to_idx = {r: {} for r in ALL_TILE_ROLES}
-    staged_elements = []
+    if in_place_update:
+        # ---- SAFE IN-PLACE UPDATE: preserve existing CHR slots, roleBounds & non-element tiles ----
+        existing_bounds = list(existing.get("roleBounds") or DEFAULT_ROLE_BOUNDS)
+        existing_el_by_id = {e["id"]: e for e in (existing.get("elements") or []) if e.get("id")}
+        slot_refcount = {}
+        el_referenced_slots = set()
+        for ex_el in existing.get("elements") or []:
+            for _dx, _dy, _sl in ex_el.get("cells") or []:
+                sl_i = int(_sl)
+                slot_refcount[sl_i] = slot_refcount.get(sl_i, 0) + 1
+                el_referenced_slots.add(sl_i)
 
-    for idx, el in enumerate(raw_elements):
-        pixels = el.get("pixels")
-        if not isinstance(pixels, list) or not pixels:
-            continue
-        h_px = len(pixels)
-        w_px = len(pixels[0]) if h_px else 0
-        tw = max(1, min(8, int(el.get("w") or (w_px // 8) or 1)))
-        th = max(1, min(8, int(el.get("h") or (h_px // 8) or 1)))
+        # Index existing non-zero tiles by (role, raw_bytes) -> slot (prefer element-referenced slots)
+        raw_to_slot = {}
+        for s in sorted(el_referenced_slots):
+            raw_s = bytes(bank_buf[s * 16 : (s + 1) * 16])
+            if raw_s != zero_tile:
+                raw_to_slot.setdefault((_slot_to_role(s, existing_bounds), raw_s), s)
+        for s in range(0x60, 0x100):
+            raw_s = bytes(bank_buf[s * 16 : (s + 1) * 16])
+            if raw_s != zero_tile:
+                raw_to_slot.setdefault((_slot_to_role(s, existing_bounds), raw_s), s)
 
-        base_id = _sanitize_slug(el.get("id") or el.get("name") or f"el_{idx + 1}", f"el_{idx + 1}")
-        el_id = base_id
-        suffix = 2
-        while el_id in used_el_ids:
-            el_id = f"{base_id}_{suffix}"
-            suffix += 1
-        used_el_ids.add(el_id)
+        # Free zero slots available for genuinely new 8x8 tiles (never touch HUD/core 0x00..0x5A!)
+        free_alloc_pool = list(range(0x60, 0x100)) + list(range(0x5B, 0x60))
+        used_new_slots = set()
 
-        el_name = (el.get("name") or el_id.replace("_", " ").title()).strip()[:36]
-        el_pal = int(el.get("pal", 0)) & 3
-        el_role = el.get("role") or "decor"
-        if el_role != "bridge" and el_role not in ALL_TILE_ROLES:
-            el_role = "decor"
-        cell_roles = el.get("cellRoles")
-        core_target = el.get("coreTarget") or ""
+        def _alloc_free_slot(want_role: str) -> int:
+            for s in free_alloc_pool:
+                if s in used_new_slots or s in el_referenced_slots:
+                    continue
+                if bytes(bank_buf[s * 16 : (s + 1) * 16]) != zero_tile:
+                    continue
+                if _slot_to_role(s, existing_bounds) == want_role:
+                    used_new_slots.add(s)
+                    return s
+            raise ValueError(
+                f"No free empty CHR slot left in '{tid}' for role '{want_role}' without shifting existing slots."
+            )
 
-        staged_cells = []
-        for ty in range(th):
-            for tx in range(tw):
-                raw = _extract_subtile_bytes(pixels, tx * 8, ty * 8)
-                if raw == zero_tile:
-                    continue  # Transparent 8x8 subtile costs 0 CHR slots!
-                cell_role = None
-                if (
-                    isinstance(cell_roles, list)
-                    and ty < len(cell_roles)
-                    and isinstance(cell_roles[ty], list)
-                    and tx < len(cell_roles[ty])
-                    and cell_roles[ty][tx] in ALL_TILE_ROLES
-                ):
-                    cell_role = cell_roles[ty][tx]
-                if cell_role is None:
-                    if el_role == "bridge":
-                        cell_role = "oneway" if ty == th - 1 else "decor"
-                    elif el_role == "slope_l":
-                        diag_y = (th - 1) - (round(tx * (th - 1) / (tw - 1)) if tw > 1 else 0)
-                        cell_role = "slope_l" if ty == diag_y else "decor"
-                    elif el_role == "slope_r":
-                        diag_y = round(tx * (th - 1) / (tw - 1)) if tw > 1 else 0
-                        cell_role = "slope_r" if ty == diag_y else "decor"
-                    else:
-                        cell_role = el_role
-                rmap = role_tile_to_idx[cell_role]
-                ridx = rmap.get(raw)
-                if ridx is None:
-                    ridx = len(role_unique_tiles[cell_role])
-                    rmap[raw] = ridx
-                    role_unique_tiles[cell_role].append(raw)
-                staged_cells.append((tx, ty, cell_role, ridx))
+        for idx, el in enumerate(raw_elements):
+            pixels = el.get("pixels")
+            if not isinstance(pixels, list) or not pixels:
+                continue
+            h_px = len(pixels)
+            w_px = len(pixels[0]) if h_px else 0
+            tw = max(1, min(8, int(el.get("w") or (w_px // 8) or 1)))
+            th = max(1, min(8, int(el.get("h") or (h_px // 8) or 1)))
 
-        # Also optionally populate a core gameplay tile slot (e.g. stone_top, stone, wood, bridge, spike_up)
-        if core_target and core_target in tile_by_id:
-            pt0 = int(tile_by_id[core_target]["pt0"])
-            _put_subtile(bank_buf, pt0, pixels, 0, 0)
-            if core_target == "stone_top" and tw >= 2:
-                _put_subtile(bank_buf, 0x19, pixels, 8, 0)
-            if core_target == "stone" and tw >= 2 and th >= 2:
-                _put_subtile(bank_buf, 0x1A, pixels, 8, 0)
-                _put_subtile(bank_buf, 0x1B, pixels, 0, 8)
-                _put_subtile(bank_buf, 0x1C, pixels, 8, 8)
+            base_id = _sanitize_slug(el.get("id") or el.get("name") or f"el_{idx + 1}", f"el_{idx + 1}")
+            el_id = base_id
+            suffix = 2
+            while el_id in used_el_ids:
+                el_id = f"{base_id}_{suffix}"
+                suffix += 1
+            used_el_ids.add(el_id)
 
-        if staged_cells:
-            staged_elements.append((el_id, el_name, tw, th, el_pal, el_role, core_target, staged_cells))
+            el_name = (el.get("name") or el_id.replace("_", " ").title()).strip()[:36]
+            el_pal = int(el.get("pal", 0)) & 3
+            el_role = el.get("role") or "decor"
+            if el_role != "bridge" and el_role not in ALL_TILE_ROLES:
+                el_role = "decor"
+            cell_roles = el.get("cellRoles")
+            core_target = el.get("coreTarget") or ""
 
-    # Pass 2: validate total capacity (max 160 FG tiles in 0x60..0xFF, max 174 total across all roles)
-    fg_total = sum(len(role_unique_tiles[r]) for r in FG_ROLES)
-    total_unique_used = fg_total + len(role_unique_tiles["decor"])
-    if fg_total > 160:
-        raise ValueError(
-            f"Interactive/colliding tiles exceed 0x60..0xFF limit ({fg_total} / 160 unique 8x8 tiles). "
-            f"Skip or shrink some solid/oneway/hazard/slope/ladder elements."
-        )
-    if total_unique_used > len(ELEMENT_TILE_SLOTS):
-        breakdown = ", ".join(f"{r}:{len(role_unique_tiles[r])}" for r in ALL_TILE_ROLES if role_unique_tiles[r])
-        raise ValueError(
-            f"4KB NES CHR bank full: {total_unique_used} / {len(ELEMENT_TILE_SLOTS)} unique 8x8 tiles "
-            f"({breakdown}). Skip or shrink a few elements in Step 3 to fit within {len(ELEMENT_TILE_SLOTS)} unique tiles."
-        )
+            orig_cells_src = el.get("origCells")
+            if not isinstance(orig_cells_src, list) and el_id in existing_el_by_id:
+                orig_cells_src = existing_el_by_id[el_id].get("cells") or []
+            orig_cells_map = {}
+            if isinstance(orig_cells_src, list):
+                for entry in orig_cells_src:
+                    if isinstance(entry, (list, tuple)) and len(entry) >= 3:
+                        orig_cells_map[(int(entry[0]), int(entry[1]))] = int(entry[2])
 
-    # Assign contiguous dynamic slots in role order starting at 0x60
-    role_slot_tables = {r: [] for r in ALL_TILE_ROLES}
-    cursor = 0x60
-    bounds_by_role = {}
-    for r in FG_ROLES:
-        for raw in role_unique_tiles[r]:
-            slot = cursor
-            cursor += 1
-            role_slot_tables[r].append(slot)
+            cells = []
+            for ty in range(th):
+                for tx in range(tw):
+                    raw = _extract_subtile_bytes(pixels, tx * 8, ty * 8)
+                    if raw == zero_tile:
+                        continue
+                    cell_role = None
+                    if (
+                        isinstance(cell_roles, list)
+                        and ty < len(cell_roles)
+                        and isinstance(cell_roles[ty], list)
+                        and tx < len(cell_roles[ty])
+                        and cell_roles[ty][tx] in ALL_TILE_ROLES
+                    ):
+                        cell_role = cell_roles[ty][tx]
+                    if cell_role is None:
+                        if el_role == "bridge":
+                            cell_role = "oneway" if ty == th - 1 else "decor"
+                        elif el_role == "slope_l":
+                            diag_y = (th - 1) - (round(tx * (th - 1) / (tw - 1)) if tw > 1 else 0)
+                            cell_role = "slope_l" if ty == diag_y else "decor"
+                        elif el_role == "slope_r":
+                            diag_y = round(tx * (th - 1) / (tw - 1)) if tw > 1 else 0
+                            cell_role = "slope_r" if ty == diag_y else "decor"
+                        else:
+                            cell_role = el_role
+
+                    chosen_slot = None
+                    old_s = orig_cells_map.get((tx, ty))
+                    if old_s is not None and 0 <= old_s < 256:
+                        old_raw = bytes(bank_buf[old_s * 16 : (old_s + 1) * 16])
+                        old_role = _slot_to_role(old_s, existing_bounds)
+                        if old_raw == raw and old_role == cell_role:
+                            chosen_slot = old_s
+                        elif old_role == cell_role and slot_refcount.get(old_s, 0) <= 1 and old_s >= 0x60:
+                            bank_buf[old_s * 16 : (old_s + 1) * 16] = raw
+                            raw_to_slot[(cell_role, raw)] = old_s
+                            chosen_slot = old_s
+
+                    if chosen_slot is None:
+                        reuse = raw_to_slot.get((cell_role, raw))
+                        if reuse is not None:
+                            chosen_slot = reuse
+                        else:
+                            chosen_slot = _alloc_free_slot(cell_role)
+                            bank_buf[chosen_slot * 16 : (chosen_slot + 1) * 16] = raw
+                            raw_to_slot[(cell_role, raw)] = chosen_slot
+
+                    cells.append([tx, ty, chosen_slot])
+
+            if core_target and core_target in tile_by_id:
+                pt0 = int(tile_by_id[core_target]["pt0"])
+                _put_subtile(bank_buf, pt0, pixels, 0, 0)
+                if core_target == "stone_top" and tw >= 2:
+                    _put_subtile(bank_buf, 0x19, pixels, 8, 0)
+                if core_target == "stone" and tw >= 2 and th >= 2:
+                    _put_subtile(bank_buf, 0x1A, pixels, 8, 0)
+                    _put_subtile(bank_buf, 0x1B, pixels, 0, 8)
+                    _put_subtile(bank_buf, 0x1C, pixels, 8, 8)
+
+            if cells:
+                saved_elements.append({
+                    "id": el_id,
+                    "name": el_name,
+                    "w": tw,
+                    "h": th,
+                    "defaultPal": el_pal,
+                    "role": el_role,
+                    "parallax": False,
+                    "coreTarget": core_target or None,
+                    "cells": cells,
+                })
+                assigned_count += 1
+
+        role_bounds = existing_bounds
+        used_slots_final = {int(c[2]) for e in saved_elements for c in e["cells"]}
+        total_unique_used = len(used_slots_final)
+        role_cursors = {r: 0 for r in ALL_TILE_ROLES}
+        for s in used_slots_final:
+            role_cursors[_slot_to_role(s, role_bounds)] += 1
+    else:
+        # ---- BRAND-NEW TILESET: 2-pass dynamic role packing starting at 0x60 ----
+        role_unique_tiles = {r: [] for r in ALL_TILE_ROLES}
+        role_tile_to_idx = {r: {} for r in ALL_TILE_ROLES}
+        staged_elements = []
+
+        for idx, el in enumerate(raw_elements):
+            pixels = el.get("pixels")
+            if not isinstance(pixels, list) or not pixels:
+                continue
+            h_px = len(pixels)
+            w_px = len(pixels[0]) if h_px else 0
+            tw = max(1, min(8, int(el.get("w") or (w_px // 8) or 1)))
+            th = max(1, min(8, int(el.get("h") or (h_px // 8) or 1)))
+
+            base_id = _sanitize_slug(el.get("id") or el.get("name") or f"el_{idx + 1}", f"el_{idx + 1}")
+            el_id = base_id
+            suffix = 2
+            while el_id in used_el_ids:
+                el_id = f"{base_id}_{suffix}"
+                suffix += 1
+            used_el_ids.add(el_id)
+
+            el_name = (el.get("name") or el_id.replace("_", " ").title()).strip()[:36]
+            el_pal = int(el.get("pal", 0)) & 3
+            el_role = el.get("role") or "decor"
+            if el_role != "bridge" and el_role not in ALL_TILE_ROLES:
+                el_role = "decor"
+            cell_roles = el.get("cellRoles")
+            core_target = el.get("coreTarget") or ""
+
+            staged_cells = []
+            for ty in range(th):
+                for tx in range(tw):
+                    raw = _extract_subtile_bytes(pixels, tx * 8, ty * 8)
+                    if raw == zero_tile:
+                        continue  # Transparent 8x8 subtile costs 0 CHR slots!
+                    cell_role = None
+                    if (
+                        isinstance(cell_roles, list)
+                        and ty < len(cell_roles)
+                        and isinstance(cell_roles[ty], list)
+                        and tx < len(cell_roles[ty])
+                        and cell_roles[ty][tx] in ALL_TILE_ROLES
+                    ):
+                        cell_role = cell_roles[ty][tx]
+                    if cell_role is None:
+                        if el_role == "bridge":
+                            cell_role = "oneway" if ty == th - 1 else "decor"
+                        elif el_role == "slope_l":
+                            diag_y = (th - 1) - (round(tx * (th - 1) / (tw - 1)) if tw > 1 else 0)
+                            cell_role = "slope_l" if ty == diag_y else "decor"
+                        elif el_role == "slope_r":
+                            diag_y = round(tx * (th - 1) / (tw - 1)) if tw > 1 else 0
+                            cell_role = "slope_r" if ty == diag_y else "decor"
+                        else:
+                            cell_role = el_role
+                    rmap = role_tile_to_idx[cell_role]
+                    ridx = rmap.get(raw)
+                    if ridx is None:
+                        ridx = len(role_unique_tiles[cell_role])
+                        rmap[raw] = ridx
+                        role_unique_tiles[cell_role].append(raw)
+                    staged_cells.append((tx, ty, cell_role, ridx))
+
+            # Also optionally populate a core gameplay tile slot (e.g. stone_top, stone, wood, bridge, spike_up)
+            if core_target and core_target in tile_by_id:
+                pt0 = int(tile_by_id[core_target]["pt0"])
+                _put_subtile(bank_buf, pt0, pixels, 0, 0)
+                if core_target == "stone_top" and tw >= 2:
+                    _put_subtile(bank_buf, 0x19, pixels, 8, 0)
+                if core_target == "stone" and tw >= 2 and th >= 2:
+                    _put_subtile(bank_buf, 0x1A, pixels, 8, 0)
+                    _put_subtile(bank_buf, 0x1B, pixels, 0, 8)
+                    _put_subtile(bank_buf, 0x1C, pixels, 8, 8)
+
+            if staged_cells:
+                staged_elements.append((el_id, el_name, tw, th, el_pal, el_role, core_target, staged_cells))
+
+        # Pass 2: validate total capacity (max 160 FG tiles in 0x60..0xFF, max 174 total across all roles)
+        fg_total = sum(len(role_unique_tiles[r]) for r in FG_ROLES)
+        total_unique_used = fg_total + len(role_unique_tiles["decor"])
+        if fg_total > 160:
+            raise ValueError(
+                f"Interactive/colliding tiles exceed 0x60..0xFF limit ({fg_total} / 160 unique 8x8 tiles). "
+                f"Skip or shrink some solid/oneway/hazard/slope/ladder elements."
+            )
+        if total_unique_used > len(ELEMENT_TILE_SLOTS):
+            breakdown = ", ".join(f"{r}:{len(role_unique_tiles[r])}" for r in ALL_TILE_ROLES if role_unique_tiles[r])
+            raise ValueError(
+                f"4KB NES CHR bank full: {total_unique_used} / {len(ELEMENT_TILE_SLOTS)} unique 8x8 tiles "
+                f"({breakdown}). Skip or shrink a few elements in Step 3 to fit within {len(ELEMENT_TILE_SLOTS)} unique tiles."
+            )
+
+        # Assign contiguous dynamic slots in role order starting at 0x60
+        role_slot_tables = {r: [] for r in ALL_TILE_ROLES}
+        cursor = 0x60
+        bounds_by_role = {}
+        for r in FG_ROLES:
+            for raw in role_unique_tiles[r]:
+                slot = cursor
+                cursor += 1
+                role_slot_tables[r].append(slot)
+                bank_buf[slot * 16 : (slot + 1) * 16] = raw
+            bounds_by_role[r] = cursor
+        role_bounds = [
+            bounds_by_role["breakable"],
+            bounds_by_role["oneway"],
+            bounds_by_role["hazard"],
+            bounds_by_role["slope_l"],
+            bounds_by_role["slope_r"],
+            bounds_by_role["ladder"],
+            bounds_by_role["solid"],
+        ]
+
+        # Decor fills remaining 0x60..0xFF slots first, then overflows seamlessly into 0x0B..0x0F and 0x5B..0x5F!
+        decor_pool = list(range(cursor, 0x100)) + DECOR_EXTRA_SLOTS
+        for i, raw in enumerate(role_unique_tiles["decor"]):
+            slot = decor_pool[i]
+            role_slot_tables["decor"].append(slot)
             bank_buf[slot * 16 : (slot + 1) * 16] = raw
-        bounds_by_role[r] = cursor
-    # Keep indices 0..5 aligned with legacy 6-bound layout ([solid+breakable, oneway, hazard, slope_l, slope_r, ladder])
-    # and store b_solid at index 6 so runtime crt0 stays 0-overhead while breakable occupies [b_solid .. b_brk).
-    role_bounds = [
-        bounds_by_role["breakable"],
-        bounds_by_role["oneway"],
-        bounds_by_role["hazard"],
-        bounds_by_role["slope_l"],
-        bounds_by_role["slope_r"],
-        bounds_by_role["ladder"],
-        bounds_by_role["solid"],
-    ]
 
-    # Decor fills remaining 0x60..0xFF slots first, then overflows seamlessly into 0x07..0x0F and 0x5B..0x5F!
-    decor_pool = list(range(cursor, 0x100)) + DECOR_EXTRA_SLOTS
-    for i, raw in enumerate(role_unique_tiles["decor"]):
-        slot = decor_pool[i]
-        role_slot_tables["decor"].append(slot)
-        bank_buf[slot * 16 : (slot + 1) * 16] = raw
+        role_cursors = {r: len(role_unique_tiles[r]) for r in ALL_TILE_ROLES}
 
-    role_cursors = {r: len(role_unique_tiles[r]) for r in ALL_TILE_ROLES}
-
-    for (el_id, el_name, tw, th, el_pal, el_role, core_target, staged_cells) in staged_elements:
-        cells = [[tx, ty, role_slot_tables[crole][ridx]] for (tx, ty, crole, ridx) in staged_cells]
-        saved_elements.append({
-            "id": el_id,
-            "name": el_name,
-            "w": tw,
-            "h": th,
-            "defaultPal": el_pal,
-            "role": el_role,
-            "parallax": False,
-            "coreTarget": core_target or None,
-            "cells": cells,
-        })
-        assigned_count += 1
+        for (el_id, el_name, tw, th, el_pal, el_role, core_target, staged_cells) in staged_elements:
+            cells = [[tx, ty, role_slot_tables[crole][ridx]] for (tx, ty, crole, ridx) in staged_cells]
+            saved_elements.append({
+                "id": el_id,
+                "name": el_name,
+                "w": tw,
+                "h": th,
+                "defaultPal": el_pal,
+                "role": el_role,
+                "parallax": False,
+                "coreTarget": core_target or None,
+                "cells": cells,
+            })
+            assigned_count += 1
 
     # Persist 4KB bank file + patch assets/tiles.chr + update assets/custom_tilesets.json
     os.makedirs(CUSTOM_TS_DIR, exist_ok=True)
@@ -562,6 +722,7 @@ def _reconstruct_saved_elements(ts: dict) -> list:
             "localPal": list(pals[ep]),
             "role": el.get("role") or "decor",
             "cellRoles": cell_roles,
+            "origCells": [list(c) for c in (el.get("cells") or [])],
             "coreTarget": el.get("coreTarget") or "",
             "pixels": pixels,
         })
@@ -570,14 +731,25 @@ def _reconstruct_saved_elements(ts: dict) -> list:
 
 def cmd_get_draft(did: str) -> dict:
     p = _draft_path(did)
-    if os.path.exists(p):
+    doc = _load_custom_doc()
+    ts = next((t for t in doc.get("tilesets", []) if t["id"] == did), None)
+    use_draft = os.path.exists(p)
+    if use_draft and ts is not None:
+        # Never load a stale draft over a newer saved custom tileset or CHR bank!
+        draft_mt = os.path.getmtime(p)
+        chr_p = os.path.join(CUSTOM_TS_DIR, f"{did}.chr")
+        saved_mt = max(
+            os.path.getmtime(CUSTOM_TS_JSON) if os.path.exists(CUSTOM_TS_JSON) else 0.0,
+            os.path.getmtime(chr_p) if os.path.exists(chr_p) else 0.0,
+        )
+        if saved_mt > draft_mt + 1.0:
+            use_draft = False
+    if use_draft:
         with open(p, "r", encoding="utf-8") as f:
             draft = json.load(f)
         return {"success": True, "draft": draft, "fromSavedTileset": False}
 
     # Fallback: reconstruct an editable draft from an already-saved custom tileset's .chr + elements!
-    doc = _load_custom_doc()
-    ts = next((t for t in doc.get("tilesets", []) if t["id"] == did), None)
     if not ts:
         raise ValueError(f"Draft or custom tileset '{did}' not found")
 
@@ -592,6 +764,8 @@ def cmd_get_draft(did: str) -> dict:
         tw, th, ep = el["w"], el["h"], el["pal"]
         items.append({
             "uid": f"saved_{idx}",
+            "origId": el["id"],
+            "origCells": el["origCells"],
             "name": el["name"],
             "crop": {"x": 0, "y": 0, "w": tw * 8, "h": th * 8},
             "tilesW": tw,

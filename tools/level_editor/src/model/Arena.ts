@@ -76,6 +76,7 @@ export const SKY_PRESETS: SkyPreset[] = [
   { id: '0x02', name: 'Storm Twilight', rgb: '#241894' },
   { id: '0x06', name: 'Volcanic Red',   rgb: '#801008' },
   { id: '0x11', name: 'Winter / Mist',  rgb: '#205cd4' },
+  { id: '0x12', name: 'Royal Twilight', rgb: '#3844e4' },
   { id: '0x22', name: 'Highland Sky',   rgb: '#5c96fc' },
   { id: '0x21', name: 'Spring / Sky',   rgb: '#40b0f8' },
 ];
@@ -276,7 +277,7 @@ export interface BgStampPlacement {
 }
 
 export type CollisionType = 'COL_EMPTY' | 'COL_SOLID' | 'COL_ONEWAY' | 'COL_SPIKE' | 'COL_PORTAL' | 'COL_CRACKED';
-export type TileGroup = 'empty' | 'solid' | 'oneway' | 'hazard' | 'torii' | 'deco';
+export type TileGroup = 'empty' | 'solid' | 'oneway' | 'hazard' | 'adventure' | 'torii' | 'deco';
 
 export interface TileDef {
   char: string;
@@ -288,6 +289,8 @@ export interface TileDef {
   group: TileGroup;
   mirror: string;
   hotkey?: string;
+  advOnly?: boolean;
+  desc?: string;
 }
 
 export const TILES: TileDef[] = [
@@ -298,9 +301,19 @@ export const TILES: TileDef[] = [
   { char: '|',  id: 'pillar',    name: 'Steel Panel',   pt0: 0x16, col: 'COL_SOLID',   pal: 2, group: 'solid',  mirror: '|', hotkey: '4' },
   { char: '*',  id: 'cracked',   name: 'Cracked Block', pt0: 0x18, col: 'COL_CRACKED', pal: 1, group: 'solid',  mirror: '*', hotkey: '8' },
   { char: '-',  id: 'bridge',    name: '1-Way Bridge',  pt0: 0x13, col: 'COL_ONEWAY',  pal: 0, group: 'oneway', mirror: '-', hotkey: '5' },
-  { char: '^',  id: 'spike_up',  name: 'Floor Spike',   pt0: 0x14, col: 'COL_SPIKE',   pal: 2, group: 'hazard', mirror: '^', hotkey: '6' },
-  { char: 'v',  id: 'spike_dn',  name: 'Ceil Spike',    pt0: 0x15, col: 'COL_SPIKE',   pal: 2, group: 'hazard', mirror: 'v', hotkey: '7' },
-  { char: 'O',  id: 'portal',    name: 'Warp Portal',   pt0: 0x17, col: 'COL_PORTAL',  pal: 2, group: 'deco',   mirror: 'O', hotkey: '9' },
+  { char: '^',  id: 'spike_up',   name: 'Floor Spike',   pt0: 0x14, col: 'COL_SPIKE',   pal: 2, group: 'hazard',    mirror: '^', hotkey: '6' },
+  { char: 'v',  id: 'spike_dn',   name: 'Ceil Spike',    pt0: 0x15, col: 'COL_SPIKE',   pal: 2, group: 'hazard',    mirror: 'v', hotkey: '7' },
+  { char: '<',  id: 'spike_l',    name: 'Left Spike',    pt0: 0x0B, col: 'COL_SPIKE',   pal: 2, group: 'hazard',    mirror: '>', advOnly: true, desc: 'Left-facing wall spike' },
+  { char: '>',  id: 'spike_r',    name: 'Right Spike',   pt0: 0x0C, col: 'COL_SPIKE',   pal: 2, group: 'hazard',    mirror: '<', advOnly: true, desc: 'Right-facing wall spike' },
+  { char: 'C',  id: 'crumble',    name: 'Brittle Block',   pt0: 0x0D, col: 'COL_SOLID',   pal: 1, group: 'adventure', mirror: 'C', advOnly: true, desc: 'Crumbles & disintegrates when walked on, then respawns' },
+  { char: 'S',  id: 'spring',     name: 'Spring ↑ (16×16)', pt0: 0x0F, col: 'COL_EMPTY',  pal: 0, group: 'adventure', mirror: 'S', advOnly: true, desc: '16×16 Sonic bounce spring launching archer straight UP' },
+  { char: '}',  id: 'spring_r',   name: 'Spring → (16×16)', pt0: 0x05, col: 'COL_EMPTY',  pal: 0, group: 'adventure', mirror: '{', advOnly: true, desc: '16×16 Sonic horizontal spring blasting archer RIGHT' },
+  { char: '{',  id: 'spring_l',   name: 'Spring ← (16×16)', pt0: 0x07, col: 'COL_EMPTY',  pal: 0, group: 'adventure', mirror: '}', advOnly: true, desc: '16×16 Sonic horizontal spring blasting archer LEFT' },
+  { char: 'I',  id: 'ice',        name: 'Slippery Ice',  pt0: 0x0E, col: 'COL_SOLID',   pal: 2, group: 'adventure', mirror: 'I', advOnly: true, desc: 'Low-friction icy floor' },
+  { char: 'G',  id: 'sw_target',  name: 'Arrow Switch',  pt0: 0x8C, col: 'COL_SOLID',   pal: 3, group: 'adventure', mirror: 'G', advOnly: true, desc: 'Shoot with an arrow to open Locked Doors (D)' },
+  { char: 'd',  id: 'drill_sw',   name: 'Drill Switch',  pt0: 0x8E, col: 'COL_SOLID',   pal: 0, group: 'adventure', mirror: 'd', advOnly: true, desc: 'Wall-embedded switch activated only by Drill Arrows' },
+  { char: 'D',  id: 'locked_door',name: 'Locked Door',   pt0: 0x8D, col: 'COL_SOLID',   pal: 2, group: 'adventure', mirror: 'D', advOnly: true, desc: 'Solid gate opened by Arrow Switch (G) or Drill Switch (d)' },
+  { char: 'O',  id: 'portal',     name: 'Warp Portal',   pt0: 0x17, col: 'COL_PORTAL',  pal: 2, group: 'deco',      mirror: 'O', hotkey: '9' },
   { char: 'L',  id: 'lantern',   name: 'Lantern',       pt0: 0x84, col: 'COL_EMPTY',  pal: 0, group: 'deco',   mirror: 'L' },
   { char: 'B',  id: 'bamboo',    name: 'Bamboo Stalk',  pt0: 0x85, col: 'COL_EMPTY',  pal: 1, group: 'deco',   mirror: 'B' },
   { char: 'F',  id: 'bamboo_lf', name: 'Grass Bush',    pt0: 0x86, col: 'COL_EMPTY',  pal: 1, group: 'deco',   mirror: 'F' },
@@ -344,6 +357,88 @@ export interface MovingHazard {
   max_x: number;
   min_y: number;
   max_y: number;
+}
+
+export const MAX_ADV_ENEMIES = 10;
+export const MAX_ADV_HAZARDS = 8;
+export const MAX_ADV_PUPS = 6;
+
+export type AdvEntityCategory = 'enemy' | 'hazard' | 'pickup';
+
+export interface AdvEntityBrush {
+  category: AdvEntityCategory;
+  kind: number;
+}
+
+export interface AdvEntityCatalogItem {
+  category: AdvEntityCategory;
+  kind: number;
+  label: string;
+  desc: string;
+  color: string;
+}
+
+export const ADV_ENEMY_CATALOG: AdvEntityCatalogItem[] = [
+  { category: 'enemy', kind: 1, label: 'Wanyudo / Slime', desc: 'Ground patroller', color: '#f85149' },
+  { category: 'enemy', kind: 2, label: 'Tengu / Bat', desc: 'Flying patroller', color: '#e040fb' },
+  { category: 'enemy', kind: 3, label: 'Skeleton Archer', desc: 'Stationary shooter', color: '#ff9800' },
+  { category: 'enemy', kind: 4, label: 'Running Ninja', desc: 'Fast patroller / jumper', color: '#ff1744' },
+  { category: 'enemy', kind: 5, label: 'Ko-Raijin', desc: 'Lightning flyer', color: '#eab308' },
+  { category: 'enemy', kind: 6, label: 'Shield Skeleton', desc: 'Armored patroller', color: '#94a3b8' },
+];
+
+export const ADV_HAZARD_CATALOG: AdvEntityCatalogItem[] = [
+  { category: 'hazard', kind: 1, label: 'Moving Saw', desc: 'Patrolling saw blade', color: '#ff6d00' },
+  { category: 'hazard', kind: 2, label: 'Firebar', desc: 'Rotating flame bar', color: '#ff9100' },
+  { category: 'hazard', kind: 6, label: 'Geyser', desc: 'Erupting ice/lava jet', color: '#38bdf8' },
+];
+
+export const ADV_PICKUP_CATALOG: AdvEntityCatalogItem[] = [
+  { category: 'pickup', kind: 9, label: 'Heart', desc: 'Restores +1 HP', color: '#ff3366' },
+  { category: 'pickup', kind: 1, label: 'Shield', desc: 'Blocks 1 hit', color: '#38bdf8' },
+  { category: 'pickup', kind: 2, label: 'Wings', desc: 'Extra air jump', color: '#a78bfa' },
+  { category: 'pickup', kind: 3, label: 'Bomb Arrow', desc: 'Explosive arrows', color: '#f97316' },
+  { category: 'pickup', kind: 4, label: 'Drill Arrow', desc: 'Piercing drill arrows', color: '#eab308' },
+  { category: 'pickup', kind: 5, label: 'Bolt Arrow', desc: 'Fast lightning arrows', color: '#22d3ee' },
+  { category: 'pickup', kind: 10, label: 'Dash Crystal', desc: 'Refreshes air dash', color: '#34d399' },
+];
+
+export const ADV_ENEMY_LABELS: Record<number, string> = Object.fromEntries(
+  ADV_ENEMY_CATALOG.map((e) => [e.kind, e.label])
+);
+export const ADV_HAZARD_LABELS: Record<number, string> = Object.fromEntries(
+  ADV_HAZARD_CATALOG.map((h) => [h.kind, h.label])
+);
+export const ADV_PICKUP_LABELS: Record<number, string> = Object.fromEntries(
+  ADV_PICKUP_CATALOG.map((p) => [p.kind, p.label])
+);
+
+export function createAdvEnemy(kind: number, x: number, y: number, maxPx: number): AdvEnemy {
+  const label = ADV_ENEMY_LABELS[kind] ?? `Enemy ${kind}`;
+  if (kind === 3) {
+    return { kind, label, x, y, vx: 0, minx: 0, maxx: 0, tmr: 46 };
+  }
+  const halfSpan = kind === 2 || kind === 5 ? 36 : kind === 4 ? 32 : 24;
+  const minx = Math.max(8, x - halfSpan);
+  const maxx = Math.min(Math.max(minx + 8, maxPx - 16), x + halfSpan);
+  const vx = kind === 2 || kind === 5 ? 1 : -1;
+  return { kind, label, x, y, vx, minx, maxx, tmr: 0 };
+}
+
+export function createAdvHazard(kind: number, x: number, y: number, maxPx: number): AdvHazard {
+  if (kind === 2) {
+    return { kind: 2, label: 'Firebar', x: 0, y, vx: 1, minx: x, maxx: 0 };
+  }
+  if (kind === 6) {
+    return { kind: 6, label: 'Geyser', x, y, vx: 0, minx: 5, maxx: 0 };
+  }
+  const minx = Math.max(8, x - 32);
+  const maxx = Math.min(Math.max(minx + 8, maxPx - 16), x + 32);
+  return { kind: 1, label: 'Saw', x, y, vx: 1, minx, maxx };
+}
+
+export function createAdvPickup(kind: number, x: number, y: number): AdvPickup {
+  return { kind, label: ADV_PICKUP_LABELS[kind] ?? `Pickup ${kind}`, x, y };
 }
 
 export interface AdvEnemy {
@@ -392,6 +487,7 @@ export interface ArenaData {
   adv_hazards?: AdvHazard[];
   adv_pickups?: AdvPickup[];
   has_override?: boolean;
+  auto_scenery?: boolean;
   theme?: BgThemeId;
   sky?: string;
   bg_stamps?: BgStampPlacement[];
@@ -421,10 +517,71 @@ export interface AttrClash {
 export function findAttrClashes(
   rows: string[],
   bgStamps?: BgStampPlacement[],
-  themeId?: BgThemeId
+  themeId?: BgThemeId,
+  checkpoints?: Array<[number, number] | undefined>
 ): AttrClash[] {
   const nrows = rows.length;
   const ncols = rows[0]?.length ?? ARENA_COLS;
+  // Detect whether Bank-12 custom-biome auto-skinning (adv_skin_ice_b12) applies to RLE terrain
+  const themeDef = themeId ? THEME_BY_ID.get(themeId) : undefined;
+  const isCustomSkinTheme = Boolean(
+    themeDef?.custom && themeDef.chr0 >= 48 && (themeDef.roleBounds?.[0] ?? 0) > 0x60
+  );
+
+  const fgCovered = new Set<string>();
+  if (isCustomSkinTheme && bgStamps) {
+    for (const st of bgStamps) {
+      const sdef = getStampOrElement(st.stamp, themeId);
+      if (!sdef || !sdef.isCustomElement || sdef.role === 'decor') continue;
+      const entries: Array<[number, number, number]> = sdef.cellSlots
+        ? sdef.cellSlots
+        : sdef.cells.map(([dx, dy]) => [dx, dy, 0x60]);
+      for (const [dx, dy, slot] of entries) {
+        if (slot >= 0x60) fgCovered.add(`${st.x + dx},${st.y + dy}`);
+      }
+    }
+  }
+  let useB12Skin = false;
+  if (isCustomSkinTheme) {
+    outer: for (let r = 0; r < nrows; r++) {
+      const row = rows[r];
+      for (let c = 0; c < row.length; c++) {
+        if (row[c] !== '.' && !fgCovered.has(`${c},${r}`)) {
+          useB12Skin = true;
+          break outer;
+        }
+      }
+    }
+  }
+
+  // Exact Bank-12 custom-tileset RLE palette map (matches src/adv_stamps_b12.c adv_skin_ice_b12)
+  const isSimpleTheme = Boolean(themeDef?.custom && themeDef.chr0 >= 58);
+  const b12CharPal = (ch: string): number | null => {
+    if (ch === 'S' || ch === '}' || ch === '{') return null; // 16x16 OAM Sprite springs — zero BG palette clash!
+    if (isSimpleTheme) {
+      if (ch === '#' || ch === '%' || ch === '=' || ch === '|' || ch === '*' || ch === '-' || ch === 'C') return 2;
+      if (ch === 'O') return 1;
+      if (ch === '^' || ch === 'v' || ch === '<' || ch === '>' || ch === 'I') return 0;
+      return null;
+    }
+    if (ch === '#') return 1;
+    if (ch === '%' || ch === '=' || ch === '|' || ch === '*') return 2;
+    if (ch === '-') return 0;
+    if (ch === '^' || ch === 'v' || ch === '<' || ch === '>') return 1;
+    if (ch === 'C' || ch === 'I' || ch === 'O') return 0;
+    return null; // Decor chars (L/W/T/M/R/P/B/F///\/A) are cleared to empty by Bank 12 Pass 1
+  };
+  const legacyExtraPal: Record<string, number> = {
+    C: 1,
+    I: 2,
+    S: 3,
+    '<': 2,
+    '>': 2,
+    G: 3,
+    D: 2,
+    d: 0,
+  };
+
   // Track effective cell palette per (c, r) so foreground custom elements override placeholder '#'/'-'/'^' palette accurately
   const cellMap = new Map<string, { x: number; y: number; char: string; pal: number }>();
 
@@ -433,9 +590,43 @@ export function findAttrClashes(
     for (let c = 0; c < row.length; c++) {
       const ch = row[c];
       if (ch === '.') continue;
-      const def = TILE_BY_CHAR.get(ch);
-      if (!def) continue;
-      cellMap.set(`${c},${r}`, { x: c, y: r, char: ch, pal: def.pal });
+      if (useB12Skin) {
+        const pal = b12CharPal(ch);
+        if (pal === null) continue;
+        cellMap.set(`${c},${r}`, { x: c, y: r, char: ch, pal });
+        // Bank-12 one-way bridges ('-') also stamp an underside tile (0xAE..0xB1) in row+1 if empty
+        if (ch === '-' && r + 1 < nrows && (rows[r + 1]?.[c] ?? '.') === '.') {
+          cellMap.set(`${c},${r + 1}`, { x: c, y: r + 1, char: 'bridge_under', pal: isSimpleTheme ? 2 : 0 });
+        }
+      } else {
+        const def = TILE_BY_CHAR.get(ch);
+        const pal = def ? def.pal : legacyExtraPal[ch];
+        if (pal === undefined) continue;
+        cellMap.set(`${c},${r}`, { x: c, y: r, char: ch, pal });
+      }
+    }
+  }
+
+  // Bank-12 Pass 4: Torii checkpoint gates (P3) at chk1 / chk2
+  if (useB12Skin && checkpoints) {
+    const toriiOffsets: Array<[number, number]> = [
+      [0, 0], [1, 0], [2, 0],
+      [0, 1], [2, 1],
+      [0, 2], [2, 2],
+    ];
+    for (const chk of checkpoints) {
+      if (!chk || chk[0] <= 0 || chk[1] < 34) continue;
+      const cc = chk[0] >> 3;
+      const fr = (chk[1] - 10) >> 3;
+      if (cc < 1 || cc + 1 >= ncols || fr < 3 || fr >= nrows) continue;
+      const c0 = cc - 1;
+      const r0 = fr - 3;
+      for (const [dx, dy] of toriiOffsets) {
+        const key = `${c0 + dx},${r0 + dy}`;
+        if (!cellMap.has(key)) {
+          cellMap.set(key, { x: c0 + dx, y: r0 + dy, char: 'chk:torii', pal: 3 });
+        }
+      }
     }
   }
 
@@ -443,7 +634,7 @@ export function findAttrClashes(
     for (const st of bgStamps) {
       const sdef = getStampOrElement(st.stamp, themeId);
       if (!sdef) continue;
-      const bLadder = sdef.roleBounds?.[5] ?? 0xc8;
+      const isBgDecor = sdef.isCustomElement && sdef.role === 'decor';
       const entries: Array<[number, number, number]> =
         sdef.isCustomElement && sdef.cellSlots
           ? sdef.cellSlots
@@ -452,7 +643,7 @@ export function findAttrClashes(
         const c = st.x + dx;
         const r = st.y + dy;
         if (c < 0 || c >= ncols || r < 0 || r >= nrows) continue;
-        const isFgCell = sdef.isCustomElement && slot >= 0x60 && slot < bLadder;
+        const isFgCell = isBgDecor ? false : sdef.isCustomElement && slot >= 0x60;
         const key = `${c},${r}`;
         if (!isFgCell && cellMap.has(key)) continue;
         cellMap.set(key, { x: c, y: r, char: sdef.isCustomElement ? `el:${sdef.id}` : `bg:${sdef.id}`, pal: st.pal });
@@ -506,9 +697,20 @@ export function validateArenaLocal(arena: ArenaData): LocalValidation {
       errors.push(`Adventure grid rows must all match width ${cols}`);
       return { ok: false, errors, warnings, clashes: [], wrapMismatches: 0 };
     }
-    const clashes = findAttrClashes(arena.rows, arena.bg_stamps, arena.theme);
+    const clashes = findAttrClashes(arena.rows, arena.bg_stamps, arena.theme, [arena.checkpoint, arena.checkpoint2]);
     if (clashes.length > 0) {
-      warnings.push(`${clashes.length} NES 2x2 attribute block(s) mix palettes`);
+      warnings.push(`${clashes.length} NES 2x2 attribute block(s) mix palettes (red boxes in 2×2 Attr view)`);
+      const maxList = 12;
+      for (const cl of clashes.slice(0, maxList)) {
+        const col0 = cl.attrBlockX * 2;
+        const row0 = cl.attrBlockY * 2 - ARENA_ROW_OFF;
+        warnings.push(
+          `Cols ${col0}-${col0 + 1}, rows ${row0}-${row0 + 1}: mixes ${cl.palettes.map((p) => `P${p}`).join(' + ')}`
+        );
+      }
+      if (clashes.length > maxList) {
+        warnings.push(`... and ${clashes.length - maxList} more clashing 2×2 blocks (click Validate for full list)`);
+      }
     }
     return { ok: errors.length === 0, errors, warnings, clashes, wrapMismatches: 0 };
   }

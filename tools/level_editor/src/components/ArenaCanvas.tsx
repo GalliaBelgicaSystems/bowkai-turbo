@@ -1,8 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ADV_ENEMY_CATALOG,
+  ADV_ENEMY_LABELS,
+  ADV_HAZARD_CATALOG,
+  ADV_PICKUP_CATALOG,
+  ADV_PICKUP_LABELS,
   ARENA_COLS,
   ARENA_ROW_OFF,
   ARENA_ROWS,
+  AdvEnemy,
+  AdvEntityBrush,
+  AdvEntityCategory,
+  AdvHazard,
   ArenaData,
   AttrClash,
   BG_STAMPS,
@@ -16,8 +25,20 @@ import {
   getStampOrElement,
   mirrorChar,
 } from '../model/Arena';
+import {
+  batBobOffset,
+  buildSlimeYProfile,
+  buildTerrainSlopeGrid,
+  enemyHasPatrolBounds,
+  isVerticalBat,
+  lookupProfileY,
+  sampleEnemyPatrol,
+  sampleHazardPatrol,
+  sampleMpHazardPatrol,
+} from '../model/patrolPreview';
+import { BoxSelection, isStampInBox, normalizeBox } from '../model/regionOps';
 import { EditLayer } from './LayerPanel';
-import { ToolType } from './Toolbar';
+import { GroundSelection, ToolType } from './Toolbar';
 
 interface ArenaCanvasProps {
   arena: ArenaData;
@@ -44,13 +65,29 @@ interface ArenaCanvasProps {
   onFillCell: (x: number, y: number, ch: string) => void;
   onPickTile: (ch: string) => void;
   onPlaceBgStamp: (stampId: string, x: number, y: number, pal: 0 | 1 | 2 | 3) => void;
+  onPaintBgRect?: (x0: number, y0: number, x1: number, y1: number, stampId: string, pal: 0 | 1 | 2 | 3) => void;
+  onFillBgStamp?: (x: number, y: number, stampId: string, pal: 0 | 1 | 2 | 3) => void;
   onRemoveBgStampAt: (x: number, y: number) => void;
   onEraseCell: (x: number, y: number, layer: EditLayer) => void;
   onMoveSpawn: (slot: number, x: number, y: number) => void;
   onMovePowerup: (slot: number, x: number, y: number) => void;
   onMoveHazard: (slot: number, px: number, py: number) => void;
+  onEraseEntityAt?: (nesX: number, nesY: number) => boolean;
+  selectedAdvEntity?: AdvEntityBrush;
+  selectedAdvTarget?: { category: AdvEntityCategory; index: number } | null;
+  onSelectAdvTarget?: (target: { category: AdvEntityCategory; index: number } | null) => void;
+  onAddAdvEntity?: (brush: AdvEntityBrush, nesX: number, nesY: number) => void;
+  onMoveAdvEntity?: (category: AdvEntityCategory, index: number, nesX: number, nesY: number) => void;
+  onDragAdvPatrol?: (category: 'enemy' | 'hazard', index: number, patch: Partial<AdvEnemy> | Partial<AdvHazard>) => void;
+  onSelectMpEntity?: (layer: 'spawns' | 'powerups' | 'hazards', slot: number) => void;
   onBeginStroke: () => void;
   onHoverChange: (pos: { x: number; y: number } | null) => void;
+  onHoverNesPxChange?: (pos: { x: number; y: number } | null) => void;
+  groundSelection?: GroundSelection | null;
+  onChangeGroundSelection?: (sel: GroundSelection | null) => void;
+  boxSelection?: BoxSelection | null;
+  onChangeBoxSelection?: (sel: BoxSelection | null) => void;
+  onMoveBoxSelection?: (dx: number, dy: number) => void;
 }
 
 const PLAYER_COLORS = ['#e04030', '#4878ff', '#28c858', '#f0a820'];
@@ -61,12 +98,21 @@ const RANGE_CRACKED: Array<[number, number]> = [
   [10, 14], [10, 15], [21, 14], [21, 15],
 ];
 const RANGE_PEDESTALS: Array<{ x: number; y: number; label: string; spr: string }> = [
-  { x: 44,  y: 212, label: 'BOMB',    spr: 'spr:pup_bomb' },
-  { x: 76,  y: 188, label: 'BOLT',    spr: 'spr:pup_bolt' },
-  { x: 124, y: 212, label: 'PRISM',   spr: 'spr:pup_ricochet' },
-  { x: 172, y: 188, label: 'DRILL',   spr: 'spr:pup_drill' },
-  { x: 188, y: 212, label: 'BRAMBLE', spr: 'spr:pup_bramble' },
+  { x: 44,  y: 212, label: 'Bomb Arrow',    spr: 'spr:pup_bomb' },
+  { x: 76,  y: 188, label: 'Bolt Arrow',    spr: 'spr:pup_bolt' },
+  { x: 124, y: 212, label: 'Prism Arrow',   spr: 'spr:pup_ricochet' },
+  { x: 172, y: 188, label: 'Drill Arrow',   spr: 'spr:pup_drill' },
+  { x: 188, y: 212, label: 'Bramble Arrow', spr: 'spr:pup_bramble' },
 ];
+const ADV_ENEMY_COLOR: Record<number, string> = Object.fromEntries(
+  ADV_ENEMY_CATALOG.map((e) => [e.kind, e.color])
+);
+const ADV_PICKUP_COLOR: Record<number, string> = Object.fromEntries(
+  ADV_PICKUP_CATALOG.map((p) => [p.kind, p.color])
+);
+const ADV_HAZARD_COLOR: Record<number, string> = Object.fromEntries(
+  ADV_HAZARD_CATALOG.map((h) => [h.kind, h.color])
+);
 
 export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   arena,
@@ -93,22 +139,64 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   onFillCell,
   onPickTile,
   onPlaceBgStamp,
+  onPaintBgRect,
+  onFillBgStamp,
   onRemoveBgStampAt,
   onEraseCell,
   onMoveSpawn,
   onMovePowerup,
   onMoveHazard,
+  onEraseEntityAt,
+  selectedAdvEntity = { category: 'enemy', kind: 1 },
+  selectedAdvTarget = null,
+  onSelectAdvTarget,
+  onAddAdvEntity,
+  onMoveAdvEntity,
+  onDragAdvPatrol,
+  onSelectMpEntity,
   onBeginStroke,
   onHoverChange,
+  onHoverNesPxChange,
+  groundSelection = null,
+  onChangeGroundSelection,
+  boxSelection = null,
+  onChangeBoxSelection,
+  onMoveBoxSelection,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const animStartRef = useRef<number>(performance.now());
   const [images, setImages] = useState<Map<string, HTMLImageElement>>(new Map());
   const [romPreviewImg, setRomPreviewImg] = useState<HTMLImageElement | null>(null);
+  const romPreviewKeyRef = useRef<string>('');
   const renderedRowsRef = useRef<string[] | null>(null);
   const renderedStampsRef = useRef<ArenaData['bg_stamps'] | null>(null);
   const romObjUrlRef = useRef<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [draggingAdv, setDraggingAdv] = useState<{ category: AdvEntityCategory; index: number } | null>(null);
+  const [draggingPatrol, setDraggingPatrol] = useState<{
+    category: 'enemy' | 'hazard';
+    index: number;
+    end: 'min' | 'max';
+    vertical: boolean;
+  } | null>(null);
+  const [draggingMp, setDraggingMp] = useState<{
+    category: 'spawns' | 'powerups' | 'hazards';
+    index: number;
+  } | null>(null);
+  const [hoverSelect, setHoverSelect] = useState<
+    | { kind: 'patrol'; category: 'enemy' | 'hazard'; index: number; end: 'min' | 'max'; vertical: boolean }
+    | { kind: 'adv'; category: AdvEntityCategory; index: number }
+    | { kind: 'mp'; category: 'spawns' | 'powerups' | 'hazards'; index: number }
+    | null
+  >(null);
   const [rectStart, setRectStart] = useState<{ x: number; y: number } | null>(null);
+  const [groundDragStart, setGroundDragStart] = useState<number | null>(null);
+  const [boxDragStart, setBoxDragStart] = useState<{ x: number; y: number } | null>(null);
+  const [boxDidDrag, setBoxDidDrag] = useState(false);
+  const [boxMoveAnchor, setBoxMoveAnchor] = useState<{ x: number; y: number } | null>(null);
+  const [boxMoveDelta, setBoxMoveDelta] = useState<{ dx: number; dy: number } | null>(null);
+  const [lastBgBrushCell, setLastBgBrushCell] = useState<{ x: number; y: number } | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
   const [parallaxFrame, setParallaxFrame] = useState<number>(0);
 
@@ -120,6 +208,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   const cellPx = 8 * zoom;
   const widthPx = gridCols * cellPx;
   const heightPx = totalNesRows * cellPx;
+
+  const slopeGrid = useMemo(
+    () => (isAdv ? buildTerrainSlopeGrid(arena) : null),
+    [isAdv, arena.rows, arena.bg_stamps, arena.theme]
+  );
 
   const effectiveTheme: BgThemeId = getEffectiveTheme(arena);
   const stampTheme: BgThemeId = effectiveTheme === 'classic' ? 'japan' : effectiveTheme;
@@ -205,10 +298,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     if (!romView) return;
     let cancelled = false;
     const prefix = editorMode === 'adventure' ? 'adv' : editorMode === 'range' ? 'range' : 'mp';
-    const q = assetRev > 0 ? `?v=${assetRev}` : '';
+    const key = `${prefix}:${arena.id}`;
+    if (romPreviewKeyRef.current !== key) {
+      setRomPreviewImg(null);
+      romPreviewKeyRef.current = key;
+    }
+    const q = `?v=${assetRev}_${Date.now()}`;
     const img = new Image();
     img.onload = () => {
       if (!cancelled) {
+        romPreviewKeyRef.current = key;
         setRomPreviewImg(img);
         renderedRowsRef.current = arena.rows;
         renderedStampsRef.current = arena.bg_stamps ?? null;
@@ -227,6 +326,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     if (!romView) return;
     let cancelled = false;
     const controller = new AbortController();
+    const prefix = editorMode === 'adventure' ? 'adv' : editorMode === 'range' ? 'range' : 'mp';
+    const key = `${prefix}:${arena.id}`;
     const timer = window.setTimeout(async () => {
       try {
         const res = await fetch('/api/rom-preview', {
@@ -247,6 +348,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
           if (romObjUrlRef.current) URL.revokeObjectURL(romObjUrlRef.current);
           romObjUrlRef.current = objUrl;
+          romPreviewKeyRef.current = key;
           renderedRowsRef.current = arena.rows;
           renderedStampsRef.current = arena.bg_stamps ?? null;
           setRomPreviewImg(img);
@@ -263,7 +365,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [romView, editorMode, arena.id, arena.rows, arena.theme, arena.sky, arena.bg_stamps, assetRev]);
+  }, [romView, editorMode, arena.id, arena.rows, arena.theme, arena.sky, arena.auto_scenery, arena.bg_stamps, assetRev]);
 
   // Main render pass
   useEffect(() => {
@@ -319,9 +421,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     ctx.restore();
 
     // 1b & 2. ROM-Exact PPU Render (autotiled metatiles + runtime backdrop + exact 2x2 hardware attrs)
+    const expectedKey = `${editorMode === 'adventure' ? 'adv' : editorMode === 'range' ? 'range' : 'mp'}:${arena.id}`;
     const useRomImg =
       romView &&
       romPreviewImg &&
+      romPreviewKeyRef.current === expectedKey &&
       romPreviewImg.naturalWidth === gridCols * 8 &&
       romPreviewImg.naturalHeight === gridRows * 8;
 
@@ -516,7 +620,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           if (ch !== '.') {
             const img = images.get(`tile:${ch}`);
             if (img) {
-              ctx.drawImage(img, px, py, cellPx, cellPx);
+              if (ch === 'S' || ch === '}' || ch === '{') {
+                const r0 = r > 0 ? r - 1 : 0;
+                const c0 = c + 1 < gridCols ? c : Math.max(0, c - 1);
+                ctx.drawImage(img, c0 * cellPx, (r0 + ARENA_ROW_OFF) * cellPx, cellPx * 2, cellPx * 2);
+              } else {
+                ctx.drawImage(img, px, py, cellPx, cellPx);
+              }
             }
           }
         }
@@ -574,7 +684,19 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             const ch = row[c] || '.';
             const px = c * cellPx;
             const colType = TILE_BY_CHAR.get(ch)?.col;
-            if (colType === 'COL_SOLID') {
+            if (ch === 'C') {
+              ctx.fillStyle = 'rgba(249, 115, 22, 0.48)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            } else if (ch === 'S' || ch === '}' || ch === '{') {
+              const r0 = r > 0 ? r - 1 : 0;
+              const c0 = c + 1 < gridCols ? c : Math.max(0, c - 1);
+              ctx.fillStyle =
+                ch === '}' ? 'rgba(34, 197, 94, 0.46)' : ch === '{' ? 'rgba(236, 72, 153, 0.46)' : 'rgba(250, 204, 21, 0.50)';
+              ctx.fillRect(c0 * cellPx, (r0 + ARENA_ROW_OFF) * cellPx, cellPx * 2, cellPx * 2);
+            } else if (ch === 'I') {
+              ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+              ctx.fillRect(px, py, cellPx, cellPx);
+            } else if (colType === 'COL_SOLID') {
               ctx.fillStyle = 'rgba(56, 139, 253, 0.35)';
               ctx.fillRect(px, py, cellPx, cellPx);
             } else if (colType === 'COL_CRACKED') {
@@ -713,6 +835,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       ctx.restore();
     }
 
+    const drawTag = (text: string, x: number, y: number, bg: string, centered = false) => {
+      ctx.save();
+      ctx.font = 'bold 9px monospace';
+      const padX = 3;
+      const w = Math.ceil(ctx.measureText(text).width) + padX * 2;
+      const h = 11;
+      const bx = centered ? Math.round(x - w / 2) : Math.round(x);
+      const by = Math.round(y - h);
+      ctx.fillStyle = bg;
+      ctx.fillRect(bx, by, w, h);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(text, bx + padX, by + 8);
+      ctx.restore();
+    };
+
     const drawTarget = (pxX: number, pxY: number, label: string) => {
       const cx = pxX * zoom;
       const cy = pxY * zoom;
@@ -729,12 +866,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       ctx.arc(cx, cy, r * 0.45, 0, Math.PI * 2);
       ctx.fillStyle = '#ffffff';
       ctx.fill();
-      ctx.fillStyle = '#b01818';
-      ctx.fillRect(cx - 10, cy - r - 11, 20, 10);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 8px monospace';
-      ctx.fillText(label, cx - 7, cy - r - 3);
       ctx.restore();
+      drawTag(label, cx, cy - r - 2, '#b01818', true);
     };
 
     // 6. Entities overlay: Mode-specific!
@@ -752,11 +885,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.strokeStyle = selected ? '#ffffff' : PLAYER_COLORS[i];
         ctx.lineWidth = selected ? 2 : 1;
         ctx.strokeRect(sx + 1, sy + 1, cellPx * 2 - 2, cellPx * 2 - 2);
-        ctx.fillStyle = PLAYER_COLORS[i];
-        ctx.fillRect(sx, sy - 11, 18, 11);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 9px monospace';
-        ctx.fillText(`P${i + 1}`, sx + 3, sy - 2);
+        drawTag(`Player ${i + 1}`, sx, sy - 1, PLAYER_COLORS[i]);
       });
 
       if (editorMode === 'multiplayer') {
@@ -769,11 +898,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.strokeStyle = selected ? '#ffffff' : '#58a6ff';
           ctx.lineWidth = selected ? 2 : 1.5;
           ctx.strokeRect(px + 1, py + 1, cellPx - 2, cellPx - 2);
-          ctx.fillStyle = '#1f6feb';
-          ctx.fillRect(px, py - 10, 26, 10);
-          ctx.fillStyle = '#ffffff';
-          ctx.font = 'bold 8px monospace';
-          ctx.fillText(`PUP${i + 1}`, px + 2, py - 2);
+          drawTag(`Powerup ${i + 1}`, px, py - 1, '#1f6feb');
         });
       }
 
@@ -802,11 +927,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.strokeStyle = activeLayer === 'hazards' && selectedSlot === i ? '#ffffff' : '#f05040';
           ctx.lineWidth = 1.5;
           ctx.strokeRect(hx + 0.5, hy + 0.5, cellPx - 1, cellPx - 1);
-          ctx.fillStyle = '#d35400';
-          ctx.fillRect(hx, hy - 10, 16, 10);
-          ctx.fillStyle = '#ffffff';
-          ctx.font = 'bold 8px monospace';
-          ctx.fillText(`H${i + 1}`, hx + 2, hy - 2);
+          drawTag(`Shuriken ${i + 1}`, hx, hy - 1, '#d35400');
         });
       }
 
@@ -829,12 +950,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
         }
         tPts.push([128, t6y]);
-        tPts.forEach(([tx, ty], i) => drawTarget(tx, ty, `T${i + 1}`));
+        tPts.forEach(([tx, ty], i) => drawTarget(tx, ty, `Target ${i + 1}`));
       }
 
       // Shooting Range overlay: 6 targets + 5 permanent arrow pedestals
       if (editorMode === 'range') {
-        RANGE_TARGETS.forEach(([tx, ty], i) => drawTarget(tx, ty, `T${i + 1}`));
+        RANGE_TARGETS.forEach(([tx, ty], i) => drawTarget(tx, ty, `Target ${i + 1}`));
         RANGE_PEDESTALS.forEach((ped) => {
           const px = ped.x * zoom;
           const py = ped.y * zoom;
@@ -843,11 +964,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.strokeStyle = '#58a6ff';
           ctx.lineWidth = 1.5;
           ctx.strokeRect(px, py, cellPx, cellPx);
-          ctx.fillStyle = '#1f6feb';
-          ctx.fillRect(px - 6, py - 10, ped.label.length * 5 + 6, 10);
-          ctx.fillStyle = '#ffffff';
-          ctx.font = 'bold 8px monospace';
-          ctx.fillText(ped.label, px - 3, py - 2);
+          drawTag(ped.label, px + cellPx / 2, py - 1, '#1f6feb', true);
         });
       }
 
@@ -879,86 +996,251 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.save();
           ctx.fillStyle = '#2ea043';
           ctx.fillRect(cx, cy - cellPx * 1.5, 3, cellPx * 2.5);
-          ctx.fillRect(cx + 3, cy - cellPx * 1.5, 28, 12);
-          ctx.fillStyle = '#ffffff';
-          ctx.font = 'bold 8px monospace';
-          ctx.fillText(lbl, cx + 6, cy - cellPx * 1.5 + 9);
           ctx.restore();
+          drawTag(lbl, cx + 3, cy - cellPx * 1.5 + 11, '#2ea043');
         };
-        drawChk(arena.checkpoint, 'CHK1');
-        drawChk(arena.checkpoint2, 'CHK2');
+        drawChk(arena.checkpoint, 'Checkpoint 1');
+        drawChk(arena.checkpoint2, 'Checkpoint 2');
 
         // Enemies
-        (arena.adv_enemies ?? []).forEach((en, i) => {
+        (arena.adv_enemies ?? []).forEach((en, idx) => {
           const ex = en.x * zoom;
           const ey = en.y * zoom;
+          const fill = ADV_ENEMY_COLOR[en.kind] ?? '#f85149';
+          const bg =
+            en.kind === 2
+              ? '#9c27b0'
+              : en.kind === 3
+              ? '#c86400'
+              : en.kind === 4
+              ? '#c62828'
+              : en.kind === 5
+              ? '#a16207'
+              : en.kind === 6
+              ? '#475569'
+              : '#b83227';
+          const isSel = selectedAdvTarget?.category === 'enemy' && selectedAdvTarget.index === idx;
+          const isHov = hoverSelect?.kind === 'adv' && hoverSelect.category === 'enemy' && hoverSelect.index === idx;
+          const vertBat = isVerticalBat(en);
           ctx.save();
-          if (en.maxx > en.minx) {
+          if (enemyHasPatrolBounds(en) && !isSel) {
             ctx.setLineDash([3, 3]);
-            ctx.strokeStyle = 'rgba(248, 81, 73, 0.55)';
-            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = isHov ? '#79c0ff' : 'rgba(248, 81, 73, 0.55)';
+            ctx.lineWidth = isHov ? 2 : 1.5;
             ctx.beginPath();
-            ctx.moveTo(en.minx * zoom + cellPx * 0.5, ey + cellPx * 0.5);
-            ctx.lineTo(en.maxx * zoom + cellPx * 0.5, ey + cellPx * 0.5);
+            if (vertBat) {
+              const cx = ex + cellPx * 0.6;
+              ctx.moveTo(cx, en.minx * zoom + cellPx * 0.6);
+              ctx.lineTo(cx, en.maxx * zoom + cellPx * 0.6);
+            } else if (en.kind === 2) {
+              // Subtle wave path for flying horizontal bat
+              const x0 = en.minx * zoom + cellPx * 0.6;
+              const x1 = en.maxx * zoom + cellPx * 0.6;
+              const cy = ey + cellPx * 0.6;
+              const steps = Math.max(8, Math.round((en.maxx - en.minx) / 4));
+              for (let s = 0; s <= steps; s++) {
+                const frac = s / steps;
+                const px = x0 + (x1 - x0) * frac;
+                const py = cy + Math.sin(frac * Math.PI * 2 * Math.max(1, (en.maxx - en.minx) / 64)) * 6 * zoom;
+                if (s === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+              }
+            } else if (en.kind === 1 && slopeGrid?.hasSlopes) {
+              const prof = buildSlimeYProfile(en, slopeGrid);
+              if (prof) {
+                const steps = Math.max(8, Math.round((en.maxx - en.minx) / 2));
+                for (let s = 0; s <= steps; s++) {
+                  const frac = s / steps;
+                  const wx = en.minx + (en.maxx - en.minx) * frac;
+                  const wy = lookupProfileY(prof, wx, en.y);
+                  const px = wx * zoom + cellPx * 0.6;
+                  const py = wy * zoom + cellPx * 0.6;
+                  if (s === 0) ctx.moveTo(px, py);
+                  else ctx.lineTo(px, py);
+                }
+              } else {
+                ctx.moveTo(en.minx * zoom + cellPx * 0.6, ey + cellPx * 0.6);
+                ctx.lineTo(en.maxx * zoom + cellPx * 0.6, ey + cellPx * 0.6);
+              }
+            } else {
+              ctx.moveTo(en.minx * zoom + cellPx * 0.6, ey + cellPx * 0.6);
+              ctx.lineTo(en.maxx * zoom + cellPx * 0.6, ey + cellPx * 0.6);
+            }
+            ctx.stroke();
+            // Small end ticks
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            if (vertBat) {
+              const cx = ex + cellPx * 0.6;
+              ctx.moveTo(cx - 4, en.minx * zoom + cellPx * 0.6);
+              ctx.lineTo(cx + 4, en.minx * zoom + cellPx * 0.6);
+              ctx.moveTo(cx - 4, en.maxx * zoom + cellPx * 0.6);
+              ctx.lineTo(cx + 4, en.maxx * zoom + cellPx * 0.6);
+            } else {
+              const prof = en.kind === 1 && slopeGrid?.hasSlopes ? buildSlimeYProfile(en, slopeGrid) : null;
+              const cy0 = lookupProfileY(prof, en.minx, en.y) * zoom + cellPx * 0.6;
+              const cy1 = lookupProfileY(prof, en.maxx, en.y) * zoom + cellPx * 0.6;
+              ctx.moveTo(en.minx * zoom + cellPx * 0.6, cy0 - 4);
+              ctx.lineTo(en.minx * zoom + cellPx * 0.6, cy0 + 4);
+              ctx.moveTo(en.maxx * zoom + cellPx * 0.6, cy1 - 4);
+              ctx.lineTo(en.maxx * zoom + cellPx * 0.6, cy1 + 4);
+            }
             ctx.stroke();
           }
-          ctx.fillStyle = en.kind === 2 ? '#e040fb' : en.kind === 3 ? '#ff9800' : en.kind === 4 ? '#ff1744' : '#f85149';
+          ctx.fillStyle = fill;
           ctx.fillRect(ex, ey, cellPx * 1.2, cellPx * 1.2);
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 1;
+          ctx.strokeStyle = isSel ? '#58a6ff' : isHov ? '#a5d6ff' : '#ffffff';
+          ctx.lineWidth = isSel ? 2.5 : isHov ? 2 : 1;
           ctx.strokeRect(ex, ey, cellPx * 1.2, cellPx * 1.2);
-          ctx.fillStyle = '#ffffff';
-          ctx.font = 'bold 8px monospace';
-          const tag = en.kind === 2 ? 'T' : en.kind === 3 ? 'A' : en.kind === 4 ? 'N' : 'W';
-          ctx.fillText(`${tag}${i + 1}`, ex + 2, ey - 2);
           ctx.restore();
+          const enemyName = en.label || ADV_ENEMY_LABELS[en.kind] || `Enemy ${en.kind}`;
+          drawTag(enemyName, ex + cellPx * 0.6, ey - 2, isSel ? '#1f6feb' : bg, true);
         });
 
-        // Adventure Hazards (Firebars & Saws)
-        (arena.adv_hazards ?? []).forEach((hz, i) => {
+        // Adventure Hazards (Firebars, Saws & Ice/Hell Geysers)
+        (arena.adv_hazards ?? []).forEach((hz, idx) => {
           const hx = (hz.kind === 2 ? hz.minx : hz.x) * zoom;
           const hy = hz.y * zoom;
+          const isSel = selectedAdvTarget?.category === 'hazard' && selectedAdvTarget.index === idx;
           ctx.save();
+          if (hz.kind === 6) {
+            const htPx = Math.max(3, Math.min(6, hz.minx || 5)) * 8 * zoom;
+            const isHell = (arena.theme ?? '').includes('hell');
+            const isPara = (arena.theme ?? '').includes('paradise') || (arena.theme ?? '').includes('sky');
+            ctx.fillStyle = isPara ? 'rgba(255, 224, 96, 0.62)' : (isHell ? 'rgba(220, 48, 24, 0.55)' : 'rgba(40, 140, 248, 0.55)');
+            ctx.fillRect(hx + 3 * zoom, hy - htPx, 10 * zoom, htPx);
+            ctx.fillStyle = isPara ? '#ffffff' : (isHell ? '#ffd86b' : '#ffffff');
+            ctx.fillRect(hx, hy - htPx, 16 * zoom, 10 * zoom);
+            ctx.fillStyle = isPara ? '#f59e0b' : (isHell ? '#ff6d00' : '#38bdf8');
+            ctx.fillRect(hx, hy, 16 * zoom, 6 * zoom);
+            if (isSel) {
+              ctx.strokeStyle = '#58a6ff';
+              ctx.lineWidth = 2;
+              ctx.strokeRect(hx - 1, hy - htPx - 1, 16 * zoom + 2, htPx + 6 * zoom + 2);
+            }
+            ctx.restore();
+            const gLbl = hz.label || (isPara ? 'Light Geyser' : 'Geyser');
+            const gCol = isPara ? '#b45309' : (isHell ? '#b91c1c' : '#0369a1');
+            drawTag(gLbl, hx + 8 * zoom, hy - htPx - 4, isSel ? '#1f6feb' : gCol, true);
+            return;
+          }
           if (hz.kind === 2) {
             ctx.beginPath();
             ctx.arc(hx, hy, 22 * zoom, 0, Math.PI * 2);
-            ctx.strokeStyle = 'rgba(255, 140, 40, 0.75)';
+            ctx.strokeStyle = isSel ? '#58a6ff' : 'rgba(255, 140, 40, 0.75)';
             ctx.lineWidth = 2;
             ctx.stroke();
+          } else if (hz.maxx > hz.minx) {
+            ctx.setLineDash([3, 3]);
+            ctx.strokeStyle = isSel ? '#58a6ff' : 'rgba(255, 140, 40, 0.7)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(hz.minx * zoom, hy);
+            ctx.lineTo(hz.maxx * zoom, hy);
+            ctx.stroke();
           }
-          ctx.fillStyle = '#ff6d00';
+          ctx.fillStyle = ADV_HAZARD_COLOR[hz.kind] ?? '#ff6d00';
           ctx.fillRect(hx - 4, hy - 4, 8, 8);
-          ctx.fillStyle = '#ffffff';
-          ctx.font = 'bold 8px monospace';
-          ctx.fillText(hz.kind === 2 ? `FB${i + 1}` : `SAW${i + 1}`, hx - 8, hy - 8);
+          if (isSel) {
+            ctx.strokeStyle = '#58a6ff';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(hx - 5, hy - 5, 10, 10);
+          }
           ctx.restore();
+          const hzName = hz.label || (hz.kind === 2 ? 'Firebar' : 'Saw');
+          drawTag(hzName, hx, hy - 6, isSel ? '#1f6feb' : '#c85000', true);
         });
 
         // Adventure Pickups
-        (arena.adv_pickups ?? []).forEach((pu) => {
+        (arena.adv_pickups ?? []).forEach((pu, idx) => {
           const px = pu.x * zoom;
           const py = pu.y * zoom;
-          const fallbackTag =
-            ({ 1: 'SHD', 2: 'WNG', 3: 'BMB', 4: 'DRL', 5: 'BLT' } as Record<number, string>)[pu.kind] ||
-            `P${pu.kind ?? '?'}`;
-          const puTag = pu.kind === 9 ? '♥' : (pu.label || fallbackTag).slice(0, 3).toUpperCase();
+          const puName = pu.label || ADV_PICKUP_LABELS[pu.kind] || `Pickup ${pu.kind ?? '?'}`;
+          const bg = pu.kind === 9 ? '#c81e4b' : '#238636';
+          const isSel = selectedAdvTarget?.category === 'pickup' && selectedAdvTarget.index === idx;
           ctx.save();
-          ctx.fillStyle = pu.kind === 9 ? '#ff3366' : '#3fb950';
+          ctx.fillStyle = ADV_PICKUP_COLOR[pu.kind] ?? (pu.kind === 9 ? '#ff3366' : '#3fb950');
           ctx.fillRect(px, py, cellPx, cellPx);
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 1;
+          ctx.strokeStyle = isSel ? '#58a6ff' : '#ffffff';
+          ctx.lineWidth = isSel ? 2.5 : 1;
           ctx.strokeRect(px, py, cellPx, cellPx);
-          ctx.fillStyle = '#ffffff';
-          ctx.font = 'bold 8px monospace';
-          ctx.fillText(puTag, px + 2, py - 2);
           ctx.restore();
+          drawTag(puName, px + cellPx / 2, py - 2, isSel ? '#1f6feb' : bg, true);
         });
       }
     }
 
-    // 7. Hover & Ghost Stamp / Rect preview cursor
-    if (hover) {
-      if (activeLayer === 'background' && activeTool !== 'eraser') {
+    // 7. Hover & Ghost Stamp / Rect preview cursor (suppressed in Select mode so entities stay crisp)
+    if (hover && activeTool !== 'select') {
+      if (activeLayer === 'adv_entities' && isAdv && activeTool !== 'eraser') {
+        const gx = hover.x * cellPx;
+        const gy = (hover.y + ARENA_ROW_OFF) * cellPx;
+        const ghostColor =
+          selectedAdvEntity.category === 'enemy'
+            ? ADV_ENEMY_COLOR[selectedAdvEntity.kind] ?? '#f85149'
+            : selectedAdvEntity.category === 'hazard'
+            ? ADV_HAZARD_COLOR[selectedAdvEntity.kind] ?? '#ff6d00'
+            : ADV_PICKUP_COLOR[selectedAdvEntity.kind] ?? '#3fb950';
+        const ghostLabel =
+          selectedAdvEntity.category === 'enemy'
+            ? ADV_ENEMY_LABELS[selectedAdvEntity.kind] ?? 'Enemy'
+            : selectedAdvEntity.category === 'hazard'
+            ? selectedAdvEntity.kind === 2
+              ? 'Firebar'
+              : 'Moving Saw'
+            : ADV_PICKUP_LABELS[selectedAdvEntity.kind] ?? 'Pickup';
+        ctx.save();
+        ctx.globalAlpha = 0.65;
+        ctx.fillStyle = ghostColor;
+        const sz = selectedAdvEntity.category === 'enemy' ? cellPx * 1.2 : cellPx;
+        ctx.fillRect(gx, gy, sz, sz);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 2]);
+        ctx.strokeRect(gx, gy, sz, sz);
+        ctx.restore();
+        drawTag(`+ ${ghostLabel}`, gx + sz / 2, gy - 2, 'rgba(20, 26, 36, 0.88)', true);
+      } else if (activeLayer === 'background' && activeTool === 'rect' && rectStart) {
+        const x0 = Math.min(rectStart.x, hover.x);
+        const x1 = Math.max(rectStart.x, hover.x);
+        const y0 = Math.min(rectStart.y, hover.y);
+        const y1 = Math.max(rectStart.y, hover.y);
+        const sdef = getStampOrElement(selectedStampId, effectiveTheme);
+        ctx.save();
+        if (sdef) {
+          const fIdx = sdef.parallax ? parallaxFrame : 0;
+          const ghostKey = sdef.isCustomElement
+            ? `el:${sdef.id}:${selectedStampPal}:0`
+            : `stamp:${sdef.id}:${selectedStampPal}:${fIdx}`;
+          const ghostImg = images.get(ghostKey);
+          if (ghostImg) {
+            ctx.globalAlpha = 0.55;
+            const sw = Math.max(1, sdef.w);
+            const sh = Math.max(1, sdef.h);
+            for (let ay = y0; ay + sh - 1 <= y1; ay += sh) {
+              for (let ax = x0; ax + sw - 1 <= x1; ax += sw) {
+                ctx.drawImage(
+                  ghostImg,
+                  ax * cellPx,
+                  (ay + ARENA_ROW_OFF) * cellPx,
+                  sw * cellPx,
+                  sh * cellPx
+                );
+              }
+            }
+          }
+        }
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#58a6ff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(
+          x0 * cellPx + 1,
+          (y0 + ARENA_ROW_OFF) * cellPx + 1,
+          (x1 - x0 + 1) * cellPx - 2,
+          (y1 - y0 + 1) * cellPx - 2
+        );
+        ctx.restore();
+      } else if (activeLayer === 'background' && activeTool !== 'eraser') {
         const sdef = getStampOrElement(selectedStampId, effectiveTheme);
         if (sdef) {
           const fIdx = sdef.parallax ? parallaxFrame : 0;
@@ -1021,6 +1303,26 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             (y1 - y0 + 1) * cellPx - 2
           );
         }
+      } else if (
+        activeLayer === 'terrain' &&
+        activeTool === 'brush' &&
+        (selectedTileChar === 'S' || selectedTileChar === '}' || selectedTileChar === '{')
+      ) {
+        const r0 = hover.y > 0 ? hover.y - 1 : 0;
+        const c0 = hover.x + 1 < gridCols ? hover.x : Math.max(0, hover.x - 1);
+        const gx = c0 * cellPx;
+        const gy = (r0 + ARENA_ROW_OFF) * cellPx;
+        const sprImg = images.get(`tile:${selectedTileChar}`);
+        ctx.save();
+        if (sprImg) {
+          ctx.globalAlpha = 0.72;
+          ctx.drawImage(sprImg, gx, gy, cellPx * 2, cellPx * 2);
+          ctx.globalAlpha = 1;
+        }
+        ctx.strokeStyle = '#ffd86b';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(gx + 1, gy + 1, cellPx * 2 - 2, cellPx * 2 - 2);
+        ctx.restore();
       } else {
         const hx = hover.x * cellPx;
         const hy = (hover.y + ARENA_ROW_OFF) * cellPx;
@@ -1036,6 +1338,123 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.strokeRect(mx + 1, hy + 1, cellPx - 2, cellPx - 2);
         }
       }
+    }
+
+    // Marquee Rectangle Selection overlay (for moving / erasing / copying / filling groups!)
+    if (boxSelection) {
+      const bx0 = Math.max(0, Math.min(gridCols - 1, boxSelection.x0));
+      const bx1 = Math.max(0, Math.min(gridCols - 1, boxSelection.x1));
+      const by0 = Math.max(0, Math.min(gridRows - 1, boxSelection.y0));
+      const by1 = Math.max(0, Math.min(gridRows - 1, boxSelection.y1));
+      const sx = bx0 * cellPx;
+      const sy = (by0 + ARENA_ROW_OFF) * cellPx;
+      const sw = (bx1 - bx0 + 1) * cellPx;
+      const sh = (by1 - by0 + 1) * cellPx;
+      ctx.save();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.fillRect(sx, sy, sw, sh);
+      // Subtle highlight on every stamp/element captured by this box selection
+      for (const st of arena.bg_stamps ?? []) {
+        const sdef = getStampOrElement(st.stamp, effectiveTheme);
+        if (isStampInBox(st, sdef, { x0: bx0, y0: by0, x1: bx1, y1: by1 })) {
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.65)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(
+            st.x * cellPx + 0.5,
+            (st.y + ARENA_ROW_OFF) * cellPx + 0.5,
+            (sdef?.w ?? 1) * cellPx - 1,
+            (sdef?.h ?? 1) * cellPx - 1
+          );
+        }
+      }
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 3]);
+      ctx.strokeRect(sx + 1, sy + 1, sw - 2, sh - 2);
+      ctx.setLineDash([]);
+
+      // If currently dragging to move the group, show bright gold destination preview + vector arrow
+      if (boxMoveDelta && (boxMoveDelta.dx !== 0 || boxMoveDelta.dy !== 0)) {
+        const cdx = Math.max(-bx0, Math.min(gridCols - 1 - bx1, boxMoveDelta.dx));
+        const cdy = Math.max(-by0, Math.min(gridRows - 1 - by1, boxMoveDelta.dy));
+        const dxPx = (bx0 + cdx) * cellPx;
+        const dyPx = (by0 + cdy + ARENA_ROW_OFF) * cellPx;
+        ctx.fillStyle = 'rgba(255, 216, 107, 0.22)';
+        ctx.fillRect(dxPx, dyPx, sw, sh);
+        ctx.strokeStyle = '#ffd86b';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 3]);
+        ctx.strokeRect(dxPx + 1, dyPx + 1, sw - 2, sh - 2);
+        ctx.setLineDash([]);
+        // Arrow from source center to destination center
+        ctx.strokeStyle = '#ffd86b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(sx + sw / 2, sy + sh / 2);
+        ctx.lineTo(dxPx + sw / 2, dyPx + sh / 2);
+        ctx.stroke();
+
+        const mvLbl = `Move (${cdx >= 0 ? '+' : ''}${cdx}, ${cdy >= 0 ? '+' : ''}${cdy})`;
+        ctx.font = 'bold 11px ui-monospace, monospace';
+        const mtw = ctx.measureText(mvLbl).width + 10;
+        const mlx = Math.max(2, Math.min(widthPx - mtw - 2, dxPx + (sw - mtw) / 2));
+        const mly = Math.max(2, dyPx - 20);
+        ctx.fillStyle = 'rgba(13, 17, 23, 0.92)';
+        ctx.fillRect(mlx, mly, mtw, 17);
+        ctx.strokeStyle = '#ffd86b';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(mlx, mly, mtw, 17);
+        ctx.fillStyle = '#ffd86b';
+        ctx.fillText(mvLbl, mlx + 5, mly + 12);
+      } else {
+        const bw = bx1 - bx0 + 1;
+        const bh = by1 - by0 + 1;
+        const lbl = `▭ ${bw}×${bh} · Drag to Move · Del Erase · Ctrl+C Copy`;
+        ctx.font = 'bold 10px ui-monospace, monospace';
+        const tw = ctx.measureText(lbl).width + 10;
+        const lx = Math.max(2, Math.min(widthPx - tw - 2, sx));
+        const ly = sy >= 22 ? sy - 20 : sy + 4;
+        ctx.fillStyle = 'rgba(13, 17, 23, 0.9)';
+        ctx.fillRect(lx, ly, tw, 17);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(lx, ly, tw, 17);
+        ctx.fillStyle = '#7dd3fc';
+        ctx.fillText(lbl, lx + 5, ly + 12);
+      }
+      ctx.restore();
+    }
+
+    // Ground Raise/Lower column selection overlay
+    if (groundSelection) {
+      const c0 = Math.max(0, Math.min(gridCols - 1, groundSelection.c0));
+      const c1 = Math.max(0, Math.min(gridCols - 1, groundSelection.c1));
+      const sx = c0 * cellPx;
+      const sy = ARENA_ROW_OFF * cellPx;
+      const sw = (c1 - c0 + 1) * cellPx;
+      const sh = gridRows * cellPx;
+      ctx.save();
+      ctx.fillStyle = 'rgba(64, 216, 160, 0.16)';
+      ctx.fillRect(sx, sy, sw, sh);
+      ctx.strokeStyle = '#40d8a0';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 3]);
+      ctx.strokeRect(sx + 1, sy + 1, sw - 2, sh - 2);
+      ctx.setLineDash([]);
+      const count = c1 - c0 + 1;
+      const lbl = `⛰️ ${count} col${count === 1 ? '' : 's'} · ↑ Raise / ↓ Lower`;
+      ctx.font = `bold ${Math.max(10, Math.min(13, Math.round(cellPx * 0.55)))}px ui-monospace, monospace`;
+      const tw = ctx.measureText(lbl).width + 10;
+      const lx = Math.max(2, Math.min(widthPx - tw - 2, sx + (sw - tw) / 2));
+      const ly = Math.max(2, sy + 4);
+      ctx.fillStyle = 'rgba(13, 17, 23, 0.88)';
+      ctx.fillRect(lx, ly, tw, 18);
+      ctx.strokeStyle = '#40d8a0';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(lx, ly, tw, 18);
+      ctx.fillStyle = '#58f898';
+      ctx.fillText(lbl, lx + 5, ly + 13);
+      ctx.restore();
     }
   }, [
     arena,
@@ -1062,11 +1481,513 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     selectedStampId,
     selectedStampPal,
     selectedSlot,
+    selectedAdvEntity,
+    selectedAdvTarget,
+    hoverSelect,
+    slopeGrid,
+    groundSelection,
+    boxSelection,
+    boxMoveDelta,
     symmetryX,
     cellPx,
     widthPx,
     heightPx,
   ]);
+
+  // Reset patrol preview clock only when selecting a different entity (not while tweaking bounds/sliders!)
+  useEffect(() => {
+    animStartRef.current = performance.now();
+  }, [selectedAdvTarget?.category, selectedAdvTarget?.index]);
+
+  // Real-time animated patrol pattern overlay canvas (60fps only when an entity is selected or hovered in Select mode)
+  useEffect(() => {
+    const overlay = overlayCanvasRef.current;
+    if (!overlay) return;
+    const ctx = overlay.getContext('2d');
+    if (!ctx) return;
+
+    const previewAdvTarget: { category: AdvEntityCategory; index: number } | null =
+      isAdv && showEntities
+        ? selectedAdvTarget ?? (activeTool === 'select' && hoverSelect?.kind === 'adv' ? { category: hoverSelect.category, index: hoverSelect.index } : null)
+        : null;
+
+    const previewMpHazardIdx: number | null =
+      !isAdv && showEntities && (editorMode === 'multiplayer' || editorMode === 'trials')
+        ? activeTool === 'select' && hoverSelect?.kind === 'mp' && hoverSelect.category === 'hazards'
+          ? hoverSelect.index
+          : activeLayer === 'hazards' && arena.hazards[selectedSlot]
+          ? selectedSlot
+          : null
+        : null;
+
+    const needsAnim =
+      (previewAdvTarget && (previewAdvTarget.category === 'enemy' || previewAdvTarget.category === 'hazard')) ||
+      previewMpHazardIdx !== null;
+
+    if (!needsAnim) {
+      ctx.clearRect(0, 0, widthPx, heightPx);
+      return;
+    }
+
+    let rafId = 0;
+
+    const drawChevron = (cx: number, cy: number, angleRad: number, size: number, color: string) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angleRad);
+      ctx.beginPath();
+      ctx.moveTo(size, 0);
+      ctx.lineTo(-size * 0.65, -size * 0.65);
+      ctx.lineTo(-size * 0.25, 0);
+      ctx.lineTo(-size * 0.65, size * 0.65);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.restore();
+    };
+
+    const drawHandle = (hx: number, hy: number, label: string, active: boolean, isHovered: boolean) => {
+      const r = active || isHovered ? 7 : 5.5;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(hx, hy, r + 2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(10, 14, 22, 0.8)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(hx, hy, r, 0, Math.PI * 2);
+      ctx.fillStyle = active ? '#ffd86b' : isHovered ? '#79c0ff' : '#38bdf8';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      ctx.font = 'bold 9px ui-monospace, monospace';
+      const tw = Math.ceil(ctx.measureText(label).width) + 6;
+      const bx = Math.max(2, Math.min(widthPx - tw - 2, Math.round(hx - tw / 2)));
+      const by = Math.max(2, Math.round(hy + r + 4));
+      ctx.fillStyle = 'rgba(13, 17, 23, 0.9)';
+      ctx.fillRect(bx, by, tw, 12);
+      ctx.strokeStyle = active ? '#ffd86b' : '#38bdf8';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx, by, tw, 12);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(label, bx + 3, by + 9);
+      ctx.restore();
+    };
+
+    const drawMiniBadge = (text: string, cx: number, cy: number, bg: string) => {
+      ctx.save();
+      ctx.font = 'bold 9px ui-monospace, monospace';
+      const tw = Math.ceil(ctx.measureText(text).width) + 8;
+      const bx = Math.max(2, Math.min(widthPx - tw - 2, Math.round(cx - tw / 2)));
+      const by = Math.max(2, Math.round(cy - 13));
+      ctx.fillStyle = bg;
+      ctx.fillRect(bx, by, tw, 12);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(text, bx + 4, by + 9);
+      ctx.restore();
+    };
+
+    const renderFrame = (now: number) => {
+      const elapsedSec = (now - animStartRef.current) / 1000;
+      ctx.clearRect(0, 0, widthPx, heightPx);
+
+      if (previewAdvTarget?.category === 'enemy') {
+        const en = (arena.adv_enemies ?? [])[previewAdvTarget.index];
+        if (en) {
+          const isSelected = selectedAdvTarget?.category === 'enemy' && selectedAdvTarget.index === previewAdvTarget.index;
+          const color = ADV_ENEMY_COLOR[en.kind] ?? '#f85149';
+          const vertBat = isVerticalBat(en);
+          const hasRange = enemyHasPatrolBounds(en);
+          const halfBox = cellPx * 0.6;
+          const slimeProfile = en.kind === 1 ? buildSlimeYProfile(en, slopeGrid) : null;
+          const sample = sampleEnemyPatrol(en, elapsedSec, slimeProfile);
+
+          // 1. Draw full patrol trajectory track
+          ctx.save();
+          if (en.kind === 3) {
+            // Skeleton Archer: pulsing aim reticle + directional fire preview
+            const cx = en.x * zoom + halfBox;
+            const cy = en.y * zoom + halfBox;
+            const pulseR = (10 + (sample.pulse ?? 0) * 18) * zoom;
+            ctx.strokeStyle = sample.firing ? 'rgba(255, 200, 64, 0.95)' : 'rgba(255, 152, 0, 0.55)';
+            ctx.lineWidth = sample.firing ? 2.5 : 1.5;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.arc(cx, cy, 20 * zoom, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.strokeStyle = 'rgba(255, 210, 90, 0.45)';
+            ctx.beginPath();
+            ctx.arc(cx, cy, pulseR, 0, Math.PI * 2);
+            ctx.stroke();
+            // Animated arrow flying left/right in aimed cone
+            const boltDist = ((elapsedSec * 110) % 72) * zoom;
+            const dir = en.vx > 0 ? 1 : -1;
+            const ax = cx + dir * boltDist;
+            ctx.strokeStyle = '#ffd86b';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + dir * 72 * zoom, cy);
+            ctx.stroke();
+            drawChevron(ax, cy, dir > 0 ? 0 : Math.PI, 6, '#ffffff');
+            if (sample.stateLabel) {
+              drawMiniBadge(sample.stateLabel, cx, cy - halfBox - 12, sample.firing ? '#d97706' : 'rgba(20,26,36,0.9)');
+            }
+          } else if (hasRange) {
+            const lo = Math.min(en.minx, en.maxx);
+            const hi = Math.max(en.minx, en.maxx);
+
+            if (vertBat) {
+              const cx = en.x * zoom + halfBox;
+              const y0 = lo * zoom + halfBox;
+              const y1 = hi * zoom + halfBox;
+              // Glow rail
+              ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+              ctx.lineWidth = 6;
+              ctx.beginPath();
+              ctx.moveTo(cx, y0);
+              ctx.lineTo(cx, y1);
+              ctx.stroke();
+              // Crisp dashed rail
+              ctx.strokeStyle = '#38bdf8';
+              ctx.lineWidth = 2;
+              ctx.setLineDash([5, 4]);
+              ctx.beginPath();
+              ctx.moveTo(cx, y0);
+              ctx.lineTo(cx, y1);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              // Directional chevrons along rail
+              const stepPx = Math.max(24, 24 * zoom);
+              for (let py = y0 + stepPx * 0.5; py < y1 - 8; py += stepPx) {
+                drawChevron(cx, py, sample.dir >= 0 ? Math.PI / 2 : -Math.PI / 2, 4.5, 'rgba(125, 211, 252, 0.9)');
+              }
+              if (isSelected) {
+                const hovMin = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'min';
+                const hovMax = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'max';
+                drawHandle(cx, y0, `MIN Y ${lo}`, draggingPatrol?.end === 'min', hovMin);
+                drawHandle(cx, y1, `MAX Y ${hi}`, draggingPatrol?.end === 'max', hovMax);
+              }
+            } else {
+              const x0 = lo * zoom + halfBox;
+              const x1 = hi * zoom + halfBox;
+              const cy = en.y * zoom + halfBox;
+              const yAtWorldX = (wx: number) => lookupProfileY(slimeProfile, wx, en.y) * zoom + halfBox;
+              const cy0 = yAtWorldX(lo);
+              const cy1 = yAtWorldX(hi);
+
+              // Draw horizontal wave/slope/straight path
+              ctx.strokeStyle = 'rgba(56, 189, 248, 0.32)';
+              ctx.lineWidth = 6;
+              ctx.beginPath();
+              if (en.kind === 2 || en.kind === 5) {
+                // Flying Bat or Ko-Raijin: draw exact wave envelope
+                const amp = (en.kind === 2 ? 8 : 10) * zoom;
+                const steps = Math.max(16, Math.round((hi - lo) / 3));
+                for (let s = 0; s <= steps; s++) {
+                  const frac = s / steps;
+                  const px = x0 + (x1 - x0) * frac;
+                  const tWave = ((hi - lo) * frac) / (en.kind === 2 ? 60 : 52);
+                  const dy = en.kind === 2 ? batBobOffset(tWave) * zoom : Math.sin(tWave * 3.8) * amp;
+                  if (s === 0) ctx.moveTo(px, cy + dy);
+                  else ctx.lineTo(px, cy + dy);
+                }
+              } else if (slimeProfile) {
+                const steps = Math.max(16, Math.round((hi - lo) / 2));
+                for (let s = 0; s <= steps; s++) {
+                  const wx = lo + ((hi - lo) * s) / steps;
+                  const px = wx * zoom + halfBox;
+                  const py = yAtWorldX(wx);
+                  if (s === 0) ctx.moveTo(px, py);
+                  else ctx.lineTo(px, py);
+                }
+              } else {
+                ctx.moveTo(x0, cy);
+                ctx.lineTo(x1, cy);
+              }
+              ctx.stroke();
+
+              // Centerline rail (follows slope when Wanyudo climbs/descends)
+              ctx.strokeStyle = '#38bdf8';
+              ctx.lineWidth = 2;
+              ctx.setLineDash([5, 4]);
+              ctx.beginPath();
+              if (slimeProfile) {
+                const steps = Math.max(16, Math.round((hi - lo) / 2));
+                for (let s = 0; s <= steps; s++) {
+                  const wx = lo + ((hi - lo) * s) / steps;
+                  const px = wx * zoom + halfBox;
+                  const py = yAtWorldX(wx);
+                  if (s === 0) ctx.moveTo(px, py);
+                  else ctx.lineTo(px, py);
+                }
+              } else {
+                ctx.moveTo(x0, cy);
+                ctx.lineTo(x1, cy);
+              }
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              // Vertical end caps
+              ctx.strokeStyle = '#7dd3fc';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(x0, cy0 - 10);
+              ctx.lineTo(x0, cy0 + 10);
+              ctx.moveTo(x1, cy1 - 10);
+              ctx.lineTo(x1, cy1 + 10);
+              ctx.stroke();
+
+              // Directional chevrons showing current travel direction (aligned to slope tangent!)
+              const stepPx = Math.max(24, 24 * zoom);
+              const travelDir = (sample.dir || (en.vx > 0 ? 1 : -1)) > 0 ? 1 : -1;
+              for (let px = x0 + stepPx * 0.5; px < x1 - 8; px += stepPx) {
+                const wx = (px - halfBox) / zoom;
+                const py = yAtWorldX(wx);
+                let chevAngle = travelDir > 0 ? 0 : Math.PI;
+                if (slimeProfile) {
+                  const dySlope = yAtWorldX(wx + travelDir * 2) - yAtWorldX(wx - travelDir * 2);
+                  chevAngle = Math.atan2(dySlope, travelDir * 4 * zoom);
+                }
+                drawChevron(px, py, chevAngle, 4.5, 'rgba(186, 230, 253, 0.92)');
+              }
+
+              // Draggable endpoint handles when selected
+              if (isSelected) {
+                const hovMin = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'min';
+                const hovMax = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'max';
+                drawHandle(x0, cy0, `MIN ${lo}`, draggingPatrol?.end === 'min', hovMin);
+                drawHandle(x1, cy1, `MAX ${hi}`, draggingPatrol?.end === 'max', hovMax);
+              }
+            }
+          }
+
+          // 2. Ko-Raijin 8-way lightning rays when firing
+          if (en.kind === 5) {
+            const gx = sample.x * zoom + halfBox;
+            const gy = sample.y * zoom + halfBox;
+            const rayLen = (sample.firing ? 24 : 12) * zoom;
+            ctx.strokeStyle = sample.firing ? 'rgba(250, 204, 21, 0.9)' : 'rgba(250, 204, 21, 0.35)';
+            ctx.lineWidth = sample.firing ? 2 : 1;
+            for (let a = 0; a < 8; a++) {
+              const ang = (a * Math.PI) / 4;
+              ctx.beginPath();
+              ctx.moveTo(gx, gy);
+              ctx.lineTo(gx + Math.cos(ang) * rayLen, gy + Math.sin(ang) * rayLen);
+              ctx.stroke();
+            }
+          }
+
+          // 3. Animated patrol ghost + fading trail (for all moving enemies)
+          if (en.kind !== 3 && (hasRange || en.kind === 2 || en.kind === 5)) {
+            // Trailing ghost dots (3 prior snapshots)
+            for (let k = 3; k >= 1; k--) {
+              const prev = sampleEnemyPatrol(en, Math.max(0, elapsedSec - k * 0.065), slimeProfile);
+              ctx.fillStyle = color;
+              ctx.globalAlpha = 0.14 * (4 - k);
+              ctx.fillRect(prev.x * zoom, prev.y * zoom, cellPx * 1.2, cellPx * 1.2);
+            }
+            ctx.globalAlpha = 1;
+
+            const gx = sample.x * zoom;
+            const gy = sample.y * zoom;
+            // Bright animated ghost box
+            ctx.fillStyle = color;
+            ctx.globalAlpha = sample.guarding ? 0.45 : 0.78;
+            ctx.fillRect(gx, gy, cellPx * 1.2, cellPx * 1.2);
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = sample.guarding ? '#ffd86b' : '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(gx - 0.5, gy - 0.5, cellPx * 1.2 + 1, cellPx * 1.2 + 1);
+
+            // Shield brace bar on front of Shield Skeleton while guarding
+            if (en.kind === 6 && sample.guarding) {
+              const sx = sample.dir >= 0 ? gx + cellPx * 1.2 + 2 : gx - 5;
+              ctx.fillStyle = '#38bdf8';
+              ctx.fillRect(sx, gy, 3, cellPx * 1.2);
+            }
+
+            // Direction arrow inside animated ghost
+            const ang = sample.vertical
+              ? sample.dir >= 0
+                ? Math.PI / 2
+                : -Math.PI / 2
+              : sample.dir >= 0
+              ? 0
+              : Math.PI;
+            if (sample.dir !== 0) {
+              drawChevron(gx + halfBox, gy + halfBox, ang, Math.max(4, cellPx * 0.28), '#ffffff');
+            }
+
+            if (sample.stateLabel) {
+              drawMiniBadge(
+                sample.stateLabel,
+                gx + halfBox,
+                gy - 3,
+                sample.guarding ? '#0369a1' : sample.firing ? '#b45309' : 'rgba(13, 17, 23, 0.88)'
+              );
+            }
+          }
+          ctx.restore();
+        }
+      } else if (previewAdvTarget?.category === 'hazard') {
+        const hz = (arena.adv_hazards ?? [])[previewAdvTarget.index];
+        if (hz) {
+          const isSelected = selectedAdvTarget?.category === 'hazard' && selectedAdvTarget.index === previewAdvTarget.index;
+          const sample = sampleHazardPatrol(hz, elapsedSec);
+          ctx.save();
+          if (hz.kind === 2) {
+            // Firebar: glowing orbit circle + 4 spinning flame orbs
+            const cx = hz.minx * zoom;
+            const cy = hz.y * zoom;
+            const rMax = 24 * zoom;
+            ctx.strokeStyle = 'rgba(255, 160, 48, 0.55)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.arc(cx, cy, rMax, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            const ang = sample.angle ?? 0;
+            ctx.strokeStyle = 'rgba(255, 190, 80, 0.75)';
+            ctx.lineWidth = Math.max(2, zoom * 1.2);
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(ang) * rMax, cy + Math.sin(ang) * rMax);
+            ctx.stroke();
+            for (let k = 0; k < 4; k++) {
+              const rk = k * 8 * zoom;
+              const ox = cx + Math.cos(ang) * rk;
+              const oy = cy + Math.sin(ang) * rk;
+              ctx.beginPath();
+              ctx.arc(ox, oy, Math.max(3, 3.2 * zoom), 0, Math.PI * 2);
+              ctx.fillStyle = k === 0 ? '#ffffff' : k === 3 ? '#ff5722' : '#ffab00';
+              ctx.fill();
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 1;
+              ctx.stroke();
+            }
+            if (sample.stateLabel) {
+              drawMiniBadge(`SPIN ${sample.stateLabel}`, cx, cy - rMax - 6, '#c2410c');
+            }
+          } else if (hz.kind === 6) {
+            // Geyser: live animated eruption cycle
+            const hx = hz.x * zoom;
+            const hy = hz.y * zoom;
+            const maxHt = Math.max(3, Math.min(6, hz.minx || 5)) * 8 * zoom;
+            const curHt = (sample.plumePx ?? 0) * zoom;
+            const isHell = (arena.theme ?? '').includes('hell');
+            const isPara = (arena.theme ?? '').includes('paradise') || (arena.theme ?? '').includes('sky');
+            // Max reach outline
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 3]);
+            ctx.strokeRect(hx, hy - maxHt, 16 * zoom, maxHt);
+            ctx.setLineDash([]);
+            if (curHt > 1) {
+              ctx.fillStyle = isPara
+                ? 'rgba(255, 232, 110, 0.85)'
+                : isHell
+                ? 'rgba(255, 92, 32, 0.82)'
+                : 'rgba(56, 189, 248, 0.82)';
+              ctx.fillRect(hx + 2 * zoom, hy - curHt, 12 * zoom, curHt);
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(hx, hy - curHt, 16 * zoom, Math.min(curHt, 6 * zoom));
+            }
+            if (sample.stateLabel) {
+              drawMiniBadge(sample.stateLabel, hx + 8 * zoom, hy - maxHt - 6, sample.firing ? '#0284c7' : 'rgba(13,17,23,0.88)');
+            }
+          } else if (hz.maxx > hz.minx) {
+            // Moving Saw: horizontal rail + draggable handles + animated saw ghost
+            const lo = Math.min(hz.minx, hz.maxx);
+            const hi = Math.max(hz.minx, hz.maxx);
+            const x0 = lo * zoom;
+            const x1 = hi * zoom;
+            const cy = hz.y * zoom;
+            ctx.strokeStyle = 'rgba(255, 145, 0, 0.35)';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(x0, cy);
+            ctx.lineTo(x1, cy);
+            ctx.stroke();
+            ctx.strokeStyle = '#fb923c';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.moveTo(x0, cy);
+            ctx.lineTo(x1, cy);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            // Animated saw blade
+            const sx = sample.x * zoom;
+            ctx.beginPath();
+            ctx.arc(sx, cy, Math.max(5, 5.5 * zoom), 0, Math.PI * 2);
+            ctx.fillStyle = '#ff6d00';
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            if (isSelected) {
+              const hovMin = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'min';
+              const hovMax = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'max';
+              drawHandle(x0, cy, `MIN ${lo}`, draggingPatrol?.end === 'min', hovMin);
+              drawHandle(x1, cy, `MAX ${hi}`, draggingPatrol?.end === 'max', hovMax);
+            }
+          }
+          ctx.restore();
+        }
+      } else if (previewMpHazardIdx !== null) {
+        const h = arena.hazards[previewMpHazardIdx];
+        if (h) {
+          const sample = sampleMpHazardPatrol(h, elapsedSec);
+          const gx = sample.x * zoom + cellPx / 2;
+          const gy = (sample.y + ARENA_ROW_OFF * 8) * zoom + cellPx / 2;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(gx, gy, Math.max(5, cellPx * 0.45), 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(240, 184, 64, 0.85)';
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      rafId = requestAnimationFrame(renderFrame);
+    };
+
+    rafId = requestAnimationFrame(renderFrame);
+    return () => cancelAnimationFrame(rafId);
+  }, [
+    arena,
+    editorMode,
+    isAdv,
+    showEntities,
+    selectedAdvTarget,
+    activeTool,
+    activeLayer,
+    selectedSlot,
+    hoverSelect,
+    draggingPatrol,
+    slopeGrid,
+    zoom,
+    cellPx,
+    widthPx,
+    heightPx,
+  ]);
+
+  const toNesPx = (e: React.MouseEvent<HTMLCanvasElement>): { x: number; y: number } | null => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) / rect.width) * (gridCols * 8);
+    const py = ((e.clientY - rect.top) / rect.height) * (totalNesRows * 8);
+    if (px < 0 || px >= gridCols * 8 || py < 0 || py >= totalNesRows * 8) return null;
+    return { x: px, y: py };
+  };
 
   const toArenaCell = (e: React.MouseEvent<HTMLCanvasElement>): { x: number; y: number } | null => {
     const canvas = canvasRef.current;
@@ -1097,12 +2018,219 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     }
   };
 
+  const hitTestPatrolHandle = (
+    nesX: number,
+    nesY: number
+  ): { category: 'enemy' | 'hazard'; index: number; end: 'min' | 'max'; vertical: boolean } | null => {
+    if (!isAdv || !showEntities || !selectedAdvTarget) return null;
+    const hitR = Math.max(6, 9 / zoom);
+    if (selectedAdvTarget.category === 'enemy') {
+      const en = (arena.adv_enemies ?? [])[selectedAdvTarget.index];
+      if (!en || !enemyHasPatrolBounds(en)) return null;
+      const vert = isVerticalBat(en);
+      const half = 4.8;
+      const lo = Math.min(en.minx, en.maxx);
+      const hi = Math.max(en.minx, en.maxx);
+      const prof = !vert && en.kind === 1 ? buildSlimeYProfile(en, slopeGrid) : null;
+      const minY = lookupProfileY(prof, lo, en.y);
+      const maxY = lookupProfileY(prof, hi, en.y);
+      const minPt = vert ? { x: en.x + half, y: lo + half } : { x: lo + half, y: minY + half };
+      const maxPt = vert ? { x: en.x + half, y: hi + half } : { x: hi + half, y: maxY + half };
+      if (Math.hypot(nesX - minPt.x, nesY - minPt.y) <= hitR) {
+        return { category: 'enemy', index: selectedAdvTarget.index, end: 'min', vertical: vert };
+      }
+      if (Math.hypot(nesX - maxPt.x, nesY - maxPt.y) <= hitR) {
+        return { category: 'enemy', index: selectedAdvTarget.index, end: 'max', vertical: vert };
+      }
+    } else if (selectedAdvTarget.category === 'hazard') {
+      const hz = (arena.adv_hazards ?? [])[selectedAdvTarget.index];
+      if (!hz || hz.kind === 2 || hz.kind === 6 || hz.maxx <= hz.minx) return null;
+      const lo = Math.min(hz.minx, hz.maxx);
+      const hi = Math.max(hz.minx, hz.maxx);
+      if (Math.hypot(nesX - lo, nesY - hz.y) <= hitR) {
+        return { category: 'hazard', index: selectedAdvTarget.index, end: 'min', vertical: false };
+      }
+      if (Math.hypot(nesX - hi, nesY - hz.y) <= hitR) {
+        return { category: 'hazard', index: selectedAdvTarget.index, end: 'max', vertical: false };
+      }
+    }
+    return null;
+  };
+
+  const hitTestAdvEntity = (
+    nesX: number,
+    nesY: number
+  ): { category: AdvEntityCategory; index: number } | null => {
+    const pickups = arena.adv_pickups ?? [];
+    for (let i = pickups.length - 1; i >= 0; i--) {
+      const pu = pickups[i];
+      if (nesX >= pu.x - 3 && nesX <= pu.x + 11 && nesY >= pu.y - 6 && nesY <= pu.y + 11) {
+        return { category: 'pickup', index: i };
+      }
+    }
+    const hazards = arena.adv_hazards ?? [];
+    for (let i = hazards.length - 1; i >= 0; i--) {
+      const hz = hazards[i];
+      if (hz.kind === 6) {
+        const ht = Math.max(3, Math.min(6, hz.minx || 5)) * 8;
+        if (nesX >= hz.x - 2 && nesX <= hz.x + 18 && nesY >= hz.y - ht - 2 && nesY <= hz.y + 8) {
+          return { category: 'hazard', index: i };
+        }
+        continue;
+      }
+      const hx = hz.kind === 2 ? hz.minx : hz.x;
+      if (Math.abs(nesX - hx) <= 9 && Math.abs(nesY - hz.y) <= 9) {
+        return { category: 'hazard', index: i };
+      }
+    }
+    const enemies = arena.adv_enemies ?? [];
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const en = enemies[i];
+      if (nesX >= en.x - 3 && nesX <= en.x + 13 && nesY >= en.y - 6 && nesY <= en.y + 13) {
+        return { category: 'enemy', index: i };
+      }
+    }
+    return null;
+  };
+
+  const hitTestMpEntity = (
+    nesX: number,
+    nesY: number
+  ): { category: 'spawns' | 'powerups' | 'hazards'; index: number } | null => {
+    if (isAdv || !showEntities) return null;
+    if (editorMode === 'multiplayer' || editorMode === 'trials') {
+      const hazards = arena.hazards ?? [];
+      for (let i = hazards.length - 1; i >= 0; i--) {
+        const h = hazards[i];
+        const hx = h.x;
+        const hy = h.y + ARENA_ROW_OFF * 8;
+        if (nesX >= hx - 3 && nesX <= hx + 11 && nesY >= hy - 6 && nesY <= hy + 11) {
+          return { category: 'hazards', index: i };
+        }
+      }
+    }
+    if (editorMode === 'multiplayer') {
+      const powerups = arena.powerups ?? [];
+      for (let i = powerups.length - 1; i >= 0; i--) {
+        const p = powerups[i];
+        const px = p.x * 8;
+        const py = (p.y + ARENA_ROW_OFF) * 8;
+        if (nesX >= px - 2 && nesX <= px + 10 && nesY >= py - 4 && nesY <= py + 10) {
+          return { category: 'powerups', index: i };
+        }
+      }
+    }
+    const visibleSpawns = editorMode === 'multiplayer' ? (arena.spawns ?? []) : (arena.spawns ?? []).slice(0, 1);
+    for (let i = visibleSpawns.length - 1; i >= 0; i--) {
+      const sp = visibleSpawns[i];
+      const sx = sp.x * 8;
+      const sy = (sp.y + ARENA_ROW_OFF) * 8;
+      if (nesX >= sx - 2 && nesX <= sx + 18 && nesY >= sy - 4 && nesY <= sy + 18) {
+        return { category: 'spawns', index: i };
+      }
+    }
+    return null;
+  };
+
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const nesPx = toNesPx(e);
+
+    // Patrol bound handles can be grabbed directly in Select mode OR when on adv_entities layer
+    if (
+      e.button === 0 &&
+      nesPx &&
+      showEntities &&
+      isAdv &&
+      (activeTool === 'select' || activeLayer === 'adv_entities')
+    ) {
+      const ph = hitTestPatrolHandle(nesPx.x, nesPx.y);
+      if (ph) {
+        onBeginStroke();
+        setDraggingPatrol(ph);
+        setDragging(true);
+        return;
+      }
+    }
+
+    // Dedicated Select Tool: click entities to select & inspect, or drag marquee box to move/erase/copy groups
+    if (activeTool === 'select') {
+      if (e.button !== 0) return;
+      const cellSel = toArenaCell(e);
+      // 1. If clicking inside an existing marquee selection box, start dragging the whole group!
+      if (
+        boxSelection &&
+        cellSel &&
+        cellSel.x >= boxSelection.x0 &&
+        cellSel.x <= boxSelection.x1 &&
+        cellSel.y >= boxSelection.y0 &&
+        cellSel.y <= boxSelection.y1
+      ) {
+        setBoxMoveAnchor(cellSel);
+        setBoxMoveDelta({ dx: 0, dy: 0 });
+        setDragging(true);
+        return;
+      }
+      // 2. Otherwise check if clicking an individual entity (enemy / hazard / pickup / MP entity)
+      if (nesPx && showEntities) {
+        if (isAdv) {
+          const hit = hitTestAdvEntity(nesPx.x, nesPx.y);
+          if (hit) {
+            onChangeBoxSelection?.(null);
+            onSelectAdvTarget?.(hit);
+            onBeginStroke();
+            setDraggingAdv(hit);
+            setDragging(true);
+            return;
+          }
+        } else {
+          const mpHit = hitTestMpEntity(nesPx.x, nesPx.y);
+          if (mpHit) {
+            onChangeBoxSelection?.(null);
+            onSelectMpEntity?.(mpHit.category, mpHit.index);
+            onBeginStroke();
+            setDraggingMp(mpHit);
+            setDragging(true);
+            return;
+          }
+        }
+      }
+      // 3. Otherwise start dragging a marquee rectangle selection!
+      onSelectAdvTarget?.(null);
+      if (cellSel) {
+        setBoxDragStart(cellSel);
+        setBoxDidDrag(false);
+        onChangeBoxSelection?.({ x0: cellSel.x, y0: cellSel.y, x1: cellSel.x, y1: cellSel.y });
+        setDragging(true);
+      } else {
+        onChangeBoxSelection?.(null);
+      }
+      return;
+    }
+
+    if (e.button === 0 && activeTool === 'eraser' && showEntities && nesPx && onEraseEntityAt) {
+      if (onEraseEntityAt(nesPx.x, nesPx.y)) {
+        return;
+      }
+    }
+
     const cell = toArenaCell(e);
     if (!cell) return;
 
+    if (activeTool === 'ground') {
+      if (e.button === 2) {
+        onChangeGroundSelection?.(null);
+        return;
+      }
+      setGroundDragStart(cell.x);
+      onChangeGroundSelection?.({ c0: cell.x, c1: cell.x });
+      setDragging(true);
+      return;
+    }
+
     if (e.button === 2) {
-      if (activeLayer === 'background') {
+      if (activeLayer === 'adv_entities' && nesPx && onEraseEntityAt) {
+        onEraseEntityAt(nesPx.x, nesPx.y);
+      } else if (activeLayer === 'background') {
         onRemoveBgStampAt(cell.x, cell.y);
       } else {
         const picked = arena.rows[cell.y]?.[cell.x] ?? '.';
@@ -1111,17 +2239,43 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       return;
     }
 
+    if (activeLayer === 'adv_entities' && isAdv) {
+      if (nesPx) {
+        const hit = hitTestAdvEntity(nesPx.x, nesPx.y);
+        if (hit) {
+          onSelectAdvTarget?.(hit);
+          onBeginStroke();
+          setDraggingAdv(hit);
+          setDragging(true);
+          return;
+        }
+      }
+      onAddAdvEntity?.(selectedAdvEntity, cell.x * 8, (cell.y + ARENA_ROW_OFF) * 8);
+      return;
+    }
+
     if (activeLayer === 'background') {
       if (activeTool === 'eraser') {
         onBeginStroke();
         applyAtCell(cell.x, cell.y, '.');
         setDragging(true);
+      } else if (activeTool === 'fill') {
+        onFillBgStamp?.(cell.x, cell.y, selectedStampId, selectedStampPal);
+      } else if (activeTool === 'rect') {
+        setRectStart(cell);
+        setDragging(true);
       } else {
         onPlaceBgStamp(selectedStampId, cell.x, cell.y, selectedStampPal);
+        setLastBgBrushCell(cell);
+        setDragging(true);
       }
       return;
     }
 
+    if (activeLayer === 'adv_entities' && draggingAdv) {
+      onMoveAdvEntity?.(draggingAdv.category, draggingAdv.index, cell.x * 8, (cell.y + ARENA_ROW_OFF) * 8);
+      return;
+    }
     if (activeLayer === 'spawns') {
       onBeginStroke();
       onMoveSpawn(selectedSlot, Math.min(gridCols - 2, cell.x), Math.min(gridRows - 2, cell.y));
@@ -1169,11 +2323,103 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   };
 
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const nesPx = toNesPx(e);
     const cell = toArenaCell(e);
     setHover(cell);
     onHoverChange(cell);
-    if (!dragging || !cell) return;
+    onHoverNesPxChange?.(nesPx);
 
+    if (!dragging) {
+      if (nesPx && showEntities && (activeTool === 'select' || (isAdv && activeLayer === 'adv_entities'))) {
+        const ph = hitTestPatrolHandle(nesPx.x, nesPx.y);
+        if (ph) {
+          setHoverSelect({ kind: 'patrol', ...ph });
+        } else if (activeTool === 'select') {
+          if (isAdv) {
+            const hit = hitTestAdvEntity(nesPx.x, nesPx.y);
+            setHoverSelect(hit ? { kind: 'adv', ...hit } : null);
+          } else {
+            const mpHit = hitTestMpEntity(nesPx.x, nesPx.y);
+            setHoverSelect(mpHit ? { kind: 'mp', ...mpHit } : null);
+          }
+        } else {
+          setHoverSelect(null);
+        }
+      } else if (hoverSelect !== null) {
+        setHoverSelect(null);
+      }
+      return;
+    }
+
+    // Live drag of patrol MIN / MAX handle
+    if (draggingPatrol && nesPx) {
+      const snap = e.shiftKey ? 1 : 4;
+      const rawVal = draggingPatrol.vertical ? nesPx.y - 4.8 : nesPx.x - (draggingPatrol.category === 'enemy' ? 4.8 : 0);
+      const maxBound = draggingPatrol.vertical ? totalNesRows * 8 - 8 : gridCols * 8 - 12;
+      const minBound = draggingPatrol.vertical ? ARENA_ROW_OFF * 8 : 8;
+      const snapped = Math.max(minBound, Math.min(maxBound, Math.round(rawVal / snap) * snap));
+      if (draggingPatrol.category === 'enemy') {
+        const en = (arena.adv_enemies ?? [])[draggingPatrol.index];
+        if (en) {
+          if (draggingPatrol.end === 'min') {
+            const nextMin = Math.min(snapped, Math.max(minBound, en.maxx - 8));
+            onDragAdvPatrol?.('enemy', draggingPatrol.index, { minx: nextMin });
+          } else {
+            const nextMax = Math.max(snapped, Math.min(maxBound, en.minx + 8));
+            onDragAdvPatrol?.('enemy', draggingPatrol.index, { maxx: nextMax });
+          }
+        }
+      } else {
+        const hz = (arena.adv_hazards ?? [])[draggingPatrol.index];
+        if (hz) {
+          if (draggingPatrol.end === 'min') {
+            const nextMin = Math.min(snapped, Math.max(minBound, hz.maxx - 8));
+            onDragAdvPatrol?.('hazard', draggingPatrol.index, { minx: nextMin });
+          } else {
+            const nextMax = Math.max(snapped, Math.min(maxBound, hz.minx + 8));
+            onDragAdvPatrol?.('hazard', draggingPatrol.index, { maxx: nextMax });
+          }
+        }
+      }
+      return;
+    }
+
+    if (!cell) return;
+
+    if (activeTool === 'ground' && groundDragStart !== null) {
+      onChangeGroundSelection?.({
+        c0: Math.min(groundDragStart, cell.x),
+        c1: Math.max(groundDragStart, cell.x),
+      });
+      return;
+    }
+
+    if (draggingAdv) {
+      onMoveAdvEntity?.(draggingAdv.category, draggingAdv.index, cell.x * 8, (cell.y + ARENA_ROW_OFF) * 8);
+      return;
+    }
+    if (draggingMp) {
+      if (draggingMp.category === 'spawns') {
+        onMoveSpawn(draggingMp.index, Math.min(gridCols - 2, cell.x), Math.min(gridRows - 2, cell.y));
+      } else if (draggingMp.category === 'powerups') {
+        onMovePowerup(draggingMp.index, cell.x, cell.y);
+      } else {
+        onMoveHazard(draggingMp.index, cell.x * 8, cell.y * 8);
+      }
+      return;
+    }
+    if (activeTool === 'select') {
+      if (boxMoveAnchor) {
+        setBoxMoveDelta({ dx: cell.x - boxMoveAnchor.x, dy: cell.y - boxMoveAnchor.y });
+        return;
+      }
+      if (boxDragStart) {
+        if (cell.x !== boxDragStart.x || cell.y !== boxDragStart.y) setBoxDidDrag(true);
+        onChangeBoxSelection?.(normalizeBox(boxDragStart, cell));
+        return;
+      }
+      return;
+    }
     if (activeLayer === 'spawns') {
       onMoveSpawn(selectedSlot, Math.min(gridCols - 2, cell.x), Math.min(gridRows - 2, cell.y));
       return;
@@ -1190,12 +2436,46 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       applyAtCell(cell.x, cell.y, '.');
       return;
     }
+    if (activeLayer === 'background' && activeTool === 'brush' && lastBgBrushCell) {
+      const sdef = getStampOrElement(selectedStampId, getEffectiveTheme(arena));
+      const sw = Math.max(1, sdef?.w ?? 1);
+      const sh = Math.max(1, sdef?.h ?? 1);
+      if (Math.abs(cell.x - lastBgBrushCell.x) >= sw || Math.abs(cell.y - lastBgBrushCell.y) >= sh) {
+        onPlaceBgStamp(selectedStampId, cell.x, cell.y, selectedStampPal);
+        setLastBgBrushCell(cell);
+      }
+      return;
+    }
     if (activeLayer === 'terrain' && (activeTool === 'brush' || activeTool === 'eraser')) {
       applyAtCell(cell.x, cell.y, activeTool === 'eraser' ? '.' : selectedTileChar);
     }
   };
 
   const handleMouseUp = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (dragging && activeTool === 'select') {
+      if (boxMoveAnchor && boxMoveDelta) {
+        if (boxMoveDelta.dx !== 0 || boxMoveDelta.dy !== 0) {
+          onMoveBoxSelection?.(boxMoveDelta.dx, boxMoveDelta.dy);
+        } else {
+          // Single click inside selection without moving: if clicking an entity, select it
+          const nesPx = toNesPx(e);
+          if (nesPx && showEntities && isAdv) {
+            const hit = hitTestAdvEntity(nesPx.x, nesPx.y);
+            if (hit) {
+              onChangeBoxSelection?.(null);
+              onSelectAdvTarget?.(hit);
+            }
+          }
+        }
+      } else if (boxDragStart && !boxDidDrag) {
+        // Single click on empty space (not dragged) -> clear selection cleanly
+        onChangeBoxSelection?.(null);
+      }
+    }
+    if (dragging && activeLayer === 'background' && activeTool === 'rect' && rectStart) {
+      const cell = toArenaCell(e) || hover || rectStart;
+      onPaintBgRect?.(rectStart.x, rectStart.y, cell.x, cell.y, selectedStampId, selectedStampPal);
+    }
     if (dragging && activeLayer === 'terrain' && activeTool === 'rect' && rectStart) {
       const cell = toArenaCell(e) || hover || rectStart;
       const ch = selectedTileChar;
@@ -1206,26 +2486,80 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       }
     }
     setDragging(false);
+    setDraggingAdv(null);
+    setDraggingPatrol(null);
+    setDraggingMp(null);
     setRectStart(null);
+    setGroundDragStart(null);
+    setBoxDragStart(null);
+    setBoxDidDrag(false);
+    setBoxMoveAnchor(null);
+    setBoxMoveDelta(null);
+    setLastBgBrushCell(null);
   };
+
+  const isHoverInsideBox = Boolean(
+    boxSelection &&
+      hover &&
+      hover.x >= boxSelection.x0 &&
+      hover.x <= boxSelection.x1 &&
+      hover.y >= boxSelection.y0 &&
+      hover.y <= boxSelection.y1
+  );
+
+  const canvasCursor = (() => {
+    if (draggingPatrol) return draggingPatrol.vertical ? 'ns-resize' : 'ew-resize';
+    if (draggingAdv || draggingMp || boxMoveAnchor) return 'grabbing';
+    if (hoverSelect?.kind === 'patrol') return hoverSelect.vertical ? 'ns-resize' : 'ew-resize';
+    if (activeTool === 'select') {
+      if (isHoverInsideBox) return 'move';
+      return hoverSelect ? 'grab' : 'crosshair';
+    }
+    if (activeTool === 'eyedropper') return 'copy';
+    return 'crosshair';
+  })();
 
   return (
     <div className="canvas-viewport">
-      <div className="canvas-frame">
+      <div className="canvas-frame" style={{ position: 'relative' }}>
         <canvas
           ref={canvasRef}
           width={widthPx}
           height={heightPx}
-          style={{ width: widthPx, height: heightPx, cursor: activeTool === 'eyedropper' ? 'copy' : 'crosshair' }}
+          style={{ width: widthPx, height: heightPx, cursor: canvasCursor }}
           onContextMenu={(e) => e.preventDefault()}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
           onMouseLeave={() => {
             setHover(null);
+            setHoverSelect(null);
             onHoverChange(null);
+            onHoverNesPxChange?.(null);
             setDragging(false);
+            setDraggingAdv(null);
+            setDraggingPatrol(null);
+            setDraggingMp(null);
             setRectStart(null);
+            setGroundDragStart(null);
+            setBoxDragStart(null);
+            setBoxDidDrag(false);
+            setBoxMoveAnchor(null);
+            setBoxMoveDelta(null);
+            setLastBgBrushCell(null);
+          }}
+        />
+        <canvas
+          ref={overlayCanvasRef}
+          width={widthPx}
+          height={heightPx}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: widthPx,
+            height: heightPx,
+            pointerEvents: 'none',
           }}
         />
       </div>

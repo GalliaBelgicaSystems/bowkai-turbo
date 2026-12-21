@@ -42,6 +42,7 @@
 #define SFX_CLANG    19
 #define SFX_HURT     20
 #define SFX_SLIDE    21
+#define SFX_GEYSER   22
 
 #include "music_defs.h"
 

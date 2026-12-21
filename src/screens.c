@@ -432,6 +432,38 @@ unsigned char handle_menu_b0(unsigned char *buf) {
 
 void draw_hud_static_b0(void) {
     unsigned char i;
+    if (game_mode == MODE_ADVENTURE && (adv_custom_chr & 2)) {
+        /* 2-Row Solid Midnight-Black HUD (Pal 0: 0x01 bar, 0x30 pure white text, 0x2C cyan pips).
+           Row 0 = solid midnight overscan, Row 1 = LIFE / STAGE / BOSS, Row 2 = ARROWS / SPEC / TURBO. */
+        vram_adr(NAMETABLE_A);
+        vram_fill(' ', 96);
+        put_str(1, 1, "LIFE:");
+        for (i = 0; i < ADV_MAX_HP; i++) vram_put(TILE_HEART_FULL);
+        put_str(11, 1, "STAGE ");
+        {
+            unsigned char sn = (unsigned char)(adv.stage + 1);
+            if (sn >= 10) {
+                vram_put('1');
+                vram_put((unsigned char)('0' + (sn - 10)));
+            } else {
+                vram_put((unsigned char)('0' + sn));
+            }
+            vram_put('-');
+            vram_put((unsigned char)((adv.has_portal || adv.stage == 0) ? '1' : '2'));
+        }
+        if (adv.boss_lock && adv.boss_max_hp > 0) {
+            put_str(22, 1, "B:");
+            for (i = 0; i < adv.boss_max_hp; i++) {
+                vram_put((i < adv.boss_hp) ? TILE_HEART_FULL : TILE_HEART_NONE);
+            }
+        }
+        put_str(1, 2, "ARROWS:");
+        for (i = 0; i < MAX_AMMO; i++) vram_put(TILE_AMMO_FULL);
+        put_str(12, 2, "NORMAL      ");
+        put_str(25, 2, turbo_mode ? "TURBO " : "BOWKAI");
+        return;
+    }
+
     /* Clear top 3 rows (rows 0..2); row 0 is NTSC overscan, row 1 is HUD, row 2 is divider */
     vram_adr(NAMETABLE_A);
     vram_fill(TILE_EMPTY, 96);
@@ -441,22 +473,25 @@ void draw_hud_static_b0(void) {
         for (i = 0; i < ADV_MAX_HP; i++) vram_put(TILE_HEART_FULL);
         vram_put(TILE_EMPTY);
         for (i = 0; i < MAX_AMMO; i++) vram_put(TILE_AMMO_FULL);
-        put_str(11, 1, "STG ");
-        {
-            /* Two digits: the campaign runs to stage 12. */
-            unsigned char sn = (unsigned char)(adv.stage + 1);
-            if (sn >= 10) {
-                vram_put('1');
-                vram_put((unsigned char)('0' + (sn - 10)));
-            } else {
-                vram_put((unsigned char)('0' + sn));
-            }
-        }
         if (adv.boss_lock && adv.boss_max_hp > 0) {
+            put_str(10, 1, "NORMAL  ");
             put_str(20, 1, "B:");
             for (i = 0; i < adv.boss_max_hp; i++) {
                 vram_put((i < adv.boss_hp) ? TILE_HEART_FULL : TILE_HEART_NONE);
             }
+        } else {
+            put_str(11, 1, "STG ");
+            {
+                /* Two digits: the campaign runs to stage 12. */
+                unsigned char sn = (unsigned char)(adv.stage + 1);
+                if (sn >= 10) {
+                    vram_put('1');
+                    vram_put((unsigned char)('0' + (sn - 10)));
+                } else {
+                    vram_put((unsigned char)('0' + sn));
+                }
+            }
+            put_str(18, 1, "NORMAL");
         }
     } else if (game_mode == MODE_TRIALS) {
         put_str(0, 1, "P1");
@@ -489,6 +524,7 @@ void draw_hud_static_b0(void) {
 void adv_clear_arena_nt_b0(void) {
     vram_adr(NTADR_A(0, 3));
     vram_fill(TILE_EMPTY, 27 * 32);
+    audio_pump_fixed();
     vram_adr(0x23C8);
     vram_fill(0x00, 56);
 }
@@ -510,6 +546,7 @@ static void put_tall_b0(unsigned char x, unsigned char y, unsigned char t) {
     unsigned char r0 = (adv.cam_y >= ARENA_Y_TOP) ? (unsigned char)((adv.cam_y - ARENA_Y_TOP) >> 3) : 0;
     unsigned int rw = ((unsigned int)(r0 + ARENA_ROW_OFF + y)) % 30;
     unsigned int base = (cw & 32) ? NAMETABLE_B : NAMETABLE_A;
+    audio_pump_fixed();
     vram_adr(base + (rw << 5) + (cw & 31));
     vram_put(t);
 }
@@ -547,59 +584,59 @@ static const unsigned char adv_bg_pals[ADV_STAGE_COUNT][16] = {
         0x11, 0x01, 0x1C, 0x30,
         0x11, 0x0F, 0x27, 0x30
     },
-    {   /* Stage 4: Ice Biome I — Arctic Indigo Dusk (sky 0x02; Pal0=glossy ice/Fuji, Pal1=snow ground/slopes, Pal2=frosted slate walls, Pal3=Torii/trees/pagoda) */
-        0x02, 0x01, 0x2C, 0x30,
-        0x02, 0x11, 0x21, 0x30,
-        0x02, 0x0F, 0x00, 0x21,
-        0x02, 0x0C, 0x22, 0x30
+    {   /* Stage 4: Ice Biome I — Arctic Indigo Dusk (sky 0x02; Pal0=HUD/Alps/lake/frosted Sakura, Pal1=snow+crystal ice+slopes+spikes, Pal2=snow pine forest, Pal3=warm frosted wood/brick/crumble/Torii/spring) */
+        0x02, 0x01, 0x21, 0x30,
+        0x02, 0x01, 0x1C, 0x30,
+        0x02, 0x0B, 0x1C, 0x30,
+        0x02, 0x17, 0x27, 0x30
     },
-    {   /* Stage 5: Ice Biome II — Glacial Winter Day (sky 0x11; Pal0=glossy ice/Fuji, Pal1=snow ground/slopes, Pal2=frosted slate walls, Pal3=Torii/trees/pagoda/HUD) */
-        0x11, 0x01, 0x2C, 0x30,
+    {   /* Stage 5: Ice Biome II — Glacial Winter Day (sky 0x11; Pal0=HUD/Alps/lake/frosted Sakura, Pal1=snow+crystal ice+slopes+spikes, Pal2=snow pine forest, Pal3=warm frosted wood/brick/crumble/Torii/spring) */
         0x11, 0x01, 0x21, 0x30,
-        0x11, 0x0F, 0x00, 0x31,
-        0x11, 0x02, 0x22, 0x30
+        0x11, 0x01, 0x1C, 0x30,
+        0x11, 0x0B, 0x1C, 0x30,
+        0x11, 0x17, 0x27, 0x30
     },
-    {   /* Stage 6: Ice Biome III — High Alpine Snow Sky (sky 0x21; Pal0=glossy ice/Fuji, Pal1=snow ground/slopes, Pal2=frosted stone walls, Pal3=Torii/trees/pagoda) */
-        0x21, 0x01, 0x2C, 0x30,
-        0x21, 0x02, 0x11, 0x30,
-        0x21, 0x00, 0x10, 0x30,
-        0x21, 0x01, 0x12, 0x30
+    {   /* Stage 6: Ice Biome III — High Alpine Snow Sky (sky 0x21; Pal0=Alps/clouds/frosted Sakura w/ 0x11 shadow, Pal1=snow+crystal ice+slopes+spikes, Pal2=snow pine forest, Pal3=warm frosted wood/brick/crumble/Torii/spring) */
+        0x21, 0x01, 0x11, 0x30,
+        0x21, 0x01, 0x1C, 0x30,
+        0x21, 0x0B, 0x1C, 0x30,
+        0x21, 0x17, 0x27, 0x30
     },
-    {   /* Stage 7: Hell Biome I — Obsidian Caldera Night (sky 0x0F; red/brownish magma + Gashadokuro Pal 3 bone-white) */
-        0x0F, 0x06, 0x16, 0x27,
-        0x0F, 0x07, 0x16, 0x27,
-        0x0F, 0x07, 0x00, 0x17,
-        0x0F, 0x07, 0x27, 0x30
-    },
-    {   /* Stage 8: Hell Biome II — Crimson Magma Keep (sky 0x0F; fiery crimson/umber + Yamata-no-Orochi BG) */
-        0x0F, 0x06, 0x26, 0x37,
-        0x0F, 0x06, 0x16, 0x27,
-        0x0F, 0x07, 0x16, 0x27,
-        0x0F, 0x08, 0x27, 0x30
-    },
-    {   /* Stage 9: Hell Biome III — Blood-Sky Inferno Pagoda (sky 0x06; volcanic blood-red & scorched brown) */
-        0x06, 0x0F, 0x16, 0x37,
-        0x06, 0x0F, 0x17, 0x27,
+    {   /* Stage 7: Hell Biome I — Blood-Sky Caldera (sky 0x06; Pal0=HUD/iron bridges/crates, Pal1=lava-obsidian/volcanoes/burning villages/fire tree, Pal2=ash clouds/scorched thorn forest/smoke, Pal3=boiling lava hazard/brimstone crumble/spring/Torii) */
+        0x06, 0x0F, 0x10, 0x30,
+        0x06, 0x0F, 0x16, 0x27,
         0x06, 0x0F, 0x07, 0x17,
-        0x06, 0x0F, 0x27, 0x30
+        0x06, 0x16, 0x27, 0x38
     },
-    {   /* Stage 10: Paradise Biome I — Lotus Gardens (radiant sky 0x21; winged clouds, white marble+gold, pink sakura/lotus/Torii) */
-        0x21, 0x11, 0x28, 0x30,
-        0x21, 0x12, 0x28, 0x30,
-        0x21, 0x17, 0x28, 0x30,
-        0x21, 0x16, 0x25, 0x30
+    {   /* Stage 8: Hell Biome II — Crimson Magma Keep (sky 0x06; Hell 4-palette architecture; switches to night palettes on Yamata-no-Orochi lock) */
+        0x06, 0x0F, 0x10, 0x30,
+        0x06, 0x0F, 0x16, 0x27,
+        0x06, 0x0F, 0x07, 0x17,
+        0x06, 0x16, 0x27, 0x38
     },
-    {   /* Stage 11: Paradise Biome II — Cloud Palace (celestial azure 0x22; winged clouds, ivory-gold palace, golden spires/bells/Torii) */
-        0x22, 0x12, 0x28, 0x30,
-        0x22, 0x11, 0x28, 0x30,
-        0x22, 0x18, 0x28, 0x37,
-        0x22, 0x07, 0x28, 0x30
+    {   /* Stage 9: Hell Biome III — Blood-Sky Inferno Pagoda (sky 0x06; Hell 4-palette architecture) */
+        0x06, 0x0F, 0x10, 0x30,
+        0x06, 0x0F, 0x16, 0x27,
+        0x06, 0x0F, 0x07, 0x17,
+        0x06, 0x16, 0x27, 0x38
     },
-    {   /* Stage 12: Paradise Biome III — Sky Ascent (royal celestial twilight 0x12; glowing clouds, white marble+gold, vermilion-gold Torii) */
-        0x12, 0x02, 0x28, 0x30,
-        0x12, 0x21, 0x28, 0x30,
-        0x12, 0x17, 0x28, 0x30,
-        0x12, 0x16, 0x27, 0x30
+    {   /* Stage 10: Heaven / Paradise I — Lotus Gardens (radiant azure sky 0x21; Pal0=HUD/sky clouds/waterfall/crystal spikes, Pal1=gilded white marble/palace/gates/mountains/rainbow, Pal2=Golden-Fruit tree/vine Torii/floating pagoda islands/spring, Pal3=2-tone emerald Eden flower bushes/ladders) */
+        0x21, 0x0F, 0x2C, 0x30,
+        0x21, 0x27, 0x38, 0x30,
+        0x21, 0x1A, 0x27, 0x30,
+        0x21, 0x0A, 0x2A, 0x30
+    },
+    {   /* Stage 11: Heaven / Paradise II — Cloud Palace (radiant azure sky 0x21; same 4-palette Heaven architecture) */
+        0x21, 0x0F, 0x2C, 0x30,
+        0x21, 0x27, 0x38, 0x30,
+        0x21, 0x1A, 0x27, 0x30,
+        0x21, 0x0A, 0x2A, 0x30
+    },
+    {   /* Stage 12: Heaven / Paradise III — Sky Ascent Finale (radiant azure sky 0x21; glowing gilded marble, emerald Eden & cyan clouds) */
+        0x21, 0x0F, 0x2C, 0x30,
+        0x21, 0x27, 0x38, 0x30,
+        0x21, 0x1A, 0x27, 0x30,
+        0x21, 0x0A, 0x2A, 0x30
     }
 };
 
@@ -641,6 +678,15 @@ const unsigned char *adv_bg_pal_b0(unsigned char stage) {
     ov = adv_pal_ov_idx[(unsigned char)((st << 1) | (adv.has_portal ? 0 : 1))];
     s = (ov != 0xFF) ? adv_pal_ov_tbl[ov] : adv_bg_pals[st];
     for (i = 0; i < 16; i++) adv_bg_pal_buf[i] = s[i];
+    if (adv_boss_rush && !adv.has_portal) {
+        if (st == 6) {
+            adv_bg_pal_buf[0] = 0x0F;
+            adv_bg_pal_buf[13] = 0x07; adv_bg_pal_buf[14] = 0x27; adv_bg_pal_buf[15] = 0x30;
+        } else if (st == 7) {
+            adv_bg_pal_buf[0] = 0x0F;
+            adv_bg_pal_buf[9] = 0x07; adv_bg_pal_buf[10] = 0x16; adv_bg_pal_buf[11] = 0x27;
+        }
+    }
     return adv_bg_pal_buf;
 }
 
@@ -685,6 +731,68 @@ void adv_draw_banner_b0(const char *line1, const char *line2) {
     adv_draw_nt_str(c0, adv_banner_row(vr, 13), line1);
     adv_draw_nt_str(c0, adv_banner_row(vr, 15), line2);
 }
+
+#pragma bss-name(push, "ADV_BSS")
+void draw_pup_dialog_b0(unsigned char pt) {
+    static const char * const dlg_name[10] = {
+        "MIRROR SHIELD!",
+        "TENGU WINGS!",
+        "BOMB ARROWS!",
+        "BOLT ARROWS!",
+        "PRISM ARROWS!",
+        "DRILL ARROWS!",
+        "BRAMBLE ARROWS!",
+        "SHADOW CLOAK!",
+        "LIFE HEART!",
+        "DASH CRYSTAL!"
+    };
+    static const char * const dlg_desc[10] = {
+        "BLOCKS 1 HIT FROM FOES!",
+        "YOU CAN NOW DOUBLE JUMP!",
+        "THEY EXPLODE ON IMPACT!",
+        "FAST STRAIGHT LIGHTNING!",
+        "THEY BOUNCE OFF WALLS!",
+        "THEY BORE THROUGH WALLS!",
+        "SPROUT THORNS ON IMPACT!",
+        "HIDES YOU FROM ENEMIES!",
+        "RESTORES 1 LOST HEART!",
+        "REFRESHES DASH AND JUMP!"
+    };
+    unsigned char c0, vr, rr, r, i, dark, fill, ab, x, len;
+    const char *nm;
+    const char *pfx = "PICKED UP ";
+    if (pt < 1 || pt > 10) return;
+    c0 = (unsigned char)(adv.cam_x >> 3);
+    vr = (adv.rows > 26) ? (unsigned char)(adv.cam_y >> 3) : 0;
+    dark = (unsigned char)(adv_custom_chr & 2);
+    fill = dark ? ' ' : TILE_EMPTY;
+    ab = dark ? 0x00 : 0xFF;
+
+    for (rr = 0; rr <= 7; rr++) {
+        r = adv_banner_row(vr, (unsigned char)(10 + rr));
+        for (i = 2; i <= 29; i++) {
+            unsigned char cc = (unsigned char)(c0 + i);
+            adv_put_nt_tile(cc, r, (rr == 0 || rr == 7) ? TILE_DIVIDER : fill);
+            if ((i & 1) == 0 || i == 29) {
+                vram_adr(((cc & 32) ? 0x27C0 : 0x23C0) + (((unsigned int)r >> 2) << 3) + ((cc & 31) >> 2));
+                vram_put(ab);
+            }
+        }
+    }
+
+    nm = dlg_name[pt - 1];
+    len = 10;
+    for (i = 0; nm[i]; i++) len++;
+    x = (unsigned char)((32 - len) >> 1);
+    r = adv_banner_row(vr, 12);
+    for (i = 0; i < 10; i++) adv_put_nt_tile((unsigned char)(c0 + x++), r, (unsigned char)pfx[i]);
+    for (i = 0; nm[i]; i++)  adv_put_nt_tile((unsigned char)(c0 + x++), r, (unsigned char)nm[i]);
+
+    adv_draw_nt_str(c0, adv_banner_row(vr, 14), dlg_desc[pt - 1]);
+    adv_draw_nt_str(c0, adv_banner_row(vr, 16),
+        (pt >= PUP_BOMB && pt <= PUP_BRAMBLE) ? "SELECT:CYCLE   PRESS A" : "PRESS A OR START");
+}
+#pragma bss-name(pop)
 
 
 /* HUD tile refresh: lives here (BANK0) so the fixed bank keeps room. */

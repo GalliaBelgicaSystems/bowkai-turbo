@@ -123,3 +123,11 @@ void bank_step_ninjas_b6(void) {
     adv_step_ninjas_b6();
     mmc1_set_bank(back);
 }
+
+/* BANK14 Ice & Hell Geyser Hazards (eruption SFX + hitbox + 8-frame OAM). */
+void bank_adv_geysers_b14(void) {
+    unsigned char back = mmc1_bank;
+    mmc1_set_bank(14);
+    adv_geysers_b14();
+    mmc1_set_bank(back);
+}

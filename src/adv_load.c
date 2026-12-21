@@ -117,8 +117,10 @@ void adv_load_stage_b2(unsigned char stage) {
     const AdvBossDef *bs;
 
     p = (unsigned char *)0x7C00;
-    for (off = 0; off < sizeof(AdvState); off++) p[off] = 0;
-    for (off = 0; off < 512; off++) adv_attrs[off] = 0;
+    memfill(p, 0, sizeof(AdvState));
+    audio_pump_fixed();
+    memfill(adv_attrs, 0, 512);
+    audio_pump_fixed();
 
     (void)adv_stage_cols;
     if (stage >= ADV_STAGE_COUNT) stage = 0;
@@ -129,15 +131,19 @@ void adv_load_stage_b2(unsigned char stage) {
     /* Detect custom CHR0 tileset bank (>= 48) & load dynamic role bounds before decode (reuses c, sh).
        In Boss Rush on giant-BG boss stages (7=Gashadokuro, 8=Orochi), keep legacy BG CHR bank active. */
     c = (unsigned char)((stage << 1) | (adv.zone ? 1 : 0));
-    adv_custom_chr = (adv_chr0_ov[c] >= 48 && !(adv_boss_rush && adv.zone && (stage == 6 || stage == 7))) ? 1 : 0;
+    adv_custom_chr = (adv_chr0_ov[c] >= 48 && adv_chr0_ov[c] != 0xFF && !(adv_boss_rush && adv.zone && (stage == 6 || stage == 7)))
+                     ? ((adv_chr0_ov[c] >= 58) ? 3 : ((adv_chr0_ov[c] == 51) ? 7 : ((adv_chr0_ov[c] == 52) ? 11 : ((adv_chr0_ov[c] == 53) ? 19 : 1)))) : 0;
     for (sh = 0; sh < 6; sh++) {
         adv_rbounds[sh] = adv_custom_chr ? adv_rb_ov[c][sh] : 0x60;
     }
+    adv.boss_x = 0;
 
     /* Banked decode: maps BANK4 (Zone 1) or BANK6 (Zone 0), fills adv.* metadata/entities & unpacks RLE,
        then applies custom stamps/horizon from BANK12 inside adv_decode_rle_fixed. */
     adv_decode_rle_fixed(stage, adv.zone);
+    audio_pump_fixed();
     bank_call_b13(0);
+    audio_pump_fixed();
     ncols = adv.cols;
     nrows = adv.rows;
     if (!adv.has_portal) {
@@ -233,7 +239,7 @@ void adv_load_stage_b2(unsigned char stage) {
        NT-A's whole table palette 3. */
     if (nrows <= 26) {
         for (c = 0; c < 64; c++) {
-            adv_attrs[c] = (unsigned char)((adv_attrs[c] & 0xF0) | 0x0F);
+            adv_attrs[c] = (adv_custom_chr & 2) ? 0x00 : (unsigned char)((adv_attrs[c] & 0xF0) | 0x0F);
         }
     }
 
@@ -325,9 +331,9 @@ void adv_load_stage_b2(unsigned char stage) {
         if (adv_boss_rush && !adv.has_portal) mmc3_set_r2(hero_r2_b2[h]);
         else {
             mmc3_set_r4(R4_ADV_NINJA_LO);
-            if (stage >= 6) {
+            if (stage >= 3) {
                 *(volatile unsigned char *)0x8000 = 3;
-                *(volatile unsigned char *)0x8001 = (stage >= 9) ? R3_ADV_RAIJIN : R3_ADV_SKEL;
+                *(volatile unsigned char *)0x8001 = (stage >= 9) ? R3_ADV_RAIJIN : ((stage >= 6) ? R3_ADV_SKEL : R3_ADV_ICE);
             }
         }
         c = stage_chr0_tbl[stage];
@@ -335,9 +341,11 @@ void adv_load_stage_b2(unsigned char stage) {
             if (bt == BOSS_GASHADOKURO) c = 6;
             else if (bt == BOSS_OROCHI_FULL) c = 9;
         }
-        if (adv_custom_chr) {
+        {
             unsigned char ovc = adv_chr0_ov[(unsigned char)((stage << 1) | (adv.has_portal ? 0 : 1))];
-            if (ovc) c = ovc;
+            if (ovc && !(adv_boss_rush && !adv.has_portal && (bt == BOSS_GASHADOKURO || bt == BOSS_OROCHI_FULL))) {
+                c = (ovc == 0xFF) ? 0 : ovc;
+            }
         }
         set_chr0_b2(c);
         if (adv_custom_chr && adv.rows <= 26) {
@@ -405,6 +413,7 @@ static void adv_write_vram_cols(unsigned char c_start, unsigned char count) {
                 vram_put(adv_attrs[((unsigned int)ar << 6) + gcol]);
             }
         }
+        audio_pump_fixed();
     }
 }
 
@@ -421,15 +430,22 @@ static void adv_draw_init_tall_b2(void) {
         r0 = (adv.rows <= 30) ? 0 : (unsigned char)(adv.rows - 30);
     }
     vram_adr(NAMETABLE_A);
-    vram_fill(TILE_EMPTY, 960);
+    vram_fill(TILE_EMPTY, 480);
+    audio_pump_fixed();
+    vram_fill(TILE_EMPTY, 480);
+    audio_pump_fixed();
     vram_adr(NAMETABLE_B);
-    vram_fill(TILE_EMPTY, 960);
+    vram_fill(TILE_EMPTY, 480);
+    audio_pump_fixed();
+    vram_fill(TILE_EMPTY, 480);
+    audio_pump_fixed();
     if (adv.cols > 64) {
         for (c = (unsigned char)(c0 & 0xFC); (unsigned int)c < (unsigned int)c0 + ncols && c < adv.cols; c += 4) {
             unsigned char nc = c & 63;
             unsigned char acol = (nc & 31) >> 2;
             unsigned int aadr = ((nc & 32) ? 0x27C0 : 0x23C0) + acol;
             unsigned char ar;
+            audio_pump_fixed();
             for (ar = 0; ar < 8; ar++) {
                 vram_adr(aadr + ((unsigned int)ar << 3));
                 vram_put(adv_attrs[((unsigned int)ar << 6) + (c >> 2)]);
@@ -444,14 +460,17 @@ static void adv_draw_init_tall_b2(void) {
     for (w = r0; (unsigned int)w < (unsigned int)r0 + 30; w++) {
         unsigned int ro = adv_row_off_b2(w);
         R = (unsigned char)(((unsigned int)w + ARENA_ROW_OFF) % 30);
+        audio_pump_fixed();
         for (c = c0; (unsigned int)c < (unsigned int)c0 + ncols && c < adv.cols; c++) {
             unsigned int base = (c & 32) ? NAMETABLE_B : NAMETABLE_A;
+            if (!(c & 7)) audio_pump_fixed();
             vram_adr(base + ((unsigned int)R << 5) + (c & 31));
             vram_put(arena_map[ro + c]);
         }
     }
     adv.last_cam_col = c0;
     adv.last_cam_row = r0;
+    audio_pump_fixed();
 }
 
 void adv_draw_init_vram_b2(void) {

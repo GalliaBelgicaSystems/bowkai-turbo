@@ -161,12 +161,15 @@ static void b13_apply_onoff(void) {
     sw_q_idx = 0;
 }
 
+unsigned char ah_mode[MAX_ADV_HAZARDS + MAX_ADV_HAZARDS_EX];
+
 /* 16x16 Sonic Springs (1=UP 'S', 2=RIGHT '}', 3=LEFT '{') stored in regular BSS, populated by BANK12 */
 #pragma bss-name (push, "BSS")
 unsigned char b13_spr_cnt;
 unsigned char b13_spr_c[MAX_B13_SPRINGS];
 unsigned char b13_spr_r[MAX_B13_SPRINGS];
 unsigned char b13_spr_d[MAX_B13_SPRINGS];
+unsigned char ah_wait[MAX_ADV_HAZARDS + MAX_ADV_HAZARDS_EX];
 #pragma bss-name (pop)
 
 /* fn = 0: Stage load init (PPU off) — scan Celeste/Multiverse tiles & entities. */

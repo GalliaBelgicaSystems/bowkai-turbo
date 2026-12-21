@@ -388,7 +388,8 @@ export const ADV_ENEMY_CATALOG: AdvEntityCatalogItem[] = [
 ];
 
 export const ADV_HAZARD_CATALOG: AdvEntityCatalogItem[] = [
-  { category: 'hazard', kind: 1, label: 'Moving Saw', desc: 'Patrolling saw blade', color: '#ff6d00' },
+  { category: 'hazard', kind: 1, label: 'Moving Saw', desc: 'Horizontal saw (2-way or 1-way loop)', color: '#ff6d00' },
+  { category: 'hazard', kind: 3, label: 'Vertical Saw', desc: 'Vertical saw (2-way or 1-way loop)', color: '#f59e0b' },
   { category: 'hazard', kind: 2, label: 'Firebar', desc: 'Rotating flame bar', color: '#ff9100' },
   { category: 'hazard', kind: 6, label: 'Geyser', desc: 'Erupting ice/lava jet', color: '#38bdf8' },
 ];
@@ -427,14 +428,19 @@ export function createAdvEnemy(kind: number, x: number, y: number, maxPx: number
 
 export function createAdvHazard(kind: number, x: number, y: number, maxPx: number): AdvHazard {
   if (kind === 2) {
-    return { kind: 2, label: 'Firebar', x: 0, y, vx: 1, minx: x, maxx: 0 };
+    return { kind: 2, label: 'Firebar', x: 0, y, vx: 1, minx: x, maxx: 0, tmr: 0 };
   }
   if (kind === 6) {
-    return { kind: 6, label: 'Geyser', x, y, vx: 0, minx: 5, maxx: 0 };
+    return { kind: 6, label: 'Geyser', x, y, vx: 0, minx: 5, maxx: 0, tmr: 0 };
+  }
+  if (kind === 3) {
+    const miny = Math.max(24, y - 32);
+    const maxy = Math.max(miny + 8, y + 32);
+    return { kind: 3, label: 'V-Saw', x, y, vx: 1, minx: miny, maxx: maxy, tmr: 0 };
   }
   const minx = Math.max(8, x - 32);
   const maxx = Math.min(Math.max(minx + 8, maxPx - 16), x + 32);
-  return { kind: 1, label: 'Saw', x, y, vx: 1, minx, maxx };
+  return { kind: 1, label: 'Saw', x, y, vx: 1, minx, maxx, tmr: 0 };
 }
 
 export function createAdvPickup(kind: number, x: number, y: number): AdvPickup {
@@ -460,6 +466,8 @@ export interface AdvHazard {
   vx: number;
   minx: number;
   maxx: number;
+  /** Saws only: 0 = 2-way bounce patrol; >=1 = 1-way loop (disappears for (tmr-1)/30s then respawns at start). */
+  tmr?: number;
 }
 
 export interface AdvPickup {

@@ -1208,6 +1208,14 @@ export const App: React.FC = () => {
               // Geyser: minx stores plume height in tiles (3..6), preserve it!
               return { ...hz, x: nesX, y: nesY };
             }
+            if (hz.kind === 3) {
+              const dy = nesY - hz.y;
+              const maxPy = (prev.rows.length + ARENA_ROW_OFF) * 8 - 8;
+              const span = hz.maxx > hz.minx ? hz.maxx - hz.minx : 64;
+              const miny = Math.max(24, Math.min(Math.max(24, maxPy - span), (hz.maxx > hz.minx ? hz.minx + dy : nesY - 32)));
+              const maxy = Math.min(maxPy, Math.max(miny + 8, miny + span));
+              return { ...hz, x: nesX, y: nesY, minx: miny, maxx: maxy };
+            }
             const dx = nesX - hz.x;
             const span = hz.maxx > hz.minx ? hz.maxx - hz.minx : 64;
             const minx = Math.max(8, Math.min(Math.max(8, maxPx - 16 - span), (hz.maxx > hz.minx ? hz.minx + dx : nesX - 32)));

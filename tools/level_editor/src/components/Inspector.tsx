@@ -134,9 +134,15 @@ export const Inspector: React.FC<InspectorProps> = ({
 
   const applyHazardPatrolSpan = (idx: number, hz: AdvHazard, halfSpan: number) => {
     if (!onUpdateAdvHazard) return;
-    const minx = Math.max(8, Math.round(hz.x - halfSpan));
-    const maxx = Math.min(maxStagePx, Math.max(minx + 8, Math.round(hz.x + halfSpan)));
-    onUpdateAdvHazard(idx, { minx, maxx });
+    if (hz.kind === 3) {
+      const miny = Math.max(minStagePy, Math.round(hz.y - halfSpan));
+      const maxy = Math.min(maxStagePy, Math.max(miny + 8, Math.round(hz.y + halfSpan)));
+      onUpdateAdvHazard(idx, { minx: miny, maxx: maxy });
+    } else {
+      const minx = Math.max(8, Math.round(hz.x - halfSpan));
+      const maxx = Math.min(maxStagePx, Math.max(minx + 8, Math.round(hz.x + halfSpan)));
+      onUpdateAdvHazard(idx, { minx, maxx });
+    }
   };
 
   return (
@@ -450,6 +456,19 @@ export const Inspector: React.FC<InspectorProps> = ({
                                 maxx: 0,
                                 vx: 0,
                               });
+                            } else if (kind === 3) {
+                              const cx = hz.kind === 2 ? hz.minx : hz.x;
+                              const miny = Math.max(minStagePy, hz.y - 32);
+                              const maxy = Math.min(maxStagePy, Math.max(miny + 8, hz.y + 32));
+                              onUpdateAdvHazard(idx, {
+                                kind,
+                                label: ADV_HAZARD_LABELS[kind] ?? 'V-Saw',
+                                x: cx,
+                                minx: miny,
+                                maxx: maxy,
+                                vx: hz.vx || 1,
+                                tmr: hz.tmr ?? 0,
+                              });
                             } else {
                               const cx = hz.kind === 2 ? hz.minx : hz.x;
                               onUpdateAdvHazard(idx, {
@@ -458,7 +477,8 @@ export const Inspector: React.FC<InspectorProps> = ({
                                 x: cx,
                                 minx: Math.max(8, cx - 32),
                                 maxx: Math.min(maxStagePx, cx + 32),
-                                vx: 1,
+                                vx: hz.vx || 1,
+                                tmr: hz.tmr ?? 0,
                               });
                             }
                           }}
@@ -533,41 +553,168 @@ export const Inspector: React.FC<InspectorProps> = ({
                         </div>
                       )}
 
-                      {hz.kind !== 2 && hz.kind !== 6 && (
-                        <>
-                          <div className="haz-fields">
-                            <label>
-                              MinX
-                              <input
-                                type="number"
-                                className="num-input"
-                                value={hz.minx}
-                                onChange={(e) => onUpdateAdvHazard(idx, { minx: Number(e.target.value) })}
-                              />
-                            </label>
-                            <label>
-                              MaxX
-                              <input
-                                type="number"
-                                className="num-input"
-                                value={hz.maxx}
-                                onChange={(e) => onUpdateAdvHazard(idx, { maxx: Number(e.target.value) })}
-                              />
-                            </label>
-                          </div>
-                          <div className="patrol-preset-row">
-                            <button className="btn-mini" onClick={() => applyHazardPatrolSpan(idx, hz, 24)}>±24</button>
-                            <button className="btn-mini" onClick={() => applyHazardPatrolSpan(idx, hz, 48)}>±48</button>
-                            <button className="btn-mini" onClick={() => applyHazardPatrolSpan(idx, hz, 80)}>±80</button>
-                            <button
-                              className="btn-mini"
-                              onClick={() => applyHazardPatrolSpan(idx, hz, Math.max(16, Math.round(curSpan / 2)))}
-                            >
-                              Center
-                            </button>
-                          </div>
-                        </>
-                      )}
+                      {hz.kind !== 2 && hz.kind !== 6 && (() => {
+                        const isVert = hz.kind === 3;
+                        const isSaw = hz.kind === 1 || hz.kind === 3;
+                        const curVx = hz.vx || 1;
+                        const dirSign = curVx < 0 ? -1 : 1;
+                        const spd = Math.max(1, Math.min(6, Math.abs(curVx)));
+                        const tmr = Math.max(0, Math.min(255, Math.round(hz.tmr ?? 0)));
+                        const isOneWay = tmr >= 1;
+                        const waitTicks = isOneWay ? tmr - 1 : 0;
+                        const waitSec = waitTicks / 30;
+                        return (
+                          <>
+                            {isSaw && (
+                              <>
+                                <div className="field">
+                                  <span>Saw Mode</span>
+                                  <div className="dir-toggle-row">
+                                    <button
+                                      className={`btn-mini ${!isOneWay ? 'active' : ''}`}
+                                      onClick={() => onUpdateAdvHazard(idx, { tmr: 0 })}
+                                      title="Bounces back and forth between Min and Max"
+                                    >
+                                      {isVert ? '↕ 2-Way Patrol' : '⇄ 2-Way Patrol'}
+                                    </button>
+                                    <button
+                                      className={`btn-mini ${isOneWay ? 'active' : ''}`}
+                                      onClick={() => {
+                                        const startCoord = dirSign < 0 ? hz.maxx : hz.minx;
+                                        onUpdateAdvHazard(idx, {
+                                          tmr: tmr >= 1 ? tmr : 31,
+                                          ...(hz.maxx > hz.minx
+                                            ? (isVert ? { y: startCoord } : { x: startCoord })
+                                            : {}),
+                                        });
+                                      }}
+                                      title="Travels one direction, disappears at end, then respawns at start"
+                                    >
+                                      {isVert ? (dirSign < 0 ? '↑ 1-Way Loop' : '↓ 1-Way Loop') : (dirSign < 0 ? '← 1-Way Loop' : '→ 1-Way Loop')}
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <div className="field">
+                                  <span>Travel Direction</span>
+                                  <div className="dir-toggle-row">
+                                    <button
+                                      className={`btn-mini ${dirSign < 0 ? 'active' : ''}`}
+                                      onClick={() =>
+                                        onUpdateAdvHazard(idx, {
+                                          vx: -spd,
+                                          ...(isOneWay && hz.maxx > hz.minx
+                                            ? (isVert ? { y: hz.maxx } : { x: hz.maxx })
+                                            : {}),
+                                        })
+                                      }
+                                    >
+                                      {isVert ? '↑ Bottom → Top' : '← Right → Left'}
+                                    </button>
+                                    <button
+                                      className={`btn-mini ${dirSign > 0 ? 'active' : ''}`}
+                                      onClick={() =>
+                                        onUpdateAdvHazard(idx, {
+                                          vx: spd,
+                                          ...(isOneWay && hz.maxx > hz.minx
+                                            ? (isVert ? { y: hz.minx } : { x: hz.minx })
+                                            : {}),
+                                        })
+                                      }
+                                    >
+                                      {isVert ? '↓ Top → Bottom' : '→ Left → Right'}
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <div className="field">
+                                  <span>Travel Speed: {spd}x ({spd} px/frame)</span>
+                                  <div className="patrol-preset-row">
+                                    {[1, 2, 3, 4].map((s) => (
+                                      <button
+                                        key={s}
+                                        className={`btn-mini ${spd === s ? 'active' : ''}`}
+                                        onClick={() => onUpdateAdvHazard(idx, { vx: dirSign * s })}
+                                      >
+                                        {s === 1 ? '1x Slow' : s === 2 ? '2x Med' : s === 3 ? '3x Fast' : '4x Turbo'}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                {isOneWay && (
+                                  <div className="field">
+                                    <span>
+                                      Respawn Delay: {waitSec.toFixed(1)}s ({waitTicks} ticks)
+                                    </span>
+                                    <input
+                                      type="range"
+                                      min={1}
+                                      max={181}
+                                      step={5}
+                                      value={Math.min(181, tmr)}
+                                      onChange={(e) => onUpdateAdvHazard(idx, { tmr: Math.max(1, Number(e.target.value)) })}
+                                    />
+                                    <div className="patrol-preset-row">
+                                      {[
+                                        { lbl: '0s', v: 1 },
+                                        { lbl: '0.5s', v: 16 },
+                                        { lbl: '1.0s', v: 31 },
+                                        { lbl: '1.5s', v: 46 },
+                                        { lbl: '2.0s', v: 61 },
+                                        { lbl: '3.0s', v: 91 },
+                                      ].map((p) => (
+                                        <button
+                                          key={p.v}
+                                          className={`btn-mini ${tmr === p.v ? 'active' : ''}`}
+                                          onClick={() => onUpdateAdvHazard(idx, { tmr: p.v })}
+                                        >
+                                          {p.lbl}
+                                        </button>
+                                      ))}
+                                    </div>
+                                    <div className="muted" style={{ fontSize: 10 }}>
+                                      Disappears at the end, waits {waitSec.toFixed(1)}s, then restarts from the {isVert ? (dirSign < 0 ? 'bottom' : 'top') : (dirSign < 0 ? 'right' : 'left')}.
+                                    </div>
+                                  </div>
+                                )}
+                              </>
+                            )}
+
+                            <div className="haz-fields">
+                              <label>
+                                {isVert ? 'MinY' : 'MinX'}
+                                <input
+                                  type="number"
+                                  className="num-input"
+                                  value={hz.minx}
+                                  onChange={(e) => onUpdateAdvHazard(idx, { minx: Number(e.target.value) })}
+                                />
+                              </label>
+                              <label>
+                                {isVert ? 'MaxY' : 'MaxX'}
+                                <input
+                                  type="number"
+                                  className="num-input"
+                                  value={hz.maxx}
+                                  onChange={(e) => onUpdateAdvHazard(idx, { maxx: Number(e.target.value) })}
+                                />
+                              </label>
+                            </div>
+                            <div className="patrol-preset-row">
+                              <button className="btn-mini" onClick={() => applyHazardPatrolSpan(idx, hz, 24)}>±24</button>
+                              <button className="btn-mini" onClick={() => applyHazardPatrolSpan(idx, hz, 48)}>±48</button>
+                              <button className="btn-mini" onClick={() => applyHazardPatrolSpan(idx, hz, 80)}>±80</button>
+                              <button
+                                className="btn-mini"
+                                onClick={() => applyHazardPatrolSpan(idx, hz, Math.max(16, Math.round(curSpan / 2)))}
+                              >
+                                Center
+                              </button>
+                            </div>
+                          </>
+                        );
+                      })()}
                     </div>
                   );
                 })()}

@@ -2551,7 +2551,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 4 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 5 (FROST TEMPLE) with HP=3")
 
-check(run_boss_defeat(186, 8, 252, false, true), "Expected Boss 5 (Yuki-Onna in Frost Temple) defeated -> Stage 6 (SKY SHRINE)")
+check(run_boss_defeat(186, 8, 96, false, nil, true), "Expected Boss 5 (Yuki-Onna in Frost Temple) defeated -> Stage 6 (SKY SHRINE)")
 for _ = 1, 360 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 5 then break end
     step_n(1)
@@ -2559,7 +2559,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 5 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 6 (SKY SHRINE) with HP=3")
 
-check(run_boss_defeat(186, 14, 128, false, nil, true), "Expected Boss 6 (Raijin) defeated -> Stage 7 (TIGER LAIR)")
+check(run_boss_defeat(186, 14, 96, false, nil, true), "Expected Boss 6 (Raijin) defeated -> Stage 7 (TIGER LAIR)")
 for _ = 1, 360 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 6 then break end
     step_n(1)

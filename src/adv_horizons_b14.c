@@ -92,67 +92,33 @@ static void adv_paint_ice_horizon_b14(void) {
 
     max_c = (unsigned char)(adv.cols & 0xFE);
 
-    /* Pass I1: Frozen Lake (r=21..24, Pal 0) + r=22 ground spruces (r=21, Pal 1) */
+    /* Pass I1: Calm Frozen Lake horizon strip (r=21..22 ONLY, Pal 0).
+       Leave r=23..24 clean dark sky above r=25 crimson pit spikes so every
+       pit hazard is 100% unmistakable, and do not clutter walkable snow tops! */
     for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
-        unsigned char e21 = b14_2x2_empty(21, c);
-        unsigned char e23 = b14_2x2_empty(23, c);
         audio_pump_fixed();
-        if (e21) {
+        if (b14_2x2_empty(21, c)) {
             p = arena_map + (21U << 8) + c;
             p[0] = 0xF6; p[1] = 0xF7;
             p[256] = 0xF8; p[257] = 0xF9;
             b14_set_attr_rc(21, c, 0);
-            if (e23) {
-                p = arena_map + (23U << 8) + c;
-                p[0] = 0xF9; p[1] = 0xF8;
-                p[256] = 0xF8; p[257] = 0xF9;
-                b14_set_attr_rc(23, c, 0);
-            }
-        } else {
-            if (e23) {
-                p = arena_map + (23U << 8) + c;
-                p[0] = 0xF6; p[1] = 0xF7;
-                p[256] = 0xF8; p[257] = 0xF9;
-                b14_set_attr_rc(23, c, 0);
-            }
-            p = arena_map + (21U << 8) + c;
-            if (!p[0] && !p[1] && B14_IS_GND(p[256]) && B14_IS_GND(p[257])) {
-                p[0] = 0xF2; p[1] = 0xF3;
-                b14_set_attr_rc(21, c, 4);
-            }
         }
     }
 
-    /* Pass I2: Snow-Dusted Pine Forest (r=19..20, Pal 2) + r=20 terrace spruces (Pal 1) */
+    /* Pass I2: Distant Snow-Dusted Pine Forest (r=19..20, Pal 0 — calm winter indigo,
+       leaving Pal 2 dedicated exclusively to high-contrast crimson danger spikes!) */
     for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
         audio_pump_fixed();
         if (b14_2x2_empty(19, c)) {
             p = arena_map + (19U << 8) + c;
             p[0] = 0xF2; p[1] = 0xF3;
             p[256] = 0xF4; p[257] = 0xF5;
-            b14_set_attr_rc(19, c, 8);
-        } else {
-            p = arena_map + (19U << 8) + c;
-            if (!p[0] && !p[1] && B14_IS_GND(p[256]) && B14_IS_GND(p[257])) {
-                p[0] = 0xF2; p[1] = 0xF3;
-                b14_set_attr_rc(19, c, 4);
-            }
+            b14_set_attr_rc(19, c, 0);
         }
     }
 
     /* Pass I3: Jagged Snow Alps & Snow Pagoda/Village (r=17..18, Pal 0) */
     b14_paint_ridge(19, max_c, 0, 0);
-
-    /* Pass I4: High-Ridge Snowy Spruces (r=17, Pal 1) + Alps/Village behind them (r=15..16, Pal 0) */
-    for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
-        audio_pump_fixed();
-        p = arena_map + (17U << 8) + c;
-        if (!p[0] && !p[1] && B14_IS_GND(p[256]) && B14_IS_GND(p[257])) {
-            p[0] = 0xF2; p[1] = 0xF3;
-            b14_set_attr_rc(17, c, 4);
-        }
-    }
-    b14_paint_ridge(17, max_c, 0, 0);
 
     /* Pass I5: Layered Fluffy Winter Clouds in Open Sky (r=3, r=5, r=7, Pal 0) */
     for (c = 6; (unsigned char)(c + 6) < max_c; c = (unsigned char)(c + 14)) {

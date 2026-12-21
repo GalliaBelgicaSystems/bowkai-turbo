@@ -227,8 +227,8 @@ static void adv_skin_ice_b12(unsigned char flags) {
                     b12_rp[b12_c] = (unsigned char)(0x6D + b12_t0);
                     lt = b12_rp[b12_c];
                     pal = is_ice ? 12 : (is_simple ? 8 : (is_para ? 4 : 0));
-                    if (!is_simple && (unsigned char)(b12_rw + 1) < rows && !b12_rp_dn[b12_c]) {
-                        if ((!is_ice && !is_hell && !is_para) || !odd_sr || (unsigned char)(b12_rw + 2) >= rows || !*(b12_rp_dn + b12_stride + b12_c)) {
+                    if (!is_simple && !is_ice && (unsigned char)(b12_rw + 1) < rows && !b12_rp_dn[b12_c]) {
+                        if ((!is_hell && !is_para) || !odd_sr || (unsigned char)(b12_rw + 2) >= rows || !*(b12_rp_dn + b12_stride + b12_c)) {
                             b12_rp_dn[b12_c] = (unsigned char)(0xAE + b12_t0);
                             b12_set_attr_rc((unsigned char)(b12_rw + 1), b12_c, pal);
                         }
@@ -251,19 +251,40 @@ static void adv_skin_ice_b12(unsigned char flags) {
                         b12_rp[b12_c] = (b12_c & 1) ? 0x84 : 0x83;
                         lt = 0x83;
                         pal = 4;
+                    } else if (!is_simple && (unsigned char)(b12_rw + 1) < rows && b12_rp_dn[b12_c] == TILE_SPIKE_UP) {
+                        /* 2-tile-tall 8x16 floor spike across Ice/Hell/Paradise: upper razor tip 0x87 */
+                        b12_rp[b12_c] = 0x87;
+                        lt = 0x87;
+                        pal = is_ice ? 8 : (is_hell ? 4 : 0);
+                    } else if (!is_simple && b12_rw > 0 && b12_rp_up[b12_c] == 0x87) {
+                        /* 2-tile-tall 8x16 floor spike across Ice/Hell/Paradise: lower faceted base 0x8A */
+                        b12_rp[b12_c] = 0x8A;
+                        lt = 0x8A;
+                        pal = is_ice ? 8 : (is_hell ? 4 : 0);
                     } else {
                         b12_rp[b12_c] = 0x8B;
                         lt = 0x8B;
-                        pal = is_simple ? 0 : 4;
+                        pal = is_ice ? 8 : (is_hell ? 4 : 0);
                     }
                 } else if (cls == 6) {
-                    b12_rp[b12_c] = 0x8C;
-                    adv_b13_mask |= 0x80;
-                    lt = 0x8C;
-                    pal = is_simple ? 0 : 4;
+                    if (!is_simple && (unsigned char)(b12_rw + 1) < rows &&
+                        (b12_rp_dn[b12_c] == TILE_SPIKE_DN || b12_rp_dn[b12_c] == TILE_ICICLE_DN)) {
+                        /* 2-tile-tall 8x16 static ceiling spike across Ice/Hell/Paradise: upper base 0x88 */
+                        b12_rp[b12_c] = 0x88;
+                        lt = 0x88;
+                    } else if (!is_simple && b12_rw > 0 && b12_rp_up[b12_c] == 0x88) {
+                        /* 2-tile-tall 8x16 static ceiling spike across Ice/Hell/Paradise: lower razor tip 0x89 */
+                        b12_rp[b12_c] = 0x89;
+                        lt = 0x89;
+                    } else {
+                        b12_rp[b12_c] = 0x8C;
+                        adv_b13_mask |= 0x80;
+                        lt = 0x8C;
+                    }
+                    pal = is_ice ? 8 : (is_hell ? 4 : 0);
                 } else if (cls == 7) {
                     lt = t;
-                    pal = is_simple ? 0 : 4;
+                    pal = is_ice ? 8 : (is_hell ? 4 : 0);
                 } else if (cls == 8) {
                     if (t != TILE_PORTAL) adv_b13_mask |= 1;
                     lt = t;
@@ -294,7 +315,7 @@ static void adv_skin_ice_b12(unsigned char flags) {
                                 lt = TILE_RAW_SPR_R;
                             }
                         }
-                        pal = is_para ? 8 : 12; /* Pal 2 Golden Spring in Paradise; Pal 3 in Simple/Ice/Hell */
+                        pal = (is_para || is_ice) ? 8 : 12; /* Pal 2 Crimson Famicom Spring on Ice / Golden on Paradise; Pal 3 elsewhere */
                     } else if (is_para) {
                         pal = 4; /* Pal 1: Golden-White Crystal Ice, Cloud-Gold Crumble & Portal (ZERO terrain bleeds!) */
                     } else if (is_ice || is_hell) {

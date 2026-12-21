@@ -381,16 +381,47 @@ void adv_step_enemies_boss_b5(void) {
             continue;
         }
         if (((i ^ frame_cnt) & 1) != 0) continue;
-        /* Saws only reach here (firebars continued above at 60Hz). */
-        ex = adv.ah_x[i];
-        if (adv.ah_vx[i] > 0) {
-            ex += 2;
-            if (ex >= adv.ah_maxx[i]) { ex = adv.ah_maxx[i]; adv.ah_vx[i] = -1; }
-        } else {
-            ex -= 2;
-            if (ex <= adv.ah_minx[i]) { ex = adv.ah_minx[i]; adv.ah_vx[i] = 1; }
+        /* Saws only reach here (firebars continued above at 60Hz).
+           vx sign = direction (>0 right, <0 left), |vx|*2 = px per 30Hz tick (= |vx| px/frame).
+           ah_mode[i] == 0: 2-way bounce; ah_mode[i] >= 1: 1-way loop (disappears for mode-1 ticks, respawns at start). */
+        if (ah_wait[i]) {
+            ah_wait[i]--;
+            continue;
         }
-        adv.ah_x[i] = ex;
+        {
+            signed char sv = adv.ah_vx[i];
+            unsigned char step;
+            if (!sv) sv = 1;
+            ex = adv.ah_x[i];
+            if (sv > 0) {
+                step = (unsigned char)((unsigned char)sv << 1);
+                ex += step;
+                if (ex >= adv.ah_maxx[i]) {
+                    if (ah_mode[i]) {
+                        ex = adv.ah_minx[i];
+                        ah_wait[i] = (unsigned char)(ah_mode[i] - 1);
+                    } else {
+                        ex = adv.ah_maxx[i];
+                        adv.ah_vx[i] = (signed char)(-sv);
+                    }
+                }
+            } else {
+                step = (unsigned char)((unsigned char)(-sv) << 1);
+                if (ex <= adv.ah_minx[i] + step) {
+                    if (ah_mode[i]) {
+                        ex = adv.ah_maxx[i];
+                        ah_wait[i] = (unsigned char)(ah_mode[i] - 1);
+                    } else {
+                        ex = adv.ah_minx[i];
+                        adv.ah_vx[i] = (signed char)(-sv);
+                    }
+                } else {
+                    ex -= step;
+                }
+            }
+            adv.ah_x[i] = ex;
+            if (ah_wait[i]) continue;
+        }
         ay = adv.ah_y[i] + 4;
         if (p_alive[0] && p_invuln[0] == 0 &&
             (unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 8) &&

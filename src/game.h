@@ -920,6 +920,8 @@ extern signed char   ah2_vx[MAX_ADV_HAZARDS_EX];
 extern unsigned int  ah2_minx[MAX_ADV_HAZARDS_EX];
 extern unsigned int  ah2_maxx[MAX_ADV_HAZARDS_EX];
 extern unsigned char fb_tick2[MAX_ADV_HAZARDS_EX];
+extern unsigned char ah_mode[MAX_ADV_HAZARDS + MAX_ADV_HAZARDS_EX];
+extern unsigned char ah_wait[MAX_ADV_HAZARDS + MAX_ADV_HAZARDS_EX];
 extern unsigned int  adv_chk3_x;
 extern unsigned int  adv_chk3_y;
 extern unsigned char adv_chk3_hit;

@@ -152,6 +152,8 @@ void adv_decode_bank4(unsigned char stage) {
         adv.ah_vx[c]     = hz->vx;
         adv.ah_minx[c]   = hz->minx;
         adv.ah_maxx[c]   = hz->maxx;
+        ah_mode[c]       = hz->tmr;
+        ah_wait[c]       = 0;
     }
     for (c = 0; c < MAX_ADV_HAZARDS_EX; c++) {
         const AdvEnDef *hz = &ets[MAX_ADV_HAZARDS + c];
@@ -161,6 +163,8 @@ void adv_decode_bank4(unsigned char stage) {
         ah2_vx[c]     = hz->vx;
         ah2_minx[c]   = hz->minx;
         ah2_maxx[c]   = hz->maxx;
+        ah_mode[MAX_ADV_HAZARDS + c] = hz->tmr;
+        ah_wait[MAX_ADV_HAZARDS + c] = 0;
     }
     pus = adv_b4_pup[stage];
     for (c = 0; c < MAX_ADV_PUPS; c++) {

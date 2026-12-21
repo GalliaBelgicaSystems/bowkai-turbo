@@ -5177,14 +5177,14 @@
         ],
         [
           17,
-          11,
-          28,
+          15,
+          22,
           48
         ],
         [
           17,
-          23,
-          39,
+          15,
+          33,
           48
         ]
       ],
@@ -6131,7 +6131,7 @@
           "name": "spikes_2_halves",
           "w": 1,
           "h": 2,
-          "defaultPal": 1,
+          "defaultPal": 2,
           "role": "hazard",
           "parallax": false,
           "coreTarget": null,
@@ -6763,7 +6763,7 @@
           "name": "Snowy Pine Forest (2x2)",
           "w": 2,
           "h": 2,
-          "defaultPal": 2,
+          "defaultPal": 0,
           "role": "decor",
           "parallax": false,
           "coreTarget": null,
@@ -12821,6 +12821,70 @@
           ]
         },
         {
+          "id": "wood_scaffold_l",
+          "name": "Wood Scaffold Left",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              119
+            ],
+            [
+              1,
+              0,
+              120
+            ],
+            [
+              0,
+              1,
+              234
+            ],
+            [
+              1,
+              1,
+              235
+            ]
+          ]
+        },
+        {
+          "id": "wood_scaffold_r",
+          "name": "Wood Scaffold Right",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "oneway",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              121
+            ],
+            [
+              1,
+              0,
+              122
+            ],
+            [
+              0,
+              1,
+              236
+            ],
+            [
+              1,
+              1,
+              237
+            ]
+          ]
+        },
+        {
           "id": "wood_ladder",
           "name": "Wood Ladder",
           "w": 2,
@@ -13802,35 +13866,13 @@
           ]
         },
         {
-          "id": "sparkling_sea_deep_1x2",
-          "name": "Sparkling Sea Deep (1x2)",
-          "w": 2,
-          "h": 1,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              180
-            ],
-            [
-              1,
-              0,
-              181
-            ]
-          ]
-        },
-        {
           "id": "cloud_wide",
           "name": "Cloud Wide (3x1)",
           "w": 3,
           "h": 1,
           "defaultPal": 0,
           "role": "decor",
-          "parallax": false,
+          "parallax": true,
           "coreTarget": null,
           "cells": [
             [
@@ -13857,7 +13899,7 @@
           "h": 1,
           "defaultPal": 0,
           "role": "decor",
-          "parallax": false,
+          "parallax": true,
           "coreTarget": null,
           "cells": [
             [

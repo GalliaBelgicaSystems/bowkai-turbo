@@ -1131,12 +1131,19 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             ctx.lineWidth = 2;
             ctx.stroke();
           } else if (hz.maxx > hz.minx) {
-            ctx.setLineDash([3, 3]);
-            ctx.strokeStyle = isSel ? '#58a6ff' : 'rgba(255, 140, 40, 0.7)';
-            ctx.lineWidth = 1.5;
+            const isVert = hz.kind === 3;
+            const isOneWay = (hz.tmr ?? 0) >= 1;
+            ctx.setLineDash(isOneWay ? [6, 3] : [3, 3]);
+            ctx.strokeStyle = isSel ? '#58a6ff' : isOneWay ? 'rgba(244, 63, 94, 0.85)' : 'rgba(255, 140, 40, 0.7)';
+            ctx.lineWidth = isOneWay ? 2 : 1.5;
             ctx.beginPath();
-            ctx.moveTo(hz.minx * zoom, hy);
-            ctx.lineTo(hz.maxx * zoom, hy);
+            if (isVert) {
+              ctx.moveTo(hx, hz.minx * zoom);
+              ctx.lineTo(hx, hz.maxx * zoom);
+            } else {
+              ctx.moveTo(hz.minx * zoom, hy);
+              ctx.lineTo(hz.maxx * zoom, hy);
+            }
             ctx.stroke();
           }
           ctx.fillStyle = ADV_HAZARD_COLOR[hz.kind] ?? '#ff6d00';
@@ -1147,8 +1154,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             ctx.strokeRect(hx - 5, hy - 5, 10, 10);
           }
           ctx.restore();
-          const hzName = hz.label || (hz.kind === 2 ? 'Firebar' : 'Saw');
-          drawTag(hzName, hx, hy - 6, isSel ? '#1f6feb' : '#c85000', true);
+          const baseName = hz.label || (hz.kind === 2 ? 'Firebar' : hz.kind === 3 ? 'V-Saw' : 'Saw');
+          let hzName = baseName;
+          if (hz.kind === 1 || hz.kind === 3) {
+            const sv = hz.vx || 1;
+            const sp = Math.max(1, Math.abs(sv));
+            const arrow = hz.kind === 3 ? (sv < 0 ? '↑' : '↓') : (sv < 0 ? '←' : '→');
+            const oneW = (hz.tmr ?? 0) >= 1 ? ` 1W` : '';
+            hzName = `${baseName} ${arrow}${sp}x${oneW}`;
+          }
+          drawTag(hzName, hx, hy - 6, isSel ? '#1f6feb' : (hz.tmr ?? 0) >= 1 ? '#be123c' : '#c85000', true);
         });
 
         // Adventure Pickups
@@ -1900,40 +1915,62 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               drawMiniBadge(sample.stateLabel, hx + 8 * zoom, hy - maxHt - 6, sample.firing ? '#0284c7' : 'rgba(13,17,23,0.88)');
             }
           } else if (hz.maxx > hz.minx) {
-            // Moving Saw: horizontal rail + draggable handles + animated saw ghost
+            // Moving Saw (Horizontal or Vertical): rail + draggable handles + animated saw ghost (2-way or 1-way loop!)
+            const isVert = hz.kind === 3;
+            const isOneWay = (hz.tmr ?? 0) >= 1;
             const lo = Math.min(hz.minx, hz.maxx);
             const hi = Math.max(hz.minx, hz.maxx);
-            const x0 = lo * zoom;
-            const x1 = hi * zoom;
-            const cy = hz.y * zoom;
-            ctx.strokeStyle = 'rgba(255, 145, 0, 0.35)';
+            const x0 = (isVert ? hz.x : lo) * zoom;
+            const y0 = (isVert ? lo : hz.y) * zoom;
+            const x1 = (isVert ? hz.x : hi) * zoom;
+            const y1 = (isVert ? hi : hz.y) * zoom;
+            ctx.strokeStyle = isOneWay ? 'rgba(244, 63, 94, 0.35)' : 'rgba(255, 145, 0, 0.35)';
             ctx.lineWidth = 6;
             ctx.beginPath();
-            ctx.moveTo(x0, cy);
-            ctx.lineTo(x1, cy);
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
             ctx.stroke();
-            ctx.strokeStyle = '#fb923c';
+            ctx.strokeStyle = isOneWay ? '#f43f5e' : '#fb923c';
             ctx.lineWidth = 2;
             ctx.setLineDash([5, 4]);
             ctx.beginPath();
-            ctx.moveTo(x0, cy);
-            ctx.lineTo(x1, cy);
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
             ctx.stroke();
             ctx.setLineDash([]);
-            // Animated saw blade
+            // Animated saw blade (or subtle dashed respawn marker while hidden during 1-way delay)
             const sx = sample.x * zoom;
-            ctx.beginPath();
-            ctx.arc(sx, cy, Math.max(5, 5.5 * zoom), 0, Math.PI * 2);
-            ctx.fillStyle = '#ff6d00';
-            ctx.fill();
-            ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 2;
-            ctx.stroke();
+            const sy = sample.y * zoom;
+            if (sample.hidden) {
+              ctx.beginPath();
+              ctx.arc(sx, sy, Math.max(5, 5.5 * zoom), 0, Math.PI * 2);
+              ctx.setLineDash([2, 2]);
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+              ctx.setLineDash([]);
+            } else {
+              ctx.beginPath();
+              ctx.arc(sx, sy, Math.max(5, 5.5 * zoom), 0, Math.PI * 2);
+              ctx.fillStyle = isOneWay ? '#f43f5e' : '#ff6d00';
+              ctx.fill();
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            }
+            if (sample.stateLabel) {
+              drawMiniBadge(
+                sample.stateLabel,
+                sx,
+                sy - Math.max(10, 8 * zoom),
+                sample.hidden ? 'rgba(13, 17, 23, 0.88)' : isOneWay ? '#be123c' : '#c2410c'
+              );
+            }
             if (isSelected) {
               const hovMin = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'min';
               const hovMax = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'max';
-              drawHandle(x0, cy, `MIN ${lo}`, draggingPatrol?.end === 'min', hovMin);
-              drawHandle(x1, cy, `MAX ${hi}`, draggingPatrol?.end === 'max', hovMax);
+              drawHandle(x0, y0, `${isVert ? 'MINY' : 'MIN'} ${lo}`, draggingPatrol?.end === 'min', hovMin);
+              drawHandle(x1, y1, `${isVert ? 'MAXY' : 'MAX'} ${hi}`, draggingPatrol?.end === 'max', hovMax);
             }
           }
           ctx.restore();
@@ -2045,13 +2082,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     } else if (selectedAdvTarget.category === 'hazard') {
       const hz = (arena.adv_hazards ?? [])[selectedAdvTarget.index];
       if (!hz || hz.kind === 2 || hz.kind === 6 || hz.maxx <= hz.minx) return null;
+      const isVert = hz.kind === 3;
       const lo = Math.min(hz.minx, hz.maxx);
       const hi = Math.max(hz.minx, hz.maxx);
-      if (Math.hypot(nesX - lo, nesY - hz.y) <= hitR) {
-        return { category: 'hazard', index: selectedAdvTarget.index, end: 'min', vertical: false };
+      const minPt = isVert ? { x: hz.x, y: lo } : { x: lo, y: hz.y };
+      const maxPt = isVert ? { x: hz.x, y: hi } : { x: hi, y: hz.y };
+      if (Math.hypot(nesX - minPt.x, nesY - minPt.y) <= hitR) {
+        return { category: 'hazard', index: selectedAdvTarget.index, end: 'min', vertical: isVert };
       }
-      if (Math.hypot(nesX - hi, nesY - hz.y) <= hitR) {
-        return { category: 'hazard', index: selectedAdvTarget.index, end: 'max', vertical: false };
+      if (Math.hypot(nesX - maxPt.x, nesY - maxPt.y) <= hitR) {
+        return { category: 'hazard', index: selectedAdvTarget.index, end: 'max', vertical: isVert };
       }
     }
     return null;

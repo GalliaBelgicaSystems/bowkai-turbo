@@ -305,6 +305,7 @@ def _extract_entities(en_rows, haz_rows, pup_rows):
             "vx": int(parts[3]),
             "minx": int(parts[4]),
             "maxx": int(parts[5]),
+            "tmr": int(parts[6]),
         })
     pickups = []
     for parts in pup_rows:
@@ -412,6 +413,7 @@ def get_level(sid: str):
             if not hz.get("label"):
                 kind = int(hz.get("kind", 0))
                 hz["label"] = {2: "Firebar", 3: "V-Saw", 4: "H-Plat", 5: "V-Plat", 6: "Geyser"}.get(kind, "Saw")
+            hz.setdefault("tmr", 0)
         for pu in data.get("adv_pickups") or []:
             if not pu.get("label"):
                 kind = int(pu.get("kind", 0))

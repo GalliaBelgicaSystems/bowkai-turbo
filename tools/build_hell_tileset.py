@@ -429,30 +429,45 @@ def build_tiles() -> dict[int, bytes]:
     tiles[0x86] = parse_tile(lava_body_b)
 
     # ------------------------------------------------------------------
-    # 0x8B..0x8C & 0x0B..0x0C: Obsidian Flame Spikes & Dripping Stalactites (Pal 1)
+    # 0x87..0x8C & 0x0B..0x0C: Canonical Unified Bold Faceted Spikes (Pal 1: 1=black, 2=crimson, 3=gold)
+    #   Identical unmistakable silhouette across EVERY biome (+ 8x16 tall spike support 0x87/0x8A & 0x88/0x89)!
     # ------------------------------------------------------------------
     spike_up = [
-        "..3.....",
-        "..32..3.",
-        ".321..32",
-        ".211.321",
-        "2111.211",
-        "11112111",
-        "11111111",
+        "...3....",
+        "..131...",
+        "..1321..",
+        ".13321..",
+        ".132221.",
+        "1332221.",
+        "13222221",
         "11111111",
     ]
-    spike_dn = [
+    spike16_up_top = [
+        "...3....",
+        "...31...",
+        "..1321..",
+        "..1321..",
+        "..13221.",
+        ".133221.",
+        ".132221.",
+        ".1322221",
+    ]
+    spike16_up_bot = [
+        ".1322221",
+        "13322221",
+        "13222121",
+        "13222121",
+        "13221221",
+        "12221221",
+        "12222221",
         "11111111",
-        "11111111",
-        "21112111",
-        ".211.211",
-        ".321.32.",
-        "..32..3.",
-        "..3.....",
-        "..2.....",
     ]
     tiles[0x8B] = parse_tile(spike_up)
-    tiles[0x8C] = parse_tile(spike_dn)
+    tiles[0x8C] = parse_tile(list(reversed(spike_up)))
+    tiles[0x87] = parse_tile(spike16_up_top)
+    tiles[0x8A] = parse_tile(spike16_up_bot)
+    tiles[0x88] = parse_tile(list(reversed(spike16_up_bot)))
+    tiles[0x89] = parse_tile(list(reversed(spike16_up_top)))
     tiles[0x0B] = parse_tile(rot_ccw(spike_up))
     tiles[0x0C] = parse_tile(rot_cw(spike_up))
 

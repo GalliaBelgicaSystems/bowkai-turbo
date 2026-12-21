@@ -4,17 +4,17 @@ and patch Bank 51 directly into assets/tiles.chr + assets/custom_tilesets.json.
 
 NES 4-Palette Architecture (Zero-IRQ, Zero terrain-on-terrain bleeds, shared 0x30 snow white):
   - Pal 0: [sky, 0x01, 0x21, 0x30] -> 2-Row Midnight-Navy HUD, Winter Clouds, Jagged Snow Alps,
-                                      Mt. Fuji, Frozen Lake + Ice Floes, Snow Pagoda/Village,
-                                      Frosted Sakura Tree with Icicles (0x95..0xA2), Portal (0x17)
+                                      Mt. Fuji, Distant Winter Pine Forest (0xF2..0xF5),
+                                      Frozen Lake + Ice Floes, Snow Pagoda/Village,
+                                      Frosted Sakura Tree (0x95..0xA2), Portal (0x17)
   - Pal 1: [sky, 0x01, 0x1C, 0x30] -> Thick Organic Dripping Snow-Capped Crystal Top (0x60..0x63),
                                       16x16 Faceted Glacial-Teal Crystal Ice Blocks (0x64..0x67),
-                                      Glossy Slippery Ice (0x0E), 45-deg Ice Slopes (0x8D..0x8E),
-                                      Sharp Crystal Ice Spikes & Ceiling Icicles (0x8B..0x8C, 0x0B..0x0C)
-  - Pal 2: [sky, 0x0B, 0x1C, 0x30] -> Deep Snow-Dusted Pine-Teal Evergreen Winter Forest (0xF2..0xF5)
-                                      & Distant Frosted Pines
+                                      Glossy Slippery Ice (0x0E), 45-deg Ice Slopes (0x8D..0x8E)
+  - Pal 2: [sky, 0x0F, 0x16, 0x30] -> HIGH-CONTRAST CRIMSON HAZARD SPIKES (Black outline, vivid crimson
+                                      body, razor-white tips: 0x8B..0x8C, 0x0B..0x0C)
   - Pal 3: [sky, 0x17, 0x27, 0x30] -> Warm High-Contrast Snow-Capped Interactive Wood & Breakables:
                                       Breakable Frosted Brick Wall (0x69..0x6C),
-                                      Snow-Capped Wooden One-Way Bridge + Hanging Icicles (0x6D..0x70, 0xAE..0xB1),
+                                      Snow-Capped Wooden One-Way Bridge + Support Beams (0x6D..0x70, 0xAE..0xB1),
                                       Crumbly Frosted Cracked Wooden Platforms (0x0D normal, 0x12 shaking),
                                       Snow-Dusted Wooden Ladders (0x8F..0x92),
                                       Warm Snow-Capped Torii Checkpoint + Flames (0xA3..0xAD),
@@ -29,6 +29,7 @@ from PIL import Image, ImageDraw
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE_CHR = os.path.join(REPO_ROOT, "assets", "custom_tilesets", "japan_base_front_element.chr")
+SIMPLE_CHR = os.path.join(REPO_ROOT, "assets", "custom_tilesets", "japan_simple.chr")
 OUT_CHR = os.path.join(REPO_ROOT, "assets", "custom_tilesets", "japan_ice_biome.chr")
 MAIN_CHR = os.path.join(REPO_ROOT, "assets", "tiles.chr")
 CT_JSON = os.path.join(REPO_ROOT, "assets", "custom_tilesets.json")
@@ -36,10 +37,10 @@ CT_JSON = os.path.join(REPO_ROOT, "assets", "custom_tilesets.json")
 BANK_IDX = 51
 DEFAULT_SKY = "0x11"
 PALETTES = [
-    ["0x11", "0x01", "0x21", "0x30"],  # Pal 0: Midnight HUD, Clouds, Jagged Alps, Frozen Lake, Snow Village, Frosted Sakura
-    ["0x11", "0x01", "0x1C", "0x30"],  # Pal 1: Dripping Snow Top, 16x16 Faceted Crystal Ice Blocks, Slippery Ice, Slopes, Spikes
-    ["0x11", "0x0B", "0x1C", "0x30"],  # Pal 2: Snow-Dusted Evergreen Pine-Teal Winter Forest
-    ["0x11", "0x17", "0x27", "0x30"],  # Pal 3: Breakable Brick Wall, Warm Wood Bridges+Icicles, Crumbly Wood, Ladders, Torii, Spring
+    ["0x11", "0x01", "0x21", "0x30"],  # Pal 0: Midnight HUD, Clouds, Jagged Alps, Pine Forest, Frozen Lake, Snow Village, Frosted Sakura
+    ["0x11", "0x01", "0x1C", "0x30"],  # Pal 1: Dripping Snow Top, 16x16 Faceted Crystal Ice Blocks, Slippery Ice, Slopes
+    ["0x11", "0x0F", "0x16", "0x30"],  # Pal 2: High-Contrast Crimson 8x16 Danger Spikes & Famicom Springboard
+    ["0x11", "0x0F", "0x21", "0x30"],  # Pal 3: Frosty Stage 1-3 Sprites (2x2 Cobble Bricks, 1-Way Decks, Crumble, Ladders, Torii)
 ]
 
 
@@ -260,158 +261,66 @@ def build_tiles() -> dict[int, bytes]:
     tiles[0x68] = parse_tile(ice_pillar)
 
     # ------------------------------------------------------------------
-    # 0x69..0x6C: Self-Contained Full 8x8 Frosted Cracked Brick Blocks (Pal 3)
-    #   Every single 8x8 tile is a complete, fully framed warm frosted brick
-    #   block (never cut-off half-bricks!) with snow-white frost highlights (3),
-    #   warm amber brick body (2), and crisp dark cracks/mortar (1).
+    # Exact Stage 1-3 Sprite Geometry (from japan_simple.chr) in Frosty Theme (Pal 3):
+    #   0x69..0x6C: 2x2 Chunky Cobblestone/Brick Wall (Breakable Bricks)
+    #   0x6D..0x70: Clean Floating Double-Plank 1-Way Deck (L, M1, M2, R)
+    #   0x8F..0x92: 2x2 Wooden Ladder
+    #   0x0D / 0x12: Framed Cracked Crumble Plank (Normal / Shaking)
+    #   0x0F: Full 8x8 Famicom Springboard (Pal 2: black/red/white!)
     # ------------------------------------------------------------------
-    brk_a = [
-        "13333331",
-        "12221221",
-        "12212221",
-        "11111111",
-        "13313331",
-        "12212221",
-        "12212121",
-        "11111111",
-    ]
-    brk_b = [
-        "13331331",
-        "12221221",
-        "12121221",
-        "11111111",
-        "13333331",
-        "12212221",
-        "12221221",
-        "11111111",
-    ]
-    brk_c = [
-        "13313331",
-        "12212221",
-        "12212121",
-        "11111111",
-        "13333331",
-        "12221221",
-        "12122221",
-        "11111111",
-    ]
-    brk_d = [
-        "13333331",
-        "12122221",
-        "12212221",
-        "11111111",
-        "13331331",
-        "12221221",
-        "12211221",
-        "11111111",
-    ]
-    tiles[0x69] = parse_tile(brk_a)
-    tiles[0x6A] = parse_tile(brk_b)
-    tiles[0x6B] = parse_tile(brk_c)
-    tiles[0x6C] = parse_tile(brk_d)
+    with open(SIMPLE_CHR, "rb") as sf:
+        simple_bank = sf.read()
+    assert len(simple_bank) == 4096
+    for tid in (0x69, 0x6A, 0x6B, 0x6C, 0x6D, 0x6E, 0x6F, 0x70, 0x8F, 0x90, 0x91, 0x92, 0x0D, 0x12, 0x0F):
+        tiles[tid] = simple_bank[tid * 16 : (tid + 1) * 16]
+
+    # Underside slots 0xAE..0xB1 kept completely empty (matching clean floating Stage 1-3 decks)
+    blank_tile = parse_tile(["........"] * 8)
+    for tid in (0xAE, 0xAF, 0xB0, 0xB1):
+        tiles[tid] = blank_tile
 
     # ------------------------------------------------------------------
-    # 0x6D..0x70 + 0xAE..0xB1: Snow-Capped Warm Wooden One-Way Bridge
-    #   + Wooden Support Underside & Hanging White Icicles (Pal 3)!
+    # 0x87..0x8C & 0x0B..0x0C: Canonical Unified Bold Faceted Spikes (Pal 2: 1=black, 2=crimson, 3=white)
+    #   - Standalone 8x8 spikes:  0x8B (up), 0x8C (down), 0x0B (left), 0x0C (right)
+    #   - Giant 8x16 floor spike: 0x87 (top razor tip) over 0x8A (wide faceted base)
+    #   - Giant 8x16 ceil spike:  0x88 (wide ceiling base) over 0x89 (bottom razor tip) — static, never detaches!
     # ------------------------------------------------------------------
-    plat_l = [
-        ".3333333",
-        "33333333",
-        "12222222",
-        "12222222",
-        "11111111",
-        ".121.121",
-        ".121.121",
-        ".121.121",
-    ]
-    plat_m0 = [
-        "33333333",
-        "33333333",
-        "22222222",
-        "22221222",
-        "11111111",
-        "121..121",
-        "121..121",
-        "121..121",
-    ]
-    plat_m1 = [
-        "33333333",
-        "33333333",
-        "22222222",
-        "22122222",
-        "11111111",
-        "..121..1",
-        "..121..1",
-        "..121..1",
-    ]
-    plat_r = flip_h(plat_l)
-    tiles[0x6D] = parse_tile(plat_l)
-    tiles[0x6E] = parse_tile(plat_m0)
-    tiles[0x6F] = parse_tile(plat_m1)
-    tiles[0x70] = parse_tile(plat_r)
-
-    # Underside wooden cross-beams & dangling pure-white icicles (Pal 3)
-    ic_u0 = [
-        ".1213121",
-        ".1213121",
-        ".121.121",
-        ".121.11.",
-        ".11.....",
-        "........",
-        "........",
-        "........",
-    ]
-    ic_u1 = [
-        "33..33.3",
-        "3...3..3",
-        "3...3...",
-        "....3...",
-        "........",
-        "........",
-        "........",
-        "........",
-    ]
-    ic_u2 = [
-        ".3.33..3",
-        ".3.3...3",
+    spike_up_1 = [
         "...3....",
-        "........",
-        "........",
-        "........",
-        "........",
-        "........",
-    ]
-    ic_u3 = flip_h(ic_u0)
-    tiles[0xAE] = parse_tile(ic_u0)
-    tiles[0xAF] = parse_tile(ic_u1)
-    tiles[0xB0] = parse_tile(ic_u2)
-    tiles[0xB1] = parse_tile(ic_u3)
-
-    # ------------------------------------------------------------------
-    # 0x8B..0x8C: Sharp Crystalline Upward Ice Spikes & Ceiling Icicles (Pal 1)
-    # ------------------------------------------------------------------
-    spike_up = [
-        "..3.....",
-        "..31..3.",
-        ".321..31",
-        ".321.321",
-        "3221.321",
-        "32213221",
-        "22112211",
+        "..131...",
+        "..1321..",
+        ".13321..",
+        ".132221.",
+        "1332221.",
+        "13222221",
         "11111111",
     ]
-    spike_dn = [
-        "11111111",
-        "32213221",
-        "32213221",
-        ".321.321",
-        ".321.32.",
-        "..31..2.",
-        "..2.....",
-        "..1.....",
+    spike16_up_top = [
+        "...3....",
+        "...31...",
+        "..1321..",
+        "..1321..",
+        "..13221.",
+        ".133221.",
+        ".132221.",
+        ".1322221",
     ]
-    tiles[0x8B] = parse_tile(spike_up)
-    tiles[0x8C] = parse_tile(spike_dn)
+    spike16_up_bot = [
+        ".1322221",
+        "13322221",
+        "13222121",
+        "13222121",
+        "13221221",
+        "12221221",
+        "12222221",
+        "11111111",
+    ]
+    tiles[0x8B] = parse_tile(spike_up_1)
+    tiles[0x8C] = parse_tile(flip_v(spike_up_1))
+    tiles[0x87] = parse_tile(spike16_up_top)
+    tiles[0x8A] = parse_tile(spike16_up_bot)
+    tiles[0x88] = parse_tile(flip_v(spike16_up_bot))
+    tiles[0x89] = parse_tile(flip_v(spike16_up_top))
 
     # ------------------------------------------------------------------
     # 0x8D..0x8E: Crisp Snow-Capped 45-Degree Crystal Ice Slopes (Pal 1)
@@ -431,75 +340,23 @@ def build_tiles() -> dict[int, bytes]:
     tiles[0x8E] = parse_tile(slope_dn)
 
     # ------------------------------------------------------------------
-    # 0x8F..0x92: Snow-Dusted Warm Wooden Ladders (2x2, Pal 3)
-    # ------------------------------------------------------------------
-    lad_l = [
-        ".121....",
-        ".1233333",
-        ".1222222",
-        ".1211111",
-        ".121....",
-        ".1233333",
-        ".1222222",
-        ".1211111",
-    ]
-    lad_r = flip_h(lad_l)
-    tiles[0x8F] = parse_tile(lad_l)
-    tiles[0x90] = parse_tile(lad_r)
-    tiles[0x91] = parse_tile(lad_l)
-    tiles[0x92] = parse_tile(lad_r)
-
-    # ------------------------------------------------------------------
-    # 0x0B..0x0F, 0x12, 0x17: Ice-Styled Celeste Mechanics Tiles
-    #   0x0B/0x0C: Left/Right crystal wall spikes (Pal 1)
-    #   0x0D: Crumbly Frosted Cracked Wooden Platform (Pal 3 — user's chosen left style!)
-    #   0x12: Crumbly Frosted Cracked Wooden Platform — Shaking/Breaking frame (Pal 3)
-    #   0x0E: Glossy Slippery Mirror Ice Block (Pal 1 — sleek diagonal shine, zero snow)
-    #   0x0F: Full 8x8 Snow-Capped Famicom Springboard (Pal 3)
+    # 0x0B..0x0C, 0x0E, 0x17: Ice-Styled Mechanics Tiles
+    #   0x0B/0x0C: Left/Right wall spikes (Pal 2)
+    #   0x0E: Glossy Slippery Mirror Ice Block (Pal 1)
     #   0x17: Frozen Ice Vortex Sparkle tile behind OAM Portal Vortex (Pal 0)
     # ------------------------------------------------------------------
-    tiles[0x0B] = parse_tile(rot_ccw(spike_up))
-    tiles[0x0C] = parse_tile(rot_cw(spike_up))
+    tiles[0x0B] = parse_tile(rot_ccw(spike_up_1))
+    tiles[0x0C] = parse_tile(rot_cw(spike_up_1))
 
-    crumble_wood = [
-        "33333333",
-        "33233323",
-        "12212221",
-        "12122121",
-        "12221221",
-        "11121111",
-        ".3.1.3.1",
-        "........",
-    ]
-    crumble_wood_shk = [
-        ".333333.",
-        "33.33.33",
-        "12.12.21",
-        "1.21.21.",
-        ".12.121.",
-        "11.1.11.",
-        ".3...3..",
-        "........",
-    ]
     glossy_ice = [
-        "33333333",
-        "23322233",
-        "22332223",
-        "22233222",
-        "22223322",
-        "23222332",
-        "22222232",
         "11111111",
-    ]
-    ice_spring = [
-        "33333333",
+        "12332231",
+        "13322331",
+        "13223321",
         "12233221",
+        "12332231",
+        "13322321",
         "11111111",
-        "..1231..",
-        ".121.21.",
-        "..1321..",
-        ".121.21.",
-        "11222211",
     ]
     portal_bg = [
         "..3..2..",
@@ -511,17 +368,13 @@ def build_tiles() -> dict[int, bytes]:
         "..2...3.",
         "........",
     ]
-    tiles[0x0D] = parse_tile(crumble_wood)
-    tiles[0x12] = parse_tile(crumble_wood_shk)
     tiles[0x0E] = parse_tile(glossy_ice)
-    tiles[0x0F] = parse_tile(ice_spring)
     tiles[0x17] = parse_tile(portal_bg)
 
-    # 0xB2 / 0xB3: Rotated Sideways Kickback Bumper Springs (Pal 3)
-    #   0xB2 = Left-facing bumper (snowy pad on left, coils bolted to ice wall on right -> kicks player LEFT!)
-    #   0xB3 = Right-facing bumper (snowy pad on right, coils bolted to ice wall on left -> kicks player RIGHT!)
-    tiles[0xB2] = parse_tile(rot_ccw(ice_spring))
-    tiles[0xB3] = parse_tile(rot_cw(ice_spring))
+    # 0xB2 / 0xB3: Rotated Sideways Kickback Bumper Springs (Pal 2 — matches 0x0F Famicom spring!)
+    spr_rows = ["".join(".123"[v] for v in row) for row in decode_2bpp_grid(tiles[0x0F])]
+    tiles[0xB2] = parse_tile(rot_ccw(spr_rows))
+    tiles[0xB3] = parse_tile(rot_cw(spr_rows))
 
     # ------------------------------------------------------------------
     # 0x95..0xA2: Frosted Sakura Cherry Tree with Hanging Icicles (4x4, Pal 0)
@@ -886,7 +739,7 @@ def main() -> None:
         "ground_2x1": 1,
         "upward_slope": 1,
         "downward_slope": 1,
-        "spikes_2_halves": 1,
+        "spikes_2_halves": 2,
         "brick_wall": 3,
         "ladder": 3,
         "cloud_1_way_05": 3,
@@ -915,7 +768,7 @@ def main() -> None:
     # Add our new Ice Horizon Panorama decor elements for the Level Editor too!
     extra_els = [
         {
-            "id": "ice_pine_forest", "name": "Snowy Pine Forest (2x2)", "w": 2, "h": 2, "defaultPal": 2,
+            "id": "ice_pine_forest", "name": "Snowy Pine Forest (2x2)", "w": 2, "h": 2, "defaultPal": 0,
             "role": "decor", "parallax": False, "coreTarget": None,
             "cells": [[0, 0, 0xF2], [1, 0, 0xF3], [0, 1, 0xF4], [1, 1, 0xF5]],
         },

@@ -194,6 +194,8 @@ export interface PatrolSample {
   angle?: number;
   /** For Geyser: current plume height in NES pixels */
   plumePx?: number;
+  /** True while a 1-way saw is hidden during its respawn delay */
+  hidden?: boolean;
 }
 
 export function isVerticalBat(en: AdvEnemy): boolean {
@@ -461,14 +463,64 @@ export function sampleHazardPatrol(hz: AdvHazard, elapsedSec: number): PatrolSam
     };
   }
 
-  // Kind 1 (default): Moving Saw — horizontal patrol between [minx, maxx]
+  // Kind 1 (Horizontal Saw) or Kind 3 (Vertical Saw):
+  // ROM speed = |vx| * 2 px per 30Hz tick = |vx| * 60 px/sec.
+  // tmr == 0: 2-way bounce patrol; tmr >= 1: 1-way loop (travel -> hide for (tmr-1)/30s -> respawn at start).
+  const isVert = hz.kind === 3;
   const lo = Math.min(hz.minx, hz.maxx);
   const hi = Math.max(hz.minx, hz.maxx);
   if (hi <= lo) {
-    return { x: hz.x, y: hz.y, dir: 0, vertical: false };
+    return { x: hz.x, y: hz.y, dir: 0, vertical: isVert };
   }
-  const { pos, dir } = pingPong(hz.x, lo, hi, hz.vx || 1, 78, elapsedSec);
-  return { x: pos, y: hz.y, dir, vertical: false };
+  const sv = hz.vx || 1;
+  const spdMag = Math.max(1, Math.min(8, Math.abs(sv)));
+  const dir0 = sv > 0 ? 1 : -1;
+  const speedPxPerSec = spdMag * 60;
+  const tmr = Math.max(0, Math.min(255, Math.round(hz.tmr ?? 0)));
+  const span = hi - lo;
+
+  if (tmr >= 1) {
+    const startPos = Math.max(lo, Math.min(hi, isVert ? hz.y : hz.x));
+    const initDist = dir0 > 0 ? Math.max(0, hi - startPos) : Math.max(0, startPos - lo);
+    const firstTravelSec = initDist / speedPxPerSec;
+    const fullTravelSec = span / speedPxPerSec;
+    const waitSec = (tmr - 1) / 30;
+    const cycleSec = Math.max(0.01, fullTravelSec + waitSec);
+    let pos: number;
+    let hidden = false;
+    if (elapsedSec < firstTravelSec) {
+      pos = startPos + dir0 * elapsedSec * speedPxPerSec;
+    } else {
+      const tAfter = (elapsedSec - firstTravelSec) % cycleSec;
+      if (tAfter < waitSec) {
+        pos = dir0 > 0 ? lo : hi;
+        hidden = true;
+      } else {
+        const tRun = tAfter - waitSec;
+        pos = dir0 > 0 ? lo + tRun * speedPxPerSec : hi - tRun * speedPxPerSec;
+      }
+    }
+    const dirArrow = isVert ? (dir0 > 0 ? '↓' : '↑') : (dir0 > 0 ? '→' : '←');
+    return {
+      x: isVert ? hz.x : pos,
+      y: isVert ? pos : hz.y,
+      dir: dir0,
+      vertical: isVert,
+      hidden,
+      stateLabel: hidden
+        ? `RESPAWN ${waitSec.toFixed(1)}s`
+        : `1-WAY ${dirArrow} ${spdMag}x`,
+    };
+  }
+
+  const { pos, dir } = pingPong(isVert ? hz.y : hz.x, lo, hi, dir0, speedPxPerSec, elapsedSec);
+  return {
+    x: isVert ? hz.x : pos,
+    y: isVert ? pos : hz.y,
+    dir,
+    vertical: isVert,
+    stateLabel: `${isVert ? '↕' : '↔'} ${spdMag}x`,
+  };
 }
 
 /**

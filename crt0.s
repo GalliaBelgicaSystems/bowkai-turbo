@@ -20,7 +20,7 @@
 	.import _adv_pcloud_xl,_adv_pcloud_xh,_adv_pcloud_y,_adv_pcloud_kind
 	.import _brk_xl,_brk_xh,_brk_yl,_brk_yh,_brk_vy,_brk_active
 	.import _p_vy,_p_subx,_p_suby,_pad_trig,_vram_buf,_adv_brk_bx,_adv_brk_by,_shake_tmr
-	.import _adv_b13_mask,_adv_on_ice,_ah2_active,_ah2_x,_ah2_y,_ah2_vx,_ah2_minx,_ah2_maxx,_fb_tick,_fb_tick2,_adv_chk3_x,_adv_chk3_y,_adv_chk3_hit,_crys_tmr,_fb_off
+	.import _adv_b13_mask,_adv_on_ice,_ah2_active,_ah2_x,_ah2_y,_ah2_vx,_ah2_minx,_ah2_maxx,_ah_mode,_ah_wait,_fb_tick,_fb_tick2,_adv_chk3_x,_adv_chk3_y,_adv_chk3_hit,_crys_tmr,_fb_off
 	.import _ic_cnt,_ic_c,_ic_r,_ic_dy,_ic_st,_p_coyote,_p_airjump,_bank_sfx,_bank_hurt_player
 	.import _adv_spr_lock,_b13_spr_cnt,_b13_spr_c,_b13_spr_r,_b13_spr_d
 
@@ -9067,6 +9067,13 @@ _fast_b13_step_ent:
 	beq @bse_vs_has
 	jmp @bse_vs_nx
 @bse_vs_has:
+	lda _ah_wait,y
+	beq @bse_vs_act
+	sec
+	sbc #1
+	sta _ah_wait,y
+	jmp @bse_vs_nx
+@bse_vs_act:
 	tya
 	asl a
 	tax
@@ -9076,7 +9083,7 @@ _fast_b13_step_ent:
 @bse_vs_sp:
 	sta <TEMP+9		; spd
 	bmi @bse_vs_up
-	; Moving down: y += spd*2; clamp to ah_maxx
+	; Moving down: y += spd*2; clamp to ah_maxx (or 1-way wrap to ah_minx)
 	asl a
 	clc
 	adc ADV_AH_Y,x
@@ -9088,7 +9095,20 @@ _fast_b13_step_ent:
 	cmp ADV_AH_MAXX,x
 	lda <_zp_py
 	sbc ADV_AH_MAXX+1,x
-	bcc @bse_vs_sv
+	bcs @bse_vs_hit_d
+	jmp @bse_vs_sv
+@bse_vs_hit_d:
+	lda _ah_mode,y
+	beq @bse_vs_bnc_d
+	sec
+	sbc #1
+	sta _ah_wait,y
+	lda ADV_AH_MINX,x
+	sta <_zp_px
+	lda ADV_AH_MINX+1,x
+	sta <_zp_py
+	jmp @bse_vs_sv
+@bse_vs_bnc_d:
 	lda ADV_AH_MAXX,x
 	sta <_zp_px
 	lda ADV_AH_MAXX+1,x
@@ -9099,7 +9119,7 @@ _fast_b13_step_ent:
 	sta <TEMP+9
 	jmp @bse_vs_sv
 @bse_vs_up:
-	; Moving up: s = (-spd)*2; if y <= minx + s -> y = minx, flip
+	; Moving up: s = (-spd)*2; if y <= minx + s -> bounce or 1-way wrap to maxx
 	eor #$FF
 	clc
 	adc #1
@@ -9118,6 +9138,17 @@ _fast_b13_step_ent:
 	lda <TEMP+5
 	sbc ADV_AH_Y+1,x
 	bcc @bse_vs_sub
+	lda _ah_mode,y
+	beq @bse_vs_bnc_u
+	sec
+	sbc #1
+	sta _ah_wait,y
+	lda ADV_AH_MAXX,x
+	sta <_zp_px
+	lda ADV_AH_MAXX+1,x
+	sta <_zp_py
+	jmp @bse_vs_sv
+@bse_vs_bnc_u:
 	lda ADV_AH_MINX,x
 	sta <_zp_px
 	lda ADV_AH_MINX+1,x
@@ -9142,6 +9173,8 @@ _fast_b13_step_ent:
 	sta ADV_AH_Y+1,x
 	lda <TEMP+9
 	sta ADV_AH_VX,y
+	lda _ah_wait,y
+	bne @bse_vs_nx
 	; Hitbox: hx = ah_x, ay = y + 4
 	lda ADV_AH_X,x
 	sta <_zp_sx
@@ -9293,7 +9326,14 @@ _fast_b13_step_ent:
 	beq @bse_ev_go
 	jmp @bse_ex_hsaw
 @bse_ev_go:
-	; Extra HZ_VSAW
+	; Extra HZ_VSAW (slot 4+y)
+	lda _ah_wait+4,y
+	beq @bse_ev_act
+	sec
+	sbc #1
+	sta _ah_wait+4,y
+	jmp @bse_ex_nx
+@bse_ev_act:
 	lda _ah2_vx,y
 	bne @bse_ev_sp
 	lda #1
@@ -9311,7 +9351,20 @@ _fast_b13_step_ent:
 	cmp _ah2_maxx,x
 	lda <_zp_py
 	sbc _ah2_maxx+1,x
-	bcc @bse_ev_sv
+	bcs @bse_ev_hit_d
+	jmp @bse_ev_sv
+@bse_ev_hit_d:
+	lda _ah_mode+4,y
+	beq @bse_ev_bnc_d
+	sec
+	sbc #1
+	sta _ah_wait+4,y
+	lda _ah2_minx,x
+	sta <_zp_px
+	lda _ah2_minx+1,x
+	sta <_zp_py
+	jmp @bse_ev_sv
+@bse_ev_bnc_d:
 	lda _ah2_maxx,x
 	sta <_zp_px
 	lda _ah2_maxx+1,x
@@ -9339,6 +9392,17 @@ _fast_b13_step_ent:
 	lda <TEMP+5
 	sbc _ah2_y+1,x
 	bcc @bse_ev_sub
+	lda _ah_mode+4,y
+	beq @bse_ev_bnc_u
+	sec
+	sbc #1
+	sta _ah_wait+4,y
+	lda _ah2_maxx,x
+	sta <_zp_px
+	lda _ah2_maxx+1,x
+	sta <_zp_py
+	jmp @bse_ev_sv
+@bse_ev_bnc_u:
 	lda _ah2_minx,x
 	sta <_zp_px
 	lda _ah2_minx+1,x
@@ -9363,6 +9427,8 @@ _fast_b13_step_ent:
 	sta _ah2_y+1,x
 	lda <TEMP+9
 	sta _ah2_vx,y
+	lda _ah_wait+4,y
+	bne @bse_ex_jnx2
 	lda _ah2_x,x
 	sta <_zp_sx
 	lda _ah2_x+1,x
@@ -9375,14 +9441,26 @@ _fast_b13_step_ent:
 	inc <_zp_py
 @bse_ev_h:
 	jsr b13_haz_hit
+@bse_ex_jnx2:
 	jmp @bse_ex_nx
 @bse_ex_hsaw:
-	; Extra HZ_SAW: x += ±2
+	; Extra HZ_SAW (slot 4+y): signed speed |vx|*2 + 1-way loop support
+	lda _ah_wait+4,y
+	beq @bse_eh_act
+	sec
+	sbc #1
+	sta _ah_wait+4,y
+	jmp @bse_ex_nx
+@bse_eh_act:
 	lda _ah2_vx,y
+	bne @bse_eh_sp
+	lda #1
+@bse_eh_sp:
+	sta <TEMP+9
 	bmi @bse_eh_l
-	lda _ah2_x,x
+	asl a
 	clc
-	adc #2
+	adc _ah2_x,x
 	sta <_zp_sx
 	lda _ah2_x+1,x
 	adc #0
@@ -9391,38 +9469,84 @@ _fast_b13_step_ent:
 	cmp _ah2_maxx,x
 	lda <_zp_sy
 	sbc _ah2_maxx+1,x
-	bcc @bse_eh_sv
+	bcs @bse_eh_hit_r
+	jmp @bse_eh_sv
+@bse_eh_hit_r:
+	lda _ah_mode+4,y
+	beq @bse_eh_bnc_r
+	sec
+	sbc #1
+	sta _ah_wait+4,y
+	lda _ah2_minx,x
+	sta <_zp_sx
+	lda _ah2_minx+1,x
+	sta <_zp_sy
+	jmp @bse_eh_sv
+@bse_eh_bnc_r:
 	lda _ah2_maxx,x
 	sta <_zp_sx
 	lda _ah2_maxx+1,x
 	sta <_zp_sy
-	lda #$FF
-	sta _ah2_vx,y
+	lda #0
+	sec
+	sbc <TEMP+9
+	sta <TEMP+9
 	jmp @bse_eh_sv
 @bse_eh_l:
+	eor #$FF
+	clc
+	adc #1
+	asl a
+	sta <TEMP+3
+	lda _ah2_minx,x
+	clc
+	adc <TEMP+3
+	sta <TEMP+4
+	lda _ah2_minx+1,x
+	adc #0
+	sta <TEMP+5
+	lda <TEMP+4
+	cmp _ah2_x,x
+	lda <TEMP+5
+	sbc _ah2_x+1,x
+	bcc @bse_eh_sub
+	lda _ah_mode+4,y
+	beq @bse_eh_bnc_l
+	sec
+	sbc #1
+	sta _ah_wait+4,y
+	lda _ah2_maxx,x
+	sta <_zp_sx
+	lda _ah2_maxx+1,x
+	sta <_zp_sy
+	jmp @bse_eh_sv
+@bse_eh_bnc_l:
+	lda _ah2_minx,x
+	sta <_zp_sx
+	lda _ah2_minx+1,x
+	sta <_zp_sy
+	lda #0
+	sec
+	sbc <TEMP+9
+	sta <TEMP+9
+	jmp @bse_eh_sv
+@bse_eh_sub:
 	lda _ah2_x,x
 	sec
-	sbc #2
+	sbc <TEMP+3
 	sta <_zp_sx
 	lda _ah2_x+1,x
 	sbc #0
 	sta <_zp_sy
-	lda _ah2_minx,x
-	cmp <_zp_sx
-	lda _ah2_minx+1,x
-	sbc <_zp_sy
-	bcc @bse_eh_sv
-	lda _ah2_minx,x
-	sta <_zp_sx
-	lda _ah2_minx+1,x
-	sta <_zp_sy
-	lda #1
-	sta _ah2_vx,y
 @bse_eh_sv:
 	lda <_zp_sx
 	sta _ah2_x,x
 	lda <_zp_sy
 	sta _ah2_x+1,x
+	lda <TEMP+9
+	sta _ah2_vx,y
+	lda _ah_wait+4,y
+	bne @bse_ex_nx
 	lda _ah2_y,x
 	clc
 	adc #4
@@ -9694,6 +9818,8 @@ _fast_b13_oam:
 	cmp #2			; HZ_FIREBAR
 	beq @bo_vs_fb
 	; HZ_SAW (1) or HZ_VSAW (3)
+	lda _ah_wait,y
+	bne @bo_vs_jnx
 	lda ADV_AH_X,x
 	sec
 	sbc ADV_CAM_X
@@ -9889,6 +10015,8 @@ _fast_b13_oam:
 	cmp #2			; HZ_FIREBAR
 	beq @bo_ex_fb
 	; HZ_SAW (1) or HZ_VSAW (3)
+	lda _ah_wait+4,y
+	bne @bo_ex_jnx
 	lda _ah2_x,x
 	sec
 	sbc ADV_CAM_X

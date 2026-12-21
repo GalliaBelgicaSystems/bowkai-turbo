@@ -46,9 +46,9 @@ GENERATED_PRESETS = [
     ("adv_stage_0",  101,  0, 248, 26, 0, "flat", "bamboo_grove"),   # 1: Tengu Sakura Vale (hand override)
     ("adv_stage_1",  112,  1, 232, 26, 1, "flat", "citadel"),        # 2: Oni Bamboo Hills (easy procedural: crumble only)
     ("adv_stage_2",  202,  2, 232, 26, 2, "flat", "valley"),         # 3: Tsuchigumo Shrine (easy procedural: crumble + springs)
-    ("adv_stage_3",  1301,  3, 128, 52, 3, "tall", "spire_tower"),    # 4: Ice Biome I (4x2.2-screen tall+wide, Bank 48 ice + slopes)
-    ("adv_stage_4",  1402,  4, 252, 26, 4, "flat", "market"),         # 5: Ice Biome II (max-width flat, Bank 48 ice + slopes)
-    ("adv_stage_5",  1503,  5, 128, 52, 5, "tall", "sky_shrine"),     # 6: Ice Biome III (4x2.2-screen tall+wide, Bank 48 ice + slopes)
+    ("adv_stage_3",  1301,  3, 128, 52, 3, "tall", "spire_tower"),    # 4: Ice Biome I (2-floor spacious structured fortress)
+    ("adv_stage_4",  1402,  4,  96, 68, 4, "tall", "market"),         # 5: Ice Biome II (3-floor spacious Frost Temple!)
+    ("adv_stage_5",  1503,  5,  96, 68, 5, "tall", "sky_shrine"),     # 6: Ice Biome III (3-floor spacious Sky Citadel!)
     ("adv_stage_6",  604,  6, 252, 26, 6, "flat", "lair"),           # 7: Tiger Lair (SMB spiked caverns & wall-bounce)
     ("adv_stage_7",  705,  7, 252, 26, 7, "flat", "keep"),           # 8: Crimson Keep (full SMB/Celeste flat gauntlet)
     ("adv_stage_8",  806,  8,  96, 68, 6, "tall", "pagoda"),         # 9: Iron Pagoda (3x3-screen tall+wide!)
@@ -63,8 +63,8 @@ ZONE0_PRESETS = [
     ("adv_z0_stage_1",  5112,  1, 232, 26, 1, "flat", "bamboo_crumble_z0"),
     ("adv_z0_stage_2",  5202,  2, 232, 26, 2, "flat", "shrine_spring_z0"),
     ("adv_z0_stage_3",  6301,  3, 128, 52, 3, "tall", "spire_approach"),
-    ("adv_z0_stage_4",  6402,  4, 252, 26, 4, "flat", "frost_outer"),
-    ("adv_z0_stage_5",  6503,  5, 128, 52, 5, "tall", "sky_approach"),
+    ("adv_z0_stage_4",  6402,  4,  96, 68, 4, "tall", "frost_outer"),
+    ("adv_z0_stage_5",  6503,  5,  96, 68, 5, "tall", "sky_approach"),
     ("adv_z0_stage_6",  5604,  6, 128, 52, 6, "tall", "lair_outer"),
     ("adv_z0_stage_7",  5705,  7, 128, 52, 7, "tall", "keep_outer"),
     ("adv_z0_stage_8",  5806,  8, 128, 52, 6, "tall", "pagoda_outer"),
@@ -363,7 +363,8 @@ def _emit_entity_tables(lines, prefix, objs, proof_stage=None):
                 if h.kind == HZ_FIREBAR:
                     lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.phase}, 0 }},")
                 else:
-                    lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx}, 0 }},")
+                    htmr = int(getattr(h, "tmr", 0)) & 0xFF
+                    lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx}, {htmr} }},")
             else:
                 lines.append("        { 0, 0, 240, 0, 0, 0, 0 },")
         lines.append("    },")
@@ -1262,6 +1263,7 @@ def main():
             "        adv.ah_x[c] = (hz->type == HZ_FIREBAR) ? 0 : hz->x;",
             "        adv.ah_y[c] = hz->y; adv.ah_vx[c] = hz->vx;",
             "        adv.ah_minx[c] = hz->minx; adv.ah_maxx[c] = hz->maxx;",
+            "        ah_mode[c] = hz->tmr; ah_wait[c] = 0;",
             "    }",
             "    for (c = 0; c < MAX_ADV_HAZARDS_EX; c++) {",
             "        const AdvEnDef *hz = &ets[MAX_ADV_HAZARDS + c];",
@@ -1269,6 +1271,7 @@ def main():
             "        ah2_x[c] = (hz->type == HZ_FIREBAR) ? 0 : hz->x;",
             "        ah2_y[c] = hz->y; ah2_vx[c] = hz->vx;",
             "        ah2_minx[c] = hz->minx; ah2_maxx[c] = hz->maxx;",
+            "        ah_mode[MAX_ADV_HAZARDS + c] = hz->tmr; ah_wait[MAX_ADV_HAZARDS + c] = 0;",
             "    }",
             f"    pus = adv_{prefix}_pup_data[zi];",
             "    for (c = 0; c < MAX_ADV_PUPS; c++) {",

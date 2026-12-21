@@ -471,21 +471,45 @@ def build_tiles() -> dict[int, bytes]:
     tiles[0xB1] = parse_tile(un_r)
 
     # ------------------------------------------------------------------
-    # 0x8B..0x8C & 0x0B..0x0C: Celestial Crystal Spikes (Pal 0: 1=0x0F, 2=0x2C, 3=0x30)
+    # 0x87..0x8C & 0x0B..0x0C: Canonical Unified Bold Faceted Spikes (Pal 0: 1=0x0F black, 2=0x2C cyan, 3=0x30 white)
+    #   Identical unmistakable silhouette across EVERY biome (+ 8x16 tall spike support 0x87/0x8A & 0x88/0x89)!
     # ------------------------------------------------------------------
     spk_up = [
-        ".1....1.",
-        "131..131",
-        "13211321",
-        "13211321",
-        "12211221",
-        "12211221",
-        "12211221",
+        "...3....",
+        "..131...",
+        "..1321..",
+        ".13321..",
+        ".132221.",
+        "1332221.",
+        "13222221",
         "11111111",
     ]
-    spk_dn = spk_up[::-1]
+    spike16_up_top = [
+        "...3....",
+        "...31...",
+        "..1321..",
+        "..1321..",
+        "..13221.",
+        ".133221.",
+        ".132221.",
+        ".1322221",
+    ]
+    spike16_up_bot = [
+        ".1322221",
+        "13322221",
+        "13222121",
+        "13222121",
+        "13221221",
+        "12221221",
+        "12222221",
+        "11111111",
+    ]
     tiles[0x8B] = parse_tile(spk_up)
-    tiles[0x8C] = parse_tile(spk_dn)
+    tiles[0x8C] = parse_tile(spk_up[::-1])
+    tiles[0x87] = parse_tile(spike16_up_top)
+    tiles[0x8A] = parse_tile(spike16_up_bot)
+    tiles[0x88] = parse_tile(spike16_up_bot[::-1])
+    tiles[0x89] = parse_tile(spike16_up_top[::-1])
     tiles[0x0B] = parse_tile(rot_ccw(spk_up))
     tiles[0x0C] = parse_tile(rot_cw(spk_up))
 

@@ -499,8 +499,8 @@ def _adv_skin_custom_b12(
                     lt = row[c]
                     pal = 3 if is_ice else (2 if is_simple else (1 if is_para else 0))
                     note_cell(rw, c, pal, "bridge:-")
-                    if not is_simple and rw + 1 < nrows and not amap[rw + 1][c]:
-                        if (not is_ice and not is_hell and not is_para) or not odd_sr or rw + 2 >= nrows or not amap[rw + 2][c]:
+                    if not is_simple and not is_ice and rw + 1 < nrows and not amap[rw + 1][c]:
+                        if (not is_hell and not is_para) or not odd_sr or rw + 2 >= nrows or not amap[rw + 2][c]:
                             amap[rw + 1][c] = 0xAE + t0
                             set_pal(rw + 1, c, pal)
                             note_cell(rw + 1, c, pal, "bridge_under:-")
@@ -524,19 +524,36 @@ def _adv_skin_custom_b12(
                         lt = 0x83
                         pal = 1
                         note_cell(rw, c, 1, "para_gold_lava:^")
+                    elif not is_simple and rw + 1 < nrows and amap[rw + 1][c] == 0x14:
+                        row[c] = 0x87
+                        lt = 0x87
+                        pal = 2 if is_ice else (1 if is_hell else 0)
+                        note_cell(rw, c, pal, "spike_up_top:^")
+                    elif not is_simple and rw > 0 and amap[rw - 1][c] == 0x87:
+                        row[c] = 0x8A
+                        lt = 0x8A
+                        pal = 2 if is_ice else (1 if is_hell else 0)
+                        note_cell(rw, c, pal, "spike_up_base:^")
                     else:
                         row[c] = 0x8B
                         lt = 0x8B
-                        pal = 0 if is_simple else 1
+                        pal = 2 if is_ice else (1 if is_hell else 0)
                         note_cell(rw, c, pal, "spike_up:^")
                 elif cls == 6:
-                    row[c] = 0x8C
-                    lt = 0x8C
-                    pal = 0 if is_simple else 1
+                    if not is_simple and rw + 1 < nrows and amap[rw + 1][c] in (0x15, 0x1F):
+                        row[c] = 0x88
+                        lt = 0x88
+                    elif not is_simple and rw > 0 and amap[rw - 1][c] == 0x88:
+                        row[c] = 0x89
+                        lt = 0x89
+                    else:
+                        row[c] = 0x8C
+                        lt = 0x8C
+                    pal = 2 if is_ice else (1 if is_hell else 0)
                     note_cell(rw, c, pal, "spike_dn:v")
                 elif cls == 7:
                     lt = t
-                    pal = 0 if is_simple else 1
+                    pal = 2 if is_ice else (1 if is_hell else 0)
                     note_cell(rw, c, pal, "spike_lr")
                 elif cls == 8:
                     lt = t
@@ -551,7 +568,7 @@ def _adv_skin_custom_b12(
                             elif lt in (0x60, 0x64):
                                 row[c] = TILE_RAW_SPR_R
                                 lt = TILE_RAW_SPR_R
-                        pal = 2 if is_para else 3
+                        pal = 2 if (is_para or is_ice) else 3
                     elif is_para:
                         pal = 1
                     elif is_ice or is_hell:
@@ -1703,33 +1720,15 @@ def simulate_adventure_stage(stage_data: dict):
                         wanted_pal[r0 + dr][c0 + dc] = pal_i
                         cell_src[r0 + dr][c0 + dc] = src_lbl
 
-        # Pass I1: Bottom Horizon Layer — Gleaming Frozen Lake / Icy Water (r=21..24, Pal 0)
+        # Pass I1: Calm Frozen Lake horizon strip (r=21..22 ONLY, Pal 0 — leaves r=23..24 clean above r=25 crimson pit spikes)
         for c in range(0, max_c, 2):
-            e21 = _ice_2x2_empty(21, c)
-            e23 = _ice_2x2_empty(23, c)
-            if e21:
+            if _ice_2x2_empty(21, c):
                 _ice_put2x2(21, c, (0xF6, 0xF7, 0xF8, 0xF9), 0, "b13:ice_lake")
-                if e23:
-                    _ice_put2x2(23, c, (0xF9, 0xF8, 0xF8, 0xF9), 0, "b13:ice_lake")
-            else:
-                if e23:
-                    _ice_put2x2(23, c, (0xF6, 0xF7, 0xF8, 0xF9), 0, "b13:ice_lake")
-                if amap[21][c] == 0 and amap[21][c + 1] == 0 and _ice_is_gnd(amap[22][c]) and _ice_is_gnd(amap[22][c + 1]):
-                    amap[21][c] = 0xF2
-                    amap[21][c + 1] = 0xF3
-                    set_pal(21, c, 1)
-                    wanted_pal[21][c] = 1; cell_src[21][c] = "b13:ice_spruce"
-                    wanted_pal[21][c + 1] = 1; cell_src[21][c + 1] = "b13:ice_spruce"
 
-        # Pass I2: Middle Horizon Layer — Snow-Dusted Pine Forest ON TOP of Frozen Lake (r=19..20, Pal 2) + r=20 terrace spruces (Pal 1)
+        # Pass I2: Distant Snow-Dusted Pine Forest (r=19..20, Pal 0 — leaves Pal 2 exclusively for crimson danger spikes!)
         for c in range(0, max_c, 2):
             if _ice_2x2_empty(19, c):
-                _ice_put2x2(19, c, (0xF2, 0xF3, 0xF4, 0xF5), 2, "b13:ice_pine")
-            elif amap[19][c] == 0 and amap[19][c + 1] == 0 and _ice_is_gnd(amap[20][c]) and _ice_is_gnd(amap[20][c + 1]):
-                amap[19][c] = 0xF2; amap[19][c + 1] = 0xF3
-                set_pal(19, c, 1)
-                wanted_pal[19][c] = 1; cell_src[19][c] = "b13:ice_spruce"
-                wanted_pal[19][c + 1] = 1; cell_src[19][c + 1] = "b13:ice_spruce"
+                _ice_put2x2(19, c, (0xF2, 0xF3, 0xF4, 0xF5), 0, "b13:ice_pine")
 
         # Pass I3: Top Horizon Layer — Jagged Snow Alps & Snow-Covered Pagoda/Village ON TOP of Pine Forest (r=17..18, Pal 0)
         c = 2
@@ -1768,48 +1767,6 @@ def simulate_adventure_stage(stage_data: dict):
                         amap[18][c + i] = tv; wanted_pal[18][c + i] = 0; cell_src[18][c + i] = "b13:ice_vil"
                     for i in range(0, 6, 2):
                         set_pal(17, c + i, 0)
-                    c += 8
-            else:
-                c += 2
-
-        # Pass I4: High-Ridge Snowy Spruces (r=17 on r=18 Pal 1 ground) + Alps/Village behind them (r=15..16, Pal 0)
-        for c in range(0, max_c, 2):
-            if amap[17][c] == 0 and amap[17][c + 1] == 0 and _ice_is_gnd(amap[18][c]) and _ice_is_gnd(amap[18][c + 1]):
-                amap[17][c] = 0xF2; amap[17][c + 1] = 0xF3
-                set_pal(17, c, 1)
-                wanted_pal[17][c] = 1; cell_src[17][c] = "b13:ice_spruce"
-                wanted_pal[17][c + 1] = 1; cell_src[17][c + 1] = "b13:ice_spruce"
-        c = 2
-        while c + 6 < max_c:
-            run = 0
-            while c + (run << 1) < max_c and run < 4 and amap[17][c + (run << 1)] == 0xF2 and _ice_2x2_empty(15, c + (run << 1)):
-                run += 1
-            if run >= 3:
-                if ((c >> 3) + 1) & 1:
-                    amap[15][c + 2] = 0xFE; wanted_pal[15][c + 2] = 0; cell_src[15][c + 2] = "b13:ice_vil"
-                    r_bot = (0xED, 0xEC, 0xFF, 0xEE, 0xEC, 0xED)
-                    for i, tv in enumerate(r_bot):
-                        amap[16][c + i] = tv; wanted_pal[16][c + i] = 0; cell_src[16][c + i] = "b13:ice_vil"
-                    for i in range(0, 6, 2):
-                        set_pal(15, c + i, 0)
-                    c += 8
-                elif run >= 4:
-                    r_top = (0, 0, 0xFC, 0xFA, 0xFB, 0xFD, 0, 0)
-                    r_bot = (0xFC, 0xFA, 0x01, 0x01, 0x01, 0x01, 0xFB, 0xFD)
-                    for i, tv in enumerate(r_top):
-                        if tv:
-                            amap[15][c + i] = tv; wanted_pal[15][c + i] = 0; cell_src[15][c + i] = "b13:ice_alps"
-                    for i, tv in enumerate(r_bot):
-                        amap[16][c + i] = tv; wanted_pal[16][c + i] = 0; cell_src[16][c + i] = "b13:ice_alps"
-                    for i in range(0, 8, 2):
-                        set_pal(15, c + i, 0)
-                    c += 10
-                else:
-                    r_bot = (0xFC, 0xFA, 0xFB, 0xFA, 0xFB, 0xFD)
-                    for i, tv in enumerate(r_bot):
-                        amap[16][c + i] = tv; wanted_pal[16][c + i] = 0; cell_src[16][c + i] = "b13:ice_alps"
-                    for i in range(0, 6, 2):
-                        set_pal(15, c + i, 0)
                     c += 8
             else:
                 c += 2

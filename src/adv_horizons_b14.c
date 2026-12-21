@@ -375,11 +375,11 @@ void adv_yuki_danmaku_b14(void) {
         zp_sy = 4; zp_sa = 0x80; fast_yuki_emit_b14(); /* rightward curving cosine wave */
         if ((zp_suby & 3) == 0) zp_tmp = 1;
     } else if (adv.boss_drop == 2) {
-        /* Spell 2: DOUBLE-HELIX COSINE SNAKES — dense anti-phase braided crimson & gold cosine waves! */
-        adv.en_tmr[1] = zp_subx ? 6 : 7;
-        zp_sy = 2; zp_sa = 0;    zp_sx = 0; fast_yuki_emit_b14(); /* phase 0 crimson snake */
-        zp_sy = 2; zp_sa = 0x80; zp_sx = 8; fast_yuki_emit_b14(); /* phase 8 gold snake (braids!) */
-        if ((zp_suby & 3) == 0) zp_tmp = 2;
+        /* Spell 2: DOUBLE-HELIX COSINE CANNON — blazing fast cannon-shot braided crimson & gold snakes! */
+        adv.en_tmr[1] = zp_subx ? 3 : 4;
+        zp_sy = 2; zp_sa = 0;    zp_sx = 0; fast_yuki_emit_b14(); /* phase 0 crimson cannon snake */
+        zp_sy = 2; zp_sa = 0x80; zp_sx = 8; fast_yuki_emit_b14(); /* phase 8 gold cannon snake */
+        if ((zp_suby & 3) == 0) zp_tmp = 1;
     } else {
         /* Spell 3: INTERLOCKING SHMUP ARCS — alternating crimson 5-orb & gold 4-star rings! */
         adv.en_tmr[1] = zp_subx ? 14 : 17;

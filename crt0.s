@@ -12319,6 +12319,11 @@ yuki_vyl_b14:
 yuki_vyh_b14:
 	.byte $00, $00, $01, $01, $01, $01, $01, $00, $00
 	.byte $00, $01, $01, $02, $02, $02, $01, $01, $00
+yuki_cvy_b14:
+	.byte 5, 2, 2       ; sy=2 (Double-Helix Cannon ~2.6 px/f!), sy=3/4 (Cosine Curtain ~1.1 px/f)
+yuki_cvx_b14:
+	.byte 0, $FF, 1     ; sy=2 drift 0, sy=3 drift -1, sy=4 drift +1
+
 ; High-visibility shmup bullet emitter (BANK14, 0 BSS):
 ; Linear mode (zp_sy = 0 slow or 1 med): zp_sx = idx9 (0..8 = W..S..E, ZERO upward shots!)
 ; Cosine-wave mode (zp_sy >= 2):         zp_sx = initial phase (0..15), zp_sy = 2(drift 0), 3(drift -1), 4(drift +1)
@@ -12391,7 +12396,6 @@ _fast_yuki_emit_b14:
 	sta YUKI_VYH,x
 	rts
 @ye_cos:
-	; Cosine-wave mode: DIR = $80, VXL = phase (0..15), VXH = drift (0/-1/+1), VY = +2.1 px/tick (~1.05 px/f)
 	lda #$80
 	sta YUKI_DIR,x
 	lda <_zp_sx
@@ -12399,21 +12403,10 @@ _fast_yuki_emit_b14:
 	sta YUKI_VXL,x
 	lda #$20
 	sta YUKI_VYL,x
-	lda #$02
+	ldy <_zp_sy
+	lda yuki_cvy_b14-2,y
 	sta YUKI_VYH,x
-	lda <_zp_sy
-	cmp #3
-	beq @ye_dl
-	cmp #4
-	beq @ye_dr
-	lda #0
-	beq @ye_stx
-@ye_dl:
-	lda #$FF            ; -1 px/tick leftward cosine ribbon
-	bne @ye_stx
-@ye_dr:
-	lda #$01            ; +1 px/tick rightward cosine ribbon
-@ye_stx:
+	lda yuki_cvx_b14-2,y
 	sta YUKI_VXH,x
 	rts
 

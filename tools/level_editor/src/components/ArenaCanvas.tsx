@@ -26,6 +26,12 @@ import {
   mirrorChar,
 } from '../model/Arena';
 import {
+  drawHorizSpringGuide,
+  drawPlatformJumpGuide,
+  drawPlatformJumpGuidePx,
+  drawUpSpringGuide,
+} from '../utils/jumpGuides';
+import {
   batBobOffset,
   buildSlimeYProfile,
   buildTerrainSlopeGrid,
@@ -1259,6 +1265,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           (y1 - y0 + 1) * cellPx - 2
         );
         ctx.restore();
+        if (sdef && (sdef.role === 'oneway' || sdef.role === 'bridge')) {
+          drawPlatformJumpGuide(ctx, x0, x1 - x0 + 1, y0, cellPx, zoom, widthPx);
+        }
       } else if (activeLayer === 'background' && activeTool !== 'eraser') {
         const sdef = getStampOrElement(selectedStampId, effectiveTheme);
         if (sdef) {
@@ -1291,6 +1300,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             ctx.restore();
           };
           drawGhost(hover.x, hover.y, '#79c0ff');
+          if (sdef.role === 'oneway' || sdef.role === 'bridge') {
+            drawPlatformJumpGuide(ctx, hover.x, Math.max(1, sdef.w), hover.y, cellPx, zoom, widthPx);
+          }
           if (symmetryX && !isAdv) {
             const mx = gridCols - sdef.w - hover.x;
             if (mx !== hover.x && mx >= 0 && mx + sdef.w <= gridCols) {
@@ -1311,6 +1323,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           (x1 - x0 + 1) * cellPx - 2,
           (y1 - y0 + 1) * cellPx - 2
         );
+        if (selectedTileChar === '-') {
+          drawPlatformJumpGuide(ctx, x0, x1 - x0 + 1, y0, cellPx, zoom, widthPx);
+        }
         if (symmetryX && !isAdv) {
           const mx0 = gridCols - 1 - x1;
           const mx1 = gridCols - 1 - x0;
@@ -1342,6 +1357,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.lineWidth = 1.5;
         ctx.strokeRect(gx + 1, gy + 1, cellPx * 2 - 2, cellPx * 2 - 2);
         ctx.restore();
+        if (selectedTileChar === 'S') {
+          drawUpSpringGuide(ctx, c0, r0, cellPx, zoom, widthPx);
+        } else if (selectedTileChar === '}') {
+          drawHorizSpringGuide(ctx, c0, r0, 1, cellPx, zoom, widthPx);
+        } else if (selectedTileChar === '{') {
+          drawHorizSpringGuide(ctx, c0, r0, -1, cellPx, zoom, widthPx);
+        }
       } else {
         const hx = hover.x * cellPx;
         const hy = (hover.y + ARENA_ROW_OFF) * cellPx;
@@ -1350,6 +1372,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         const w = activeLayer === 'spawns' ? cellPx * 2 : cellPx;
         const h = activeLayer === 'spawns' ? cellPx * 2 : cellPx;
         ctx.strokeRect(hx + 1, hy + 1, w - 2, h - 2);
+        if (activeLayer === 'terrain' && activeTool === 'brush' && selectedTileChar === '-') {
+          drawPlatformJumpGuide(ctx, hover.x, 1, hover.y, cellPx, zoom, widthPx);
+        }
 
         if (activeLayer === 'terrain' && symmetryX && !isAdv) {
           const mx = (gridCols - 1 - hover.x) * cellPx;
@@ -1442,6 +1467,118 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.fillText(lbl, lx + 5, ly + 12);
       }
       ctx.restore();
+
+      // Jump & Spring Height Guides for any springs or 1-way platforms in the selection (tracks live drag destination!)
+      const gdx =
+        boxMoveDelta && (boxMoveDelta.dx !== 0 || boxMoveDelta.dy !== 0)
+          ? Math.max(-bx0, Math.min(gridCols - 1 - bx1, boxMoveDelta.dx))
+          : 0;
+      const gdy =
+        boxMoveDelta && (boxMoveDelta.dx !== 0 || boxMoveDelta.dy !== 0)
+          ? Math.max(-by0, Math.min(gridRows - 1 - by1, boxMoveDelta.dy))
+          : 0;
+      for (let r = by0; r <= by1; r++) {
+        const rowStr = arena.rows[r] || '';
+        let runStart = -1;
+        for (let c = bx0; c <= bx1 + 1; c++) {
+          const ch = c <= bx1 ? rowStr[c] || '.' : '.';
+          if (ch === '-') {
+            if (runStart < 0) runStart = c;
+          } else {
+            if (runStart >= 0) {
+              drawPlatformJumpGuide(ctx, runStart + gdx, c - runStart, r + gdy, cellPx, zoom, widthPx);
+              runStart = -1;
+            }
+            if (ch === 'S' || ch === '}' || ch === '{') {
+              const nr = r + gdy;
+              const nc = c + gdx;
+              const sr0 = nr > 0 ? nr - 1 : 0;
+              const sc0 = nc + 1 < gridCols ? nc : Math.max(0, nc - 1);
+              if (ch === 'S') drawUpSpringGuide(ctx, sc0, sr0, cellPx, zoom, widthPx);
+              else if (ch === '}') drawHorizSpringGuide(ctx, sc0, sr0, 1, cellPx, zoom, widthPx);
+              else drawHorizSpringGuide(ctx, sc0, sr0, -1, cellPx, zoom, widthPx);
+            }
+          }
+        }
+      }
+      for (const st of arena.bg_stamps ?? []) {
+        const sdef = getStampOrElement(st.stamp, effectiveTheme);
+        if (
+          sdef &&
+          (sdef.role === 'oneway' || sdef.role === 'bridge') &&
+          isStampInBox(st, sdef, { x0: bx0, y0: by0, x1: bx1, y1: by1 })
+        ) {
+          drawPlatformJumpGuide(ctx, st.x + gdx, Math.max(1, sdef.w), st.y + gdy, cellPx, zoom, widthPx);
+        }
+      }
+    }
+
+    // Select-mode hover & moving-platform jump guides (instant reach preview when hovering a spring or 1-way platform)
+    if (activeTool === 'select' && !boxSelection) {
+      const activeHazIdx =
+        draggingAdv?.category === 'hazard'
+          ? draggingAdv.index
+          : selectedAdvTarget?.category === 'hazard'
+          ? selectedAdvTarget.index
+          : -1;
+      if (isAdv && activeHazIdx >= 0) {
+        const hz = (arena.adv_hazards ?? [])[activeHazIdx];
+        if (hz && (hz.kind === 4 || hz.kind === 5)) {
+          drawPlatformJumpGuidePx(ctx, hz.x * zoom, 24 * zoom, hz.y * zoom, zoom, widthPx);
+        }
+      } else if (hover) {
+        const hr = hover.y;
+        const hc = hover.x;
+        const ch = (arena.rows[hr] || '')[hc] || '.';
+        let sprHit: { ch: string; r: number; c: number } | null = null;
+        for (const [dr, dc] of [
+          [0, 0],
+          [1, 0],
+          [0, -1],
+          [1, -1],
+        ]) {
+          const rr = hr + dr;
+          const cc = hc + dc;
+          if (rr >= 0 && rr < gridRows && cc >= 0 && cc < gridCols) {
+            const c2 = (arena.rows[rr] || '')[cc] || '.';
+            if (c2 === 'S' || c2 === '}' || c2 === '{') {
+              const r0 = rr > 0 ? rr - 1 : 0;
+              const c0 = cc + 1 < gridCols ? cc : Math.max(0, cc - 1);
+              if (hr >= r0 && hr <= r0 + 1 && hc >= c0 && hc <= c0 + 1) {
+                sprHit = { ch: c2, r: r0, c: c0 };
+                break;
+              }
+            }
+          }
+        }
+        if (sprHit) {
+          if (sprHit.ch === 'S') drawUpSpringGuide(ctx, sprHit.c, sprHit.r, cellPx, zoom, widthPx);
+          else if (sprHit.ch === '}') drawHorizSpringGuide(ctx, sprHit.c, sprHit.r, 1, cellPx, zoom, widthPx);
+          else drawHorizSpringGuide(ctx, sprHit.c, sprHit.r, -1, cellPx, zoom, widthPx);
+        } else if (ch === '-') {
+          const rowStr = arena.rows[hr] || '';
+          let cL = hc;
+          let cR = hc;
+          while (cL > 0 && rowStr[cL - 1] === '-') cL--;
+          while (cR + 1 < gridCols && rowStr[cR + 1] === '-') cR++;
+          drawPlatformJumpGuide(ctx, cL, cR - cL + 1, hr, cellPx, zoom, widthPx);
+        } else {
+          for (const st of arena.bg_stamps ?? []) {
+            const sdef = getStampOrElement(st.stamp, effectiveTheme);
+            if (
+              sdef &&
+              (sdef.role === 'oneway' || sdef.role === 'bridge') &&
+              hc >= st.x &&
+              hc < st.x + Math.max(1, sdef.w) &&
+              hr >= st.y &&
+              hr < st.y + Math.max(1, sdef.h)
+            ) {
+              drawPlatformJumpGuide(ctx, st.x, Math.max(1, sdef.w), st.y, cellPx, zoom, widthPx);
+              break;
+            }
+          }
+        }
+      }
     }
 
     // Ground Raise/Lower column selection overlay
@@ -1497,11 +1634,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     rectStart,
     activeLayer,
     activeTool,
+    selectedTileChar,
     selectedStampId,
     selectedStampPal,
     selectedSlot,
     selectedAdvEntity,
     selectedAdvTarget,
+    draggingAdv,
     hoverSelect,
     slopeGrid,
     groundSelection,

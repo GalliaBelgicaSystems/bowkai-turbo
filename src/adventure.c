@@ -228,7 +228,7 @@ static void adv_step_player(void) {
             c1 = (unsigned char)((py + PLR_H - ARENA_Y_TOP) >> 3);
             c2 = (unsigned char)((adv.px + 6) >> 3);
             t = (c1 < adv.rows && c2 < adv.cols) ? arena_map[adv_row_off_b1(c1) + c2] : 0;
-            adv_on_ice = (unsigned char)(t == TILE_ICE || (t >= 0xB4 && t < 0xBC));
+            adv_on_ice = (unsigned char)(t == TILE_ICE || (t >= 0xB4 && t < 0xBE));
         } else {
             adv_on_ice = 0;
         }

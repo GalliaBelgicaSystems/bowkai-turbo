@@ -4700,7 +4700,7 @@
         },
         {
           "id": "ice_top_block",
-          "name": "Ice-Top Block (2x2)",
+          "name": "Ice-Top Block (2x2 \u00b7 Slippery)",
           "w": 2,
           "h": 2,
           "defaultPal": 1,

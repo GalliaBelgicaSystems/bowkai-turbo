@@ -822,10 +822,10 @@ adv_pup_done: ;
                                                   : ((zp_i >= 2) ? 4 : (unsigned char)(2 + zp_i));
                             zp_sy = (unsigned char)(p_py[0] + 7);
                             zp_sy = (zp_sy > (unsigned char)(zp_py + 16)) ? (unsigned char)(zp_sy - zp_py) : 16;
-                            while (zp_sx > 20 || zp_sy > 20 || (unsigned char)(zp_sx + zp_sy) > 30) {
+                            while (zp_sx > 17 || zp_sy > 17 || (unsigned char)(zp_sx + zp_sy) > 25) {
                                 zp_sx >>= 1; zp_sy >>= 1;
                             }
-                            if (zp_sx <= 13 && zp_sy <= 13 && (unsigned char)(zp_sx + zp_sy) <= 20) {
+                            if (zp_sx <= 11 && zp_sy <= 11 && (unsigned char)(zp_sx + zp_sy) <= 17) {
                                 zp_sx = (unsigned char)(zp_sx + ((zp_sx + 1) >> 1));
                                 zp_sy = (unsigned char)(zp_sy + ((zp_sy + 1) >> 1));
                             }

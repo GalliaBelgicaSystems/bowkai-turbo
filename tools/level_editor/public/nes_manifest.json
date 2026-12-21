@@ -5404,6 +5404,60 @@
           ]
         },
         {
+          "id": "ceiling_slope_l",
+          "name": "ceiling slope /",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_l",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              25
+            ],
+            [
+              1,
+              0,
+              26
+            ],
+            [
+              0,
+              1,
+              26
+            ]
+          ]
+        },
+        {
+          "id": "ceiling_slope_r",
+          "name": "ceiling slope \\",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_r",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              27
+            ],
+            [
+              1,
+              0,
+              25
+            ],
+            [
+              1,
+              1,
+              27
+            ]
+          ]
+        },
+        {
           "id": "floor_corner",
           "name": "floor corner",
           "w": 1,
@@ -7128,6 +7182,60 @@
           ]
         },
         {
+          "id": "ceiling_slope_l",
+          "name": "ceiling slope /",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_l",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              25
+            ],
+            [
+              1,
+              0,
+              26
+            ],
+            [
+              0,
+              1,
+              26
+            ]
+          ]
+        },
+        {
+          "id": "ceiling_slope_r",
+          "name": "ceiling slope \\",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_r",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              27
+            ],
+            [
+              1,
+              0,
+              25
+            ],
+            [
+              1,
+              1,
+              27
+            ]
+          ]
+        },
+        {
           "id": "floor_corner",
           "name": "floor corner",
           "w": 1,
@@ -8846,6 +8954,60 @@
               1,
               1,
               142
+            ]
+          ]
+        },
+        {
+          "id": "ceiling_slope_l",
+          "name": "ceiling slope /",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_l",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              25
+            ],
+            [
+              1,
+              0,
+              26
+            ],
+            [
+              0,
+              1,
+              26
+            ]
+          ]
+        },
+        {
+          "id": "ceiling_slope_r",
+          "name": "ceiling slope \\",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_r",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              27
+            ],
+            [
+              1,
+              0,
+              25
+            ],
+            [
+              1,
+              1,
+              27
             ]
           ]
         },
@@ -10698,6 +10860,60 @@
               1,
               1,
               142
+            ]
+          ]
+        },
+        {
+          "id": "ceiling_slope_l",
+          "name": "Turf Ceil Slope /",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_l",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              25
+            ],
+            [
+              1,
+              0,
+              26
+            ],
+            [
+              0,
+              1,
+              26
+            ]
+          ]
+        },
+        {
+          "id": "ceiling_slope_r",
+          "name": "Turf Ceil Slope \\",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_r",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              27
+            ],
+            [
+              1,
+              0,
+              25
+            ],
+            [
+              1,
+              1,
+              27
             ]
           ]
         },
@@ -12857,6 +13073,60 @@
               1,
               1,
               142
+            ]
+          ]
+        },
+        {
+          "id": "ceiling_slope_l",
+          "name": "Turf Ceil Slope /",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_l",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              25
+            ],
+            [
+              1,
+              0,
+              26
+            ],
+            [
+              0,
+              1,
+              26
+            ]
+          ]
+        },
+        {
+          "id": "ceiling_slope_r",
+          "name": "Turf Ceil Slope \\",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_r",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              27
+            ],
+            [
+              1,
+              0,
+              25
+            ],
+            [
+              1,
+              1,
+              27
             ]
           ]
         },

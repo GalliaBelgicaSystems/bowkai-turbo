@@ -142,15 +142,16 @@ static void adv_prism_slope_b9(void) {
     if (sr >= adv.rows || sc >= adv.cols) return;
     if (sc == zp_sx && sr == zp_sy) return;
     st = arena_map[ADV_ROW_OFF(sr, adv.rows, adv.cols) + sc];
-    if (st < adv_rbounds[2] || st >= adv_rbounds[4]) return;
     vx = a_vx[i];
     vy = a_vy[i];
-    if (st < adv_rbounds[3]) {
+    if (st == TILE_CEIL_SLOPE_L || (st >= adv_rbounds[2] && st < adv_rbounds[3])) {
         nvx = (signed char)(-vy);
         nvy = (signed char)(-vx);
-    } else {
+    } else if (st == TILE_CEIL_SLOPE_R || (st >= adv_rbounds[3] && st < adv_rbounds[4])) {
         nvx = vy;
         nvy = vx;
+    } else {
+        return;
     }
     if (nvx == vx && nvy == vy) return;
     a_bounce[i]--;
@@ -158,6 +159,13 @@ static void adv_prism_slope_b9(void) {
     a_vy[i] = nvy;
     ax = ((unsigned int)sc << 3) + 4;
     ay = (unsigned int)ARENA_Y_TOP + ((unsigned int)sr << 3) + 4;
+    if (st == TILE_CEIL_SLOPE_L || st == TILE_CEIL_SLOPE_R) {
+        /* Exit the COL_SOLID ceiling slope tile immediately along (nvx, nvy) so next frame doesn't wall-bounce */
+        if (nvx > 0) ax = ((unsigned int)sc << 3) + 8;
+        else if (nvx < 0 && sc > 0) ax = ((unsigned int)sc << 3) - 1;
+        if (nvy > 0) ay = (unsigned int)ARENA_Y_TOP + ((unsigned int)sr << 3) + 8;
+        else if (nvy < 0 && sr > 0) ay = (unsigned int)ARENA_Y_TOP + ((unsigned int)sr << 3) - 1;
+    }
     adv_ax[i] = ax;
     adv_ay[i] = ay;
     a_subx[i] = 0;

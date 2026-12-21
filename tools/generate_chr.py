@@ -5609,6 +5609,15 @@ def build_chr():
     except Exception as _de:
         print(f"Warning: could not patch drill switch tiles: {_de}")
 
+    # Patch 90-deg Rotated Ceiling Slopes (0x19/0x1A/0x1B) into all custom biome banks
+    try:
+        import build_ceiling_slope_tiles as _bcs
+        _chr_cs = bytearray(chr_data)
+        _bcs.patch_chr_bytes(_chr_cs)
+        chr_data = bytes(_chr_cs)
+    except Exception as _cse:
+        print(f"Warning: could not patch ceiling slope tiles: {_cse}")
+
     # Patch Bank 58 Drill-Switch & Wall-Jump Background Tutorial Signs
     try:
         import build_drill_tutorial_tiles as _bdt

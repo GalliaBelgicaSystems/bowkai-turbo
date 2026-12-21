@@ -104,6 +104,10 @@
 #define TILE_SAND_FILL   0x1E
 #define TILE_ICICLE_DN   0x1F
 
+/* Custom-CHR 90-deg Ceiling Slopes (all COL_SOLID=4 in adv_col_lut; 90-deg Prism mirrors in BANK9) */
+#define TILE_CEIL_FILL    0x19
+#define TILE_CEIL_SLOPE_L 0x1A  /* ◤ top-left filled, diagonal '/' */
+#define TILE_CEIL_SLOPE_R 0x1B  /* ◥ top-right filled, diagonal '\' */
 /* Custom-CHR Wall-Embedded Drill Switch & Locked Shrine Door (all COL_SOLID=4 in adv_col_lut) */
 #define TILE_DRILL_SW_ON 0x1C
 #define TILE_DRILL_SW    0x1D

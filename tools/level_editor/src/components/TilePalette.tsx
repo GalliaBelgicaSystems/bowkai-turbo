@@ -242,6 +242,23 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
             <option value="2">P2</option>
             <option value="3">P3</option>
           </select>
+          {['el:upward_slope', 'el:downward_slope', 'el:ceiling_slope_l', 'el:ceiling_slope_r'].includes(selectedStampId) && (
+            <button
+              type="button"
+              className="btn-mini"
+              style={{ whiteSpace: 'nowrap', borderColor: '#c4b5fd', color: '#ddd6fe' }}
+              title="Rotate selected slope 90° clockwise (shortcut: R)"
+              onClick={() => {
+                const order = ['el:upward_slope', 'el:downward_slope', 'el:ceiling_slope_l', 'el:ceiling_slope_r'];
+                const idx = order.indexOf(selectedStampId);
+                const nextId = order[(idx + 1) % order.length];
+                const el = customElements.find((c) => `el:${c.id}` === nextId);
+                if (el) onSelectStamp(nextId, el.defaultPal);
+              }}
+            >
+              ↻ 90° (R)
+            </button>
+          )}
         </div>
 
         <div className="palette-scroll">

@@ -1359,7 +1359,7 @@ def simulate_adventure_stage(stage_data: dict):
             cells = sdef["cells"]
         for dx, dy, tidx in cells:
             rr, cc = y0 + dy, x0 + dx
-            cell_fg = False if is_bg_decor else (is_custom_el and int(tidx) >= 0x60)
+            cell_fg = False if is_bg_decor else (is_custom_el and (int(tidx) >= 0x60 or int(tidx) in (0x19, 0x1A, 0x1B)))
             if 0 <= rr < nrows and 0 <= cc < ncols and (cell_fg or amap[rr][cc] == TILE_EMPTY):
                 amap[rr][cc] = tidx
                 set_pal(rr, cc, pal)
@@ -2398,7 +2398,7 @@ def simulate_multiplayer_arena(arena_data: dict, mode: str = "multiplayer"):
             cells = sdef["cells"]
         for dx, dy, tidx in cells:
             rr, cc = y0 + dy, x0 + dx
-            cell_fg = is_custom_el and (0x60 <= int(tidx) < b_ladder_mp)
+            cell_fg = is_custom_el and ((0x60 <= int(tidx) < b_ladder_mp) or int(tidx) in (0x19, 0x1A, 0x1B))
             if 0 <= rr < nrows and 0 <= cc < ncols and (cell_fg or amap[rr][cc] == TILE_EMPTY):
                 amap[rr][cc] = tidx
                 set_pal(rr, cc, pal)

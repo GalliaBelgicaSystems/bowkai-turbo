@@ -733,7 +733,7 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                                 raise ValueError(
                                     f"Custom decor element {sid!r} in {req_theme!r} uses interactive tile 0x{ti:02X} (0x0B..0x1F); relocate to a safe decor slot!"
                                 )
-                            fg_bit = 0 if is_bg_decor else (0x80 if (is_custom_el and ti >= 0x60) else 0)
+                            fg_bit = 0 if is_bg_decor else (0x80 if (is_custom_el and (ti >= 0x60 or ti in (0x19, 0x1A, 0x1B))) else 0)
                             # Background decor does not overwrite already-placed foreground solid/oneway/hazard/slope/ladder cells
                             prev = grid[cy][cx]
                             if not fg_bit and prev is not None and (prev[1] & 0x80):

@@ -1723,7 +1723,21 @@ export const App: React.FC = () => {
         setGroundSelection(null);
       } else if (k === 'b') setActiveTool('brush');
       else if (k === 'e') setActiveTool('eraser');
-      else if (k === 'r') setActiveTool('rect');
+      else if (k === 'r') {
+        const slopeOrder = ['el:upward_slope', 'el:downward_slope', 'el:ceiling_slope_l', 'el:ceiling_slope_r'];
+        const sIdx = activeLayer === 'background' ? slopeOrder.indexOf(selectedStampId) : -1;
+        if (sIdx >= 0) {
+          e.preventDefault();
+          const nextId = slopeOrder[(sIdx + 1) % slopeOrder.length];
+          const nextDef = getStampOrElement(nextId, getEffectiveTheme(arena));
+          if (nextDef) {
+            setSelectedStampId(nextId);
+            setSelectedStampPal(nextDef.defaultPal);
+          }
+        } else {
+          setActiveTool('rect');
+        }
+      }
       else if (k === 'g') setActiveTool('fill');
       else if (k === 'i') setActiveTool('eyedropper');
       else if (k === 'h') setActiveTool('ground');
@@ -1743,6 +1757,8 @@ export const App: React.FC = () => {
     activeTab,
     activeTool,
     activeLayer,
+    selectedStampId,
+    arena,
     editorMode,
     showEntities,
     hoverPos,

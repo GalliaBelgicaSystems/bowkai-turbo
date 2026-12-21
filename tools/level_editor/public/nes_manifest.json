@@ -5171,7 +5171,7 @@
         ],
         [
           17,
-          1,
+          33,
           28,
           48
         ],
@@ -5268,7 +5268,7 @@
           "name": "Slippery Ice (2x2)",
           "w": 2,
           "h": 2,
-          "defaultPal": 0,
+          "defaultPal": 1,
           "role": "solid",
           "parallax": false,
           "coreTarget": null,

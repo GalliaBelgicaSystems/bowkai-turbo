@@ -38,7 +38,7 @@ BANK_IDX = 51
 DEFAULT_SKY = "0x11"
 PALETTES = [
     ["0x11", "0x01", "0x21", "0x30"],  # Pal 0: Midnight HUD, Clouds, Jagged Alps, Pine Forest, Frozen Lake, Snow Village, Frosted Sakura
-    ["0x11", "0x01", "0x1C", "0x30"],  # Pal 1: Dripping Snow Top, 16x16 Faceted Crystal Ice Blocks, Slippery Ice, Slopes
+    ["0x11", "0x21", "0x1C", "0x30"],  # Pal 1: Unified Ice Terrain — 0=sky seam, 1=light blue (slippery ice), 2=glacial teal (crystal blocks), 3=snow white!
     ["0x11", "0x0F", "0x16", "0x30"],  # Pal 2: High-Contrast Crimson 8x16 Danger Spikes & Famicom Springboard
     ["0x11", "0x0F", "0x21", "0x30"],  # Pal 3: Frosty Stage 1-3 Sprites (2x2 Cobble Bricks, 1-Way Decks, Crumble, Ladders, Torii)
 ]
@@ -159,38 +159,37 @@ def build_tiles() -> dict[int, bytes]:
 
     # ------------------------------------------------------------------
     # 0x60..0x63: Thick Organic Dripping Snow-Capped Crystal Ice Top (Pal 1)
-    #   Pure white snow drift (3) with dripping icicle lobes over faceted
-    #   glacial-teal crystal ice block (2) & midnight navy outline/seams (1).
+    #   Pal 1 = [0=sky/dark seam, 1=light-blue slippery ice, 2=glacial teal, 3=snow white]
     # ------------------------------------------------------------------
     g_top0 = [
         "33333333",
         "33333333",
         "33333333",
-        "13323332",
-        "13222322",
-        "12232222",
-        "12222223",
-        "12222222",
+        ".3323332",
+        ".3222322",
+        ".2232222",
+        ".2222223",
+        ".2222222",
     ]
     g_top1 = [
         "33333333",
         "33333333",
         "33333333",
-        "33233331",
-        "22223321",
-        "22322221",
-        "22222221",
-        "22223221",
+        "3323333.",
+        "2222332.",
+        "2232222.",
+        "2222222.",
+        "2222322.",
     ]
     g_cor_l = [
         ".3333333",
         "33333333",
         "33333333",
-        "13323332",
-        "13222322",
-        "12232222",
-        "12222222",
-        "12222222",
+        ".3323332",
+        ".3222322",
+        ".2232222",
+        ".2222222",
+        ".2222222",
     ]
     g_cor_r = flip_h(g_cor_l)
     tiles[0x60] = parse_tile(g_top0)
@@ -205,54 +204,54 @@ def build_tiles() -> dict[int, bytes]:
     #   0x68 = single-column crystal pillar accent.
     # ------------------------------------------------------------------
     ice_tl = [
-        "11111111",
-        "13333333",
-        "13222222",
-        "13232222",
-        "12222222",
-        "12222322",
-        "12222222",
-        "12222222",
+        "........",
+        ".3333333",
+        ".3222222",
+        ".3232222",
+        ".2222222",
+        ".2222322",
+        ".2222222",
+        ".2222222",
     ]
     ice_tr = [
-        "11111111",
-        "33333321",
-        "22222221",
-        "22223221",
-        "22222221",
-        "22322221",
-        "22222221",
-        "22222221",
+        "........",
+        "3333332.",
+        "2222222.",
+        "2222322.",
+        "2222222.",
+        "2232222.",
+        "2222222.",
+        "2222222.",
     ]
     ice_bl = [
-        "12222222",
-        "12222222",
-        "12232222",
-        "12222222",
-        "12222232",
-        "12222222",
-        "12222222",
-        "11111111",
+        ".2222222",
+        ".2222222",
+        ".2232222",
+        ".2222222",
+        ".2222232",
+        ".2222222",
+        ".2222222",
+        "........",
     ]
     ice_br = [
-        "22222221",
-        "22223221",
-        "22222221",
-        "22222221",
-        "22232221",
-        "22222221",
-        "22222211",
-        "11111111",
+        "2222222.",
+        "2222322.",
+        "2222222.",
+        "2222222.",
+        "2223222.",
+        "2222222.",
+        "222222..",
+        "........",
     ]
     ice_pillar = [
-        "13333321",
-        "13222221",
-        "12232221",
-        "12222221",
-        "12223221",
-        "12222221",
-        "12322221",
-        "11111111",
+        ".333332.",
+        ".322222.",
+        ".223222.",
+        ".222222.",
+        ".222322.",
+        ".222222.",
+        ".232222.",
+        "........",
     ]
     tiles[0x64] = parse_tile(ice_tl)
     tiles[0x65] = parse_tile(ice_tr)
@@ -332,8 +331,8 @@ def build_tiles() -> dict[int, bytes]:
         "....3322",
         "...33232",
         "..332222",
-        ".3322221",
-        "33222211",
+        ".332222.",
+        "332222..",
     ]
     slope_dn = flip_h(slope_up)
     tiles[0x8D] = parse_tile(slope_up)
@@ -342,21 +341,21 @@ def build_tiles() -> dict[int, bytes]:
     # ------------------------------------------------------------------
     # 0x0B..0x0C, 0x0E, 0x17: Ice-Styled Mechanics Tiles
     #   0x0B/0x0C: Left/Right wall spikes (Pal 2)
-    #   0x0E: Glossy Slippery Mirror Ice Block (Pal 1)
+    #   0x0E: Glossy Slippery Mirror Ice Block (Pal 1: 1=light blue, 3=white!)
     #   0x17: Frozen Ice Vortex Sparkle tile behind OAM Portal Vortex (Pal 0)
     # ------------------------------------------------------------------
     tiles[0x0B] = parse_tile(rot_ccw(spike_up_1))
     tiles[0x0C] = parse_tile(rot_cw(spike_up_1))
 
     glossy_ice = [
-        "11111111",
-        "12332231",
-        "13322331",
-        "13223321",
-        "12233221",
-        "12332231",
-        "13322321",
-        "11111111",
+        "........",
+        ".133113.",
+        ".331133.",
+        ".311331.",
+        ".113311.",
+        ".133113.",
+        ".331131.",
+        "........",
     ]
     portal_bg = [
         "..3..2..",
@@ -582,52 +581,53 @@ def build_tiles() -> dict[int, bytes]:
 
     # ------------------------------------------------------------------
     # 0xB4..0xBD: Dedicated Solid / Slippery 2x2 Ice Blocks (Bank 51)
-    #   - 0xB4..0xB7: Slippery Ice (2x2, Pal 0) -> SOLID + SLIPPERY!
-    #                 Bright azure mirror-ice cube with bold diagonal white sheen.
+    #   Unified Pal 1 = [0=sky/dark seam, 1=light blue (0x21), 2=glacial teal (0x1C), 3=snow white (0x30)]!
+    #   - 0xB4..0xB7: Slippery Ice (2x2, Pal 1) -> SOLID + SLIPPERY!
+    #                 Bright light-blue mirror-ice cube with bold diagonal white sheen.
     #   - 0xB8..0xBB: Frozen Lake (2x2, Pal 0) -> SOLID + SLIPPERY!
     #                 Gleaming white-topped frozen lake surface with ice floes.
-    #   - 0xBC..0xBD: Ice-Top Cap (TL/TR, Pal 1) -> pairs with 0x66/0x67 for
-    #                 solid 2x2 Ice-Top Block (distinct from fluffy snow 0x60/0x61).
+    #   - 0xBC..0xBD: Ice-Top Cap (TL/TR, Pal 1) -> light-blue slippery ice top half
+    #                 over glacial-teal crystal bottom (0x66/0x67) — zero attribute clashes!
     # ------------------------------------------------------------------
     slip_tl = [
-        "11111111",
-        "13333333",
-        "13222332",
-        "13223322",
-        "13233222",
-        "12332222",
-        "12322222",
-        "12222223",
+        "........",
+        ".3333333",
+        ".3111331",
+        ".3113311",
+        ".3133111",
+        ".1331111",
+        ".1311111",
+        ".1111113",
     ]
     slip_tr = [
-        "11111111",
-        "33333321",
-        "22233221",
-        "22332221",
-        "23322231",
-        "33222331",
-        "32223321",
-        "22233221",
+        "........",
+        "3333331.",
+        "1113311.",
+        "1133111.",
+        "1331113.",
+        "3311133.",
+        "3111331.",
+        "1113311.",
     ]
     slip_bl = [
-        "12222233",
-        "12222332",
-        "12223322",
-        "12233222",
-        "12332222",
-        "12322222",
-        "12222222",
-        "11111111",
+        ".1111133",
+        ".1111331",
+        ".1113311",
+        ".1133111",
+        ".1331111",
+        ".1311111",
+        ".1111111",
+        "........",
     ]
     slip_br = [
-        "22332221",
-        "23322221",
-        "33222221",
-        "32222221",
-        "22223221",
-        "22232221",
-        "22222211",
-        "11111111",
+        "1133111.",
+        "1331111.",
+        "3311111.",
+        "3111111.",
+        "1111311.",
+        "1113111.",
+        "111111..",
+        "........",
     ]
     tiles[0xB4] = parse_tile(slip_tl)
     tiles[0xB5] = parse_tile(slip_tr)
@@ -640,24 +640,24 @@ def build_tiles() -> dict[int, bytes]:
     tiles[0xBB] = parse_tile(lake_body_b)
 
     ice_cap_tl = [
-        "11111111",
-        "13333333",
-        "13222332",
-        "13223322",
-        "13233222",
-        "12332222",
-        "12322222",
-        "11111111",
+        "........",
+        ".3333333",
+        ".3111331",
+        ".3113311",
+        ".3133111",
+        ".1331111",
+        ".1311111",
+        "........",
     ]
     ice_cap_tr = [
-        "11111111",
-        "33333321",
-        "22233221",
-        "22332221",
-        "23322231",
-        "33222331",
-        "32223321",
-        "11111111",
+        "........",
+        "3333331.",
+        "1113311.",
+        "1133111.",
+        "1331113.",
+        "3311133.",
+        "3111331.",
+        "........",
     ]
     tiles[0xBC] = parse_tile(ice_cap_tl)
     tiles[0xBD] = parse_tile(ice_cap_tr)
@@ -863,7 +863,7 @@ def main() -> None:
             "cells": [[0, 0, 0xBC], [1, 0, 0xBD], [0, 1, 0x66], [1, 1, 0x67]],
         },
         {
-            "id": "ice_slippery_block", "name": "Slippery Ice (2x2)", "w": 2, "h": 2, "defaultPal": 0,
+            "id": "ice_slippery_block", "name": "Slippery Ice (2x2)", "w": 2, "h": 2, "defaultPal": 1,
             "role": "solid", "parallax": False, "coreTarget": None,
             "cells": [[0, 0, 0xB4], [1, 0, 0xB5], [0, 1, 0xB6], [1, 1, 0xB7]],
         },

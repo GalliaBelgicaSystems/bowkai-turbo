@@ -4625,7 +4625,7 @@
         ],
         [
           "0x11",
-          "0x01",
+          "0x21",
           "0x1C",
           "0x30"
         ],
@@ -4735,7 +4735,7 @@
           "name": "Slippery Ice (2x2)",
           "w": 2,
           "h": 2,
-          "defaultPal": 0,
+          "defaultPal": 1,
           "role": "solid",
           "parallax": false,
           "coreTarget": null,

@@ -592,21 +592,21 @@ static const unsigned char adv_bg_pals[ADV_STAGE_COUNT][16] = {
         0x11, 0x01, 0x1C, 0x30,
         0x11, 0x0F, 0x27, 0x30
     },
-    {   /* Stage 4: Ice Biome I — Arctic Indigo Dusk (sky 0x02; Pal0=HUD/Alps/lake/frosted Sakura, Pal1=snow+crystal ice+slopes, Pal2=8x16 crimson spikes & springs, Pal3=frosty Stage 1-3 bricks/1-way decks/crumble/ladders) */
+    {   /* Stage 4: Ice Biome I — Arctic Indigo Dusk (sky 0x02; Pal0=HUD/Alps/lake/frosted Sakura, Pal1=snow+teal crystal+light-blue slippery ice, Pal2=8x16 crimson spikes & springs, Pal3=frosty Stage 1-3 bricks/1-way decks/crumble/ladders) */
         0x02, 0x01, 0x21, 0x30,
-        0x02, 0x01, 0x1C, 0x30,
+        0x02, 0x21, 0x1C, 0x30,
         0x02, 0x0F, 0x16, 0x30,
         0x02, 0x0F, 0x21, 0x30
     },
-    {   /* Stage 5: Ice Biome II — Glacial Winter Day (sky 0x11; Pal0=HUD/Alps/lake/pines/frosted Sakura, Pal1=snow+crystal ice+slopes, Pal2=8x16 crimson spikes & springs, Pal3=frosty Stage 1-3 bricks/1-way decks/crumble/ladders) */
+    {   /* Stage 5: Ice Biome II — Glacial Winter Day (sky 0x11; Pal0=HUD/Alps/lake/pines/frosted Sakura, Pal1=snow+teal crystal+light-blue slippery ice, Pal2=8x16 crimson spikes & springs, Pal3=frosty Stage 1-3 bricks/1-way decks/crumble/ladders) */
         0x11, 0x01, 0x21, 0x30,
-        0x11, 0x01, 0x1C, 0x30,
+        0x11, 0x21, 0x1C, 0x30,
         0x11, 0x0F, 0x16, 0x30,
         0x11, 0x0F, 0x21, 0x30
     },
-    {   /* Stage 6: Ice Biome III — High Alpine Snow Sky (sky 0x21; Pal0=Alps/clouds/frosted Sakura w/ 0x11 shadow, Pal1=snow+crystal ice+slopes, Pal2=8x16 crimson spikes & springs, Pal3=frosty Stage 1-3 bricks/1-way decks/crumble/ladders w/ 0x11 alpine frost) */
+    {   /* Stage 6: Ice Biome III — High Alpine Snow Sky (sky 0x21; Pal0=Alps/clouds/frosted Sakura w/ 0x11 shadow, Pal1=snow+teal crystal+alpine-blue slippery ice, Pal2=8x16 crimson spikes & springs, Pal3=frosty Stage 1-3 bricks/1-way decks/crumble/ladders w/ 0x11 alpine frost) */
         0x21, 0x01, 0x11, 0x30,
-        0x21, 0x01, 0x1C, 0x30,
+        0x21, 0x11, 0x1C, 0x30,
         0x21, 0x0F, 0x16, 0x30,
         0x21, 0x0F, 0x11, 0x30
     },

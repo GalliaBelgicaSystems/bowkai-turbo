@@ -348,44 +348,10 @@ void adv_step_ninjas_b6(void) {
     cam0 = adv.cam_x;
     n_tall = (adv.rows > 26);
 
-    /* Blue Ice Oni miniboss (EN_ONI = 7): patrols & guards [en_minx, en_maxx],
-       charges faster when player approaches on same deck, hurts on 32x32 contact (no 1-hit stomp). */
-    for (i = 0; i < MAX_ADV_ENEMIES; i++) {
-        if (adv.en_type[i] != EN_ONI) continue;
-        ex = adv.en_x[i];
-        ey = adv.en_y[i];
-        if ((unsigned int)(ex + 32 - cam0) >= 312) continue;
-        if (n_tall && (unsigned int)(ey + 32 - adv.cam_y) >= 288) continue;
-        if (adv.en_tmr[i] > 0) adv.en_tmr[i]--;
-        if (adv.en_tmr[i] <= 10) {
-            vx = adv.en_vx[i];
-            if (vx == 0) vx = -1;
-            if (ABS_DIFF16_LT(adv.py + 8, ey + 16, 40) && ABS_DIFF16_LT(adv.px + 6, ex + 16, 96)) {
-                vx = (adv.px + 6 < ex + 16) ? -1 : 1;
-                adv.en_vx[i] = vx;
-                if (vx < 0) {
-                    if (ex > adv.en_minx[i]) ex--;
-                } else {
-                    if (ex < adv.en_maxx[i]) ex++;
-                }
-                adv.en_x[i] = ex;
-            } else if ((frame_cnt & 1) == 0) {
-                if (vx < 0) {
-                    if (ex > adv.en_minx[i]) ex--;
-                    else adv.en_vx[i] = 1;
-                } else {
-                    if (ex < adv.en_maxx[i]) ex++;
-                    else adv.en_vx[i] = -1;
-                }
-                adv.en_x[i] = ex;
-            }
-        }
-        if (p_alive[0] &&
-            (unsigned int)(adv.px + 7 - ex) < 35 &&
-            (unsigned int)(adv.py + 12 - ey) < 44) {
-            bank_hurt_player(0);
-        }
-    }
+    /* Blue Ice Oni miniboss (EN_ONI = 7): BOSS_ONI-style AI in BANK14 (2.9KB free, zero FIXED cost). */
+    zp_sa = 0x3C;
+    bank_adv_geysers_b14();
+    zp_sa = 0;
 
     if ((frame_cnt & 7) == 0) {
         for (i = 0; i < MAX_ADV_ENEMIES; i++) {

@@ -7,6 +7,7 @@
    with SELECT. Compiled into BANK9/RODATA9/ADV_BSS (~4 KB free). */
 
 extern void __fastcall__ fast_adv_hud_b9(void);
+extern void __fastcall__ fast_adv_oni_oam_b9(void);
 
 static void adv_arr_sync_b9(void) {
     zp_i = adv_arr_sel;
@@ -183,54 +184,6 @@ static void adv_prism_slope_b9(void) {
     zp_tmp = 1;
 }
 
-static const unsigned char oni_lut_b9[2][16] = {
-    /* Pose 0: Walk 1 (club up on shoulder, facing right; 0xFF = empty corner) */
-    { 0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67,
-      0x68, 0x69, 0x6A, 0x6B, 0xFF, 0x6C, 0x6D, 0x6E },
-    /* Pose 1: Walk 2 / Club Swing (club swung forward, facing right) */
-    { 0x6F, 0xE0, 0xE1, 0xFF, 0xE2, 0xE3, 0xE4, 0xE5,
-      0xE6, 0xE7, 0xE8, 0xE9, 0xEA, 0xC0, 0xC1, 0xC2 }
-};
-
-/* Render 32x32 Blue Ice Oni Minibosses (EN_ONI = 7) in BANK9 (replaces zero PRG2 bytes). */
-static void adv_oni_oam_b9(void) {
-    unsigned char k, r, c, tile, attr, flip, pose, pal;
-    unsigned int dx, dy, tx, ty;
-    const unsigned char *lut;
-    for (k = 0; k < MAX_ADV_ENEMIES; k++) {
-        if (adv.en_type[k] != EN_ONI) continue;
-        dx = adv.en_x[k] + 32 - adv.cam_x;
-        if (dx >= 288) continue;
-        dy = adv.en_y[k] + 32 - adv.cam_y;
-        if (dy >= 272) continue;
-        flip = (adv.en_vx[k] < 0) ? OAM_FLIP_H : 0;
-        pal = (adv.en_tmr[k] > 0 && (frame_cnt & 2)) ? 3 : 1;
-        attr = (unsigned char)(pal | flip);
-        /* Faster club-swing cadence when charging player, heavy stomp on patrol */
-        pose = (ABS_DIFF16_LT(adv.px + 6, adv.en_x[k] + 16, 96) &&
-                ABS_DIFF16_LT(adv.py + 8, adv.en_y[k] + 16, 40))
-               ? ((frame_cnt >> 3) & 1)
-               : ((frame_cnt >> 4) & 1);
-        lut = oni_lut_b9[pose];
-        for (r = 0; r < 4; r++) {
-            ty = dy + ((unsigned int)r << 3);
-            if (ty < 55 || ty >= 264) continue; /* clip behind 2-row Midnight HUD (y < 23) */
-            zp_sy = (unsigned char)(ty - 32);
-            for (c = 0; c < 4; c++) {
-                tile = lut[(unsigned char)((r << 2) | c)];
-                if (tile == 0xFF) continue;
-                if (spr_idx >= 248) return;
-                tx = dx + ((unsigned int)(flip ? (unsigned char)(3 - c) : c) << 3);
-                if (tx < 32 || tx >= 280) continue;
-                zp_sx = (unsigned char)(tx - 32);
-                zp_st = tile;
-                zp_sa = attr;
-                fast_spr();
-            }
-        }
-    }
-}
-
 /* Post-load CHR & Ice-Blue Sprite Palette hook called from adv_load_stage_b2 (BANK2). */
 static void adv_oni_postload_b9(void) {
     unsigned char c;
@@ -253,7 +206,7 @@ void __fastcall__ adv_b9_dispatch(unsigned char fn) {
     else if (fn == 1) adv_arr_add_b9();
     else if (fn == 2) adv_arr_cycle_b9();
     else if (fn == 3) adv_arr_consume_b9();
-    else if (fn == 5) { fast_adv_pup_oam_b9(); adv_oni_oam_b9(); }
+    else if (fn == 5) { fast_adv_pup_oam_b9(); fast_adv_oni_oam_b9(); }
     else if (fn == 6) adv_prism_slope_b9();
     else if (fn == 7) adv_oni_postload_b9();
     else              fast_adv_hud_b9();

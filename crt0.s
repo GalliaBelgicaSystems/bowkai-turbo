@@ -4,7 +4,7 @@
 	USE_NESLIB_EXTRAS = 1
 
 	.export _exit,__STARTUP__:absolute=1
-	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_bank_call_b13,_bank_call_b9,_fast_adv_boss48_oam_b11,_fast_adv_pcloud_oam_b11,_fast_adv_step_brk_b11,_fast_adv_draw_brk_b2,_fast_adv_pt_oam_b2,_fast_adv_en_oam_b2,_fast_adv_pup_oam_b9,_fast_adv_hud_b9,_fast_adv_arr_oam_b2,_fast_flat_tile_b11,_fast_adv_put_cell_b11,_fast_adv_wtr_step_b11,_fast_adv_wf_b11,_fast_adv_slope_probe_b11,_fast_adv_torii_behind_b11,_fast_adv_bomb_brk_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2,_fast_n_tile_b6,_fast_ninja_step_b6,_fast_b13_tile_at,_fast_b13_plr_tiles,_fast_b13_step_ent,_fast_b13_step_plats,_fast_b13_step_icicles,_fast_b13_oam,_fast_b13_find_tile,_fast_b13_springs_step,_fast_b13_portal_oam,_fast_b13_springs_oam,_fast_b13_drill_open,_fast_tall_stream_col_b5,_fast_tall_stream_row_b5
+	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_bank_call_b13,_bank_call_b9,_fast_adv_boss48_oam_b11,_fast_adv_pcloud_oam_b11,_fast_adv_step_brk_b11,_fast_adv_draw_brk_b2,_fast_adv_pt_oam_b2,_fast_adv_en_oam_b2,_fast_adv_pup_oam_b9,_fast_adv_oni_oam_b9,_fast_adv_hud_b9,_fast_adv_arr_oam_b2,_fast_flat_tile_b11,_fast_adv_put_cell_b11,_fast_adv_wtr_step_b11,_fast_adv_wf_b11,_fast_adv_slope_probe_b11,_fast_adv_torii_behind_b11,_fast_adv_bomb_brk_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2,_fast_n_tile_b6,_fast_ninja_step_b6,_fast_b13_tile_at,_fast_b13_plr_tiles,_fast_b13_step_ent,_fast_b13_step_plats,_fast_b13_step_icicles,_fast_b13_oam,_fast_b13_find_tile,_fast_b13_springs_step,_fast_b13_portal_oam,_fast_b13_springs_oam,_fast_b13_drill_open,_fast_tall_stream_col_b5,_fast_tall_stream_row_b5
 	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_move_x,_fast_move_y,_fast_plr_save,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run,_fast_boss_proj_oam,_fast_boss_proj_step,_adv_draw_hud_b1,_fast_adv_arrow_step,_fast_adv_arrow_en_hit,_fast_adv_sync_screen,_fast_adv_plr_post_b1,_fast_adv_portal_chk_b1,_fast_adv_flush_crack_q_b1,_fast_adv_gnd_still_b1
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.exportzp _mmc1_bank,_adv_sp_idx,_adv_sp_x,_adv_sp_c,_nmi_cnt
@@ -15,7 +15,7 @@
 	.import _pt_tmr,_pt_x,_pt_y,_pt_tile,_pt_pal
 	.export _adv_tile_col_fast,_adv_geysers_b14,_fast_adv_enemies_b5,_fast_aim_8way_b5,_fast_adv_pickups_b5
 	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol,_adv_c_rows,_adv_custom_chr,_adv_rbounds
-	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy,_smoke_step_oam_b3,_tall_store_scroll_b5,_adv_step_enemies_boss_b5,_bot_update_all_b6,_adv_b11_dispatch,_adv_b13_dispatch,_adv_b9_dispatch,_puff_tmr,_puff_x,_puff_y,_puff_pal,_game_mode,_game_state,_br_active_cnt,_br_tmr,_br_x,_br_y
+	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy,_smoke_step_oam_b3,_tall_store_scroll_b5,_adv_step_enemies_boss_b5,_bot_update_all_b6,_adv_b11_dispatch,_adv_b13_dispatch,_adv_b9_dispatch,_adv_step_oni_b14,_puff_tmr,_puff_x,_puff_y,_puff_pal,_game_mode,_game_state,_br_active_cnt,_br_tmr,_br_x,_br_y
 	.import _p_arrtype,_p_spec_cnt,_pup_msg_tmr,_adv_arr_type,_adv_arr_cnt,_adv_arr_sel
 	.import _adv_pcloud_xl,_adv_pcloud_xh,_adv_pcloud_y,_adv_pcloud_kind
 	.import _brk_xl,_brk_xh,_brk_yl,_brk_yh,_brk_vy,_brk_active
@@ -12171,6 +12171,11 @@ b14_oam_pair:
 	rts
 
 _adv_geysers_b14:
+	lda <_zp_sa
+	cmp #$3C
+	bne @g_norm
+	jmp _adv_step_oni_b14
+@g_norm:
 	jsr b14_init_globals
 	lda ADV_STAGE
 	cmp #9
@@ -13281,6 +13286,221 @@ _fast_adv_pup_oam_b9:
 	bcs @ap_ret
 	jmp @ap_lp
 @ap_ret:
+	rts
+
+; Fast 6502 ASM 32x32 Blue Ice Oni Miniboss (EN_ONI = 7) OAM emitter in BANK9 (~360 cyc/Oni vs ~8000 in C).
+; Pose 0 = Walk 1 / Club Raised (0x60..0x6E, blank $FF); Pose 1 = Walk 2 / Club Slam (0x6F, 0xE0..0xEA, 0xC0..0xC2).
+oni_lut_asm_b9:
+	.byte $60,$61,$62,$63,$64,$65,$66,$67,$68,$69,$6A,$6B,$FF,$6C,$6D,$6E
+	.byte $6F,$E0,$E1,$FF,$E2,$E3,$E4,$E5,$E6,$E7,$E8,$E9,$EA,$C0,$C1,$C2
+
+_fast_adv_oni_oam_b9:
+	ldy #0
+@oni_lp:
+	lda ADV_EN_TYPE,y
+	cmp #7
+	beq @oni_found
+@oni_jnx:
+	jmp @oni_next
+@oni_found:
+	sty <TEMP+0		; enemy slot k (0..9)
+	tya
+	asl a
+	tax			; word offset k*2
+	; dx = en_x[k] + 32 - cam_x (valid if 0..287)
+	lda ADV_EN_X,x
+	clc
+	adc #32
+	sta <TEMP+1
+	lda ADV_EN_X+1,x
+	adc #0
+	sta <TEMP+2
+	lda <TEMP+1
+	sec
+	sbc ADV_CAM_X
+	sta <TEMP+1
+	lda <TEMP+2
+	sbc ADV_CAM_X+1
+	sta <TEMP+2
+	beq @oni_xok
+	cmp #1
+	bne @oni_jnx
+	lda <TEMP+1
+	cmp #32
+	bcs @oni_jnx
+@oni_xok:
+	; dy = en_y[k] + 32 - cam_y (valid if 0..271)
+	lda ADV_EN_Y,x
+	clc
+	adc #32
+	sta <TEMP+3
+	lda ADV_EN_Y+1,x
+	adc #0
+	sta <TEMP+4
+	lda <TEMP+3
+	sec
+	sbc ADV_CAM_Y
+	sta <TEMP+3
+	lda <TEMP+4
+	sbc ADV_CAM_Y+1
+	sta <TEMP+4
+	beq @oni_yok
+	cmp #1
+	bne @oni_jnx
+	lda <TEMP+3
+	cmp #16
+	bcs @oni_jnx
+@oni_yok:
+	; attr = pal (3 if hit-flash & frame_cnt&2 else 1) | ($40 if en_vx < 0)
+	lda #1
+	ldx ADV_EN_TMR,y
+	beq @oni_nofl
+	lda _frame_cnt
+	and #2
+	beq @oni_p1
+	lda #3
+	.byte $2c
+@oni_p1:
+	lda #1
+@oni_nofl:
+	ldx ADV_EN_VX,y
+	bpl @oni_nof
+	ora #$40
+@oni_nof:
+	sta <TEMP+5		; attr (bit 6 = H-flip)
+	; Pose select from en_vy state:
+	;   41..56 = Club Windup (Pose 0: club raised high)
+	;   57..74 or <0 = Club Slam / Jump-Slam (Pose 1: club swung forward)
+	;   else = Stalking walk cycle (frame_cnt & 8)
+	lda ADV_EN_VY,y
+	bmi @oni_pose1
+	cmp #41
+	bcc @oni_walk
+	cmp #57
+	bcc @oni_pose0
+@oni_pose1:
+	lda #16
+	bne @oni_pstore
+@oni_walk:
+	lda _frame_cnt
+	and #$08
+	asl a			; 0 or 16
+	jmp @oni_pstore
+@oni_pose0:
+	lda #0
+@oni_pstore:
+	sta <TEMP+8		; lut index (0 or 16)
+	lda #0
+	sta <TEMP+7		; row_px (0, 8, 16, 24)
+	ldx <_spr_idx
+@oni_row:
+	; ty = dy + row_px; visible iff 55 <= ty < 264 (screen Y 23..231, clips behind HUD)
+	lda <TEMP+3
+	clc
+	adc <TEMP+7
+	sta <_zp_sy
+	lda <TEMP+4
+	adc #0
+	bne @oni_ty_hi
+	lda <_zp_sy
+	cmp #55
+	bcc @oni_row_skip
+	bcs @oni_ty_ok
+@oni_ty_hi:
+	cmp #1
+	bne @oni_row_skip
+	lda <_zp_sy
+	cmp #8
+	bcs @oni_row_skip
+@oni_ty_ok:
+	lda <_zp_sy
+	sec
+	sbc #32
+	sta <_zp_sy
+	lda #0
+	sta <TEMP+9		; col (0..3)
+@oni_col:
+	ldy <TEMP+8
+	lda oni_lut_asm_b9,y
+	inc <TEMP+8
+	cmp #$FF
+	beq @oni_col_nx
+	cpx #248
+	bcs @oni_done_spr
+	sta <_zp_st
+	; col_off = (flip ? (3 - col) : col) << 3
+	bit <TEMP+5
+	bvc @oni_c_nf
+	lda #3
+	sec
+	sbc <TEMP+9
+	jmp @oni_c_sh
+@oni_c_nf:
+	lda <TEMP+9
+@oni_c_sh:
+	asl a
+	asl a
+	asl a
+	; tx = dx + col_off; visible iff 32 <= tx < 280 (screen X 0..247)
+	clc
+	adc <TEMP+1
+	sta <_zp_sx
+	lda <TEMP+2
+	adc #0
+	bne @oni_tx_hi
+	lda <_zp_sx
+	cmp #32
+	bcc @oni_col_nx
+	bcs @oni_tx_ok
+@oni_tx_hi:
+	cmp #1
+	bne @oni_col_nx
+	lda <_zp_sx
+	cmp #24
+	bcs @oni_col_nx
+@oni_tx_ok:
+	lda <_zp_sx
+	sec
+	sbc #32
+	sta OAM_BUF+3,x
+	lda <_zp_sy
+	sta OAM_BUF+0,x
+	lda <_zp_st
+	sta OAM_BUF+1,x
+	lda <TEMP+5
+	sta OAM_BUF+2,x
+	inx
+	inx
+	inx
+	inx
+@oni_col_nx:
+	inc <TEMP+9
+	lda <TEMP+9
+	cmp #4
+	bcc @oni_col
+	bcs @oni_row_nx
+@oni_row_skip:
+	lda <TEMP+8
+	clc
+	adc #4
+	sta <TEMP+8
+@oni_row_nx:
+	lda <TEMP+7
+	clc
+	adc #8
+	sta <TEMP+7
+	cmp #32
+	bcs @oni_done_spr
+	jmp @oni_row
+@oni_done_spr:
+	stx <_spr_idx
+	ldy <TEMP+0
+@oni_next:
+	iny
+	cpy #10
+	bcs @oni_ret
+	jmp @oni_lp
+@oni_ret:
 	rts
 
 .segment "STUB0"

@@ -278,3 +278,115 @@ void adv_paint_biome_horizon_b14(void) {
 
 /* adv_geysers_b14() is implemented in pure 6502 ASM in crt0.s (.segment "BANK14")
    for ~20x faster OAM + hitbox execution (~400 cycles vs ~8,850 cycles in C). */
+
+/* Shared projectile spawner for Blue Ice Oni miniboss (max 2 active enemy projectiles;
+   zero C locals -> zero BSS, uses ZP zp_sx=k, zp_sy=n, zp_px=slot, zp_vx/zp_vy/zp_st). */
+static void oni_proj_b14(unsigned int sx, unsigned int sy) {
+    zp_sy = 0;
+    zp_px = 255;
+    for (zp_sx = 0; zp_sx < MAX_ARROWS; zp_sx++) {
+        zp_tmp = a_state[zp_sx];
+        if (zp_tmp == ARROW_FREE) { if (zp_px == 255) zp_px = zp_sx; }
+        else if (zp_tmp == ARROW_FLYING && a_owner[zp_sx] != 0) zp_sy++;
+    }
+    if (zp_sy >= 2 || zp_px == 255) return;
+    a_state[zp_px] = ARROW_FLYING;
+    adv_ax[zp_px] = sx;
+    adv_ay[zp_px] = sy;
+    a_px[zp_px] = (unsigned char)(sx - adv.cam_x);
+    a_py[zp_px] = (unsigned char)(sy - adv.cam_y);
+    a_subx[zp_px] = 0;
+    a_suby[zp_px] = 0;
+    a_vx[zp_px] = zp_vx;
+    a_vy[zp_px] = zp_vy;
+    a_owner[zp_px] = 5;
+    a_grace[zp_px] = ARROW_GRACE;
+    a_dir[zp_px] = zp_st;
+    a_age[zp_px] = 0;
+    a_kind[zp_px] = ARR_BOLT;
+    a_bounce[zp_px] = 0;
+}
+
+/* Blue Ice Oni miniboss (EN_ONI = 7) BOSS_ONI-style AI in BANK14 (2.9KB free, zero BSS,
+   30Hz step for zero lag!): stalks player, alternates Club Smash ground shockwave and
+   High Jump-Slam (exact symmetric parabola -> lands on floor_y + 2 diagonal rising shots). */
+void adv_step_oni_b14(void) {
+    for (zp_i = 0; zp_i < MAX_ADV_ENEMIES; zp_i++) {
+        if (adv.en_type[zp_i] != EN_ONI) continue;
+        if ((unsigned int)(adv.en_x[zp_i] + 32 - adv.cam_x) >= 312) continue;
+        if (adv.rows > 26 && (unsigned int)(adv.en_y[zp_i] + 32 - adv.cam_y) >= 288) continue;
+        if (adv.en_tmr[zp_i] > 0) adv.en_tmr[zp_i]--;
+
+        if ((frame_cnt & 1) == 0) {
+            zp_vy = adv.en_vy[zp_i];
+            zp_vx = adv.en_vx[zp_i];
+            if (zp_vy < 0) {
+                /* Mid-air Jump-Slam: symmetric parabola (-7..+7 -> exact 0 net dy, lands on floor_y!) */
+                adv.en_y[zp_i] = (unsigned int)((signed int)adv.en_y[zp_i] + (signed int)((zp_vy + 15) - 7));
+                if (zp_vx < 0) {
+                    adv.en_x[zp_i] = (adv.en_x[zp_i] >= adv.en_minx[zp_i] + 2) ? (adv.en_x[zp_i] - 2) : adv.en_minx[zp_i];
+                } else {
+                    adv.en_x[zp_i] = (adv.en_x[zp_i] + 2 <= adv.en_maxx[zp_i]) ? (adv.en_x[zp_i] + 2) : adv.en_maxx[zp_i];
+                }
+                zp_vy++;
+                if (zp_vy == 0) {
+                    shake_tmr = 5;
+                    bank_sfx(SFX_BOMB);
+                    zp_vx = -28; zp_vy = -44; zp_st = DIR_NW;
+                    oni_proj_b14(adv.en_x[zp_i] + 4, adv.en_y[zp_i] + 20);
+                    zp_vx =  28; zp_vy = -44; zp_st = DIR_NE;
+                    oni_proj_b14(adv.en_x[zp_i] + 24, adv.en_y[zp_i] + 20);
+                    adv.en_vy[zp_i] = 68;
+                } else {
+                    adv.en_vy[zp_i] = zp_vy;
+                }
+            } else if (zp_vy >= 57) {
+                adv.en_vy[zp_i] = (zp_vy > 57) ? (signed char)(zp_vy - 1) : 28;
+            } else if (zp_vy >= 41) {
+                if (zp_vy > 41) {
+                    adv.en_vy[zp_i] = (signed char)(zp_vy - 1);
+                } else {
+                    shake_tmr = 5;
+                    bank_sfx(SFX_BOMB);
+                    zp_st = (zp_vx < 0) ? DIR_W : DIR_E;
+                    zp_vx = (zp_vx < 0) ? -42 : 42;
+                    zp_vy = 0;
+                    oni_proj_b14((zp_vx < 0) ? ((adv.en_x[zp_i] >= 4) ? (adv.en_x[zp_i] - 4) : 0) : (adv.en_x[zp_i] + 28),
+                                 adv.en_y[zp_i] + 24);
+                    adv.en_vy[zp_i] = 68;
+                }
+            } else {
+                zp_sa = (zp_vx == 2 || zp_vx == -2) ? 2 : 1;
+                zp_vx = (adv.px + 6 < adv.en_x[zp_i] + 16) ? (signed char)(-zp_sa) : (signed char)zp_sa;
+                adv.en_vx[zp_i] = zp_vx;
+                if (!ABS_DIFF16_LT(adv.px + 6, adv.en_x[zp_i] + 16, 40)) {
+                    if (zp_vx < 0) {
+                        adv.en_x[zp_i] = (adv.en_x[zp_i] >= adv.en_minx[zp_i] + 2) ? (adv.en_x[zp_i] - 2) : adv.en_minx[zp_i];
+                    } else {
+                        adv.en_x[zp_i] = (adv.en_x[zp_i] + 2 <= adv.en_maxx[zp_i]) ? (adv.en_x[zp_i] + 2) : adv.en_maxx[zp_i];
+                    }
+                }
+                if (zp_vy > 1) {
+                    adv.en_vy[zp_i] = (signed char)(zp_vy - 1);
+                } else if (ABS_DIFF16_LT(adv.px + 6, adv.en_x[zp_i] + 16, 176) &&
+                           ABS_DIFF16_LT(adv.py + 8, adv.en_y[zp_i] + 16, 80)) {
+                    if (zp_sa == 1) {
+                        adv.en_vx[zp_i] = (zp_vx < 0) ? -2 : 2;
+                        adv.en_vy[zp_i] = 52;
+                    } else {
+                        adv.en_vx[zp_i] = (zp_vx < 0) ? -1 : 1;
+                        adv.en_vy[zp_i] = -15;
+                        bank_sfx(SFX_JUMP);
+                    }
+                } else {
+                    adv.en_vy[zp_i] = 16;
+                }
+            }
+        }
+        if (p_alive[0] &&
+            (unsigned int)(adv.px + 7 - adv.en_x[zp_i]) < 35 &&
+            (unsigned int)(adv.py + 12 - adv.en_y[zp_i]) < 44) {
+            bank_hurt_player(0);
+        }
+    }
+}

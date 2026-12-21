@@ -3061,7 +3061,7 @@ yuki_shard_attr_b2:
 
 ; 24-bullet Yuki-Onna Touhou danmaku pool in idle adv_attrs ($7A00..$7B1F, 0 new BSS!)
 ; 8.8 fixed-point pre-split velocities (vy >= 0 ALWAYS, precomputed OAM tile/attr for 60fps!)
-YUKI_MAX  = 24
+YUKI_MAX  = 20
 YUKI_DIR  = $7A00
 YUKI_X    = $7A18
 YUKI_Y    = $7A30
@@ -3085,12 +3085,8 @@ _fast_boss_proj_oam:
 	beq @yk_oam_go
 	rts
 @yk_oam_go:
-	lda _frame_cnt
-	and #$0F            ; rotate starting slot 0..15 across 24 slots
-	tay
-	lda #YUKI_MAX
-	sta <TEMP+0
 	ldx <_spr_idx
+	ldy #(YUKI_MAX - 1)
 @yk_oam_loop:
 	cpx #248
 	bcs @yk_oam_done
@@ -3109,13 +3105,8 @@ _fast_boss_proj_oam:
 	inx
 	inx
 @yk_oam_next:
-	iny
-	cpy #YUKI_MAX
-	bcc @yk_oam_dec
-	ldy #0
-@yk_oam_dec:
-	dec <TEMP+0
-	bne @yk_oam_loop
+	dey
+	bpl @yk_oam_loop
 @yk_oam_done:
 	stx <_spr_idx
 	rts
@@ -3362,7 +3353,9 @@ _fast_boss_proj_step:
 	tax
 @yk32_loop:
 	lda YUKI_DIR,x
-	beq @yk32_next
+	bne @yk32_act
+	jmp @yk32_next
+@yk32_act:
 	bmi @yk32_cos       ; bit 7 set -> curving COSINE-WAVE bullet!
 	; Linear bullet: zero-shift 8.8 X step (20 cycles!)
 	lda YUKI_FX,x
@@ -3373,7 +3366,7 @@ _fast_boss_proj_step:
 	adc YUKI_VXH,x
 	jmp @yk32_xchk
 @yk32_cos:
-	; Cosine-wave bullet: VXL = phase (0..15), VXH = signed base drift (-1/0/+1)
+	; Cosine-wave bullet: VXL = phase (0..15), VXH = signed base drift, VYL = 0 (skip FY add!)
 	lda YUKI_VXL,x
 	clc
 	adc #1
@@ -3385,6 +3378,15 @@ _fast_boss_proj_step:
 	adc yuki_cos_dx_b5,y
 	clc
 	adc YUKI_VXH,x
+	sta YUKI_X,x
+	cmp #2
+	bcc @yk32_kill
+	cmp #246
+	bcs @yk32_kill
+	lda YUKI_Y,x
+	clc
+	adc YUKI_VYH,x
+	jmp @yk32_ychk
 @yk32_xchk:
 	sta YUKI_X,x
 	cmp #2
@@ -3398,6 +3400,7 @@ _fast_boss_proj_step:
 	sta YUKI_FY,x
 	lda YUKI_Y,x
 	adc YUKI_VYH,x
+@yk32_ychk:
 	sta YUKI_Y,x
 	cmp #224
 	bcs @yk32_kill
@@ -3424,7 +3427,9 @@ _fast_boss_proj_step:
 @yk32_next:
 	dex
 	dex
-	bpl @yk32_loop
+	bmi @yk32_done
+	jmp @yk32_loop
+@yk32_done:
 	lda <_zp_st
 	ldx #0
 	rts
@@ -12319,10 +12324,8 @@ yuki_vyl_b14:
 yuki_vyh_b14:
 	.byte $00, $00, $01, $01, $01, $01, $01, $00, $00
 	.byte $00, $01, $01, $02, $02, $02, $01, $01, $00
-yuki_cvy_b14:
-	.byte 9, 2, 2       ; sy=2 (Double-Helix Railgun Cannon ~4.56 px/f!), sy=3/4 (Cosine Curtain ~1.1 px/f)
 yuki_cvx_b14:
-	.byte 0, $FF, 1     ; sy=2 drift 0, sy=3 drift -1, sy=4 drift +1
+	.byte $FF, 1        ; sy=3 drift -1, sy=4 drift +1
 
 ; High-visibility shmup bullet emitter (BANK14, 0 BSS):
 ; Linear mode (zp_sy = 0 slow or 1 med): zp_sx = idx9 (0..8 = W..S..E, ZERO upward shots!)
@@ -12401,15 +12404,26 @@ _fast_yuki_emit_b14:
 	lda <_zp_sx
 	and #$0F
 	sta YUKI_VXL,x
-	lda #$20
+	lda #0
 	sta YUKI_VYL,x
 	ldy <_zp_sy
-	lda yuki_cvy_b14-2,y
+	cpy #2
+	bne @ye_curtain
+	; sy=2 (Double-Helix Cosine Cannon): exact 2D player-aimed (zp_vx, zp_vy)!
+	lda <_zp_vy
 	sta YUKI_VYH,x
-	; sy=2 (Double-Helix Cannon): exact player-aimed drift in zp_vx; sy=3/4: aim-biased curtain!
-	lda yuki_cvx_b14-2,y
+	lda <_zp_vx
+	sta YUKI_VXH,x
+	rts
+@ye_curtain:
+	; sy=3/4 (Cosine Wave Curtain): graceful wave biased toward player
+	lda #$02
+	sta YUKI_VYH,x
+	lda <_zp_vx
+	cmp #$80
+	ror a               ; aim_vx / 2
 	clc
-	adc <_zp_vx
+	adc yuki_cvx_b14-3,y
 	sta YUKI_VXH,x
 	rts
 

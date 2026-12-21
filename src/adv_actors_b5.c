@@ -811,16 +811,30 @@ adv_pup_done: ;
                     } else {
                         zp_px = (unsigned char)(sp_sx + 20);
                         zp_py = (unsigned char)(sp_sy + 26);
-                        /* Precompute exact player-aimed drift ((p_px - ox) / 16) in zp_vx & aim idx9 in zp_vy */
-                        sp_nx = (signed int)p_px[0] + 6 - (signed int)zp_px;
-                        sp_ny = sp_nx >> 4;
-                        if (sp_ny > 6) sp_ny = 6;
-                        else if (sp_ny < -6) sp_ny = -6;
-                        zp_vx = (signed char)sp_ny;
-                        sp_ny = 4 + (sp_nx >> 5);
-                        if (sp_ny < 2) sp_ny = 2;
-                        else if (sp_ny > 6) sp_ny = 6;
-                        zp_vy = (signed char)sp_ny;
+                        /* Fast 8-bit ZP 2D player-aimed cannon vector (vx, vy) at ~9 px/tick (0 BSS, no div/16-bit)! */
+                        if (adv.boss_phase && adv.boss_drop) {
+                            zp_st = 0;
+                            zp_sx = (unsigned char)(p_px[0] + 6);
+                            if (zp_sx >= zp_px) zp_sx = (unsigned char)(zp_sx - zp_px);
+                            else { zp_sx = (unsigned char)(zp_px - zp_sx); zp_st = 1; }
+                            zp_i = zp_sx >> 5;
+                            adv.en_tmr[3] = zp_st ? ((zp_i >= 2) ? 0 : (unsigned char)(2 - zp_i))
+                                                  : ((zp_i >= 2) ? 4 : (unsigned char)(2 + zp_i));
+                            zp_sy = (unsigned char)(p_py[0] + 7);
+                            zp_sy = (zp_sy > (unsigned char)(zp_py + 16)) ? (unsigned char)(zp_sy - zp_py) : 16;
+                            while (zp_sx > 20 || zp_sy > 20 || (unsigned char)(zp_sx + zp_sy) > 30) {
+                                zp_sx >>= 1; zp_sy >>= 1;
+                            }
+                            if (zp_sx <= 13 && zp_sy <= 13 && (unsigned char)(zp_sx + zp_sy) <= 20) {
+                                zp_sx = (unsigned char)(zp_sx + ((zp_sx + 1) >> 1));
+                                zp_sy = (unsigned char)(zp_sy + ((zp_sy + 1) >> 1));
+                            }
+                            zp_sx = (unsigned char)((zp_sx + 1) >> 1);
+                            zp_sy = (unsigned char)((zp_sy + 1) >> 1);
+                            if (zp_sy < 1) zp_sy = 1;
+                            zp_vx = zp_st ? (signed char)(-(signed char)zp_sx) : (signed char)zp_sx;
+                            zp_vy = (signed char)zp_sy;
+                        }
                         zp_sa = 0x5A;
                         bank_adv_geysers_b14();
                         if (zp_tmp == 1) adv_sfx(SFX_SHOOT);

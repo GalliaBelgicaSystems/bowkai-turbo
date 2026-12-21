@@ -366,27 +366,25 @@ void adv_yuki_danmaku_b14(void) {
         zp_i = (zp_suby & 8) ? (unsigned char)(8 - (zp_suby & 7)) : (unsigned char)(zp_suby & 7);
         zp_sy = 1; zp_sa = 0;    zp_sx = zp_i; fast_yuki_emit_b14();
         zp_sy = 0; zp_sa = 0x80; zp_sx = (zp_i >= 5) ? (unsigned char)(zp_i - 5) : (unsigned char)(zp_i + 4); fast_yuki_emit_b14();
-        if ((zp_suby & 3) == 0) zp_tmp = 1;
     } else if (adv.boss_drop == 1) {
         /* Spell 1: COSINE WAVE CURTAIN — twin diverging undulating cosine ribbons (L crimson, R gold)! */
         adv.en_tmr[1] = zp_subx ? 8 : 10;
         zp_sx = (unsigned char)(zp_suby & 15);
         zp_sy = 3; zp_sa = 0;    fast_yuki_emit_b14(); /* leftward curving cosine wave */
         zp_sy = 4; zp_sa = 0x80; fast_yuki_emit_b14(); /* rightward curving cosine wave */
-        if ((zp_suby & 3) == 0) zp_tmp = 1;
     } else if (adv.boss_drop == 2) {
         /* Spell 2: DOUBLE-HELIX COSINE CANNON — blazing railgun-speed braided crimson & gold snakes! */
         adv.en_tmr[1] = zp_subx ? 2 : 3;
         zp_sy = 2; zp_sa = 0;    zp_sx = 0; fast_yuki_emit_b14(); /* phase 0 crimson cannon snake */
-        zp_sy = 2; zp_sa = 0x80; zp_sx = 8; fast_yuki_emit_b14(); /* phase 8 gold cannon snake */
-        if ((zp_suby & 3) == 0) zp_tmp = 1;
+        zp_sa = 0x80;            zp_sx = 8; fast_yuki_emit_b14(); /* phase 8 gold cannon snake */
     } else {
         /* Spell 3: AIMED INTERLOCKING SHMUP ARCS — 5-orb crimson & 4-diamond gold centered on player! */
         adv.en_tmr[1] = zp_subx ? 14 : 17;
         zp_sy = (zp_suby & 1);
-        yuki_arc_b14((zp_suby & 1) ? 4 : 5, 1, (unsigned char)(zp_vy - 2));
+        yuki_arc_b14((zp_suby & 1) ? 4 : 5, 1, adv.en_tmr[3]);
         zp_tmp = 2;
     }
+    if (!zp_tmp && (zp_suby & 3) == 0) zp_tmp = 1;
     adv.en_tmr[0] = (unsigned char)((zp_suby + 1) & 15);
 }
 

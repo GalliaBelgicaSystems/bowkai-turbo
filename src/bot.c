@@ -295,15 +295,53 @@ static void adv_tamamo_ai_b6(void) {
         }
     }
 
-    /* 3. Defensive Hit-and-Run State Machine: 0=Keep Distance, 3=Lunge Forward, 2=Tail Whip, 1=Jump Back */
-    if (adv.boss_phase == 0) {
+    /* 3. Defensive Hit-and-Run State Machine:
+       0=Keep Distance, 3=Lunge Forward, 2=Tail Whip, 1=Jump Back,
+       4=Vault-Escape LEFT across platforms, 5=Vault-Escape RIGHT across platforms */
+    if (adv.boss_phase == 4) {
+        /* Committed cross-arena escape LEFT across upper platforms! */
+        adv.boss_dir = 1;
+        adv.boss_vx = -3;
+        if (adv.boss_gnd && zp_px > 48) {
+            adv.boss_vy = -7;
+            adv.boss_gnd = 0;
+        }
+        zp_sa |= 2;
+        if (adv.boss_tmr > 0) adv.boss_tmr--;
+        if ((zp_px <= 44 && adv.boss_gnd) || adv.boss_tmr == 0) {
+            adv.boss_phase = 0;
+            adv.boss_tmr = 44;
+        }
+    } else if (adv.boss_phase == 5) {
+        /* Committed cross-arena escape RIGHT across upper platforms! */
+        adv.boss_dir = 0;
+        adv.boss_vx = 3;
+        if (adv.boss_gnd && zp_px < 164) {
+            adv.boss_vy = -7;
+            adv.boss_gnd = 0;
+        }
+        zp_sa |= 2;
+        if (adv.boss_tmr > 0) adv.boss_tmr--;
+        if ((zp_px >= 164 && adv.boss_gnd) || adv.boss_tmr == 0) {
+            adv.boss_phase = 0;
+            adv.boss_tmr = 44;
+        }
+    } else if (adv.boss_phase == 0) {
         if (zp_sy < 108) {
-            if ((adv.boss_dir && zp_suby) || (!adv.boss_dir && zp_subx)) {
-                if (adv.boss_gnd) {
-                    adv.boss_vy = -6;
-                    adv.boss_gnd = 0;
-                    adv.boss_vx = adv.boss_dir ? -3 : 3;
-                }
+            if (adv.boss_dir && zp_px >= 164) {
+                /* Cornered on right: vault onto platforms and bound all the way to the left! */
+                adv.boss_phase = 4;
+                adv.boss_tmr = 72;
+                adv.boss_dir = 1;
+                adv.boss_vx = -3;
+                if (adv.boss_gnd) { adv.boss_vy = -7; adv.boss_gnd = 0; }
+            } else if (!adv.boss_dir && zp_px <= 44) {
+                /* Cornered on left: vault onto platforms and bound all the way to the right! */
+                adv.boss_phase = 5;
+                adv.boss_tmr = 72;
+                adv.boss_dir = 0;
+                adv.boss_vx = 3;
+                if (adv.boss_gnd) { adv.boss_vy = -7; adv.boss_gnd = 0; }
             } else {
                 adv.boss_vx = adv.boss_dir ? 2 : -2;
             }
@@ -311,14 +349,16 @@ static void adv_tamamo_ai_b6(void) {
             adv.boss_vx = (zp_sy > 148) ? (adv.boss_dir ? -1 : 1) : 0;
         }
         zp_sa |= 2;
-        if (adv.boss_tmr > 0) {
-            adv.boss_tmr--;
-        } else if (((frame_cnt >> 2) ^ adv.boss_hp) & 1) {
-            adv.boss_phase = 3;
-            adv.boss_tmr = 46;
-        } else {
-            zp_sa |= 1;
-            adv.boss_tmr = 52;
+        if (adv.boss_phase == 0) {
+            if (adv.boss_tmr > 0) {
+                adv.boss_tmr--;
+            } else if (((frame_cnt >> 2) ^ adv.boss_hp) & 1) {
+                adv.boss_phase = 3;
+                adv.boss_tmr = 46;
+            } else {
+                zp_sa |= 1;
+                adv.boss_tmr = 52;
+            }
         }
     } else if (adv.boss_phase == 3) {
         adv.boss_vx = adv.boss_dir ? -3 : 3;
@@ -341,11 +381,23 @@ static void adv_tamamo_ai_b6(void) {
         if (adv.boss_tmr <= 12 && adv.boss_tmr >= 3) zp_sa |= 4;
         if (adv.boss_tmr > 0) {
             adv.boss_tmr--;
+        } else if (adv.boss_dir && zp_px >= 156) {
+            adv.boss_phase = 4;
+            adv.boss_tmr = 72;
+            adv.boss_vy = -7;
+            adv.boss_gnd = 0;
+            adv.boss_vx = -3;
+        } else if (!adv.boss_dir && zp_px <= 52) {
+            adv.boss_phase = 5;
+            adv.boss_tmr = 72;
+            adv.boss_vy = -7;
+            adv.boss_gnd = 0;
+            adv.boss_vx = 3;
         } else {
             adv.boss_phase = 1;
             adv.boss_vy = -6;
             adv.boss_gnd = 0;
-            adv.boss_vx = adv.boss_dir ? (zp_suby ? -3 : 3) : (zp_subx ? 3 : -3);
+            adv.boss_vx = adv.boss_dir ? 3 : -3;
             adv.boss_tmr = 26;
         }
     } else {

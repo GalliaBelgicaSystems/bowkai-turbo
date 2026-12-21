@@ -356,6 +356,7 @@ static const unsigned char * const b9_rle_tbl[5] = { adv_stage_7_rle, adv_stage_
 static const unsigned char b9_cols[5] = { 252, 96, 96, 96, 96 };
 static const unsigned char b9_rows[5] = { 26, 68, 68, 68, 68 };
 static const unsigned char b9_boss_col[5] = { 220, 64, 64, 64, 64 };
+static const unsigned char b9_boss_flr[5] = { 0, 0, 0, 0, 0 };
 static const unsigned int  b9_chk_x[5] = { 1072, 128, 128, 80, 384 };
 static const unsigned int  b9_chk_y[5] = { 138, 418, 306, 274, 290 };
 static const unsigned int  b9_chk2_x[5] = { 0, 0, 0, 0, 0 };
@@ -538,6 +539,7 @@ void adv_decode_bank9(unsigned char stage) {
     adv.cols = ncols;
     adv.rows = nrows;
     adv.boss_col = b9_boss_col[zi];
+    adv.boss_floor_y = b9_boss_flr[zi] ? ((unsigned int)ARENA_Y_TOP + ((unsigned int)b9_boss_flr[zi] << 3)) : 0;
     adv.has_portal = 0;
     adv.chk_x = b9_chk_x[zi];
     adv.chk_y = b9_chk_y[zi];

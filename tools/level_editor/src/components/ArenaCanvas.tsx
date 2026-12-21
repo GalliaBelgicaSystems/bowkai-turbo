@@ -990,26 +990,33 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           let byRow = 0;
           let bhRows = gridRows;
           if (gridRows > 26) {
-            const bc = Math.min(gridCols - 1, bcol + 2);
-            const isSolidCh = (ch: string) => ch === '#' || ch === '%' || ch === '=' || ch === 'B';
-            for (let rr = 18; rr < gridRows; rr++) {
-              if (isSolidCh((arena.rows[rr] || '')[bc] || '.')) {
-                let ok = true;
-                for (let k = 1; k <= 14; k++) {
-                  if (rr - k >= 0 && isSolidCh((arena.rows[rr - k] || '')[bc] || '.')) {
-                    ok = false;
+            const explicitFlr = arena.boss_floor_row ?? 0;
+            let floorRowFound = explicitFlr > 0 ? explicitFlr : -1;
+            if (floorRowFound < 0) {
+              const bc = Math.min(gridCols - 1, bcol + 2);
+              const isSolidCh = (ch: string) => ch === '#' || ch === '%' || ch === '=' || ch === 'B';
+              for (let rr = 18; rr < gridRows; rr++) {
+                if (isSolidCh((arena.rows[rr] || '')[bc] || '.')) {
+                  let ok = true;
+                  for (let k = 1; k <= 14; k++) {
+                    if (rr - k >= 0 && isSolidCh((arena.rows[rr - k] || '')[bc] || '.')) {
+                      ok = false;
+                      break;
+                    }
+                  }
+                  if (ok) {
+                    floorRowFound = rr;
                     break;
                   }
                 }
-                if (ok) {
-                  const floorPy = 24 + rr * 8;
-                  const maxCamY = (gridRows * 8 - 216) & ~7;
-                  const camY = Math.max(24, Math.min(maxCamY, (floorPy - 200) & ~7));
-                  byRow = Math.max(0, Math.floor((camY - 24) / 8));
-                  bhRows = Math.min(gridRows - byRow, 27);
-                  break;
-                }
               }
+            }
+            if (floorRowFound >= 0) {
+              const floorPy = 24 + floorRowFound * 8;
+              const maxCamY = (gridRows * 8 - 216) & ~7;
+              const camY = Math.max(24, Math.min(maxCamY, (floorPy - 200) & ~7));
+              byRow = Math.max(0, Math.floor((camY - 24) / 8));
+              bhRows = Math.min(gridRows - byRow, 27);
             }
           }
           const byPx = (byRow + ARENA_ROW_OFF) * cellPx;

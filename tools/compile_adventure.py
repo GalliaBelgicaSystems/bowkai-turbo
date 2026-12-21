@@ -328,8 +328,8 @@ def _emit_entity_tables(lines, prefix, objs, proof_stage=None):
     en_names = {0: "0", 1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER", 4: "EN_NINJA", 5: "EN_RAIJIN", 6: "EN_SKEL", 7: "EN_ONI"}
     pup_names = {
         0: "PUP_NONE", 1: "PUP_SHIELD", 2: "PUP_WINGS",
-        3: "PUP_BOMB", 4: "PUP_DRILL", 5: "PUP_BOLT", 9: "PUP_HEART",
-        10: "PUP_CRYSTAL",
+        3: "PUP_BOMB", 4: "PUP_DRILL", 5: "PUP_BOLT", 6: "PUP_RICOCHET",
+        9: "PUP_HEART", 10: "PUP_CRYSTAL",
     }
     n = len(objs) + (1 if proof_stage is not None else 0)
     lines.append(f"static const AdvEnDef {prefix}_en_data[{n}][{MAX_ENEMIES}] = {{")
@@ -1286,6 +1286,7 @@ def main():
         blines.append(f"static const unsigned char {prefix}_rows[{n}] = {{ " + ", ".join(str(x) for x in rows_l) + " };")
         if not is_portal:
             blines.append(f"static const unsigned char {prefix}_boss_col[{n}] = {{ " + ", ".join(str(x) for x in bcol_l) + " };")
+            blines.append(f"static const unsigned char {prefix}_boss_flr[{n}] = {{ " + ", ".join(str(int(getattr(o, 'boss_floor_row', 0) or 0)) for o in objs) + " };")
         blines.append(f"static const unsigned int  {prefix}_chk_x[{n}] = {{ " + ", ".join(str(c[0]) for c in c1_l) + " };")
         blines.append(f"static const unsigned int  {prefix}_chk_y[{n}] = {{ " + ", ".join(str(c[1]) for c in c1_l) + " };")
         blines.append(f"static const unsigned int  {prefix}_chk2_x[{n}] = {{ " + ", ".join(str(c[0]) for c in c2_l) + " };")
@@ -1311,6 +1312,7 @@ def main():
             "    adv.cols = ncols;",
             "    adv.rows = nrows;",
             f"    adv.boss_col = {'0' if is_portal else f'{prefix}_boss_col[zi]'};",
+            ("    adv.boss_floor_y = 0;" if is_portal else f"    adv.boss_floor_y = {prefix}_boss_flr[zi] ? ((unsigned int)ARENA_Y_TOP + ((unsigned int){prefix}_boss_flr[zi] << 3)) : 0;"),
             f"    adv.has_portal = {'1' if is_portal else '0'};",
             f"    adv.chk_x = {prefix}_chk_x[zi];",
             f"    adv.chk_y = {prefix}_chk_y[zi];",
@@ -1417,9 +1419,11 @@ def main():
 
     assert len(stages) == TOTAL_STAGES and len(gen_objs) == TOTAL_STAGES
 
-    # Resolve P1 spawn (col, row) for every zone from editor override spawns[0] or bottom-up floor scan.
+    # Resolve P1 spawn (col, row) and optional explicit boss_floor_row for every zone.
     for sidx in range(TOTAL_STAGES):
-        gen_objs[sidx].spawn = _resolve_spawn(stages[sidx][3], ov_map.get((sidx, 1)))
+        _ov1 = ov_map.get((sidx, 1))
+        gen_objs[sidx].spawn = _resolve_spawn(stages[sidx][3], _ov1)
+        gen_objs[sidx].boss_floor_row = int(_ov1.get("boss_floor_row", 0) or 0) if _ov1 else 0
     for sidx, (_zname, zst) in z0_map.items():
         zst.spawn = _resolve_spawn(zst.rows, ov_map.get((sidx, 0)))
 
@@ -1445,6 +1449,7 @@ def main():
     rle_lines.append(f"const unsigned char adv_b4_cols[{B4_LO}] = {{ " + ", ".join(str(s[1]) for s in lo_stages) + " };")
     rle_lines.append(f"const unsigned char adv_b4_rows[{B4_LO}] = {{ " + ", ".join(str(len(s[3])) for s in lo_stages) + " };")
     rle_lines.append(f"const unsigned char adv_b4_boss_col[{B4_LO}] = {{ " + ", ".join(str(s[4]) for s in lo_stages) + " };")
+    rle_lines.append(f"const unsigned char adv_b4_boss_flr[{B4_LO}] = {{ " + ", ".join(str(int(getattr(o, 'boss_floor_row', 0) or 0)) for o in lo_objs) + " };")
     rle_lines.append(f"const unsigned int  adv_b4_chk_x[{B4_LO}] = {{ " + ", ".join(str(s[2][0]) for s in lo_stages) + " };")
     rle_lines.append(f"const unsigned int  adv_b4_chk_y[{B4_LO}] = {{ " + ", ".join(str(s[2][1]) for s in lo_stages) + " };")
     rle_lines.append(f"const unsigned int  adv_b4_chk2_x[{B4_LO}] = {{ " + ", ".join(str(o.checkpoint2[0]) for o in lo_objs) + " };")

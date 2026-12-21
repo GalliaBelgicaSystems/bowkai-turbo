@@ -27,6 +27,8 @@ R3_ADV_ICE = 246
 R3_ADV_ICE_ONI = 247
 R5_HERO_BASE = 55
 R5_ADV_ICE_ONI = 250
+R3_ADV_SKEL = 216
+R5_ADV_ICE_SKEL = 251
 
 # Exact 30 PT1 tile indices allocated to Blue Ice Oni (16 in R3 + 14 in R5)
 ONI_SLOTS = (
@@ -105,6 +107,17 @@ def patch_chr_bytes(chr_mut):
         else:
             raise ValueError(f"Unexpected Blue Oni tile slot 0x{tid:02X}")
         chr_mut[off : off + 16] = tdata
+
+    # 4) Build R5_ADV_ICE_SKEL (bank 251) = Hero R5 (55) + Shield Skeleton 4 poses from R3_ADV_SKEL (216)
+    #    Pose 0..1 ($60..$67) -> $E0..$E7 (unused tall-HUD digits), Pose 2..3 ($68..$6F) -> $C0..$C7 (unused archer)
+    #    Allows Wanyudo (R3 $60..$6F) + Shield Skeleton (R5) to coexist in Ice/non-Hell zones!
+    skel_r5_dst = R5_ADV_ICE_SKEL * 1024
+    skel_r3_src = R3_ADV_SKEL * 1024
+    chr_mut[skel_r5_dst : skel_r5_dst + 1024] = chr_mut[r5_src : r5_src + 1024]
+    # Walk 0 & Walk 1: R3 local 0x20..0x27 ($60..$67) -> R5 local 0x20..0x27 ($E0..$E7)
+    chr_mut[skel_r5_dst + 0x20 * 16 : skel_r5_dst + 0x28 * 16] = chr_mut[skel_r3_src + 0x20 * 16 : skel_r3_src + 0x28 * 16]
+    # Brace & Thrust: R3 local 0x28..0x2F ($68..$6F) -> R5 local 0x00..0x07 ($C0..$C7)
+    chr_mut[skel_r5_dst + 0x00 * 16 : skel_r5_dst + 0x08 * 16] = chr_mut[skel_r3_src + 0x28 * 16 : skel_r3_src + 0x30 * 16]
 
     return luts
 

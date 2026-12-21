@@ -2468,8 +2468,8 @@ _fast_adv_en_oam_b2:
 @aen_j_next:
 	jmp @aen_next
 @aen_has:
-	cmp #7
-	beq @aen_j_next
+	cmp #6
+	bcs @aen_j_next		; EN_SKEL (6) & EN_ONI (7) rendered in BANK9 ASM!
 	sta <TEMP+1		; et
 	tya
 	asl a
@@ -2625,9 +2625,6 @@ _fast_adv_en_oam_b2:
 	bne @aen_setsa
 @aen_raijin:
 	; EN_RAIJIN (5): R3 Bank 183, 4 poses at $70..$7C (Pal 2)
-	; EN_SKEL   (6): R3 Bank 216, 4 poses at $60..$6C (Pal 3)
-	cmp #6
-	beq @aen_skel
 	lda ADV_EN_TMR,y
 	cmp #12
 	bcc @aen_rcast
@@ -2651,31 +2648,6 @@ _fast_adv_en_oam_b2:
 	.byte $2c		; BIT abs skips lda #$02
 @aen_rl:
 	lda #$02		; facing left: unflipped Pal 2
-	jmp @aen_setsa
-@aen_skel:
-	lda ADV_EN_TMR,y
-	cmp #36
-	bcc @aen_skatk		; guard OPEN: spear thrust ($6C)
-	cmp #54
-	bcc @aen_skgrd		; shield brace ($68)
-	lda _frame_cnt
-	and #$08
-	lsr a			; 0 or 4
-	ora #$60		; patrol walk with shield up ($60/$64)
-	bne @aen_skst
-@aen_skgrd:
-	lda #$68
-	bne @aen_skst
-@aen_skatk:
-	lda #$6C
-@aen_skst:
-	sta <_zp_st
-	lda ADV_EN_VX,y
-	bmi @aen_skl
-	lda #$43		; facing right: H-flipped Pal 3
-	.byte $2c		; BIT abs skips lda #$03
-@aen_skl:
-	lda #$03		; facing left: unflipped Pal 3
 	jmp @aen_setsa
 @aen_next:
 	iny
@@ -13300,6 +13272,9 @@ _fast_adv_oni_oam_b9:
 	lda ADV_EN_TYPE,y
 	cmp #7
 	beq @oni_found
+	cmp #6
+	bne @oni_jnx
+	jmp @oni_skel
 @oni_jnx:
 	jmp @oni_next
 @oni_found:
@@ -13502,6 +13477,107 @@ _fast_adv_oni_oam_b9:
 	jmp @oni_lp
 @oni_ret:
 	rts
+@oni_skel:
+	; EN_SKEL (6): R3 Bank 216 ($60/$64/$68/$6C) on Hell stages 6..8,
+	;              R5 Bank 251 ($E0/$E4/$C0/$C4) on Ice/other stages (coexists with Wanyudo!)
+	sty <TEMP+0
+	tya
+	asl a
+	tax
+	lda ADV_EN_X,x
+	sec
+	sbc ADV_CAM_X
+	sta <TEMP+2
+	lda ADV_EN_X+1,x
+	sbc ADV_CAM_X+1
+	bne @sk_jnx0
+	lda <TEMP+2
+	cmp #248
+	bcs @sk_jnx0
+	lda ADV_ROWS
+	cmp #27
+	bcc @sk_flaty
+	lda ADV_EN_Y,x
+	sec
+	sbc ADV_CAM_Y
+	sta <TEMP+3
+	lda ADV_EN_Y+1,x
+	sbc ADV_CAM_Y+1
+	bne @sk_jnx0
+	lda <TEMP+3
+	cmp #224
+	bcs @sk_jnx0
+	bcc @sk_yok
+@sk_jnx0:
+	ldy <TEMP+0
+	jmp @oni_next
+@sk_flaty:
+	lda ADV_EN_Y,x
+	sta <TEMP+3
+@sk_yok:
+	lda <TEMP+2
+	sec
+	sbc #4
+	cmp #240
+	bcs @sk_jnx0
+	sta <_zp_sx
+	lda <_spr_idx
+	cmp #240
+	bcs @sk_jnx0
+	lda <TEMP+3
+	sec
+	sbc #8
+	sta <_zp_sy
+	; Check if Hell stage (6..8 -> R3 $60..$6C) vs non-Hell (R5 bank 251 $E0/$E4/$C0/$C4)
+	lda ADV_STAGE
+	cmp #6
+	bcc @sk_r5
+	cmp #9
+	bcs @sk_r5
+	lda ADV_EN_TMR,y
+	cmp #36
+	bcc @sk_h_atk
+	cmp #54
+	bcc @sk_h_grd
+	lda _frame_cnt
+	and #$08
+	lsr a
+	ora #$60
+	bne @sk_st
+@sk_h_grd:
+	lda #$68
+	bne @sk_st
+@sk_h_atk:
+	lda #$6C
+	bne @sk_st
+@sk_r5:
+	lda ADV_EN_TMR,y
+	cmp #36
+	bcc @sk_r5_atk
+	cmp #54
+	bcc @sk_r5_grd
+	lda _frame_cnt
+	and #$08
+	lsr a
+	ora #$E0
+	bne @sk_st
+@sk_r5_grd:
+	lda #$C0
+	bne @sk_st
+@sk_r5_atk:
+	lda #$C4
+@sk_st:
+	sta <_zp_st
+	lda ADV_EN_VX,y
+	bmi @sk_fl
+	lda #$43
+	.byte $2c
+@sk_fl:
+	lda #$03
+	sta <_zp_sa
+	jsr _fast_archer_oam
+	ldy <TEMP+0
+	jmp @oni_next
 
 .segment "STUB0"
 	MMC1_STUB

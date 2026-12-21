@@ -206,6 +206,7 @@
 #define R3_ADV_ICE        246   /* 1KB R3 bank: Stages 4..6 Ice Traversal Wanyudo/Tengu + Geyser (0x41..0x45) */
 #define R3_ADV_ICE_ONI    247   /* 1KB R3 bank: Ice Traversal + Blue Ice Oni tiles (0x60..0x6F) */
 #define R5_ADV_ICE_ONI    250   /* 1KB R5 bank: Hero R5 + Blue Ice Oni tiles (0xE0..0xEA, 0xC0..0xC2) */
+#define R5_ADV_ICE_SKEL   251   /* 1KB R5 bank: Hero R5 + Shield Skeleton tiles ($E0..$E7, $C0..$C7) */
 /* Animated 8-frame Ice & Hell Geyser OAM sprite tiles (unused MP/Range slots in Adventure traversal) */
 #define SPR_GEYSER_CAP_B  0x41
 #define SPR_GEYSER_VENT   0x42

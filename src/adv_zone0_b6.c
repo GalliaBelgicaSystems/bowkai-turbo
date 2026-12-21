@@ -493,6 +493,7 @@ void adv_decode_zone0_b6(unsigned char stage) {
     adv.cols = ncols;
     adv.rows = nrows;
     adv.boss_col = 0;
+    adv.boss_floor_y = 0;
     adv.has_portal = 1;
     adv.chk_x = z0_chk_x[zi];
     adv.chk_y = z0_chk_y[zi];

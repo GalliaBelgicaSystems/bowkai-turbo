@@ -165,11 +165,9 @@ void adv_load_stage_b2(unsigned char stage) {
             }
         }
     }
-    /* Arena floor: solid-top in column boss_col+4 (drives the lock band, the
-       Tengu altitude band and boss-arrow drops). Flat stages scan up from the
-       bottom (the arena sits on the ground line); tall stages scan down from
-       the top, because the arena is the summit the player climbed to. */
-    {
+    /* Arena floor: use explicit boss_floor_row from JSON override if set (>0),
+       otherwise auto-detect solid-top in column boss_col+2/+4. */
+    if (!adv.boss_floor_y) {
         unsigned char bc = (adv.boss_col + ((ncols <= 32) ? 8 : ((nrows > 26) ? 2 : 4)) < ncols) ?
             (unsigned char)(adv.boss_col + ((ncols <= 32) ? 8 : ((nrows > 26) ? 2 : 4))) : (unsigned char)(ncols - 1);
         signed char r;

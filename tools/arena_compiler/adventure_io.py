@@ -169,11 +169,12 @@ EN_ID_TO_LABEL = {
 }
 PUP_NAME_TO_ID = {
     "PUP_NONE": 0, "PUP_SHIELD": 1, "PUP_WINGS": 2,
-    "PUP_BOMB": 3, "PUP_DRILL": 4, "PUP_BOLT": 5, "PUP_HEART": 9, "PUP_CRYSTAL": 10,
+    "PUP_BOMB": 3, "PUP_DRILL": 4, "PUP_BOLT": 5, "PUP_RICOCHET": 6,
+    "PUP_HEART": 9, "PUP_CRYSTAL": 10,
 }
 PUP_ID_TO_LABEL = {
     1: "Shield", 2: "Wings", 3: "Bomb Arrow", 4: "Drill Arrow", 5: "Bolt Arrow",
-    9: "Heart", 10: "Dash Crystal",
+    6: "Prism Arrow", 9: "Heart", 10: "Dash Crystal",
 }
 
 
@@ -480,6 +481,7 @@ def get_level(sid: str):
         "powerups": [],
         "hazards": [],
         "boss_col": boss_col,
+        "boss_floor_row": 0,
         "has_portal": has_portal,
         "checkpoint": chk1,
         "checkpoint2": chk2,

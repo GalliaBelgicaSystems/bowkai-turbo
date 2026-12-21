@@ -39,6 +39,7 @@ static const unsigned char * const u_rle_tbl[B4_LO_CNT] = {
 extern const unsigned char adv_b4_cols[B4_LO_CNT];
 extern const unsigned char adv_b4_rows[B4_LO_CNT];
 extern const unsigned char adv_b4_boss_col[B4_LO_CNT];
+extern const unsigned char adv_b4_boss_flr[B4_LO_CNT];
 extern const unsigned int  adv_b4_chk_x[B4_LO_CNT];
 extern const unsigned int  adv_b4_chk_y[B4_LO_CNT];
 extern const unsigned int  adv_b4_chk2_x[B4_LO_CNT];
@@ -124,6 +125,9 @@ void adv_decode_bank4(unsigned char stage) {
     adv.cols = ncols;
     adv.rows = nrows;
     adv.boss_col = adv_b4_boss_col[stage];
+    adv.boss_floor_y = adv_b4_boss_flr[stage]
+                       ? ((unsigned int)ARENA_Y_TOP + ((unsigned int)adv_b4_boss_flr[stage] << 3))
+                       : 0;
     adv.has_portal = 0;
     adv.chk_x = adv_b4_chk_x[stage];
     adv.chk_y = adv_b4_chk_y[stage];

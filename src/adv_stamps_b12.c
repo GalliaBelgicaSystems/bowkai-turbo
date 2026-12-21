@@ -160,7 +160,7 @@ static void adv_skin_ice_b12(unsigned char flags) {
                 b12_rp[b12_c] = (t == TILE_TARGET) ? TILE_DRILL_SW : TILE_DRILL_DOOR;
                 adv_b13_mask |= 1;
                 lt = b12_rp[b12_c];
-                pal = is_para ? 4 : 12; /* Pal 3 vermilion/gold (or Pal 1 gold in Paradise) */
+                pal = is_para ? 4 : is_ice ? 8 : 12; /* Pal 2 crimson on Ice, Pal 1 gold on Para, Pal 3 elsewhere */
                 B12_PUT_AP(b12_c, pal);
                 lpal = pal;
                 continue;

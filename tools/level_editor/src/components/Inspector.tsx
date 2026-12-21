@@ -36,7 +36,7 @@ interface InspectorProps {
   arena: ArenaData;
   validation: LocalValidation;
   arenaList: ArenaListItem[];
-  onUpdateMeta: (patch: Partial<Pick<ArenaData, 'id' | 'name' | 'theme' | 'sky' | 'auto_scenery'>>) => void;
+  onUpdateMeta: (patch: Partial<Pick<ArenaData, 'id' | 'name' | 'theme' | 'sky' | 'auto_scenery' | 'boss_col' | 'boss_floor_row'>>) => void;
   onRemoveBgStamp: (idx: number) => void;
   onCycleBgStampPal: (idx: number) => void;
   onClearBgStamps: () => void;
@@ -876,9 +876,65 @@ export const Inspector: React.FC<InspectorProps> = ({
                   ({gridRows > 26 ? 'tall' : 'flat'})
                 </div>
                 {!arena.has_portal && (
-                  <div>
-                    <span className="muted">Boss:</span> <strong>{arena.boss_name ?? 'Boss'}</strong> (col{' '}
-                    {arena.boss_col ?? 0})
+                  <div style={{ marginTop: 4, paddingTop: 4, borderTop: '1px solid #2b3240' }}>
+                    <div>
+                      <span className="muted">Boss:</span> <strong>{arena.boss_name ?? 'Boss'}</strong>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11 }}>
+                        <span className="muted">Col</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={Math.max(0, gridCols - 32)}
+                          value={arena.boss_col ?? 0}
+                          style={{ width: 50, padding: '2px 4px', fontSize: 11 }}
+                          onChange={(e) =>
+                            onUpdateMeta({
+                              boss_col: Math.max(0, Math.min(Math.max(0, gridCols - 32), Number(e.target.value) || 0)),
+                            })
+                          }
+                        />
+                      </label>
+                      {gridRows > 26 && (
+                        <>
+                          <label
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11 }}
+                            title="Exact floor row of tall boss chamber (0 = auto-detect)"
+                          >
+                            <span className="muted">Floor Row</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={gridRows - 2}
+                              value={arena.boss_floor_row ?? 0}
+                              style={{ width: 50, padding: '2px 4px', fontSize: 11 }}
+                              onChange={(e) =>
+                                onUpdateMeta({
+                                  boss_floor_row: Math.max(0, Math.min(gridRows - 2, Number(e.target.value) || 0)),
+                                })
+                              }
+                            />
+                          </label>
+                          <button
+                            className={`btn btn-sm ${(arena.boss_floor_row ?? 0) === 0 ? 'active' : ''}`}
+                            style={{ padding: '2px 5px', fontSize: 10 }}
+                            onClick={() => onUpdateMeta({ boss_floor_row: 0 })}
+                            title="Auto-detect boss floor row"
+                          >
+                            Auto
+                          </button>
+                          <button
+                            className={`btn btn-sm ${(arena.boss_floor_row ?? 0) === gridRows - 5 ? 'active' : ''}`}
+                            style={{ padding: '2px 5px', fontSize: 10 }}
+                            onClick={() => onUpdateMeta({ boss_floor_row: gridRows - 5 })}
+                            title={`Lock boss floor to bottom-right (row ${gridRows - 5})`}
+                          >
+                            Bottom ({gridRows - 5})
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 )}
                 <div>

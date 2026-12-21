@@ -402,6 +402,7 @@ export const ADV_PICKUP_CATALOG: AdvEntityCatalogItem[] = [
   { category: 'pickup', kind: 3, label: 'Bomb Arrow', desc: 'Explosive arrows', color: '#f97316' },
   { category: 'pickup', kind: 4, label: 'Drill Arrow', desc: 'Piercing drill arrows', color: '#eab308' },
   { category: 'pickup', kind: 5, label: 'Bolt Arrow', desc: 'Fast lightning arrows', color: '#22d3ee' },
+  { category: 'pickup', kind: 6, label: 'Prism Arrow', desc: 'Bouncing laser arrows', color: '#e879f9' },
   { category: 'pickup', kind: 10, label: 'Dash Crystal', desc: 'Refreshes air dash', color: '#34d399' },
 ];
 
@@ -489,6 +490,7 @@ export interface ArenaData {
   zone?: number;
   boss_name?: string;
   boss_col?: number;
+  boss_floor_row?: number;
   has_portal?: boolean;
   checkpoint?: [number, number];
   checkpoint2?: [number, number];

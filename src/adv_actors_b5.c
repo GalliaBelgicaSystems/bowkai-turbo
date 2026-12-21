@@ -801,15 +801,21 @@ adv_pup_done: ;
                         else                  { if (sp_sx > 44)  adv.boss_x--; else adv.boss_vx = 1; }
                     }
                     if ((frame_cnt & 7) == 0) {
-                        if (adv.boss_vy >= 0) { if (sp_sy < 76) adv.boss_y++; else adv.boss_vy = -1; }
-                        else                  { if (sp_sy > 32) adv.boss_y--; else adv.boss_vy = 1; }
+                        if (adv.boss_vy >= 0) { if (sp_sy < 54) adv.boss_y++; else adv.boss_vy = -1; }
+                        else                  { if (sp_sy > 26) adv.boss_y--; else adv.boss_vy = 1; }
                     }
-                    zp_px = (unsigned char)(sp_sx + 20);
-                    zp_py = (unsigned char)(sp_sy + 20);
-                    zp_sa = 0x5A;
-                    bank_adv_geysers_b14();
-                    if (zp_tmp == 1) adv_sfx(SFX_SHOOT);
-                    else if (zp_tmp == 2) adv_sfx(SFX_CLANG);
+                    /* Skip BANK14 switch on idle frames (~85% of frames) for locked 60fps! */
+                    if (adv.en_hp[0] == 0xAA && adv.boss_tmr > 0 && (!adv.boss_phase || adv.en_tmr[1] > 1)) {
+                        adv.boss_tmr--;
+                        if (adv.boss_phase) adv.en_tmr[1]--;
+                    } else {
+                        zp_px = (unsigned char)(sp_sx + 20);
+                        zp_py = (unsigned char)(sp_sy + 26);
+                        zp_sa = 0x5A;
+                        bank_adv_geysers_b14();
+                        if (zp_tmp == 1) adv_sfx(SFX_SHOOT);
+                        else if (zp_tmp == 2) adv_sfx(SFX_CLANG);
+                    }
                 }
             } else {
                 /* Tsuchigumo (intelligent web-kiting spider, steered via BANK11 fn=2) */

@@ -42,7 +42,7 @@ static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
     /* Stage 4 (Demon Spire, desert ruins): Tamamo-no-Mae 9-tailed fox (48x48) */
     { BOSS_TAMAMO,     10, 168, 152, -2, 0, 35, BOSS_F_GND | BOSS_F_YFLOOR },
     /* Stage 5 (Frost Temple, snow & ice): Yuki-Onna floating bullet-hell ice spirit (48x48) */
-    { BOSS_YUKIONNA,   12, 112, 48,  -1, 1, 32, BOSS_F_YFLOOR },
+    { BOSS_YUKIONNA,   12, 112, 34,  -1, 1, 32, BOSS_F_YFLOOR },
     /* Stage 6 (Sky Shrine, celestial clouds): Raijin Thunder God (48x48) */
     { BOSS_RAIJIN,     10, 160, 52,  -2, 0, 38, BOSS_F_YFLOOR },
     /* Stage 7 (Tiger Lair): Gashadokuro full-height Kraid-style giant skeleton */

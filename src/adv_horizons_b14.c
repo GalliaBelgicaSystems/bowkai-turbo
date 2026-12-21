@@ -315,19 +315,22 @@ static void oni_proj_b14(unsigned int sx, unsigned int sy) {
    Slow serene hover + 4 cycling geometric spell-card patterns filling the screen! */
 extern void fast_yuki_emit_b14(void);
 
-/* Shared geometric ring/fan emitter (uses zp_st=cnt, zp_i=step, zp_sx=start_dir; 0 BSS!) */
-static void yuki_ring_b14(unsigned char cnt, unsigned char step, unsigned char dir) {
-    zp_sx = dir;
+/* Shared downward-only geometric fan/arc emitter (idx9 in 0..8 = W..S..E, ZERO upward shots!) */
+static void yuki_arc_b14(unsigned char cnt, unsigned char step, unsigned char idx) {
+    zp_sx = idx;
     while (cnt--) {
         fast_yuki_emit_b14();
-        zp_sx = (unsigned char)((zp_sx + step) & 15);
+        zp_sx = (unsigned char)(zp_sx + step);
+        if (zp_sx >= 9) zp_sx -= 9;
     }
 }
 
 void adv_yuki_danmaku_b14(void) {
     zp_tmp = 0;
     if (adv.en_hp[0] != 0xAA) {
-        memfill((unsigned char *)0x7A00, 0, 32);
+        memfill((unsigned char *)0x7A00, 0, 24);
+        adv_b13_mask = 0;                 /* Skip unused Celeste bank_call_b13(1) in boss arena */
+        adv_rbounds[2] = adv_rbounds[5];  /* Skip unused slope/ladder bank_call_b11(3) in boss arena */
         adv.en_hp[0] = 0xAA;
         adv.en_tmr[0] = 0;
         adv.en_tmr[1] = 1;
@@ -337,7 +340,7 @@ void adv_yuki_danmaku_b14(void) {
         adv.boss_tmr = 152;
     }
 
-    /* Spell-card breather (phase 0) vs active danmaku storm (phase 1) */
+    /* Spell-card breather (phase 0) vs active downward danmaku storm (phase 1) */
     if (adv.boss_tmr > 0) adv.boss_tmr--;
     else if (adv.boss_phase == 0) {
         adv.boss_phase = 1;
@@ -358,28 +361,30 @@ void adv_yuki_danmaku_b14(void) {
     zp_sa = (zp_suby & 1) ? 0x80 : 0;
 
     if (adv.boss_drop == 0) {
-        /* Spell 0: FROZEN PINWHEEL — 4-arm rotating spiral filling the whole screen */
-        adv.en_tmr[1] = zp_subx ? 6 : 7;
+        /* Spell 0: CASCADING FAN SPIRAL — 3 rotating downward spokes across full lower hemisphere */
+        adv.en_tmr[1] = zp_subx ? 7 : 8;
         zp_sy = 1;
-        yuki_ring_b14(4, 4, zp_suby);
+        yuki_arc_b14(3, 3, (unsigned char)(zp_suby % 3));
         if ((zp_suby & 3) == 0) zp_tmp = 1;
     } else if (adv.boss_drop == 1) {
-        /* Spell 1: BLIZZARD LOTUS — interlocking concentric 8-way crystal rings */
+        /* Spell 1: BLIZZARD ARC — interlocking alternating 5-way & 4-way crystal rainbows */
         adv.en_tmr[1] = zp_subx ? 15 : 18;
-        zp_sy = (zp_suby & 1) ? 2 : 0;
-        yuki_ring_b14(8, 2, (unsigned char)(zp_suby & 1));
+        zp_sy = (zp_suby & 1);
+        yuki_arc_b14((zp_suby & 1) ? 4 : 5, 2, (unsigned char)(zp_suby & 1));
         zp_tmp = 2;
     } else if (adv.boss_drop == 2) {
-        /* Spell 2: DOUBLE HELIX FROST — counter-rotating twin spirals (diamond lattice) */
+        /* Spell 2: CRISS-CROSS DIAMOND RAIN — counter-sweeping mirrored twin streams */
         adv.en_tmr[1] = zp_subx ? 7 : 8;
-        zp_sy = 1; zp_sa = 0;    yuki_ring_b14(2, 8, zp_suby);
-        zp_sy = 0; zp_sa = 0x80; yuki_ring_b14(2, 8, (unsigned char)((16 - zp_suby) & 15));
+        zp_i = (zp_suby & 8) ? (unsigned char)(8 - (zp_suby & 7)) : (unsigned char)(zp_suby & 7);
+        zp_sy = 1; zp_sa = 0;    zp_sx = zp_i; fast_yuki_emit_b14();
+        zp_sy = 0; zp_sa = 0x80; zp_sx = (unsigned char)(8 - zp_i); fast_yuki_emit_b14();
         if ((zp_suby & 3) == 0) zp_tmp = 1;
     } else {
-        /* Spell 3: GLACIAL ORGAN — sweeping 5-shard layered geometric fan curtains */
+        /* Spell 3: GLACIAL CASCADE — sweeping 5-shard layered geometric V-waves */
         adv.en_tmr[1] = zp_subx ? 13 : 16;
-        zp_sy = (zp_suby & 1) ? 2 : 0;
-        yuki_ring_b14(5, 2, (unsigned char)((4 + ((zp_suby & 4) ? (unsigned char)(4 - (zp_suby & 3)) : (zp_suby & 3))) & 15));
+        zp_sy = (zp_suby & 1);
+        zp_i = (zp_suby & 4) ? (unsigned char)(4 - (zp_suby & 3)) : (unsigned char)(zp_suby & 3);
+        yuki_arc_b14(5, 1, zp_i);
         zp_tmp = 1;
     }
     adv.en_tmr[0] = (unsigned char)((zp_suby + 1) & 15);

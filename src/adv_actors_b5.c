@@ -445,7 +445,8 @@ void adv_step_enemies_boss_b5(void) {
             p_wings[0] = 1;
             p_airjump[0] = 1;
         } else {
-            if (pt == PUP_DRILL && p_arrtype[0] == ARR_DRILL && p_spec_cnt[0] >= ADV_SPEC_MAX) goto adv_pup_done;
+            if (((pt == PUP_DRILL && p_arrtype[0] == ARR_DRILL) ||
+                 (pt == PUP_RICOCHET && p_arrtype[0] == ARR_LASER)) && p_spec_cnt[0] >= ADV_SPEC_MAX) goto adv_pup_done;
             if (pt == PUP_BOMB)          zp_st = ARR_BOMB;
             else if (pt == PUP_RICOCHET) zp_st = ARR_LASER;
             else if (pt == PUP_DRILL)    zp_st = ARR_DRILL;
@@ -457,7 +458,7 @@ void adv_step_enemies_boss_b5(void) {
             if (p_ammo[0] < MAX_AMMO) p_ammo[0] = MAX_AMMO;
             hud_dirty |= 1;
         }
-        if (pt != PUP_DRILL) adv.ap_type[i] = PUP_NONE;
+        if (pt != PUP_DRILL && pt != PUP_RICOCHET) adv.ap_type[i] = PUP_NONE;
         if (!(adv_seen_pups & (1U << pt))) {
             adv_seen_pups |= (1U << pt);
             adv_pup_dlg = pt;

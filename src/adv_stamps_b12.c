@@ -156,11 +156,14 @@ static void adv_skin_ice_b12(unsigned char flags) {
             if (!(b12_c & 31)) audio_pump_fixed();
             t = b12_rp[b12_c];
             if (!t) { lt = 0; lpal = 0xFF; continue; }
-            if (t == TILE_TARGET || t == TILE_GATE) {
-                b12_rp[b12_c] = (t == TILE_TARGET) ? TILE_DRILL_SW : TILE_DRILL_DOOR;
+            if (t == TILE_TARGET || t == TILE_GATE || t == TILE_GATE_OPEN || t == TILE_CRUMBLE_SHK) {
+                b12_rp[b12_c] = (t == TILE_TARGET) ? TILE_DRILL_SW
+                              : (t == TILE_GATE) ? TILE_DRILL_DOOR
+                              : (t == TILE_GATE_OPEN) ? TILE_TIMED_DOOR : TILE_PRISM_SW;
                 adv_b13_mask |= 1;
                 lt = b12_rp[b12_c];
-                pal = is_para ? 4 : is_ice ? 8 : 12; /* Pal 2 crimson on Ice, Pal 1 gold on Para, Pal 3 elsewhere */
+                pal = (t == TILE_CRUMBLE_SHK) ? (is_ice ? 12 : 4)
+                    : (is_para ? 4 : is_ice ? 8 : 12);
                 B12_PUT_AP(b12_c, pal);
                 lpal = pal;
                 continue;

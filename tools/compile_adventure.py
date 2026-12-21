@@ -1230,6 +1230,7 @@ def main():
             "        case 'G': return TILE_TARGET;",
             "        case 'D': return TILE_GATE;",
             "        case 'd': return TILE_GATE_OPEN;",
+            "        case 'X': return TILE_CRUMBLE_SHK;",
             "        case 'O': return TILE_PORTAL;",
             "        case 'L': return TILE_LANTERN;",
             f"        case 'B': return {prefix}_cactus[stage] ? TILE_CACTUS : TILE_BAMBOO;",

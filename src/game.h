@@ -108,7 +108,9 @@
 #define TILE_CEIL_FILL    0x19
 #define TILE_CEIL_SLOPE_L 0x1A  /* ◤ top-left filled, diagonal '/' */
 #define TILE_CEIL_SLOPE_R 0x1B  /* ◥ top-right filled, diagonal '\' */
-/* Custom-CHR Wall-Embedded Drill Switch & Locked Shrine Door (all COL_SOLID=4 in adv_col_lut) */
+/* Custom-CHR Wall-Embedded Drill/Prism Switches & Timed/Locked Doors (all COL_SOLID=4 in adv_col_lut) */
+#define TILE_TIMED_DOOR  0x10
+#define TILE_PRISM_SW    0x16
 #define TILE_DRILL_SW_ON 0x1C
 #define TILE_DRILL_SW    0x1D
 #define TILE_DRILL_DOOR  0x1E
@@ -921,6 +923,16 @@ extern unsigned char b13_spr_c[MAX_B13_SPRINGS];
 extern unsigned char b13_spr_r[MAX_B13_SPRINGS];
 extern unsigned char b13_spr_d[MAX_B13_SPRINGS];
 extern unsigned char adv_b13_mask;
+#define SWF_HAS_B      0x01
+#define SWF_STATE      0x02
+#define SWF_PEND       0x04
+#define SWF_DRILL_DOOR 0x08
+extern unsigned char sw_tmr;
+extern unsigned char sw_cnt;
+extern unsigned char sw_c[16];
+extern unsigned char sw_r[16];
+extern unsigned char sw_flags;
+extern unsigned char sw_q_idx;
 extern unsigned char ah2_active[MAX_ADV_HAZARDS_EX];
 extern unsigned int  ah2_x[MAX_ADV_HAZARDS_EX];
 extern unsigned int  ah2_y[MAX_ADV_HAZARDS_EX];

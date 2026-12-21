@@ -679,7 +679,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
             }
             k = fast_adv_arrow_en_hit(i);
             if (k == 255) {
-                if (c1 < COL_ONEWAY && !(kind == ARR_DRILL && a_bounce[i] == 2)) continue;
+                if (c1 < COL_ONEWAY && kind != ARR_LASER && !(kind == ARR_DRILL && a_bounce[i] == 2)) continue;
             } else {
                 ax = adv_ax[i];
                 ay = adv_ay[i];
@@ -868,8 +868,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
         }
 
         /* Prism Arrow (ARR_LASER) 90-degree mirror bounce off 45-degree custom slope tiles */
-        if (a_owner[i] == 0 && kind == ARR_LASER && a_bounce[i] > 0 &&
-            adv_custom_chr && adv_rbounds[2] < adv_rbounds[4]) {
+        if (a_owner[i] == 0 && kind == ARR_LASER && a_bounce[i] > 0 && adv_custom_chr) {
             zp_i = i;
             zp_sx = (unsigned char)(old_x >> 3);
             zp_sy = (old_y >= ARENA_Y_TOP) ? (unsigned char)((old_y - ARENA_Y_TOP) >> 3) : 255;
@@ -894,7 +893,8 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                 if ((adv_b13_mask & 1) &&
                     (dir == TILE_DRILL_SW || (!adv_custom_chr && dir == TILE_TARGET))) {
                     zp_i = i;
-                    bank_call_b13(2);
+                    zp_st = dir;
+                    bank_call_b9(9);
                 }
                 if (a_bounce[i] == 3) {
                     a_bounce[i] = 2;
@@ -907,9 +907,11 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
             }
             if (c1 >= COL_SOLID || c1 == COL_SPIKE ||
                 (a_vy[i] > 0 && ((ay - ARENA_Y_TOP) & 7) <= 3)) {
-                if (adv_custom_chr && (adv_b13_mask & 1) && dir == TILE_DRILL_SW) {
+                if (adv_custom_chr && (adv_b13_mask & 1) &&
+                    (dir == TILE_DRILL_SW || dir == TILE_PRISM_SW)) {
                     zp_i = i;
-                    bank_call_b13(2);
+                    zp_st = dir;
+                    bank_call_b9(9);
                 }
                 if (kind == ARR_LASER && a_bounce[i] > 0 && c1 >= COL_SOLID) {
                     unsigned char mask = 0;
@@ -946,7 +948,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                     play_sfx_b1(SFX_BREAK);
                 } else if (!adv_custom_chr && ay >= ARENA_Y_TOP &&
                            arena_map[adv_row_off_b1((unsigned char)((ay - ARENA_Y_TOP) >> 3)) + (unsigned char)(ax >> 3)] == TILE_TARGET) {
-                    bank_call_b13(2);
+                    bank_call_b9(9);
                 }
                 if (kind == ARR_BOMB) {
                     /* Stick to wall & tick down 16 frames with sizzling fuse before detonating */

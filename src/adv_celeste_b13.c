@@ -38,11 +38,7 @@ extern void __fastcall__ fast_b13_drill_open(unsigned char cnt);
 #define B13_PLAT   0x40
 #define B13_ICICLE 0x80
 
-/* sw_flags bits */
-#define SWF_HAS_B      0x01
-#define SWF_STATE      0x02
-#define SWF_PEND       0x04
-#define SWF_DRILL_DOOR 0x08
+/* sw_flags bits defined in game.h */
 
 unsigned char adv_on_ice;
 unsigned char adv_spr_lock;
@@ -64,12 +60,12 @@ static unsigned char crm_r[MAX_CRUMBLE];
 static unsigned char crm_tmr[MAX_CRUMBLE];
 static unsigned char crm_act;
 
-static unsigned char sw_tmr;
-static unsigned char sw_cnt;
-static unsigned char sw_c[MAX_SW_GATES];
-static unsigned char sw_r[MAX_SW_GATES]; /* bit 7 = kind (0:'D', 1:'d'), bits 0..6 = row */
-static unsigned char sw_flags;
-static unsigned char sw_q_idx;
+unsigned char sw_tmr;
+unsigned char sw_cnt;
+unsigned char sw_c[MAX_SW_GATES];
+unsigned char sw_r[MAX_SW_GATES]; /* bit 7 = kind (0:'D', 1:'d'/sw), bits 0..6 = row */
+unsigned char sw_flags;
+unsigned char sw_q_idx;
 
 unsigned char ic_cnt;
 unsigned char ic_c[MAX_ICICLES];
@@ -213,7 +209,25 @@ static void adv_celeste_init_b13(void) {
             rp = arena_map + b13_row_off(rr);
             for (cc = 0; cc < cols; cc++) {
                 tv = rp[cc];
-                if ((tv == TILE_DRILL_SW || tv == TILE_DRILL_DOOR) && sw_cnt < MAX_SW_GATES) {
+                if (tv == TILE_PRISM_SW || tv == TILE_TIMED_DOOR) {
+                    if (!(sw_flags & SWF_HAS_B)) {
+                        zp_sx = 0;
+                        for (zp_sy = 0; zp_sy < sw_cnt; zp_sy++) {
+                            if (!(sw_r[zp_sy] & 0x80)) {
+                                sw_c[zp_sx] = sw_c[zp_sy];
+                                sw_r[zp_sx] = sw_r[zp_sy];
+                                zp_sx++;
+                            }
+                        }
+                        sw_cnt = zp_sx;
+                        sw_flags |= SWF_HAS_B | SWF_DRILL_DOOR;
+                    }
+                    if (tv == TILE_TIMED_DOOR && sw_cnt < MAX_SW_GATES) {
+                        sw_c[sw_cnt] = cc;
+                        sw_r[sw_cnt] = (unsigned char)(rr | 0x80);
+                        sw_cnt++;
+                    }
+                } else if ((tv == TILE_DRILL_DOOR || (tv == TILE_DRILL_SW && !(sw_flags & SWF_HAS_B))) && sw_cnt < MAX_SW_GATES) {
                     sw_flags |= SWF_DRILL_DOOR;
                     sw_c[sw_cnt] = cc;
                     sw_r[sw_cnt] = (tv == TILE_DRILL_SW) ? (unsigned char)(rr | 0x80) : rr;
@@ -262,53 +276,7 @@ static void adv_celeste_init_b13(void) {
     adv_b13_mask = mask;
 }
 
-/* fn = 2: Arrow struck TILE_TARGET ('G') or Drill Arrow boring inside wall (arrow index zp_i)! */
-static void adv_celeste_switch_b13(void) {
-    unsigned char i;
-    if (adv_custom_chr) {
-        if (!(sw_flags & SWF_DRILL_DOOR) || (sw_flags & SWF_STATE)) return;
-        sw_flags |= SWF_STATE;
-        if (adv.rows <= 26) {
-            unsigned int pc = (unsigned int)sw_c;
-            unsigned int pr = (unsigned int)sw_r;
-            zp_px = (unsigned char)pc;
-            zp_py = (unsigned char)(pc >> 8);
-            zp_subx = (unsigned char)pr;
-            zp_suby = (unsigned char)(pr >> 8);
-            fast_b13_drill_open(sw_cnt);
-        } else {
-            for (i = 0; i < sw_cnt; i++) {
-                unsigned char rr = (unsigned char)(sw_r[i] & 0x7F);
-                arena_map[b13_row_off(rr) + sw_c[i]] = (sw_r[i] & 0x80) ? TILE_DRILL_SW_ON : TILE_EMPTY;
-            }
-        }
-        sw_q_idx = 0;
-        shake_tmr = 10;
-        bank_sfx(SFX_POWERUP);
-        return;
-    }
-    if (sw_flags & SWF_HAS_B) {
-        /* Mario Multiverse ON/OFF mode (uses sw_tmr as 12-frame debounce) */
-        if (sw_tmr > 0) return;
-        sw_tmr = 12;
-        sw_flags ^= SWF_STATE;
-        b13_apply_onoff();
-        b13_spawn_pt(adv.px + 4, adv.py, SPR_SPARK, 3);
-        bank_sfx(SFX_POWERUP);
-        return;
-    }
-    /* Classic timed gate mode: open all 'D' gates for 4 seconds */
-    sw_tmr = 240;
-    for (i = 0; i < sw_cnt; i++) {
-        unsigned char rr = (unsigned char)(sw_r[i] & 0x7F);
-        if (arena_map[b13_row_off(rr) + sw_c[i]] == TILE_GATE) {
-            arena_map[b13_row_off(rr) + sw_c[i]] = TILE_GATE_OPEN;
-        }
-    }
-    sw_q_idx = 0;
-    b13_spawn_pt(adv.px + 4, adv.py, SPR_SPARK, 3);
-    bank_sfx(SFX_POWERUP);
-}
+/* Switch activation moved to BANK9 (adv_switch_b9, fn=9) to keep PRG13 roomy. */
 
 /* fn = 1: Per-frame tick (runs crumble/ice during boss_lock too; full mechanics outside boss_lock). */
 static void adv_celeste_step_b13(void) {
@@ -387,30 +355,36 @@ static void adv_celeste_step_b13(void) {
     }
     if (adv.boss_lock) return;
 
-    /* 4. Target Switch timer (debounce in ON/OFF mode; 4s re-close in classic gate mode) */
+    /* 4. Target Switch timer (debounce in ON/OFF mode; 4s classic gate; 5s custom combo Gate 1) */
     if (sw_tmr > 0) {
-        sw_tmr--;
-        if (!(sw_flags & (SWF_HAS_B | SWF_DRILL_DOOR)) && sw_tmr == 0 && sw_cnt > 0) {
-            px0 = adv.px;
-            py0 = adv.py;
-            t = 0;
-            for (i = 0; i < sw_cnt; i++) {
-                u1 = (unsigned int)sw_c[i] << 3;
-                u2 = ARENA_Y_TOP + ((unsigned int)(sw_r[i] & 0x7F) << 3);
-                if (px0 + PLR_W > u1 && px0 < u1 + 8 &&
-                    py0 + PLR_H > u2 && py0 < u2 + 8) {
-                    t = 1;
-                    break;
-                }
-            }
-            if (t) {
-                sw_tmr = 6;
-            } else {
+        zp_st = ((sw_flags & (SWF_DRILL_DOOR | SWF_HAS_B)) == (SWF_DRILL_DOOR | SWF_HAS_B));
+        if (!zp_st || !(frame_cnt & 1)) {
+            sw_tmr--;
+            if ((zp_st || !(sw_flags & (SWF_HAS_B | SWF_DRILL_DOOR))) && sw_tmr == 0 && sw_cnt > 0) {
+                px0 = adv.px;
+                py0 = adv.py;
+                t = 0;
                 for (i = 0; i < sw_cnt; i++) {
-                    arena_map[b13_row_off((unsigned char)(sw_r[i] & 0x7F)) + sw_c[i]] = TILE_GATE;
+                    if (zp_st && !(sw_r[i] & 0x80)) continue;
+                    u1 = (unsigned int)sw_c[i] << 3;
+                    u2 = ARENA_Y_TOP + ((unsigned int)(sw_r[i] & 0x7F) << 3);
+                    if (px0 + PLR_W > u1 && px0 < u1 + 8 &&
+                        py0 + PLR_H > u2 && py0 < u2 + 8) {
+                        t = 1;
+                        break;
+                    }
                 }
-                sw_q_idx = 0;
-                bank_sfx(SFX_CLANG);
+                if (t) {
+                    sw_tmr = 6;
+                } else {
+                    for (i = 0; i < sw_cnt; i++) {
+                        if (zp_st && !(sw_r[i] & 0x80)) continue;
+                        arena_map[b13_row_off((unsigned char)(sw_r[i] & 0x7F)) + sw_c[i]] =
+                            zp_st ? TILE_TIMED_DOOR : TILE_GATE;
+                    }
+                    sw_q_idx = 0;
+                    bank_sfx(SFX_CLANG);
+                }
             }
         }
     }
@@ -909,7 +883,6 @@ static void adv_paint_simple_horizon_b13(void) {
 void __fastcall__ adv_b13_dispatch(unsigned char fn) {
     if (fn == 0)      adv_celeste_init_b13();
     else if (fn == 1) adv_celeste_step_b13();
-    else if (fn == 2) adv_celeste_switch_b13();
     else if (fn == 4) adv_paint_simple_horizon_b13();
     else {
         if (adv_b13_mask & 0x1E) fast_b13_oam();

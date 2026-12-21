@@ -82,6 +82,7 @@ TILE_CACTUS      = 0x8B
 TILE_TARGET      = 0x8C
 TILE_GATE        = 0x8D
 TILE_GATE_OPEN   = 0x8E
+TILE_CRUMBLE_SHK = 0x8F
 
 # Bank 12 custom-biome auto-skinner tables (exact match to src/adv_stamps_b12.c)
 B12_CLS = [
@@ -230,6 +231,7 @@ def _u_char_to_tile(stage: int, ch: str) -> int:
     if ch == "G": return TILE_TARGET
     if ch == "D": return TILE_GATE
     if ch == "d": return TILE_GATE_OPEN
+    if ch == "X": return TILE_CRUMBLE_SHK
     if ch == "O": return TILE_PORTAL
     if ch == "L": return TILE_LANTERN
     if ch == "B": return TILE_CACTUS if U_CACTUS[stage] else TILE_BAMBOO
@@ -419,13 +421,18 @@ def _adv_skin_custom_b12(
                 lt = 0
                 lpal = 0xFF
                 continue
-            if t in (TILE_TARGET, TILE_GATE):
-                nt = 0x1D if t == TILE_TARGET else 0x1E
+            if t in (TILE_TARGET, TILE_GATE, TILE_GATE_OPEN, TILE_CRUMBLE_SHK):
+                nt = (0x1D if t == TILE_TARGET else
+                      0x1E if t == TILE_GATE else
+                      0x10 if t == TILE_GATE_OPEN else 0x16)
                 row[c] = nt
                 lt = nt
-                pal = 1 if is_para else 3
+                pal = (3 if is_ice else 1) if t == TILE_CRUMBLE_SHK else (1 if is_para else (2 if is_ice else 3))
                 set_pal(rw, c, pal)
-                note_cell(rw, c, pal, "drill_sw:G" if t == TILE_TARGET else "drill_door:D")
+                lbl = ("drill_sw:G" if t == TILE_TARGET else
+                       "drill_door:D" if t == TILE_GATE else
+                       "timed_door:d" if t == TILE_GATE_OPEN else "prism_sw:X")
+                note_cell(rw, c, pal, lbl)
                 lpal = pal
                 continue
             if t < 32:

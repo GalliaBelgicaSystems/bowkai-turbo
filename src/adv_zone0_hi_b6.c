@@ -34,6 +34,7 @@ static unsigned char z0h_char_to_tile(unsigned char stage, char ch) {
         case 'G': return TILE_TARGET;
         case 'D': return TILE_GATE;
         case 'd': return TILE_GATE_OPEN;
+        case 'X': return TILE_CRUMBLE_SHK;
         case 'O': return TILE_PORTAL;
         case 'L': return TILE_LANTERN;
         case 'B': return z0h_cactus[stage] ? TILE_CACTUS : TILE_BAMBOO;

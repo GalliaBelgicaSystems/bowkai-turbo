@@ -233,6 +233,54 @@ static void adv_tamamo_prism_b9(void) {
     }
 }
 
+/* fn = 9: Switch activation (Combo 2-button/2-gate, Custom 1-gate Drill/Prism, Classic/ON-OFF).
+   Inputs: zp_i = arrow index, zp_st = hit tile id. Shared loop keeps PRG9 compact. */
+static void adv_switch_b9(void) {
+    /* zp_sa: 0=classic('D'->open), 1=legacy custom(sw->ON,door->empty),
+              2=combo Gate 1 (bit7=1 -> empty), 3=combo Gate 2 (bit7=0 -> empty) */
+    if (adv_custom_chr) {
+        if (!(sw_flags & SWF_DRILL_DOOR)) return;
+        if (sw_flags & SWF_HAS_B) {
+            zp_tmp = a_kind[zp_i];
+            if (zp_st == TILE_DRILL_SW) {
+                if (zp_tmp != ARR_DRILL) return;
+                sw_tmr = 150;
+                zp_sa = 2;
+            } else {
+                if (zp_tmp != ARR_LASER || (sw_flags & SWF_STATE)) return;
+                sw_flags |= SWF_STATE;
+                zp_sa = 3;
+            }
+        } else {
+            if (sw_flags & SWF_STATE) return;
+            sw_flags |= SWF_STATE;
+            zp_sa = 1;
+        }
+        shake_tmr = 10;
+    } else if (sw_flags & SWF_HAS_B) {
+        if (sw_tmr) return;
+        sw_tmr = 12;
+        sw_flags = (unsigned char)((sw_flags ^ SWF_STATE) | SWF_PEND);
+        bank_sfx(SFX_POWERUP);
+        return;
+    } else {
+        sw_tmr = 240;
+        zp_sa = 0;
+    }
+    for (zp_sx = 0; zp_sx < sw_cnt; zp_sx++) {
+        zp_px = sw_c[zp_sx];
+        zp_py = sw_r[zp_sx];
+        if (zp_sa == 2 && !(zp_py & 0x80)) continue;
+        if (zp_sa == 3 && (zp_py & 0x80))  continue;
+        zp_tmp = !zp_sa ? TILE_GATE_OPEN
+               : ((zp_sa == 1 && (zp_py & 0x80)) ? TILE_DRILL_SW_ON : TILE_EMPTY);
+        zp_py &= 0x7F;
+        arena_map[ADV_ROW_OFF(zp_py, adv.rows, adv.cols) + zp_px] = zp_tmp;
+    }
+    sw_q_idx = 0;
+    bank_sfx(SFX_POWERUP);
+}
+
 void __fastcall__ adv_b9_dispatch(unsigned char fn) {
     if (fn == 0)      adv_arr_reset_b9();
     else if (fn == 1) adv_arr_add_b9();
@@ -242,5 +290,6 @@ void __fastcall__ adv_b9_dispatch(unsigned char fn) {
     else if (fn == 6) adv_prism_slope_b9();
     else if (fn == 7) adv_oni_postload_b9();
     else if (fn == 8) adv_tamamo_prism_b9();
+    else if (fn == 9) adv_switch_b9();
     else              fast_adv_hud_b9();
 }

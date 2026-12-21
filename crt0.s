@@ -12320,7 +12320,7 @@ yuki_vyh_b14:
 	.byte $00, $00, $01, $01, $01, $01, $01, $00, $00
 	.byte $00, $01, $01, $02, $02, $02, $01, $01, $00
 yuki_cvy_b14:
-	.byte 5, 2, 2       ; sy=2 (Double-Helix Cannon ~2.6 px/f!), sy=3/4 (Cosine Curtain ~1.1 px/f)
+	.byte 9, 2, 2       ; sy=2 (Double-Helix Railgun Cannon ~4.56 px/f!), sy=3/4 (Cosine Curtain ~1.1 px/f)
 yuki_cvx_b14:
 	.byte 0, $FF, 1     ; sy=2 drift 0, sy=3 drift -1, sy=4 drift +1
 

@@ -873,6 +873,20 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
         f.write("\n".join(out))
 
 
+def _resolve_spawn(rows, ov=None):
+    """Return (col, row) player spawn matching the Level Editor (spawns[0] or bottom-up col-3 scan)."""
+    if ov and isinstance(ov.get("spawns"), list) and len(ov["spawns"]) > 0:
+        sp = ov["spawns"][0]
+        if isinstance(sp, dict) and "x" in sp and "y" in sp:
+            return (max(1, min(250, int(sp["x"]))), max(0, min(250, int(sp["y"]))))
+    nr = len(rows)
+    sc = 3
+    for r in range(nr - 1, 2, -1):
+        if rows[r][sc] in ("#", "%", "=", "|") and rows[r - 1][sc] == ".":
+            return (sc, max(1, r - 2))
+    return (0, 0)
+
+
 def main():
     stages, gen_objs = all_stages()
     z0_map = all_zone0([extract_fingerprint(st) for st in gen_objs[3:]])
@@ -1191,7 +1205,7 @@ def main():
         ])
         rle_syms = []
         objs = []
-        cols_l, rows_l, bcol_l, c1_l, c2_l, c3_l = [], [], [], [], [], []
+        cols_l, rows_l, bcol_l, c1_l, c2_l, c3_l, sp_l = [], [], [], [], [], [], []
         for sym_name, cols, chk1, rows, bcol, obj in items:
             enc = rle_encode(rows, cols, len(rows))
             blines.append(f"static const unsigned char {sym_name}_rle[{len(enc)}] = {{")
@@ -1208,6 +1222,7 @@ def main():
             c1_l.append(chk1)
             c2_l.append(obj.checkpoint2)
             c3_l.append(getattr(obj, "checkpoint3", (0, 0)))
+            sp_l.append(getattr(obj, "spawn", (0, 0)))
             print(f"{sym_name}: {len(rows) * cols} -> {len(enc)} bytes RLE (cols={cols} rows={len(rows)} chk={chk1})")
 
         blines.append(f"static const unsigned char * const {prefix}_rle_tbl[{n}] = {{ " + ", ".join(rle_syms) + " };")
@@ -1221,6 +1236,8 @@ def main():
         blines.append(f"static const unsigned int  {prefix}_chk2_y[{n}] = {{ " + ", ".join(str(c[1]) for c in c2_l) + " };")
         blines.append(f"static const unsigned int  {prefix}_chk3_x[{n}] = {{ " + ", ".join(str(c[0]) for c in c3_l) + " };")
         blines.append(f"static const unsigned int  {prefix}_chk3_y[{n}] = {{ " + ", ".join(str(c[1]) for c in c3_l) + " };")
+        blines.append(f"static const unsigned char {prefix}_sp_x[{n}] = {{ " + ", ".join(str(s[0]) for s in sp_l) + " };")
+        blines.append(f"static const unsigned char {prefix}_sp_y[{n}] = {{ " + ", ".join(str(s[1]) for s in sp_l) + " };")
         blines.append("")
         _emit_entity_tables(blines, f"adv_{prefix}", objs, proof_stage=None)
         blines.extend([
@@ -1245,6 +1262,10 @@ def main():
             f"    adv.chk2_y = {prefix}_chk2_y[zi];",
             f"    adv_chk3_x = {prefix}_chk3_x[zi];",
             f"    adv_chk3_y = {prefix}_chk3_y[zi];",
+            f"    if ({prefix}_sp_x[zi]) {{",
+            f"        adv.px = (unsigned int){prefix}_sp_x[zi] << 3;",
+            f"        adv.py = (unsigned int)ARENA_Y_TOP + ((unsigned int)({prefix}_sp_y[zi] + 2) << 3) - PLR_H;",
+            "    }",
             f"    ets = adv_{prefix}_en_data[zi];",
             "    for (c = 0; c < MAX_ADV_ENEMIES; c++) {",
             "        const AdvEnDef *e = &ets[c];",
@@ -1340,6 +1361,12 @@ def main():
 
     assert len(stages) == TOTAL_STAGES and len(gen_objs) == TOTAL_STAGES
 
+    # Resolve P1 spawn (col, row) for every zone from editor override spawns[0] or bottom-up floor scan.
+    for sidx in range(TOTAL_STAGES):
+        gen_objs[sidx].spawn = _resolve_spawn(stages[sidx][3], ov_map.get((sidx, 1)))
+    for sidx, (_zname, zst) in z0_map.items():
+        zst.spawn = _resolve_spawn(zst.rows, ov_map.get((sidx, 0)))
+
     # 1a. BANK4: Zone 1 stages 0..6 (src/adv_rle.c, unpacked by src/adv_unpack.c)
     B4_LO = 7
     rle_lines = [
@@ -1368,6 +1395,8 @@ def main():
     rle_lines.append(f"const unsigned int  adv_b4_chk2_y[{B4_LO}] = {{ " + ", ".join(str(o.checkpoint2[1]) for o in lo_objs) + " };")
     rle_lines.append(f"const unsigned int  adv_b4_chk3_x[{B4_LO}] = {{ " + ", ".join(str(getattr(o, 'checkpoint3', (0, 0))[0]) for o in lo_objs) + " };")
     rle_lines.append(f"const unsigned int  adv_b4_chk3_y[{B4_LO}] = {{ " + ", ".join(str(getattr(o, 'checkpoint3', (0, 0))[1]) for o in lo_objs) + " };")
+    rle_lines.append(f"const unsigned char adv_b4_sp_x[{B4_LO}] = {{ " + ", ".join(str(getattr(o, 'spawn', (0, 0))[0]) for o in lo_objs) + " };")
+    rle_lines.append(f"const unsigned char adv_b4_sp_y[{B4_LO}] = {{ " + ", ".join(str(getattr(o, 'spawn', (0, 0))[1]) for o in lo_objs) + " };")
     rle_lines.append("")
     _emit_entity_tables(rle_lines, "adv_b4", lo_objs, proof_stage=None)
     rle_lines.append(f"const AdvEnDef * const adv_b4_en[{B4_LO}] = {{ " + ", ".join(f"adv_b4_en_data[{i}]" for i in range(B4_LO)) + " };")

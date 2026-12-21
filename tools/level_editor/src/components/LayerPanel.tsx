@@ -19,6 +19,7 @@ interface LayerPanelProps {
   advEnemyCount?: number;
   advHazardCount?: number;
   advPickupCount?: number;
+  advSpawnCoord?: { x: number; y: number } | null;
   spawnCount: number;
   powerupCount: number;
   hazardCount: number;
@@ -42,6 +43,7 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({
   advEnemyCount = 0,
   advHazardCount = 0,
   advPickupCount = 0,
+  advSpawnCoord = null,
   spawnCount,
   powerupCount,
   hazardCount,
@@ -106,13 +108,28 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({
         )}
 
         {isAdv && (
-          <button
-            className={`layer-btn ${activeLayer === 'adv_entities' ? 'active' : ''}`}
-            onClick={() => onSelectLayer('adv_entities')}
-          >
-            <span>👹 Enemies &amp; Items</span>
-            <span className="badge">{advEnemyCount + advHazardCount + advPickupCount}</span>
-          </button>
+          <>
+            <button
+              className={`layer-btn ${activeLayer === 'adv_entities' ? 'active' : ''}`}
+              onClick={() => onSelectLayer('adv_entities')}
+            >
+              <span>👹 Enemies &amp; Items</span>
+              <span className="badge">{advEnemyCount + advHazardCount + advPickupCount}</span>
+            </button>
+            <button
+              className={`layer-btn ${activeLayer === 'spawns' ? 'active' : ''}`}
+              onClick={() => {
+                onSelectLayer('spawns');
+                onSelectSlot(0);
+              }}
+              title="Click or drag anywhere on the stage to move Player 1's start spawn"
+            >
+              <span>🏹 Player 1 Spawn</span>
+              <span className="badge">
+                {advSpawnCoord ? `${advSpawnCoord.x},${advSpawnCoord.y}` : 'P1'}
+              </span>
+            </button>
+          </>
         )}
 
         {!isAdv && (

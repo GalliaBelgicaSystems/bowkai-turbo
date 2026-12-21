@@ -317,6 +317,8 @@ static const unsigned int  z0_chk2_x[6] = { 0, 0, 0, 0, 0, 0 };
 static const unsigned int  z0_chk2_y[6] = { 0, 0, 0, 0, 0, 0 };
 static const unsigned int  z0_chk3_x[6] = { 0, 0, 0, 0, 0, 0 };
 static const unsigned int  z0_chk3_y[6] = { 0, 0, 0, 0, 0, 0 };
+static const unsigned char z0_sp_x[6] = { 3, 3, 3, 3, 3, 3 };
+static const unsigned char z0_sp_y[6] = { 18, 20, 42, 59, 19, 12 };
 
 static const AdvEnDef adv_z0_en_data[6][10] = {
     {
@@ -528,6 +530,10 @@ void adv_decode_zone0_b6(unsigned char stage) {
     adv.chk2_y = z0_chk2_y[zi];
     adv_chk3_x = z0_chk3_x[zi];
     adv_chk3_y = z0_chk3_y[zi];
+    if (z0_sp_x[zi]) {
+        adv.px = (unsigned int)z0_sp_x[zi] << 3;
+        adv.py = (unsigned int)ARENA_Y_TOP + ((unsigned int)(z0_sp_y[zi] + 2) << 3) - PLR_H;
+    }
     ets = adv_z0_en_data[zi];
     for (c = 0; c < MAX_ADV_ENEMIES; c++) {
         const AdvEnDef *e = &ets[c];

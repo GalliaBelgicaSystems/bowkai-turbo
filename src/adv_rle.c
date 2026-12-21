@@ -299,6 +299,8 @@ const unsigned int  adv_b4_chk2_x[7] = { 0, 0, 0, 0, 0, 0, 0 };
 const unsigned int  adv_b4_chk2_y[7] = { 0, 0, 0, 0, 0, 0, 0 };
 const unsigned int  adv_b4_chk3_x[7] = { 0, 0, 0, 0, 0, 0, 0 };
 const unsigned int  adv_b4_chk3_y[7] = { 0, 0, 0, 0, 0, 0, 0 };
+const unsigned char adv_b4_sp_x[7] = { 0, 3, 3, 3, 3, 3, 3 };
+const unsigned char adv_b4_sp_y[7] = { 0, 20, 20, 19, 59, 59, 20 };
 
 static const AdvEnDef adv_b4_en_data[7][10] = {
     {

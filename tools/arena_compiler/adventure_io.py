@@ -392,6 +392,18 @@ def list_levels():
     return items
 
 
+def _default_spawn(rows):
+    """Find default P1 spawn (col, row) near col 3 scanning bottom-up."""
+    nrows = len(rows)
+    spawn_c = 3
+    spawn_r = max(1, nrows - 5)
+    for r in range(nrows - 1, 2, -1):
+        if rows[r][spawn_c] in ("#", "%", "=", "|") and rows[r - 1][spawn_c] == ".":
+            spawn_r = max(1, r - 2)
+            break
+    return [{"player": 1, "x": spawn_c, "y": spawn_r}]
+
+
 def get_level(sid: str):
     sidx, zone = _parse_stage_id(sid)
     meta = STAGE_META[sidx]
@@ -401,7 +413,10 @@ def get_level(sid: str):
             data = json.load(f)
         data["has_override"] = True
         data.setdefault("auto_scenery", False)
-        data.setdefault("spawns", [])
+        if not data.get("spawns") and isinstance(data.get("rows"), list) and data["rows"]:
+            data["spawns"] = _default_spawn(data["rows"])
+        else:
+            data.setdefault("spawns", [])
         data.setdefault("powerups", [])
         data.setdefault("hazards", [])
         data.setdefault("bg_stamps", [])
@@ -443,13 +458,8 @@ def get_level(sid: str):
         boss_col = 0
         has_portal = True
 
-    # Find P1 spawn row near col 3 (same logic as adv_load.c)
-    spawn_c = 3
-    spawn_r = nrows - 5
-    for r in range(nrows - 1, 2, -1):
-        if rows[r][spawn_c] in ("#", "%", "=", "|") and rows[r - 1][spawn_c] == ".":
-            spawn_r = r - 2
-            break
+    # Find P1 spawn row near col 3 (bottom-up scan matching compile_adventure.py & adv_load.c)
+    default_spawns = _default_spawn(rows)
 
     return {
         "schema_version": 1,
@@ -466,7 +476,7 @@ def get_level(sid: str):
         "auto_scenery": True,
         "bg_stamps": get_default_bg_stamps(sidx, zone),
         "rows": rows,
-        "spawns": [{"player": 1, "x": spawn_c, "y": max(1, spawn_r)}],
+        "spawns": default_spawns,
         "powerups": [],
         "hazards": [],
         "boss_col": boss_col,

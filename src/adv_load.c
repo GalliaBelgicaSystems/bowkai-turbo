@@ -256,14 +256,17 @@ void adv_load_stage_b2(unsigned char stage) {
         if (!adv.has_portal && nrows <= 26 && adv.cam_x >= adv.boss_cam_x) adv.cam_x = adv.boss_cam_x - 8;
         adv.chk_hit = (adv.chk2_x > 0 && adv_cp_x == adv.chk2_x && adv_cp_y == adv.chk2_y) ? 3 : 1;
     } else {
-        adv.px = 24;
-        adv.py = (nrows > 26) ? (unsigned int)(24 + ((unsigned int)(nrows - 26) << 3) - 14) : 186;
-        if (nrows > 26 || adv_custom_chr) {
-            for (c = (nrows > 26) ? 2 : 0; c < nrows; c++) {
-                if (adv_tile_solid_b2(arena_map[adv_row_off_b2(c) + 3]) &&
-                    (c == 0 || !adv_tile_solid_b2(arena_map[adv_row_off_b2((unsigned char)(c - 1)) + 3]))) {
-                    adv.py = (unsigned int)ARENA_Y_TOP + ((unsigned int)c << 3) - PLR_H;
-                    break;
+        if (!adv.px) {
+            adv.px = 24;
+            adv.py = (nrows > 26) ? (unsigned int)(24 + ((unsigned int)(nrows - 26) << 3) - 14) : 186;
+            if (nrows > 26 || adv_custom_chr) {
+                unsigned char lo = (nrows > 26) ? 2 : 1;
+                for (c = (unsigned char)(nrows - 1); c >= lo; c--) {
+                    if (adv_tile_solid_b2(arena_map[adv_row_off_b2(c) + 3]) &&
+                        !adv_tile_solid_b2(arena_map[adv_row_off_b2((unsigned char)(c - 1)) + 3])) {
+                        adv.py = (unsigned int)ARENA_Y_TOP + ((unsigned int)c << 3) - PLR_H;
+                        break;
+                    }
                 }
             }
         }

@@ -641,7 +641,15 @@ export const App: React.FC = () => {
 
   const moveSpawn = useCallback((slot: number, x: number, y: number) => {
     setArena((prev) => {
-      const spawns = prev.spawns.map((s, i) => (i === slot ? { ...s, x, y } : s));
+      const gCols = prev.rows[0]?.length ?? ARENA_COLS;
+      const gRows = prev.rows.length || ARENA_ROWS;
+      const minX = prev.mode === 'adventure' ? 1 : 0;
+      const cx = Math.max(minX, Math.min(gCols - 2, Math.round(x)));
+      const cy = Math.max(0, Math.min(gRows - 2, Math.round(y)));
+      const spawns =
+        slot < prev.spawns.length
+          ? prev.spawns.map((s, i) => (i === slot ? { ...s, x: cx, y: cy } : s))
+          : [...prev.spawns, { player: slot + 1, x: cx, y: cy }];
       return { ...prev, spawns };
     });
     setIsDirty(true);
@@ -1947,7 +1955,16 @@ export const App: React.FC = () => {
             gridCols={gridCols}
             gridRows={gridRows}
             activeLayer={activeLayer}
-            onSelectLayer={setActiveLayer}
+            onSelectLayer={(layer) => {
+              setActiveLayer(layer);
+              if (layer === 'spawns') {
+                setShowEntities(true);
+                if (activeTool === 'select' || activeTool === 'eraser' || activeTool === 'eyedropper' || activeTool === 'ground') {
+                  setActiveTool('brush');
+                  setGroundSelection(null);
+                }
+              }
+            }}
             showEntities={showEntities}
             onToggleShowEntities={() => setShowEntities((v) => !v)}
             showBg={showBg}
@@ -1958,6 +1975,7 @@ export const App: React.FC = () => {
             advEnemyCount={(arena.adv_enemies ?? []).length}
             advHazardCount={(arena.adv_hazards ?? []).length}
             advPickupCount={(arena.adv_pickups ?? []).length}
+            advSpawnCoord={arena.spawns?.[0] ?? null}
             spawnCount={arena.spawns.length}
             powerupCount={arena.powerups.length}
             hazardCount={arena.hazards.length}
@@ -2105,11 +2123,28 @@ export const App: React.FC = () => {
               pushHistoryImmediate((prev) => ({ ...prev, bg_stamps: [] }))
             }
             onUpdateSpawn={(idx, x, y) =>
-              pushHistoryImmediate((prev) => ({
-                ...prev,
-                spawns: prev.spawns.map((s, i) => (i === idx ? { ...s, x, y } : s)),
-              }))
+              pushHistoryImmediate((prev) => {
+                const gCols = prev.rows[0]?.length ?? ARENA_COLS;
+                const gRows = prev.rows.length || ARENA_ROWS;
+                const minX = prev.mode === 'adventure' ? 1 : 0;
+                const cx = Math.max(minX, Math.min(gCols - 2, Math.round(x)));
+                const cy = Math.max(0, Math.min(gRows - 2, Math.round(y)));
+                const spawns =
+                  idx < prev.spawns.length
+                    ? prev.spawns.map((s, i) => (i === idx ? { ...s, x: cx, y: cy } : s))
+                    : [...prev.spawns, { player: idx + 1, x: cx, y: cy }];
+                return { ...prev, spawns };
+              })
             }
+            onSelectSpawnLayer={() => {
+              setActiveLayer('spawns');
+              setSelectedSlot(0);
+              setShowEntities(true);
+              if (activeTool === 'select' || activeTool === 'eraser' || activeTool === 'eyedropper' || activeTool === 'ground') {
+                setActiveTool('brush');
+                setGroundSelection(null);
+              }
+            }}
             onUpdatePowerup={(idx, x, y) =>
               pushHistoryImmediate((prev) => ({
                 ...prev,

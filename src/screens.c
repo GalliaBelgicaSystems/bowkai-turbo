@@ -15,7 +15,7 @@ static const char *hero_label(unsigned char h) {
 }
 
 static void put_str(unsigned char x, unsigned char y, const char *s) {
-    vram_adr(NTADR_A(x, y));
+    vram_adr(((y & 0x80) ? 0x2800U : NAMETABLE_A) + (((unsigned int)(y & 0x7F)) << 5) + x);
     while (*s) {
         vram_put((unsigned char)*s++);
     }
@@ -433,13 +433,19 @@ unsigned char handle_menu_b0(unsigned char *buf) {
 void draw_hud_static_b0(void) {
     unsigned char i;
     if (game_mode == MODE_ADVENTURE && (adv_custom_chr & 2)) {
-        /* 2-Row Solid Midnight-Black HUD (Pal 0: 0x01 bar, 0x30 pure white text, 0x2C cyan pips).
+        /* 2-Row Solid Midnight-Black HUD (Pal 0: bar + pure white text + accent pips) for ALL levels!
+           Flat stages live at NAMETABLE_A ($2000); Tall stages live at NAMETABLE_C ($2800, 4-screen MMC3).
            Row 0 = solid midnight overscan, Row 1 = LIFE / STAGE / BOSS, Row 2 = ARROWS / SPEC / TURBO. */
-        vram_adr(NAMETABLE_A);
+        unsigned char hy = (adv.rows > 26) ? 0x80 : 0x00;
+        vram_adr(hy ? 0x2800U : NAMETABLE_A);
         vram_fill(' ', 96);
-        put_str(1, 1, "LIFE:");
+        if (hy) {
+            vram_adr(0x2BC0U);
+            vram_fill(0x00, 8);
+        }
+        put_str(1, (unsigned char)(hy | 1), "LIFE:");
         for (i = 0; i < ADV_MAX_HP; i++) vram_put(TILE_HEART_FULL);
-        put_str(11, 1, "STAGE ");
+        put_str(11, (unsigned char)(hy | 1), "STAGE ");
         {
             unsigned char sn = (unsigned char)(adv.stage + 1);
             if (sn >= 10) {
@@ -452,15 +458,17 @@ void draw_hud_static_b0(void) {
             vram_put((unsigned char)((adv.has_portal || adv.stage == 0) ? '1' : '2'));
         }
         if (adv.boss_lock && adv.boss_max_hp > 0) {
-            put_str(22, 1, "B:");
-            for (i = 0; i < adv.boss_max_hp; i++) {
-                vram_put((i < adv.boss_hp) ? TILE_HEART_FULL : TILE_HEART_NONE);
+            zp_tmp = (adv.boss_max_hp > 8) ? (unsigned char)((adv.boss_max_hp + 1) >> 1) : adv.boss_max_hp;
+            zp_i = (adv.boss_max_hp > 8) ? (unsigned char)((adv.boss_hp + 1) >> 1) : adv.boss_hp;
+            put_str(22, (unsigned char)(hy | 1), "B:");
+            for (i = 0; i < zp_tmp; i++) {
+                vram_put((i < zp_i) ? TILE_HEART_FULL : TILE_HEART_NONE);
             }
         }
-        put_str(1, 2, "ARROWS:");
+        put_str(1, (unsigned char)(hy | 2), "ARROWS:");
         for (i = 0; i < MAX_AMMO; i++) vram_put(TILE_AMMO_FULL);
-        put_str(12, 2, "NORMAL      ");
-        put_str(25, 2, turbo_mode ? "TURBO " : "BOWKAI");
+        put_str(12, (unsigned char)(hy | 2), "NORMAL      ");
+        put_str(25, (unsigned char)(hy | 2), turbo_mode ? "TURBO " : "BOWKAI");
         return;
     }
 

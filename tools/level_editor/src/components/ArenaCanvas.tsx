@@ -2222,6 +2222,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             setDragging(true);
             return;
           }
+          const spHit = hitTestMpEntity(nesPx.x, nesPx.y);
+          if (spHit && spHit.category === 'spawns') {
+            onChangeBoxSelection?.(null);
+            onSelectAdvTarget?.(null);
+            onSelectMpEntity?.('spawns', spHit.index);
+            onBeginStroke();
+            setDraggingMp(spHit);
+            setDragging(true);
+            return;
+          }
         } else {
           const mpHit = hitTestMpEntity(nesPx.x, nesPx.y);
           if (mpHit) {
@@ -2289,6 +2299,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           setDragging(true);
           return;
         }
+        const spHit = hitTestMpEntity(nesPx.x, nesPx.y);
+        if (spHit && spHit.category === 'spawns') {
+          onSelectAdvTarget?.(null);
+          onBeginStroke();
+          setDraggingMp(spHit);
+          setDragging(true);
+          return;
+        }
       }
       onAddAdvEntity?.(selectedAdvEntity, cell.x * 8, (cell.y + ARENA_ROW_OFF) * 8);
       return;
@@ -2318,7 +2336,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     }
     if (activeLayer === 'spawns') {
       onBeginStroke();
-      onMoveSpawn(selectedSlot, Math.min(gridCols - 2, cell.x), Math.min(gridRows - 2, cell.y));
+      const minX = isAdv ? 1 : 0;
+      onMoveSpawn(selectedSlot, Math.max(minX, Math.min(gridCols - 2, cell.x)), Math.max(0, Math.min(gridRows - 2, cell.y)));
       setDragging(true);
       return;
     }
@@ -2440,7 +2459,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     }
     if (draggingMp) {
       if (draggingMp.category === 'spawns') {
-        onMoveSpawn(draggingMp.index, Math.min(gridCols - 2, cell.x), Math.min(gridRows - 2, cell.y));
+        const minX = isAdv ? 1 : 0;
+        onMoveSpawn(draggingMp.index, Math.max(minX, Math.min(gridCols - 2, cell.x)), Math.max(0, Math.min(gridRows - 2, cell.y)));
       } else if (draggingMp.category === 'powerups') {
         onMovePowerup(draggingMp.index, cell.x, cell.y);
       } else {
@@ -2461,7 +2481,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       return;
     }
     if (activeLayer === 'spawns') {
-      onMoveSpawn(selectedSlot, Math.min(gridCols - 2, cell.x), Math.min(gridRows - 2, cell.y));
+      const minX = isAdv ? 1 : 0;
+      onMoveSpawn(selectedSlot, Math.max(minX, Math.min(gridCols - 2, cell.x)), Math.max(0, Math.min(gridRows - 2, cell.y)));
       return;
     }
     if (activeLayer === 'powerups') {

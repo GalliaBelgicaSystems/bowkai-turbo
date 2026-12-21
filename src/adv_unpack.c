@@ -45,6 +45,8 @@ extern const unsigned int  adv_b4_chk2_x[B4_LO_CNT];
 extern const unsigned int  adv_b4_chk2_y[B4_LO_CNT];
 extern const unsigned int  adv_b4_chk3_x[B4_LO_CNT];
 extern const unsigned int  adv_b4_chk3_y[B4_LO_CNT];
+extern const unsigned char adv_b4_sp_x[B4_LO_CNT];
+extern const unsigned char adv_b4_sp_y[B4_LO_CNT];
 extern const AdvEnDef * const adv_b4_en[B4_LO_CNT];
 extern const AdvEnDef * const adv_b4_haz[B4_LO_CNT];
 extern const AdvPupDef * const adv_b4_pup[B4_LO_CNT];
@@ -129,6 +131,10 @@ void adv_decode_bank4(unsigned char stage) {
     adv.chk2_y = adv_b4_chk2_y[stage];
     adv_chk3_x = adv_b4_chk3_x[stage];
     adv_chk3_y = adv_b4_chk3_y[stage];
+    if (adv_b4_sp_x[stage]) {
+        adv.px = (unsigned int)adv_b4_sp_x[stage] << 3;
+        adv.py = (unsigned int)ARENA_Y_TOP + ((unsigned int)(adv_b4_sp_y[stage] + 2) << 3) - PLR_H;
+    }
 
     ets = adv_b4_en[stage];
     for (c = 0; c < MAX_ADV_ENEMIES; c++) {

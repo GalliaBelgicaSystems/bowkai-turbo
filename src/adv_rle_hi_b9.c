@@ -362,6 +362,8 @@ static const unsigned int  b9_chk2_x[5] = { 0, 0, 0, 0, 0 };
 static const unsigned int  b9_chk2_y[5] = { 0, 0, 0, 0, 0 };
 static const unsigned int  b9_chk3_x[5] = { 0, 0, 0, 0, 0 };
 static const unsigned int  b9_chk3_y[5] = { 0, 0, 0, 0, 0 };
+static const unsigned char b9_sp_x[5] = { 3, 3, 3, 3, 3 };
+static const unsigned char b9_sp_y[5] = { 20, 10, 62, 63, 49 };
 
 static const AdvEnDef adv_b9_en_data[5][10] = {
     {
@@ -543,6 +545,10 @@ void adv_decode_bank9(unsigned char stage) {
     adv.chk2_y = b9_chk2_y[zi];
     adv_chk3_x = b9_chk3_x[zi];
     adv_chk3_y = b9_chk3_y[zi];
+    if (b9_sp_x[zi]) {
+        adv.px = (unsigned int)b9_sp_x[zi] << 3;
+        adv.py = (unsigned int)ARENA_Y_TOP + ((unsigned int)(b9_sp_y[zi] + 2) << 3) - PLR_H;
+    }
     ets = adv_b9_en_data[zi];
     for (c = 0; c < MAX_ADV_ENEMIES; c++) {
         const AdvEnDef *e = &ets[c];

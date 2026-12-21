@@ -989,8 +989,8 @@ static void start_round(void) {
         sp = adv_stage_name_b0(adv.stage);
         while (sp[k] && k < 19) { sname[k] = sp[k]; k++; }
         sname[k] = '\0';
-        /* Tall stages draw the HUD as sprites; leave NT rows 0-2 empty. */
-        if (adv.rows <= 26) draw_hud_static_b0();
+        /* Draw the unified 2-Row Midnight HUD on ALL stages (flat -> $2000, tall -> $2800). */
+        draw_hud_static_b0();
         round_rbuf[0] = 'S'; round_rbuf[1] = 'T'; round_rbuf[2] = 'A'; round_rbuf[3] = 'G'; round_rbuf[4] = 'E'; round_rbuf[5] = ' ';
         fmt_num_rbuf((unsigned char)(adv.stage + 1));
         draw_banner_b0(round_rbuf, sname);
@@ -1045,6 +1045,7 @@ static void clear_banner_reload_arena(void) {
         mmc1_set_bank(2);
         adv_restore_view_vram_b2();
         if (adv.rows <= 26) adv_arm_split();
+        else adv_sp_idx = 0x40;
     } else {
         bank_arena_restore(arena_idx);
     }
@@ -1252,7 +1253,7 @@ void main(void) {
                 if (game_mode == MODE_ADVENTURE) {
                     render_sprites();
                     if (adv.rows <= 26) adv_arm_split();
-                    else bank_tall_scroll();
+                    else { bank_tall_scroll(); adv_sp_idx = 0x40; }
                 }
                 ppu_on_all();
                 continue;
@@ -1324,6 +1325,7 @@ void main(void) {
                     }
                 }
                 if (adv.rows <= 26) adv_arm_split();
+                else adv_sp_idx = 0x40;
                 render_sprites();
                 /* Tall scroll is stored by bank_adv_work (BANK5) at the end
                    of adv_step_b1, from the same camera the OAM and VRAM

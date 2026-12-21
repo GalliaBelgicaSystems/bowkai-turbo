@@ -59,6 +59,7 @@ interface InspectorProps {
   onUpdateAdvHazard?: (idx: number, patch: Partial<AdvHazard>) => void;
   onUpdateAdvPickup?: (idx: number, patch: Partial<AdvPickup>) => void;
   onOpenAdvEntityPlacement?: () => void;
+  onSelectSpawnLayer?: () => void;
 }
 
 export const Inspector: React.FC<InspectorProps> = ({
@@ -89,6 +90,7 @@ export const Inspector: React.FC<InspectorProps> = ({
   onUpdateAdvHazard,
   onUpdateAdvPickup,
   onOpenAdvEntityPlacement,
+  onSelectSpawnLayer,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -180,6 +182,82 @@ export const Inspector: React.FC<InspectorProps> = ({
 
         {isAdv ? (
           <>
+            {/* Player 1 Start Spawn Editor (Adventure Mode) */}
+            {(() => {
+              const sp = arena.spawns?.[0] ?? { player: 1, x: 3, y: Math.max(1, (arena.rows?.length ?? ARENA_ROWS) - 5) };
+              const gCols = arena.rows?.[0]?.length ?? ARENA_COLS;
+              const gRows = arena.rows?.length ?? ARENA_ROWS;
+              const snapToFloor = () => {
+                const rows = arena.rows ?? [];
+                const col = Math.max(1, Math.min(gCols - 2, sp.x));
+                const solidChars = new Set(['#', '%', '=', '|', 'C', 'I', '*', '-']);
+                // Scan downward from current spawn row (+1) to find nearest solid floor below
+                let floorRow = -1;
+                for (let r = Math.max(2, sp.y + 1); r < gRows; r++) {
+                  if (solidChars.has(rows[r]?.[col] ?? '.') && !solidChars.has(rows[r - 1]?.[col] ?? '.')) {
+                    floorRow = r;
+                    break;
+                  }
+                }
+                if (floorRow < 0) {
+                  for (let r = gRows - 1; r >= 2; r--) {
+                    if (solidChars.has(rows[r]?.[col] ?? '.') && !solidChars.has(rows[r - 1]?.[col] ?? '.')) {
+                      floorRow = r;
+                      break;
+                    }
+                  }
+                }
+                if (floorRow >= 2) onUpdateSpawn(0, col, Math.max(0, floorRow - 2));
+              };
+              return (
+                <section className="insp-section">
+                  <div className="row-between">
+                    <h4>🏹 Player 1 Spawn (Tile X, Y)</h4>
+                    {onSelectSpawnLayer && (
+                      <button
+                        className="btn-mini"
+                        onClick={onSelectSpawnLayer}
+                        title="Click or drag anywhere on the canvas to place Player 1 Spawn"
+                      >
+                        📍 Place
+                      </button>
+                    )}
+                  </div>
+                  <div className="coord-grid">
+                    <div className="coord-row">
+                      <span className="player-tag p1">Player 1</span>
+                      <input
+                        type="number"
+                        className="num-input"
+                        min={1}
+                        max={gCols - 2}
+                        value={sp.x}
+                        onChange={(e) => onUpdateSpawn(0, Number(e.target.value), sp.y)}
+                      />
+                      <input
+                        type="number"
+                        className="num-input"
+                        min={0}
+                        max={gRows - 2}
+                        value={sp.y}
+                        onChange={(e) => onUpdateSpawn(0, sp.x, Number(e.target.value))}
+                      />
+                      <button
+                        className="btn-mini"
+                        onClick={snapToFloor}
+                        title="Snap Player 1 feet flush onto the nearest solid floor below X,Y"
+                      >
+                        ⬇ Floor
+                      </button>
+                    </div>
+                  </div>
+                  <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
+                    Drag Bowkai directly in Select mode, or use the 🏹 Player 1 Spawn layer. Compiles directly into the ROM.
+                  </div>
+                </section>
+              );
+            })()}
+
             {/* Pinned Selected Entity Properties Editor (updates canvas patrol preview in real time) */}
             {selectedAdvTarget && (selectedEnemy || selectedHazard || selectedPickup) && (
               <section className="insp-section selected-entity-card">

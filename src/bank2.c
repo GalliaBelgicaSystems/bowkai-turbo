@@ -788,10 +788,9 @@ static void adv_render_sprites_b2(void) {
         }
     }
 
-    /* Sprite 0: invisible behind-BG trigger bar on scanline 20 (TILE_DIVIDER) for split().
-       Tall stages scroll the full screen and draw the HUD as sprites instead. */
+    /* Sprite 0: invisible behind-BG trigger bar on scanline 20 (TILE_DIVIDER) for flat split().
+       Tall stages now use the exact same 2-row Midnight BG HUD at $2800 via MMC3 scanline IRQ! */
     if (!tall) PUT_SPR2(8, (adv_custom_chr & 2) ? 19 : 15, SPR_S0_HIT, 0x23);
-    else bank_adv_hud();
 
     /* Rotate OAM priority across Player/Boss/Arrows (4-phase) for 8-sprites/scanline fairness */
     ph = frame_cnt & 3;
@@ -858,6 +857,12 @@ void render_sprites_b2(void) {
 
     if (game_mode == MODE_ADVENTURE && game_state != STATE_TITLE) {
         adv_render_sprites_b2();
+        if (adv.rows > 26) {
+            /* Clip any tall-stage sprites that scroll into the top 24px Midnight HUD band (OAM_Y<23 renders on y<=23) */
+            for (i = 0; i != spr_idx; i += 4) {
+                if (OAM_BUF[i] < 23) OAM_BUF[i] = 240;
+            }
+        }
     } else {
         /* Alternate player vs. arrow/world OAM order each frame for 8-sprites/scanline fairness */
         rot = frame_cnt & 3;

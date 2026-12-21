@@ -4,7 +4,7 @@
 	USE_NESLIB_EXTRAS = 1
 
 	.export _exit,__STARTUP__:absolute=1
-	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_adv_hud,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_bank_call_b13,_bank_call_b9,_fast_adv_boss48_oam_b11,_fast_adv_pcloud_oam_b11,_fast_adv_step_brk_b11,_fast_adv_draw_brk_b2,_fast_adv_pt_oam_b2,_fast_adv_en_oam_b2,_fast_adv_pup_oam_b9,_fast_adv_hud_b9,_fast_adv_arr_oam_b2,_fast_flat_tile_b11,_fast_adv_put_cell_b11,_fast_adv_wtr_step_b11,_fast_adv_wf_b11,_fast_adv_slope_probe_b11,_fast_adv_torii_behind_b11,_fast_adv_bomb_brk_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2,_fast_n_tile_b6,_fast_ninja_step_b6,_fast_b13_tile_at,_fast_b13_plr_tiles,_fast_b13_step_ent,_fast_b13_step_plats,_fast_b13_step_icicles,_fast_b13_oam,_fast_b13_find_tile,_fast_b13_springs_step,_fast_b13_portal_oam,_fast_b13_springs_oam,_fast_b13_drill_open,_fast_tall_stream_col_b5,_fast_tall_stream_row_b5
+	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_bank_call_b13,_bank_call_b9,_fast_adv_boss48_oam_b11,_fast_adv_pcloud_oam_b11,_fast_adv_step_brk_b11,_fast_adv_draw_brk_b2,_fast_adv_pt_oam_b2,_fast_adv_en_oam_b2,_fast_adv_pup_oam_b9,_fast_adv_hud_b9,_fast_adv_arr_oam_b2,_fast_flat_tile_b11,_fast_adv_put_cell_b11,_fast_adv_wtr_step_b11,_fast_adv_wf_b11,_fast_adv_slope_probe_b11,_fast_adv_torii_behind_b11,_fast_adv_bomb_brk_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2,_fast_n_tile_b6,_fast_ninja_step_b6,_fast_b13_tile_at,_fast_b13_plr_tiles,_fast_b13_step_ent,_fast_b13_step_plats,_fast_b13_step_icicles,_fast_b13_oam,_fast_b13_find_tile,_fast_b13_springs_step,_fast_b13_portal_oam,_fast_b13_springs_oam,_fast_b13_drill_open,_fast_tall_stream_col_b5,_fast_tall_stream_row_b5
 	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_move_x,_fast_move_y,_fast_plr_save,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run,_fast_boss_proj_oam,_fast_boss_proj_step,_adv_draw_hud_b1,_fast_adv_arrow_step,_fast_adv_arrow_en_hit,_fast_adv_sync_screen,_fast_adv_plr_post_b1,_fast_adv_portal_chk_b1,_fast_adv_flush_crack_q_b1,_fast_adv_gnd_still_b1
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.exportzp _mmc1_bank,_adv_sp_idx,_adv_sp_x,_adv_sp_c,_nmi_cnt
@@ -112,9 +112,16 @@ _zp_vy:			.res 1
 _zp_tmp:		.res 1
 _zp_i:			.res 1
 _mmc1_bank:		.res 1		; shadow of the PRG bank mapped at $8000-$BFFF
-_adv_sp_idx:		.res 1		; bit 7 = flat HUD split enabled, bit 0 = slot (0/1)
+_adv_sp_idx:		.res 1		; bit 7 = flat HUD split, bit 6 = tall HUD MMC3 IRQ split, bit 0 = slot
 _adv_sp_x:		.res 2		; double-buffered split X low byte
 _adv_sp_c:		.res 2		; double-buffered split NT bit (0/1)
+_irq_phase:		.res 1		; 0 = scanline-23 HUD split, 1 = row-29 wrap split
+_irq_nn:		.res 1		; (PPU_CTRL_VAR & 1) << 2 ($00=$2000, $04=$2400)
+_irq_sy:		.res 1		; playfield split Y (0..238)
+_irq_vlo:		.res 1		; ((irq_sy & $F8) << 2) | (SCROLL_X >> 3)
+_irq_xhi:		.res 1		; SCROLL_X >> 3
+_irq_rem:		.res 1		; scanlines until row-29 wrap (0 = none)
+_irq_sx:		.res 1		; latched SCROLL_X for current frame
 
 
 
@@ -268,6 +275,7 @@ detectNTSC:
 	sta PPU_SCROLL
 	sta PPU_SCROLL
 	sta PPU_OAM_ADDR
+	cli				; allow MMC3 scanline IRQs (only fires when NMI arms $E001)
 
 	jmp _main			;no parameters
 
@@ -335,14 +343,6 @@ _bank_adv_actors:
 	lda #5
 	jsr _mmc1_set_bank
 	jsr _adv_step_enemies_boss_b5
-	jmp _bank_tramp_ret
-
-_bank_adv_hud:
-	lda <_mmc1_bank
-	pha
-	lda #14
-	jsr _mmc1_set_bank
-	jsr _adv_draw_hud_b1
 	jmp _bank_tramp_ret
 
 _bank_bot_update:
@@ -12984,16 +12984,19 @@ b9_hud_arr_txt:
 ;   In/Out: zp_tmp = vpos in _vram_buf
 ; ============================================================================
 _fast_adv_hud_b9:
-	lda ADV_ROWS
-	cmp #27
-	bcc @fh_go
-	rts
+	lda #$60                ; flat HUD: $2000 | NT_UPD_HORZ
+	ldy ADV_ROWS
+	cpy #27
+	bcc @fh_ntok
+	lda #$68                ; tall HUD: $2800 | NT_UPD_HORZ (Nametable C!)
+@fh_ntok:
+	sta <TEMP+8
 @fh_go:
 	ldx <_zp_tmp
 	lda _adv_custom_chr
 	and #2
 	sta <TEMP+0             ; dark (0 or 2)
-	lda #$60                ; 0x20 | NT_UPD_HORZ
+	lda <TEMP+8
 	sta _vram_buf,x
 	lda <TEMP+0
 	bne @fh_d1
@@ -13019,7 +13022,7 @@ _fast_adv_hud_b9:
 	lda <TEMP+0
 	beq @fh_light
 	; Dark custom-CHR HUD: row 2 ammo + space + 12-char arrow text
-	lda #$60
+	lda <TEMP+8
 	sta _vram_buf,x
 	lda #$48
 	sta _vram_buf+1,x
@@ -13048,7 +13051,7 @@ _fast_adv_hud_b9:
 	ldy #$04                ; TILE_AMMO_FULL
 	lda _p_ammo
 	jsr b9_hud_3tiles
-	lda #$60
+	lda <TEMP+8
 	sta _vram_buf,x
 	lda ADV_BOSS_LOCK
 	beq @fh_lnb
@@ -13075,7 +13078,7 @@ _fast_adv_hud_b9:
 @fh_boss:
 	lda ADV_BOSS_LOCK
 	beq @fh_done
-	lda #$60
+	lda <TEMP+8
 	sta _vram_buf,x
 	lda <TEMP+0
 	bne @fh_bd
@@ -13085,7 +13088,26 @@ _fast_adv_hud_b9:
 	lda #$36
 @fh_ba:
 	sta _vram_buf+1,x
+	lda ADV_BOSS_HP
+	sta <TEMP+2             ; displayed boss hp pips
 	lda ADV_BOSS_MAX_HP
+	cmp #9
+	bcc @fh_braw
+	clc
+	adc #1
+	lsr a
+	sta <TEMP+1             ; >8 HP -> halve pips (5..7) so row 1 cols 24..31 never wrap
+	lda <TEMP+2
+	beq @fh_bgo
+	clc
+	adc #1
+	lsr a
+	sta <TEMP+2
+	jmp @fh_bgo
+@fh_braw:
+	sta <TEMP+1
+@fh_bgo:
+	lda <TEMP+1
 	clc
 	adc #2
 	sta _vram_buf+2,x
@@ -13099,9 +13121,9 @@ _fast_adv_hud_b9:
 	tax
 	ldy #0
 @fh_blp:
-	cpy ADV_BOSS_MAX_HP
+	cpy <TEMP+1
 	bcs @fh_done
-	cpy ADV_BOSS_HP
+	cpy <TEMP+2
 	bcc @fh_bf
 	lda #$0A
 	bcs @fh_bw

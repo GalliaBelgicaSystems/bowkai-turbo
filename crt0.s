@@ -3059,26 +3059,87 @@ yuki_shard_attr_b2:
 	.byte $01, $01, $01, $01, $01, $41, $41, $41
 	.byte $41, $C1, $C1, $C1, $81, $81, $81, $81
 
+; 32-bullet Yuki-Onna Touhou danmaku pool in idle adv_attrs ($7A00..$7AFF, 0 new BSS!)
+YUKI_DIR = $7A00
+YUKI_X   = $7A20
+YUKI_Y   = $7A40
+YUKI_FX  = $7A60
+YUKI_FY  = $7A80
+YUKI_VX  = $7AA0
+YUKI_VY  = $7AC0
+YUKI_TMR = $7AE0
+
 ; void __fastcall__ fast_boss_proj_oam(unsigned char boss_type);
-; BANK2: emits OAM for Yuki-Onna (8), Tsuchigumo (9), or Oni (10) projectiles
-; stored in adv.en_* (12.4 fixed-point coords), rotating slot order each frame.
+; BANK2: emits OAM for Yuki-Onna (8 -> 32-bullet danmaku in $7A00), Tsuchigumo (9), or Oni (10)
+; projectiles, rotating slot order each frame for uniform flicker-free priority.
 _fast_boss_proj_oam:
-	sta <_zp_i          ; boss_type (8=Yuki, 9=Tsuchi, 10=Oni)
+	cmp #8              ; BOSS_YUKIONNA -> 32-bullet danmaku fast path!
+	bne @proj10_oam
+	lda ADV_EN_HP       ; sentinel == $AA (only after camera settled!)
+	cmp #$AA
+	beq @yk_oam_go
+	rts
+@yk_oam_go:
 	lda _frame_cnt
+	asl a
+	clc
+	adc _frame_cnt      ; *3 (coprime to 32) for smooth scanline rotation
+	and #$1F
+	tay
+	lda #32
+	sta <TEMP+0
+	ldx <_spr_idx
+@yk_oam_loop:
+	cpx #248
+	bcs @yk_oam_done
+	lda YUKI_DIR,y
+	beq @yk_oam_next
+	sec
+	sbc #1              ; 0x01..0x10 -> 0x00..0x0F, 0x81..0x90 -> 0x80..0x8F (preserves bit 7!)
+	sta <_zp_tmp
+	lda YUKI_Y,y
+	sta OAM_BUF+0,x
+	lda YUKI_X,y
+	sta OAM_BUF+3,x
+	sty <TEMP+1
+	lda <_zp_tmp
 	and #$0F
-	cmp #10
-	bcc @rot_ok
-	sbc #10
-@rot_ok:
-	sta <TEMP+1         ; current slot (0..9)
+	tay
+	lda yuki_shard_tile_b2,y
+	sta OAM_BUF+1,x
+	lda yuki_shard_attr_b2,y
+	bit <_zp_tmp        ; bit 7 -> alternate sparkling Pal 3 vs ice-cyan Pal 1!
+	bpl @yk_pal_ok
+	ora #$02
+@yk_pal_ok:
+	sta OAM_BUF+2,x
+	ldy <TEMP+1
+	inx
+	inx
+	inx
+	inx
+@yk_oam_next:
+	iny
+	tya
+	and #$1F
+	tay
+	dec <TEMP+0
+	bne @yk_oam_loop
+@yk_oam_done:
+	stx <_spr_idx
+	rts
+
+@proj10_oam:
+	sta <_zp_i          ; boss_type (9=Tsuchi, 10=Oni)
+	lda _frame_cnt
+	and #$07
+	sta <TEMP+1         ; current slot (0..7 start)
 	lda #10
 	sta <TEMP+0         ; remaining slots
 	ldx <_spr_idx
 @oam_loop:
 	cpx #220
-	bcc @oam_room
-	jmp @oam_done
-@oam_room:
+	bcs @yk_oam_done
 	ldy <TEMP+1
 	lda ADV_EN_TYPE,y
 	bne @oam_active
@@ -3118,28 +3179,6 @@ _fast_boss_proj_oam:
 	sta <TEMP+3         ; sy
 
 	lda <_zp_i          ; boss_type
-	cmp #8              ; BOSS_YUKIONNA (hot path)
-	bne @oam_not_yuki
-	ldy <_zp_tmp
-	dey
-	tya
-	and #$0F
-	tay
-	lda <TEMP+3
-	sta OAM_BUF+0,x
-	lda yuki_shard_tile_b2,y
-	sta OAM_BUF+1,x
-	lda yuki_shard_attr_b2,y
-	sta OAM_BUF+2,x
-	lda <TEMP+2
-	sta OAM_BUF+3,x
-	inx
-	inx
-	inx
-	inx
-	jmp @oam_next
-
-@oam_not_yuki:
 	cmp #10             ; BOSS_ONI
 	bne @oam_tsuchi
 	lda <_zp_tmp
@@ -3238,6 +3277,10 @@ _fast_boss_proj_oam:
 ; Returns bits 0..6 = count of 8x8 projectile hits (killed on hit),
 ; bit 7 = Oni 16x16 ground shockwave hit (persists, uncatchable).
 _fast_boss_proj_step:
+	cmp #0
+	bne @not_m0
+	jmp @yuki32_step
+@not_m0:
 	cmp #2
 	bne @not_m2
 	lda #$80
@@ -3277,6 +3320,123 @@ _fast_boss_proj_step:
 	ldx #9
 	ldy #18
 @step_loop:
+	jmp @step_loop_body
+
+; Fast 32-bullet Yuki-Onna danmaku stepper in $7A00..$7AFF (8.4 fixed point, tight graze hitbox!)
+@yuki32_step:
+	lda ADV_EN_HP
+	cmp #$AA
+	beq @yk32_go
+	lda #0
+	tax
+	rts
+@yk32_go:
+	lda #0
+	sta <_zp_st         ; hit count
+	sta <_zp_sa         ; can_hit
+	lda _p_alive
+	beq @yk32_nohit
+	lda _p_px
+	cmp #248
+	bcs @yk32_nohit
+	lda _p_py
+	cmp #232
+	bcs @yk32_nohit
+	lda _p_dash
+	cmp #3
+	bcc @yk32_canhit
+	lda _p_catch
+	beq @yk32_nohit
+@yk32_canhit:
+	lda #1
+	sta <_zp_sa
+	lda _p_px
+	sec
+	sbc #2              ; fair Touhou graze box: x in [p_px-2 .. p_px+7]
+	sta <_zp_sx
+	lda _p_py
+	sec
+	sbc #2              ; y in [p_py-2 .. p_py+9]
+	sta <_zp_sy
+@yk32_nohit:
+	ldx #31
+@yk32_loop:
+	lda YUKI_DIR,x
+	beq @yk32_next
+	; Step X: fx + vx (signed -48..+48 + 0..15 -> -48..+63), ASR 4 -> dx
+	lda YUKI_VX,x
+	clc
+	adc YUKI_FX,x
+	tay
+	and #$0F
+	sta YUKI_FX,x
+	tya
+	cmp #$80
+	ror a
+	cmp #$80
+	ror a
+	cmp #$80
+	ror a
+	cmp #$80
+	ror a
+	clc
+	adc YUKI_X,x
+	sta YUKI_X,x
+	cmp #2
+	bcc @yk32_kill
+	cmp #246
+	bcs @yk32_kill
+	; Step Y: fy + vy -> dy
+	lda YUKI_VY,x
+	clc
+	adc YUKI_FY,x
+	tay
+	and #$0F
+	sta YUKI_FY,x
+	tya
+	cmp #$80
+	ror a
+	cmp #$80
+	ror a
+	cmp #$80
+	ror a
+	cmp #$80
+	ror a
+	clc
+	adc YUKI_Y,x
+	sta YUKI_Y,x
+	cmp #16
+	bcc @yk32_kill
+	cmp #226
+	bcs @yk32_kill
+	; Timer expiry
+	dec YUKI_TMR,x
+	beq @yk32_kill
+	; Tight danmaku hitbox vs player
+	lda <_zp_sa
+	beq @yk32_next
+	lda YUKI_X,x
+	sec
+	sbc <_zp_sx
+	cmp #10
+	bcs @yk32_next
+	lda YUKI_Y,x
+	sec
+	sbc <_zp_sy
+	cmp #12
+	bcs @yk32_next
+	inc <_zp_st
+@yk32_kill:
+	lda #0
+	sta YUKI_DIR,x
+@yk32_next:
+	dex
+	bpl @yk32_loop
+	lda <_zp_st
+	ldx #0
+	rts
+
+@step_loop_body:
 	lda ADV_EN_TYPE,x
 	bne @step_act
 	jmp @step_next
@@ -12142,11 +12302,87 @@ b14_oam_pair:
 @bop_ret:
 	rts
 
+	.import _adv_yuki_danmaku_b14
+	.export _fast_yuki_emit_b14
+
+; Fast BANK14 Yuki-Onna danmaku bullet emitter into $7A00..$7AFF (0 BSS, 1 shared path!)
+; Inputs: zp_px=ox, zp_py=oy, zp_sx=dir16 (0..15), zp_sy=spd (0=slow,1=med,2=fast), zp_sa=pal_bit(0|$80)
+yuki_v3_b14:
+	; 0..15: slow (~0.9 px/f)
+	.byte 14, 13, 10, 6, 0, <(-6), <(-10), <(-13)
+	.byte <(-14), <(-13), <(-10), <(-6), 0, 6, 10, 13
+	; 16..31: med (~1.25 px/f)
+	.byte 20, 18, 14, 8, 0, <(-8), <(-14), <(-18)
+	.byte <(-20), <(-18), <(-14), <(-8), 0, 8, 14, 18
+	; 32..47: fast (~1.6 px/f)
+	.byte 26, 24, 18, 10, 0, <(-10), <(-18), <(-24)
+	.byte <(-26), <(-24), <(-18), <(-10), 0, 10, 18, 24
+
+_fast_yuki_emit_b14:
+	ldy #32
+	ldx ADV_EN_TMR+2
+@ye_find:
+	txa
+	and #$1F
+	tax
+	lda YUKI_DIR,x
+	beq @ye_got
+	inx
+	dey
+	bne @ye_find
+	rts
+@ye_got:
+	txa
+	clc
+	adc #1
+	and #$1F
+	sta ADV_EN_TMR+2
+	lda <_zp_sx
+	and #$0F
+	sta <TEMP+0
+	clc
+	adc #1
+	ora <_zp_sa
+	sta YUKI_DIR,x
+	lda <_zp_px
+	sta YUKI_X,x
+	lda <_zp_py
+	sta YUKI_Y,x
+	lda #0
+	sta YUKI_FX,x
+	sta YUKI_FY,x
+	lda #220
+	sta YUKI_TMR,x
+	; base = spd * 16
+	lda <_zp_sy
+	asl a
+	asl a
+	asl a
+	asl a
+	sta <TEMP+1
+	ora <TEMP+0
+	tay
+	lda yuki_v3_b14,y
+	sta YUKI_VX,x
+	lda <TEMP+0
+	clc
+	adc #4
+	and #$0F
+	ora <TEMP+1
+	tay
+	lda yuki_v3_b14,y
+	sta YUKI_VY,x
+	rts
+
 _adv_geysers_b14:
 	lda <_zp_sa
 	cmp #$3C
-	bne @g_norm
+	bne @g_not_oni
 	jmp _adv_step_oni_b14
+@g_not_oni:
+	cmp #$5A
+	bne @g_norm
+	jmp _adv_yuki_danmaku_b14
 @g_norm:
 	jsr b14_init_globals
 	lda ADV_STAGE

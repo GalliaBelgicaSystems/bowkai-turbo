@@ -61,8 +61,7 @@ static unsigned char adv_enemy_bolts_full(void) {
     return 0;
 }
 
-/* Yuki-Onna 16-way shmup ice shard velocities (4.4 signed fixed point, speed ~1.75 px/f).
-   Index 0=E, 2=NE, 4=N, 6=NW, 8=W, 10=SW, 12=S, 14=SE. Y = yuki_vx16[(d + 4) & 15]. */
+/* 16-way projectile velocities (shared by Tsuchigumo curving webs). */
 static const signed char yuki_vx16[16] = {
      28,  26,  20,  11,   0, -11, -20, -26,
     -28, -26, -20, -11,   0,  11,  20,  26
@@ -90,28 +89,7 @@ static unsigned char boss_alloc_proj(unsigned char kind, unsigned int x4, unsign
     return 255;
 }
 
-/* Spawn one independent ice shard sprite in adv.en_* (reused while boss_lock == 1
-   and boss_type == BOSS_YUKIONNA so player MAX_ARROWS slots stay completely free).
-   Caller presets sp_nx = (sx << 4), sp_ny = (sy << 4) once per volley. */
-static void __fastcall__ yuki_spawn_shard(unsigned char dir16) {
-    signed char vx = yuki_vx16[dir16];
-    signed char vy = YUKI_VY16(dir16);
-    unsigned int ux = (unsigned int)(sp_nx + (vx << 2));
-    unsigned int uy = (unsigned int)(sp_ny + (vy << 2));
-    if (ux >= (248U << 4) || (unsigned int)(uy - (16U << 4)) >= ((232U - 16U) << 4)) return;
-    for (sp_k = 0; sp_k < MAX_ADV_ENEMIES; sp_k++) {
-        if (adv.en_type[sp_k] == EN_NONE) {
-            adv.en_type[sp_k] = (unsigned char)(dir16 + 1);
-            adv.en_x[sp_k] = ux;
-            adv.en_y[sp_k] = uy;
-            adv.en_vx[sp_k] = vx;
-            adv.en_vy[sp_k] = vy;
-            adv.en_hp[sp_k] = 0;
-            adv.en_tmr[sp_k] = 160;
-            return;
-        }
-    }
-}
+/* Yuki-Onna 32-bullet danmaku spawner moved to BANK6 (adv_yuki_danmaku_b6) with $7A00 pool. */
 
 /* Step all active custom boss projectiles:
    mode 0 = Yuki-Onna shards, 1 = Tsuchigumo curving webs, 2 = Oni wave + diagonal rocks. */
@@ -811,14 +789,34 @@ adv_pup_done: ;
                         adv.boss_y = (unsigned int)sp_nx;
                     }
                 }
-            } else {
-                /* Tsuchigumo (intelligent web-kiting spider, steered via BANK11 fn=2) &
-                   Yuki-Onna (floating ice spirit): share 2D movement in phase 0. */
-                sp_k = (adv.boss_type == BOSS_TSUCHIGUMO) ? 1 : 0;
+            } else if (adv.boss_type == BOSS_YUKIONNA) {
+                /* Yuki-Onna: Touhou-style 32-bullet geometric danmaku boss (slow serene hover + BANK14 spell cards) */
                 adv.boss_gnd = 0;
-                adv_step_boss_proj(sp_k);
+                adv_step_boss_proj(0);
+                if (adv.cam_x == adv.boss_cam_x && adv.cam_y == adv.boss_cam_y) {
+                    sp_sx = (unsigned char)(adv.boss_x - adv.boss_cam_x);
+                    sp_sy = (unsigned char)(adv.boss_y - adv.boss_cam_y);
+                    if ((frame_cnt & 3) == 0) {
+                        if (adv.boss_vx >= 0) { if (sp_sx < 164) adv.boss_x++; else adv.boss_vx = -1; }
+                        else                  { if (sp_sx > 44)  adv.boss_x--; else adv.boss_vx = 1; }
+                    }
+                    if ((frame_cnt & 7) == 0) {
+                        if (adv.boss_vy >= 0) { if (sp_sy < 76) adv.boss_y++; else adv.boss_vy = -1; }
+                        else                  { if (sp_sy > 32) adv.boss_y--; else adv.boss_vy = 1; }
+                    }
+                    zp_px = (unsigned char)(sp_sx + 20);
+                    zp_py = (unsigned char)(sp_sy + 20);
+                    zp_sa = 0x5A;
+                    bank_adv_geysers_b14();
+                    if (zp_tmp == 1) adv_sfx(SFX_SHOOT);
+                    else if (zp_tmp == 2) adv_sfx(SFX_CLANG);
+                }
+            } else {
+                /* Tsuchigumo (intelligent web-kiting spider, steered via BANK11 fn=2) */
+                adv.boss_gnd = 0;
+                adv_step_boss_proj(1);
                 if (adv.boss_phase == 0) {
-                    sp_d = (fast || (frame_cnt & 1) || (sp_k && adv.boss_dir)) ? 2 : 1;
+                    sp_d = (fast || (frame_cnt & 1) || adv.boss_dir) ? 2 : 1;
                     if (adv.boss_vx > 0) {
                         adv.boss_x += sp_d;
                         if (adv.boss_x >= max_bx) { adv.boss_x = max_bx; adv.boss_vx = -1; }
@@ -826,21 +824,19 @@ adv_pup_done: ;
                         adv.boss_x -= sp_d;
                         if (adv.boss_x <= min_bx) { adv.boss_x = min_bx; adv.boss_vx = 1; }
                     }
-                    if ((frame_cnt & 1) == 0 || sp_k) {
-                        if (adv.boss_vy > 0) {
-                            adv.boss_y++;
-                            if (adv.boss_y >= band_bot) adv.boss_vy = -1;
-                        } else if (adv.boss_vy < 0) {
-                            adv.boss_y--;
-                            if (adv.boss_y <= band_top) adv.boss_vy = 1;
-                        }
+                    if (adv.boss_vy > 0) {
+                        adv.boss_y++;
+                        if (adv.boss_y >= band_bot) adv.boss_vy = -1;
+                    } else if (adv.boss_vy < 0) {
+                        adv.boss_y--;
+                        if (adv.boss_y <= band_top) adv.boss_vy = 1;
                     }
                     if (adv.boss_tmr > 0) adv.boss_tmr--;
                     else {
                         adv.boss_phase = 1;
-                        adv.boss_tmr = sp_k ? 32 : 56;
+                        adv.boss_tmr = 32;
                     }
-                } else if (sp_k) {
+                } else {
                     if (adv.boss_x >= adv.boss_cam_x && adv.boss_y >= adv.boss_cam_y) {
                         sp_sx = (unsigned char)(adv.boss_x - adv.boss_cam_x + 20);
                         sp_sy = (unsigned char)(adv.boss_y - adv.boss_cam_y + 24);
@@ -854,52 +850,6 @@ adv_pup_done: ;
                         adv.boss_phase = 0;
                         adv.boss_tmr = fast ? 52 : 70;
                         adv.boss_drop++;
-                    }
-                } else {
-                    sp_d = adv.boss_drop;
-                    if (sp_d >= 3) sp_d = 0;
-                    if ((frame_cnt & 7) == 0) {
-                        if ((frame_cnt & 16) == 0) {
-                            if (adv.boss_y > band_top) adv.boss_y--;
-                        } else {
-                            if (adv.boss_y < band_bot) adv.boss_y++;
-                        }
-                    }
-                    if (adv.boss_x >= adv.boss_cam_x && adv.boss_y >= adv.boss_cam_y) {
-                        sp_nx = (signed int)((unsigned int)(unsigned char)(adv.boss_x - adv.boss_cam_x + 12) << 4);
-                        sp_ny = (signed int)((unsigned int)(unsigned char)(adv.boss_y - adv.boss_cam_y + 12) << 4);
-                        if (sp_d == 0) {
-                            if (adv.boss_tmr == 44) {
-                                for (sp_d = 0; sp_d < 16; sp_d += 2) yuki_spawn_shard(sp_d);
-                                adv_sfx(SFX_CLANG);
-                            } else if (fast && adv.boss_tmr == 20) {
-                                for (sp_d = 1; sp_d < 16; sp_d += 4) yuki_spawn_shard(sp_d);
-                                adv_sfx(SFX_SHOOT);
-                            }
-                        } else if (sp_d == 1) {
-                            if (adv.boss_tmr <= 44 && adv.boss_tmr >= 12 && ((adv.boss_tmr & 3) == 0)) {
-                                sp_d = (unsigned char)((44 - adv.boss_tmr) >> 2);
-                                yuki_spawn_shard((unsigned char)((sp_d * 2 + (adv.boss_dir ? 0 : 8)) & 15));
-                                if (sp_d == 0 || sp_d == 4) adv_sfx(SFX_SHOOT);
-                            }
-                        } else {
-                            if (adv.boss_tmr == 44) {
-                                for (sp_d = 8; sp_d <= 16; sp_d += 2) yuki_spawn_shard((unsigned char)(sp_d & 15));
-                                adv_sfx(SFX_CLANG);
-                            } else if (adv.boss_tmr == 26) {
-                                for (sp_d = 9; sp_d < 16; sp_d += 2) yuki_spawn_shard(sp_d);
-                                yuki_spawn_shard(4);
-                                adv_sfx(SFX_SHOOT);
-                            }
-                        }
-                    }
-                    if (adv.boss_tmr > 0) adv.boss_tmr--;
-                    else {
-                        adv.boss_phase = 0;
-                        adv.boss_tmr = fast ? 52 : 68;
-                        adv.boss_drop++;
-                        if (adv.boss_drop >= 3) adv.boss_drop = 0;
-                        adv.boss_vx = (adv.boss_x > adv.boss_cam_x + 112) ? -1 : 1;
                     }
                 }
             }

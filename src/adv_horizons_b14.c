@@ -310,6 +310,81 @@ static void oni_proj_b14(unsigned int sx, unsigned int sy) {
 /* Blue Ice Oni miniboss (EN_ONI = 7) BOSS_ONI-style AI in BANK14 (2.9KB free, zero BSS,
    30Hz step for zero lag!): stalks player, alternates Club Smash ground shockwave and
    High Jump-Slam (exact symmetric parabola -> lands on floor_y + 2 diagonal rising shots). */
+/* Touhou-style Bullet-Hell Danmaku AI for Stage 5 Boss Yuki-Onna (BANK14, 0 BSS!).
+   Uses 32-slot pool in idle adv_attrs ($7A00..$7AFF) via ASM fast_yuki_emit_b14.
+   Slow serene hover + 4 cycling geometric spell-card patterns filling the screen! */
+extern void fast_yuki_emit_b14(void);
+
+/* Shared geometric ring/fan emitter (uses zp_st=cnt, zp_i=step, zp_sx=start_dir; 0 BSS!) */
+static void yuki_ring_b14(unsigned char cnt, unsigned char step, unsigned char dir) {
+    zp_sx = dir;
+    while (cnt--) {
+        fast_yuki_emit_b14();
+        zp_sx = (unsigned char)((zp_sx + step) & 15);
+    }
+}
+
+void adv_yuki_danmaku_b14(void) {
+    zp_tmp = 0;
+    if (adv.en_hp[0] != 0xAA) {
+        memfill((unsigned char *)0x7A00, 0, 32);
+        adv.en_hp[0] = 0xAA;
+        adv.en_tmr[0] = 0;
+        adv.en_tmr[1] = 1;
+        adv.en_tmr[2] = 0;
+        adv.boss_drop = 0;
+        adv.boss_phase = 1;
+        adv.boss_tmr = 152;
+    }
+
+    /* Spell-card breather (phase 0) vs active danmaku storm (phase 1) */
+    if (adv.boss_tmr > 0) adv.boss_tmr--;
+    else if (adv.boss_phase == 0) {
+        adv.boss_phase = 1;
+        adv.boss_tmr = 156;
+        adv.en_tmr[1] = 1;
+    } else {
+        adv.boss_phase = 0;
+        adv.boss_tmr = 22;
+        adv.boss_drop = (unsigned char)((adv.boss_drop + 1) & 3);
+        adv.en_tmr[0] = 0;
+        return;
+    }
+    if (!adv.boss_phase) return;
+    if (adv.en_tmr[1] > 1) { adv.en_tmr[1]--; return; }
+
+    zp_subx = (adv.boss_hp <= (unsigned char)(adv.boss_max_hp >> 1)) ? 1 : 0;
+    zp_suby = adv.en_tmr[0];
+    zp_sa = (zp_suby & 1) ? 0x80 : 0;
+
+    if (adv.boss_drop == 0) {
+        /* Spell 0: FROZEN PINWHEEL — 4-arm rotating spiral filling the whole screen */
+        adv.en_tmr[1] = zp_subx ? 6 : 7;
+        zp_sy = 1;
+        yuki_ring_b14(4, 4, zp_suby);
+        if ((zp_suby & 3) == 0) zp_tmp = 1;
+    } else if (adv.boss_drop == 1) {
+        /* Spell 1: BLIZZARD LOTUS — interlocking concentric 8-way crystal rings */
+        adv.en_tmr[1] = zp_subx ? 15 : 18;
+        zp_sy = (zp_suby & 1) ? 2 : 0;
+        yuki_ring_b14(8, 2, (unsigned char)(zp_suby & 1));
+        zp_tmp = 2;
+    } else if (adv.boss_drop == 2) {
+        /* Spell 2: DOUBLE HELIX FROST — counter-rotating twin spirals (diamond lattice) */
+        adv.en_tmr[1] = zp_subx ? 7 : 8;
+        zp_sy = 1; zp_sa = 0;    yuki_ring_b14(2, 8, zp_suby);
+        zp_sy = 0; zp_sa = 0x80; yuki_ring_b14(2, 8, (unsigned char)((16 - zp_suby) & 15));
+        if ((zp_suby & 3) == 0) zp_tmp = 1;
+    } else {
+        /* Spell 3: GLACIAL ORGAN — sweeping 5-shard layered geometric fan curtains */
+        adv.en_tmr[1] = zp_subx ? 13 : 16;
+        zp_sy = (zp_suby & 1) ? 2 : 0;
+        yuki_ring_b14(5, 2, (unsigned char)((4 + ((zp_suby & 4) ? (unsigned char)(4 - (zp_suby & 3)) : (zp_suby & 3))) & 15));
+        zp_tmp = 1;
+    }
+    adv.en_tmr[0] = (unsigned char)((zp_suby + 1) & 15);
+}
+
 void adv_step_oni_b14(void) {
     for (zp_i = 0; zp_i < MAX_ADV_ENEMIES; zp_i++) {
         if (adv.en_type[zp_i] != EN_ONI) continue;

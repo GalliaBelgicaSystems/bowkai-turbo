@@ -933,50 +933,24 @@ adv_pup_done: ;
                 adv_boss_aim_bolt(ARR_BOLT);
             }
         } else {
-            /* Tamamo-no-Mae / Yukimura: 9-tailed fox with nimble running/jumping,
-               dedicated 3-phase tail whip melee attack, and blue Kitsunebi fireballs. */
-            if (adv.boss_phase == 0) {
-                adv.boss_vx = adv.boss_dir ? -2 : 2;
-                adv_step_boss_platformer(6);
-                if (adv.boss_tmr > 0) adv.boss_tmr--;
-                else if (adv.boss_gnd && ABS_DIFF16_LT(adv.px + 6, adv.boss_x + 16, 62)) {
-                    adv.boss_phase = 2;
-                    adv.boss_vx = 0;
-                    adv.boss_tmr = 30;
-                } else {
-                    adv.boss_phase = 1;
-                    if (adv.boss_gnd) { adv.boss_vy = -6; adv.boss_gnd = 0; }
-                    adv.boss_vx = adv.boss_dir ? -3 : 3;
-                    adv.boss_tmr = 26;
-                    adv_boss_aim_bolt(ARR_BOLT);
-                }
-            } else if (adv.boss_phase == 2) {
-                /* Dedicated Tail Whip Attack (from 9-tail-fox-whip.png): grounded raise -> arch -> extended strike */
-                adv.boss_vx = 0;
-                if (adv.boss_tmr == 12) adv_sfx(SFX_SHOOT);
-                if (adv.boss_tmr <= 12 && adv.boss_tmr >= 3 && p_alive[0]) {
-                    sp_sx = (unsigned char)(adv.boss_x - adv.boss_cam_x);
-                    sp_sx = adv.boss_dir ? ((sp_sx > 24) ? (unsigned char)(sp_sx - 24) : 0)
-                                         : (unsigned char)(sp_sx + 28);
-                    sp_sy = (unsigned char)(adv.boss_y - adv.boss_cam_y + 10);
-                    if ((unsigned char)(p_px[0] + PLR_W - sp_sx) <= (28 + PLR_W) &&
-                        (unsigned char)(p_py[0] + PLR_H - sp_sy) <= (18 + PLR_H)) {
-                        adv_hurt_player(0);
-                    }
-                }
-                if (adv.boss_tmr > 0) adv.boss_tmr--;
-                else {
-                    adv.boss_phase = 0;
-                    adv.boss_tmr = 34;
-                }
-            } else {
-                signed char prev_vy = adv.boss_vy;
-                adv_step_boss_platformer(6);
-                if (prev_vy <= 0 && adv.boss_vy > 0) adv_boss_aim_bolt(ARR_BOLT);
-                if (adv.boss_tmr > 0) adv.boss_tmr--;
-                if (adv.boss_gnd && adv.boss_tmr == 0) {
-                    adv.boss_phase = 0;
-                    adv.boss_tmr = 36;
+            /* Tamamo-no-Mae: defensive arrow-dodging fox AI (BANK6) + bottom-left Prism refill (BANK9) */
+            bank_bot_update();
+            sp_d = zp_tmp;
+            if ((sp_d & 16) || adv.en_type[9] != 0x55) {
+                zp_sx = (sp_d & 16) ? 1 : 0;
+                bank_call_b9(8);
+            }
+            if (sp_d & 2) adv_step_boss_platformer(6);
+            if (sp_d & 1) adv_boss_aim_bolt(ARR_BOLT);
+            if (sp_d & 8) adv_sfx(SFX_SHOOT);
+            if ((sp_d & 4) && p_alive[0]) {
+                sp_sx = (unsigned char)(adv.boss_x - adv.boss_cam_x);
+                sp_sx = adv.boss_dir ? ((sp_sx > 24) ? (unsigned char)(sp_sx - 24) : 0)
+                                     : (unsigned char)(sp_sx + 28);
+                sp_sy = (unsigned char)(adv.boss_y - adv.boss_cam_y + 10);
+                if ((unsigned char)(p_px[0] + PLR_W - sp_sx) <= (28 + PLR_W) &&
+                    (unsigned char)(p_py[0] + PLR_H - sp_sy) <= (18 + PLR_H)) {
+                    adv_hurt_player(0);
                 }
             }
         }

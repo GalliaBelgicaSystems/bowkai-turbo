@@ -659,6 +659,36 @@
       "x": 78,
       "y": 46,
       "pal": 1
+    },
+    {
+      "stamp": "el:ceiling_slope_l",
+      "x": 97,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ceiling_slope_r",
+      "x": 125,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ceiling_slope_l",
+      "x": 97,
+      "y": 37,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ceiling_slope_r",
+      "x": 125,
+      "y": 37,
+      "pal": 1
+    },
+    {
+      "stamp": "el:upward_slope",
+      "x": 125,
+      "y": 45,
+      "pal": 1
     }
   ],
   "rows": [

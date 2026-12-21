@@ -202,6 +202,19 @@ draw_now:
     }
 
 after_boss_body:
+    /* Bottom-left Prism Arrow refill pickup during Tamamo-no-Mae boss fight */
+    if (adv.boss_type == BOSS_TAMAMO && adv.en_type[9] == 0x55 && spr_idx < 236) {
+        b11_a = (frame_cnt & 4) ? 1 : 3;
+        zp_sx = 24;
+        zp_sy = (unsigned char)((unsigned char)adv.boss_floor_y - (unsigned char)adv.boss_cam_y - 16 + ((frame_cnt & 16) ? 1 : 0));
+        zp_st = SPR_ARROW_U;
+        zp_sa = b11_a;
+        fast_spr();
+        zp_sy -= 6;
+        zp_st = SPR_SPARK;
+        zp_sa = (unsigned char)(b11_a ^ 2);
+        fast_spr();
+    }
     /* 2) Draw active projectiles & lightning columns for the 4 new bosses */
     if (adv.boss_type >= BOSS_RAIJIN) {
         for (b11_i = 0; b11_i < 6; b11_i++) {

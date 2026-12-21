@@ -254,8 +254,115 @@ static void bot_step_player(void) {
     pad_cur[b_i] = b_pad;
 }
 
+/* Defensive, Arrow-Dodging, Hit-and-Run Tamamo-no-Mae AI (BANK6, 1500+B free, 0 BSS!).
+   Output zp_tmp bitmask: 1=Kitsunebi, 2=step platformer, 4=whip hitbox, 8=whip SFX, 16=collect Prism refill. */
+static void adv_tamamo_ai_b6(void) {
+    zp_sa = 0;
+    zp_px = (unsigned char)(adv.boss_x - adv.boss_cam_x);
+    zp_py = (unsigned char)(adv.boss_y - adv.boss_cam_y);
+    zp_sx = p_px[0];
+    zp_st = (unsigned char)(zp_px + 18);
+    zp_sy = (zp_sx > zp_st) ? (unsigned char)(zp_sx - zp_st) : (unsigned char)(zp_st - zp_sx);
+    zp_subx = (zp_px <= 24);
+    zp_suby = (zp_px >= 184);
+
+    /* 1. Bottom-left Prism Arrow refill pickup touch check */
+    if (adv.en_type[9] == 0x55 && p_alive[0]) {
+        zp_st = (unsigned char)(adv.boss_floor_y - adv.boss_cam_y - 16);
+        if (zp_sx >= 8 && zp_sx <= 40 && p_py[0] >= (unsigned char)(zp_st - 16) && p_py[0] <= (unsigned char)(zp_st + 16)) {
+            zp_sa |= 16;
+        }
+    }
+
+    /* 2. Agile Arrow Dodge: leap over direct/unbounced shots! Slope-bounced Prism Arrows (bounce < 3) hit! */
+    if (adv.boss_gnd && (adv.boss_phase == 0 || adv.boss_phase == 3)) {
+        zp_sx = (unsigned char)(zp_px + 24);
+        for (zp_i = 0; zp_i < MAX_ARROWS; zp_i++) {
+            if (a_state[zp_i] == ARROW_FLYING && a_owner[zp_i] == 0) {
+                if (a_kind[zp_i] == ARR_LASER && a_bounce[zp_i] < 3) continue;
+                zp_st = a_px[zp_i];
+                if ((a_vx[zp_i] > 0 && zp_st < zp_sx && (unsigned char)(zp_sx - zp_st) < 72) ||
+                    (a_vx[zp_i] < 0 && zp_st > zp_sx && (unsigned char)(zp_st - zp_sx) < 72)) {
+                    zp_st = a_py[zp_i];
+                    if (zp_st >= zp_py && zp_st <= (unsigned char)(zp_py + 56)) {
+                        adv.boss_vy = -6;
+                        adv.boss_gnd = 0;
+                        adv.boss_vx = adv.boss_dir ? (zp_suby ? -3 : 2) : (zp_subx ? 3 : -2);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    /* 3. Defensive Hit-and-Run State Machine: 0=Keep Distance, 3=Lunge Forward, 2=Tail Whip, 1=Jump Back */
+    if (adv.boss_phase == 0) {
+        if (zp_sy < 108) {
+            if ((adv.boss_dir && zp_suby) || (!adv.boss_dir && zp_subx)) {
+                if (adv.boss_gnd) {
+                    adv.boss_vy = -6;
+                    adv.boss_gnd = 0;
+                    adv.boss_vx = adv.boss_dir ? -3 : 3;
+                }
+            } else {
+                adv.boss_vx = adv.boss_dir ? 2 : -2;
+            }
+        } else {
+            adv.boss_vx = (zp_sy > 148) ? (adv.boss_dir ? -1 : 1) : 0;
+        }
+        zp_sa |= 2;
+        if (adv.boss_tmr > 0) {
+            adv.boss_tmr--;
+        } else if (((frame_cnt >> 2) ^ adv.boss_hp) & 1) {
+            adv.boss_phase = 3;
+            adv.boss_tmr = 46;
+        } else {
+            zp_sa |= 1;
+            adv.boss_tmr = 52;
+        }
+    } else if (adv.boss_phase == 3) {
+        adv.boss_vx = adv.boss_dir ? -3 : 3;
+        zp_sa |= 2;
+        if (adv.boss_gnd && zp_sy < 56) {
+            adv.boss_phase = 2;
+            adv.boss_vx = 0;
+            adv.boss_tmr = 30;
+        } else if (adv.boss_tmr > 0) {
+            adv.boss_tmr--;
+        } else {
+            adv.boss_phase = 1;
+            if (adv.boss_gnd) { adv.boss_vy = -6; adv.boss_gnd = 0; }
+            adv.boss_vx = adv.boss_dir ? (zp_suby ? -3 : 3) : (zp_subx ? 3 : -3);
+            adv.boss_tmr = 26;
+        }
+    } else if (adv.boss_phase == 2) {
+        adv.boss_vx = 0;
+        if (adv.boss_tmr == 12) zp_sa |= 8;
+        if (adv.boss_tmr <= 12 && adv.boss_tmr >= 3) zp_sa |= 4;
+        if (adv.boss_tmr > 0) {
+            adv.boss_tmr--;
+        } else {
+            adv.boss_phase = 1;
+            adv.boss_vy = -6;
+            adv.boss_gnd = 0;
+            adv.boss_vx = adv.boss_dir ? (zp_suby ? -3 : 3) : (zp_subx ? 3 : -3);
+            adv.boss_tmr = 26;
+        }
+    } else {
+        zp_sa |= 2;
+        if (adv.boss_tmr == 14) zp_sa |= 1;
+        if (adv.boss_tmr > 0) adv.boss_tmr--;
+        if (adv.boss_gnd && adv.boss_tmr == 0) {
+            adv.boss_phase = 0;
+            adv.boss_tmr = 54;
+        }
+    }
+    zp_tmp = zp_sa;
+}
+
 void bot_update_all_b6(void) {
     unsigned char slot = frame_cnt & 3;
+    if (game_mode == MODE_ADVENTURE) { adv_tamamo_ai_b6(); return; }
     b_teams = (game_mode == MODE_TEAMS) ? 1 : 0;
     for (b_i = 0; b_i < MAX_PLAYERS; b_i++) {
         if (p_active[b_i] == SLOT_CPU) {

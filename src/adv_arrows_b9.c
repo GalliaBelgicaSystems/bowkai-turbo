@@ -214,6 +214,25 @@ static void adv_oni_postload_b9(void) {
     }
 }
 
+/* fn = 8: Bottom-left Prism Arrow refill spawner & collector during Tamamo-no-Mae boss fight.
+   Input: zp_sx = 1 if player touched the active bottom-left refill crystal, 0 to check empty stock. */
+static void adv_tamamo_prism_b9(void) {
+    if (zp_sx) {
+        zp_st = ARR_LASER;
+        zp_sa = ADV_SPEC_MAX;
+        zp_sx = 0;
+        adv_arr_add_b9();
+        adv.en_type[9] = 0;
+        bank_sfx(SFX_POWERUP);
+        return;
+    }
+    if (!((adv_arr_type[0] == ARR_LASER && adv_arr_cnt[0] > 0) ||
+          (adv_arr_type[1] == ARR_LASER && adv_arr_cnt[1] > 0) ||
+          (adv_arr_type[2] == ARR_LASER && adv_arr_cnt[2] > 0))) {
+        adv.en_type[9] = 0x55;
+    }
+}
+
 void __fastcall__ adv_b9_dispatch(unsigned char fn) {
     if (fn == 0)      adv_arr_reset_b9();
     else if (fn == 1) adv_arr_add_b9();
@@ -222,5 +241,6 @@ void __fastcall__ adv_b9_dispatch(unsigned char fn) {
     else if (fn == 5) { fast_adv_pup_oam_b9(); fast_adv_oni_oam_b9(); }
     else if (fn == 6) adv_prism_slope_b9();
     else if (fn == 7) adv_oni_postload_b9();
+    else if (fn == 8) adv_tamamo_prism_b9();
     else              fast_adv_hud_b9();
 }

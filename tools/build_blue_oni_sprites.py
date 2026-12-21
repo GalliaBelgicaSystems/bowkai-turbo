@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""
+Patch 32x32 Blue Ice Oni Miniboss (EN_ONI = 7) animated sprites into assets/tiles.chr:
+  - R3_ADV_ICE_ONI = 1KB bank 247 (copy of R3_ADV_ICE bank 246):
+      $60..$6F (16 tiles; replaces unused Wanyudo slot on zones with EN_ONI)
+  - R5_ADV_ICE_ONI = 1KB bank 250 (copy of Hero traversal R5 bank 55):
+      $E0..$EA (11 tiles; replaces unused tall-HUD digit/ammo slots)
+      $C0..$C2 (3 tiles; replaces unused Enemy Archer slots on zones with EN_ONI)
+
+Total: 30 tiles = Pose 0 (oni_1.png, Walk 1, 15 non-empty tiles) +
+                  Pose 1 (oni_3.png, Walk 2 / Club Swing, 15 non-empty tiles).
+Both poses face RIGHT in CHR (H-flipped via OAM_FLIP_H when facing LEFT) and
+render with SPR Pal 1 (0x0F Black outline, 0x21 Glacial Ice Blue, 0x30 Snow White).
+"""
+import os
+import sys
+from PIL import Image
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SENGOKU_DIR = os.path.join(REPO_ROOT, "assets", "sengoku_bosses")
+OUT_CHR = os.path.join(REPO_ROOT, "assets", "tiles.chr")
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gen_bosses48 as gb  # noqa: E402
+
+R3_ADV_ICE = 246
+R3_ADV_ICE_ONI = 247
+R5_HERO_BASE = 55
+R5_ADV_ICE_ONI = 250
+
+# Exact 30 PT1 tile indices allocated to Blue Ice Oni (16 in R3 + 14 in R5)
+ONI_SLOTS = (
+    [0x60 + i for i in range(16)]
+    + [0xE0 + i for i in range(11)]
+    + [0xC0, 0xC1, 0xC2]
+)
+
+
+def quantize_blue_oni_32x32(im):
+    """Quantize RGBA oni_*.png into a 32x32 2-bit grid (0=trans, 1=black, 2=ice-blue, 3=white)."""
+    sub = gb.tight_crop_rgba(im, None, strip_white=True)
+    rg = gb.resample_rgba_to_box(sub, 32, 32, align="bottom", flip_h=False, strip_white=True)
+    grid = [[0] * 32 for _ in range(32)]
+    for y in range(32):
+        for x in range(32):
+            v = rg[y][x]
+            if v is None:
+                continue
+            r, g, b = v[0], v[1], v[2]
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            if lum < 72:
+                grid[y][x] = 1  # Jet black outline/hair/shading
+            elif (lum > 168 and (r - g) < 55) or (r > 175 and g > 135 and b < 115):
+                grid[y][x] = 3  # Pure white horns, fangs, eyes, tiger-pelt, club glint
+            else:
+                grid[y][x] = 2  # Glacial ice-blue body & spiked kanabo club
+    return grid
+
+
+def build_oni_tiles_and_luts():
+    """Return (slot_bytes_dict, luts) where luts is 2x16 tile IDs (0xFF = blank skip)."""
+    poses = ["oni_1.png", "oni_3.png"]
+    slot_bytes = {}
+    luts = []
+    si = 0
+    for fn in poses:
+        im = Image.open(os.path.join(SENGOKU_DIR, fn)).convert("RGBA")
+        grid = quantize_blue_oni_32x32(im)
+        lut = []
+        for ty in range(4):
+            for tx in range(4):
+                sub8 = [grid[ty * 8 + dy][tx * 8 : tx * 8 + 8] for dy in range(8)]
+                if any(sub8[r][c] != 0 for r in range(8) for c in range(8)):
+                    assert si < len(ONI_SLOTS), f"Exceeded {len(ONI_SLOTS)} Blue Oni tile slots!"
+                    tid = ONI_SLOTS[si]
+                    si += 1
+                    slot_bytes[tid] = gb.encode_tile(sub8)
+                    lut.append(tid)
+                else:
+                    lut.append(0xFF)
+        luts.append(lut)
+    return slot_bytes, luts
+
+
+def patch_chr_bytes(chr_mut):
+    """Patch R3_ADV_ICE_ONI (bank 247) and R5_ADV_ICE_ONI (bank 250) in-place."""
+    slot_bytes, luts = build_oni_tiles_and_luts()
+
+    # 1) Copy R3_ADV_ICE (246) -> R3_ADV_ICE_ONI (247)
+    r3_src = R3_ADV_ICE * 1024
+    r3_dst = R3_ADV_ICE_ONI * 1024
+    chr_mut[r3_dst : r3_dst + 1024] = chr_mut[r3_src : r3_src + 1024]
+
+    # 2) Copy R5_HERO_BASE (55) -> R5_ADV_ICE_ONI (250)
+    r5_src = R5_HERO_BASE * 1024
+    r5_dst = R5_ADV_ICE_ONI * 1024
+    chr_mut[r5_dst : r5_dst + 1024] = chr_mut[r5_src : r5_src + 1024]
+
+    # 3) Write all 30 Blue Oni tiles into their R3 / R5 slots
+    for tid, tdata in slot_bytes.items():
+        if 0x40 <= tid < 0x80:
+            off = r3_dst + (tid - 0x40) * 16
+        elif 0xC0 <= tid <= 0xFF:
+            off = r5_dst + (tid - 0xC0) * 16
+        else:
+            raise ValueError(f"Unexpected Blue Oni tile slot 0x{tid:02X}")
+        chr_mut[off : off + 16] = tdata
+
+    return luts
+
+
+def main():
+    with open(OUT_CHR, "rb") as f:
+        data = bytearray(f.read())
+    luts = patch_chr_bytes(data)
+    with open(OUT_CHR, "wb") as f:
+        f.write(data)
+    print(f"Patched Blue Ice Oni (32x32, 2 poses) into R3={R3_ADV_ICE_ONI}, R5={R5_ADV_ICE_ONI}")
+    for idx, lut in enumerate(luts):
+        print(f"  Pose {idx}: " + ", ".join(f"0x{t:02X}" for t in lut))
+
+
+if __name__ == "__main__":
+    main()

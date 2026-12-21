@@ -5625,6 +5625,15 @@ def build_chr():
     except Exception as _we:
         print(f"Warning: could not patch wall-jump tutorial tiles: {_we}")
 
+    # Patch 32x32 Blue Ice Oni Miniboss (R3=247, R5=250) after R3_ADV_ICE & springs are finalized
+    try:
+        import build_blue_oni_sprites as _boni
+        _chr_o = bytearray(chr_data)
+        _boni.patch_chr_bytes(_chr_o)
+        chr_data = bytes(_chr_o)
+    except Exception as _oe:
+        print(f"Warning: could not patch Blue Ice Oni sprites: {_oe}")
+
     os.makedirs(os.path.dirname(OUT_CHR), exist_ok=True)
     with open(OUT_CHR, "wb") as f:
         f.write(chr_data)

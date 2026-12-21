@@ -1900,6 +1900,16 @@
   ],
   "adv_enemies": [
     {
+      "kind": 7,
+      "label": "Blue Ice Oni",
+      "x": 120,
+      "y": 192,
+      "vx": -1,
+      "minx": 88,
+      "maxx": 232,
+      "tmr": 0
+    },
+    {
       "kind": 2,
       "label": "Tengu / Bat",
       "x": 424,

@@ -361,6 +361,7 @@ void adv_load_stage_b2(unsigned char stage) {
                 *(volatile unsigned char *)0x8001 = 253;
             }
         }
+        bank_call_b9(7);
     }
 
     if (!adv.has_portal) {

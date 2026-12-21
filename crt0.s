@@ -2051,6 +2051,8 @@ _fast_adv_arrow_en_hit:
 @eh_loop:
 	lda ADV_EN_TYPE,x
 	beq @eh_next
+	cmp #7
+	beq @eh_oni
 	lda <TEMP+0
 	sec
 	sbc ADV_EN_X,y
@@ -2070,6 +2072,30 @@ _fast_adv_arrow_en_hit:
 	bne @eh_next
 	lda <_zp_tmp
 	cmp #15
+	bcs @eh_next
+	txa
+	ldx #0
+	rts
+@eh_oni:
+	lda <TEMP+0
+	sec
+	sbc ADV_EN_X,y
+	sta <_zp_tmp
+	lda <TEMP+1
+	sbc ADV_EN_X+1,y
+	bne @eh_next
+	lda <_zp_tmp
+	cmp #30
+	bcs @eh_next
+	lda <TEMP+2
+	sec
+	sbc ADV_EN_Y,y
+	sta <_zp_tmp
+	lda <TEMP+3
+	sbc ADV_EN_Y+1,y
+	bne @eh_next
+	lda <_zp_tmp
+	cmp #32
 	bcs @eh_next
 	txa
 	ldx #0
@@ -2442,6 +2468,8 @@ _fast_adv_en_oam_b2:
 @aen_j_next:
 	jmp @aen_next
 @aen_has:
+	cmp #7
+	beq @aen_j_next
 	sta <TEMP+1		; et
 	tya
 	asl a
@@ -4188,6 +4216,8 @@ _fast_adv_enemies_b5:
 	lda ADV_EN_TYPE,x
 	beq @fe_next_j		; EN_NONE
 	cmp #4			; EN_NINJA (handled in BANK6)
+	beq @fe_next_j
+	cmp #7			; EN_ONI (handled in BANK6)
 	beq @fe_next_j
 	sta <FE_ET
 	txa

@@ -385,6 +385,7 @@ export const ADV_ENEMY_CATALOG: AdvEntityCatalogItem[] = [
   { category: 'enemy', kind: 4, label: 'Running Ninja', desc: 'Fast patroller / jumper', color: '#ff1744' },
   { category: 'enemy', kind: 5, label: 'Ko-Raijin', desc: 'Lightning flyer', color: '#eab308' },
   { category: 'enemy', kind: 6, label: 'Shield Skeleton', desc: 'Armored patroller', color: '#94a3b8' },
+  { category: 'enemy', kind: 7, label: 'Blue Ice Oni', desc: '32x32 miniboss (3 HP)', color: '#38bdf8' },
 ];
 
 export const ADV_HAZARD_CATALOG: AdvEntityCatalogItem[] = [
@@ -419,7 +420,7 @@ export function createAdvEnemy(kind: number, x: number, y: number, maxPx: number
   if (kind === 3) {
     return { kind, label, x, y, vx: 0, minx: 0, maxx: 0, tmr: 46 };
   }
-  const halfSpan = kind === 2 || kind === 5 ? 36 : kind === 4 ? 32 : 24;
+  const halfSpan = kind === 7 ? 56 : kind === 2 || kind === 5 ? 36 : kind === 4 ? 32 : 24;
   const minx = Math.max(8, x - halfSpan);
   const maxx = Math.min(Math.max(minx + 8, maxPx - 16), x + halfSpan);
   const vx = kind === 2 || kind === 5 ? 1 : -1;

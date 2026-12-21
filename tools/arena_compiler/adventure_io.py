@@ -162,10 +162,10 @@ def get_default_bg_stamps(stage_idx: int, zone: int = 1):
     return []
 
 
-EN_NAME_TO_ID = {"0": 0, "EN_SLIME": 1, "EN_BAT": 2, "EN_ARCHER": 3, "EN_NINJA": 4, "EN_RAIJIN": 5, "EN_SKEL": 6}
+EN_NAME_TO_ID = {"0": 0, "EN_SLIME": 1, "EN_BAT": 2, "EN_ARCHER": 3, "EN_NINJA": 4, "EN_RAIJIN": 5, "EN_SKEL": 6, "EN_ONI": 7}
 EN_ID_TO_LABEL = {
     1: "Wanyudo / Slime", 2: "Tengu / Bat", 3: "Skeleton Archer",
-    4: "Running Ninja", 5: "Ko-Raijin", 6: "Shield Skeleton",
+    4: "Running Ninja", 5: "Ko-Raijin", 6: "Shield Skeleton", 7: "Blue Ice Oni",
 }
 PUP_NAME_TO_ID = {
     "PUP_NONE": 0, "PUP_SHIELD": 1, "PUP_WINGS": 2,

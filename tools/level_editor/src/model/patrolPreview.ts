@@ -219,6 +219,7 @@ export function describeEnemyPattern(en: AdvEnemy): string {
   if (en.kind === 4) return `💨 Sprint Ninja · ${span}px`;
   if (en.kind === 5) return `⚡ Ko-Raijin Hover · ${span}px`;
   if (en.kind === 6) return `🛡️ March & Guard · ${span}px`;
+  if (en.kind === 7) return `👹 Oni Guard (3 HP) · ${span}px`;
   return `↔ Ground Patrol · ${span}px`;
 }
 
@@ -393,6 +394,15 @@ export function sampleEnemyPatrol(
       guarding,
       stateLabel: guarding ? 'GUARD' : 'MARCH',
     };
+  }
+
+  // Kind 7: Blue Ice Oni (32x32 miniboss) — heavy patrol 30 px/sec (charges 60 px/sec on aggro)
+  if (en.kind === 7) {
+    if (!hasRange) {
+      return { x: en.x, y: en.y, dir: en.vx > 0 ? 1 : -1, vertical: false, stateLabel: '3 HP' };
+    }
+    const { pos, dir } = pingPong(en.x, lo, hi, en.vx, 30, elapsedSec);
+    return { x: pos, y: en.y, dir, vertical: false, stateLabel: '3 HP' };
   }
 
   // Kind 1 (default): Wanyudo / Slime — horizontal patrol 60 px/sec (2px every 2 frames) + 45-deg slope following

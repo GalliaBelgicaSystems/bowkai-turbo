@@ -546,10 +546,17 @@ static void adv_area_hit(unsigned int bx, unsigned int by, unsigned char is_bomb
     unsigned char k;
     unsigned int bx24 = bx + 24;
     for (k = 0; k < MAX_ADV_ENEMIES; k++) {
-        if (adv.en_type[k] == EN_NONE) continue;
-        if ((unsigned int)(bx24 - adv.en_x[k]) <= 48 && ABS_DIFF16_LT(by, adv.en_y[k] + 4, 24)) {
-            adv.en_type[k] = EN_NONE;
-            adv_spawn_particle(adv.en_x[k], adv.en_y[k], is_bomb ? SPR_PUFF_L : SPR_SPARK, is_bomb ? 2 : 3);
+        zp_tmp = adv.en_type[k];
+        if (zp_tmp == EN_NONE) continue;
+        if ((unsigned int)(bx24 - adv.en_x[k]) <= 52 && ABS_DIFF16_LT(by, adv.en_y[k] + 8, 28)) {
+            if (adv.en_hp[k] > 1) {
+                adv.en_hp[k]--;
+                if (zp_tmp == EN_ONI) adv.en_tmr[k] = 16;
+                adv_spawn_particle(bx, by, SPR_SPARK, 3);
+            } else {
+                adv.en_type[k] = EN_NONE;
+                adv_spawn_particle(adv.en_x[k], adv.en_y[k], is_bomb ? SPR_PUFF_L : SPR_SPARK, is_bomb ? 2 : 3);
+            }
         }
     }
     if (!adv.boss_lock && (unsigned int)(bx - adv.cam_x) < 252 && (unsigned int)(by - adv.cam_y) < 228) {
@@ -732,11 +739,17 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                         if (adv.en_tmr[k] > 52) adv.en_tmr[k] = 52;
                         continue;
                     }
+                    zp_tmp = adv.en_type[k];
                     if (adv.en_hp[k] > 1) {
                         adv.en_hp[k]--;
+                        if (zp_tmp == EN_ONI) {
+                            adv.en_tmr[k] = 16;
+                            adv_spawn_particle(ax, ay, SPR_SPARK, 3);
+                        }
                     } else {
+                        if (zp_tmp == EN_ONI) shake_tmr = 6;
                         adv.en_type[k] = EN_NONE;
-                        adv_spawn_particle(adv.en_x[k], adv.en_y[k], SPR_PUFF_L, 2);
+                        adv_spawn_particle(ax, ay, SPR_PUFF_L, 1);
                     }
                     play_sfx_b1(SFX_BREAK);
                     if (kind == ARR_BOMB) {

@@ -204,6 +204,8 @@
 #define R3_ADV_RAIJIN     183   /* 1KB R3 bank: Stages 10..12 Ko-Raijin (0x70..0x7F) + 0x40..0x6F */
 #define R3_ADV_SKEL       216   /* 1KB R3 bank: Stages 7..9 Shield Skeleton (0x60..0x6F) + Geyser (0x41..0x45) */
 #define R3_ADV_ICE        246   /* 1KB R3 bank: Stages 4..6 Ice Traversal Wanyudo/Tengu + Geyser (0x41..0x45) */
+#define R3_ADV_ICE_ONI    247   /* 1KB R3 bank: Ice Traversal + Blue Ice Oni tiles (0x60..0x6F) */
+#define R5_ADV_ICE_ONI    250   /* 1KB R5 bank: Hero R5 + Blue Ice Oni tiles (0xE0..0xEA, 0xC0..0xC2) */
 /* Animated 8-frame Ice & Hell Geyser OAM sprite tiles (unused MP/Range slots in Adventure traversal) */
 #define SPR_GEYSER_CAP_B  0x41
 #define SPR_GEYSER_VENT   0x42
@@ -531,6 +533,7 @@ void __fastcall__ fast_arrow_save(void);
 #define EN_NINJA        4
 #define EN_RAIJIN       5
 #define EN_SKEL         6
+#define EN_ONI          7
 
 /* Adventure hazard kinds; ah_active holds the type, so a firebar is exactly
    HZ_FIREBAR (every bar renders and collides as one tip ball). */

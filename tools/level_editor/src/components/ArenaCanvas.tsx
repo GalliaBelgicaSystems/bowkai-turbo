@@ -1018,6 +1018,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               ? '#a16207'
               : en.kind === 6
               ? '#475569'
+              : en.kind === 7
+              ? '#0284c7'
               : '#b83227';
           const isSel = selectedAdvTarget?.category === 'enemy' && selectedAdvTarget.index === idx;
           const isHov = hoverSelect?.kind === 'adv' && hoverSelect.category === 'enemy' && hoverSelect.index === idx;
@@ -1087,14 +1089,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
             ctx.stroke();
           }
+          const boxW = en.kind === 7 ? cellPx * 4 : cellPx * 1.2;
+          const boxH = en.kind === 7 ? cellPx * 4 : cellPx * 1.2;
           ctx.fillStyle = fill;
-          ctx.fillRect(ex, ey, cellPx * 1.2, cellPx * 1.2);
+          ctx.fillRect(ex, ey, boxW, boxH);
           ctx.strokeStyle = isSel ? '#58a6ff' : isHov ? '#a5d6ff' : '#ffffff';
           ctx.lineWidth = isSel ? 2.5 : isHov ? 2 : 1;
-          ctx.strokeRect(ex, ey, cellPx * 1.2, cellPx * 1.2);
+          ctx.strokeRect(ex, ey, boxW, boxH);
           ctx.restore();
           const enemyName = en.label || ADV_ENEMY_LABELS[en.kind] || `Enemy ${en.kind}`;
-          drawTag(enemyName, ex + cellPx * 0.6, ey - 2, isSel ? '#1f6feb' : bg, true);
+          drawTag(enemyName, ex + boxW * 0.5, ey - 2, isSel ? '#1f6feb' : bg, true);
         });
 
         // Adventure Hazards (Firebars, Saws & Ice/Hell Geysers)

@@ -76,6 +76,8 @@ interface ArenaCanvasProps {
   onRemoveBgStampAt: (x: number, y: number) => void;
   onEraseCell: (x: number, y: number, layer: EditLayer) => void;
   onMoveSpawn: (slot: number, x: number, y: number) => void;
+  onMoveCheckpoint?: (slot: 0 | 1, nesX: number, nesY: number) => void;
+  onSelectCheckpoint?: (slot: 0 | 1) => void;
   onMovePowerup: (slot: number, x: number, y: number) => void;
   onMoveHazard: (slot: number, px: number, py: number) => void;
   onEraseEntityAt?: (nesX: number, nesY: number) => boolean;
@@ -150,6 +152,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   onRemoveBgStampAt,
   onEraseCell,
   onMoveSpawn,
+  onMoveCheckpoint,
+  onSelectCheckpoint,
   onMovePowerup,
   onMoveHazard,
   onEraseEntityAt,
@@ -190,10 +194,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     category: 'spawns' | 'powerups' | 'hazards';
     index: number;
   } | null>(null);
+  const [draggingChk, setDraggingChk] = useState<0 | 1 | null>(null);
   const [hoverSelect, setHoverSelect] = useState<
     | { kind: 'patrol'; category: 'enemy' | 'hazard'; index: number; end: 'min' | 'max'; vertical: boolean }
     | { kind: 'adv'; category: AdvEntityCategory; index: number }
     | { kind: 'mp'; category: 'spawns' | 'powerups' | 'hazards'; index: number }
+    | { kind: 'chk'; index: 0 | 1 }
     | null
   >(null);
   const [rectStart, setRectStart] = useState<{ x: number; y: number } | null>(null);
@@ -371,7 +377,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [romView, editorMode, arena.id, arena.rows, arena.theme, arena.sky, arena.auto_scenery, arena.bg_stamps, assetRev]);
+  }, [romView, editorMode, arena.id, arena.rows, arena.theme, arena.sky, arena.auto_scenery, arena.bg_stamps, arena.checkpoint, arena.checkpoint2, assetRev]);
 
   // Main render pass
   useEffect(() => {
@@ -977,36 +983,72 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       // Adventure overlay: Boss Arena region, Checkpoints, Enemies, Hazards, Pickups
       if (isAdv) {
         if (!arena.has_portal && (arena.boss_col ?? 0) > 0) {
-          const bx = (arena.boss_col ?? 0) * cellPx;
-          const bw = (gridCols - (arena.boss_col ?? 0)) * cellPx;
+          const bcol = arena.boss_col ?? 0;
+          const bx = bcol * cellPx;
+          const bw = (gridCols - bcol) * cellPx;
+          // Mirror adv_load.c tall boss floor scan so the Boss Arena box frames the actual chamber (top, mid, or bottom-right!)
+          let byRow = 0;
+          let bhRows = gridRows;
+          if (gridRows > 26) {
+            const bc = Math.min(gridCols - 1, bcol + 2);
+            const isSolidCh = (ch: string) => ch === '#' || ch === '%' || ch === '=' || ch === 'B';
+            for (let rr = 18; rr < gridRows; rr++) {
+              if (isSolidCh((arena.rows[rr] || '')[bc] || '.')) {
+                let ok = true;
+                for (let k = 1; k <= 14; k++) {
+                  if (rr - k >= 0 && isSolidCh((arena.rows[rr - k] || '')[bc] || '.')) {
+                    ok = false;
+                    break;
+                  }
+                }
+                if (ok) {
+                  const floorPy = 24 + rr * 8;
+                  const maxCamY = (gridRows * 8 - 216) & ~7;
+                  const camY = Math.max(24, Math.min(maxCamY, (floorPy - 200) & ~7));
+                  byRow = Math.max(0, Math.floor((camY - 24) / 8));
+                  bhRows = Math.min(gridRows - byRow, 27);
+                  break;
+                }
+              }
+            }
+          }
+          const byPx = (byRow + ARENA_ROW_OFF) * cellPx;
+          const bhPx = bhRows * cellPx;
           ctx.save();
-          ctx.fillStyle = 'rgba(200, 60, 240, 0.10)';
-          ctx.fillRect(bx, ARENA_ROW_OFF * cellPx, bw, gridRows * cellPx);
+          ctx.fillStyle = 'rgba(200, 60, 240, 0.12)';
+          ctx.fillRect(bx, byPx, bw, bhPx);
           ctx.setLineDash([6, 4]);
           ctx.strokeStyle = '#d2a8ff';
           ctx.lineWidth = 2;
-          ctx.strokeRect(bx + 1, ARENA_ROW_OFF * cellPx + 1, bw - 2, gridRows * cellPx - 2);
+          ctx.strokeRect(bx + 1, byPx + 1, bw - 2, bhPx - 2);
           ctx.fillStyle = '#6e40c9';
-          ctx.fillRect(bx + 4, ARENA_ROW_OFF * cellPx + 4, 155, 16);
+          ctx.fillRect(bx + 4, byPx + 4, 155, 16);
           ctx.fillStyle = '#ffffff';
           ctx.font = 'bold 10px monospace';
-          ctx.fillText(`👹 BOSS: ${arena.boss_name ?? 'BOSS'}`, bx + 8, ARENA_ROW_OFF * cellPx + 15);
+          ctx.fillText(`👹 BOSS: ${arena.boss_name ?? 'BOSS'}`, bx + 8, byPx + 15);
           ctx.restore();
         }
 
-        // Checkpoints
-        const drawChk = (pt: [number, number] | undefined, lbl: string) => {
+        // Checkpoints / Torii Gates (draggable in Select mode or Checkpoints layer!)
+        const drawChk = (pt: [number, number] | undefined, lbl: string, slot: 0 | 1) => {
           if (!pt || pt[0] <= 0) return;
           const cx = pt[0] * zoom;
           const cy = pt[1] * zoom;
+          const isHov = hoverSelect?.kind === 'chk' && hoverSelect.index === slot;
+          const isSel = (activeLayer === 'checkpoints' && selectedSlot === slot) || draggingChk === slot;
           ctx.save();
-          ctx.fillStyle = '#2ea043';
+          ctx.strokeStyle = isSel ? '#ffd86b' : isHov ? '#79c0ff' : 'rgba(46, 160, 67, 0.7)';
+          ctx.lineWidth = isSel ? 2.5 : isHov ? 2 : 1.25;
+          ctx.setLineDash(isSel || isHov ? [] : [3, 2]);
+          ctx.strokeRect(cx - cellPx, cy - cellPx * 1.5, cellPx * 3, cellPx * 3.25);
+          ctx.setLineDash([]);
+          ctx.fillStyle = isSel ? '#ffd86b' : isHov ? '#58a6ff' : '#2ea043';
           ctx.fillRect(cx, cy - cellPx * 1.5, 3, cellPx * 2.5);
           ctx.restore();
-          drawTag(lbl, cx + 3, cy - cellPx * 1.5 + 11, '#2ea043');
+          drawTag(`⛩️ ${lbl}`, cx + 3, cy - cellPx * 1.5 - 2, isSel ? '#9a6700' : isHov ? '#1f6feb' : '#2ea043');
         };
-        drawChk(arena.checkpoint, 'Checkpoint 1');
-        drawChk(arena.checkpoint2, 'Checkpoint 2');
+        drawChk(arena.checkpoint, 'Checkpoint 1', 0);
+        drawChk(arena.checkpoint2, 'Checkpoint 2', 1);
 
         // Enemies
         (arena.adv_enemies ?? []).forEach((en, idx) => {
@@ -1364,6 +1406,18 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         } else if (selectedTileChar === '{') {
           drawHorizSpringGuide(ctx, c0, r0, -1, cellPx, zoom, widthPx);
         }
+      } else if (activeLayer === 'checkpoints' && isAdv) {
+        const gx = hover.x * cellPx;
+        const gy = (hover.y + ARENA_ROW_OFF) * cellPx;
+        ctx.save();
+        ctx.fillStyle = 'rgba(46, 160, 67, 0.22)';
+        ctx.fillRect(gx - cellPx, gy - cellPx * 2, cellPx * 3, cellPx * 3);
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.strokeRect(gx - cellPx + 1, gy - cellPx * 2 + 1, cellPx * 3 - 2, cellPx * 3 - 2);
+        ctx.restore();
+        drawTag(`⛩️ Place CHK ${selectedSlot + 1}`, gx + cellPx * 0.5, gy - cellPx * 2 - 2, '#2ea043', true);
       } else {
         const hx = hover.x * cellPx;
         const hy = (hover.y + ARENA_ROW_OFF) * cellPx;
@@ -1641,6 +1695,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     selectedAdvEntity,
     selectedAdvTarget,
     draggingAdv,
+    draggingChk,
     hoverSelect,
     slopeGrid,
     groundSelection,
@@ -2269,8 +2324,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const enemies = arena.adv_enemies ?? [];
     for (let i = enemies.length - 1; i >= 0; i--) {
       const en = enemies[i];
-      if (nesX >= en.x - 3 && nesX <= en.x + 13 && nesY >= en.y - 6 && nesY <= en.y + 13) {
+      const sz = en.kind === 7 ? 32 : 13;
+      if (nesX >= en.x - 3 && nesX <= en.x + sz && nesY >= en.y - 6 && nesY <= en.y + sz) {
         return { category: 'enemy', index: i };
+      }
+    }
+    return null;
+  };
+
+  const hitTestCheckpoint = (nesX: number, nesY: number): 0 | 1 | null => {
+    if (!isAdv || !showEntities) return null;
+    for (const slot of [1, 0] as const) {
+      const pt = slot === 0 ? arena.checkpoint : arena.checkpoint2;
+      if (!pt || pt[0] <= 0) continue;
+      if (nesX >= pt[0] - 10 && nesX <= pt[0] + 22 && nesY >= pt[1] - 20 && nesY <= pt[1] + 18) {
+        return slot;
       }
     }
     return null;
@@ -2375,6 +2443,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             setDragging(true);
             return;
           }
+          const chkHit = hitTestCheckpoint(nesPx.x, nesPx.y);
+          if (chkHit !== null) {
+            onChangeBoxSelection?.(null);
+            onSelectAdvTarget?.(null);
+            onSelectCheckpoint?.(chkHit);
+            onBeginStroke();
+            setDraggingChk(chkHit);
+            setDragging(true);
+            return;
+          }
         } else {
           const mpHit = hitTestMpEntity(nesPx.x, nesPx.y);
           if (mpHit) {
@@ -2450,6 +2528,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           setDragging(true);
           return;
         }
+        const chkHit = hitTestCheckpoint(nesPx.x, nesPx.y);
+        if (chkHit !== null) {
+          onSelectAdvTarget?.(null);
+          onSelectCheckpoint?.(chkHit);
+          onBeginStroke();
+          setDraggingChk(chkHit);
+          setDragging(true);
+          return;
+        }
       }
       onAddAdvEntity?.(selectedAdvEntity, cell.x * 8, (cell.y + ARENA_ROW_OFF) * 8);
       return;
@@ -2481,6 +2568,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       onBeginStroke();
       const minX = isAdv ? 1 : 0;
       onMoveSpawn(selectedSlot, Math.max(minX, Math.min(gridCols - 2, cell.x)), Math.max(0, Math.min(gridRows - 2, cell.y)));
+      setDragging(true);
+      return;
+    }
+    if (activeLayer === 'checkpoints' && isAdv) {
+      const slot: 0 | 1 = selectedSlot === 1 ? 1 : 0;
+      onBeginStroke();
+      onMoveCheckpoint?.(slot, cell.x * 8, (cell.y + ARENA_ROW_OFF + 1) * 8 - 14);
+      setDraggingChk(slot);
       setDragging(true);
       return;
     }
@@ -2539,7 +2634,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         } else if (activeTool === 'select') {
           if (isAdv) {
             const hit = hitTestAdvEntity(nesPx.x, nesPx.y);
-            setHoverSelect(hit ? { kind: 'adv', ...hit } : null);
+            if (hit) {
+              setHoverSelect({ kind: 'adv', ...hit });
+            } else {
+              const chkHit = hitTestCheckpoint(nesPx.x, nesPx.y);
+              setHoverSelect(chkHit !== null ? { kind: 'chk', index: chkHit } : null);
+            }
           } else {
             const mpHit = hitTestMpEntity(nesPx.x, nesPx.y);
             setHoverSelect(mpHit ? { kind: 'mp', ...mpHit } : null);
@@ -2596,6 +2696,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       return;
     }
 
+    if (draggingChk !== null) {
+      onMoveCheckpoint?.(draggingChk, cell.x * 8, (cell.y + ARENA_ROW_OFF + 1) * 8 - 14);
+      return;
+    }
     if (draggingAdv) {
       onMoveAdvEntity?.(draggingAdv.category, draggingAdv.index, cell.x * 8, (cell.y + ARENA_ROW_OFF) * 8);
       return;
@@ -2693,6 +2797,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     setDraggingAdv(null);
     setDraggingPatrol(null);
     setDraggingMp(null);
+    setDraggingChk(null);
     setRectStart(null);
     setGroundDragStart(null);
     setBoxDragStart(null);

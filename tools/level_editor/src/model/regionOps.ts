@@ -593,6 +593,8 @@ export function moveBoxSelection(
   let advEnemies = prev.adv_enemies;
   let advHazards = prev.adv_hazards;
   let advPickups = prev.adv_pickups;
+  let checkpoint = prev.checkpoint;
+  let checkpoint2 = prev.checkpoint2;
   let spawns = prev.spawns;
   let powerups = prev.powerups;
   let mpHazards = prev.hazards;
@@ -614,6 +616,16 @@ export function moveBoxSelection(
           }
         : pu
     );
+    const shiftChk = (pt: [number, number] | undefined): [number, number] | undefined => {
+      if (!pt || pt[0] <= 0) return pt;
+      if (!isAdvEntityInBox(pt[0], pt[1], box)) return pt;
+      return [
+        Math.max(16, Math.min(maxPx, pt[0] + dxPx)),
+        Math.max(ARENA_ROW_OFF * 8, Math.min(maxPy, pt[1] + dyPx)),
+      ];
+    };
+    checkpoint = shiftChk(prev.checkpoint);
+    checkpoint2 = shiftChk(prev.checkpoint2);
   } else {
     spawns = prev.spawns.map((sp) =>
       sp.x >= x0 && sp.x <= x1 && sp.y >= y0 && sp.y <= y1
@@ -649,7 +661,7 @@ export function moveBoxSelection(
       rows: grid.map((r) => r.join('')),
       bg_stamps: [...keptStatic, ...shiftedStamps],
       ...(isAdvStage
-        ? { adv_enemies: advEnemies, adv_hazards: advHazards, adv_pickups: advPickups }
+        ? { adv_enemies: advEnemies, adv_hazards: advHazards, adv_pickups: advPickups, checkpoint, checkpoint2 }
         : { spawns, powerups, hazards: mpHazards }),
     },
     nextSel: { x0: x0 + cdx, y0: y0 + cdy, x1: x1 + cdx, y1: y1 + cdy },

@@ -655,6 +655,48 @@ export const App: React.FC = () => {
     setIsDirty(true);
   }, []);
 
+  const applyMoveCheckpoint = (prev: ArenaData, slot: 0 | 1, nesX: number, nesY: number): ArenaData => {
+    const gCols = prev.rows[0]?.length ?? ARENA_COLS;
+    const gRows = prev.rows.length || ARENA_ROWS;
+    const oldPt = slot === 0 ? prev.checkpoint : prev.checkpoint2;
+    const clearing = nesX <= 0;
+    const nx = clearing ? 0 : Math.max(16, Math.min((gCols - 3) * 8, Math.round(nesX)));
+    const ny = clearing ? 0 : Math.max(24, Math.min((gRows + ARENA_ROW_OFF) * 8 - 16, Math.round(nesY)));
+    const nextPt: [number, number] = [nx, ny];
+    let bgStamps = prev.bg_stamps;
+    // If a manual Torii / checkpoint stamp sits right on the old checkpoint, shift it in lockstep
+    if (!clearing && oldPt && oldPt[0] > 0 && bgStamps && bgStamps.length > 0) {
+      const oldCol = Math.floor(oldPt[0] / 8);
+      const oldRow = Math.floor((oldPt[1] - 24) / 8);
+      const dCol = Math.round((nx - oldPt[0]) / 8);
+      const dRow = Math.round((ny - oldPt[1]) / 8);
+      if (dCol !== 0 || dRow !== 0) {
+        bgStamps = bgStamps.map((st) => {
+          if (
+            (st.stamp === 'el:big_torii' || st.stamp === 'el:checkpoint_not_active') &&
+            Math.abs(st.x - oldCol) <= 4 &&
+            Math.abs(st.y - oldRow) <= 4
+          ) {
+            return {
+              ...st,
+              x: Math.max(0, Math.min(gCols - 1, st.x + dCol)),
+              y: Math.max(0, Math.min(gRows - 1, st.y + dRow)),
+            };
+          }
+          return st;
+        });
+      }
+    }
+    return slot === 0
+      ? { ...prev, checkpoint: nextPt, bg_stamps: bgStamps }
+      : { ...prev, checkpoint2: nextPt, bg_stamps: bgStamps };
+  };
+
+  const moveCheckpoint = useCallback((slot: 0 | 1, nesX: number, nesY: number) => {
+    setArena((prev) => applyMoveCheckpoint(prev, slot, nesX, nesY));
+    setIsDirty(true);
+  }, []);
+
   const movePowerup = useCallback((slot: number, x: number, y: number) => {
     setArena((prev) => {
       const powerups = prev.powerups.map((p, i) => (i === slot ? { x, y } : p));
@@ -1957,7 +1999,7 @@ export const App: React.FC = () => {
             activeLayer={activeLayer}
             onSelectLayer={(layer) => {
               setActiveLayer(layer);
-              if (layer === 'spawns') {
+              if (layer === 'spawns' || layer === 'checkpoints') {
                 setShowEntities(true);
                 if (activeTool === 'select' || activeTool === 'eraser' || activeTool === 'eyedropper' || activeTool === 'ground') {
                   setActiveTool('brush');
@@ -1976,6 +2018,10 @@ export const App: React.FC = () => {
             advHazardCount={(arena.adv_hazards ?? []).length}
             advPickupCount={(arena.adv_pickups ?? []).length}
             advSpawnCoord={arena.spawns?.[0] ?? null}
+            advCheckpointCount={
+              (arena.checkpoint && arena.checkpoint[0] > 0 ? 1 : 0) +
+              (arena.checkpoint2 && arena.checkpoint2[0] > 0 ? 1 : 0)
+            }
             spawnCount={arena.spawns.length}
             powerupCount={arena.powerups.length}
             hazardCount={arena.hazards.length}
@@ -2070,6 +2116,10 @@ export const App: React.FC = () => {
             onRemoveBgStampAt={handleRemoveBgStampAt}
             onEraseCell={handleEraseCell}
             onMoveSpawn={moveSpawn}
+            onMoveCheckpoint={moveCheckpoint}
+            onSelectCheckpoint={(slot) => {
+              setSelectedSlot(slot);
+            }}
             onMovePowerup={movePowerup}
             onMoveHazard={moveHazard}
             onEraseEntityAt={handleEraseEntityAt}
@@ -2139,6 +2189,18 @@ export const App: React.FC = () => {
             onSelectSpawnLayer={() => {
               setActiveLayer('spawns');
               setSelectedSlot(0);
+              setShowEntities(true);
+              if (activeTool === 'select' || activeTool === 'eraser' || activeTool === 'eyedropper' || activeTool === 'ground') {
+                setActiveTool('brush');
+                setGroundSelection(null);
+              }
+            }}
+            onUpdateCheckpoint={(slot, x, y) =>
+              pushHistoryImmediate((prev) => applyMoveCheckpoint(prev, slot, x, y))
+            }
+            onSelectCheckpointLayer={(slot) => {
+              setActiveLayer('checkpoints');
+              setSelectedSlot(slot);
               setShowEntities(true);
               if (activeTool === 'select' || activeTool === 'eraser' || activeTool === 'eyedropper' || activeTool === 'ground') {
                 setActiveTool('brush');

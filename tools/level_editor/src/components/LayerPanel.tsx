@@ -1,7 +1,7 @@
 import React from 'react';
 import { EditorMode, MAX_BG_STAMPS } from '../model/Arena';
 
-export type EditLayer = 'terrain' | 'background' | 'adv_entities' | 'spawns' | 'powerups' | 'hazards';
+export type EditLayer = 'terrain' | 'background' | 'adv_entities' | 'spawns' | 'checkpoints' | 'powerups' | 'hazards';
 
 interface LayerPanelProps {
   editorMode: EditorMode;
@@ -20,6 +20,7 @@ interface LayerPanelProps {
   advHazardCount?: number;
   advPickupCount?: number;
   advSpawnCoord?: { x: number; y: number } | null;
+  advCheckpointCount?: number;
   spawnCount: number;
   powerupCount: number;
   hazardCount: number;
@@ -44,6 +45,7 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({
   advHazardCount = 0,
   advPickupCount = 0,
   advSpawnCoord = null,
+  advCheckpointCount = 0,
   spawnCount,
   powerupCount,
   hazardCount,
@@ -129,6 +131,30 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({
                 {advSpawnCoord ? `${advSpawnCoord.x},${advSpawnCoord.y}` : 'P1'}
               </span>
             </button>
+            <button
+              className={`layer-btn ${activeLayer === 'checkpoints' ? 'active' : ''}`}
+              onClick={() => {
+                onSelectLayer('checkpoints');
+                onSelectSlot(0);
+              }}
+              title="Click or drag anywhere on the stage to move Checkpoint / Torii Gate 1 or 2"
+            >
+              <span>⛩️ Checkpoints / Torii</span>
+              <span className="badge">{advCheckpointCount}</span>
+            </button>
+            {activeLayer === 'checkpoints' && (
+              <div className="subslot-row">
+                {['CHK 1', 'CHK 2'].map((lbl, idx) => (
+                  <button
+                    key={lbl}
+                    className={`slot-pill pup ${selectedSlot === idx ? 'active' : ''}`}
+                    onClick={() => onSelectSlot(idx)}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            )}
           </>
         )}
 

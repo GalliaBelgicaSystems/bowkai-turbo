@@ -1008,9 +1008,11 @@ def main():
         if ov and isinstance(ov.get("rows"), list):
             zst.rows = ov["rows"]
             zst.cols = len(zst.rows[0])
-            # Strictly 1 checkpoint per stage (in Zone 1 ~20s before boss; Zone 0 -> Portal is midpoint save).
-            zst.checkpoint = (0, 0)
-            zst.checkpoint2 = (0, 0)
+            # Honor explicit checkpoint/checkpoint2 from Zone 0 JSON override if placed, else (0, 0)
+            ov_z0_c1 = ov.get("checkpoint")
+            ov_z0_c2 = ov.get("checkpoint2")
+            zst.checkpoint = (int(ov_z0_c1[0]), int(ov_z0_c1[1])) if isinstance(ov_z0_c1, list) and len(ov_z0_c1) >= 2 and int(ov_z0_c1[0]) > 0 else (0, 0)
+            zst.checkpoint2 = (int(ov_z0_c2[0]), int(ov_z0_c2[1])) if isinstance(ov_z0_c2, list) and len(ov_z0_c2) >= 2 and int(ov_z0_c2[0]) > 0 else (0, 0)
             zst.checkpoint3 = (0, 0)
             if isinstance(ov.get("adv_enemies"), list):
                 zst.enemies = [

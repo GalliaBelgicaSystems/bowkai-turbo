@@ -60,6 +60,8 @@ interface InspectorProps {
   onUpdateAdvPickup?: (idx: number, patch: Partial<AdvPickup>) => void;
   onOpenAdvEntityPlacement?: () => void;
   onSelectSpawnLayer?: () => void;
+  onUpdateCheckpoint?: (slot: 0 | 1, x: number, y: number) => void;
+  onSelectCheckpointLayer?: (slot: 0 | 1) => void;
 }
 
 export const Inspector: React.FC<InspectorProps> = ({
@@ -91,6 +93,8 @@ export const Inspector: React.FC<InspectorProps> = ({
   onUpdateAdvPickup,
   onOpenAdvEntityPlacement,
   onSelectSpawnLayer,
+  onUpdateCheckpoint,
+  onSelectCheckpointLayer,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -877,17 +881,94 @@ export const Inspector: React.FC<InspectorProps> = ({
                     {arena.boss_col ?? 0})
                   </div>
                 )}
-                {arena.checkpoint && arena.checkpoint[0] > 0 && (
-                  <div>
-                    <span className="muted">CHK1:</span> ({arena.checkpoint[0]}, {arena.checkpoint[1]})
-                    {arena.checkpoint2 && arena.checkpoint2[0] > 0
-                      ? ` · CHK2: (${arena.checkpoint2[0]}, ${arena.checkpoint2[1]})`
-                      : ''}
-                  </div>
-                )}
                 <div>
                   <span className="muted">Theme:</span> {themeDef.name}
                 </div>
+              </div>
+
+              {/* Editable Checkpoints / Torii Gates */}
+              <div style={{ marginTop: 8, paddingTop: 6, borderTop: '1px solid #2b3240' }}>
+                <div className="muted" style={{ fontSize: 11, fontWeight: 700, marginBottom: 4 }}>
+                  ⛩️ Checkpoints / Torii Gates (drag on canvas or edit X/Y)
+                </div>
+                {([0, 1] as const).map((slot) => {
+                  const pt = slot === 0 ? arena.checkpoint : arena.checkpoint2;
+                  const active = Boolean(pt && pt[0] > 0);
+                  const cx = pt ? pt[0] : 0;
+                  const cy = pt ? pt[1] : 0;
+                  return (
+                    <div
+                      key={slot}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        marginBottom: 4,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <span style={{ fontSize: 11, fontWeight: 600, minWidth: 42, color: active ? '#4ade80' : '#8b949e' }}>
+                        CHK {slot + 1}
+                      </span>
+                      {active ? (
+                        <>
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 11 }}>
+                            <span className="muted">X</span>
+                            <input
+                              type="number"
+                              step={8}
+                              min={16}
+                              max={(gridCols - 3) * 8}
+                              value={cx}
+                              style={{ width: 54, padding: '2px 4px', fontSize: 11 }}
+                              onChange={(e) => onUpdateCheckpoint?.(slot, Number(e.target.value) || 16, cy)}
+                            />
+                          </label>
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 11 }}>
+                            <span className="muted">Y</span>
+                            <input
+                              type="number"
+                              step={8}
+                              min={24}
+                              max={(gridRows + ARENA_ROW_OFF) * 8 - 16}
+                              value={cy}
+                              style={{ width: 54, padding: '2px 4px', fontSize: 11 }}
+                              onChange={(e) => onUpdateCheckpoint?.(slot, cx, Number(e.target.value) || 24)}
+                            />
+                          </label>
+                          <button
+                            className="btn btn-sm"
+                            style={{ padding: '2px 6px', fontSize: 11 }}
+                            onClick={() => onSelectCheckpointLayer?.(slot)}
+                            title={`Click anywhere on canvas to move Checkpoint ${slot + 1} & Torii gate`}
+                          >
+                            📍
+                          </button>
+                          <button
+                            className="btn btn-sm"
+                            style={{ padding: '2px 6px', fontSize: 11, color: '#f85149' }}
+                            onClick={() => onUpdateCheckpoint?.(slot, 0, 0)}
+                            title={`Remove Checkpoint ${slot + 1}`}
+                          >
+                            ✕
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <span className="muted" style={{ fontSize: 11 }}>None</span>
+                          <button
+                            className="btn btn-sm"
+                            style={{ padding: '2px 6px', fontSize: 11 }}
+                            onClick={() => onSelectCheckpointLayer?.(slot)}
+                            title={`Click on canvas to place Checkpoint ${slot + 1} / Torii Gate`}
+                          >
+                            + Place on Canvas
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
               <div className="muted" style={{ marginTop: 6 }}>
                 Paint terrain tiles and click <strong>Save</strong> to write{' '}

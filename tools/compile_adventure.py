@@ -418,10 +418,64 @@ def _encode_cst_grid(grid, ncols: int, nrows: int):
       0x80 | pairs (1..127), cx, cy, fl, t0, t1 -> repeat 2-tile pair (t0, t1) `pairs` times horizontally
       count (1..127), cx, cy, fl, t0..tN-1  -> literal horizontal span of `count` tiles with same `fl`
     """
+    work = [list(r) for r in grid]
     stream = []
+
+    # Pass 0: Greedy 2D tiled 2x2 rectangle compression [0x80, x0, y0, fl, w_pairs, h_rows, t00, t01, t10, t11]
+    # Saves ~10x bytes on repeated 2x2 solid/brick/ice/lake structures (ground_2, brick_wall, ice blocks, etc.)!
+    for cy in range(nrows - 1):
+        cx = 0
+        while cx + 1 < ncols:
+            c00 = work[cy][cx]
+            c01 = work[cy][cx + 1]
+            c10 = work[cy + 1][cx]
+            c11 = work[cy + 1][cx + 1]
+            if c00 is None or c01 is None or c10 is None or c11 is None:
+                cx += 1
+                continue
+            fl = c00[1]
+            if c01[1] != fl or c10[1] != fl or c11[1] != fl:
+                cx += 1
+                continue
+            t00, t01, t10, t11 = c00[0], c01[0], c10[0], c11[0]
+            # Extend width in 2-col pairs across rows cy and cy+1
+            wp = 1
+            while cx + (wp + 1) * 2 <= ncols and wp < 127:
+                a0 = work[cy][cx + wp * 2]
+                a1 = work[cy][cx + wp * 2 + 1]
+                b0 = work[cy + 1][cx + wp * 2]
+                b1 = work[cy + 1][cx + wp * 2 + 1]
+                if (a0 == (t00, fl) and a1 == (t01, fl) and
+                        b0 == (t10, fl) and b1 == (t11, fl)):
+                    wp += 1
+                else:
+                    break
+            # Extend height row-by-row matching alternating (t00,t01) / (t10,t11)
+            hr = 2
+            while cy + hr < nrows and hr < 127:
+                et0, et1 = (t10, t11) if (hr & 1) else (t00, t01)
+                ok = True
+                for k in range(wp):
+                    if (work[cy + hr][cx + k * 2] != (et0, fl) or
+                            work[cy + hr][cx + k * 2 + 1] != (et1, fl)):
+                        ok = False
+                        break
+                if not ok:
+                    break
+                hr += 1
+            # Emit 2D rect (10 bytes) whenever it strictly beats per-row 1D encoding (~6 bytes/row)
+            if (wp == 1 and hr >= 3) or (wp >= 2 and hr >= 2):
+                stream.extend([0x80, cx, cy, fl, wp, hr, t00, t01, t10, t11])
+                for dy in range(hr):
+                    for dx in range(wp * 2):
+                        work[cy + dy][cx + dx] = None
+                cx += wp * 2
+            else:
+                cx += 1
+
     for cy in range(nrows):
         cx = 0
-        row = grid[cy]
+        row = work[cy]
         while cx < ncols:
             cell = row[cx]
             if cell is None:

@@ -380,7 +380,7 @@ def _adv_skin_custom_b12(
             cell_src[py][px] = ""
 
     def is_ice_gnd(x: int) -> bool:
-        return (0x60 <= x <= 0x67) or x == TILE_ICE
+        return (0x60 <= x <= 0x67) or x == TILE_ICE or (0xB4 <= x <= 0xBD)
 
     def cst_put(py: int, px: int, tid: int, fl: int, src: str = "b12:scenery"):
         if px < 0 or px >= ncols or py < 0 or py >= nrows:
@@ -2195,6 +2195,8 @@ def simulate_adventure_stage(stage_data: dict):
             return False
         if tv >= 0x60:
             if is_custom_theme:
+                if req_theme_id == "japan_ice_biome" and 0xB4 <= tv <= 0xBD:
+                    return True
                 return tv < _rb0
             return tv in (0x8C, 0x8D, 0x8F)
         if tv >= 0x20:

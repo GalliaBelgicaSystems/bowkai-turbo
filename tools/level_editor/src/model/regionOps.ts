@@ -49,7 +49,8 @@ export function getStampCollisionCells(sdef: ResolvedStampInfo | null): Array<[n
   const cellCols: Array<[number, number, string]> = [];
   if (sdef.isCustomElement && sdef.cellSlots) {
     for (const [dx, dy, slot] of sdef.cellSlots) {
-      const ch = roleToCollisionChar(slotToRole(slot, sdef.roleBounds));
+      const role = sdef.role === 'solid' ? 'solid' : slotToRole(slot, sdef.roleBounds);
+      const ch = roleToCollisionChar(role);
       if (ch) cellCols.push([dx, dy, ch]);
     }
   } else if (sdef.isCustomElement) {

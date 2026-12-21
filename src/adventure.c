@@ -204,6 +204,8 @@ static unsigned char adv_append_hud(unsigned char *vbuf, unsigned char pos) {
     return zp_tmp;
 }
 
+static unsigned int adv_row_off_b1(unsigned char r);
+
 static void adv_step_player(void) {
     unsigned char pad = pad_cur[0], trig = pad_trig[0];
     unsigned char gnd = p_ground[0], wall = 0, draw = p_draw[0], dash = p_dash[0], duck;
@@ -220,6 +222,19 @@ static void adv_step_player(void) {
     unsigned int xl, xr;
 
     if (!p_alive[0] || adv.clear == 2) return;
+
+    if (adv_custom_chr == 7) {
+        if (gnd && py + PLR_H >= ARENA_Y_TOP) {
+            c1 = (unsigned char)((py + PLR_H - ARENA_Y_TOP) >> 3);
+            c2 = (unsigned char)((adv.px + 6) >> 3);
+            t = (c1 < adv.rows && c2 < adv.cols) ? arena_map[adv_row_off_b1(c1) + c2] : 0;
+            adv_on_ice = (unsigned char)(t == TILE_ICE || (t >= 0xB4 && t < 0xBC));
+        } else {
+            adv_on_ice = 0;
+        }
+        accel = adv_on_ice ? 1 : (turbo_mode ? 7 : MOVE_ACCEL);
+        decel = adv_on_ice ? 1 : MOVE_DECEL;
+    }
 
     zp_i = 0;
     fast_dec_timers();
@@ -1151,7 +1166,9 @@ void adv_step_b1(unsigned char *vbuf) {
         (!(adv.chk_hit & 1) && adv.chk_x && adv.px + PLR_W >= adv.chk_x) ||
         (!(adv.chk_hit & 2) && adv.chk2_x && adv.px + PLR_W >= adv.chk2_x) ||
         (!adv_chk3_hit && adv_chk3_x && adv.px + PLR_W >= adv_chk3_x)))) {
+        i = adv_on_ice;
         bank_call_b13(1);
+        if (adv_custom_chr == 7) adv_on_ice = i;
     }
 
     /* Slopes, ladders, falling debris, custom checkpoint/cloud/water anims in ONE BANK11 switch.

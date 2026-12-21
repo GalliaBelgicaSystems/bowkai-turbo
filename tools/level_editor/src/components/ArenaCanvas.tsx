@@ -498,7 +498,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               : sdef.cells.map(([dx, dy]) => [dx, dy, 0]);
           const bLadder = sdef.roleBounds?.[5] ?? 0xc8;
           for (const [dx, dy, slot] of cellList) {
-            const isFgCell = sdef.isCustomElement && slot >= 0x60 && slot < bLadder;
+            const isFgCell = sdef.isCustomElement && (sdef.role === 'solid' || (slot >= 0x60 && slot < bLadder));
             const cx = st.x + dx;
             const cy = st.y + dy;
             if (cx < 0 || cx >= gridCols || cy < 0 || cy >= gridRows) continue;
@@ -581,7 +581,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               : sdef.cells.map(([dx, dy]) => [dx, dy, 0]);
           const bLadder = sdef.roleBounds?.[5] ?? 0xc8;
           for (const [dx, dy, slot] of cellList) {
-            if (sdef.isCustomElement && slot >= 0x60 && slot < bLadder) continue;
+            if (sdef.isCustomElement && (sdef.role === 'solid' || (slot >= 0x60 && slot < bLadder))) continue;
             const cx = st.x + dx;
             const cy = st.y + dy;
             if (cx < 0 || cx >= gridCols || cy < 0 || cy >= gridRows) continue;
@@ -644,7 +644,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           const bLadder = sdef.roleBounds?.[5] ?? 0xc8;
           let drewFg = false;
           for (const [dx, dy, slot] of cellList) {
-            if (!(slot >= 0x60 && slot < bLadder)) continue;
+            if (!(sdef.role === 'solid' || (slot >= 0x60 && slot < bLadder))) continue;
             drewFg = true;
             const cx = st.x + dx;
             const cy = st.y + dy;

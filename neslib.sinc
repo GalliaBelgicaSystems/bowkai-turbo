@@ -19,12 +19,11 @@
 .ifdef USE_NESLIB_EXTRAS
 	.export _ppu_mask
 	.export _split
-	.export _pad_trigger,_pad_state
+	.export _pad_trigger
 	.export _rand8,_set_rand
 	.export _vram_inc,_vram_unrle
 	.export _flush_vram_update
 	.export _memfill,_delay
-	.export _get_ppu_ctrl_var,_set_ppu_ctrl_var
 .endif
 
 
@@ -314,7 +313,7 @@ irq:
 
 
 
-.ifdef USE_NESLIB_EXTRAS
+.ifdef USE_NESLIB_UNUSED
 ;void __fastcall__ pal_all(const char *data);
 
 _pal_all:
@@ -504,6 +503,8 @@ _ppu_system:
 	ldx #$00
 	rts
 
+.endif
+.ifdef USE_NESLIB_UNUSED
 ;unsigned char __fastcall__ get_ppu_ctrl_var(void);
 
 _get_ppu_ctrl_var:
@@ -1003,6 +1004,7 @@ _pad_trigger:
 
 
 
+.ifdef USE_NESLIB_UNUSED
 ;unsigned char __fastcall__ pad_state(unsigned char pad);
 
 _pad_state:
@@ -1011,6 +1013,7 @@ _pad_state:
 	lda <PAD_STATE,x
 	ldx #$00
 	rts
+.endif
 
 
 

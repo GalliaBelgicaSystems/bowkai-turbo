@@ -580,6 +580,88 @@ def build_tiles() -> dict[int, bytes]:
     tiles[0xF8] = parse_tile(lake_body_a)
     tiles[0xF9] = parse_tile(lake_body_b)
 
+    # ------------------------------------------------------------------
+    # 0xB4..0xBD: Dedicated Solid / Slippery 2x2 Ice Blocks (Bank 51)
+    #   - 0xB4..0xB7: Slippery Ice (2x2, Pal 0) -> SOLID + SLIPPERY!
+    #                 Bright azure mirror-ice cube with bold diagonal white sheen.
+    #   - 0xB8..0xBB: Frozen Lake (2x2, Pal 0) -> SOLID + SLIPPERY!
+    #                 Gleaming white-topped frozen lake surface with ice floes.
+    #   - 0xBC..0xBD: Ice-Top Cap (TL/TR, Pal 1) -> pairs with 0x66/0x67 for
+    #                 solid 2x2 Ice-Top Block (distinct from fluffy snow 0x60/0x61).
+    # ------------------------------------------------------------------
+    slip_tl = [
+        "11111111",
+        "13333333",
+        "13222332",
+        "13223322",
+        "13233222",
+        "12332222",
+        "12322222",
+        "12222223",
+    ]
+    slip_tr = [
+        "11111111",
+        "33333321",
+        "22233221",
+        "22332221",
+        "23322231",
+        "33222331",
+        "32223321",
+        "22233221",
+    ]
+    slip_bl = [
+        "12222233",
+        "12222332",
+        "12223322",
+        "12233222",
+        "12332222",
+        "12322222",
+        "12222222",
+        "11111111",
+    ]
+    slip_br = [
+        "22332221",
+        "23322221",
+        "33222221",
+        "32222221",
+        "22223221",
+        "22232221",
+        "22222211",
+        "11111111",
+    ]
+    tiles[0xB4] = parse_tile(slip_tl)
+    tiles[0xB5] = parse_tile(slip_tr)
+    tiles[0xB6] = parse_tile(slip_bl)
+    tiles[0xB7] = parse_tile(slip_br)
+
+    tiles[0xB8] = parse_tile(lake_top_a)
+    tiles[0xB9] = parse_tile(lake_top_b)
+    tiles[0xBA] = parse_tile(lake_body_a)
+    tiles[0xBB] = parse_tile(lake_body_b)
+
+    ice_cap_tl = [
+        "11111111",
+        "13333333",
+        "13233223",
+        "13322332",
+        "11331311",
+        "12222322",
+        "12232222",
+        "12222222",
+    ]
+    ice_cap_tr = [
+        "11111111",
+        "33333331",
+        "32233231",
+        "23322331",
+        "11313311",
+        "22322221",
+        "22223221",
+        "22222221",
+    ]
+    tiles[0xBC] = parse_tile(ice_cap_tl)
+    tiles[0xBD] = parse_tile(ice_cap_tr)
+
     # Jagged Snow-Capped Winter Alps (Pal 0: 0=sky, 1=0x01 midnight indigo, 2=0x21 ice ridge, 3=0x30 snow cap)
     alp_pk_a = [
         "........",
@@ -764,18 +846,42 @@ def main() -> None:
     for el in ice_ts.get("elements", []):
         if el["id"] in pal_overrides:
             el["defaultPal"] = pal_overrides[el["id"]]
+        if el["id"] == "ground_2":
+            # Fix BR tile from 0x66 -> 0x67 so 2x2 crystal cube has a clean right-edge border
+            el["cells"] = [[0, 0, 0x64], [1, 0, 0x65], [0, 1, 0x66], [1, 1, 0x67]]
 
-    # Add our new Ice Horizon Panorama decor elements for the Level Editor too!
+    # Prepend crisp 2x2 Ice solid & slippery blocks right at the top of Elements & Stamps!
+    front_els = [
+        {
+            "id": "ice_snow_block", "name": "Snow-Top Block (2x2)", "w": 2, "h": 2, "defaultPal": 1,
+            "role": "solid", "parallax": False, "coreTarget": None,
+            "cells": [[0, 0, 0x60], [1, 0, 0x61], [0, 1, 0x66], [1, 1, 0x67]],
+        },
+        {
+            "id": "ice_top_block", "name": "Ice-Top Block (2x2)", "w": 2, "h": 2, "defaultPal": 1,
+            "role": "solid", "parallax": False, "coreTarget": None,
+            "cells": [[0, 0, 0xBC], [1, 0, 0xBD], [0, 1, 0x66], [1, 1, 0x67]],
+        },
+        {
+            "id": "ice_slippery_block", "name": "Slippery Ice (2x2)", "w": 2, "h": 2, "defaultPal": 0,
+            "role": "solid", "parallax": False, "coreTarget": None,
+            "cells": [[0, 0, 0xB4], [1, 0, 0xB5], [0, 1, 0xB6], [1, 1, 0xB7]],
+        },
+        {
+            "id": "ice_frozen_lake", "name": "Frozen Lake (2x2 · Slippery)", "w": 2, "h": 2, "defaultPal": 0,
+            "role": "solid", "parallax": False, "coreTarget": None,
+            "cells": [[0, 0, 0xB8], [1, 0, 0xB9], [0, 1, 0xBA], [1, 1, 0xBB]],
+        },
+    ]
+    front_ids = {e["id"] for e in front_els}
+    ice_ts["elements"] = front_els + [e for e in ice_ts["elements"] if e["id"] not in front_ids]
+
+    # Add our Ice Horizon Panorama decor elements for the Level Editor too!
     extra_els = [
         {
             "id": "ice_pine_forest", "name": "Snowy Pine Forest (2x2)", "w": 2, "h": 2, "defaultPal": 0,
             "role": "decor", "parallax": False, "coreTarget": None,
             "cells": [[0, 0, 0xF2], [1, 0, 0xF3], [0, 1, 0xF4], [1, 1, 0xF5]],
-        },
-        {
-            "id": "ice_frozen_lake", "name": "Frozen Lake (2x2)", "w": 2, "h": 2, "defaultPal": 0,
-            "role": "decor", "parallax": False, "coreTarget": None,
-            "cells": [[0, 0, 0xF6], [1, 0, 0xF7], [0, 1, 0xF8], [1, 1, 0xF9]],
         },
         {
             "id": "ice_alps_peaks", "name": "Snowy Alps Peaks (4x1)", "w": 4, "h": 1, "defaultPal": 0,

@@ -47,7 +47,7 @@ export function buildTerrainSlopeGrid(arena: ArenaData): TerrainSlopeGrid {
         const c = st.x + dx;
         const r = st.y + dy;
         if (c < 0 || c >= cols || r < 0 || r >= rows) continue;
-        const role = slotToRole(slot, sdef.roleBounds);
+        const role = sdef.role === 'solid' ? 'solid' : slotToRole(slot, sdef.roleBounds);
         if (role === 'slope_l') {
           cells[r * cols + c] = 3;
           hasSlopes = true;

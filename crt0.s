@@ -1328,9 +1328,17 @@ adv_c_hi:
 	cpx _adv_rbounds+1
 	bcc adv_c_oneway
 	cpx _adv_rbounds+2
-	bcs adv_c_empty
+	bcs adv_c_hi_ice
 	lda #3
 	bne adv_c_ret_a
+adv_c_hi_ice:
+	cmp #7                  ; Bank 51 Ice Biome: 0xB4..0xBD = solid 2x2 Slippery Ice / Frozen Lake / Ice-Top
+	bne adv_c_empty
+	cpx #$B4
+	bcc adv_c_empty
+	cpx #$BE
+	bcc adv_c_solid
+	bcs adv_c_empty
 adv_c_chk_crk:
 	cpx #$69
 	bcc adv_c_solid

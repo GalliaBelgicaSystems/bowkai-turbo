@@ -26,7 +26,7 @@ static const unsigned char b12_qval[16] = {
     0x03, 0x0C, 0x30, 0xC0
 };
 
-#define B12_IS_ICE_GND(x) (((x) >= 0x60 && (x) <= 0x67) || (x) == TILE_ICE)
+#define B12_IS_ICE_GND(x) (((x) >= 0x60 && (x) <= 0x67) || (x) == TILE_ICE || ((x) >= 0xB4 && (x) <= 0xBD))
 #define B12_SET_ROW_AP(rw) do { \
     b12_sr = (unsigned char)((rw) + ARENA_ROW_OFF); \
     if (b12_tall) { while (b12_sr >= 30) b12_sr = (unsigned char)(b12_sr - 30); } \
@@ -577,7 +577,28 @@ void adv_apply_custom_stamps_b12(void) {
             b12_px = adv_cst_stream[b12_off++];
             b12_py = adv_cst_stream[b12_off++];
             b12_fl = adv_cst_stream[b12_off++];
-            if (b12_op & 0x80) {
+            if (b12_op == 0x80) {
+                /* 2D tiled 2x2 rect: [0x80, x0, y0, fl, w_pairs, h_rows, t00, t01, t10, t11] */
+                b12_c   = b12_px;
+                b12_lim = adv_cst_stream[b12_off++];
+                b12_rw  = adv_cst_stream[b12_off++];
+                b12_t0  = adv_cst_stream[b12_off++];
+                b12_t1  = adv_cst_stream[b12_off++];
+                b12_sr  = adv_cst_stream[b12_off++];
+                b12_aq  = adv_cst_stream[b12_off++];
+                for (b12_dy = 0; b12_dy < b12_rw; b12_dy++) {
+                    b12_px = b12_c;
+                    b12_q  = (b12_dy & 1) ? b12_sr : b12_t0;
+                    b12_i  = (b12_dy & 1) ? b12_aq : b12_t1;
+                    for (b12_dx = 0; b12_dx < b12_lim; b12_dx++) {
+                        adv_cst_put_b12(b12_q);
+                        b12_px++;
+                        adv_cst_put_b12(b12_i);
+                        b12_px++;
+                    }
+                    b12_py++;
+                }
+            } else if (b12_op & 0x80) {
                 b12_cnt = (unsigned int)(b12_op & 0x7F);
                 b12_t0 = adv_cst_stream[b12_off++];
                 b12_t1 = adv_cst_stream[b12_off++];

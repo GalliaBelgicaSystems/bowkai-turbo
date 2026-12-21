@@ -4667,6 +4667,134 @@
       },
       "elements": [
         {
+          "id": "ice_snow_block",
+          "name": "Snow-Top Block (2x2)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              96
+            ],
+            [
+              1,
+              0,
+              97
+            ],
+            [
+              0,
+              1,
+              102
+            ],
+            [
+              1,
+              1,
+              103
+            ]
+          ]
+        },
+        {
+          "id": "ice_top_block",
+          "name": "Ice-Top Block (2x2)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              188
+            ],
+            [
+              1,
+              0,
+              189
+            ],
+            [
+              0,
+              1,
+              102
+            ],
+            [
+              1,
+              1,
+              103
+            ]
+          ]
+        },
+        {
+          "id": "ice_slippery_block",
+          "name": "Slippery Ice (2x2)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              180
+            ],
+            [
+              1,
+              0,
+              181
+            ],
+            [
+              0,
+              1,
+              182
+            ],
+            [
+              1,
+              1,
+              183
+            ]
+          ]
+        },
+        {
+          "id": "ice_frozen_lake",
+          "name": "Frozen Lake (2x2 \u00b7 Slippery)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "solid",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              184
+            ],
+            [
+              1,
+              0,
+              185
+            ],
+            [
+              0,
+              1,
+              186
+            ],
+            [
+              1,
+              1,
+              187
+            ]
+          ]
+        },
+        {
           "id": "ground",
           "name": "ground",
           "w": 2,
@@ -4804,7 +4932,7 @@
             [
               1,
               1,
-              102
+              103
             ]
           ]
         },
@@ -6254,38 +6382,6 @@
               1,
               1,
               245
-            ]
-          ]
-        },
-        {
-          "id": "ice_frozen_lake",
-          "name": "Frozen Lake (2x2)",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 0,
-          "role": "decor",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              246
-            ],
-            [
-              1,
-              0,
-              247
-            ],
-            [
-              0,
-              1,
-              248
-            ],
-            [
-              1,
-              1,
-              249
             ]
           ]
         },

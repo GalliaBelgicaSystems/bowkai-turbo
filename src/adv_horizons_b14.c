@@ -381,10 +381,10 @@ void adv_yuki_danmaku_b14(void) {
         zp_sy = 2; zp_sa = 0x80; zp_sx = 8; fast_yuki_emit_b14(); /* phase 8 gold cannon snake */
         if ((zp_suby & 3) == 0) zp_tmp = 1;
     } else {
-        /* Spell 3: INTERLOCKING SHMUP ARCS — alternating crimson 5-orb & gold 4-star rings! */
+        /* Spell 3: AIMED INTERLOCKING SHMUP ARCS — 5-orb crimson & 4-diamond gold centered on player! */
         adv.en_tmr[1] = zp_subx ? 14 : 17;
         zp_sy = (zp_suby & 1);
-        yuki_arc_b14((zp_suby & 1) ? 4 : 5, 2, (unsigned char)(zp_suby & 1));
+        yuki_arc_b14((zp_suby & 1) ? 4 : 5, 1, (unsigned char)(zp_vy - 2));
         zp_tmp = 2;
     }
     adv.en_tmr[0] = (unsigned char)((zp_suby + 1) & 15);

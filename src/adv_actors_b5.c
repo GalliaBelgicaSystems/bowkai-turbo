@@ -790,19 +790,19 @@ adv_pup_done: ;
                     }
                 }
             } else if (adv.boss_type == BOSS_YUKIONNA) {
-                /* Yuki-Onna: Touhou-style 32-bullet geometric danmaku boss (slow serene hover + BANK14 spell cards) */
+                /* Yuki-Onna: 60fps Touhou shmup boss (brisk hover + player-aimed BANK14 spirals/cosine cannons) */
                 adv.boss_gnd = 0;
                 adv_step_boss_proj(0);
                 if (adv.cam_x == adv.boss_cam_x && adv.cam_y == adv.boss_cam_y) {
                     sp_sx = (unsigned char)(adv.boss_x - adv.boss_cam_x);
                     sp_sy = (unsigned char)(adv.boss_y - adv.boss_cam_y);
-                    if ((frame_cnt & 3) == 0) {
-                        if (adv.boss_vx >= 0) { if (sp_sx < 164) adv.boss_x++; else adv.boss_vx = -1; }
-                        else                  { if (sp_sx > 44)  adv.boss_x--; else adv.boss_vx = 1; }
+                    if ((frame_cnt & 1) == 0) {
+                        if (adv.boss_vx >= 0) { if (sp_sx < 168) adv.boss_x++; else adv.boss_vx = -1; }
+                        else                  { if (sp_sx > 40)  adv.boss_x--; else adv.boss_vx = 1; }
                     }
-                    if ((frame_cnt & 7) == 0) {
-                        if (adv.boss_vy >= 0) { if (sp_sy < 54) adv.boss_y++; else adv.boss_vy = -1; }
-                        else                  { if (sp_sy > 26) adv.boss_y--; else adv.boss_vy = 1; }
+                    if ((frame_cnt & 3) == 0) {
+                        if (adv.boss_vy >= 0) { if (sp_sy < 56) adv.boss_y++; else adv.boss_vy = -1; }
+                        else                  { if (sp_sy > 24) adv.boss_y--; else adv.boss_vy = 1; }
                     }
                     /* Skip BANK14 switch on idle frames (~85% of frames) for locked 60fps! */
                     if (adv.en_hp[0] == 0xAA && adv.boss_tmr > 0 && (!adv.boss_phase || adv.en_tmr[1] > 1)) {
@@ -811,6 +811,16 @@ adv_pup_done: ;
                     } else {
                         zp_px = (unsigned char)(sp_sx + 20);
                         zp_py = (unsigned char)(sp_sy + 26);
+                        /* Precompute exact player-aimed drift ((p_px - ox) / 16) in zp_vx & aim idx9 in zp_vy */
+                        sp_nx = (signed int)p_px[0] + 6 - (signed int)zp_px;
+                        sp_ny = sp_nx >> 4;
+                        if (sp_ny > 6) sp_ny = 6;
+                        else if (sp_ny < -6) sp_ny = -6;
+                        zp_vx = (signed char)sp_ny;
+                        sp_ny = 4 + (sp_nx >> 5);
+                        if (sp_ny < 2) sp_ny = 2;
+                        else if (sp_ny > 6) sp_ny = 6;
+                        zp_vy = (signed char)sp_ny;
                         zp_sa = 0x5A;
                         bank_adv_geysers_b14();
                         if (zp_tmp == 1) adv_sfx(SFX_SHOOT);

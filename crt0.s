@@ -12406,7 +12406,10 @@ _fast_yuki_emit_b14:
 	ldy <_zp_sy
 	lda yuki_cvy_b14-2,y
 	sta YUKI_VYH,x
+	; sy=2 (Double-Helix Cannon): exact player-aimed drift in zp_vx; sy=3/4: aim-biased curtain!
 	lda yuki_cvx_b14-2,y
+	clc
+	adc <_zp_vx
 	sta YUKI_VXH,x
 	rts
 

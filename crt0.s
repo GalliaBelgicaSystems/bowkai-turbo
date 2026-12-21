@@ -3267,6 +3267,11 @@ _fast_boss_proj_oam:
 ; applies bounds/timer expiry, and checks player hitboxes.
 ; Returns bits 0..6 = count of 8x8 projectile hits (killed on hit),
 ; bit 7 = Oni 16x16 ground shockwave hit (persists, uncatchable).
+; Signed cosine derivative table for 16-step curving shmup cosine-wave bullets (30Hz)
+yuki_cos_dx_b5:
+	.byte 3, 3, 2, 1, 0, <(-1), <(-2), <(-3)
+	.byte <(-3), <(-3), <(-2), <(-1), 0, 1, 2, 3
+
 _fast_boss_proj_step:
 	cmp #0
 	bne @not_m0
@@ -3358,13 +3363,29 @@ _fast_boss_proj_step:
 @yk32_loop:
 	lda YUKI_DIR,x
 	beq @yk32_next
-	; Zero-shift 8.8 X step (20 cycles!)
+	bmi @yk32_cos       ; bit 7 set -> curving COSINE-WAVE bullet!
+	; Linear bullet: zero-shift 8.8 X step (20 cycles!)
 	lda YUKI_FX,x
 	clc
 	adc YUKI_VXL,x
 	sta YUKI_FX,x
 	lda YUKI_X,x
 	adc YUKI_VXH,x
+	jmp @yk32_xchk
+@yk32_cos:
+	; Cosine-wave bullet: VXL = phase (0..15), VXH = signed base drift (-1/0/+1)
+	lda YUKI_VXL,x
+	clc
+	adc #1
+	and #$0F
+	sta YUKI_VXL,x
+	tay
+	lda YUKI_X,x
+	clc
+	adc yuki_cos_dx_b5,y
+	clc
+	adc YUKI_VXH,x
+@yk32_xchk:
 	sta YUKI_X,x
 	cmp #2
 	bcc @yk32_kill
@@ -12298,12 +12319,10 @@ yuki_vyl_b14:
 yuki_vyh_b14:
 	.byte $00, $00, $01, $01, $01, $01, $01, $00, $00
 	.byte $00, $01, $01, $02, $02, $02, $01, $01, $00
-; Precomputed OAM tile & base attr (Pal 1) for idx9 = 0..8 (dir16 = 8..15, 0)
-yuki_t9_b14:
-	.byte $FC, $FE, $FE, $FE, $FD, $FE, $FE, $FE, $FC
-yuki_a9_b14:
-	.byte $41, $C1, $C1, $C1, $81, $81, $81, $81, $01
-
+; High-visibility shmup bullet emitter (BANK14, 0 BSS):
+; Linear mode (zp_sy = 0 slow or 1 med): zp_sx = idx9 (0..8 = W..S..E, ZERO upward shots!)
+; Cosine-wave mode (zp_sy >= 2):         zp_sx = initial phase (0..15), zp_sy = 2(drift 0), 3(drift -1), 4(drift +1)
+; zp_sa = 0 -> Crimson Orb ($FA, Pal 0); zp_sa = $80 -> Gold Star-Diamond ($FB, Pal 3)
 _fast_yuki_emit_b14:
 	ldy #YUKI_MAX
 	ldx ADV_EN_TMR+2
@@ -12327,8 +12346,6 @@ _fast_yuki_emit_b14:
 	lda #0
 @ye_cur:
 	sta ADV_EN_TMR+2
-	lda #1
-	sta YUKI_DIR,x
 	lda <_zp_px
 	sta YUKI_X,x
 	lda <_zp_py
@@ -12336,18 +12353,27 @@ _fast_yuki_emit_b14:
 	lda #0
 	sta YUKI_FX,x
 	sta YUKI_FY,x
-	lda #115            ; 115 ticks @ 30Hz = 3.8 seconds lifetime
+	lda #115            ; 115 ticks @ 30Hz = 3.8s lifetime
 	sta YUKI_TMR,x
-	ldy <_zp_sx
-	lda yuki_t9_b14,y
+	; High-contrast black-outlined shmup orb ($FA Pal 0 Crimson) or star-diamond ($FB Pal 3 Gold)!
+	bit <_zp_sa
+	bmi @ye_gold
+	lda #$FA
 	sta YUKI_TILE,x
-	lda yuki_a9_b14,y
-	bit <_zp_sa         ; bit 7 -> Pal 3 gold-white vs Pal 1 ice-cyan!
-	bpl @ye_pal
-	ora #$02
-@ye_pal:
+	lda #$00            ; Pal 0: Black outline + Vivid Crimson + White core!
+	beq @ye_attr
+@ye_gold:
+	lda #$FB
+	sta YUKI_TILE,x
+	lda #$03            ; Pal 3: Black outline + Blazing Gold + Pure White core!
+@ye_attr:
 	sta YUKI_ATTR,x
-	; table index = idx9 + (spd ? 9 : 0)
+	lda <_zp_sy
+	cmp #2
+	bcs @ye_cos
+	; Linear mode: DIR = 1, load 8.8 velocity from table
+	lda #1
+	sta YUKI_DIR,x
 	lda <_zp_sx
 	ldy <_zp_sy
 	beq @ye_idx
@@ -12363,6 +12389,32 @@ _fast_yuki_emit_b14:
 	sta YUKI_VYL,x
 	lda yuki_vyh_b14,y
 	sta YUKI_VYH,x
+	rts
+@ye_cos:
+	; Cosine-wave mode: DIR = $80, VXL = phase (0..15), VXH = drift (0/-1/+1), VY = +2.1 px/tick (~1.05 px/f)
+	lda #$80
+	sta YUKI_DIR,x
+	lda <_zp_sx
+	and #$0F
+	sta YUKI_VXL,x
+	lda #$20
+	sta YUKI_VYL,x
+	lda #$02
+	sta YUKI_VYH,x
+	lda <_zp_sy
+	cmp #3
+	beq @ye_dl
+	cmp #4
+	beq @ye_dr
+	lda #0
+	beq @ye_stx
+@ye_dl:
+	lda #$FF            ; -1 px/tick leftward cosine ribbon
+	bne @ye_stx
+@ye_dr:
+	lda #$01            ; +1 px/tick rightward cosine ribbon
+@ye_stx:
+	sta YUKI_VXH,x
 	rts
 
 _adv_geysers_b14:

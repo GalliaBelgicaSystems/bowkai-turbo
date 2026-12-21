@@ -361,31 +361,31 @@ void adv_yuki_danmaku_b14(void) {
     zp_sa = (zp_suby & 1) ? 0x80 : 0;
 
     if (adv.boss_drop == 0) {
-        /* Spell 0: CASCADING FAN SPIRAL — 3 rotating downward spokes across full lower hemisphere */
-        adv.en_tmr[1] = zp_subx ? 7 : 8;
-        zp_sy = 1;
-        yuki_arc_b14(3, 3, (unsigned char)(zp_suby % 3));
+        /* Spell 0: CLASSIC SHMUP DOUBLE SPIRAL — continuous sweeping crimson & gold spiral ribbons! */
+        adv.en_tmr[1] = zp_subx ? 6 : 7;
+        zp_i = (zp_suby & 8) ? (unsigned char)(8 - (zp_suby & 7)) : (unsigned char)(zp_suby & 7);
+        zp_sy = 1; zp_sa = 0;    zp_sx = zp_i; fast_yuki_emit_b14();
+        zp_sy = 0; zp_sa = 0x80; zp_sx = (zp_i >= 5) ? (unsigned char)(zp_i - 5) : (unsigned char)(zp_i + 4); fast_yuki_emit_b14();
         if ((zp_suby & 3) == 0) zp_tmp = 1;
     } else if (adv.boss_drop == 1) {
-        /* Spell 1: BLIZZARD ARC — interlocking alternating 5-way & 4-way crystal rainbows */
-        adv.en_tmr[1] = zp_subx ? 15 : 18;
+        /* Spell 1: COSINE WAVE CURTAIN — twin diverging undulating cosine ribbons (L crimson, R gold)! */
+        adv.en_tmr[1] = zp_subx ? 8 : 10;
+        zp_sx = (unsigned char)(zp_suby & 15);
+        zp_sy = 3; zp_sa = 0;    fast_yuki_emit_b14(); /* leftward curving cosine wave */
+        zp_sy = 4; zp_sa = 0x80; fast_yuki_emit_b14(); /* rightward curving cosine wave */
+        if ((zp_suby & 3) == 0) zp_tmp = 1;
+    } else if (adv.boss_drop == 2) {
+        /* Spell 2: DOUBLE-HELIX COSINE SNAKES — dense anti-phase braided crimson & gold cosine waves! */
+        adv.en_tmr[1] = zp_subx ? 6 : 7;
+        zp_sy = 2; zp_sa = 0;    zp_sx = 0; fast_yuki_emit_b14(); /* phase 0 crimson snake */
+        zp_sy = 2; zp_sa = 0x80; zp_sx = 8; fast_yuki_emit_b14(); /* phase 8 gold snake (braids!) */
+        if ((zp_suby & 3) == 0) zp_tmp = 2;
+    } else {
+        /* Spell 3: INTERLOCKING SHMUP ARCS — alternating crimson 5-orb & gold 4-star rings! */
+        adv.en_tmr[1] = zp_subx ? 14 : 17;
         zp_sy = (zp_suby & 1);
         yuki_arc_b14((zp_suby & 1) ? 4 : 5, 2, (unsigned char)(zp_suby & 1));
         zp_tmp = 2;
-    } else if (adv.boss_drop == 2) {
-        /* Spell 2: CRISS-CROSS DIAMOND RAIN — counter-sweeping mirrored twin streams */
-        adv.en_tmr[1] = zp_subx ? 7 : 8;
-        zp_i = (zp_suby & 8) ? (unsigned char)(8 - (zp_suby & 7)) : (unsigned char)(zp_suby & 7);
-        zp_sy = 1; zp_sa = 0;    zp_sx = zp_i; fast_yuki_emit_b14();
-        zp_sy = 0; zp_sa = 0x80; zp_sx = (unsigned char)(8 - zp_i); fast_yuki_emit_b14();
-        if ((zp_suby & 3) == 0) zp_tmp = 1;
-    } else {
-        /* Spell 3: GLACIAL CASCADE — sweeping 5-shard layered geometric V-waves */
-        adv.en_tmr[1] = zp_subx ? 13 : 16;
-        zp_sy = (zp_suby & 1);
-        zp_i = (zp_suby & 4) ? (unsigned char)(4 - (zp_suby & 3)) : (unsigned char)(zp_suby & 3);
-        yuki_arc_b14(5, 1, zp_i);
-        zp_tmp = 1;
     }
     adv.en_tmr[0] = (unsigned char)((zp_suby + 1) & 15);
 }

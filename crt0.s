@@ -13896,8 +13896,8 @@ _fast_yuki_emit_b14:
 
 kt_pk_st: .byte KT_ST_WINDUP, KT_ST_WIND_TOSS, KT_ST_JUMP_WALL, KT_ST_SPIN_DASH, KT_ST_WINDUP, KT_ST_WIND_TOSS, KT_ST_LOW_SWEEP, KT_ST_SLIDE
 kt_pk_po: .byte 6,            11,              3,               9,               6,            11,              8,               17
-kt_pk_tm: .byte 13,           18,              34,              42,              13,           18,              20,              22
-kt_pk_sp: .byte 0,            0,               0,               4,               0,            0,               3,               4
+kt_pk_tm: .byte 26,           20,              34,              46,              26,           20,              26,              28
+kt_pk_sp: .byte 0,            0,               0,               2,               0,            0,               2,               2
 kt_pk_fx: .byte 15,           0,               1,               15,              15,           0,               3,               1
 
 kt_whirl_prep:
@@ -14178,7 +14178,7 @@ _fast_kt_step_b11:
 	sta _kt_st
 	lda #13
 	sta _kt_pose
-	lda #22
+	lda #48
 	sta _kt_tmr
 	lda #136
 	sta _kt_x+1
@@ -14273,7 +14273,7 @@ _fast_kt_step_b11:
 	jmp @n_flk
 @tr_1:
 	; --- KT_ST_FLANK (0) ---
-	lda #54
+	lda #68
 	ldy <TEMP+4
 	beq @fgap
 	lda #40
@@ -14302,10 +14302,10 @@ _fast_kt_step_b11:
 	lda #12
 @fgot:
 	sta <_zp_sx		; tx
-	lda #2
-	clc
-	adc <TEMP+4
-	sta <_zp_sy		; spd (2 or 3)
+	lda <TEMP+4
+	asl a
+	adc #1
+	sta <_zp_sy		; spd (1 duo, 3 enraged)
 	lda <TEMP+2
 	clc
 	adc #16
@@ -14411,15 +14411,22 @@ _fast_kt_step_b11:
 	lda kt_pk_tm,y
 	ldx <TEMP+4
 	beq @pk_tm
+	cpy #1
+	beq @pk_tm
+	cpy #5
+	beq @pk_tm
 	sec
-	sbc #4
+	sbc #12
 @pk_tm:
 	ldx <_zp_i
 	sta _kt_tmr,x
 	lda kt_pk_sp,y
 	beq @pk_nosp
+	ldy <TEMP+4
+	beq @pk_spd
 	clc
-	adc <TEMP+4
+	adc #2
+@pk_spd:
 	jsr kt_set_vx_x
 	jmp @pk_fx
 @pk_nosp:
@@ -14454,9 +14461,9 @@ _fast_kt_step_b11:
 	dec _kt_tmr,x
 	jmp @hit_plr
 @wu_go:
-	lda #4
-	clc
-	adc <TEMP+4
+	lda <TEMP+4
+	asl a
+	adc #2
 	jsr kt_set_vx_x
 	lda #KT_ST_SLASH
 	sta _kt_st,x
@@ -14500,13 +14507,7 @@ _fast_kt_step_b11:
 	jsr kt_sfx
 	jmp @hit_plr
 @d_ret:
-	lda #KT_ST_FLANK
-	sta _kt_st,x
-	lda #20			; KT_RETREAT
-	sta _kt_pose,x
-	lda #24
-	sta _kt_tmr,x
-	jmp @hit_plr
+	jmp @rest_x
 
 @n_dash:
 	cmp #KT_ST_WIND_TOSS
@@ -14537,12 +14538,16 @@ _fast_kt_step_b11:
 	sec
 	sbc _kt_h,x
 	sta <TEMP+7
-	lda <TEMP+5
-	beq @wt_vr
-	lda #($100 - 48)
-	jmp @wt_vo
-@wt_vr:
+	lda #32
+	ldy <TEMP+4
+	beq @wt_vsp
 	lda #48
+@wt_vsp:
+	ldy <TEMP+5
+	beq @wt_vo
+	eor #$FF
+	clc
+	adc #1
 @wt_vo:
 	sta <_zp_sa
 	lda #1
@@ -14555,13 +14560,7 @@ _fast_kt_step_b11:
 	dec _kt_tmr,x
 	jmp @hit_plr
 @wt_end:
-	lda #KT_ST_FLANK
-	sta _kt_st,x
-	lda #0
-	sta _kt_pose,x
-	lda #26
-	sta _kt_tmr,x
-	jmp @hit_plr
+	jmp @rest_x
 
 @n_wt:
 	cmp #KT_ST_SPIN_DASH
@@ -14594,7 +14593,7 @@ _fast_kt_step_b11:
 	sta _kt_st,x
 	lda #19			; KT_DIZZY
 	sta _kt_pose,x
-	lda #24
+	lda #48
 	ldy <TEMP+4
 	beq @sd_dt
 	lda #12
@@ -14618,13 +14617,7 @@ _fast_kt_step_b11:
 	jsr kt_sfx
 	jmp @hit_plr
 @sd_end:
-	lda #KT_ST_FLANK
-	sta _kt_st,x
-	lda #1
-	sta _kt_pose,x
-	lda #20
-	sta _kt_tmr,x
-	jmp @hit_plr
+	jmp @rest_x
 
 @n_sd:
 	cmp #KT_ST_JUMP_WALL
@@ -14676,7 +14669,7 @@ _fast_kt_step_b11:
 	sta _kt_st,x
 	lda #14			; KT_WALL_CLING
 	sta _kt_pose,x
-	lda #16
+	lda #32
 	ldy <TEMP+4
 	beq @jw_ct
 	lda #10
@@ -14696,7 +14689,7 @@ _fast_kt_step_b11:
 	sta _kt_st,x
 	lda #15			; KT_WALL_KICK
 	sta _kt_pose,x
-	lda #8
+	lda #14
 	sta _kt_tmr,x
 	lda #1
 	jsr kt_sfx
@@ -14717,9 +14710,9 @@ _fast_kt_step_b11:
 	lda #1
 @wk_d:
 	sta <TEMP+5
-	lda #4
-	clc
-	adc <TEMP+4
+	lda <TEMP+4
+	asl a
+	adc #2
 	jsr kt_set_vx_x
 	lda #$FD		; -3
 	sta _kt_vy,x
@@ -14811,14 +14804,15 @@ _fast_kt_step_b11:
 	dec _kt_tmr,x
 	jmp @hit_plr
 @m_end:
+@rest_x:
 	lda #KT_ST_FLANK
 	sta _kt_st,x
 	lda #0
 	sta _kt_pose,x
-	lda #20
+	lda #56
 	ldy <TEMP+4
 	beq @m_et
-	lda #10
+	lda #14
 @m_et:
 	sta _kt_tmr,x
 

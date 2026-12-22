@@ -359,9 +359,9 @@ export interface MovingHazard {
   max_y: number;
 }
 
-export const MAX_ADV_ENEMIES = 10;
-export const MAX_ADV_HAZARDS = 8;
-export const MAX_ADV_PUPS = 6;
+export const MAX_ADV_ENEMIES = 32;
+export const MAX_ADV_HAZARDS = 32;
+export const MAX_ADV_PUPS = 16;
 
 export type AdvEntityCategory = 'enemy' | 'hazard' | 'pickup';
 

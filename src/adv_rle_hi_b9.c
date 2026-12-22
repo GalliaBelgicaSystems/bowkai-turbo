@@ -367,170 +367,131 @@ static const unsigned int  b9_chk3_y[5] = { 0, 0, 0, 0, 0 };
 static const unsigned char b9_sp_x[5] = { 3, 3, 3, 3, 3 };
 static const unsigned char b9_sp_y[5] = { 20, 10, 62, 63, 49 };
 
-static const AdvEnDef adv_b9_en_data[5][10] = {
-    {
-        { EN_SKEL, 176, 192, 1, 12, 220, 58 },
-        { EN_ARCHER, 1384, 128, 0, 0, 0, 46 },
-        { EN_SKEL, 1680, 144, -1, 1516, 1692, 77 },
-        { EN_SKEL, 656, 144, 1, 636, 836, 96 },
-        { 0, 0, 240, 0, 0, 0, 0 },
-        { 0, 0, 240, 0, 0, 0, 0 },
-        { 0, 0, 240, 0, 0, 0, 0 },
-        { 0, 0, 240, 0, 0, 0, 0 },
-        { 0, 0, 240, 0, 0, 0, 0 },
-        { 0, 0, 240, 0, 0, 0, 0 },
-    },
-    {
-        { EN_SKEL, 200, 112, 1, 164, 236, 58 },
-        { EN_ARCHER, 128, 200, 0, 0, 0, 46 },
-        { EN_BAT, 208, 296, 1, 168, 248, 0 },
-        { EN_ARCHER, 432, 304, 0, 0, 0, 46 },
-        { EN_SKEL, 296, 424, -1, 252, 324, 77 },
-        { EN_ARCHER, 352, 504, 0, 0, 0, 46 },
-        { EN_BAT, 432, 496, 1, 408, 456, 0 },
-        { 0, 0, 240, 0, 0, 0, 0 },
-        { 0, 0, 240, 0, 0, 0, 0 },
-        { 0, 0, 240, 0, 0, 0, 0 },
-    },
-    {
-        { EN_NINJA, 208, 522, -1, 0, 0, 18 },
-        { EN_ARCHER, 488, 496, 0, 0, 0, 46 },
-        { EN_RAIJIN, 624, 504, -1, 584, 664, 42 },
-        { EN_ARCHER, 416, 440, 0, 0, 0, 46 },
-        { EN_NINJA, 128, 450, -1, 0, 0, 18 },
-        { EN_RAIJIN, 344, 360, -1, 312, 376, 61 },
-        { EN_NINJA, 560, 306, -1, 0, 0, 18 },
-        { EN_ARCHER, 272, 296, 0, 0, 0, 46 },
-        { EN_RAIJIN, 88, 104, -1, 64, 112, 80 },
-        { EN_RAIJIN, 216, 104, -1, 168, 264, 55 },
-    },
-    {
-        { EN_NINJA, 272, 434, -1, 0, 0, 18 },
-        { EN_NINJA, 256, 370, -1, 0, 0, 18 },
-        { EN_NINJA, 560, 290, -1, 0, 0, 18 },
-        { EN_SLIME, 368, 152, 1, 356, 372, 0 },
-        { EN_RAIJIN, 136, 512, -1, 64, 216, 40 },
-        { EN_RAIJIN, 456, 496, -1, 384, 536, 61 },
-        { EN_RAIJIN, 616, 496, -1, 544, 696, 82 },
-        { EN_RAIJIN, 472, 416, -1, 408, 544, 55 },
-        { 0, 0, 240, 0, 0, 0, 0 },
-        { 0, 0, 240, 0, 0, 0, 0 },
-    },
-    {
-        { EN_ARCHER, 528, 504, 0, 0, 0, 46 },
-        { EN_NINJA, 176, 450, -1, 0, 0, 18 },
-        { EN_NINJA, 688, 370, -1, 0, 0, 18 },
-        { EN_RAIJIN, 720, 272, -1, 704, 744, 42 },
-        { EN_NINJA, 272, 290, -1, 0, 0, 18 },
-        { EN_RAIJIN, 88, 192, -1, 64, 112, 61 },
-        { EN_RAIJIN, 176, 496, -1, 112, 248, 82 },
-        { EN_RAIJIN, 320, 496, -1, 256, 392, 55 },
-        { 0, 0, 240, 0, 0, 0, 0 },
-        { 0, 0, 240, 0, 0, 0, 0 },
-    },
+static const AdvEnDef adv_b9_en_pool[37] = {
+    { EN_SKEL, 176, 192, 1, 12, 220, 58 },
+    { EN_ARCHER, 1384, 128, 0, 0, 0, 46 },
+    { EN_SKEL, 1680, 144, -1, 1516, 1692, 77 },
+    { EN_SKEL, 656, 144, 1, 636, 836, 96 },
+    { EN_SKEL, 200, 112, 1, 164, 236, 58 },
+    { EN_ARCHER, 128, 200, 0, 0, 0, 46 },
+    { EN_BAT, 208, 296, 1, 168, 248, 0 },
+    { EN_ARCHER, 432, 304, 0, 0, 0, 46 },
+    { EN_SKEL, 296, 424, -1, 252, 324, 77 },
+    { EN_ARCHER, 352, 504, 0, 0, 0, 46 },
+    { EN_BAT, 432, 496, 1, 408, 456, 0 },
+    { EN_NINJA, 208, 522, -1, 0, 0, 18 },
+    { EN_ARCHER, 488, 496, 0, 0, 0, 46 },
+    { EN_RAIJIN, 624, 504, -1, 584, 664, 42 },
+    { EN_ARCHER, 416, 440, 0, 0, 0, 46 },
+    { EN_NINJA, 128, 450, -1, 0, 0, 18 },
+    { EN_RAIJIN, 344, 360, -1, 312, 376, 61 },
+    { EN_NINJA, 560, 306, -1, 0, 0, 18 },
+    { EN_ARCHER, 272, 296, 0, 0, 0, 46 },
+    { EN_RAIJIN, 88, 104, -1, 64, 112, 80 },
+    { EN_RAIJIN, 216, 104, -1, 168, 264, 55 },
+    { EN_NINJA, 272, 434, -1, 0, 0, 18 },
+    { EN_NINJA, 256, 370, -1, 0, 0, 18 },
+    { EN_NINJA, 560, 290, -1, 0, 0, 18 },
+    { EN_SLIME, 368, 152, 1, 356, 372, 0 },
+    { EN_RAIJIN, 136, 512, -1, 64, 216, 40 },
+    { EN_RAIJIN, 456, 496, -1, 384, 536, 61 },
+    { EN_RAIJIN, 616, 496, -1, 544, 696, 82 },
+    { EN_RAIJIN, 472, 416, -1, 408, 544, 55 },
+    { EN_ARCHER, 528, 504, 0, 0, 0, 46 },
+    { EN_NINJA, 176, 450, -1, 0, 0, 18 },
+    { EN_NINJA, 688, 370, -1, 0, 0, 18 },
+    { EN_RAIJIN, 720, 272, -1, 704, 744, 42 },
+    { EN_NINJA, 272, 290, -1, 0, 0, 18 },
+    { EN_RAIJIN, 88, 192, -1, 64, 112, 61 },
+    { EN_RAIJIN, 176, 496, -1, 112, 248, 82 },
+    { EN_RAIJIN, 320, 496, -1, 256, 392, 55 },
 };
+static const AdvEnDef * const adv_b9_en[5] = { &adv_b9_en_pool[0], &adv_b9_en_pool[4], &adv_b9_en_pool[11], &adv_b9_en_pool[21], &adv_b9_en_pool[29] };
+static const unsigned char adv_b9_en_cnt[5] = { 4, 7, 10, 8, 8 };
 
-static const AdvEnDef adv_b9_haz_data[5][8] = {
-    {
-        { 4, 1316, 152, 1, 1288, 1344, 0 },
-        { 6, 352, 184, 0, 6, 0, 0 },
-        { 6, 176, 200, 64, 6, 0, 0 },
-        { 6, 816, 152, 32, 6, 0, 0 },
-        { 1, 128, 176, 2, 100, 168, 0 },
-        { 3, 584, 160, 1, 120, 200, 0 },
-        { 1, 1016, 88, -2, 1004, 1040, 0 },
-        { 1, 1320, 120, -1, 1300, 1352, 0 },
-    },
-    {
-        { 2, 308, 132, 1, 308, 0, 0 },
-        { 3, 480, 104, 1, 72, 136, 0 },
-        { 2, 612, 132, 2, 612, 8, 0 },
-        { 2, 476, 236, 2, 476, 8, 0 },
-        { 3, 312, 208, 1, 176, 240, 0 },
-        { 2, 196, 444, 4, 196, 16, 0 },
-        { 6, 304, 328, 0, 6, 0, 0 },
-        { 6, 400, 224, 64, 6, 0, 0 },
-    },
-    {
-        { 5, 712, 500, -1, 464, 536, 0 },
-        { 4, 468, 464, 1, 440, 496, 0 },
-        { 5, 712, 356, -1, 320, 392, 0 },
-        { 4, 468, 320, 1, 440, 496, 0 },
-        { 5, 72, 272, -1, 224, 320, 0 },
-        { 5, 96, 188, 1, 136, 240, 0 },
-        { 6, 160, 320, 0, 6, 0, 0 },
-        { 6, 384, 320, 64, 6, 0, 0 },
-    },
-    {
-        { 2, 476, 460, 2, 476, 8, 0 },
-        { 2, 348, 396, 4, 348, 16, 0 },
-        { 2, 476, 316, 4, 476, 16, 0 },
-        { 2, 188, 236, 4, 188, 16, 0 },
-        { 6, 400, 304, 0, 6, 0, 0 },
-        { 6, 240, 224, 64, 6, 0, 0 },
-        { 3, 160, 520, 1, 496, 544, 0 },
-        { 1, 184, 416, 1, 164, 216, 0 },
-    },
-    {
-        { 4, 460, 528, 1, 432, 488, 0 },
-        { 5, 712, 496, -1, 464, 528, 0 },
-        { 5, 712, 344, -1, 304, 384, 0 },
-        { 5, 80, 264, -1, 224, 304, 0 },
-        { 2, 628, 540, 2, 628, 8, 0 },
-        { 2, 244, 396, 4, 244, 16, 0 },
-        { 2, 620, 316, 4, 620, 16, 0 },
-        { 2, 188, 316, 4, 188, 16, 0 },
-    },
+static const AdvEnDef adv_b9_haz_pool[40] = {
+    { 4, 1316, 152, 1, 1288, 1344, 0 },
+    { 6, 352, 184, 0, 6, 0, 0 },
+    { 6, 176, 200, 64, 6, 0, 0 },
+    { 6, 816, 152, 32, 6, 0, 0 },
+    { 1, 128, 176, 2, 100, 168, 0 },
+    { 3, 584, 160, 1, 120, 200, 0 },
+    { 1, 1016, 88, -2, 1004, 1040, 0 },
+    { 1, 1320, 120, -1, 1300, 1352, 0 },
+    { 2, 308, 132, 1, 308, 0, 0 },
+    { 3, 480, 104, 1, 72, 136, 0 },
+    { 2, 612, 132, 2, 612, 8, 0 },
+    { 2, 476, 236, 2, 476, 8, 0 },
+    { 3, 312, 208, 1, 176, 240, 0 },
+    { 2, 196, 444, 4, 196, 16, 0 },
+    { 6, 304, 328, 0, 6, 0, 0 },
+    { 6, 400, 224, 64, 6, 0, 0 },
+    { 5, 712, 500, -1, 464, 536, 0 },
+    { 4, 468, 464, 1, 440, 496, 0 },
+    { 5, 712, 356, -1, 320, 392, 0 },
+    { 4, 468, 320, 1, 440, 496, 0 },
+    { 5, 72, 272, -1, 224, 320, 0 },
+    { 5, 96, 188, 1, 136, 240, 0 },
+    { 6, 160, 320, 0, 6, 0, 0 },
+    { 6, 384, 320, 64, 6, 0, 0 },
+    { 2, 476, 460, 2, 476, 8, 0 },
+    { 2, 348, 396, 4, 348, 16, 0 },
+    { 2, 476, 316, 4, 476, 16, 0 },
+    { 2, 188, 236, 4, 188, 16, 0 },
+    { 6, 400, 304, 0, 6, 0, 0 },
+    { 6, 240, 224, 64, 6, 0, 0 },
+    { 3, 160, 520, 1, 496, 544, 0 },
+    { 1, 184, 416, 1, 164, 216, 0 },
+    { 4, 460, 528, 1, 432, 488, 0 },
+    { 5, 712, 496, -1, 464, 528, 0 },
+    { 5, 712, 344, -1, 304, 384, 0 },
+    { 5, 80, 264, -1, 224, 304, 0 },
+    { 2, 628, 540, 2, 628, 8, 0 },
+    { 2, 244, 396, 4, 244, 16, 0 },
+    { 2, 620, 316, 4, 620, 16, 0 },
+    { 2, 188, 316, 4, 188, 16, 0 },
 };
+static const AdvEnDef * const adv_b9_haz[5] = { &adv_b9_haz_pool[0], &adv_b9_haz_pool[8], &adv_b9_haz_pool[16], &adv_b9_haz_pool[24], &adv_b9_haz_pool[32] };
+static const unsigned char adv_b9_haz_cnt[5] = { 8, 8, 8, 8, 8 };
 
-static const AdvPupDef adv_b9_pup_data[5][6] = {
-    {
-        { PUP_CRYSTAL, 256, 184 },
-        { PUP_CRYSTAL, 312, 168 },
-        { PUP_CRYSTAL, 568, 160 },
-        { PUP_BOMB, 632, 136 },
-        { PUP_HEART, 112, 152 },
-        { PUP_BOMB, 128, 152 },
-    },
-    {
-        { PUP_CRYSTAL, 456, 96 },
-        { PUP_CRYSTAL, 336, 200 },
-        { PUP_BOMB, 152, 208 },
-        { PUP_BOMB, 272, 512 },
-        { PUP_BOMB, 336, 312 },
-        { PUP_HEART, 184, 312 },
-    },
-    {
-        { PUP_BOMB, 296, 304 },
-        { PUP_BOMB, 456, 376 },
-        { PUP_HEART, 280, 520 },
-        { PUP_DRILL, 328, 376 },
-        { PUP_BOMB, 440, 520 },
-        { PUP_DRILL, 112, 520 },
-    },
-    {
-        { PUP_CRYSTAL, 136, 520 },
-        { PUP_CRYSTAL, 432, 512 },
-        { PUP_CRYSTAL, 488, 512 },
-        { PUP_HEART, 184, 208 },
-        { PUP_SHIELD, 296, 512 },
-        { PUP_BOLT, 624, 432 },
-    },
-    {
-        { PUP_CRYSTAL, 160, 528 },
-        { PUP_CRYSTAL, 200, 512 },
-        { PUP_HEART, 240, 368 },
-        { PUP_BOMB, 184, 520 },
-        { PUP_DRILL, 120, 400 },
-        { PUP_BOMB, 496, 448 },
-    },
+static const AdvPupDef adv_b9_pup_pool[30] = {
+    { PUP_CRYSTAL, 256, 184 },
+    { PUP_CRYSTAL, 312, 168 },
+    { PUP_CRYSTAL, 568, 160 },
+    { PUP_BOMB, 632, 136 },
+    { PUP_HEART, 112, 152 },
+    { PUP_BOMB, 128, 152 },
+    { PUP_CRYSTAL, 456, 96 },
+    { PUP_CRYSTAL, 336, 200 },
+    { PUP_BOMB, 152, 208 },
+    { PUP_BOMB, 272, 512 },
+    { PUP_BOMB, 336, 312 },
+    { PUP_HEART, 184, 312 },
+    { PUP_BOMB, 296, 304 },
+    { PUP_BOMB, 456, 376 },
+    { PUP_HEART, 280, 520 },
+    { PUP_DRILL, 328, 376 },
+    { PUP_BOMB, 440, 520 },
+    { PUP_DRILL, 112, 520 },
+    { PUP_CRYSTAL, 136, 520 },
+    { PUP_CRYSTAL, 432, 512 },
+    { PUP_CRYSTAL, 488, 512 },
+    { PUP_HEART, 184, 208 },
+    { PUP_SHIELD, 296, 512 },
+    { PUP_BOLT, 624, 432 },
+    { PUP_CRYSTAL, 160, 528 },
+    { PUP_CRYSTAL, 200, 512 },
+    { PUP_HEART, 240, 368 },
+    { PUP_BOMB, 184, 520 },
+    { PUP_DRILL, 120, 400 },
+    { PUP_BOMB, 496, 448 },
 };
+static const AdvPupDef * const adv_b9_pup[5] = { &adv_b9_pup_pool[0], &adv_b9_pup_pool[6], &adv_b9_pup_pool[12], &adv_b9_pup_pool[18], &adv_b9_pup_pool[24] };
+static const unsigned char adv_b9_pup_cnt[5] = { 6, 6, 6, 6, 6 };
 
 void adv_decode_bank9(unsigned char stage) {
     unsigned char zi = (unsigned char)(stage - 7);
     const unsigned char *rle;
-    const AdvEnDef *ets;
-    const AdvPupDef *pus;
     unsigned char ncols, nrows, r, c, t, cnt, p2, sr, sh, tall;
     unsigned int aidx, row_off, row_step;
     unsigned char *dst;
@@ -552,39 +513,13 @@ void adv_decode_bank9(unsigned char stage) {
         adv.px = (unsigned int)b9_sp_x[zi] << 3;
         adv.py = (unsigned int)ARENA_Y_TOP + ((unsigned int)(b9_sp_y[zi] + 2) << 3) - PLR_H;
     }
-    ets = adv_b9_en_data[zi];
-    for (c = 0; c < MAX_ADV_ENEMIES; c++) {
-        const AdvEnDef *e = &ets[c];
-        adv.en_type[c] = e->type;
-        adv.en_x[c] = e->x; adv.en_y[c] = e->y;
-        adv.en_vx[c] = e->vx;
-        adv.en_vy[c] = (e->type == EN_NINJA) ? 0 : ((e->type == EN_BAT && e->vx == 0 && e->tmr) ? -1 : 1);
-        adv.en_hp[c] = (e->type == EN_ONI) ? 3 : 1;
-        adv.en_minx[c] = e->minx; adv.en_maxx[c] = e->maxx;
-        adv.en_tmr[c] = e->tmr;
-    }
-    ets = adv_b9_haz_data[zi];
-    for (c = 0; c < MAX_ADV_HAZARDS; c++) {
-        const AdvEnDef *hz = &ets[c];
-        adv.ah_active[c] = hz->type;
-        adv.ah_x[c] = (hz->type == HZ_FIREBAR) ? 0 : hz->x;
-        adv.ah_y[c] = hz->y; adv.ah_vx[c] = hz->vx;
-        adv.ah_minx[c] = hz->minx; adv.ah_maxx[c] = hz->maxx;
-        ah_mode[c] = hz->tmr; ah_wait[c] = 0;
-    }
-    for (c = 0; c < MAX_ADV_HAZARDS_EX; c++) {
-        const AdvEnDef *hz = &ets[MAX_ADV_HAZARDS + c];
-        ah2_active[c] = hz->type;
-        ah2_x[c] = (hz->type == HZ_FIREBAR) ? 0 : hz->x;
-        ah2_y[c] = hz->y; ah2_vx[c] = hz->vx;
-        ah2_minx[c] = hz->minx; ah2_maxx[c] = hz->maxx;
-        ah_mode[MAX_ADV_HAZARDS + c] = hz->tmr; ah_wait[MAX_ADV_HAZARDS + c] = 0;
-    }
-    pus = adv_b9_pup_data[zi];
-    for (c = 0; c < MAX_ADV_PUPS; c++) {
-        const AdvPupDef *pu = &pus[c];
-        adv.ap_type[c] = pu->type; adv.ap_x[c] = pu->x; adv.ap_y[c] = pu->y;
-    }
+    adv_str_bank    = 9;
+    adv_str_en_ptr  = adv_b9_en[zi];
+    adv_str_en_cnt  = adv_b9_en_cnt[zi];
+    adv_str_haz_ptr = adv_b9_haz[zi];
+    adv_str_haz_cnt = adv_b9_haz_cnt[zi];
+    adv_str_pup_ptr = adv_b9_pup[zi];
+    adv_str_pup_cnt = adv_b9_pup_cnt[zi];
     rle = b9_rle_tbl[zi];
     tall = (nrows > 26);
     row_off = 0;

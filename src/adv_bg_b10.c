@@ -152,16 +152,26 @@ static const unsigned char flat_r0[26] = {
     13, 13, 15, 15, 17, 17, 19, 19, 21, 21, 23, 23, 25
 };
 
-/* Shared static state in ADV_BSS (~30 bytes total; zero C stack in hot inner calls) */
-static unsigned char bg_ncols, bg_nrows, bg_rmax, bg_cmax, bg_tall, bg_wide;
-static unsigned char bg_pr, bg_pc, bg_pt, bg_pp4;
-static unsigned char bg_q, bg_sr, bg_r0, bg_c0, bg_cur, bg_want;
-static unsigned char bg_dr, bg_dc, bg_t;
-static unsigned int  bg_aidx, bg_stride;
+/* Active gameplay scratch (adv_slope_ladder_b10) stays in ADV_BSS (14 B);
+   PPU-off stage-load-only bg_* vars alias idle vram_buf+32 (frees 18 B of ADV_BSS!). */
+static unsigned char bg_pr, bg_pc, bg_sr, bg_r0, bg_c0, bg_cur, bg_want, bg_t;
+static unsigned int  bg_aidx;
 static unsigned char *bg_p0;
 static unsigned char *bg_p1;
-static unsigned char *bg_p2;
-static unsigned char *bg_ap;
+#define bg_ncols  (vram_buf[32])
+#define bg_nrows  (vram_buf[33])
+#define bg_rmax   (vram_buf[34])
+#define bg_cmax   (vram_buf[35])
+#define bg_tall   (vram_buf[36])
+#define bg_wide   (vram_buf[37])
+#define bg_pt     (vram_buf[38])
+#define bg_pp4    (vram_buf[39])
+#define bg_q      (vram_buf[40])
+#define bg_dr     (vram_buf[41])
+#define bg_dc     (vram_buf[42])
+#define bg_stride (*(unsigned int *)(vram_buf + 44))
+#define bg_p2     (*(unsigned char **)(vram_buf + 46))
+#define bg_ap     (*(unsigned char **)(vram_buf + 48))
 
 #define SET_FLAT_ROW(ptr, row) do { \
     ((unsigned char *)&(ptr))[0] = 0; \

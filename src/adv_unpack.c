@@ -49,8 +49,11 @@ extern const unsigned int  adv_b4_chk3_y[B4_LO_CNT];
 extern const unsigned char adv_b4_sp_x[B4_LO_CNT];
 extern const unsigned char adv_b4_sp_y[B4_LO_CNT];
 extern const AdvEnDef * const adv_b4_en[B4_LO_CNT];
+extern const unsigned char adv_b4_en_cnt[B4_LO_CNT];
 extern const AdvEnDef * const adv_b4_haz[B4_LO_CNT];
+extern const unsigned char adv_b4_haz_cnt[B4_LO_CNT];
 extern const AdvPupDef * const adv_b4_pup[B4_LO_CNT];
+extern const unsigned char adv_b4_pup_cnt[B4_LO_CNT];
 
 static unsigned char u_char_to_tile(unsigned char stage, char ch) {
     switch (ch) {
@@ -112,8 +115,6 @@ static unsigned char u_tile_pal(unsigned char t) {
 
 void adv_decode_bank4(unsigned char stage) {
     const unsigned char *rle;
-    const AdvEnDef *ets;
-    const AdvPupDef *pus;
     unsigned char ncols, nrows, r, c, t, cnt, p2, sr, sh;
     unsigned char q, rem, n, row_qhi;
     unsigned int aidx;
@@ -141,49 +142,13 @@ void adv_decode_bank4(unsigned char stage) {
         adv.py = (unsigned int)ARENA_Y_TOP + ((unsigned int)(adv_b4_sp_y[stage] + 2) << 3) - PLR_H;
     }
 
-    ets = adv_b4_en[stage];
-    for (c = 0; c < MAX_ADV_ENEMIES; c++) {
-        const AdvEnDef *e = &ets[c];
-        adv.en_type[c] = e->type;
-        adv.en_x[c]    = e->x;
-        adv.en_y[c]    = e->y;
-        adv.en_vx[c]   = e->vx;
-        adv.en_vy[c]   = (e->type == EN_NINJA) ? 0 : ((e->type == EN_BAT && e->vx == 0 && e->tmr) ? -1 : 1);
-        adv.en_hp[c]   = (e->type == EN_ONI) ? 3 : 1;
-        adv.en_minx[c] = e->minx;
-        adv.en_maxx[c] = e->maxx;
-        adv.en_tmr[c]  = e->tmr;
-    }
-    ets = adv_b4_haz[stage];
-    for (c = 0; c < MAX_ADV_HAZARDS; c++) {
-        const AdvEnDef *hz = &ets[c];
-        adv.ah_active[c] = hz->type;
-        adv.ah_x[c]      = (hz->type == HZ_FIREBAR) ? 0 : hz->x;
-        adv.ah_y[c]      = hz->y;
-        adv.ah_vx[c]     = hz->vx;
-        adv.ah_minx[c]   = hz->minx;
-        adv.ah_maxx[c]   = hz->maxx;
-        ah_mode[c]       = hz->tmr;
-        ah_wait[c]       = 0;
-    }
-    for (c = 0; c < MAX_ADV_HAZARDS_EX; c++) {
-        const AdvEnDef *hz = &ets[MAX_ADV_HAZARDS + c];
-        ah2_active[c] = hz->type;
-        ah2_x[c]      = (hz->type == HZ_FIREBAR) ? 0 : hz->x;
-        ah2_y[c]      = hz->y;
-        ah2_vx[c]     = hz->vx;
-        ah2_minx[c]   = hz->minx;
-        ah2_maxx[c]   = hz->maxx;
-        ah_mode[MAX_ADV_HAZARDS + c] = hz->tmr;
-        ah_wait[MAX_ADV_HAZARDS + c] = 0;
-    }
-    pus = adv_b4_pup[stage];
-    for (c = 0; c < MAX_ADV_PUPS; c++) {
-        const AdvPupDef *pu = &pus[c];
-        adv.ap_type[c] = pu->type;
-        adv.ap_x[c]    = pu->x;
-        adv.ap_y[c]    = pu->y;
-    }
+    adv_str_bank    = 4;
+    adv_str_en_ptr  = adv_b4_en[stage];
+    adv_str_en_cnt  = adv_b4_en_cnt[stage];
+    adv_str_haz_ptr = adv_b4_haz[stage];
+    adv_str_haz_cnt = adv_b4_haz_cnt[stage];
+    adv_str_pup_ptr = adv_b4_pup[stage];
+    adv_str_pup_cnt = adv_b4_pup_cnt[stage];
 
     rle = u_rle_tbl[stage];
     tall = (nrows > 26);
@@ -531,5 +496,229 @@ void adv_paint_para_tall_b4(void) {
             }
             c = (unsigned char)(c + 12);
         }
+    }
+}
+
+/* ==========================================================================
+   Dynamic Camera-Window Entity Streamer (BANK4, up to 32 enemies, 32 hazards,
+   16 pickups per zone in ROM; 10/12/6 active on-screen slots in RAM!).
+   - Alive enemies leaving the camera window (+64px hysteresis) despawn without
+     setting en_dead_bits, so returning respawns them cleanly.
+   - Killed enemies set their bit in en_dead_bits[4] and stay permanently dead.
+   - Hazards stream in/out by their full travel span [minx..maxx] into 12 slots.
+   - One-shot pickups set pup_got_bits[2] when collected; infinite Drill/Prism
+     pedestals and Dash Crystals stay reusable across visits.
+   ========================================================================== */
+static const AdvEnDef *str_read_en(const AdvEnDef *base, unsigned char idx) {
+    /* Shift-add x11 (sizeof(AdvEnDef)=11) to avoid pulling cc65 mul into FIXED */
+    unsigned int off = ((unsigned int)idx << 3) + ((unsigned int)idx << 1) + (unsigned int)idx;
+    const AdvEnDef *p = (const AdvEnDef *)((const unsigned char *)base + off);
+    if (adv_str_bank == 4) return p;
+    zp_sx = (unsigned char)((unsigned int)p);
+    zp_sy = (unsigned char)((unsigned int)p >> 8);
+    adv_str_copy_fixed(sizeof(AdvEnDef));
+    return (const AdvEnDef *)adv_str_buf;
+}
+
+static const AdvPupDef *str_read_pup(const AdvPupDef *base, unsigned char idx) {
+    /* Shift-add x5 (sizeof(AdvPupDef)=5) to avoid pulling cc65 mul into FIXED */
+    unsigned int off = ((unsigned int)idx << 2) + (unsigned int)idx;
+    const AdvPupDef *p = (const AdvPupDef *)((const unsigned char *)base + off);
+    if (adv_str_bank == 4) return p;
+    zp_sx = (unsigned char)((unsigned int)p);
+    zp_sy = (unsigned char)((unsigned int)p >> 8);
+    adv_str_copy_fixed(sizeof(AdvPupDef));
+    return (const AdvPupDef *)adv_str_buf;
+}
+
+static unsigned char str_pt_in_win(unsigned int wx, unsigned int wy,
+                                   unsigned int cx, unsigned int cy,
+                                   unsigned char tall, unsigned char pad) {
+    if (wx + pad < cx || wx > cx + 256U + pad) return 0;
+    if (tall && (wy + pad < cy || wy > cy + 240U + pad)) return 0;
+    return 1;
+}
+
+static unsigned char str_hz_in_win(const AdvEnDef *hz,
+                                   unsigned int cx, unsigned int cy,
+                                   unsigned char tall, unsigned char pad) {
+    unsigned char k = hz->type;
+    unsigned int x0, x1, y0, y1;
+    if (k == HZ_FIREBAR) {
+        x0 = x1 = hz->minx;
+        y0 = y1 = hz->y;
+        pad = (unsigned char)(pad + 24);
+    } else if (k == HZ_VSAW || k == HZ_VPLAT) {
+        x0 = x1 = hz->x;
+        y0 = (hz->maxx > hz->minx) ? hz->minx : hz->y;
+        y1 = (hz->maxx > hz->minx) ? hz->maxx : hz->y;
+    } else if (k == HZ_GEYSER) {
+        x0 = x1 = hz->x;
+        y0 = (hz->y > 96U) ? (hz->y - 96U) : 0;
+        y1 = hz->y;
+    } else {
+        x0 = (hz->maxx > hz->minx) ? hz->minx : hz->x;
+        x1 = (hz->maxx > hz->minx) ? hz->maxx : hz->x;
+        y0 = y1 = hz->y;
+    }
+    if (x1 + pad < cx || x0 > cx + 256U + pad) return 0;
+    if (tall && (y1 + pad < cy || y0 > cy + 240U + pad)) return 0;
+    return 1;
+}
+
+void adv_stream_b4(unsigned char is_init) {
+    unsigned char s, ri, sid, tall, bit;
+    unsigned int cx = adv.cam_x;
+    unsigned int cy;
+    const AdvEnDef *e;
+    const AdvPupDef *pu;
+
+    tall = (adv.rows > 26) ? 1 : 0;
+    cy = tall ? adv.cam_y : 0;
+    adv_str_cx = (unsigned char)(cx >> 4);
+    adv_str_cy = (unsigned char)(cy >> 4);
+
+    if (is_init) {
+        en_dead_bits[0] = 0; en_dead_bits[1] = 0; en_dead_bits[2] = 0; en_dead_bits[3] = 0;
+        pup_got_bits[0] = 0; pup_got_bits[1] = 0;
+        for (s = 0; s < MAX_ADV_ENEMIES; s++) { adv.en_type[s] = EN_NONE; en_src_id[s] = 255; }
+        for (s = 0; s < MAX_ADV_HAZARDS; s++) { adv.ah_active[s] = 0; fb_tick[s] = 0; }
+        for (s = 0; s < MAX_ADV_HAZARDS_EX; s++) { ah2_active[s] = 0; fb_tick2[s] = 0; }
+        for (s = 0; s < MAX_ADV_HAZARDS_ALL; s++) { ah_wait[s] = 0; ah_mode[s] = 0; ah_src_id[s] = 255; }
+        for (s = 0; s < MAX_ADV_PUPS; s++) { adv.ap_type[s] = PUP_NONE; crys_tmr[s] = 0; ap_src_id[s] = 255; }
+        if (adv_boss_rush) {
+            adv_str_en_cnt = 0; adv_str_haz_cnt = 0; adv_str_pup_cnt = 0;
+            return;
+        }
+        if (adv.chk_hit && !tall) {
+            for (ri = 0; ri < adv_str_en_cnt; ri++) {
+                e = str_read_en(adv_str_en_ptr, ri);
+                if (e->x + 16U < adv_cp_x) en_dead_bits[ri >> 3] |= (unsigned char)(1 << (ri & 7));
+            }
+        }
+    } else {
+        /* 1. Reap killed enemies & collected one-shot pickups into permanent bitmasks */
+        for (s = 0; s < MAX_ADV_ENEMIES; s++) {
+            sid = en_src_id[s];
+            if (sid < MAX_ADV_ROM_ENEMIES) {
+                if (adv.en_type[s] == EN_NONE) {
+                    en_dead_bits[sid >> 3] |= (unsigned char)(1 << (sid & 7));
+                    en_src_id[s] = 255;
+                } else if (!str_pt_in_win(adv.en_x[s], adv.en_y[s], cx, cy, tall, 64)) {
+                    /* Alive enemy left area: despawn ONLY if home is also off-screen (no pop-in!) */
+                    e = str_read_en(adv_str_en_ptr, sid);
+                    if (!str_pt_in_win(e->x, e->y, cx, cy, tall, 32)) {
+                        adv.en_type[s] = EN_NONE;
+                        en_src_id[s] = 255;
+                    }
+                }
+            }
+        }
+        /* 2. Despawn off-screen hazards (full travel span + 64px hysteresis) */
+        for (s = 0; s < MAX_ADV_HAZARDS_ALL; s++) {
+            sid = ah_src_id[s];
+            if (sid < MAX_ADV_ROM_HAZARDS) {
+                e = str_read_en(adv_str_haz_ptr, sid);
+                if (!str_hz_in_win(e, cx, cy, tall, 64)) {
+                    if (s < MAX_ADV_HAZARDS) { adv.ah_active[s] = 0; fb_tick[s] = 0; }
+                    else { ah2_active[s - MAX_ADV_HAZARDS] = 0; fb_tick2[s - MAX_ADV_HAZARDS] = 0; }
+                    ah_wait[s] = 0; ah_mode[s] = 0; ah_src_id[s] = 255;
+                }
+            }
+        }
+        /* 3. Reap collected pickups & despawn off-screen uncollected pickups */
+        for (s = 0; s < MAX_ADV_PUPS; s++) {
+            sid = ap_src_id[s];
+            if (sid < MAX_ADV_ROM_PUPS) {
+                if (adv.ap_type[s] == PUP_NONE) {
+                    pup_got_bits[sid >> 3] |= (unsigned char)(1 << (sid & 7));
+                    ap_src_id[s] = 255;
+                } else if (!str_pt_in_win(adv.ap_x[s], adv.ap_y[s], cx, cy, tall, 64)) {
+                    adv.ap_type[s] = PUP_NONE;
+                    crys_tmr[s] = 0;
+                    ap_src_id[s] = 255;
+                }
+            }
+        }
+    }
+
+    /* 4. Spawn newly visible ROM enemies (alive & not already active) */
+    for (ri = 0; ri < adv_str_en_cnt; ri++) {
+        bit = (unsigned char)(1 << (ri & 7));
+        if (en_dead_bits[ri >> 3] & bit) continue;
+        sid = 255;
+        for (s = 0; s < MAX_ADV_ENEMIES; s++) {
+            if (en_src_id[s] == ri) { sid = 254; break; }
+            if (adv.en_type[s] == EN_NONE && sid == 255) sid = s;
+        }
+        if (sid >= MAX_ADV_ENEMIES) continue;
+        e = str_read_en(adv_str_en_ptr, ri);
+        if (e->type == EN_NONE || !str_pt_in_win(e->x, e->y, cx, cy, tall, 32)) continue;
+        adv.en_type[sid] = e->type;
+        adv.en_x[sid]    = e->x;
+        adv.en_y[sid]    = e->y;
+        adv.en_vx[sid]   = e->vx;
+        adv.en_vy[sid]   = (e->type == EN_NINJA) ? 0 : ((e->type == EN_BAT && e->vx == 0 && e->tmr) ? -1 : 1);
+        adv.en_hp[sid]   = (e->type == EN_ONI) ? 3 : 1;
+        adv.en_minx[sid] = e->minx;
+        adv.en_maxx[sid] = e->maxx;
+        adv.en_tmr[sid]  = e->tmr;
+        en_src_id[sid]   = ri;
+        if (e->type == EN_NINJA) adv_b13_mask |= 0x20;
+    }
+
+    /* 5. Spawn newly visible ROM hazards into 12 active slots (4 main + 8 extra) */
+    for (ri = 0; ri < adv_str_haz_cnt; ri++) {
+        sid = 255;
+        for (s = 0; s < MAX_ADV_HAZARDS_ALL; s++) {
+            if (ah_src_id[s] == ri) { sid = 254; break; }
+            if (ah_src_id[s] == 255 && sid == 255) sid = s;
+        }
+        if (sid >= MAX_ADV_HAZARDS_ALL) continue;
+        e = str_read_en(adv_str_haz_ptr, ri);
+        if (!e->type || !str_hz_in_win(e, cx, cy, tall, 32)) continue;
+        if (sid < MAX_ADV_HAZARDS) {
+            adv.ah_active[sid] = e->type;
+            adv.ah_x[sid]      = (e->type == HZ_FIREBAR) ? 0 : e->x;
+            adv.ah_y[sid]      = e->y;
+            adv.ah_vx[sid]     = e->vx;
+            adv.ah_minx[sid]   = e->minx;
+            adv.ah_maxx[sid]   = e->maxx;
+            fb_tick[sid]       = 0;
+        } else {
+            s = (unsigned char)(sid - MAX_ADV_HAZARDS);
+            ah2_active[s] = e->type;
+            ah2_x[s]      = (e->type == HZ_FIREBAR) ? 0 : e->x;
+            ah2_y[s]      = e->y;
+            ah2_vx[s]     = e->vx;
+            ah2_minx[s]   = e->minx;
+            ah2_maxx[s]   = e->maxx;
+            fb_tick2[s]   = 0;
+        }
+        ah_mode[sid]   = e->tmr;
+        ah_wait[sid]   = 0;
+        ah_src_id[sid] = ri;
+        if (e->type == HZ_PLAT || e->type == HZ_VPLAT) adv_b13_mask |= 0x40;
+        else if (e->type != HZ_GEYSER) adv_b13_mask |= (sid < MAX_ADV_HAZARDS) ? 0x02 : 0x04;
+    }
+
+    /* 6. Spawn newly visible ROM pickups (not collected & not already active) */
+    for (ri = 0; ri < adv_str_pup_cnt; ri++) {
+        bit = (unsigned char)(1 << (ri & 7));
+        if (pup_got_bits[ri >> 3] & bit) continue;
+        sid = 255;
+        for (s = 0; s < MAX_ADV_PUPS; s++) {
+            if (ap_src_id[s] == ri) { sid = 254; break; }
+            if (adv.ap_type[s] == PUP_NONE && sid == 255) sid = s;
+        }
+        if (sid >= MAX_ADV_PUPS) continue;
+        pu = str_read_pup(adv_str_pup_ptr, ri);
+        if (pu->type == PUP_NONE || !str_pt_in_win(pu->x, pu->y, cx, cy, tall, 32)) continue;
+        adv.ap_type[sid] = pu->type;
+        adv.ap_x[sid]    = pu->x;
+        adv.ap_y[sid]    = pu->y;
+        crys_tmr[sid]    = 0;
+        ap_src_id[sid]   = ri;
+        if (pu->type == PUP_CRYSTAL) adv_b13_mask |= 0x08;
     }
 }

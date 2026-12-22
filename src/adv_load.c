@@ -304,15 +304,8 @@ void adv_load_stage_b2(unsigned char stage) {
     adv_br_pend = 0;
     pup_msg_tmr = 0;
 
-    for (c = 0; c < MAX_ADV_ENEMIES; c++) {
-        if (adv_boss_rush || (adv.chk_hit && (adv.en_x[c] + 16 < adv_cp_x))) {
-            adv.en_type[c] = EN_NONE;
-        }
-        if (c < MAX_ADV_HAZARDS) {
-            if (adv_boss_rush) adv.ah_active[c] = 0;
-            fb_tick[c] = 0;
-        }
-    }
+    /* Initial camera-window entity stream (clears dead/got masks, populates starting window) */
+    adv_decode_rle_fixed(1, 0xFF);
 
     /* Map PT1 bank 13 (Wanyudo + Flying Tengu) during level traversal, or the stage's Boss PT1
        bank immediately in Boss Rush. Map PT0 bank 14 (generic Japanese tileset) on Japanese

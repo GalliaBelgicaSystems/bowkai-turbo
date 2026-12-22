@@ -521,9 +521,12 @@ void __fastcall__ fast_arrow_save(void);
 #define adv_attrs       ((unsigned char *)ADV_ATTRS_ADDR)
 #define MAX_ADV_ENEMIES 10
 #define MAX_ADV_HAZARDS 4
-#define MAX_ADV_HAZARDS_EX 4
-#define MAX_ADV_HAZARDS_ALL 8
+#define MAX_ADV_HAZARDS_EX 8
+#define MAX_ADV_HAZARDS_ALL 12
 #define MAX_ADV_PUPS    6
+#define MAX_ADV_ROM_ENEMIES 32
+#define MAX_ADV_ROM_HAZARDS 32
+#define MAX_ADV_ROM_PUPS    16
 
 /* Row byte offset inside arena_map ($6000-$79FF):
    flat (rows<=26): stride 256; tall cols<=64: stride 64; cols<=96: stride 96; cols>96: stride 128. */
@@ -942,6 +945,23 @@ extern unsigned int  ah2_maxx[MAX_ADV_HAZARDS_EX];
 extern unsigned char fb_tick2[MAX_ADV_HAZARDS_EX];
 extern unsigned char ah_mode[MAX_ADV_HAZARDS + MAX_ADV_HAZARDS_EX];
 extern unsigned char ah_wait[MAX_ADV_HAZARDS + MAX_ADV_HAZARDS_EX];
+extern unsigned char en_dead_bits[4];
+extern unsigned char pup_got_bits[2];
+extern unsigned char adv_str_bank;
+extern unsigned char adv_str_en_cnt;
+extern unsigned char adv_str_haz_cnt;
+extern unsigned char adv_str_pup_cnt;
+extern const AdvEnDef *adv_str_en_ptr;
+extern const AdvEnDef *adv_str_haz_ptr;
+extern const AdvPupDef *adv_str_pup_ptr;
+extern unsigned char adv_str_cx;
+extern unsigned char adv_str_cy;
+extern unsigned char adv_str_buf[11];
+extern unsigned char en_src_id[MAX_ADV_ENEMIES];
+extern unsigned char ah_src_id[MAX_ADV_HAZARDS_ALL];
+extern unsigned char ap_src_id[MAX_ADV_PUPS];
+void __fastcall__ adv_str_copy_fixed(unsigned char len);
+void adv_stream_b4(unsigned char is_init);
 extern unsigned int  adv_chk3_x;
 extern unsigned int  adv_chk3_y;
 extern unsigned char adv_chk3_hit;

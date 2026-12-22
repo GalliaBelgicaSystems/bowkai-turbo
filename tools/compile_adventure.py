@@ -324,82 +324,92 @@ def all_zone0(history=None):
     return z0_objs
 
 
-def _emit_entity_tables(lines, prefix, objs, proof_stage=None):
+MAX_ROM_ENEMIES = 32
+MAX_ROM_HAZARDS = 32
+MAX_ROM_PICKUPS = 16
+
+
+def _emit_entity_tables(lines, prefix, objs, proof_stage=None, export=False):
     en_names = {0: "0", 1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER", 4: "EN_NINJA", 5: "EN_RAIJIN", 6: "EN_SKEL", 7: "EN_ONI"}
     pup_names = {
         0: "PUP_NONE", 1: "PUP_SHIELD", 2: "PUP_WINGS",
         3: "PUP_BOMB", 4: "PUP_DRILL", 5: "PUP_BOLT", 6: "PUP_RICOCHET",
         9: "PUP_HEART", 10: "PUP_CRYSTAL",
     }
-    n = len(objs) + (1 if proof_stage is not None else 0)
-    lines.append(f"static const AdvEnDef {prefix}_en_data[{n}][{MAX_ENEMIES}] = {{")
+    qual = "" if export else "static "
+    all_en, en_offs, en_cnts = [], [], []
+    all_hz, hz_offs, hz_cnts = [], [], []
+    all_pu, pu_offs, pu_cnts = [], [], []
+
     for st in objs:
-        lines.append("    {")
-        for i in range(MAX_ENEMIES):
-            if i < len(st.enemies):
-                e = st.enemies[i]
-                lines.append(f"        {{ {en_names[e.kind]}, {e.x}, {e.y}, {e.vx}, {e.minx}, {e.maxx}, {e.tmr} }},")
+        en_offs.append(len(all_en))
+        es = [e for e in st.enemies if int(e.kind) != 0][:MAX_ROM_ENEMIES]
+        en_cnts.append(len(es))
+        for e in es:
+            all_en.append(f"    {{ {en_names[e.kind]}, {e.x}, {e.y}, {e.vx}, {e.minx}, {e.maxx}, {e.tmr} }},")
+
+        hz_offs.append(len(all_hz))
+        hs = [h for h in st.hazards if int(h.kind) != 0][:MAX_ROM_HAZARDS]
+        hz_cnts.append(len(hs))
+        for h in hs:
+            if h.kind == HZ_FIREBAR:
+                all_hz.append(f"    {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.phase}, 0 }},")
             else:
-                lines.append("        { 0, 0, 240, 0, 0, 0, 0 },")
-        lines.append("    },")
+                htmr = int(getattr(h, "tmr", 0)) & 0xFF
+                all_hz.append(f"    {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx}, {htmr} }},")
+
+        pu_offs.append(len(all_pu))
+        ps = [p for p in st.pickups if int(p.kind) != 0][:MAX_ROM_PICKUPS]
+        pu_cnts.append(len(ps))
+        for p in ps:
+            all_pu.append(f"    {{ {pup_names[p.kind]}, {p.x}, {p.y} }},")
+
     if proof_stage is not None:
-        lines.append("    {")
-        for i in range(MAX_ENEMIES):
-            if i < len(proof_stage["enemies"]):
-                e = proof_stage["enemies"][i]
-                lines.append(f"        {{ {en_names[e[0]]}, {e[1]}, {e[2]}, {e[3]}, {e[4]}, {e[5]}, {e[6]} }},")
-            else:
-                lines.append("        { 0, 0, 240, 0, 0, 0, 0 },")
-        lines.append("    },")
+        en_offs.append(len(all_en))
+        es = [e for e in proof_stage["enemies"] if int(e[0]) != 0][:MAX_ROM_ENEMIES]
+        en_cnts.append(len(es))
+        for e in es:
+            all_en.append(f"    {{ {en_names[e[0]]}, {e[1]}, {e[2]}, {e[3]}, {e[4]}, {e[5]}, {e[6]} }},")
+
+        hz_offs.append(len(all_hz))
+        hs = [h for h in proof_stage["hazards"] if int(h[0]) != 0][:MAX_ROM_HAZARDS]
+        hz_cnts.append(len(hs))
+        for h in hs:
+            all_hz.append(f"    {{ {h[0]}, {h[1]}, {h[2]}, {h[3]}, {h[4]}, {h[5]}, 0 }},")
+
+        pu_offs.append(len(all_pu))
+        ps = [p for p in proof_stage["pickups"] if int(p[0]) != 0][:MAX_ROM_PICKUPS]
+        pu_cnts.append(len(ps))
+        for k, x, y in ps:
+            all_pu.append(f"    {{ {pup_names[k]}, {x}, {y} }},")
+
+    if not all_en:
+        all_en.append("    { 0, 0, 240, 0, 0, 0, 0 },")
+    if not all_hz:
+        all_hz.append("    { 0, 0, 240, 0, 0, 0, 0 },")
+    if not all_pu:
+        all_pu.append("    { PUP_NONE, 0, 240 },")
+
+    n = len(en_offs)
+    lines.append(f"static const AdvEnDef {prefix}_en_pool[{len(all_en)}] = {{")
+    lines.extend(all_en)
     lines.append("};")
+    lines.append(f"{qual}const AdvEnDef * const {prefix}_en[{n}] = {{ " + ", ".join(f"&{prefix}_en_pool[{o if c else 0}]" for o, c in zip(en_offs, en_cnts)) + " };")
+    lines.append(f"{qual}const unsigned char {prefix}_en_cnt[{n}] = {{ " + ", ".join(str(c) for c in en_cnts) + " };")
     lines.append("")
 
-    lines.append(f"static const AdvEnDef {prefix}_haz_data[{n}][{MAX_HAZARDS}] = {{")
-    for st in objs:
-        lines.append("    {")
-        for i in range(MAX_HAZARDS):
-            if i < len(st.hazards):
-                h = st.hazards[i]
-                if h.kind == HZ_FIREBAR:
-                    lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.phase}, 0 }},")
-                else:
-                    htmr = int(getattr(h, "tmr", 0)) & 0xFF
-                    lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx}, {htmr} }},")
-            else:
-                lines.append("        { 0, 0, 240, 0, 0, 0, 0 },")
-        lines.append("    },")
-    if proof_stage is not None:
-        lines.append("    {")
-        for i in range(MAX_HAZARDS):
-            if i < len(proof_stage["hazards"]):
-                h = proof_stage["hazards"][i]
-                lines.append(f"        {{ {h[0]}, {h[1]}, {h[2]}, {h[3]}, {h[4]}, {h[5]}, 0 }},")
-            else:
-                lines.append("        { 0, 0, 240, 0, 0, 0, 0 },")
-        lines.append("    },")
+    lines.append(f"static const AdvEnDef {prefix}_haz_pool[{len(all_hz)}] = {{")
+    lines.extend(all_hz)
     lines.append("};")
+    lines.append(f"{qual}const AdvEnDef * const {prefix}_haz[{n}] = {{ " + ", ".join(f"&{prefix}_haz_pool[{o if c else 0}]" for o, c in zip(hz_offs, hz_cnts)) + " };")
+    lines.append(f"{qual}const unsigned char {prefix}_haz_cnt[{n}] = {{ " + ", ".join(str(c) for c in hz_cnts) + " };")
     lines.append("")
 
-    lines.append(f"static const AdvPupDef {prefix}_pup_data[{n}][{MAX_PICKUPS}] = {{")
-    for st in objs:
-        lines.append("    {")
-        for i in range(MAX_PICKUPS):
-            if i < len(st.pickups):
-                p = st.pickups[i]
-                lines.append(f"        {{ {pup_names[p.kind]}, {p.x}, {p.y} }},")
-            else:
-                lines.append("        { PUP_NONE, 0, 240 },")
-        lines.append("    },")
-    if proof_stage is not None:
-        lines.append("    {")
-        for i in range(MAX_PICKUPS):
-            if i < len(proof_stage["pickups"]):
-                k, x, y = proof_stage["pickups"][i]
-                lines.append(f"        {{ {pup_names[k]}, {x}, {y} }},")
-            else:
-                lines.append("        { PUP_NONE, 0, 240 },")
-        lines.append("    },")
+    lines.append(f"static const AdvPupDef {prefix}_pup_pool[{len(all_pu)}] = {{")
+    lines.extend(all_pu)
     lines.append("};")
+    lines.append(f"{qual}const AdvPupDef * const {prefix}_pup[{n}] = {{ " + ", ".join(f"&{prefix}_pup_pool[{o if c else 0}]" for o, c in zip(pu_offs, pu_cnts)) + " };")
+    lines.append(f"{qual}const unsigned char {prefix}_pup_cnt[{n}] = {{ " + ", ".join(str(c) for c in pu_cnts) + " };")
     lines.append("")
 
 
@@ -1187,7 +1197,7 @@ def main():
 
     # Helper to emit a self-contained banked RLE decoder C file (used for BANK9 Zone 1 hi,
     # BANK14 Zone 0 lo, and BANK6 Zone 0 hi).
-    def _emit_bank_decoder(out_path, bank_label, func_name, prefix, stage_offset, items, is_portal, include_orochi=False):
+    def _emit_bank_decoder(out_path, bank_label, func_name, prefix, stage_offset, items, is_portal, include_orochi=False, bank_id=4):
         n = len(items)
         blines = [
             f"/* Auto-generated by tools/compile_adventure.py — {bank_label}. */",
@@ -1302,8 +1312,6 @@ def main():
             f"void {func_name}(unsigned char stage) {{",
             f"    unsigned char zi = (unsigned char)(stage - {stage_offset});",
             "    const unsigned char *rle;",
-            "    const AdvEnDef *ets;",
-            "    const AdvPupDef *pus;",
             "    unsigned char ncols, nrows, r, c, t, cnt, p2, sr, sh, tall;",
             "    unsigned int aidx, row_off, row_step;",
             "    unsigned char *dst;",
@@ -1325,39 +1333,13 @@ def main():
             f"        adv.px = (unsigned int){prefix}_sp_x[zi] << 3;",
             f"        adv.py = (unsigned int)ARENA_Y_TOP + ((unsigned int)({prefix}_sp_y[zi] + 2) << 3) - PLR_H;",
             "    }",
-            f"    ets = adv_{prefix}_en_data[zi];",
-            "    for (c = 0; c < MAX_ADV_ENEMIES; c++) {",
-            "        const AdvEnDef *e = &ets[c];",
-            "        adv.en_type[c] = e->type;",
-            "        adv.en_x[c] = e->x; adv.en_y[c] = e->y;",
-            "        adv.en_vx[c] = e->vx;",
-            "        adv.en_vy[c] = (e->type == EN_NINJA) ? 0 : ((e->type == EN_BAT && e->vx == 0 && e->tmr) ? -1 : 1);",
-            "        adv.en_hp[c] = (e->type == EN_ONI) ? 3 : 1;",
-            "        adv.en_minx[c] = e->minx; adv.en_maxx[c] = e->maxx;",
-            "        adv.en_tmr[c] = e->tmr;",
-            "    }",
-            f"    ets = adv_{prefix}_haz_data[zi];",
-            "    for (c = 0; c < MAX_ADV_HAZARDS; c++) {",
-            "        const AdvEnDef *hz = &ets[c];",
-            "        adv.ah_active[c] = hz->type;",
-            "        adv.ah_x[c] = (hz->type == HZ_FIREBAR) ? 0 : hz->x;",
-            "        adv.ah_y[c] = hz->y; adv.ah_vx[c] = hz->vx;",
-            "        adv.ah_minx[c] = hz->minx; adv.ah_maxx[c] = hz->maxx;",
-            "        ah_mode[c] = hz->tmr; ah_wait[c] = 0;",
-            "    }",
-            "    for (c = 0; c < MAX_ADV_HAZARDS_EX; c++) {",
-            "        const AdvEnDef *hz = &ets[MAX_ADV_HAZARDS + c];",
-            "        ah2_active[c] = hz->type;",
-            "        ah2_x[c] = (hz->type == HZ_FIREBAR) ? 0 : hz->x;",
-            "        ah2_y[c] = hz->y; ah2_vx[c] = hz->vx;",
-            "        ah2_minx[c] = hz->minx; ah2_maxx[c] = hz->maxx;",
-            "        ah_mode[MAX_ADV_HAZARDS + c] = hz->tmr; ah_wait[MAX_ADV_HAZARDS + c] = 0;",
-            "    }",
-            f"    pus = adv_{prefix}_pup_data[zi];",
-            "    for (c = 0; c < MAX_ADV_PUPS; c++) {",
-            "        const AdvPupDef *pu = &pus[c];",
-            "        adv.ap_type[c] = pu->type; adv.ap_x[c] = pu->x; adv.ap_y[c] = pu->y;",
-            "    }",
+            f"    adv_str_bank    = {bank_id};",
+            f"    adv_str_en_ptr  = adv_{prefix}_en[zi];",
+            f"    adv_str_en_cnt  = adv_{prefix}_en_cnt[zi];",
+            f"    adv_str_haz_ptr = adv_{prefix}_haz[zi];",
+            f"    adv_str_haz_cnt = adv_{prefix}_haz_cnt[zi];",
+            f"    adv_str_pup_ptr = adv_{prefix}_pup[zi];",
+            f"    adv_str_pup_cnt = adv_{prefix}_pup_cnt[zi];",
             f"    rle = {prefix}_rle_tbl[zi];",
             "    tall = (nrows > 26);",
             "    row_off = 0;",
@@ -1460,10 +1442,7 @@ def main():
     rle_lines.append(f"const unsigned char adv_b4_sp_x[{B4_LO}] = {{ " + ", ".join(str(getattr(o, 'spawn', (0, 0))[0]) for o in lo_objs) + " };")
     rle_lines.append(f"const unsigned char adv_b4_sp_y[{B4_LO}] = {{ " + ", ".join(str(getattr(o, 'spawn', (0, 0))[1]) for o in lo_objs) + " };")
     rle_lines.append("")
-    _emit_entity_tables(rle_lines, "adv_b4", lo_objs, proof_stage=None)
-    rle_lines.append(f"const AdvEnDef * const adv_b4_en[{B4_LO}] = {{ " + ", ".join(f"adv_b4_en_data[{i}]" for i in range(B4_LO)) + " };")
-    rle_lines.append(f"const AdvEnDef * const adv_b4_haz[{B4_LO}] = {{ " + ", ".join(f"adv_b4_haz_data[{i}]" for i in range(B4_LO)) + " };")
-    rle_lines.append(f"const AdvPupDef * const adv_b4_pup[{B4_LO}] = {{ " + ", ".join(f"adv_b4_pup_data[{i}]" for i in range(B4_LO)) + " };")
+    _emit_entity_tables(rle_lines, "adv_b4", lo_objs, proof_stage=None, export=True)
     with open(OUT_RLE, "w") as f:
         f.write("\n".join(rle_lines) + "\n")
 
@@ -1474,7 +1453,7 @@ def main():
     ]
     _emit_bank_decoder(
         OUT_RLE_HI, "Zone 1 stages 7..11 RLE + decoder in BANK9",
-        "adv_decode_bank9", "b9", B4_LO, hi_z1_items, is_portal=False, include_orochi=True,
+        "adv_decode_bank9", "b9", B4_LO, hi_z1_items, is_portal=False, include_orochi=True, bank_id=9,
     )
 
     # 2a. BANK14: Zone 0 stages 1..6 (src/adv_zone0_b6.c)
@@ -1484,7 +1463,7 @@ def main():
     ]
     _emit_bank_decoder(
         OUT_ZONE0, "Zone 0 stages 1..6 RLE + decoder in BANK14",
-        "adv_decode_zone0_b6", "z0", 1, z0_lo_items, is_portal=True, include_orochi=False,
+        "adv_decode_zone0_b6", "z0", 1, z0_lo_items, is_portal=True, include_orochi=False, bank_id=14,
     )
 
     # 2b. BANK6: Zone 0 stages 7..11 (src/adv_zone0_hi_b6.c)
@@ -1494,7 +1473,7 @@ def main():
     ]
     _emit_bank_decoder(
         OUT_ZONE0_HI, "Zone 0 stages 7..11 RLE + decoder in BANK6",
-        "adv_decode_zone0_hi_b6", "z0h", B4_LO, z0_hi_items, is_portal=True, include_orochi=False,
+        "adv_decode_zone0_hi_b6", "z0h", B4_LO, z0_hi_items, is_portal=True, include_orochi=False, bank_id=6,
     )
 
     # 3. Tiny header for BANK2 + check_adv_offsets.py (src/adventure_levels.h)

@@ -4,7 +4,7 @@
 	USE_NESLIB_EXTRAS = 1
 
 	.export _exit,__STARTUP__:absolute=1
-	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_bank_call_b13,_bank_call_b9,_fast_adv_boss48_oam_b11,_fast_adv_pcloud_oam_b11,_fast_adv_step_brk_b11,_fast_adv_draw_brk_b2,_fast_adv_pt_oam_b2,_fast_adv_en_oam_b2,_fast_adv_pup_oam_b9,_fast_adv_oni_oam_b9,_fast_adv_hud_b9,_fast_adv_arr_oam_b2,_fast_flat_tile_b11,_fast_adv_put_cell_b11,_fast_adv_wtr_step_b11,_fast_adv_wf_b11,_fast_adv_slope_probe_b11,_fast_adv_torii_behind_b11,_fast_adv_bomb_brk_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2,_fast_n_tile_b6,_fast_ninja_step_b6,_fast_b13_tile_at,_fast_b13_plr_tiles,_fast_b13_step_ent,_fast_b13_step_plats,_fast_b13_step_icicles,_fast_b13_oam,_fast_b13_find_tile,_fast_b13_springs_step,_fast_b13_portal_oam,_fast_b13_springs_oam,_fast_b13_drill_open,_fast_tall_stream_col_b5,_fast_tall_stream_row_b5
+	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_bank_call_b13,_bank_call_b9,_bank_step_ninjas_b6,_bank_adv_geysers_b14,_bank_hurt_player,_bank_arena_load,_bank_arena_restore,_fast_adv_boss48_oam_b11,_fast_adv_pcloud_oam_b11,_fast_adv_step_brk_b11,_fast_adv_draw_brk_b2,_fast_adv_pt_oam_b2,_fast_adv_en_oam_b2,_fast_adv_pup_oam_b9,_fast_adv_oni_oam_b9,_fast_adv_hud_b9,_fast_adv_arr_oam_b2,_fast_flat_tile_b11,_fast_adv_put_cell_b11,_fast_adv_wtr_step_b11,_fast_adv_wf_b11,_fast_adv_slope_probe_b11,_fast_adv_torii_behind_b11,_fast_adv_bomb_brk_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2,_fast_n_tile_b6,_fast_ninja_step_b6,_fast_b13_tile_at,_fast_b13_plr_tiles,_fast_b13_step_ent,_fast_b13_step_plats,_fast_b13_step_icicles,_fast_b13_oam,_fast_b13_find_tile,_fast_b13_springs_step,_fast_b13_portal_oam,_fast_b13_springs_oam,_fast_b13_drill_open,_fast_tall_stream_col_b5,_fast_tall_stream_row_b5
 	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_move_x,_fast_move_y,_fast_plr_save,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run,_fast_boss_proj_oam,_fast_boss_proj_step,_adv_draw_hud_b1,_fast_adv_arrow_step,_fast_adv_arrow_en_hit,_fast_adv_sync_screen,_fast_adv_plr_post_b1,_fast_adv_portal_chk_b1,_fast_adv_flush_crack_q_b1,_fast_adv_gnd_still_b1
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.exportzp _mmc1_bank,_adv_sp_idx,_adv_sp_x,_adv_sp_c,_nmi_cnt
@@ -13,7 +13,7 @@
 	.import _p_draw,_p_facing,_p_aim,_p_ground,_p_wall,_p_vx,_p_anim,_p_shield,_p_wings,_winner_id,_adv_hero
 	.import _a_state,_a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age,_a_kind,_a_owner,_a_dir,_a_bounce,_frame_cnt
 	.import _pt_tmr,_pt_x,_pt_y,_pt_tile,_pt_pal
-	.export _adv_tile_col_fast,_adv_geysers_b14,_fast_adv_enemies_b5,_fast_aim_8way_b5,_fast_adv_pickups_b5
+	.export _adv_tile_col_fast,_adv_geysers_b14,_fast_adv_enemies_b5,_fast_aim_8way_b5,_fast_adv_pickups_b5,_adv_str_copy_fixed
 	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol,_adv_c_rows,_adv_custom_chr,_adv_rbounds
 	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy,_smoke_step_oam_b3,_tall_store_scroll_b5,_adv_step_enemies_boss_b5,_bot_update_all_b6,_adv_b11_dispatch,_adv_b13_dispatch,_adv_b9_dispatch,_adv_step_oni_b14,_puff_tmr,_puff_x,_puff_y,_puff_pal,_game_mode,_game_state,_br_active_cnt,_br_tmr,_br_x,_br_y
 	.import _p_arrtype,_p_spec_cnt,_pup_msg_tmr,_adv_arr_type,_adv_arr_cnt,_adv_arr_sel
@@ -21,8 +21,8 @@
 	.import _brk_xl,_brk_xh,_brk_yl,_brk_yh,_brk_vy,_brk_active
 	.import _p_vy,_p_subx,_p_suby,_pad_trig,_vram_buf,_adv_brk_bx,_adv_brk_by,_shake_tmr
 	.import _adv_b13_mask,_adv_on_ice,_ah2_active,_ah2_x,_ah2_y,_ah2_vx,_ah2_minx,_ah2_maxx,_ah_mode,_ah_wait,_fb_tick,_fb_tick2,_adv_chk3_x,_adv_chk3_y,_adv_chk3_hit,_crys_tmr,_fb_off
-	.import _ic_cnt,_ic_c,_ic_r,_ic_dy,_ic_st,_p_coyote,_p_airjump,_bank_sfx,_bank_hurt_player
-	.import _adv_spr_lock,_b13_spr_cnt,_b13_spr_c,_b13_spr_r,_b13_spr_d
+	.import _ic_cnt,_ic_c,_ic_r,_ic_dy,_ic_st,_p_coyote,_p_airjump,_bank_sfx,_adv_hurt_player_b1,_adv_step_ninjas_b6,_load_arena_b3,_restore_banner_area_b3
+	.import _adv_spr_lock,_b13_spr_cnt,_b13_spr_c,_b13_spr_r,_b13_spr_d,_adv_str_bank,_adv_str_buf
 
 	; Linker generated symbols
 	.import __RAM_START__   ,__RAM_SIZE__
@@ -296,6 +296,23 @@ _mmc1_set_bank:
 	sta $8001
 	rts
 
+; Copy `A` bytes from (_zp_sx/_zp_sy) in `_adv_str_bank` into `_adv_str_buf`, restoring `_mmc1_bank`.
+_adv_str_copy_fixed:
+	sta <TEMP+0
+	lda <_mmc1_bank
+	pha
+	lda _adv_str_bank
+	jsr _mmc1_set_bank
+	ldy <TEMP+0
+	dey
+@scf_lp:
+	lda (_zp_sx),y
+	sta _adv_str_buf,y
+	dey
+	bpl @scf_lp
+	pla
+	jmp _mmc1_set_bank
+
 ; Switch 4KB CHR1 bank at $1000-$1FFF via MMC3 R2..R5 (A = 4KB bank 0..63)
 _mmc1_set_chr1:
 	asl a
@@ -383,6 +400,47 @@ _bank_call_b9:
 	jsr _adv_b9_dispatch
 	jmp _bank_tramp_ret
 
+_bank_step_ninjas_b6:
+	lda <_mmc1_bank
+	pha
+	lda #6
+	jsr _mmc1_set_bank
+	jsr _adv_step_ninjas_b6
+	jmp _bank_tramp_ret
+_bank_adv_geysers_b14:
+	lda <_mmc1_bank
+	pha
+	lda #14
+	jsr _mmc1_set_bank
+	jsr _adv_geysers_b14
+	jmp _bank_tramp_ret
+_bank_hurt_player:
+	tay
+	lda <_mmc1_bank
+	pha
+	lda #1
+	jsr _mmc1_set_bank
+	tya
+	jsr _adv_hurt_player_b1
+	jmp _bank_tramp_ret
+_bank_arena_load:
+	tay
+	lda <_mmc1_bank
+	pha
+	lda #3
+	jsr _mmc1_set_bank
+	tya
+	jsr _load_arena_b3
+	jmp _bank_tramp_ret
+_bank_arena_restore:
+	tay
+	lda <_mmc1_bank
+	pha
+	lda #3
+	jsr _mmc1_set_bank
+	tya
+	jsr _restore_banner_area_b3
+	jmp _bank_tramp_ret
 _bank_adv_clouds:
 	lda <_mmc1_bank
 	pha
@@ -9725,7 +9783,7 @@ _fast_b13_step_ent:
 	jsr b13_haz_hit
 @bse_ex_nx:
 	iny
-	cpy #4
+	cpy #8
 	bcs @bse_crys
 	jmp @bse_ex_lp
 
@@ -10362,7 +10420,7 @@ _fast_b13_oam:
 	ldy <TEMP+5		; restore i
 @bo_ex_nx:
 	iny
-	cpy #4
+	cpy #8
 	bcs @bo_crys
 	jmp @bo_ex_lp
 
@@ -10612,7 +10670,7 @@ _fast_b13_oam:
 	jsr b13_draw_plat3
 @bo_p2_nx:
 	iny
-	cpy #4
+	cpy #8
 	bcc @bo_p2_lp
 
 	; 6. Falling Icicles / Stalactites (B13_ICICLE = $80, states 1 & 2)
@@ -11361,7 +11419,7 @@ _fast_b13_step_plats:
 	jsr b13_plat_carry
 @bsp2_nx:
 	iny
-	cpy #4
+	cpy #8
 	bcs @bsp_done
 	jmp @bsp2_lp
 @bsp_done:
@@ -12847,7 +12905,7 @@ _adv_geysers_b14:
 @g_next:
 	inc <G_IDX
 	lda <G_IDX
-	cmp #8			; MAX_ADV_HAZARDS_ALL
+	cmp #12			; MAX_ADV_HAZARDS_ALL
 	bcs @g_done
 	jmp @g_loop
 @g_done:

@@ -158,8 +158,24 @@ static void b13_apply_onoff(void) {
 }
 
 unsigned char ah_mode[MAX_ADV_HAZARDS + MAX_ADV_HAZARDS_EX];
+unsigned char en_src_id[MAX_ADV_ENEMIES];
+unsigned char ah_src_id[MAX_ADV_HAZARDS_ALL];
+unsigned char ap_src_id[MAX_ADV_PUPS];
+unsigned char adv_str_buf[11];
+unsigned char en_dead_bits[4];
+unsigned char pup_got_bits[2];
+unsigned char adv_str_bank;
+unsigned char adv_str_en_cnt;
+unsigned char adv_str_haz_cnt;
+unsigned char adv_str_pup_cnt;
+const AdvEnDef *adv_str_en_ptr;
+const AdvEnDef *adv_str_haz_ptr;
+const AdvPupDef *adv_str_pup_ptr;
+unsigned char adv_str_cx;
+unsigned char adv_str_cy;
 
-/* 16x16 Sonic Springs (1=UP 'S', 2=RIGHT '}', 3=LEFT '{') stored in regular BSS, populated by BANK12 */
+/* 16x16 Sonic Springs (1=UP 'S', 2=RIGHT '}', 3=LEFT '{') + 1-way saw wait in BSS
+   (keeps BSS end <= $07BE so cc65 C stack at $07FF downward has 65+ clean bytes!). */
 #pragma bss-name (push, "BSS")
 unsigned char b13_spr_cnt;
 unsigned char b13_spr_c[MAX_B13_SPRINGS];
@@ -478,10 +494,10 @@ static const unsigned char b13_qval[16] = {
     0x02, 0x08, 0x20, 0x80,
     0x03, 0x0C, 0x30, 0xC0
 };
-#pragma bss-name (push, "BSS")
-static unsigned char b13_for_bits[16];
-static unsigned char b13_raw_bits[16];
-#pragma bss-name (pop)
+/* PPU-off load-time bitsets (only used in adv_b13_dispatch(4) during adv_load):
+   reuse idle vram_buf (96B) to free 32 bytes of internal NES BSS! */
+#define b13_for_bits (vram_buf)
+#define b13_raw_bits (vram_buf + 16)
 #define B13_BGET(arr, bx) (((arr)[(bx) >> 3] >> ((bx) & 7)) & 1)
 #define B13_BSET(arr, bx) ((arr)[(bx) >> 3] |= (unsigned char)(1 << ((bx) & 7)))
 #define B13_BCLR(arr, bx) ((arr)[(bx) >> 3] &= (unsigned char)~(1 << ((bx) & 7)))

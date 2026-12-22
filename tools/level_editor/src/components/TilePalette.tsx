@@ -164,7 +164,7 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
         </div>
         <div className="adv-palette-scroll">
           {renderSection('👹 Enemies', advEnemyCount, MAX_ADV_ENEMIES, ADV_ENEMY_CATALOG)}
-          {renderSection('🔥 Hazards', advHazardCount, MAX_ADV_HAZARDS, ADV_HAZARD_CATALOG)}
+          {renderSection('🔥 Hazards & Platforms', advHazardCount, MAX_ADV_HAZARDS, ADV_HAZARD_CATALOG)}
           {renderSection('✨ Pickups', advPickupCount, MAX_ADV_PUPS, ADV_PICKUP_CATALOG)}
         </div>
       </div>

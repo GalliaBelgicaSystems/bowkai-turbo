@@ -140,7 +140,7 @@ export const Inspector: React.FC<InspectorProps> = ({
 
   const applyHazardPatrolSpan = (idx: number, hz: AdvHazard, halfSpan: number) => {
     if (!onUpdateAdvHazard) return;
-    if (hz.kind === 3) {
+    if (hz.kind === 3 || hz.kind === 5) {
       const miny = Math.max(minStagePy, Math.round(hz.y - halfSpan));
       const maxy = Math.min(maxStagePy, Math.max(miny + 8, Math.round(hz.y + halfSpan)));
       onUpdateAdvHazard(idx, { minx: miny, maxx: maxy });
@@ -538,6 +538,30 @@ export const Inspector: React.FC<InspectorProps> = ({
                                 maxx: 0,
                                 vx: 0,
                               });
+                            } else if (kind === 5) {
+                              const cx = hz.kind === 2 ? hz.minx : hz.x;
+                              const miny = Math.max(minStagePy, hz.y - 48);
+                              const maxy = Math.min(maxStagePy, Math.max(miny + 8, hz.y + 48));
+                              onUpdateAdvHazard(idx, {
+                                kind,
+                                label: 'V-Plat',
+                                x: cx,
+                                minx: miny,
+                                maxx: maxy,
+                                vx: hz.vx && Math.abs(hz.vx) <= 2 ? hz.vx : -1,
+                                tmr: 0,
+                              });
+                            } else if (kind === 4) {
+                              const cx = hz.kind === 2 ? hz.minx : hz.x;
+                              onUpdateAdvHazard(idx, {
+                                kind,
+                                label: 'H-Plat',
+                                x: cx,
+                                minx: Math.max(8, cx - 48),
+                                maxx: Math.min(maxStagePx, cx + 48),
+                                vx: hz.vx && Math.abs(hz.vx) <= 2 ? hz.vx : 1,
+                                tmr: 0,
+                              });
                             } else if (kind === 3) {
                               const cx = hz.kind === 2 ? hz.minx : hz.x;
                               const miny = Math.max(minStagePy, hz.y - 32);
@@ -636,17 +660,54 @@ export const Inspector: React.FC<InspectorProps> = ({
                       )}
 
                       {hz.kind !== 2 && hz.kind !== 6 && (() => {
-                        const isVert = hz.kind === 3;
+                        const isVert = hz.kind === 3 || hz.kind === 5;
                         const isSaw = hz.kind === 1 || hz.kind === 3;
-                        const curVx = hz.vx || 1;
+                        const isPlat = hz.kind === 4 || hz.kind === 5;
+                        const curVx = hz.vx || (hz.kind === 5 ? -1 : 1);
                         const dirSign = curVx < 0 ? -1 : 1;
-                        const spd = Math.max(1, Math.min(6, Math.abs(curVx)));
+                        const spd = Math.max(1, Math.min(isPlat ? 3 : 6, Math.abs(curVx)));
                         const tmr = Math.max(0, Math.min(255, Math.round(hz.tmr ?? 0)));
-                        const isOneWay = tmr >= 1;
+                        const isOneWay = isSaw && tmr >= 1;
                         const waitTicks = isOneWay ? tmr - 1 : 0;
                         const waitSec = waitTicks / 30;
                         return (
                           <>
+                            {isPlat && (
+                              <>
+                                <div className="field">
+                                  <span>Initial Direction</span>
+                                  <div className="dir-toggle-row">
+                                    <button
+                                      className={`btn-mini ${dirSign < 0 ? 'active' : ''}`}
+                                      onClick={() => onUpdateAdvHazard(idx, { vx: -spd })}
+                                    >
+                                      {isVert ? '↑ Start Up' : '← Start Left'}
+                                    </button>
+                                    <button
+                                      className={`btn-mini ${dirSign > 0 ? 'active' : ''}`}
+                                      onClick={() => onUpdateAdvHazard(idx, { vx: spd })}
+                                    >
+                                      {isVert ? '↓ Start Down' : '→ Start Right'}
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <div className="field">
+                                  <span>Platform Speed: {spd}x ({spd} px/frame)</span>
+                                  <div className="patrol-preset-row">
+                                    {[1, 2].map((s) => (
+                                      <button
+                                        key={s}
+                                        className={`btn-mini ${spd === s ? 'active' : ''}`}
+                                        onClick={() => onUpdateAdvHazard(idx, { vx: dirSign * s })}
+                                      >
+                                        {s === 1 ? '1x Normal' : '2x Fast'}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              </>
+                            )}
                             {isSaw && (
                               <>
                                 <div className="field">

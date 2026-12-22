@@ -476,6 +476,29 @@ export function sampleHazardPatrol(hz: AdvHazard, elapsedSec: number): PatrolSam
     };
   }
 
+  // Kind 4 (H-Plat) or Kind 5 (V-Plat):
+  // ROM moves |vx| px every frame (60Hz) and bounces 2-way between [minx, maxx].
+  if (hz.kind === 4 || hz.kind === 5) {
+    const isVertPlat = hz.kind === 5;
+    const lo = Math.min(hz.minx, hz.maxx);
+    const hi = Math.max(hz.minx, hz.maxx);
+    if (hi <= lo) {
+      return { x: hz.x, y: hz.y, dir: 0, vertical: isVertPlat };
+    }
+    const sv = hz.vx || (isVertPlat ? -1 : 1);
+    const spdMag = Math.max(1, Math.min(4, Math.abs(sv)));
+    const dir0 = sv > 0 ? 1 : -1;
+    const speedPxPerSec = spdMag * 60;
+    const { pos, dir } = pingPong(isVertPlat ? hz.y : hz.x, lo, hi, dir0, speedPxPerSec, elapsedSec);
+    return {
+      x: isVertPlat ? hz.x : pos,
+      y: isVertPlat ? pos : hz.y,
+      dir,
+      vertical: isVertPlat,
+      stateLabel: `${isVertPlat ? '↕ ELEV' : '↔ PLAT'} ${spdMag}x`,
+    };
+  }
+
   // Kind 1 (Horizontal Saw) or Kind 3 (Vertical Saw):
   // ROM speed = |vx| * 2 px per 30Hz tick = |vx| * 60 px/sec.
   // tmr == 0: 2-way bounce patrol; tmr >= 1: 1-way loop (travel -> hide for (tmr-1)/30s -> respawn at start).

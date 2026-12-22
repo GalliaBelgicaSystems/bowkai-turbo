@@ -1189,7 +1189,8 @@ export const App: React.FC = () => {
           setStatusMsg(`Hazard limit reached (${MAX_ADV_HAZARDS}/${MAX_ADV_HAZARDS}) — delete one first`);
           return;
         }
-        const hz = createAdvHazard(brush.kind, nesX, nesY, maxPx);
+        const maxPy = ((arena.rows.length || ARENA_ROWS) + ARENA_ROW_OFF) * 8 - 8;
+        const hz = createAdvHazard(brush.kind, nesX, nesY, maxPx, maxPy);
         pushHistoryImmediate((prev) => ({
           ...prev,
           adv_hazards: [...(prev.adv_hazards ?? []), hz],
@@ -1258,11 +1259,12 @@ export const App: React.FC = () => {
               // Geyser: minx stores plume height in tiles (3..6), preserve it!
               return { ...hz, x: nesX, y: nesY };
             }
-            if (hz.kind === 3) {
+            if (hz.kind === 3 || hz.kind === 5) {
               const dy = nesY - hz.y;
               const maxPy = (prev.rows.length + ARENA_ROW_OFF) * 8 - 8;
-              const span = hz.maxx > hz.minx ? hz.maxx - hz.minx : 64;
-              const miny = Math.max(24, Math.min(Math.max(24, maxPy - span), (hz.maxx > hz.minx ? hz.minx + dy : nesY - 32)));
+              const defHalf = hz.kind === 5 ? 48 : 32;
+              const span = hz.maxx > hz.minx ? hz.maxx - hz.minx : defHalf * 2;
+              const miny = Math.max(24, Math.min(Math.max(24, maxPy - span), (hz.maxx > hz.minx ? hz.minx + dy : nesY - defHalf)));
               const maxy = Math.min(maxPy, Math.max(miny + 8, miny + span));
               return { ...hz, x: nesX, y: nesY, minx: miny, maxx: maxy };
             }
@@ -1351,6 +1353,13 @@ export const App: React.FC = () => {
         const hazards = arena.adv_hazards ?? [];
         for (let i = hazards.length - 1; i >= 0; i--) {
           const hz = hazards[i];
+          if (hz.kind === 4 || hz.kind === 5) {
+            if (nesX >= hz.x - 2 && nesX <= hz.x + 26 && nesY >= hz.y - 4 && nesY <= hz.y + 12) {
+              handleRemoveAdvHazard(i);
+              return true;
+            }
+            continue;
+          }
           const hx = hz.kind === 2 ? hz.minx : hz.x;
           const hy = hz.y;
           if (Math.abs(nesX - hx) <= 9 && Math.abs(nesY - hy) <= 9) {

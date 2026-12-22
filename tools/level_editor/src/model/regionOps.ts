@@ -463,6 +463,14 @@ function shiftHazard(hz: AdvHazard, dxPx: number, dyPx: number, maxPx: number, m
     return { ...hz, x: Math.max(0, Math.min(maxPx, hz.x + dxPx)), y: ny };
   }
   const nx = Math.max(0, Math.min(maxPx, hz.x + dxPx));
+  if (hz.kind === 3 || hz.kind === 5) {
+    if (hz.maxx > hz.minx) {
+      const span = hz.maxx - hz.minx;
+      const miny = Math.max(minPy, Math.min(Math.max(minPy, maxPy - span), hz.minx + dyPx));
+      return { ...hz, x: nx, y: ny, minx: miny, maxx: Math.min(maxPy, miny + span) };
+    }
+    return { ...hz, x: nx, y: ny };
+  }
   if (hz.maxx > hz.minx) {
     const span = hz.maxx - hz.minx;
     const minx = Math.max(8, Math.min(Math.max(8, maxPx - span), hz.minx + dxPx));
@@ -704,13 +712,31 @@ export function copyBoxSelection(arena: ArenaData, sel: BoxSelection): Clipboard
 
   const advHazards = (arena.adv_hazards ?? [])
     .filter((hz) => isAdvEntityInBox(hz.kind === 2 ? hz.minx : hz.x, hz.y, box))
-    .map((hz) => ({
-      ...hz,
-      x: hz.kind === 2 ? hz.x : hz.x - oxPx,
-      y: hz.y - oyPx,
-      minx: hz.kind === 6 ? hz.minx : hz.kind === 2 || hz.maxx > hz.minx ? hz.minx - oxPx : hz.minx,
-      maxx: hz.kind === 1 && hz.maxx > hz.minx ? hz.maxx - oxPx : hz.maxx,
-    }));
+    .map((hz) => {
+      const isVert = hz.kind === 3 || hz.kind === 5;
+      const isHoriz = hz.kind === 1 || hz.kind === 4;
+      return {
+        ...hz,
+        x: hz.kind === 2 ? hz.x : hz.x - oxPx,
+        y: hz.y - oyPx,
+        minx:
+          hz.kind === 6
+            ? hz.minx
+            : hz.kind === 2
+            ? hz.minx - oxPx
+            : isVert && hz.maxx > hz.minx
+            ? hz.minx - oyPx
+            : isHoriz && hz.maxx > hz.minx
+            ? hz.minx - oxPx
+            : hz.minx,
+        maxx:
+          isVert && hz.maxx > hz.minx
+            ? hz.maxx - oyPx
+            : isHoriz && hz.maxx > hz.minx
+            ? hz.maxx - oxPx
+            : hz.maxx,
+      };
+    });
 
   const advPickups = (arena.adv_pickups ?? [])
     .filter((pu) => isAdvEntityInBox(pu.x, pu.y, box))

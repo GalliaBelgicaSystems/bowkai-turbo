@@ -131,13 +131,13 @@ STAGE_META = [
     {"stage": 1,  "title": "ONI BAMBOO HILLS",   "theme": "japan_simple", "sky": "0x11", "boss": "Oni"},
     {"stage": 2,  "title": "TSUCHIGUMO SHRINE",  "theme": "japan_simple", "theme_z1": "japan_simple_spider", "sky": "0x11", "boss": "Tsuchigumo"},
     {"stage": 3,  "title": "DEMON SPIRE",        "theme": "japan_ice_biome",          "sky": "0x02", "boss": "Tamamo-no-Mae"},
-    {"stage": 4,  "title": "FROST TEMPLE",       "theme": "japan_ice_biome",          "sky": "0x11", "boss": "Yuki-onna"},
-    {"stage": 5,  "title": "SKY SHRINE",         "theme": "japan_ice_biome",          "sky": "0x21", "boss": "Raijin"},
+    {"stage": 4,  "title": "FROST TEMPLE",       "theme": "japan_ice_biome",          "sky": "0x11", "boss": "Kamaitachi"},
+    {"stage": 5,  "title": "SKY SHRINE",         "theme": "japan_ice_biome",          "sky": "0x21", "boss": "Yuki-onna"},
     {"stage": 6,  "title": "TIGER LAIR",         "theme": "japan_hell_biome",         "sky": "0x06", "boss": "Gashadokuro"},
     {"stage": 7,  "title": "CRIMSON KEEP",       "theme": "japan_hell_biome",         "sky": "0x06", "boss": "Yamata-no-Orochi"},
     {"stage": 8,  "title": "IRON PAGODA",        "theme": "japan_hell_biome",         "sky": "0x06", "boss": "Nure-onna"},
     {"stage": 9,  "title": "LOTUS GARDENS",      "theme": "japan_paradise_biome",     "sky": "0x21", "boss": "Ushi-oni"},
-    {"stage": 10, "title": "CLOUD PALACE",       "theme": "japan_paradise_biome",     "sky": "0x22", "boss": "Kamaitachi"},
+    {"stage": 10, "title": "CLOUD PALACE",       "theme": "japan_paradise_biome",     "sky": "0x22", "boss": "Raijin"},
     {"stage": 11, "title": "SKY ASCENT",         "theme": "japan_paradise_biome",     "sky": "0x12", "boss": "Otakemaru"},
 ]
 

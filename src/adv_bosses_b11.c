@@ -1,14 +1,48 @@
 #include "game.h"
 #include "sfx.h"
 #include "boss48_data.h"
+#include "kama_twins_data.h"
 
-/* Bank 11: Imposing 48x48 Multi-Palette Boss Renderer (all 10 sprite bosses)
-   + Custom AI & Projectiles for the 4 New Unique Yokai Bosses:
-     - Stage 6  (Sky Shrine):    BOSS_RAIJIN     (Thunder God: vertical lightning + bouncing orbs)
-     - Stage 10 (Ember Dunes):   BOSS_USHIONI    (Armored Ox-Spider: frontal horn armor + charge + fire)
-     - Stage 11 (Winter Palace): BOSS_KAMAITACHI (Twin Sickle-Weasels: cross-slash + ice tornado + blades)
-     - Stage 12 (Sky Ascent):    BOSS_OTAKEMARU  (Demon Emperor: 3 boomerang sacred swords + vortex + storm)
-*/
+/* Twin Kamaitachi (Kama=0 red scarf R4, Taichi=1 blue scarf R5) AI states.
+   Uses 22 bytes in idle adv_attrs ($7A00..$7A15) — zero ZP, zero ADV_BSS, 100% 8-bit!
+   Init sentinel reuses adv.en_hp[0] == 0xAA (same idiom as Yuki-Onna in BANK14). */
+extern unsigned char kt_x[2], kt_h[2], kt_hp[2], kt_tmr[2], kt_st[2], kt_pose[2], kt_flg[2], kt_inv[2];
+extern signed char   kt_vx[2], kt_vy[2];
+#define KT_BASE     kt_x
+#define KT_X(w)     kt_x[(w)]
+#define KT_H(w)     kt_h[(w)]
+#define KT_VX(w)    kt_vx[(w)]
+#define KT_VY(w)    kt_vy[(w)]
+#define KT_HP(w)    kt_hp[(w)]
+#define KT_TMR(w)   kt_tmr[(w)]
+#define KT_ST(w)    kt_st[(w)]
+#define KT_POSE(w)  kt_pose[(w)]
+#define KT_FLG(w)   kt_flg[(w)]
+#define KT_INV(w)   kt_inv[(w)]
+
+#define KT_ST_FLANK      0
+#define KT_ST_WINDUP     1
+#define KT_ST_SLASH      2
+#define KT_ST_LOW_SWEEP  3
+#define KT_ST_WIND_TOSS  4
+#define KT_ST_SPIN_DASH  5
+#define KT_ST_JUMP_WALL  6
+#define KT_ST_WALL_CLING 7
+#define KT_ST_WALL_KICK  8
+#define KT_ST_AIR_DIVE   9
+#define KT_ST_LAND      10
+#define KT_ST_DODGE     11
+#define KT_ST_GUARD     12
+#define KT_ST_TAUNT     13
+#define KT_ST_HURT      14
+#define KT_ST_DIZZY     15
+#define KT_ST_DEFEATED  16
+#define KT_ST_SLIDE     17
+
+#define KT_F_DIR     0x01  /* 1=facing left, 0=facing right */
+#define KT_F_FLANK   0x02  /* 0=left flank, 1=right flank */
+#define KT_F_ENRAGE  0x04  /* 1=twin defeated -> faster/more aggressive! */
+
 
 extern unsigned char orochi_ox, orochi_oy, orochi_cx, orochi_cy, orochi_tx, orochi_ty;
 
@@ -18,6 +52,17 @@ static unsigned char b11_sp_sx, b11_sp_sy, b11_sp_tmr;
 static signed char   b11_sp_vx, b11_sp_vy;
 static unsigned char b11_i, b11_px, b11_py, b11_a, b11_b, b11_c;
 static unsigned int  b11_u1, b11_u2, b11_minx, b11_maxx;
+
+/* Zero-stack aliases reusing existing b11_ and zp_ vars (0 bytes added to ZP or ADV_BSS) */
+#define kw   b11_i
+#define kst  b11_a
+#define kflg b11_b
+#define ksx  b11_c
+#define ksy  b11_px
+#define ktmr b11_py
+#define kpx  b11_sp_sx
+#define kpy  b11_sp_sy
+#define kfl  b11_sp_tmr
 
 static void b11_spawn_proj(unsigned char type) {
     for (b11_i = 0; b11_i < 6; b11_i++) {
@@ -75,9 +120,44 @@ static void b11_draw_vbolt(unsigned char sx, unsigned char y_top, unsigned char 
     }
 }
 
+extern void __fastcall__ fast_kt_draw_b11(void);
+
+static void kt_draw_one_b11(void) {
+    if (KT_INV(kw) && (frame_cnt & 2)) return;
+    ksx = KT_X(kw);
+    ksy = (unsigned char)(kfl - 32 - KT_H(kw));
+    if (ksy >= 224 || ksx >= 248) return;
+    kflg = KT_POSE(kw);
+    kst = (unsigned char)(KT_R4_BANK_BASE + (kflg >> 2));
+    if (kw) {
+        *(volatile unsigned char *)0x8000 = 5;
+        *(volatile unsigned char *)0x8001 = kst;
+    } else {
+        mmc3_set_r4(kst);
+    }
+    b11_u1 = (unsigned int)kt_attr[kflg];
+    zp_px = (unsigned char)b11_u1;
+    zp_py = (unsigned char)(b11_u1 >> 8);
+    zp_sx = ksx;
+    zp_sy = ksy;
+    zp_st = (unsigned char)((kw ? 0xC0 : 0x80) + ((kflg & 3) << 4));
+    zp_sa = (KT_FLG(kw) & KT_F_DIR) ? OAM_FLIP_H : 0;
+    zp_i = kw;
+    fast_kt_draw_b11();
+}
+
 /* --- 48x48 Multi-Palette Boss Renderer + New Boss Projectiles (fn = 0) --- */
 static void adv_draw_boss48_b11(void) {
     if (!adv.boss_lock || !adv.boss_active || adv.boss_hp == 0) return;
+
+    if (adv.boss_type == BOSS_KAMAITACHI && adv.en_type[6] == 0xCC) {
+        kfl = (unsigned char)(adv.boss_floor_y - adv.cam_y);
+        if (KT_HP(0) == 0)      { kw = 1; kt_draw_one_b11(); }
+        else if (KT_HP(1) == 0) { kw = 0; kt_draw_one_b11(); }
+        else if (frame_cnt & 1) { kw = 0; kt_draw_one_b11(); kw = 1; kt_draw_one_b11(); }
+        else                    { kw = 1; kt_draw_one_b11(); kw = 0; kt_draw_one_b11(); }
+        goto after_boss_body;
+    }
 
     /* 1) Draw the imposing 48x48 boss FIRST so projectiles/lightning can never clip the boss body! */
     if (!(adv.boss_inv > 0 && (frame_cnt & 2))) {
@@ -227,7 +307,8 @@ after_boss_body:
             } else if (adv.boss_type == BOSS_USHIONI) {
                 b11_draw_16x16(b11_px, b11_py, SPR_USHI_FIRE, (unsigned char)(((frame_cnt & 2) ? 3 : 0) | (((unsigned char)adv.en_vx[b11_i] & 0x80) ? OAM_FLIP_H : 0)));
             } else if (adv.boss_type == BOSS_KAMAITACHI) {
-                b11_draw_16x16(b11_px, b11_py, (adv.boss_phase == 2) ? SPR_KAMA_WHIRL : SPR_KAMA_BLADE,
+                b11_draw_16x16(b11_px, b11_py,
+                               (adv.en_type[b11_i] == 2) ? SPR_KAMA_WHIRL : SPR_KAMA_BLADE,
                                (unsigned char)(1 | (((unsigned char)adv.en_vx[b11_i] & 0x80) ? OAM_FLIP_H : 0)));
             } else { /* BOSS_OTAKEMARU: 3 Sacred Boomerang Swords (1=Gold, 2=Blue, 3=Red) */
                 static const unsigned char ota_st[4] = { SPR_OTA_SWORD_G, SPR_OTA_SWORD_G, SPR_OTA_SWORD_B, SPR_OTA_SWORD_R };
@@ -265,8 +346,13 @@ after_boss_body:
             }
         }
     }
-}
 
+    if (adv.boss_type == BOSS_KAMAITACHI && adv.en_type[6] == 0xCC && (!KT_HP(0) || !KT_HP(1))) {
+        kw = KT_HP(0) ? 1 : 0;
+        kt_draw_one_b11();
+    }}
+
+/* --- Twin Kamaitachi (Kama & Taichi) Separate Entities, Sandwich AI & Hitboxes --- */
 /* --- Custom AI & Projectile Physics for the 4 New Unique Yokai Bosses (fn = 1) --- */
 static void adv_step_new_bosses_b11(void) {
     b11_minx = adv.boss_cam_x + 12;
@@ -441,64 +527,6 @@ static void adv_step_new_bosses_b11(void) {
         } else {
             if (adv.boss_tmr > 0) adv.boss_tmr--;
             else { adv.boss_phase = 0; adv.boss_tmr = 38; }
-        }
-    } else if (adv.boss_type == BOSS_KAMAITACHI) {
-        if (adv.boss_phase != 2) {
-            if (adv.boss_y < b11_u2) {
-                adv.boss_y += 3;
-                if (adv.boss_y > b11_u2) adv.boss_y = b11_u2;
-            } else {
-                adv.boss_y = b11_u2;
-            }
-            adv.boss_gnd = 1;
-        }
-        if (adv.boss_phase == 0) {
-            if (adv.boss_dir) { if (adv.boss_x > b11_minx + 2) adv.boss_x -= 2; }
-            else              { if (adv.boss_x + 2 < b11_maxx) adv.boss_x += 2; }
-            if (adv.boss_tmr > 0) adv.boss_tmr--;
-            else {
-                if ((adv.boss_drop & 1) == 0) {
-                    adv.boss_phase = 1;
-                    adv.boss_tmr = 28;
-                    adv.boss_vx = adv.boss_dir ? -3 : 3;
-                    b11_sp_sx = (unsigned char)(b11_a + 16);
-                    b11_sp_tmr = 90;
-                    b11_sp_sy = (unsigned char)(b11_b + 24); b11_sp_vx = adv.boss_dir ? -52 : 52; b11_sp_vy = 0;  b11_spawn_proj(1);
-                    b11_sp_sy = (unsigned char)(b11_b + 8);  b11_sp_vx = adv.boss_dir ? -44 : 44; b11_sp_vy = 10; b11_spawn_proj(1);
-                    bank_sfx(SFX_SHOOT);
-                } else {
-                    adv.boss_phase = 2;
-                    adv.boss_tmr = 46;
-                    adv.boss_vx = adv.boss_dir ? -3 : 3;
-                    bank_sfx(SFX_OVERTIME);
-                }
-                adv.boss_drop++;
-            }
-        } else if (adv.boss_phase == 1) {
-            if (adv.boss_vx < 0) {
-                if (adv.boss_x > b11_minx + 3) adv.boss_x -= 3; else adv.boss_vx = 3;
-            } else {
-                if (adv.boss_x + 3 < b11_maxx) adv.boss_x += 3; else adv.boss_vx = -3;
-            }
-            if (adv.boss_tmr > 0) adv.boss_tmr--;
-            else { adv.boss_phase = 0; adv.boss_tmr = 32; }
-        } else {
-            if (adv.boss_tmr <= 32) {
-                if (adv.boss_vx < 0) {
-                    if (adv.boss_x > b11_minx + 3) adv.boss_x -= 3; else adv.boss_vx = 3;
-                } else {
-                    if (adv.boss_x + 3 < b11_maxx) adv.boss_x += 3; else adv.boss_vx = -3;
-                }
-                if (adv.boss_tmr == 16) {
-                    b11_sp_sx = (unsigned char)(b11_a + 16);
-                    b11_sp_sy = (unsigned char)(b11_b + 16);
-                    b11_sp_tmr = 90;
-                    b11_aim_proj(1, 46);
-                    bank_sfx(SFX_SHOOT);
-                }
-            }
-            if (adv.boss_tmr > 0) adv.boss_tmr--;
-            else { adv.boss_phase = 0; adv.boss_tmr = 34; }
         }
     } else if (adv.boss_type == BOSS_OTAKEMARU) {
         b11_u2 = b11_u1 + 40;

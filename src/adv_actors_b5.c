@@ -412,7 +412,11 @@ adv_pup_done: ;
         adv.boss_dir = (adv.px + 6 < adv.boss_x + 24) ? 1 : 0;
 
         { unsigned char bt = (unsigned char)BOSS_FAMILY(adv.boss_type);
-        if (adv.boss_type >= BOSS_RAIJIN) {
+        if (adv.boss_type == BOSS_KAMAITACHI) {
+            zp_sa = 0x77;
+            bank_adv_geysers_b14();
+            bank_call_b11(1); /* step active wind blade/whirlwind projectiles in BANK11 */
+        } else if (adv.boss_type >= BOSS_RAIJIN) {
             bank_call_b11(1);
         } else if (adv.boss_type >= BOSS_YUKIONNA) {
             unsigned int band_top = (adv.boss_floor_y >= 176) ? (adv.boss_floor_y - 152) : 32;
@@ -891,8 +895,9 @@ adv_pup_done: ;
         }
         }
 
-        /* Player vs Boss collision (Orochi BG coils, Nure-onna hidden, Otakemaru vortex teleport do 0 damage) */
+        /* Player vs Boss collision (Orochi BG coils, Nure-onna hidden, Otakemaru vortex teleport, and twin Kamaitachi handled in BANK11) */
         if ((adv.boss_type == BOSS_NUREONNA && adv.boss_phase == 0) ||
+            (adv.boss_type == BOSS_KAMAITACHI) ||
             (adv.boss_type == BOSS_OTAKEMARU && adv.boss_phase == 2)) {
         } else if (adv.boss_type == BOSS_OROCHI_FULL) {
             if (p_alive[0] && (adv.boss_phase == 3 || (adv.boss_phase == 2 && orochi_cy + 24 >= orochi_ty))) {

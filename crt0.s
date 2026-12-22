@@ -4,7 +4,7 @@
 	USE_NESLIB_EXTRAS = 1
 
 	.export _exit,__STARTUP__:absolute=1
-	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_bank_call_b13,_bank_call_b9,_bank_step_ninjas_b6,_bank_adv_geysers_b14,_bank_hurt_player,_bank_arena_load,_bank_arena_restore,_fast_adv_boss48_oam_b11,_fast_adv_pcloud_oam_b11,_fast_adv_step_brk_b11,_fast_adv_draw_brk_b2,_fast_adv_pt_oam_b2,_fast_adv_en_oam_b2,_fast_adv_pup_oam_b9,_fast_adv_oni_oam_b9,_fast_adv_hud_b9,_fast_adv_arr_oam_b2,_fast_flat_tile_b11,_fast_adv_put_cell_b11,_fast_adv_wtr_step_b11,_fast_adv_wf_b11,_fast_adv_slope_probe_b1,_fast_adv_arrows_pass_b1,_fast_adv_torii_behind_b2,_fast_adv_bomb_brk_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_tall_clip_oam_b2,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2,_fast_n_tile_b6,_fast_ninja_step_b6,_fast_ninja_tick_b6,_fast_b13_tile_at,_fast_b13_plr_tiles,_fast_b13_step_ent,_fast_b13_step_plats,_fast_b13_step_icicles,_fast_b13_oam,_fast_b13_find_tile,_fast_b13_springs_step,_fast_b13_portal_oam,_fast_b13_springs_oam,_fast_b13_drill_open,_fast_tall_stream_col_b5,_fast_tall_stream_row_b5
+	.export _mmc1_set_bank,_mmc1_set_chr1,_mmc3_set_r2,_mmc3_set_r4,_bank_smoke_oam,_bank_tall_scroll,_bank_adv_actors,_bank_bot_update,_bank_adv_clouds,_bank_call_b11,_bank_call_b13,_bank_call_b9,_bank_step_ninjas_b6,_bank_adv_geysers_b14,_bank_hurt_player,_bank_arena_load,_bank_arena_restore,_fast_adv_boss48_oam_b11,_fast_kt_draw_b11,_fast_kt_step_b11,_fast_adv_pcloud_oam_b11,_fast_adv_step_brk_b11,_fast_adv_draw_brk_b2,_fast_adv_pt_oam_b2,_fast_adv_en_oam_b2,_fast_adv_pup_oam_b9,_fast_adv_oni_oam_b9,_fast_adv_hud_b9,_fast_adv_arr_oam_b2,_fast_flat_tile_b11,_fast_adv_put_cell_b11,_fast_adv_wtr_step_b11,_fast_adv_wf_b11,_fast_adv_slope_probe_b1,_fast_adv_arrows_pass_b1,_fast_adv_torii_behind_b2,_fast_adv_bomb_brk_b11,_adv_clouds_oam_b10,_adv_nj_fill_b10,_bg_find_floor_b10,_adv_slope_ladder_probe_b10,_fast_vfx,_arrow_vfx,_fast_burst_16_b3,_fast_burst_32_b3,_fast_spec_arrows_b3,_fast_puffs_oam_b3,_fast_tall_clip_oam_b2,_fast_oam_hide_b2,_fast_pup_banner_b2,_fast_archer_full_b2,_fast_n_tile_b6,_fast_ninja_step_b6,_fast_ninja_tick_b6,_fast_b13_tile_at,_fast_b13_plr_tiles,_fast_b13_step_ent,_fast_b13_step_plats,_fast_b13_step_icicles,_fast_b13_oam,_fast_b13_find_tile,_fast_b13_springs_step,_fast_b13_portal_oam,_fast_b13_springs_oam,_fast_b13_drill_open,_fast_tall_stream_col_b5,_fast_tall_stream_row_b5
 	.export _OAM_BUF,_arena_map,_col_at_px,_fast_col,_fast_col_samey,_fast_col_arrow,_fast_spr,_fast_archer_oam,_fast_arrows_oam,_fast_particles_oam,_fast_step_particles,_fast_particle,_fast_move_4_4,_fast_move_x,_fast_move_y,_fast_plr_save,_fast_arrow_hit,_fast_arrow_pickup,_fast_dec_timers,_fast_arrow_load,_fast_arrow_save,_fast_arrow_clash,_fast_adv_col,_fast_adv_col_tall,_fast_adv_col_stream,_fast_adv_boss_oam,_fast_adv_copy_run,_fast_adv_col_run,_fast_boss_proj_oam,_fast_boss_proj_step,_adv_draw_hud_b1,_fast_adv_arrow_step,_fast_adv_arrow_en_hit,_fast_adv_sync_screen,_fast_adv_plr_post_b1,_fast_adv_portal_chk_b1,_fast_adv_flush_crack_q_b1,_fast_adv_gnd_still_b1,_fast_adv_stuck_b1
 	.exportzp _spr_idx,_zp_sx,_zp_sy,_zp_st,_zp_sa,_zp_px,_zp_py,_zp_subx,_zp_suby,_zp_vx,_zp_vy,_zp_tmp,_zp_i
 	.exportzp _mmc1_bank,_adv_sp_idx,_adv_sp_x,_adv_sp_c,_nmi_cnt
@@ -21,7 +21,7 @@
 	.import _brk_xl,_brk_xh,_brk_yl,_brk_yh,_brk_vy,_brk_active
 	.import _p_vy,_p_subx,_p_suby,_pad_cur,_pad_trig,_vram_buf,_adv_brk_bx,_adv_brk_by,_shake_tmr
 	.import _adv_b13_mask,_adv_on_ice,_ah2_active,_ah2_x,_ah2_y,_ah2_vx,_ah2_minx,_ah2_maxx,_ah_mode,_ah_wait,_fb_tick,_fb_tick2,_adv_chk3_x,_adv_chk3_y,_adv_chk3_hit,_crys_tmr,_fb_off
-	.import _ic_cnt,_ic_c,_ic_r,_ic_dy,_ic_st,_p_coyote,_p_airjump,_bank_sfx,_adv_hurt_player_b1,_adv_step_ninjas_b6,_load_arena_b3,_restore_banner_area_b3
+	.import _ic_cnt,_ic_c,_ic_r,_ic_dy,_ic_st,_p_coyote,_p_airjump,_bank_sfx,_adv_hurt_player_b1,_adv_step_ninjas_b6,_load_arena_b3,_restore_banner_area_b3,_hud_dirty
 	.import _adv_spr_lock,_b13_spr_cnt,_b13_spr_c,_b13_spr_r,_b13_spr_d,_adv_str_bank,_adv_str_buf
 
 	; Linker generated symbols
@@ -7942,6 +7942,18 @@ b48_col_fx:
 	.byte 40, 32, 24, 16,  8,  0
 	.byte 40, 32, 24, 16,  8,  0
 
+	.export _kt_x,_kt_h,_kt_vx,_kt_vy,_kt_hp,_kt_tmr,_kt_st,_kt_pose,_kt_flg,_kt_inv
+_kt_x    := $7A00
+_kt_h    := $7A02
+_kt_vx   := $7A04
+_kt_vy   := $7A06
+_kt_hp   := $7A08
+_kt_tmr  := $7A0A
+_kt_st   := $7A0C
+_kt_pose := $7A0E
+_kt_flg  := $7A10
+_kt_inv  := $7A12
+
 _fast_adv_boss48_oam_b11:
 	ldx <_spr_idx
 	ldy #0
@@ -7988,6 +8000,104 @@ _fast_adv_boss48_oam_b11:
 ;   Inputs: zp_px = start cloud index, zp_py = end index (exclusive)
 ;   Uses R5 $1C00-$1FFF slots $E0..$E5 (clouds_02) and $E6..$E9 (clouds_06)
 ; ============================================================================
+; ============================================================================
+; BANK11: Twin Kamaitachi (Kama=0 red scarf R4, Taichi=1 blue scarf R5)
+;   32x32 dual-register OAM drawer + full sandwich AI + arrow/stomp/contact!
+;   Zero FIXED, zero ZP, zero ADV_BSS added! Uses $7A00..$7A13 (idle adv_attrs).
+; ============================================================================
+KT_FLOOR_Y    = $7C00 + 260
+KT_BOSS_CAM_X = $7C00 + 256
+KT_BOSS_DROP  = $7C00 + 259
+KT_BOSS_CLEAR = $7C00 + 15
+KT_BOSS_INV   = $7C00 + 21
+KT_BOSS_PHASE = $7C00 + 22
+KT_BOSS_TMR   = $7C00 + 23
+KT_BOSS_DIR   = $7C00 + 30
+
+KT_ST_FLANK      = 0
+KT_ST_WINDUP     = 1
+KT_ST_SLASH      = 2
+KT_ST_LOW_SWEEP  = 3
+KT_ST_WIND_TOSS  = 4
+KT_ST_SPIN_DASH  = 5
+KT_ST_JUMP_WALL  = 6
+KT_ST_WALL_CLING = 7
+KT_ST_WALL_KICK  = 8
+KT_ST_AIR_DIVE   = 9
+KT_ST_LAND       = 10
+KT_ST_DODGE      = 11
+KT_ST_GUARD      = 12
+KT_ST_TAUNT      = 13
+KT_ST_HURT       = 14
+KT_ST_DIZZY      = 15
+KT_ST_DEFEATED   = 16
+KT_ST_SLIDE      = 17
+
+KT_F_DIR    = $01
+KT_F_FLANK  = $02
+KT_F_ENRAGE = $04
+
+kt_row_y: .byte 0,0,0,0, 8,8,8,8, 16,16,16,16, 24,24,24,24
+kt_col_x: .byte 0,8,16,24, 0,8,16,24, 0,8,16,24, 0,8,16,24
+kt_col_fx:.byte 24,16,8,0, 24,16,8,0, 24,16,8,0, 24,16,8,0
+
+; Inputs: _zp_px/_zp_py = &kt_attr[pose][0], _zp_sx = sx, _zp_sy = sy,
+;         _zp_st = tbase, _zp_sa = flip ($00/$40), _zp_i = w (0=Kama, 1=Taichi)
+_fast_kt_draw_b11:
+	ldx <_spr_idx
+	ldy #0
+@lp:
+	lda (<_zp_px),y
+	bmi @nxt		; $FF = empty tile
+	cpx #248
+	bcs @done
+	cmp #4			; $04 = dynamic scarf tile (Pal 0 red Kama / Pal 1 blue Taichi)
+	bne @norm
+	lda <_zp_i
+@norm:
+	and #3
+	ora <_zp_sa
+	sta OAM_BUF+2,x
+	lda kt_row_y,y
+	clc
+	adc <_zp_sy
+	cmp #232
+	bcs @nxt
+	sta OAM_BUF+0,x
+	tya
+	clc
+	adc <_zp_st
+	sta OAM_BUF+1,x
+	lda <_zp_sa
+	bne @flp
+	lda kt_col_x,y
+	jmp @xok
+@flp:
+	lda kt_col_fx,y
+@xok:
+	clc
+	adc <_zp_sx
+	sta OAM_BUF+3,x
+	inx
+	inx
+	inx
+	inx
+@nxt:
+	iny
+	cpy #16
+	bne @lp
+@done:
+	stx <_spr_idx
+	rts
+
+; Local ZP scratch inside _fast_kt_step_b11 (only used during BANK11 boss step):
+;   _zp_i   = w (0=Kama, 1=Taichi)
+;   _zp_tmp = kfl (floor screen Y)
+;   _zp_subx= kpx (player screen X + 6)
+;   _zp_suby= kpy (player screen Y)
+;   TEMP+0  = kst, TEMP+1 = kflg, TEMP+2 = ksx, TEMP+3 = ktmr
+;   TEMP+4  = enr, TEMP+5 = dl,   TEMP+6 = ksy/tmp, TEMP+7 = arrow idx
+
 _fast_adv_pcloud_oam_b11:
 	lda ADV_CAM_X+1
 	lsr a
@@ -13784,6 +13894,1198 @@ _fast_yuki_emit_b14:
 	sta YUKI_VXH,x
 	rts
 
+kt_pk_st: .byte KT_ST_WINDUP, KT_ST_WIND_TOSS, KT_ST_JUMP_WALL, KT_ST_SPIN_DASH, KT_ST_WINDUP, KT_ST_WIND_TOSS, KT_ST_LOW_SWEEP, KT_ST_SLIDE
+kt_pk_po: .byte 6,            11,              3,               9,               6,            11,              8,               17
+kt_pk_tm: .byte 13,           18,              34,              42,              13,           18,              20,              22
+kt_pk_sp: .byte 0,            0,               0,               4,               0,            0,               3,               4
+kt_pk_fx: .byte 15,           0,               1,               15,              15,           0,               3,               1
+
+kt_whirl_prep:
+	lda _kt_x,x
+	clc
+	adc #8
+	sta <TEMP+6
+	lda <_zp_tmp
+	sec
+	sbc #20
+	sta <TEMP+7
+	rts
+
+kt_sfx:
+	jsr _bank_sfx
+	ldx <_zp_i
+	rts
+
+kt_face_x:
+	lda _kt_x,x
+	clc
+	adc #16
+	cmp <_zp_subx
+	lda #0
+	bcc @r
+	lda #1
+@r:
+	sta <TEMP+5
+	lda _kt_flg,x
+	and #($FF - KT_F_DIR)
+	ora <TEMP+5
+	sta _kt_flg,x
+	rts
+
+kt_set_vx_x:
+	ldy <TEMP+5
+	beq @pos
+	eor #$FF
+	clc
+	adc #1
+@pos:
+	sta _kt_vx,x
+	rts
+
+kt_move_x:
+	lda _kt_vx,x
+	bpl @pos
+	clc
+	adc _kt_x,x
+	bcs @chk_lo
+	lda #12
+@chk_lo:
+	cmp #12
+	bcs @st
+	lda #12
+	jmp @st
+@pos:
+	clc
+	adc _kt_x,x
+	bcs @hi
+	cmp #213
+	bcc @st
+@hi:
+	lda #212
+@st:
+	sta _kt_x,x
+	rts
+
+kt_grav_x:
+	sta <TEMP+6		; min vy (e.g. -6 = $FA)
+	lda _frame_cnt
+	and #1
+	bne @mv
+	lda _kt_vy,x
+	cmp <TEMP+6
+	beq @mv
+	dec _kt_vy,x
+@mv:
+	lda _kt_h,x
+	clc
+	adc _kt_vy,x
+	sta <TEMP+6		; raw new h (C=1 if overflow)
+	rts
+
+; Spawn wind blade/whirlwind in ADV_EN_*[0..5]
+; A = type (1=blade, 2=whirl), TEMP+6 = sx, TEMP+7 = sy, _zp_sa = vx
+kt_spawn_proj:
+	sta <_zp_st
+	stx <_zp_sy
+	ldx #0
+@flp:
+	lda ADV_EN_TYPE,x
+	beq @found
+	inx
+	cpx #6
+	bne @flp
+	ldx <_zp_sy
+	rts
+@found:
+	lda <_zp_st
+	sta ADV_EN_TYPE,x
+	txa
+	asl a
+	tay
+	lda <TEMP+6
+	asl a
+	asl a
+	asl a
+	asl a
+	sta ADV_EN_X,y
+	lda <TEMP+6
+	lsr a
+	lsr a
+	lsr a
+	lsr a
+	sta ADV_EN_X+1,y
+	lda <TEMP+7
+	asl a
+	asl a
+	asl a
+	asl a
+	sta ADV_EN_Y,y
+	lda <TEMP+7
+	lsr a
+	lsr a
+	lsr a
+	lsr a
+	sta ADV_EN_Y+1,y
+	lda <_zp_sa
+	sta ADV_EN_VX,x
+	lda #0
+	sta ADV_EN_VY,x
+	sta ADV_EN_HP,x
+	lda #85
+	sta ADV_EN_TMR,x
+	ldx <_zp_sy
+	rts
+
+; Damage twin X: A = dmg, Y = knock vx
+kt_damage_x:
+	sta <TEMP+6
+	tya
+	sta <_zp_sa
+	lda _kt_hp,x
+	bne @alive
+	rts
+@alive:
+	sec
+	sbc <TEMP+6
+	bcs @keep
+	lda #0
+@keep:
+	sta _kt_hp,x
+	lda _kt_hp
+	clc
+	adc _kt_hp+1
+	sta ADV_BOSS_HP
+	lda _hud_dirty
+	ora #2
+	sta _hud_dirty
+	lda #6
+	sta _shake_tmr
+	lda _kt_hp,x
+	beq @tr_0
+	jmp @hurt
+@tr_0:
+	; Twin defeated!
+	lda #0
+	sta _kt_h,x
+	sta _kt_vx,x
+	sta _kt_vy,x
+	sta _kt_inv,x
+	lda #KT_ST_DEFEATED
+	sta _kt_st,x
+	lda #22			; KT_DEFEATED
+	sta _kt_pose,x
+	sta _kt_tmr,x
+	lda _kt_x,x
+	clc
+	adc #16
+	sta _puff_x+1,x
+	lda <_zp_tmp
+	sec
+	sbc #16
+	sta _puff_y+1,x
+	lda #0
+	sta _puff_pal+1,x
+	lda #(128 | 48)
+	sta _puff_tmr+1,x
+	lda ADV_BOSS_HP
+	bne @enrage
+	; Both defeated -> restore R5=107 for victory puff F5 and clear!
+	lda #5
+	sta $8000
+	lda #107
+	sta $8001
+	lda #0
+	sta ADV_BOSS_ACTIVE
+	lda #1
+	sta $7C00 + 15		; adv.clear = 1
+	ldy #5
+@clr_p:
+	sta ADV_EN_TYPE,y
+	dey
+	bpl @clr_p
+	lda #10			; SFX_WIN
+	jmp _bank_sfx
+@enrage:
+	; Survivor enters ENRAGED mode!
+	txa
+	eor #1
+	tay
+	lda _kt_flg,y
+	ora #KT_F_ENRAGE
+	sta _kt_flg,y
+	lda #0
+	sta _kt_vx,y
+	sta _kt_vy,y
+	sta _kt_h,y
+	lda #KT_ST_TAUNT
+	sta _kt_st,y
+	lda #13			; KT_TAUNT
+	sta _kt_pose,y
+	lda #24
+	sta _kt_tmr,y
+	lda #15			; SFX_OVERTIME
+	jmp _bank_sfx
+@hurt:
+	lda #20
+	sta _kt_inv,x
+	lda <_zp_sa
+	sta _kt_vx,x
+	lda #KT_ST_HURT
+	sta _kt_st,x
+	lda #18			; KT_HURT
+	sta _kt_pose,x
+	lda #12
+	sta _kt_tmr,x
+	lda #18			; SFX_BREAK
+	jmp _bank_sfx
+
+_fast_kt_step_b11:
+	; kfl = boss_floor_y - cam_y
+	lda KT_FLOOR_Y
+	sec
+	sbc ADV_CAM_Y
+	sta <_zp_tmp
+	; kpx = p_px[0] + 6, kpy = adv.py - cam_y
+	lda _p_px
+	clc
+	adc #6
+	sta <_zp_subx
+	lda ADV_PY
+	sec
+	sbc ADV_CAM_Y
+	sta <_zp_suby
+
+	; One-time twin init (uses adv.en_type[6] == $CC sentinel — safe from projectiles 0..5!)
+	lda ADV_EN_TYPE+6
+	cmp #$CC
+	beq @inited
+	ldy #19
+	lda #0
+@zlp:
+	sta _kt_x,y
+	dey
+	bpl @zlp
+	lda #$CC
+	sta ADV_EN_TYPE+6
+	lda #5
+	sta _kt_hp
+	sta _kt_hp+1
+	lda #184
+	sta _kt_x
+	lda #(KT_F_DIR | KT_F_FLANK)
+	sta _kt_flg
+	lda #KT_ST_TAUNT
+	sta _kt_st
+	lda #13
+	sta _kt_pose
+	lda #22
+	sta _kt_tmr
+	lda #136
+	sta _kt_x+1
+	lda #$FC		; -4
+	sta _kt_vx+1
+	lda #8
+	sta _kt_vy+1
+	lda #KT_F_DIR
+	sta _kt_flg+1
+	lda #KT_ST_JUMP_WALL
+	sta _kt_st+1
+	lda #3
+	sta _kt_pose+1
+	lda #34
+	sta _kt_tmr+1
+	lda #10
+	sta ADV_BOSS_HP
+	sta ADV_BOSS_MAX_HP
+	lda #0
+	sta KT_BOSS_DROP
+	lda _hud_dirty
+	ora #2
+	sta _hud_dirty
+@inited:
+
+	; Dynamic sandwich flanks when both twins are alive
+	lda _kt_hp
+	beq @no_flk
+	lda _kt_hp+1
+	beq @no_flk
+	lda _kt_x
+	cmp _kt_x+1
+	beq @flk_l
+	bcc @flk_l
+	lda _kt_flg
+	ora #KT_F_FLANK
+	sta _kt_flg
+	lda _kt_flg+1
+	and #($FF - KT_F_FLANK)
+	sta _kt_flg+1
+	jmp @no_flk
+@flk_l:
+	lda _kt_flg
+	and #($FF - KT_F_FLANK)
+	sta _kt_flg
+	lda _kt_flg+1
+	ora #KT_F_FLANK
+	sta _kt_flg+1
+@no_flk:
+
+	; Loop over both twins (w = 0..1)
+	lda #0
+	sta <_zp_i
+@wlp:
+	ldx <_zp_i
+	lda _kt_hp,x
+	bne @walive
+	lda #0
+	sta _kt_h,x
+	lda #22			; KT_DEFEATED
+	sta _kt_pose,x
+	jmp @wnext
+@walive:
+	lda _kt_inv,x
+	beq @noinv
+	dec _kt_inv,x
+@noinv:
+	lda _kt_st,x
+	sta <TEMP+0
+	lda _kt_flg,x
+	sta <TEMP+1
+	and #KT_F_ENRAGE
+	lsr a
+	lsr a
+	sta <TEMP+4		; enr (0/1)
+	lda _kt_x,x
+	sta <TEMP+2
+	lda _kt_tmr,x
+	sta <TEMP+3
+	lda <TEMP+2
+	clc
+	adc #16
+	cmp <_zp_subx
+	lda #0
+	bcc @wdlr
+	lda #1
+@wdlr:
+	sta <TEMP+5		; dl (1 if player left of twin)
+
+	lda <TEMP+0
+	beq @tr_1
+	jmp @n_flk
+@tr_1:
+	; --- KT_ST_FLANK (0) ---
+	lda #54
+	ldy <TEMP+4
+	beq @fgap
+	lda #40
+@fgap:
+	sta <TEMP+6
+	lda <TEMP+1
+	and #KT_F_FLANK
+	beq @ftgt_l
+	lda <_zp_subx
+	clc
+	adc <TEMP+6
+	bcs @fmax
+	cmp #204
+	bcc @fgot
+@fmax:
+	lda #204
+	jmp @fgot
+@ftgt_l:
+	lda <_zp_subx
+	sec
+	sbc <TEMP+6
+	bcc @fmin
+	cmp #12
+	bcs @fgot
+@fmin:
+	lda #12
+@fgot:
+	sta <_zp_sx		; tx
+	lda #2
+	clc
+	adc <TEMP+4
+	sta <_zp_sy		; spd (2 or 3)
+	lda <TEMP+2
+	clc
+	adc #16
+	clc
+	adc <_zp_sy
+	bcs @f_runl
+	cmp <_zp_sx
+	bcs @f_chk_l
+	; move right
+	lda <TEMP+2
+	clc
+	adc <_zp_sy
+	sta _kt_x,x
+	lda <TEMP+1
+	and #($FF - KT_F_DIR)
+	sta _kt_flg,x
+	jmp @f_runp
+@f_chk_l:
+	lda <TEMP+2
+	clc
+	adc #16
+	sec
+	sbc <_zp_sy
+	bcc @f_idle
+	cmp <_zp_sx
+	bcc @f_idle
+	beq @f_idle
+@f_runl:
+	lda <TEMP+2
+	sec
+	sbc <_zp_sy
+	sta _kt_x,x
+	lda <TEMP+1
+	ora #KT_F_DIR
+	sta _kt_flg,x
+@f_runp:
+	lda _frame_cnt
+	and #4
+	beq @r2
+	lda #1
+	jmp @rset
+@r2:
+	lda #2
+@rset:
+	sta _kt_pose,x
+	jmp @f_end
+@f_idle:
+	jsr kt_face_x
+	lda #0
+	sta _kt_pose,x
+@f_end:
+	lda #0
+	sta _kt_h,x
+	lda <TEMP+3
+	beq @do_pick
+	dec _kt_tmr,x
+	jmp @hit_plr
+@do_pick:
+	; Same-side sandwich check!
+	jsr kt_face_x
+	lda <TEMP+2
+	clc
+	adc #16
+	cmp <_zp_subx
+	lda #0
+	rol a
+	sta <_zp_sx		; side_self
+	txa
+	eor #1
+	tay
+	lda _kt_hp,y
+	beq @pk_norm
+	lda _kt_x,y
+	clc
+	adc #16
+	cmp <_zp_subx
+	lda #0
+	rol a
+	cmp <_zp_sx
+	bne @pk_norm
+	lda _frame_cnt
+	eor <_zp_i
+	and #1
+	beq @pk_sd
+	lda #7			; SLIDE cross-up!
+	jmp @pk_go
+@pk_sd:
+	lda #3			; SPIN_DASH cross-up!
+	jmp @pk_go
+@pk_norm:
+	lda _frame_cnt
+	clc
+	adc <_zp_i
+	adc KT_BOSS_DROP
+	inc KT_BOSS_DROP
+	and #7
+@pk_go:
+	tay
+	lda kt_pk_st,y
+	sta _kt_st,x
+	lda kt_pk_po,y
+	sta _kt_pose,x
+	lda kt_pk_tm,y
+	ldx <TEMP+4
+	beq @pk_tm
+	sec
+	sbc #4
+@pk_tm:
+	ldx <_zp_i
+	sta _kt_tmr,x
+	lda kt_pk_sp,y
+	beq @pk_nosp
+	clc
+	adc <TEMP+4
+	jsr kt_set_vx_x
+	jmp @pk_fx
+@pk_nosp:
+	cpy #2
+	bne @pk_zvx
+	lda #8
+	sta _kt_vy,x
+	lda _kt_x,x
+	cmp #112
+	lda #4
+	bcs @pk_jw
+	lda #$FC		; -4
+@pk_jw:
+	sta _kt_vx,x
+	jmp @pk_fx
+@pk_zvx:
+	lda #0
+	sta _kt_vx,x
+@pk_fx:
+	lda kt_pk_fx,y
+	beq @pk_done
+	jsr kt_sfx
+@pk_done:
+	jmp @hit_plr
+
+@n_flk:
+	cmp #KT_ST_WINDUP
+	bne @n_wu
+	jsr kt_face_x
+	lda <TEMP+3
+	beq @wu_go
+	dec _kt_tmr,x
+	jmp @hit_plr
+@wu_go:
+	lda #4
+	clc
+	adc <TEMP+4
+	jsr kt_set_vx_x
+	lda #KT_ST_SLASH
+	sta _kt_st,x
+	lda #7			; KT_SLASH
+	sta _kt_pose,x
+	lda #16
+	sta _kt_tmr,x
+	lda #3
+	jsr kt_sfx
+	jmp @hit_plr
+
+@n_wu:
+	cmp #KT_ST_SLASH
+	beq @do_dash
+	cmp #KT_ST_LOW_SWEEP
+	beq @do_dash
+	cmp #KT_ST_SLIDE
+	bne @n_dash
+@do_dash:
+	jsr kt_move_x
+	lda <TEMP+3
+	beq @d_end
+	dec _kt_tmr,x
+	jmp @hit_plr
+@d_end:
+	lda <TEMP+0
+	cmp #KT_ST_SLASH
+	bne @d_ret
+	lda <TEMP+4
+	beq @d_ret
+	; Enraged chains SLASH -> LOW_SWEEP!
+	lda #4
+	jsr kt_set_vx_x
+	lda #KT_ST_LOW_SWEEP
+	sta _kt_st,x
+	lda #8
+	sta _kt_pose,x
+	lda #18
+	sta _kt_tmr,x
+	lda #3
+	jsr kt_sfx
+	jmp @hit_plr
+@d_ret:
+	lda #KT_ST_FLANK
+	sta _kt_st,x
+	lda #20			; KT_RETREAT
+	sta _kt_pose,x
+	lda #24
+	sta _kt_tmr,x
+	jmp @hit_plr
+
+@n_dash:
+	cmp #KT_ST_WIND_TOSS
+	bne @n_wt
+	jsr kt_face_x
+	lda <TEMP+3
+	cmp #12
+	beq @wt_fire
+	ldy <TEMP+4
+	beq @wt_tick
+	cmp #4
+	bne @wt_tick
+@wt_fire:
+	lda <TEMP+2
+	ldy <TEMP+5
+	beq @wt_fr
+	clc
+	adc #2
+	jmp @wt_fx
+@wt_fr:
+	clc
+	adc #24
+@wt_fx:
+	sta <TEMP+6
+	lda <_zp_tmp
+	sec
+	sbc #22
+	sec
+	sbc _kt_h,x
+	sta <TEMP+7
+	lda <TEMP+5
+	beq @wt_vr
+	lda #($100 - 48)
+	jmp @wt_vo
+@wt_vr:
+	lda #48
+@wt_vo:
+	sta <_zp_sa
+	lda #1
+	jsr kt_spawn_proj
+	lda #3
+	jsr kt_sfx
+@wt_tick:
+	lda <TEMP+3
+	beq @wt_end
+	dec _kt_tmr,x
+	jmp @hit_plr
+@wt_end:
+	lda #KT_ST_FLANK
+	sta _kt_st,x
+	lda #0
+	sta _kt_pose,x
+	lda #26
+	sta _kt_tmr,x
+	jmp @hit_plr
+
+@n_wt:
+	cmp #KT_ST_SPIN_DASH
+	bne @n_sd
+	lda _frame_cnt
+	and #2
+	beq @sd2
+	lda #9
+	jmp @sdp
+@sd2:
+	lda #23
+@sdp:
+	sta _kt_pose,x
+	jsr kt_move_x
+	lda _kt_x,x
+	cmp #13
+	bcc @sd_wall
+	cmp #212
+	bcs @sd_wall
+	lda <TEMP+3
+	beq @sd_end
+	dec _kt_tmr,x
+	jmp @hit_plr
+@sd_wall:
+	lda #0
+	sta _kt_vx,x
+	lda #6
+	sta _shake_tmr
+	lda #KT_ST_DIZZY
+	sta _kt_st,x
+	lda #19			; KT_DIZZY
+	sta _kt_pose,x
+	lda #24
+	ldy <TEMP+4
+	beq @sd_dt
+	lda #12
+@sd_dt:
+	sta _kt_tmr,x
+	; Enraged wall-slam blasts a rebound whirlwind back across the floor!
+	lda <TEMP+4
+	beq @sd_nowh
+	jsr kt_whirl_prep
+	lda #46
+	ldy _kt_x,x
+	cpy #112
+	bcc @sd_wv
+	lda #($100 - 46)
+@sd_wv:
+	sta <_zp_sa
+	lda #2
+	jsr kt_spawn_proj
+@sd_nowh:
+	lda #19			; SFX_CLANG
+	jsr kt_sfx
+	jmp @hit_plr
+@sd_end:
+	lda #KT_ST_FLANK
+	sta _kt_st,x
+	lda #1
+	sta _kt_pose,x
+	lda #20
+	sta _kt_tmr,x
+	jmp @hit_plr
+
+@n_sd:
+	cmp #KT_ST_JUMP_WALL
+	bne @n_jw
+	lda #$FA		; -6
+	jsr kt_grav_x
+	jsr kt_move_x
+	lda _kt_vy,x
+	bmi @jw_f
+	lda #3			; KT_JUMP
+	jmp @jwp
+@jw_f:
+	lda #4			; KT_FALL
+@jwp:
+	sta _kt_pose,x
+	lda _kt_x,x
+	cmp #13
+	bcc @jw_wl
+	cmp #212
+	bcs @jw_wr
+	lda <TEMP+6
+	bpl @jw_air
+	lda #0
+	sta _kt_h,x
+	lda #KT_ST_LAND
+	sta _kt_st,x
+	lda #5
+	sta _kt_pose,x
+	lda #9
+	sta _kt_tmr,x
+	jmp @hit_plr
+@jw_air:
+	sta _kt_h,x
+	jmp @hit_plr
+@jw_wl:
+	lda <TEMP+1
+	and #($FF - KT_F_DIR)
+	sta _kt_flg,x
+	jmp @jw_cl
+@jw_wr:
+	lda <TEMP+1
+	ora #KT_F_DIR
+	sta _kt_flg,x
+@jw_cl:
+	lda #0
+	sta _kt_vx,x
+	sta _kt_vy,x
+	lda #KT_ST_WALL_CLING
+	sta _kt_st,x
+	lda #14			; KT_WALL_CLING
+	sta _kt_pose,x
+	lda #16
+	ldy <TEMP+4
+	beq @jw_ct
+	lda #10
+@jw_ct:
+	sta _kt_tmr,x
+	jmp @hit_plr
+
+@n_jw:
+	cmp #KT_ST_WALL_CLING
+	bne @n_wc
+	lda <TEMP+3
+	beq @wc_go
+	dec _kt_tmr,x
+	jmp @hit_plr
+@wc_go:
+	lda #KT_ST_WALL_KICK
+	sta _kt_st,x
+	lda #15			; KT_WALL_KICK
+	sta _kt_pose,x
+	lda #8
+	sta _kt_tmr,x
+	lda #1
+	jsr kt_sfx
+	jmp @hit_plr
+
+@n_wc:
+	cmp #KT_ST_WALL_KICK
+	bne @n_wk
+	lda <TEMP+3
+	beq @wk_go
+	dec _kt_tmr,x
+	jmp @hit_plr
+@wk_go:
+	lda _kt_x,x
+	cmp #112
+	lda #0
+	bcc @wk_d
+	lda #1
+@wk_d:
+	sta <TEMP+5
+	lda #4
+	clc
+	adc <TEMP+4
+	jsr kt_set_vx_x
+	lda #$FD		; -3
+	sta _kt_vy,x
+	lda <TEMP+1
+	and #($FF - KT_F_DIR)
+	ora <TEMP+5
+	sta _kt_flg,x
+	lda #KT_ST_AIR_DIVE
+	sta _kt_st,x
+	lda #10			; KT_AIR_DIVE
+	sta _kt_pose,x
+	lda #40
+	sta _kt_tmr,x
+	lda #3
+	jsr kt_sfx
+	jmp @hit_plr
+
+@n_wk:
+	cmp #KT_ST_AIR_DIVE
+	bne @n_ad
+	jsr kt_move_x
+	lda _kt_h,x
+	clc
+	adc _kt_vy,x
+	bmi @ad_lnd
+	beq @ad_lnd
+	sta _kt_h,x
+	jmp @hit_plr
+@ad_lnd:
+	lda #0
+	sta _kt_h,x
+	lda #4
+	sta _shake_tmr
+	lda <TEMP+4
+	beq @ad_nl
+	; Enraged emits twin left+right floor shockwave whirlwinds on dive landing!
+	jsr kt_whirl_prep
+	lda #($100 - 46)
+	sta <_zp_sa
+	lda #2
+	jsr kt_spawn_proj
+	lda #46
+	sta <_zp_sa
+	lda #2
+	jsr kt_spawn_proj
+@ad_nl:
+	lda #KT_ST_LAND
+	sta _kt_st,x
+	lda #5
+	sta _kt_pose,x
+	lda #9
+	sta _kt_tmr,x
+	jmp @hit_plr
+
+@n_ad:
+	; LAND, DODGE, GUARD, TAUNT, HURT, DIZZY
+	cmp #KT_ST_DODGE
+	beq @m_dh
+	cmp #KT_ST_HURT
+	bne @m_g
+@m_dh:
+	jsr kt_move_x
+@m_g:
+	lda <TEMP+0
+	cmp #KT_ST_DODGE
+	bne @m_drop
+	lda #$FB		; -5
+	jsr kt_grav_x
+	lda <TEMP+6
+	bpl @m_sh
+	lda #0
+@m_sh:
+	sta _kt_h,x
+	jmp @m_tm
+@m_drop:
+	lda _kt_h,x
+	cmp #4
+	bcc @m_z
+	sec
+	sbc #3
+	sta _kt_h,x
+	jmp @m_tm
+@m_z:
+	lda #0
+	sta _kt_h,x
+@m_tm:
+	lda <TEMP+3
+	beq @m_end
+	dec _kt_tmr,x
+	jmp @hit_plr
+@m_end:
+	lda #KT_ST_FLANK
+	sta _kt_st,x
+	lda #0
+	sta _kt_pose,x
+	lda #20
+	ldy <TEMP+4
+	beq @m_et
+	lda #10
+@m_et:
+	sta _kt_tmr,x
+
+	; --- Player stomp / contact vs this living twin ---
+@hit_plr:
+	ldx <_zp_i
+	lda _p_alive
+	bne @tr_2
+	jmp @wnext
+@tr_2:
+	lda ADV_BOSS_HP
+	bne @tr_3
+	jmp @wnext
+@tr_3:
+	lda _kt_x,x
+	sta <TEMP+2
+	lda <_zp_tmp
+	sec
+	sbc #32
+	sec
+	sbc _kt_h,x
+	sta <TEMP+6		; sy
+	; Overlap: p_px+12 >= sx+4 && p_px <= sx+28 && kpy+14 >= sy+4 && kpy <= sy+30
+	lda _p_px
+	clc
+	adc #8
+	cmp <TEMP+2
+	bcc @wnext
+	lda <TEMP+2
+	clc
+	adc #28
+	cmp _p_px
+	bcc @wnext
+	lda <_zp_suby
+	clc
+	adc #10
+	cmp <TEMP+6
+	bcc @wnext
+	lda <TEMP+6
+	clc
+	adc #30
+	cmp <_zp_suby
+	bcc @wnext
+	; Check stomp
+	lda _p_vy
+	bmi @chk_dmg
+	cmp #9
+	bcc @chk_dmg
+	lda <_zp_suby
+	clc
+	adc #14
+	sta <_zp_sx
+	lda <TEMP+6
+	clc
+	adc #16
+	cmp <_zp_sx
+	bcc @chk_dmg
+	lda _kt_inv,x
+	bne @chk_dmg
+	lda _kt_st,x
+	cmp #KT_ST_SPIN_DASH
+	beq @chk_dmg
+	lda #($100 - 48)
+	sta _p_vy
+	ldy #$FE		; -2
+	lda <TEMP+2
+	clc
+	adc #12
+	cmp _p_px
+	bcc @st_go
+	ldy #2
+@st_go:
+	lda #1
+	jsr kt_damage_x
+	jmp @wnext
+@chk_dmg:
+	lda _kt_st,x
+	cmp #KT_ST_DIZZY
+	beq @wnext
+	cmp #KT_ST_HURT
+	beq @wnext
+	lda #0
+	jsr _bank_hurt_player
+	ldx <_zp_i
+@wnext:
+	inc <_zp_i
+	lda <_zp_i
+	cmp #2
+	bcs @arrows
+	jmp @wlp
+
+	; --- Independent player arrow hits vs BOTH living twins ---
+@arrows:
+	lda #0
+	sta <TEMP+7
+@alp:
+	ldy <TEMP+7
+	lda _a_state,y
+	cmp #1			; ARROW_FLYING
+	beq @tr_4
+	jmp @anxt
+@tr_4:
+	lda _a_owner,y
+	beq @tr_5
+	jmp @anxt
+@tr_5:
+	tya
+	asl a
+	tay
+	lda _adv_ax,y
+	sec
+	sbc KT_BOSS_CAM_X
+	sta <_zp_sx		; ax
+	lda _adv_ax+1,y
+	sbc KT_BOSS_CAM_X+1
+	beq @tr_6
+	jmp @anxt
+@tr_6:
+	lda _adv_ay,y
+	sec
+	sbc ADV_CAM_Y
+	sta <_zp_sy		; ay
+	lda _adv_ay+1,y
+	sbc ADV_CAM_Y+1
+	beq @tr_7
+	jmp @anxt
+@tr_7:
+
+	ldx #0
+@awlp:
+	stx <_zp_i
+	lda _kt_hp,x
+	bne @tr_8
+	jmp @awnxt
+@tr_8:
+	lda _kt_x,x
+	sta <TEMP+2
+	lda <_zp_tmp
+	sec
+	sbc #32
+	sec
+	sbc _kt_h,x
+	sta <TEMP+6		; sy
+	; Overlap: ax+6 >= sx+2 && ax <= sx+30 && ay+6 >= sy+2 && ay <= sy+30
+	lda <_zp_sx
+	clc
+	adc #4
+	cmp <TEMP+2
+	bcs @tr_9
+	jmp @awnxt
+@tr_9:
+	lda <TEMP+2
+	clc
+	adc #30
+	cmp <_zp_sx
+	bcc @awnxt
+	lda <_zp_sy
+	clc
+	adc #4
+	cmp <TEMP+6
+	bcc @awnxt
+	lda <TEMP+6
+	clc
+	adc #30
+	cmp <_zp_sy
+	bcc @awnxt
+	; Hit! Check SPIN_DASH / GUARD deflect
+	ldy <TEMP+7
+	lda _kt_st,x
+	cmp #KT_ST_SPIN_DASH
+	beq @defl
+	cmp #KT_ST_GUARD
+	bne @take
+@defl:
+	lda _a_vx,y
+	eor #$FF
+	clc
+	adc #1
+	sta _a_vx,y
+	lda #($100 - 36)
+	sta _a_vy,y
+	lda #20
+	sta _a_age,y
+	lda #19
+	jsr kt_sfx
+	jmp @anxt
+@take:
+	lda _kt_inv,x
+	bne @anxt
+	ldx #$FE		; -2
+	lda _a_vx,y
+	bmi @tkv
+	ldx #2
+@tkv:
+	stx <_zp_sa
+	lda #1
+	ldx _a_kind,y
+	cpx #2			; ARR_BOMB
+	bne @tdmg
+	lda #2
+@tdmg:
+	sta <_zp_st
+	lda #2			; ARROW_STUCK
+	sta _a_state,y
+	lda #0
+	sta _a_vx,y
+	sta _a_vy,y
+	sta _a_age,y
+	sta _a_kind,y
+	ldx <_zp_i
+	ldy <_zp_sa
+	lda <_zp_st
+	jsr kt_damage_x
+	jmp @anxt
+@awnxt:
+	inx
+	cpx #2
+	beq @tr_10
+	jmp @awlp
+@tr_10:
+@anxt:
+	inc <TEMP+7
+	lda <TEMP+7
+	cmp #8
+	bcs @tr_11
+	jmp @alp
+@tr_11:
+
+	; Mirror primary living twin into adv.boss_*
+	ldx #0
+	lda _kt_hp
+	bne @mir
+	ldx #1
+@mir:
+	lda _kt_x,x
+	clc
+	adc KT_BOSS_CAM_X
+	sta ADV_BOSS_X
+	lda #0
+	adc KT_BOSS_CAM_X+1
+	sta ADV_BOSS_X+1
+	lda KT_FLOOR_Y
+	sec
+	sbc #32
+	sta ADV_BOSS_Y
+	lda KT_FLOOR_Y+1
+	sbc #0
+	sta ADV_BOSS_Y+1
+	lda ADV_BOSS_Y
+	sec
+	sbc _kt_h,x
+	sta ADV_BOSS_Y
+	lda ADV_BOSS_Y+1
+	sbc #0
+	sta ADV_BOSS_Y+1
+	lda _kt_inv,x
+	sta KT_BOSS_INV
+	lda _kt_flg,x
+	and #1
+	sta KT_BOSS_DIR
+	lda _kt_st,x
+	sta KT_BOSS_PHASE
+	lda _kt_tmr,x
+	sta KT_BOSS_TMR
+	rts
+
+
 _adv_geysers_b14:
 	lda <_zp_sa
 	cmp #$3C
@@ -13791,8 +15093,12 @@ _adv_geysers_b14:
 	jmp _adv_step_oni_b14
 @g_not_oni:
 	cmp #$5A
-	bne @g_norm
+	bne @g_not_yk
 	jmp _adv_yuki_danmaku_b14
+@g_not_yk:
+	cmp #$77
+	bne @g_norm
+	jmp _fast_kt_step_b11
 @g_norm:
 	jsr b14_init_globals
 	lda ADV_STAGE

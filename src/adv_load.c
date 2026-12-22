@@ -40,10 +40,10 @@ static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
     { BOSS_TSUCHIGUMO, 8,  104, 72,  -1, 1, 44, 0 },
     /* Stage 4 (Demon Spire, desert ruins): Tamamo-no-Mae 9-tailed fox (48x48) */
     { BOSS_TAMAMO,     10, 168, 152, -2, 0, 35, BOSS_F_GND | BOSS_F_YFLOOR },
-    /* Stage 5 (Frost Temple, snow & ice): Yuki-Onna floating bullet-hell ice spirit (48x48) */
+    /* Stage 5 (Frost Temple, snow & ice): Kamaitachi Twin Sickle-Weasels (48x48) */
+    { BOSS_KAMAITACHI, 10, 160, 152, -2, 0, 30, BOSS_F_GND | BOSS_F_YFLOOR },
+    /* Stage 6 (Sky Shrine, celestial clouds): Yuki-Onna floating bullet-hell ice spirit (48x48) */
     { BOSS_YUKIONNA,   12, 112, 34,  -1, 1, 32, BOSS_F_YFLOOR },
-    /* Stage 6 (Sky Shrine, celestial clouds): Raijin Thunder God (48x48) */
-    { BOSS_RAIJIN,     10, 160, 52,  -2, 0, 38, BOSS_F_YFLOOR },
     /* Stage 7 (Tiger Lair): Gashadokuro full-height Kraid-style giant skeleton */
     { BOSS_GASHADOKURO, 12, 160, 48,   0, 0, 18, 0 },
     /* Stage 8 (Crimson Keep): Yamata-no-Orochi full-screen 8-headed hydra in BG */
@@ -52,8 +52,8 @@ static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
     { BOSS_NUREONNA,   12, 164, 72,   0, 0, 28, BOSS_F_YFLOOR },
     /* Stage 10 (Ember Dunes, volcanic cavern): Ushi-oni Armored Ox-Spider (48x48) */
     { BOSS_USHIONI,    12, 168, 152, -1, 0, 36, BOSS_F_GND | BOSS_F_YFLOOR },
-    /* Stage 11 (Winter Palace, snow & ice): Kamaitachi Twin Sickle-Weasels (48x48) */
-    { BOSS_KAMAITACHI, 12, 160, 152, -2, 0, 30, BOSS_F_GND | BOSS_F_YFLOOR },
+    /* Stage 11 (Cloud Palace, paradise clouds): Raijin Thunder God (48x48) */
+    { BOSS_RAIJIN,     12, 160, 52,  -2, 0, 38, BOSS_F_YFLOOR },
     /* Stage 12 (Sky Ascent, summit finale): Otakemaru Demon Emperor (48x48 Final Boss!) */
     { BOSS_OTAKEMARU,  14, 152, 48,  -2, 0, 30, BOSS_F_YFLOOR }
 };

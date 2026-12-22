@@ -842,7 +842,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                            ay >= adv.boss_y + 2 && ay <= adv.boss_y + 46) {
                     /* Invulnerable states: Nure-onna hidden, Kamaitachi tornado core, Otakemaru dark vortex */
                     if ((adv.boss_type == BOSS_NUREONNA && adv.boss_phase == 0) ||
-                        (adv.boss_type == BOSS_KAMAITACHI && adv.boss_phase == 2 && adv.boss_tmr <= 32) ||
+                        (adv.boss_type == BOSS_KAMAITACHI) ||
                         (adv.boss_type == BOSS_OTAKEMARU && adv.boss_phase == 2)) {
                         /* pass through or ignore while invulnerable */
                     } else if (adv.boss_type == BOSS_USHIONI && adv.boss_phase < 2 &&

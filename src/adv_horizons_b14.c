@@ -310,7 +310,7 @@ static void oni_proj_b14(unsigned int sx, unsigned int sy) {
 /* Blue Ice Oni miniboss (EN_ONI = 7) BOSS_ONI-style AI in BANK14 (2.9KB free, zero BSS,
    30Hz step for zero lag!): stalks player, alternates Club Smash ground shockwave and
    High Jump-Slam (exact symmetric parabola -> lands on floor_y + 2 diagonal rising shots). */
-/* Touhou-style Bullet-Hell Danmaku AI for Stage 5 Boss Yuki-Onna (BANK14, 0 BSS!).
+/* Touhou-style Bullet-Hell Danmaku AI for Stage 6 Boss Yuki-Onna (BANK14, 0 BSS!).
    Uses 32-slot pool in idle adv_attrs ($7A00..$7AFF) via ASM fast_yuki_emit_b14.
    Slow serene hover + 4 cycling geometric spell-card patterns filling the screen! */
 extern void fast_yuki_emit_b14(void);

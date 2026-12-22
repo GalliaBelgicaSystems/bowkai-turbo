@@ -1,4 +1,4 @@
--- Regression check: Stage 6-1/6-2 Drill/Prism puzzles, 4-saw elevator shaft, and Raijin boss lock.
+-- Regression check: Stage 6-1/6-2 Drill/Prism puzzles, 4-saw elevator shaft, and Yuki-Onna boss lock.
 -- Run from repo root:
 --   HOME=/tmp/fceux-home QT_QPA_PLATFORM=xcb SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 \
 --     xvfb-run -a fceux --sound 0 --loadlua tools/bench/verify_stage6.lua build/Bowkai.nes
@@ -141,15 +141,15 @@ end
 check(tile_at(46, 38) == 0, "6-2 Tier 2 Prism Bank-Shot MUST open Permanent Door D (46,38)!")
 log("PASS 6-2 Tier 2: Prism Bank-Shot permanently opened Door D!")
 
--- 6. Stage 6-2 Boss: Raijin Open-Sky Altar
+-- 6. Stage 6-2 Boss: Yuki-Onna Open-Sky Altar
 for f=1,160 do
   wr16(ADV_PX, 624); wr16(ADV_PY, 200); memory.writebyte(P_INVULN, 240)
   emu.frameadvance()
   if memory.readbyte(ADV_BOSS_LOCK) == 1 and memory.readbyte(ADV_BOSS_ACT) == 1 and f > 45 then break end
 end
-check(memory.readbyte(ADV_BOSS_LOCK) == 1 and memory.readbyte(ADV_BOSS_ACT) == 1, "Raijin boss lock did not trigger!")
-check(memory.readbyte(ADV_BOSS_TYPE) == 14, "Expected BOSS_RAIJIN (14), got " .. memory.readbyte(ADV_BOSS_TYPE))
-log("PASS 6-2 Boss: Raijin locked and active in open-sky Altar!")
+check(memory.readbyte(ADV_BOSS_LOCK) == 1 and memory.readbyte(ADV_BOSS_ACT) == 1, "Yuki-Onna boss lock did not trigger!")
+check(memory.readbyte(ADV_BOSS_TYPE) == 8, "Expected BOSS_YUKIONNA (8), got " .. memory.readbyte(ADV_BOSS_TYPE))
+log("PASS 6-2 Boss: Yuki-Onna locked and active in open-sky Altar!")
 
 log("STAGE6_ALL_PASS")
 LOG:close()

@@ -293,20 +293,17 @@ static void adv_skin_ice_b12(unsigned char flags) {
                 } else if (cls == 8) {
                     if (t != TILE_PORTAL) adv_b13_mask |= 1;
                     lt = t;
-                    if ((is_simple || ((is_ice || is_hell || is_para) && !b12_tall)) && t == TILE_PORTAL) {
+                    if ((is_simple || is_ice || is_hell || is_para) && t == TILE_PORTAL) {
                         if (!adv.boss_x) {
                             adv.boss_x = (unsigned int)b12_c << 3;
                             adv.boss_y = ((unsigned int)b12_rw << 3) + ARENA_Y_TOP;
+                            if (b12_tall && (unsigned char)(b12_rw + 1) < rows && (unsigned char)(b12_c + 1) < skin_cols) {
+                                if (!b12_rp[b12_c + 1])    b12_rp[b12_c + 1] = TILE_PORTAL;
+                                if (!b12_rp_dn[b12_c])     b12_rp_dn[b12_c] = TILE_PORTAL;
+                                if (!b12_rp_dn[b12_c + 1]) b12_rp_dn[b12_c + 1] = TILE_PORTAL;
+                            }
                         }
-                        pal = (is_hell || is_para) ? 4 : 0; /* Seamless backdrop behind 4-sprite OAM spinning vortex! */
-                    } else if (b12_tall && t == TILE_PORTAL) {
-                        /* Tall Zone-0 RLE places a single 'O' at floor-2; expand to a 2x2 floor-flush glowing portal! */
-                        if ((unsigned char)(b12_rw + 1) < rows && (unsigned char)(b12_c + 1) < skin_cols && !b12_rp_dn[b12_c]) {
-                            b12_rp[b12_c + 1] = TILE_PORTAL;
-                            b12_rp_dn[b12_c] = TILE_PORTAL;
-                            b12_rp_dn[b12_c + 1] = TILE_PORTAL;
-                        }
-                        pal = 4; /* Bright Pal 1 glow on Ice/Hell/Paradise tall stages */
+                        pal = (is_hell || is_para) ? 4 : 0; /* Sparkle backdrop behind 4-sprite OAM spinning vortex */
                     } else if ((is_simple || is_ice || is_hell || is_para) &&
                                (t == TILE_SPRING || t == TILE_RAW_SPR_R || t == TILE_RAW_SPR_L)) {
                         if (is_ice && t == TILE_SPRING && (unsigned char)(b12_rw + 1) < rows && !b12_rp_dn[b12_c]) {

@@ -121,6 +121,13 @@ def patch_chr_bytes(chr_mut):
     # Thrust: R3 local 0x2C..0x2F ($6C..$6F) -> R5 local 0x28..0x2B ($E8..$EB)
     chr_mut[skel_r5_dst + 0x28 * 16 : skel_r5_dst + 0x2C * 16] = chr_mut[skel_r3_src + 0x2C * 16 : skel_r3_src + 0x30 * 16]
 
+    # 5) Pack the 4 swirling Portal Vortex OAM tiles ($EC..$EF) from Bank 58 (0xE6..0xE9)
+    #    into R5_ADV_ICE_ONI (250) and R5_ADV_ICE_SKEL (251), matching R5 bank 252.
+    vtx_src = 58 * 4096 + 0xE6 * 16
+    if any(chr_mut[vtx_src : vtx_src + 64]):
+        chr_mut[r5_dst + 0x2C * 16 : r5_dst + 0x30 * 16] = chr_mut[vtx_src : vtx_src + 64]
+        chr_mut[skel_r5_dst + 0x2C * 16 : skel_r5_dst + 0x30 * 16] = chr_mut[vtx_src : vtx_src + 64]
+
     return luts
 
 

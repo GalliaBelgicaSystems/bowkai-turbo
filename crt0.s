@@ -13208,32 +13208,42 @@ _fast_b13_portal_oam:
 	lda ADV_BOSS_X
 	ora ADV_BOSS_X+1
 	beq @po_ret
-	lda ADV_ROWS
-	cmp #27
-	bcs @po_ret
 	lda <_spr_idx
 	cmp #237
 	bcs @po_ret
-	; Check boss_x - cam_x in [0..255] (or boss_x + 16 > cam_x && boss_x < cam_x + 256)
+	; Check boss_x - cam_x in [0..247] (avoids right-half 8-bit wrap at x>=248)
 	lda ADV_BOSS_X
 	sec
 	sbc ADV_CAM_X
 	sta <_zp_sx
 	lda ADV_BOSS_X+1
 	sbc ADV_CAM_X+1
-	beq @po_vis
-	cmp #$FF
 	bne @po_ret
 	lda <_zp_sx
-	cmp #$F1                ; boss_x + 16 > cam_x => diff >= -15 ($F1)
-	bcs @po_vis
-@po_ret:
-	rts
-@po_vis:
+	cmp #248
+	bcs @po_ret
+	; Check (boss_y - 1) - cam_y in [0..223] (tall stages scroll Y!)
 	lda ADV_BOSS_Y
 	sec
 	sbc #1
 	sta <_zp_sy
+	lda ADV_BOSS_Y+1
+	sbc #0
+	sta <TEMP+0
+	lda <_zp_sy
+	sec
+	sbc ADV_CAM_Y
+	sta <_zp_sy
+	lda <TEMP+0
+	sbc ADV_CAM_Y+1
+	bne @po_ret
+	lda <_zp_sy
+	cmp #224
+	bcs @po_ret
+	bcc @po_vis
+@po_ret:
+	rts
+@po_vis:
 	lda _frame_cnt
 	lsr a
 	lsr a

@@ -328,7 +328,7 @@ void adv_load_stage_b2(unsigned char stage) {
             }
         }
         set_chr0_b2(c);
-        if (adv_custom_chr && adv.rows <= 26) {
+        if (adv_custom_chr && (adv.rows <= 26 || adv.has_portal)) {
             if (!adv_boss_rush || adv.has_portal) {
                 *(volatile unsigned char *)0x8000 = 5;
                 *(volatile unsigned char *)0x8001 = 252;

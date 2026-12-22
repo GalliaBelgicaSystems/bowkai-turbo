@@ -26,7 +26,7 @@ static const unsigned char b12_qval[16] = {
     0x03, 0x0C, 0x30, 0xC0
 };
 
-#define B12_IS_ICE_GND(x) (((x) >= 0x60 && (x) <= 0x67) || (x) == TILE_ICE)
+#define B12_IS_ICE_GND(x) (((x) >= 0x60 && (x) <= 0x67) || (x) == TILE_ICE || ((x) >= 0xB4 && (x) <= 0xBD))
 #define B12_SET_ROW_AP(rw) do { \
     b12_sr = (unsigned char)((rw) + ARENA_ROW_OFF); \
     if (b12_tall) { while (b12_sr >= 30) b12_sr = (unsigned char)(b12_sr - 30); } \
@@ -156,11 +156,14 @@ static void adv_skin_ice_b12(unsigned char flags) {
             if (!(b12_c & 31)) audio_pump_fixed();
             t = b12_rp[b12_c];
             if (!t) { lt = 0; lpal = 0xFF; continue; }
-            if (t == TILE_TARGET || t == TILE_GATE) {
-                b12_rp[b12_c] = (t == TILE_TARGET) ? TILE_DRILL_SW : TILE_DRILL_DOOR;
+            if (t == TILE_TARGET || t == TILE_GATE || t == TILE_GATE_OPEN || t == TILE_CRUMBLE_SHK) {
+                b12_rp[b12_c] = (t == TILE_TARGET) ? TILE_DRILL_SW
+                              : (t == TILE_GATE) ? TILE_DRILL_DOOR
+                              : (t == TILE_GATE_OPEN) ? TILE_TIMED_DOOR : TILE_PRISM_SW;
                 adv_b13_mask |= 1;
                 lt = b12_rp[b12_c];
-                pal = is_para ? 4 : 12; /* Pal 3 vermilion/gold (or Pal 1 gold in Paradise) */
+                pal = (t == TILE_CRUMBLE_SHK) ? (is_ice ? 12 : 4)
+                    : (is_para ? 4 : is_ice ? 8 : 12);
                 B12_PUT_AP(b12_c, pal);
                 lpal = pal;
                 continue;
@@ -178,9 +181,11 @@ static void adv_skin_ice_b12(unsigned char flags) {
                         lt = 0x60;
                         pal = 8;
                     } else if (is_ice || is_hell || is_para) {
-                        /* 16x16 crystal ice (B51), magma obsidian (B52), or gilded white marble (B53), Pal 1 */
-                        b12_rp[b12_c] = (b12_rw & 1) ? ((b12_c & 1) ? 0x67 : 0x66)
-                                                     : ((b12_c & 1) ? 0x65 : 0x64);
+                        /* 16x16 crystal ice (B51), magma obsidian (B52), or gilded white marble (B53), Pal 1.
+                           Tall Ice aligns 2x2 cubes to odd rows so snow/ice-top blocks & ground_2 meet seamlessly! */
+                        b12_rp[b12_c] = ((b12_rw ^ (is_ice && b12_tall ? 1 : 0)) & 1)
+                                        ? ((b12_c & 1) ? 0x67 : 0x66)
+                                        : ((b12_c & 1) ? 0x65 : 0x64);
                         lt = 0x64;
                         pal = 4;
                         if (b12_c & 1) {
@@ -227,8 +232,8 @@ static void adv_skin_ice_b12(unsigned char flags) {
                     b12_rp[b12_c] = (unsigned char)(0x6D + b12_t0);
                     lt = b12_rp[b12_c];
                     pal = is_ice ? 12 : (is_simple ? 8 : (is_para ? 4 : 0));
-                    if (!is_simple && (unsigned char)(b12_rw + 1) < rows && !b12_rp_dn[b12_c]) {
-                        if ((!is_ice && !is_hell && !is_para) || !odd_sr || (unsigned char)(b12_rw + 2) >= rows || !*(b12_rp_dn + b12_stride + b12_c)) {
+                    if (!is_simple && !is_ice && (unsigned char)(b12_rw + 1) < rows && !b12_rp_dn[b12_c]) {
+                        if ((!is_hell && !is_para) || !odd_sr || (unsigned char)(b12_rw + 2) >= rows || !*(b12_rp_dn + b12_stride + b12_c)) {
                             b12_rp_dn[b12_c] = (unsigned char)(0xAE + b12_t0);
                             b12_set_attr_rc((unsigned char)(b12_rw + 1), b12_c, pal);
                         }
@@ -251,36 +256,54 @@ static void adv_skin_ice_b12(unsigned char flags) {
                         b12_rp[b12_c] = (b12_c & 1) ? 0x84 : 0x83;
                         lt = 0x83;
                         pal = 4;
+                    } else if (!is_simple && (unsigned char)(b12_rw + 1) < rows && b12_rp_dn[b12_c] == TILE_SPIKE_UP) {
+                        /* 2-tile-tall 8x16 floor spike across Ice/Hell/Paradise: upper razor tip 0x87 */
+                        b12_rp[b12_c] = 0x87;
+                        lt = 0x87;
+                        pal = is_ice ? 8 : (is_hell ? 4 : 0);
+                    } else if (!is_simple && b12_rw > 0 && b12_rp_up[b12_c] == 0x87) {
+                        /* 2-tile-tall 8x16 floor spike across Ice/Hell/Paradise: lower faceted base 0x8A */
+                        b12_rp[b12_c] = 0x8A;
+                        lt = 0x8A;
+                        pal = is_ice ? 8 : (is_hell ? 4 : 0);
                     } else {
                         b12_rp[b12_c] = 0x8B;
                         lt = 0x8B;
-                        pal = is_simple ? 0 : 4;
+                        pal = is_ice ? 8 : (is_hell ? 4 : 0);
                     }
                 } else if (cls == 6) {
-                    b12_rp[b12_c] = 0x8C;
-                    adv_b13_mask |= 0x80;
-                    lt = 0x8C;
-                    pal = is_simple ? 0 : 4;
+                    if (!is_simple && (unsigned char)(b12_rw + 1) < rows &&
+                        (b12_rp_dn[b12_c] == TILE_SPIKE_DN || b12_rp_dn[b12_c] == TILE_ICICLE_DN)) {
+                        /* 2-tile-tall 8x16 static ceiling spike across Ice/Hell/Paradise: upper base 0x88 */
+                        b12_rp[b12_c] = 0x88;
+                        lt = 0x88;
+                    } else if (!is_simple && b12_rw > 0 && b12_rp_up[b12_c] == 0x88) {
+                        /* 2-tile-tall 8x16 static ceiling spike across Ice/Hell/Paradise: lower razor tip 0x89 */
+                        b12_rp[b12_c] = 0x89;
+                        lt = 0x89;
+                    } else {
+                        b12_rp[b12_c] = 0x8C;
+                        adv_b13_mask |= 0x80;
+                        lt = 0x8C;
+                    }
+                    pal = is_ice ? 8 : (is_hell ? 4 : 0);
                 } else if (cls == 7) {
                     lt = t;
-                    pal = is_simple ? 0 : 4;
+                    pal = is_ice ? 8 : (is_hell ? 4 : 0);
                 } else if (cls == 8) {
                     if (t != TILE_PORTAL) adv_b13_mask |= 1;
                     lt = t;
-                    if ((is_simple || ((is_ice || is_hell || is_para) && !b12_tall)) && t == TILE_PORTAL) {
+                    if ((is_simple || is_ice || is_hell || is_para) && t == TILE_PORTAL) {
                         if (!adv.boss_x) {
                             adv.boss_x = (unsigned int)b12_c << 3;
                             adv.boss_y = ((unsigned int)b12_rw << 3) + ARENA_Y_TOP;
+                            if (b12_tall && (unsigned char)(b12_rw + 1) < rows && (unsigned char)(b12_c + 1) < skin_cols) {
+                                if (!b12_rp[b12_c + 1])    b12_rp[b12_c + 1] = TILE_PORTAL;
+                                if (!b12_rp_dn[b12_c])     b12_rp_dn[b12_c] = TILE_PORTAL;
+                                if (!b12_rp_dn[b12_c + 1]) b12_rp_dn[b12_c + 1] = TILE_PORTAL;
+                            }
                         }
-                        pal = (is_hell || is_para) ? 4 : 0; /* Seamless backdrop behind 4-sprite OAM spinning vortex! */
-                    } else if (b12_tall && t == TILE_PORTAL) {
-                        /* Tall Zone-0 RLE places a single 'O' at floor-2; expand to a 2x2 floor-flush glowing portal! */
-                        if ((unsigned char)(b12_rw + 1) < rows && (unsigned char)(b12_c + 1) < skin_cols && !b12_rp_dn[b12_c]) {
-                            b12_rp[b12_c + 1] = TILE_PORTAL;
-                            b12_rp_dn[b12_c] = TILE_PORTAL;
-                            b12_rp_dn[b12_c + 1] = TILE_PORTAL;
-                        }
-                        pal = 4; /* Bright Pal 1 glow on Ice/Hell/Paradise tall stages */
+                        pal = (is_hell || is_para) ? 4 : 0; /* Sparkle backdrop behind 4-sprite OAM spinning vortex */
                     } else if ((is_simple || is_ice || is_hell || is_para) &&
                                (t == TILE_SPRING || t == TILE_RAW_SPR_R || t == TILE_RAW_SPR_L)) {
                         if (is_ice && t == TILE_SPRING && (unsigned char)(b12_rw + 1) < rows && !b12_rp_dn[b12_c]) {
@@ -294,7 +317,7 @@ static void adv_skin_ice_b12(unsigned char flags) {
                                 lt = TILE_RAW_SPR_R;
                             }
                         }
-                        pal = is_para ? 8 : 12; /* Pal 2 Golden Spring in Paradise; Pal 3 in Simple/Ice/Hell */
+                        pal = (is_para || is_ice) ? 8 : 12; /* Pal 2 Crimson Famicom Spring on Ice / Golden on Paradise; Pal 3 elsewhere */
                     } else if (is_para) {
                         pal = 4; /* Pal 1: Golden-White Crystal Ice, Cloud-Gold Crumble & Portal (ZERO terrain bleeds!) */
                     } else if (is_ice || is_hell) {
@@ -556,7 +579,28 @@ void adv_apply_custom_stamps_b12(void) {
             b12_px = adv_cst_stream[b12_off++];
             b12_py = adv_cst_stream[b12_off++];
             b12_fl = adv_cst_stream[b12_off++];
-            if (b12_op & 0x80) {
+            if (b12_op == 0x80) {
+                /* 2D tiled 2x2 rect: [0x80, x0, y0, fl, w_pairs, h_rows, t00, t01, t10, t11] */
+                b12_c   = b12_px;
+                b12_lim = adv_cst_stream[b12_off++];
+                b12_rw  = adv_cst_stream[b12_off++];
+                b12_t0  = adv_cst_stream[b12_off++];
+                b12_t1  = adv_cst_stream[b12_off++];
+                b12_sr  = adv_cst_stream[b12_off++];
+                b12_aq  = adv_cst_stream[b12_off++];
+                for (b12_dy = 0; b12_dy < b12_rw; b12_dy++) {
+                    b12_px = b12_c;
+                    b12_q  = (b12_dy & 1) ? b12_sr : b12_t0;
+                    b12_i  = (b12_dy & 1) ? b12_aq : b12_t1;
+                    for (b12_dx = 0; b12_dx < b12_lim; b12_dx++) {
+                        adv_cst_put_b12(b12_q);
+                        b12_px++;
+                        adv_cst_put_b12(b12_i);
+                        b12_px++;
+                    }
+                    b12_py++;
+                }
+            } else if (b12_op & 0x80) {
                 b12_cnt = (unsigned int)(b12_op & 0x7F);
                 b12_t0 = adv_cst_stream[b12_off++];
                 b12_t1 = adv_cst_stream[b12_off++];
@@ -579,22 +623,9 @@ void adv_apply_custom_stamps_b12(void) {
     zp_tmp = (unsigned char)(adv_skin_ov[slot] & 2);
 }
 
-/* ==========================================================================
-   Title Screen Nametable Renderer + Animated 3-Variant Lightning Engine
-   Lives in BANK12 (plenty of ROM headroom) and reuses b12_* BSS scratch so
-   WRAM/BSS layout stays identical.
-   ========================================================================== */
+/* Title Screen Nametable Renderer (BANK12; lightning animation split to BANK6 for headroom) */
+#define TITLE_ART_ONLY
 #include "title_screen_data.h"
-
-#define TL_TMR  b12_c
-#define TL_WAIT b12_rw
-#define TL_BOLT b12_lim
-#define TL_X    b12_dx
-#define TL_FLIP b12_fl
-#define TL_LAST b12_sr
-
-/* Curated storm sky strike columns flanking BOWKAI TURBO, moon, and castle */
-static const unsigned char title_bolt_xs[6] = { 8, 192, 24, 204, 16, 180 };
 
 static void b12_put_str(unsigned char x, unsigned char y, const char *s) {
     vram_adr(NTADR_A(x, y));
@@ -607,11 +638,11 @@ void draw_title_screen_b12(void) {
     MMC1_SET_CHR0(TITLE_CHR0_BANK);
     mmc1_set_chr1(19);
     pal_bg(title_bg_pal);
-    pal_col(30, 0x28); /* Bright electric yellow-gold for P4 & lightning bolts */
+    pal_col(30, 0x28);
 
     vram_adr(NAMETABLE_A);
-    vram_write(title_art_map, 448); /* Rows 0..13: full pixel-art BOWKAI TURBO scene */
-    vram_fill(TILE_EMPTY, 512);     /* Rows 14..29: night sky foreground */
+    vram_write(title_art_map, 448);
+    vram_fill(TILE_EMPTY, 512);
 
     b12_put_str(9, 14, "ADVENTURE MODE");
     b12_put_str(9, 16, "MULTIPLAYER");
@@ -619,7 +650,6 @@ void draw_title_screen_b12(void) {
     vram_adr(NTADR_A(7, (unsigned char)(14 + (title_sel << 1))));
     vram_put(TILE_CURSOR);
 
-    /* Moonlit night ground ledge for the 4 fighting archers (row 25, y=200) */
     vram_adr(NTADR_A(0, 25));
     vram_fill(TITLE_GROUND_TILE, 32);
 
@@ -627,83 +657,10 @@ void draw_title_screen_b12(void) {
 
     vram_adr(0x23C0);
     vram_write(title_art_attr, 32);
-    vram_fill(0xFF, 32); /* Rows 16..29: Pal 3 (white text, gold cursor, moonlit ledge) */
+    vram_fill(0xFF, 32);
 
-    TL_TMR = 0;
-    TL_WAIT = 24;
-    TL_BOLT = 0;
-    TL_LAST = 0;
-}
-
-void step_title_lightning_b12(void) {
-    unsigned char fi, sky, cnt, tile, attr, xy, tc, tr, sx;
-    unsigned int off;
-
-    if (!TL_TMR) {
-        if (TL_WAIT) {
-            TL_WAIT--;
-        } else {
-            b12_i = rand8();
-            TL_BOLT = (unsigned char)(TL_BOLT + 1 + (b12_i & 1));
-            if (TL_BOLT >= 3) TL_BOLT = (unsigned char)(TL_BOLT - 3);
-            b12_op = (unsigned char)((TL_LAST + 1 + ((b12_i >> 2) & 3)) % 6);
-            TL_LAST = b12_op;
-            TL_X = title_bolt_xs[b12_op];
-            TL_FLIP = (b12_op & 1) ? OAM_FLIP_H : 0;
-            TL_TMR = 18;
-        }
-        oam_hide_rest(spr_idx);
-        return;
-    }
-
-    if (TL_TMR >= 15) {
-        fi = 0;
-        sky = 0x0C;
-    } else if (TL_TMR >= 11) {
-        fi = 1;
-        sky = (TL_TMR <= 12) ? 0x11 : 0x0C;
-    } else if (TL_TMR >= 5) {
-        fi = 2;
-        sky = (TL_TMR >= 8 || TL_TMR == 6) ? 0x2C : 0x11;
-    } else {
-        fi = 3;
-        sky = 0x0C;
-    }
-    pal_col(9, sky);
-    pal_col(13, sky);
-
-    /* Map this bolt's 2KB sprite bank into MMC3 R4+R5 ($1800-$1FFF -> tiles 0x80..0xFF) */
-    b12_t0 = (unsigned char)(TITLE_BOLT_R4_BASE + (TL_BOLT << 1));
-    *(volatile unsigned char *)0x8000 = 4;
-    *(volatile unsigned char *)0x8001 = b12_t0;
-    *(volatile unsigned char *)0x8000 = 5;
-    *(volatile unsigned char *)0x8001 = (unsigned char)(b12_t0 + 1);
-
-    b12_t1 = (unsigned char)((TL_BOLT << 2) | fi);
-    off = title_bolt_off[b12_t1];
-    cnt = title_bolt_cnt[b12_t1];
-    tile = title_bolt_tile0[b12_t1];
-    attr = (unsigned char)(OAM_BEHIND | 3 | TL_FLIP);
-
-    while (cnt--) {
-        if (spr_idx >= 248) break;
-        xy = title_bolt_xy[off++];
-        tc = (unsigned char)(xy & 0x0F);
-        tr = (unsigned char)(xy >> 4);
-        sx = (unsigned char)(TL_X + ((TL_FLIP ? (unsigned char)(5 - tc) : tc) << 3));
-        OAM_BUF[spr_idx + 0] = (unsigned char)(tr << 3);
-        OAM_BUF[spr_idx + 1] = tile++;
-        OAM_BUF[spr_idx + 2] = attr;
-        OAM_BUF[spr_idx + 3] = sx;
-        spr_idx = (unsigned char)(spr_idx + 4);
-    }
-    oam_hide_rest(spr_idx);
-
-    TL_TMR--;
-    if (!TL_TMR) {
-        pal_col(9, 0x0C);
-        pal_col(13, 0x0C);
-        b12_i = rand8();
-        TL_WAIT = ((b12_i & 7) == 0) ? 16 : (unsigned char)(52 + (b12_i & 63));
-    }
+    arena_map[0] = 0;
+    arena_map[1] = 24;
+    arena_map[2] = 0;
+    arena_map[5] = 0;
 }

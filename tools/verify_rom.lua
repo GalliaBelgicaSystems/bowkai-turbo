@@ -2551,7 +2551,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 4 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 5 (FROST TEMPLE) with HP=3")
 
-check(run_boss_defeat(186, 8, 252, false, true), "Expected Boss 5 (Yuki-Onna in Frost Temple) defeated -> Stage 6 (SKY SHRINE)")
+check(run_boss_defeat(186, 16, 96, false, nil, true), "Expected Boss 5 (Kamaitachi in Frost Temple) defeated -> Stage 6 (SKY SHRINE)")
 for _ = 1, 360 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 5 then break end
     step_n(1)
@@ -2559,7 +2559,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 5 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 6 (SKY SHRINE) with HP=3")
 
-check(run_boss_defeat(186, 14, 128, false, nil, true), "Expected Boss 6 (Raijin) defeated -> Stage 7 (TIGER LAIR)")
+check(run_boss_defeat(186, 8, 96, false, nil, true), "Expected Boss 6 (Yuki-Onna) defeated -> Stage 7 (TIGER LAIR)")
 for _ = 1, 360 do
     if memory.readbyte(ADDR_STATE) == STATE_PLAY and memory.readbyte(ADV_BASE + OFF_STAGE) == 6 then break end
     step_n(1)
@@ -2687,7 +2687,7 @@ end
 check(memory.readbyte(ADV_BASE + OFF_STAGE) == 10 and memory.readbyte(ADV_BASE + OFF_HP) == 3,
     "Expected transition to Stage 11 (WINTER PALACE) with HP=3")
 
-local adv_victory = run_boss_defeat(186, 16, 96, true, nil, true)
+local adv_victory = run_boss_defeat(186, 14, 96, true, nil, true)
 if not adv_victory then
     for _ = 1, 60 do
         if memory.readbyte(ADDR_STATE) == STATE_MATCH_END then adv_victory = true; break end
@@ -3020,8 +3020,8 @@ local function test_boss_rush()
     -- Chain through ALL 11 campaign bosses (0..10) -> ADVENTURE CLEAR!
     local expected_types = {
         [0] = 0,  [1] = 10, [2] = 9,  [3] = 3,
-        [4] = 8,  [5] = 14, [6] = 11, [7] = 12,
-        [8] = 13, [9] = 15, [10] = 16
+        [4] = 16, [5] = 8,  [6] = 11, [7] = 12,
+        [8] = 13, [9] = 15, [10] = 14
     }
     for stg = 0, 9 do
         memory.writebyte(ADV_BASE + OFF_BOSS_HP, 0)

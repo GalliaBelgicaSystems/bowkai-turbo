@@ -39,15 +39,21 @@ static const unsigned char * const u_rle_tbl[B4_LO_CNT] = {
 extern const unsigned char adv_b4_cols[B4_LO_CNT];
 extern const unsigned char adv_b4_rows[B4_LO_CNT];
 extern const unsigned char adv_b4_boss_col[B4_LO_CNT];
+extern const unsigned char adv_b4_boss_flr[B4_LO_CNT];
 extern const unsigned int  adv_b4_chk_x[B4_LO_CNT];
 extern const unsigned int  adv_b4_chk_y[B4_LO_CNT];
 extern const unsigned int  adv_b4_chk2_x[B4_LO_CNT];
 extern const unsigned int  adv_b4_chk2_y[B4_LO_CNT];
 extern const unsigned int  adv_b4_chk3_x[B4_LO_CNT];
 extern const unsigned int  adv_b4_chk3_y[B4_LO_CNT];
+extern const unsigned char adv_b4_sp_x[B4_LO_CNT];
+extern const unsigned char adv_b4_sp_y[B4_LO_CNT];
 extern const AdvEnDef * const adv_b4_en[B4_LO_CNT];
+extern const unsigned char adv_b4_en_cnt[B4_LO_CNT];
 extern const AdvEnDef * const adv_b4_haz[B4_LO_CNT];
+extern const unsigned char adv_b4_haz_cnt[B4_LO_CNT];
 extern const AdvPupDef * const adv_b4_pup[B4_LO_CNT];
+extern const unsigned char adv_b4_pup_cnt[B4_LO_CNT];
 
 static unsigned char u_char_to_tile(unsigned char stage, char ch) {
     switch (ch) {
@@ -69,6 +75,7 @@ static unsigned char u_char_to_tile(unsigned char stage, char ch) {
         case 'G': return TILE_TARGET;
         case 'D': return TILE_GATE;
         case 'd': return TILE_GATE_OPEN;
+        case 'X': return TILE_CRUMBLE_SHK;
         case 'O': return TILE_PORTAL;
         case 'L': return TILE_LANTERN;
         case 'B': return u_cactus[stage] ? TILE_CACTUS : TILE_BAMBOO;
@@ -108,8 +115,6 @@ static unsigned char u_tile_pal(unsigned char t) {
 
 void adv_decode_bank4(unsigned char stage) {
     const unsigned char *rle;
-    const AdvEnDef *ets;
-    const AdvPupDef *pus;
     unsigned char ncols, nrows, r, c, t, cnt, p2, sr, sh;
     unsigned char q, rem, n, row_qhi;
     unsigned int aidx;
@@ -122,6 +127,9 @@ void adv_decode_bank4(unsigned char stage) {
     adv.cols = ncols;
     adv.rows = nrows;
     adv.boss_col = adv_b4_boss_col[stage];
+    adv.boss_floor_y = adv_b4_boss_flr[stage]
+                       ? ((unsigned int)ARENA_Y_TOP + ((unsigned int)adv_b4_boss_flr[stage] << 3))
+                       : 0;
     adv.has_portal = 0;
     adv.chk_x = adv_b4_chk_x[stage];
     adv.chk_y = adv_b4_chk_y[stage];
@@ -129,46 +137,18 @@ void adv_decode_bank4(unsigned char stage) {
     adv.chk2_y = adv_b4_chk2_y[stage];
     adv_chk3_x = adv_b4_chk3_x[stage];
     adv_chk3_y = adv_b4_chk3_y[stage];
+    if (adv_b4_sp_x[stage]) {
+        adv.px = (unsigned int)adv_b4_sp_x[stage] << 3;
+        adv.py = (unsigned int)ARENA_Y_TOP + ((unsigned int)(adv_b4_sp_y[stage] + 2) << 3) - PLR_H;
+    }
 
-    ets = adv_b4_en[stage];
-    for (c = 0; c < MAX_ADV_ENEMIES; c++) {
-        const AdvEnDef *e = &ets[c];
-        adv.en_type[c] = e->type;
-        adv.en_x[c]    = e->x;
-        adv.en_y[c]    = e->y;
-        adv.en_vx[c]   = e->vx;
-        adv.en_vy[c]   = (e->type == EN_NINJA) ? 0 : ((e->type == EN_BAT && e->vx == 0 && e->tmr) ? -1 : 1);
-        adv.en_hp[c]   = 1;
-        adv.en_minx[c] = e->minx;
-        adv.en_maxx[c] = e->maxx;
-        adv.en_tmr[c]  = e->tmr;
-    }
-    ets = adv_b4_haz[stage];
-    for (c = 0; c < MAX_ADV_HAZARDS; c++) {
-        const AdvEnDef *hz = &ets[c];
-        adv.ah_active[c] = hz->type;
-        adv.ah_x[c]      = (hz->type == HZ_FIREBAR) ? 0 : hz->x;
-        adv.ah_y[c]      = hz->y;
-        adv.ah_vx[c]     = hz->vx;
-        adv.ah_minx[c]   = hz->minx;
-        adv.ah_maxx[c]   = hz->maxx;
-    }
-    for (c = 0; c < MAX_ADV_HAZARDS_EX; c++) {
-        const AdvEnDef *hz = &ets[MAX_ADV_HAZARDS + c];
-        ah2_active[c] = hz->type;
-        ah2_x[c]      = (hz->type == HZ_FIREBAR) ? 0 : hz->x;
-        ah2_y[c]      = hz->y;
-        ah2_vx[c]     = hz->vx;
-        ah2_minx[c]   = hz->minx;
-        ah2_maxx[c]   = hz->maxx;
-    }
-    pus = adv_b4_pup[stage];
-    for (c = 0; c < MAX_ADV_PUPS; c++) {
-        const AdvPupDef *pu = &pus[c];
-        adv.ap_type[c] = pu->type;
-        adv.ap_x[c]    = pu->x;
-        adv.ap_y[c]    = pu->y;
-    }
+    adv_str_bank    = 4;
+    adv_str_en_ptr  = adv_b4_en[stage];
+    adv_str_en_cnt  = adv_b4_en_cnt[stage];
+    adv_str_haz_ptr = adv_b4_haz[stage];
+    adv_str_haz_cnt = adv_b4_haz_cnt[stage];
+    adv_str_pup_ptr = adv_b4_pup[stage];
+    adv_str_pup_cnt = adv_b4_pup_cnt[stage];
 
     rle = u_rle_tbl[stage];
     tall = (nrows > 26);
@@ -330,8 +310,15 @@ static const unsigned char b4_tree_cells[] = {
     1,3,161, 2,3,162, 255
 };
 
-static unsigned char b4_pr, b4_pc, b4_pp, b4_pp3, b4_dx, b4_dy;
-static unsigned int  b4_stride, b4_idx;
+AdvB4Scratch b4_str_scratch;
+#define b4_pr     b4_str_scratch.u.pr
+#define b4_pc     b4_str_scratch.u.pc
+#define b4_pp     b4_str_scratch.u.pp
+#define b4_pp3    b4_str_scratch.u.pp3
+#define b4_dx     b4_str_scratch.u.dx
+#define b4_dy     b4_str_scratch.u.dy
+#define b4_stride b4_str_scratch.u.stride
+#define b4_idx    b4_str_scratch.u.idx
 
 static void __fastcall__ b4_set_attr_tall_rc(unsigned char r, unsigned char c, unsigned char pal4) {
     unsigned char sr = (unsigned char)(r + ARENA_ROW_OFF);
@@ -518,3 +505,5 @@ void adv_paint_para_tall_b4(void) {
         }
     }
 }
+
+/* Dynamic camera-window streamer lives in BANK14 (src/adv_stream_b14.c) */

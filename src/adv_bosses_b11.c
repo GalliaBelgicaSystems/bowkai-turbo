@@ -1,14 +1,48 @@
 #include "game.h"
 #include "sfx.h"
 #include "boss48_data.h"
+#include "kama_twins_data.h"
 
-/* Bank 11: Imposing 48x48 Multi-Palette Boss Renderer (all 10 sprite bosses)
-   + Custom AI & Projectiles for the 4 New Unique Yokai Bosses:
-     - Stage 6  (Sky Shrine):    BOSS_RAIJIN     (Thunder God: vertical lightning + bouncing orbs)
-     - Stage 10 (Ember Dunes):   BOSS_USHIONI    (Armored Ox-Spider: frontal horn armor + charge + fire)
-     - Stage 11 (Winter Palace): BOSS_KAMAITACHI (Twin Sickle-Weasels: cross-slash + ice tornado + blades)
-     - Stage 12 (Sky Ascent):    BOSS_OTAKEMARU  (Demon Emperor: 3 boomerang sacred swords + vortex + storm)
-*/
+/* Twin Kamaitachi (Kama=0 red scarf R4, Taichi=1 blue scarf R5) AI states.
+   Uses 22 bytes in idle adv_attrs ($7A00..$7A15) — zero ZP, zero ADV_BSS, 100% 8-bit!
+   Init sentinel reuses adv.en_hp[0] == 0xAA (same idiom as Yuki-Onna in BANK14). */
+extern unsigned char kt_x[2], kt_h[2], kt_hp[2], kt_tmr[2], kt_st[2], kt_pose[2], kt_flg[2], kt_inv[2];
+extern signed char   kt_vx[2], kt_vy[2];
+#define KT_BASE     kt_x
+#define KT_X(w)     kt_x[(w)]
+#define KT_H(w)     kt_h[(w)]
+#define KT_VX(w)    kt_vx[(w)]
+#define KT_VY(w)    kt_vy[(w)]
+#define KT_HP(w)    kt_hp[(w)]
+#define KT_TMR(w)   kt_tmr[(w)]
+#define KT_ST(w)    kt_st[(w)]
+#define KT_POSE(w)  kt_pose[(w)]
+#define KT_FLG(w)   kt_flg[(w)]
+#define KT_INV(w)   kt_inv[(w)]
+
+#define KT_ST_FLANK      0
+#define KT_ST_WINDUP     1
+#define KT_ST_SLASH      2
+#define KT_ST_LOW_SWEEP  3
+#define KT_ST_WIND_TOSS  4
+#define KT_ST_SPIN_DASH  5
+#define KT_ST_JUMP_WALL  6
+#define KT_ST_WALL_CLING 7
+#define KT_ST_WALL_KICK  8
+#define KT_ST_AIR_DIVE   9
+#define KT_ST_LAND      10
+#define KT_ST_DODGE     11
+#define KT_ST_GUARD     12
+#define KT_ST_TAUNT     13
+#define KT_ST_HURT      14
+#define KT_ST_DIZZY     15
+#define KT_ST_DEFEATED  16
+#define KT_ST_SLIDE     17
+
+#define KT_F_DIR     0x01  /* 1=facing left, 0=facing right */
+#define KT_F_FLANK   0x02  /* 0=left flank, 1=right flank */
+#define KT_F_ENRAGE  0x04  /* 1=twin defeated -> faster/more aggressive! */
+
 
 extern unsigned char orochi_ox, orochi_oy, orochi_cx, orochi_cy, orochi_tx, orochi_ty;
 
@@ -18,6 +52,17 @@ static unsigned char b11_sp_sx, b11_sp_sy, b11_sp_tmr;
 static signed char   b11_sp_vx, b11_sp_vy;
 static unsigned char b11_i, b11_px, b11_py, b11_a, b11_b, b11_c;
 static unsigned int  b11_u1, b11_u2, b11_minx, b11_maxx;
+
+/* Zero-stack aliases reusing existing b11_ and zp_ vars (0 bytes added to ZP or ADV_BSS) */
+#define kw   b11_i
+#define kst  b11_a
+#define kflg b11_b
+#define ksx  b11_c
+#define ksy  b11_px
+#define ktmr b11_py
+#define kpx  b11_sp_sx
+#define kpy  b11_sp_sy
+#define kfl  b11_sp_tmr
 
 static void b11_spawn_proj(unsigned char type) {
     for (b11_i = 0; b11_i < 6; b11_i++) {
@@ -75,9 +120,44 @@ static void b11_draw_vbolt(unsigned char sx, unsigned char y_top, unsigned char 
     }
 }
 
+extern void __fastcall__ fast_kt_draw_b11(void);
+
+static void kt_draw_one_b11(void) {
+    if (KT_INV(kw) && (frame_cnt & 2)) return;
+    ksx = KT_X(kw);
+    ksy = (unsigned char)(kfl - 32 - KT_H(kw));
+    if (ksy >= 224 || ksx >= 248) return;
+    kflg = KT_POSE(kw);
+    kst = (unsigned char)(KT_R4_BANK_BASE + (kflg >> 2));
+    if (kw) {
+        *(volatile unsigned char *)0x8000 = 5;
+        *(volatile unsigned char *)0x8001 = kst;
+    } else {
+        mmc3_set_r4(kst);
+    }
+    b11_u1 = (unsigned int)kt_attr[kflg];
+    zp_px = (unsigned char)b11_u1;
+    zp_py = (unsigned char)(b11_u1 >> 8);
+    zp_sx = ksx;
+    zp_sy = ksy;
+    zp_st = (unsigned char)((kw ? 0xC0 : 0x80) + ((kflg & 3) << 4));
+    zp_sa = (KT_FLG(kw) & KT_F_DIR) ? OAM_FLIP_H : 0;
+    zp_i = kw;
+    fast_kt_draw_b11();
+}
+
 /* --- 48x48 Multi-Palette Boss Renderer + New Boss Projectiles (fn = 0) --- */
 static void adv_draw_boss48_b11(void) {
     if (!adv.boss_lock || !adv.boss_active || adv.boss_hp == 0) return;
+
+    if (adv.boss_type == BOSS_KAMAITACHI && adv.en_type[6] == 0xCC) {
+        kfl = (unsigned char)(adv.boss_floor_y - adv.cam_y);
+        if (KT_HP(0) == 0)      { kw = 1; kt_draw_one_b11(); }
+        else if (KT_HP(1) == 0) { kw = 0; kt_draw_one_b11(); }
+        else if (frame_cnt & 1) { kw = 0; kt_draw_one_b11(); kw = 1; kt_draw_one_b11(); }
+        else                    { kw = 1; kt_draw_one_b11(); kw = 0; kt_draw_one_b11(); }
+        goto after_boss_body;
+    }
 
     /* 1) Draw the imposing 48x48 boss FIRST so projectiles/lightning can never clip the boss body! */
     if (!(adv.boss_inv > 0 && (frame_cnt & 2))) {
@@ -113,14 +193,12 @@ static void adv_draw_boss48_b11(void) {
                     if (adv.boss_tmr > 20)      b11_a = B48_FOX_WHIP1;
                     else if (adv.boss_tmr > 12) b11_a = B48_FOX_WHIP2;
                     else                        b11_a = B48_FOX_WHIP3;
+                } else if (!adv.boss_gnd) {
+                    b11_a = (adv.boss_vy <= 0) ? B48_FOX_JUP : B48_FOX_JDN;
                 } else if (adv.boss_phase == 1) {
-                    if (adv.boss_tmr >= 20)      b11_a = B48_FOX_SGND;
-                    else if (adv.boss_tmr <= 14 && !adv.boss_gnd) b11_a = B48_FOX_SAIR;
-                    else if (!adv.boss_gnd)      b11_a = (adv.boss_vy <= 0) ? B48_FOX_JUP : B48_FOX_JDN;
-                    else                         b11_a = B48_FOX_SGND;
+                    b11_a = B48_FOX_WHIP1;
                 } else {
-                    if (!adv.boss_gnd) b11_a = (adv.boss_vy <= 0) ? B48_FOX_JUP : B48_FOX_JDN;
-                    else               b11_a = (frame_cnt & 4) ? B48_FOX_R1 : B48_FOX_R2;
+                    b11_a = (unsigned char)(B48_FOX_R1 + ((frame_cnt >> 2) & 3));
                 }
                 if (adv.boss_dir) b11_b = OAM_FLIP_H;
             } else if (b11_c == BOSS_RAIJIN) {
@@ -184,10 +262,10 @@ draw_now:
             zp_sa = b11_b;
             fast_adv_boss48_oam_b11();
 
-            /* Fox 24x16 extended tail whip strike */
-            if (b11_c == BOSS_TAMAMO && adv.boss_phase == 2 && adv.boss_tmr <= 12 && spr_idx < 216) {
+            /* Fox 16x16 extended tail whip frost burst (0xF0..0xF1, 0xF3..0xF4) */
+            if (b11_c == BOSS_TAMAMO && adv.boss_phase == 2 && adv.boss_tmr <= 12 && spr_idx < 224) {
                 zp_sa = (unsigned char)(1 | b11_b);
-                for (zp_i = 0; zp_i < 3; zp_i++) {
+                for (zp_i = 0; zp_i < 2; zp_i++) {
                     b11_minx = adv.boss_dir ? (b11_u1 - 8 - ((unsigned int)zp_i << 3))
                                             : (b11_u1 + 48 + ((unsigned int)zp_i << 3));
                     if (b11_minx >= 248U) continue;
@@ -204,6 +282,19 @@ draw_now:
     }
 
 after_boss_body:
+    /* Bottom-left Prism Arrow refill pickup during Tamamo-no-Mae boss fight */
+    if (adv.boss_type == BOSS_TAMAMO && adv.en_type[9] == 0x55 && spr_idx < 236) {
+        b11_a = (frame_cnt & 4) ? 1 : 3;
+        zp_sx = 24;
+        zp_sy = (unsigned char)((unsigned char)adv.boss_floor_y - (unsigned char)adv.boss_cam_y - 16 + ((frame_cnt & 16) ? 1 : 0));
+        zp_st = SPR_ARROW_U;
+        zp_sa = b11_a;
+        fast_spr();
+        zp_sy -= 6;
+        zp_st = SPR_SPARK;
+        zp_sa = (unsigned char)(b11_a ^ 2);
+        fast_spr();
+    }
     /* 2) Draw active projectiles & lightning columns for the 4 new bosses */
     if (adv.boss_type >= BOSS_RAIJIN) {
         for (b11_i = 0; b11_i < 6; b11_i++) {
@@ -216,7 +307,8 @@ after_boss_body:
             } else if (adv.boss_type == BOSS_USHIONI) {
                 b11_draw_16x16(b11_px, b11_py, SPR_USHI_FIRE, (unsigned char)(((frame_cnt & 2) ? 3 : 0) | (((unsigned char)adv.en_vx[b11_i] & 0x80) ? OAM_FLIP_H : 0)));
             } else if (adv.boss_type == BOSS_KAMAITACHI) {
-                b11_draw_16x16(b11_px, b11_py, (adv.boss_phase == 2) ? SPR_KAMA_WHIRL : SPR_KAMA_BLADE,
+                b11_draw_16x16(b11_px, b11_py,
+                               (adv.en_type[b11_i] == 2) ? SPR_KAMA_WHIRL : SPR_KAMA_BLADE,
                                (unsigned char)(1 | (((unsigned char)adv.en_vx[b11_i] & 0x80) ? OAM_FLIP_H : 0)));
             } else { /* BOSS_OTAKEMARU: 3 Sacred Boomerang Swords (1=Gold, 2=Blue, 3=Red) */
                 static const unsigned char ota_st[4] = { SPR_OTA_SWORD_G, SPR_OTA_SWORD_G, SPR_OTA_SWORD_B, SPR_OTA_SWORD_R };
@@ -254,8 +346,13 @@ after_boss_body:
             }
         }
     }
-}
 
+    if (adv.boss_type == BOSS_KAMAITACHI && adv.en_type[6] == 0xCC && (!KT_HP(0) || !KT_HP(1))) {
+        kw = KT_HP(0) ? 1 : 0;
+        kt_draw_one_b11();
+    }}
+
+/* --- Twin Kamaitachi (Kama & Taichi) Separate Entities, Sandwich AI & Hitboxes --- */
 /* --- Custom AI & Projectile Physics for the 4 New Unique Yokai Bosses (fn = 1) --- */
 static void adv_step_new_bosses_b11(void) {
     b11_minx = adv.boss_cam_x + 12;
@@ -431,64 +528,6 @@ static void adv_step_new_bosses_b11(void) {
             if (adv.boss_tmr > 0) adv.boss_tmr--;
             else { adv.boss_phase = 0; adv.boss_tmr = 38; }
         }
-    } else if (adv.boss_type == BOSS_KAMAITACHI) {
-        if (adv.boss_phase != 2) {
-            if (adv.boss_y < b11_u2) {
-                adv.boss_y += 3;
-                if (adv.boss_y > b11_u2) adv.boss_y = b11_u2;
-            } else {
-                adv.boss_y = b11_u2;
-            }
-            adv.boss_gnd = 1;
-        }
-        if (adv.boss_phase == 0) {
-            if (adv.boss_dir) { if (adv.boss_x > b11_minx + 2) adv.boss_x -= 2; }
-            else              { if (adv.boss_x + 2 < b11_maxx) adv.boss_x += 2; }
-            if (adv.boss_tmr > 0) adv.boss_tmr--;
-            else {
-                if ((adv.boss_drop & 1) == 0) {
-                    adv.boss_phase = 1;
-                    adv.boss_tmr = 28;
-                    adv.boss_vx = adv.boss_dir ? -3 : 3;
-                    b11_sp_sx = (unsigned char)(b11_a + 16);
-                    b11_sp_tmr = 90;
-                    b11_sp_sy = (unsigned char)(b11_b + 24); b11_sp_vx = adv.boss_dir ? -52 : 52; b11_sp_vy = 0;  b11_spawn_proj(1);
-                    b11_sp_sy = (unsigned char)(b11_b + 8);  b11_sp_vx = adv.boss_dir ? -44 : 44; b11_sp_vy = 10; b11_spawn_proj(1);
-                    bank_sfx(SFX_SHOOT);
-                } else {
-                    adv.boss_phase = 2;
-                    adv.boss_tmr = 46;
-                    adv.boss_vx = adv.boss_dir ? -3 : 3;
-                    bank_sfx(SFX_OVERTIME);
-                }
-                adv.boss_drop++;
-            }
-        } else if (adv.boss_phase == 1) {
-            if (adv.boss_vx < 0) {
-                if (adv.boss_x > b11_minx + 3) adv.boss_x -= 3; else adv.boss_vx = 3;
-            } else {
-                if (adv.boss_x + 3 < b11_maxx) adv.boss_x += 3; else adv.boss_vx = -3;
-            }
-            if (adv.boss_tmr > 0) adv.boss_tmr--;
-            else { adv.boss_phase = 0; adv.boss_tmr = 32; }
-        } else {
-            if (adv.boss_tmr <= 32) {
-                if (adv.boss_vx < 0) {
-                    if (adv.boss_x > b11_minx + 3) adv.boss_x -= 3; else adv.boss_vx = 3;
-                } else {
-                    if (adv.boss_x + 3 < b11_maxx) adv.boss_x += 3; else adv.boss_vx = -3;
-                }
-                if (adv.boss_tmr == 16) {
-                    b11_sp_sx = (unsigned char)(b11_a + 16);
-                    b11_sp_sy = (unsigned char)(b11_b + 16);
-                    b11_sp_tmr = 90;
-                    b11_aim_proj(1, 46);
-                    bank_sfx(SFX_SHOOT);
-                }
-            }
-            if (adv.boss_tmr > 0) adv.boss_tmr--;
-            else { adv.boss_phase = 0; adv.boss_tmr = 34; }
-        }
     } else if (adv.boss_type == BOSS_OTAKEMARU) {
         b11_u2 = b11_u1 + 40;
         if (adv.boss_phase != 2) {
@@ -578,16 +617,13 @@ static unsigned char b11_tile_rc(unsigned char r, unsigned char c) {
     return arena_map[ADV_ROW_OFF(r, adv.rows, adv.cols) + c];
 }
 
-/* Custom tileset 45-degree diagonal slopes (0xB0..0xB7 '/', 0xB8..0xBF '\')
-   and climbable ladders (0xC0..0xC7) for both flat & tall Adventure stages.
-   fast_adv_slope_probe_b11() handles slope snapping for both flat & tall maps
-   directly in ASM (~180 cycles) and returns 1 ONLY when overlapping a ladder. */
+/* Climbable ladders (0xC0..0xC7) for both flat & tall Adventure stages.
+   45-degree slopes are snapped directly in BANK1 ASM (fast_adv_slope_probe_b1),
+   so BANK11 only runs when overlapping a ladder or on rare debris/checkpoint ticks! */
 static void adv_custom_slope_ladder_b11(void) {
     if (!p_alive[0] || adv.clear) return;
-    if (p_ground[0] && p_vx[0] == 0 && p_vy[0] == 0 && !(pad_cur[0] & (PAD_UP | PAD_DOWN))) return;
-    if (!fast_adv_slope_probe_b11()) return;
 
-    /* Player is overlapping a climbable ladder ([b4..b5-1]): handle climb up/down */
+    /* Player may be overlapping a climbable ladder ([b4..b5-1]): handle climb up/down */
     b11_u1 = adv.px + (PLR_W >> 1);
     b11_px = (unsigned char)(b11_u1 >> 3);
     if (b11_px >= adv.cols) return;
@@ -601,22 +637,22 @@ static void adv_custom_slope_ladder_b11(void) {
         b11_a  = (b11_py < adv.rows) ? b11_tile_rc(b11_py, b11_px) : 0;
         b11_b  = (b11_i  < adv.rows) ? b11_tile_rc(b11_i, b11_px) : 0;
         if ((b11_a >= adv_rbounds[4] && b11_a < adv_rbounds[5]) || (b11_b >= adv_rbounds[4] && b11_b < adv_rbounds[5])) {
+            b11_c = 1;
             if (pad_cur[0] & PAD_UP) {
                 if (adv.py > ARENA_Y_TOP + 2) {
                     b11_py = (unsigned char)((adv.py - 2 - ARENA_Y_TOP) >> 3);
                     if (adv_tile_col_fast(b11_tile_rc(b11_py, b11_px)) < COL_SOLID)
                         adv.py -= 2;
                 }
-                p_vy[0] = 0; p_suby[0] = 0; p_ground[0] = 1;
-                p_py[0] = (unsigned char)(adv.py - adv.cam_y);
             } else if (pad_cur[0] & PAD_DOWN) {
                 b11_py = (unsigned char)((b11_u2 + 2 - ARENA_Y_TOP) >> 3);
                 if (b11_py < adv.rows && adv_tile_col_fast(b11_tile_rc(b11_py, b11_px)) < COL_SOLID) {
                     adv.py += 2; p_drop[0] = 4;
                 }
-                p_vy[0] = 0; p_suby[0] = 0; p_ground[0] = 1;
-                p_py[0] = (unsigned char)(adv.py - adv.cam_y);
-            } else if (p_vy[0] >= 0) {
+            } else if (p_vy[0] < 0) {
+                b11_c = 0;
+            }
+            if (b11_c) {
                 p_vy[0] = 0; p_suby[0] = 0; p_ground[0] = 1;
                 p_py[0] = (unsigned char)(adv.py - adv.cam_y);
             }
@@ -673,7 +709,8 @@ static void adv_step_custom_chk_b11(void) {
                 if (adv.rows > 26) {
                     b11_u2 = ARENA_Y_TOP + ((unsigned int)b11_sp_sy << 3);
                     if (b11_u2 + 7U < adv.cam_y || b11_u2 >= adv.cam_y + 232U) continue;
-                    b11_px = (unsigned char)((b11_sp_sy + ARENA_ROW_OFF) % 30);
+                    b11_px = (unsigned char)(b11_sp_sy + ARENA_ROW_OFF);
+                    while (b11_px >= 30) b11_px = (unsigned char)(b11_px - 30);
                 } else {
                     b11_px = (unsigned char)(b11_sp_sy + ARENA_ROW_OFF);
                 }
@@ -721,6 +758,7 @@ static void adv_step_custom_chk_b11(void) {
     b11_flush_vbuf();
 }
 
+#if 0 /* Unused: adv_cld_ncells == 0 across all 24 slots */
 /* Animated 1-way cloud platforms (cycles cloud_1_way_06 <-> cloud_1_way_07).
    Yields whenever adv_step_custom_chk_b11, adv_step_b1, or bomb break already queued work.
    Uses ASM flat-map tile probe + cell emitter (~80 cycles/tile). */
@@ -752,6 +790,7 @@ static void adv_step_custom_cld_b11(void) {
     }
     b11_flush_vbuf();
 }
+#endif
 
 extern void __fastcall__ fast_adv_wtr_step_b11(unsigned char cnt);
 
@@ -831,7 +870,6 @@ static void adv_bomb_brk_b11(void) {
         fast_adv_bomb_brk_b11();
         return;
     }
-    b11_c = (adv.rows > 26) ? ((adv.cols > 64) ? 7 : 6) : 8;
     b11_px = (unsigned char)(adv_brk_bx >> 3);
     b11_py = (unsigned char)((adv_brk_by - ARENA_Y_TOP) >> 3);
     b11_sp_sx = (b11_py > 0) ? (unsigned char)(b11_py - 1) : 0;
@@ -842,9 +880,9 @@ static void adv_bomb_brk_b11(void) {
     zp_st = 0;
 
     for (zp_sx = b11_sp_sx; zp_sx <= zp_sa; zp_sx++) {
+        b11_minx = ADV_ROW_OFF(zp_sx, adv.rows, adv.cols);
         for (zp_sy = b11_sp_sy; zp_sy <= (unsigned char)b11_sp_vx; zp_sy++) {
-            b11_u1 = ADV_ROW_OFF(zp_sx, adv.rows, adv.cols) + zp_sy;
-            b11_i = arena_map[b11_u1];
+            b11_i = arena_map[b11_minx + zp_sy];
             if (b11_i < b11_a || b11_i >= b11_b) continue;
             if (adv.crack_q_cnt > 4) break;
             b11_i = (unsigned char)((b11_i - b11_a) & 3);
@@ -853,8 +891,9 @@ static void adv_bomb_brk_b11(void) {
             zp_suby = zp_sx;
             if ((b11_i & 2) && zp_suby > 0) zp_suby--;
             for (zp_py = zp_suby; zp_py < (unsigned char)(zp_suby + 2) && zp_py < adv.rows; zp_py++) {
+                b11_maxx = ADV_ROW_OFF(zp_py, adv.rows, adv.cols);
                 for (zp_px = zp_subx; zp_px < (unsigned char)(zp_subx + 2) && zp_px < adv.cols; zp_px++) {
-                    b11_u1 = ADV_ROW_OFF(zp_py, adv.rows, adv.cols) + zp_px;
+                    b11_u1 = b11_maxx + zp_px;
                     b11_i = arena_map[b11_u1];
                     if (b11_i >= b11_a && b11_i < b11_b) {
                         arena_map[b11_u1] = TILE_EMPTY;
@@ -867,47 +906,23 @@ static void adv_bomb_brk_b11(void) {
                 }
             }
             adv_spawn_brk_4_b11();
+            b11_minx = ADV_ROW_OFF(zp_sx, adv.rows, adv.cols);
             zp_st = 1;
         }
     }
     if (zp_st && shake_tmr < 6) shake_tmr = 6;
 }
 
-/* Push any 8x8 player OAM sprite (from zp_sx..spr_idx) overlapping a Torii right-leg
-   tile behind BG so the hero walks in front of the left leg and behind the right leg.
-   fast_adv_torii_behind_b11 handles both flat & tall maps directly in ASM (~180 cycles). */
-static void adv_torii_behind_b11(void) {
-    b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
-    if (!adv_torii_has[b11_a]) return;
-    zp_st = adv_torii_rleg[0];
-    zp_sa = adv_torii_rleg[1];
-    zp_sy = adv_torii_rleg[2];
-
-    if (!fast_adv_torii_behind_b11()) return;
-
-    b11_u2 = ((unsigned int)zp_subx << 3) - adv.cam_x;
-    b11_c = spr_idx;
-    for (b11_i = zp_sx; b11_i < b11_c; b11_i += 4) {
-        if (OAM_BUF[b11_i] >= 239) continue;
-        b11_u1 = (unsigned int)OAM_BUF[b11_i + 3];
-        if ((signed int)(b11_u1 + 7) >= (signed int)b11_u2 && (signed int)b11_u1 <= (signed int)(b11_u2 + 7)) {
-            OAM_BUF[b11_i + 2] |= OAM_BEHIND;
-        }
-    }
-}
-
 void __fastcall__ adv_b11_dispatch(unsigned char fn) {
     if (fn == 0)      adv_draw_boss48_b11();
     else if (fn == 1) adv_step_new_bosses_b11();
     else if (fn == 5) adv_bomb_brk_b11();
-    else if (fn == 6) adv_torii_behind_b11();
     else if (fn == 7) adv_custom_clouds_b11();
     else {
         adv_custom_slope_ladder_b11();
         if (brk_active == 1) fast_adv_step_brk_b11();
         else if (brk_active) brk_active = 1;
         if ((frame_cnt & 7) == 5)      adv_step_custom_chk_b11();
-        else if ((frame_cnt & 7) == 1) adv_step_custom_cld_b11();
         else if ((frame_cnt & 3) == 3) adv_step_custom_wtr_b11();
         else if ((frame_cnt & 3) == 2 && adv.stage == 2 && adv.zone)
             b11_wf_ph = fast_adv_wf_b11(b11_wf_ph);

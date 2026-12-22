@@ -543,10 +543,10 @@ static const unsigned char adv_arr_tile2[8] = {
     SPR_ARROW_R, SPR_ARROW_UR, SPR_ARROW_U, SPR_ARROW_UR
 };
 
-static void adv_draw_boss_spr_b2(unsigned int cam0) {
+static void adv_draw_boss_spr_b2(void) {
     unsigned int dx, sy;
     unsigned char bt, bf, sa, base;
-    if (!adv.boss_lock || !adv.boss_active || adv.boss_hp == 0) return;
+    if (!adv.boss_active || adv.boss_hp == 0) return;
     if (adv.boss_type == BOSS_GASHADOKURO) return; /* Full-height BG boss (CHR0 banks 6/7) */
     if (adv.boss_type != BOSS_OROCHI_FULL) {
         /* All 10 imposing 48x48 multi-palette sprite bosses + new boss projectiles live in BANK11 */
@@ -554,7 +554,7 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
         return;
     }
     /* Full-screen BG boss (CHR0 9/10): Yamata-no-Orochi */
-    dx = adv.boss_x - cam0;
+    dx = adv.boss_x - adv.cam_x;
     sy = adv.boss_y - adv.cam_y;
     if (adv.boss_phase <= 1) {
         if (adv.boss_phase != 0 || (frame_cnt & 8)) {
@@ -618,9 +618,8 @@ static void adv_draw_boss_spr_b2(unsigned int cam0) {
 
 extern void __fastcall__ fast_adv_arr_oam_b2(void);
 
-static void adv_draw_arrows_part_b2(unsigned int cam0) {
+static void adv_draw_arrows_part_b2(void) {
     unsigned char i, k, sx8;
-    (void)cam0;
     if (!adv.boss_lock) {
         fast_adv_arr_oam_b2();
         if (brk_active) fast_adv_draw_brk_b2();
@@ -749,20 +748,20 @@ static void adv_draw_arrows_part_b2(unsigned int cam0) {
     fast_adv_pt_oam_b2();
 }
 
-/* Draw Adventure P1 and dispatch to BANK11 for Torii right-leg OAM_BEHIND occlusion. */
+extern void __fastcall__ fast_adv_torii_behind_b2(unsigned char oam_start);
+
+/* Draw Adventure P1 and apply Torii right-leg OAM_BEHIND occlusion directly in BANK2 ASM. */
 static void adv_draw_player_torii_b2(void) {
     d_idx = 0;
     d_px = spr_idx;
     draw_archer_oam_b2();
-    if (adv_custom_chr && spr_idx > d_px) {
-        zp_sx = d_px;
-        bank_call_b11(6);
+    if (adv_custom_chr && spr_idx > d_px && (adv.stage || adv.zone)) {
+        fast_adv_torii_behind_b2(d_px);
     }
 }
 
 static void adv_render_sprites_b2(void) {
     unsigned char ph;
-    unsigned int cam0 = adv.cam_x;
     unsigned char tall = (adv.rows > 26);
 
     if (game_state == STATE_PAUSED) {
@@ -788,29 +787,28 @@ static void adv_render_sprites_b2(void) {
         }
     }
 
-    /* Sprite 0: invisible behind-BG trigger bar on scanline 20 (TILE_DIVIDER) for split().
-       Tall stages scroll the full screen and draw the HUD as sprites instead. */
+    /* Sprite 0: invisible behind-BG trigger bar on scanline 20 (TILE_DIVIDER) for flat split().
+       Tall stages now use the exact same 2-row Midnight BG HUD at $2800 via MMC3 scanline IRQ! */
     if (!tall) PUT_SPR2(8, (adv_custom_chr & 2) ? 19 : 15, SPR_S0_HIT, 0x23);
-    else bank_adv_hud();
 
     /* Rotate OAM priority across Player/Boss/Arrows (4-phase) for 8-sprites/scanline fairness */
     ph = frame_cnt & 3;
     if (ph == 0) {
         if (p_active[0]) adv_draw_player_torii_b2();
-        adv_draw_boss_spr_b2(cam0);
-        adv_draw_arrows_part_b2(cam0);
+        if (adv.boss_lock) adv_draw_boss_spr_b2();
+        adv_draw_arrows_part_b2();
     } else if (ph == 1) {
         if (p_active[0]) adv_draw_player_torii_b2();
-        adv_draw_arrows_part_b2(cam0);
-        adv_draw_boss_spr_b2(cam0);
+        adv_draw_arrows_part_b2();
+        if (adv.boss_lock) adv_draw_boss_spr_b2();
     } else if (ph == 2) {
-        adv_draw_boss_spr_b2(cam0);
+        if (adv.boss_lock) adv_draw_boss_spr_b2();
         if (p_active[0]) adv_draw_player_torii_b2();
-        adv_draw_arrows_part_b2(cam0);
+        adv_draw_arrows_part_b2();
     } else {
-        adv_draw_arrows_part_b2(cam0);
+        adv_draw_arrows_part_b2();
         if (p_active[0]) adv_draw_player_torii_b2();
-        adv_draw_boss_spr_b2(cam0);
+        if (adv.boss_lock) adv_draw_boss_spr_b2();
     }
     if ((!adv.boss_lock && (zp_tmp | br_active_cnt)) || (puff_tmr[0] | puff_tmr[1] | puff_tmr[2] | puff_tmr[3])) bank_smoke_oam();
 
@@ -820,15 +818,15 @@ static void adv_render_sprites_b2(void) {
         return;
     }
 
-    draw_pup_msg_b2();
+    if (pup_msg_tmr) draw_pup_msg_b2();
 
     /* Enemies & Pickups via fast BANK2 ASM emitters; all hazards (slots 0..7),
        Dash Crystals & 3rd Checkpoint via fast BANK13 ASM emitter. */
     fast_adv_en_oam_b2();
-    bank_call_b9(5);
+    if (adv_ext_mask & (EXT_PUP | EXT_ONI | EXT_SKEL)) bank_call_b9(5);
 
-    if (b13_spr_cnt || (adv_b13_mask & 0x1E) || (adv.has_portal && (adv_custom_chr & 2))) bank_call_b13(3);
-    if (adv.stage >= 3) bank_adv_geysers_b14();
+    if (b13_spr_cnt || (adv_b13_mask & 0xDE) || (adv.has_portal && (adv_custom_chr & 2))) bank_call_b13(3);
+    if (adv_ext_mask & EXT_GEYSER) bank_adv_geysers_b14();
 
     if (!adv_custom_chr || tall) bank_adv_clouds();
     else { zp_sa = (adv.stage >= 6) ? 0x20 : 0x21; bank_call_b11(7); }
@@ -858,6 +856,7 @@ void render_sprites_b2(void) {
 
     if (game_mode == MODE_ADVENTURE && game_state != STATE_TITLE) {
         adv_render_sprites_b2();
+        if (adv.rows > 26) fast_tall_clip_oam_b2();
     } else {
         /* Alternate player vs. arrow/world OAM order each frame for 8-sprites/scanline fairness */
         rot = frame_cnt & 3;

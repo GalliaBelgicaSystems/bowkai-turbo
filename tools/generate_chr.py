@@ -5609,6 +5609,24 @@ def build_chr():
     except Exception as _de:
         print(f"Warning: could not patch drill switch tiles: {_de}")
 
+    # Patch 90-deg Rotated Ceiling Slopes (0x19/0x1A/0x1B) into all custom biome banks
+    try:
+        import build_ceiling_slope_tiles as _bcs
+        _chr_cs = bytearray(chr_data)
+        _bcs.patch_chr_bytes(_chr_cs)
+        chr_data = bytes(_chr_cs)
+    except Exception as _cse:
+        print(f"Warning: could not patch ceiling slope tiles: {_cse}")
+
+    # Patch Bank 51 Ice Prism -> Switch Background Tutorial Sign
+    try:
+        import install_prism_tutorial_ice as _bpt
+        _chr_pt = bytearray(chr_data)
+        _bpt.patch_chr_bytes(_chr_pt)
+        chr_data = bytes(_chr_pt)
+    except Exception as _pte:
+        print(f"Warning: could not patch ice prism tutorial tiles: {_pte}")
+
     # Patch Bank 58 Drill-Switch & Wall-Jump Background Tutorial Signs
     try:
         import build_drill_tutorial_tiles as _bdt
@@ -5624,6 +5642,15 @@ def build_chr():
         chr_data = bytes(_chr_w)
     except Exception as _we:
         print(f"Warning: could not patch wall-jump tutorial tiles: {_we}")
+
+    # Patch 32x32 Blue Ice Oni Miniboss (R3=247, R5=250) after R3_ADV_ICE & springs are finalized
+    try:
+        import build_blue_oni_sprites as _boni
+        _chr_o = bytearray(chr_data)
+        _boni.patch_chr_bytes(_chr_o)
+        chr_data = bytes(_chr_o)
+    except Exception as _oe:
+        print(f"Warning: could not patch Blue Ice Oni sprites: {_oe}")
 
     os.makedirs(os.path.dirname(OUT_CHR), exist_ok=True)
     with open(OUT_CHR, "wb") as f:

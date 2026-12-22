@@ -21,16 +21,10 @@
    fast path directly (e.g. BANK5 calling flat collision). */
 unsigned char bank_adv_col(unsigned int wx, unsigned int wy, unsigned char tall) {
     unsigned char c, back;
-    if (tall) {
-        zp_sy = (unsigned char)wy;
-        zp_st = (unsigned char)(wy >> 8);
-        return fast_adv_col_tall(wx);
-    }
-    /* The flat asm fast path takes wy via zp_sy/zp_st (__fastcall__ ABI),
-       so the wrapper must stage it -- same as the BANK1 macro in
-       adv_common.h does before calling fast_adv_col directly. */
+    /* Both flat and tall asm fast paths take wy via zp_sy/zp_st (__fastcall__ ABI). */
     zp_sy = (unsigned char)wy;
     zp_st = (unsigned char)(wy >> 8);
+    if (tall) return fast_adv_col_tall(wx);
     back = mmc1_bank;
     mmc1_set_bank(1);          /* flat collision is the crt0 fast path */
     c = fast_adv_col(wx);
@@ -44,23 +38,22 @@ unsigned char bank_adv_col(unsigned int wx, unsigned int wy, unsigned char tall)
    scrolling frame. Returns updated vpos (unchanged when nothing emitted).
    Stores the gated scroll last (same mapping, no extra switch): it must be
    stored every logic frame so a mid-logic NMI applies complete values. */
-unsigned char bank_adv_work(unsigned char *vbuf, unsigned char pos, unsigned char do_stream) {
-    unsigned char back = mmc1_bank;
+unsigned char bw_do_stream;
+
+unsigned char __fastcall__ bank_adv_work(unsigned char pos) {
+    static unsigned char bw_pos, bw_back;
+    bw_pos = pos;
+    bw_back = mmc1_bank;
     mmc1_set_bank(5);
     adv_step_enemies_boss_b5();
-    if (do_stream) pos = tall_stream_b5(vbuf, pos);
+    if (bw_do_stream) bw_pos = tall_stream_b5(bw_pos);
     tall_store_scroll_b5();
-    mmc1_set_bank(back);
-    return pos;
+    mmc1_set_bank(bw_back);
+    return bw_pos;
 }
 
-/* BANK1 player damage (owned by the bank-1 adventure state machine). */
-void bank_hurt_player(unsigned char is_pit) {
-    unsigned char back = mmc1_bank;
-    mmc1_set_bank(1);
-    adv_hurt_player_b1(is_pit);
-    mmc1_set_bank(back);
-}
+/* bank_hurt_player, bank_arena_load, bank_arena_restore, bank_step_ninjas_b6,
+   bank_adv_geysers_b14 are compact ASM trampolines in crt0.s (FIXED). */
 
 /* BANK1 arrow spawn (quiver recycling lives with the player). */
 unsigned char bank_fire_arrow(unsigned char owner, unsigned int wx, unsigned int wy,
@@ -87,21 +80,7 @@ void bank_sfx(unsigned char id) {
     mmc1_set_bank(back);
 }
 
-/* BANK3 arenas (maps + labels); callers are in the fixed bank / BANK0. */
-void bank_arena_load(unsigned char idx) {
-    unsigned char back = mmc1_bank;
-    mmc1_set_bank(3);
-    load_arena_b3(idx);
-    mmc1_set_bank(back);
-}
-
-void bank_arena_restore(unsigned char idx) {
-    unsigned char back = mmc1_bank;
-    mmc1_set_bank(3);
-    restore_banner_area_b3(idx);
-    mmc1_set_bank(back);
-}
-
+/* BANK3 arenas (labels); callers are in the fixed bank / BANK0. */
 void bank_arena_name(unsigned char idx, char *out, unsigned char max) {
     unsigned char back = mmc1_bank;
     mmc1_set_bank(3);
@@ -113,21 +92,5 @@ void bank_arena_label(unsigned char idx, char *out, unsigned char max) {
     unsigned char back = mmc1_bank;
     mmc1_set_bank(3);
     arena_menu_label_b3(idx, out, max);
-    mmc1_set_bank(back);
-}
-
-/* BANK6 Running Ninja enemy AI (12KB free in BANK6, saves BANK5 space). */
-void bank_step_ninjas_b6(void) {
-    unsigned char back = mmc1_bank;
-    mmc1_set_bank(6);
-    adv_step_ninjas_b6();
-    mmc1_set_bank(back);
-}
-
-/* BANK14 Ice & Hell Geyser Hazards (eruption SFX + hitbox + 8-frame OAM). */
-void bank_adv_geysers_b14(void) {
-    unsigned char back = mmc1_bank;
-    mmc1_set_bank(14);
-    adv_geysers_b14();
     mmc1_set_bank(back);
 }

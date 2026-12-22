@@ -9,7 +9,7 @@ OUT     = build/Bowkai.nes
 DIST    = dist/Bowkai.nes
 CHR     = assets/tiles.chr
 
-OBJ = src/main.o src/bank_x.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/adventure.o src/adv_load.o src/bank2.o src/firebar.o src/adv_rle.o src/adv_rle_hi_b9.o src/adv_arrows_b9.o src/adv_unpack.o src/adv_decode.o src/adv_tall_b5.o src/adv_actors_b5.o src/adv_zone0_b6.o src/adv_zone0_hi_b6.o src/music_b7.o src/music_b8.o src/music_b9.o src/adv_bg_b10.o src/adv_bosses_b11.o src/adv_stamps_b12.o src/adv_celeste_b13.o src/adv_horizons_b14.o crt0.o
+OBJ = src/main.o src/bank_x.o src/screens.o src/arenas.o src/sfx.o src/bot.o src/adventure.o src/adv_load.o src/bank2.o src/firebar.o src/adv_rle.o src/adv_rle_hi_b9.o src/adv_arrows_b9.o src/adv_unpack.o src/adv_decode.o src/adv_tall_b5.o src/adv_actors_b5.o src/adv_zone0_b6.o src/adv_zone0_hi_b6.o src/music_b7.o src/music_b8.o src/music_b9.o src/adv_bg_b10.o src/adv_bosses_b11.o src/adv_stamps_b12.o src/adv_celeste_b13.o src/adv_horizons_b14.o src/adv_stream_b4.o crt0.o
 
 all: $(OUT)
 
@@ -72,8 +72,8 @@ src/adv_rle_hi_b9.o:    CFLAGS = $(BASE) --code-name BANK9 --rodata-name RODATA9
 src/adv_arrows_b9.o:    CFLAGS = $(BASE) --code-name BANK9 --rodata-name RODATA9 --bss-name ADV_BSS
 src/adv_zone0_b6.o:     CFLAGS = $(BASE) --code-name BANK14 --rodata-name RODATA14
 src/adv_zone0_hi_b6.o:  CFLAGS = $(BASE) --code-name BANK6 --rodata-name RODATA6
-src/adv_tall_b5.o:      CFLAGS = $(CLOCAL) --code-name BANK5 --rodata-name RODATA5 --bss-name ADV_BSS
-src/adv_actors_b5.o:    CFLAGS = $(CLOCAL) --code-name BANK5 --rodata-name RODATA5 --bss-name ADV_BSS
+src/adv_tall_b5.o:      CFLAGS = $(BASE) --code-name BANK5 --rodata-name RODATA5 --bss-name ADV_BSS
+src/adv_actors_b5.o:    CFLAGS = $(BASE) --code-name BANK5 --rodata-name RODATA5 --bss-name ADV_BSS
 src/music_b7.o:         CFLAGS = $(BASE) --code-name BANK7 --rodata-name RODATA7
 src/music_b8.o:         CFLAGS = $(BASE) --code-name BANK8 --rodata-name RODATA8
 src/music_b9.o:         CFLAGS = $(BASE) --code-name BANK9 --rodata-name RODATA9
@@ -82,6 +82,7 @@ src/adv_bosses_b11.o:   CFLAGS = $(BASE) --code-name BANK11 --rodata-name RODATA
 src/adv_stamps_b12.o:   CFLAGS = $(CLOCAL) --code-name BANK12 --rodata-name RODATA12
 src/adv_celeste_b13.o:  CFLAGS = $(BASE) --code-name BANK13 --rodata-name RODATA13 --bss-name ADV_BSS
 src/adv_horizons_b14.o: CFLAGS = $(CLOCAL) --code-name BANK14 --rodata-name RODATA14
+src/adv_stream_b4.o:    CFLAGS = $(BASE) --code-name BANK4 --rodata-name RODATA4
 
 %.o: %.c
 	$(CC) -c $(CFLAGS) $< -o $@

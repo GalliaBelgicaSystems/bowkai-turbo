@@ -17,18 +17,13 @@
 .import _adv_vram_seq
 .import _adv_vram_ack
 .ifdef USE_NESLIB_EXTRAS
-	.export _pal_all
-	.export _ppu_on_bg,_ppu_on_spr,_ppu_mask,_ppu_system
-	.export _oam_size,_oam_spr,_oam_meta_spr
-	.export _ppu_wait_frame
-	.export _split,_vram_read
-	.export _pad_trigger,_pad_state
-	.export _rand8,_rand16,_set_rand
+	.export _ppu_mask
+	.export _split
+	.export _pad_trigger
+	.export _rand8,_set_rand
 	.export _vram_inc,_vram_unrle
 	.export _flush_vram_update
 	.export _memfill,_delay
-	.export _get_ppu_ctrl_var,_set_ppu_ctrl_var
-	.export _nesclock
 .endif
 
 
@@ -41,6 +36,7 @@ nmi:
 	pha
 	tya
 	pha
+	sta $e000			; always disable/ack MMC3 scanline IRQ at start of VBlank
 
 	lda <PPU_MASK_VAR	;if rendering is disabled, do not access the VRAM at all
 	and #%00011000
@@ -116,6 +112,79 @@ nmi:
 
 @skipUpd:
 
+	; Tall Adventure 2-Row Midnight HUD (bit 6 of _adv_sp_idx): show $2800 (0,0) on scanlines 0..23,
+	; then split via MMC3 scanline IRQ #1 to $2000/$2400 at (SCROLL_X, (SCROLL_Y+24)%240), and wrap
+	; back to row 0 via IRQ #2 before PPU reaches $2800!
+	lda <_adv_sp_idx
+	and #$40
+	beq @normScroll
+	lda <PPU_MASK_VAR
+	and #$18
+	cmp #$18
+	bne @normScroll
+
+	lda <SCROLL_X
+	sta <_irq_sx
+	lsr a
+	lsr a
+	lsr a
+	sta <_irq_xhi
+	lda <PPU_CTRL_VAR
+	and #$01
+	asl a
+	asl a
+	sta <_irq_nn
+	lda <SCROLL_Y
+	clc
+	adc #24
+	bcc @th_noov
+	sbc #240
+	jmp @th_c239
+@th_noov:
+	cmp #240
+	bcc @th_c239
+	sbc #240
+@th_c239:
+	cmp #239
+	bne @th_syok
+	lda #238
+@th_syok:
+	sta <_irq_sy
+	and #$f8
+	asl a
+	asl a
+	ora <_irq_xhi
+	sta <_irq_vlo
+	lda <_irq_sy
+	cmp #25
+	bcc @th_norem
+	sec
+	lda #240
+	sbc <_irq_sy
+	bne @th_srem
+@th_norem:
+	lda #0
+@th_srem:
+	sta <_irq_rem
+	lda #0
+	sta <_irq_phase
+	sta PPU_ADDR
+	sta PPU_ADDR
+	sta PPU_SCROLL
+	sta PPU_SCROLL
+	lda <PPU_CTRL_VAR
+	and #$fc
+	ora #$02			; Nametable C ($2800) for fixed top HUD
+	sta PPU_CTRL
+	lda <PPU_MASK_VAR
+	sta PPU_MASK
+	lda #23				; fire IRQ #1 at scanline 22 dot 260 -> HBlank split before scanline 24
+	sta $c000
+	sta $c001
+	sta $e001
+	jmp @noAdvSplit
+
+@normScroll:
 	lda #0
 	sta PPU_ADDR
 	sta PPU_ADDR
@@ -186,14 +255,65 @@ nmi:
 	pla
 	tax
 	pla
+	rti
 
 irq:
+	pha
+	txa
+	pha
+	tya
+	pha
+	sta $e000			; acknowledge & disable MMC3 scanline IRQ
+	bit PPU_STATUS		; reset PPU $2005/$2006 write latch
+	lda <_irq_phase
+	bne @irq_wrap
+	; Phase 0 (scanline 22 dot 260 -> split in scanline 23 HBlank for scanline 24):
+	lda <_irq_nn
+	sta PPU_ADDR
+	lda <_irq_sy
+	sta PPU_SCROLL
+	ldx <_irq_sx
+	lda <_irq_vlo
+	ldy #11				; wait ~56 cycles into scanline 23 HBlank (dots 260..300)
+@irq_w0:
+	dey
+	bne @irq_w0
+	stx PPU_SCROLL
+	sta PPU_ADDR
+	lda <_irq_rem
+	beq @irq_done
+	sec
+	sbc #2
+	sta $c000
+	sta $c001
+	sta $e001
+	inc <_irq_phase
+	bne @irq_done
+@irq_wrap:
+	; Phase 1 (1 scanline before row 29 wraps into $2800 -> jump cleanly to row 0 of $2000/$2400):
+	lda <_irq_nn
+	sta PPU_ADDR
+	lda #0
+	sta PPU_SCROLL
+	ldx <_irq_sx
+	lda <_irq_xhi
+	ldy #11
+@irq_w1:
+	dey
+	bne @irq_w1
+	stx PPU_SCROLL
+	sta PPU_ADDR
+@irq_done:
+	pla
+	tay
+	pla
+	tax
+	pla
+	rti
 
-    rti
 
 
-
-.ifdef USE_NESLIB_EXTRAS
+.ifdef USE_NESLIB_UNUSED
 ;void __fastcall__ pal_all(const char *data);
 
 _pal_all:
@@ -383,6 +503,8 @@ _ppu_system:
 	ldx #$00
 	rts
 
+.endif
+.ifdef USE_NESLIB_UNUSED
 ;unsigned char __fastcall__ get_ppu_ctrl_var(void);
 
 _get_ppu_ctrl_var:
@@ -418,118 +540,9 @@ _oam_clear:
 
 
 
-.ifdef USE_NESLIB_EXTRAS
-;void __fastcall__ oam_size(unsigned char size);
-
+.if 0
+; Unused neslib OAM helpers omitted to keep FIXED bank headroom generous
 _oam_size:
-
-	asl a
-	asl a
-	asl a
-	asl a
-	asl a
-	and #$20
-	sta <TEMP
-	lda <PPU_CTRL_VAR
-	and #$df
-	ora <TEMP
-	sta <PPU_CTRL_VAR
-
-	rts
-
-
-
-;unsigned char __fastcall__ oam_spr(unsigned char x,unsigned char y,unsigned char chrnum,unsigned char attr,unsigned char sprid);
-
-_oam_spr:
-
-	tax
-
-	ldy #0		;four popa calls replacement
-	lda (sp),y
-	iny
-	sta OAM_BUF+2,x
-	lda (sp),y
-	iny
-	sta OAM_BUF+1,x
-	lda (sp),y
-	iny
-	sta OAM_BUF+0,x
-	lda (sp),y
-	sta OAM_BUF+3,x
-
-	lda <sp
-	clc
-	adc #4
-	sta <sp
-	bcc @1
-	inc <sp+1
-
-@1:
-
-	txa
-	clc
-	adc #4
-	ldx #$00
-	rts
-
-
-
-;unsigned char __fastcall__ oam_meta_spr(unsigned char x,unsigned char y,unsigned char sprid,const unsigned char *data);
-
-_oam_meta_spr:
-
-	sta <PTR
-	stx <PTR+1
-
-	ldy #2		;three popa calls replacement, performed in reversed order
-	lda (sp),y
-	dey
-	sta <SCRX
-	lda (sp),y
-	dey
-	sta <SCRY
-	lda (sp),y
-	tax
-
-@1:
-
-	lda (PTR),y		;x offset
-	cmp #$80
-	beq @2
-	iny
-	clc
-	adc <SCRX
-	sta OAM_BUF+3,x
-	lda (PTR),y		;y offset
-	iny
-	clc
-	adc <SCRY
-	sta OAM_BUF+0,x
-	lda (PTR),y		;tile
-	iny
-	sta OAM_BUF+1,x
-	lda (PTR),y		;attribute
-	iny
-	sta OAM_BUF+2,x
-	inx
-	inx
-	inx
-	inx
-	jmp @1
-
-@2:
-
-	lda <sp
-	adc #2			;carry is always set here, so it adds 3
-	sta <sp
-	bcc @3
-	inc <sp+1
-
-@3:
-
-	txa
-	ldx #$00
 	rts
 .endif
 
@@ -554,30 +567,8 @@ _oam_hide_rest:
 
 
 
-.ifdef USE_NESLIB_EXTRAS
-;void __fastcall__ ppu_wait_frame(void);
-
+.if 0
 _ppu_wait_frame:
-
-	lda #1
-	sta <VRAM_UPDATE
-	lda <FRAME_CNT1
-
-@1:
-
-	cmp <FRAME_CNT1
-	beq @1
-	lda <NTSC_MODE
-	beq @3
-
-@2:
-
-	lda <FRAME_CNT2
-	cmp #5
-	beq @2
-
-@3:
-
 	rts
 .endif
 
@@ -771,7 +762,7 @@ _bank_bg:
 
 
 
-.ifdef USE_NESLIB_EXTRAS
+.if 0
 ;void __fastcall__ vram_read(unsigned char *dst,unsigned int size);
 
 _vram_read:
@@ -1013,6 +1004,7 @@ _pad_trigger:
 
 
 
+.ifdef USE_NESLIB_UNUSED
 ;unsigned char __fastcall__ pad_state(unsigned char pad);
 
 _pad_state:
@@ -1021,6 +1013,7 @@ _pad_state:
 	lda <PAD_STATE,x
 	ldx #$00
 	rts
+.endif
 
 
 

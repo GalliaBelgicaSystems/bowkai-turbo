@@ -372,18 +372,13 @@ def build_all_bosses48(pt1_base):
         im = Image.open(os.path.join(SENGOKU_DIR, fn)).convert("RGBA")
         add_pose(f"B48_TSUCHI_{nm}", im, None, "tsuchigumo", "center", strip_white=True)
 
-    # 4) TAMAMO-NO-MAE / 9-TAILED FOX (9 poses: 20..28, facing RIGHT)
-    fox_a = Image.open(os.path.join(REF_DIR, "9-tail-fox-animations.png")).convert("RGBA")
-    fox_w = Image.open(os.path.join(REF_DIR, "9-tail-fox-whip.png")).convert("RGBA")
-    add_pose("B48_FOX_R1",    fox_a, (419, 85, 765, 402),   "fox", "bottom", strip_white=True)
-    add_pose("B48_FOX_R2",    fox_a, (822, 85, 1179, 402),  "fox", "bottom", strip_white=True)
-    add_pose("B48_FOX_JUP",   fox_a, (1615, 85, 1938, 402), "fox", "center", strip_white=True)
-    add_pose("B48_FOX_JDN",   fox_a, (2346, 85, 2658, 372), "fox", "center", strip_white=True)
-    add_pose("B48_FOX_SGND",  fox_a, (40, 861, 425, 1134),  "fox", "bottom", strip_white=True)
-    add_pose("B48_FOX_SAIR",  fox_a, (1111, 861, 1455, 1120),"fox","center", strip_white=True)
-    add_pose("B48_FOX_WHIP1", fox_w, (556, 431, 1016, 887), "fox", "bottom", strip_white=True)
-    add_pose("B48_FOX_WHIP2", fox_w, (1088, 431, 1602, 887),"fox", "bottom", strip_white=True)
-    add_pose("B48_FOX_WHIP3", fox_w, (1650, 431, 2190, 887),"fox", "bottom", strip_white=True)
+    # 4) TAMAMO-NO-MAE / 9-TAILED FOX (9 poses: 20..28, facing RIGHT, from assets/reference/tamamo-no-mae.png)
+    import build_tamamo_boss as btb
+    _fox_banks, _fox_attrs, _ = btb.build_tamamo_assets()
+    for (_nm, _, _), _bk, _at in zip(btb.FOX_POSES, _fox_banks, _fox_attrs):
+        pose_names.append(_nm)
+        pose_banks_1k.append(_bk)
+        pose_attrs.append(_at)
 
     # 5) YUKI-ONNA (2 poses: 29..30, authored facing LEFT in sheet -> flip to face RIGHT!)
     for nm, fn in [("F0", "yukionna_moving.png"), ("F1", "yukionna_atk.png")]:

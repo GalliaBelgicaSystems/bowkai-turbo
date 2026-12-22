@@ -359,9 +359,9 @@ export interface MovingHazard {
   max_y: number;
 }
 
-export const MAX_ADV_ENEMIES = 10;
-export const MAX_ADV_HAZARDS = 8;
-export const MAX_ADV_PUPS = 6;
+export const MAX_ADV_ENEMIES = 32;
+export const MAX_ADV_HAZARDS = 32;
+export const MAX_ADV_PUPS = 16;
 
 export type AdvEntityCategory = 'enemy' | 'hazard' | 'pickup';
 
@@ -385,10 +385,14 @@ export const ADV_ENEMY_CATALOG: AdvEntityCatalogItem[] = [
   { category: 'enemy', kind: 4, label: 'Running Ninja', desc: 'Fast patroller / jumper', color: '#ff1744' },
   { category: 'enemy', kind: 5, label: 'Ko-Raijin', desc: 'Lightning flyer', color: '#eab308' },
   { category: 'enemy', kind: 6, label: 'Shield Skeleton', desc: 'Armored patroller', color: '#94a3b8' },
+  { category: 'enemy', kind: 7, label: 'Blue Ice Oni', desc: '32x32 miniboss (3 HP)', color: '#38bdf8' },
 ];
 
 export const ADV_HAZARD_CATALOG: AdvEntityCatalogItem[] = [
-  { category: 'hazard', kind: 1, label: 'Moving Saw', desc: 'Patrolling saw blade', color: '#ff6d00' },
+  { category: 'hazard', kind: 1, label: 'Moving Saw', desc: 'Horizontal saw (2-way or 1-way loop)', color: '#ff6d00' },
+  { category: 'hazard', kind: 3, label: 'Vertical Saw', desc: 'Vertical saw (2-way or 1-way loop)', color: '#f59e0b' },
+  { category: 'hazard', kind: 5, label: 'Elevator (V-Plat)', desc: 'Vertical rideable elevator platform', color: '#22c55e' },
+  { category: 'hazard', kind: 4, label: 'Moving Plat (H-Plat)', desc: 'Horizontal rideable platform', color: '#14b8a6' },
   { category: 'hazard', kind: 2, label: 'Firebar', desc: 'Rotating flame bar', color: '#ff9100' },
   { category: 'hazard', kind: 6, label: 'Geyser', desc: 'Erupting ice/lava jet', color: '#38bdf8' },
 ];
@@ -400,6 +404,7 @@ export const ADV_PICKUP_CATALOG: AdvEntityCatalogItem[] = [
   { category: 'pickup', kind: 3, label: 'Bomb Arrow', desc: 'Explosive arrows', color: '#f97316' },
   { category: 'pickup', kind: 4, label: 'Drill Arrow', desc: 'Piercing drill arrows', color: '#eab308' },
   { category: 'pickup', kind: 5, label: 'Bolt Arrow', desc: 'Fast lightning arrows', color: '#22d3ee' },
+  { category: 'pickup', kind: 6, label: 'Prism Arrow', desc: 'Bouncing laser arrows', color: '#e879f9' },
   { category: 'pickup', kind: 10, label: 'Dash Crystal', desc: 'Refreshes air dash', color: '#34d399' },
 ];
 
@@ -418,23 +423,38 @@ export function createAdvEnemy(kind: number, x: number, y: number, maxPx: number
   if (kind === 3) {
     return { kind, label, x, y, vx: 0, minx: 0, maxx: 0, tmr: 46 };
   }
-  const halfSpan = kind === 2 || kind === 5 ? 36 : kind === 4 ? 32 : 24;
+  const halfSpan = kind === 7 ? 56 : kind === 2 || kind === 5 ? 36 : kind === 4 ? 32 : 24;
   const minx = Math.max(8, x - halfSpan);
   const maxx = Math.min(Math.max(minx + 8, maxPx - 16), x + halfSpan);
   const vx = kind === 2 || kind === 5 ? 1 : -1;
   return { kind, label, x, y, vx, minx, maxx, tmr: 0 };
 }
 
-export function createAdvHazard(kind: number, x: number, y: number, maxPx: number): AdvHazard {
+export function createAdvHazard(kind: number, x: number, y: number, maxPx: number, maxPy = 560): AdvHazard {
   if (kind === 2) {
-    return { kind: 2, label: 'Firebar', x: 0, y, vx: 1, minx: x, maxx: 0 };
+    return { kind: 2, label: 'Firebar', x: 0, y, vx: 1, minx: x, maxx: 0, tmr: 0 };
   }
   if (kind === 6) {
-    return { kind: 6, label: 'Geyser', x, y, vx: 0, minx: 5, maxx: 0 };
+    return { kind: 6, label: 'Geyser', x, y, vx: 0, minx: 5, maxx: 0, tmr: 0 };
+  }
+  if (kind === 5) {
+    const miny = Math.max(24, y - 48);
+    const maxy = Math.min(maxPy, Math.max(miny + 8, y + 48));
+    return { kind: 5, label: 'V-Plat', x, y, vx: -1, minx: miny, maxx: maxy, tmr: 0 };
+  }
+  if (kind === 4) {
+    const minx = Math.max(8, x - 48);
+    const maxx = Math.min(Math.max(minx + 8, maxPx - 24), x + 48);
+    return { kind: 4, label: 'H-Plat', x, y, vx: 1, minx, maxx, tmr: 0 };
+  }
+  if (kind === 3) {
+    const miny = Math.max(24, y - 32);
+    const maxy = Math.min(maxPy, Math.max(miny + 8, y + 32));
+    return { kind: 3, label: 'V-Saw', x, y, vx: 1, minx: miny, maxx: maxy, tmr: 0 };
   }
   const minx = Math.max(8, x - 32);
   const maxx = Math.min(Math.max(minx + 8, maxPx - 16), x + 32);
-  return { kind: 1, label: 'Saw', x, y, vx: 1, minx, maxx };
+  return { kind: 1, label: 'Saw', x, y, vx: 1, minx, maxx, tmr: 0 };
 }
 
 export function createAdvPickup(kind: number, x: number, y: number): AdvPickup {
@@ -460,6 +480,8 @@ export interface AdvHazard {
   vx: number;
   minx: number;
   maxx: number;
+  /** Saws only: 0 = 2-way bounce patrol; >=1 = 1-way loop (disappears for (tmr-1)/30s then respawns at start). */
+  tmr?: number;
 }
 
 export interface AdvPickup {
@@ -480,6 +502,7 @@ export interface ArenaData {
   zone?: number;
   boss_name?: string;
   boss_col?: number;
+  boss_floor_row?: number;
   has_portal?: boolean;
   checkpoint?: [number, number];
   checkpoint2?: [number, number];

@@ -92,67 +92,33 @@ static void adv_paint_ice_horizon_b14(void) {
 
     max_c = (unsigned char)(adv.cols & 0xFE);
 
-    /* Pass I1: Frozen Lake (r=21..24, Pal 0) + r=22 ground spruces (r=21, Pal 1) */
+    /* Pass I1: Calm Frozen Lake horizon strip (r=21..22 ONLY, Pal 0).
+       Leave r=23..24 clean dark sky above r=25 crimson pit spikes so every
+       pit hazard is 100% unmistakable, and do not clutter walkable snow tops! */
     for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
-        unsigned char e21 = b14_2x2_empty(21, c);
-        unsigned char e23 = b14_2x2_empty(23, c);
         audio_pump_fixed();
-        if (e21) {
+        if (b14_2x2_empty(21, c)) {
             p = arena_map + (21U << 8) + c;
             p[0] = 0xF6; p[1] = 0xF7;
             p[256] = 0xF8; p[257] = 0xF9;
             b14_set_attr_rc(21, c, 0);
-            if (e23) {
-                p = arena_map + (23U << 8) + c;
-                p[0] = 0xF9; p[1] = 0xF8;
-                p[256] = 0xF8; p[257] = 0xF9;
-                b14_set_attr_rc(23, c, 0);
-            }
-        } else {
-            if (e23) {
-                p = arena_map + (23U << 8) + c;
-                p[0] = 0xF6; p[1] = 0xF7;
-                p[256] = 0xF8; p[257] = 0xF9;
-                b14_set_attr_rc(23, c, 0);
-            }
-            p = arena_map + (21U << 8) + c;
-            if (!p[0] && !p[1] && B14_IS_GND(p[256]) && B14_IS_GND(p[257])) {
-                p[0] = 0xF2; p[1] = 0xF3;
-                b14_set_attr_rc(21, c, 4);
-            }
         }
     }
 
-    /* Pass I2: Snow-Dusted Pine Forest (r=19..20, Pal 2) + r=20 terrace spruces (Pal 1) */
+    /* Pass I2: Distant Snow-Dusted Pine Forest (r=19..20, Pal 0 — calm winter indigo,
+       leaving Pal 2 dedicated exclusively to high-contrast crimson danger spikes!) */
     for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
         audio_pump_fixed();
         if (b14_2x2_empty(19, c)) {
             p = arena_map + (19U << 8) + c;
             p[0] = 0xF2; p[1] = 0xF3;
             p[256] = 0xF4; p[257] = 0xF5;
-            b14_set_attr_rc(19, c, 8);
-        } else {
-            p = arena_map + (19U << 8) + c;
-            if (!p[0] && !p[1] && B14_IS_GND(p[256]) && B14_IS_GND(p[257])) {
-                p[0] = 0xF2; p[1] = 0xF3;
-                b14_set_attr_rc(19, c, 4);
-            }
+            b14_set_attr_rc(19, c, 0);
         }
     }
 
     /* Pass I3: Jagged Snow Alps & Snow Pagoda/Village (r=17..18, Pal 0) */
     b14_paint_ridge(19, max_c, 0, 0);
-
-    /* Pass I4: High-Ridge Snowy Spruces (r=17, Pal 1) + Alps/Village behind them (r=15..16, Pal 0) */
-    for (c = 0; c < max_c; c = (unsigned char)(c + 2)) {
-        audio_pump_fixed();
-        p = arena_map + (17U << 8) + c;
-        if (!p[0] && !p[1] && B14_IS_GND(p[256]) && B14_IS_GND(p[257])) {
-            p[0] = 0xF2; p[1] = 0xF3;
-            b14_set_attr_rc(17, c, 4);
-        }
-    }
-    b14_paint_ridge(17, max_c, 0, 0);
 
     /* Pass I5: Layered Fluffy Winter Clouds in Open Sky (r=3, r=5, r=7, Pal 0) */
     for (c = 6; (unsigned char)(c + 6) < max_c; c = (unsigned char)(c + 14)) {
@@ -312,3 +278,146 @@ void adv_paint_biome_horizon_b14(void) {
 
 /* adv_geysers_b14() is implemented in pure 6502 ASM in crt0.s (.segment "BANK14")
    for ~20x faster OAM + hitbox execution (~400 cycles vs ~8,850 cycles in C). */
+
+/* Shared projectile spawner for Blue Ice Oni miniboss (max 2 active enemy projectiles;
+   zero C locals -> zero BSS, uses ZP zp_sx=k, zp_sy=n, zp_px=slot, zp_vx/zp_vy/zp_st). */
+static void oni_proj_b14(unsigned int sx, unsigned int sy) {
+    zp_sy = 0;
+    zp_px = 255;
+    for (zp_sx = 0; zp_sx < MAX_ARROWS; zp_sx++) {
+        zp_tmp = a_state[zp_sx];
+        if (zp_tmp == ARROW_FREE) { if (zp_px == 255) zp_px = zp_sx; }
+        else if (zp_tmp == ARROW_FLYING && a_owner[zp_sx] != 0) zp_sy++;
+    }
+    if (zp_sy >= 2 || zp_px == 255) return;
+    a_state[zp_px] = ARROW_FLYING;
+    adv_ax[zp_px] = sx;
+    adv_ay[zp_px] = sy;
+    a_px[zp_px] = (unsigned char)(sx - adv.cam_x);
+    a_py[zp_px] = (unsigned char)(sy - adv.cam_y);
+    a_subx[zp_px] = 0;
+    a_suby[zp_px] = 0;
+    a_vx[zp_px] = zp_vx;
+    a_vy[zp_px] = zp_vy;
+    a_owner[zp_px] = 5;
+    a_grace[zp_px] = ARROW_GRACE;
+    a_dir[zp_px] = zp_st;
+    a_age[zp_px] = 0;
+    a_kind[zp_px] = ARR_BOLT;
+    a_bounce[zp_px] = 0;
+}
+
+/* Blue Ice Oni miniboss (EN_ONI = 7) BOSS_ONI-style AI in BANK14 (2.9KB free, zero BSS,
+   30Hz step for zero lag!): stalks player, alternates Club Smash ground shockwave and
+   High Jump-Slam (exact symmetric parabola -> lands on floor_y + 2 diagonal rising shots). */
+/* Touhou-style Bullet-Hell Danmaku AI for Stage 6 Boss Yuki-Onna (BANK14, 0 BSS!).
+   Uses 32-slot pool in idle adv_attrs ($7A00..$7AFF) via ASM fast_yuki_emit_b14.
+   Slow serene hover + 4 cycling geometric spell-card patterns filling the screen! */
+extern void fast_yuki_emit_b14(void);
+
+/* Shared downward-only geometric fan/arc emitter (idx9 in 0..8 = W..S..E, ZERO upward shots!) */
+static void yuki_arc_b14(unsigned char cnt, unsigned char step, unsigned char idx) {
+    zp_sx = idx;
+    while (cnt--) {
+        fast_yuki_emit_b14();
+        zp_sx = (unsigned char)(zp_sx + step);
+        if (zp_sx >= 9) zp_sx -= 9;
+    }
+}
+
+void adv_yuki_danmaku_b14(void) {
+    zp_tmp = 0;
+    if (adv.en_hp[0] != 0xAA) {
+        memfill((unsigned char *)0x7A00, 0, 24);
+        adv_b13_mask = 0;                 /* Skip unused Celeste bank_call_b13(1) in boss arena */
+        adv_rbounds[2] = adv_rbounds[5];  /* Skip unused slope/ladder bank_call_b11(3) in boss arena */
+        adv.en_hp[0] = 0xAA;
+        adv.en_tmr[0] = 0;
+        adv.en_tmr[1] = 1;
+        adv.en_tmr[2] = 0;
+        adv.boss_drop = 0;
+        adv.boss_phase = 1;
+        adv.boss_tmr = 152;
+    }
+
+    /* Spell-card breather (phase 0) vs active downward danmaku storm (phase 1) */
+    if (adv.boss_tmr > 0) adv.boss_tmr--;
+    else if (adv.boss_phase == 0) {
+        adv.boss_phase = 1;
+        adv.boss_tmr = 156;
+        adv.en_tmr[1] = 1;
+    } else {
+        adv.boss_phase = 0;
+        adv.boss_tmr = 22;
+        adv.boss_drop = (unsigned char)((adv.boss_drop + 1) & 3);
+        adv.en_tmr[0] = 0;
+        return;
+    }
+    if (!adv.boss_phase) return;
+    if (adv.en_tmr[1] > 1) { adv.en_tmr[1]--; return; }
+
+    zp_subx = (adv.boss_hp <= (unsigned char)(adv.boss_max_hp >> 1)) ? 1 : 0;
+    zp_suby = adv.en_tmr[0];
+    zp_sa = (zp_suby & 1) ? 0x80 : 0;
+
+    if (adv.boss_drop == 0) {
+        /* Spell 0: CLASSIC SHMUP DOUBLE SPIRAL — continuous sweeping crimson & gold spiral ribbons! */
+        adv.en_tmr[1] = zp_subx ? 6 : 7;
+        zp_i = (zp_suby & 8) ? (unsigned char)(8 - (zp_suby & 7)) : (unsigned char)(zp_suby & 7);
+        zp_sy = 1; zp_sa = 0;    zp_sx = zp_i; fast_yuki_emit_b14();
+        zp_sy = 0; zp_sa = 0x80; zp_sx = (zp_i >= 5) ? (unsigned char)(zp_i - 5) : (unsigned char)(zp_i + 4); fast_yuki_emit_b14();
+    } else if (adv.boss_drop == 1) {
+        /* Spell 1: COSINE WAVE CURTAIN — twin diverging undulating cosine ribbons (L crimson, R gold)! */
+        adv.en_tmr[1] = zp_subx ? 8 : 10;
+        zp_sx = (unsigned char)(zp_suby & 15);
+        zp_sy = 3; zp_sa = 0;    fast_yuki_emit_b14(); /* leftward curving cosine wave */
+        zp_sy = 4; zp_sa = 0x80; fast_yuki_emit_b14(); /* rightward curving cosine wave */
+    } else if (adv.boss_drop == 2) {
+        /* Spell 2: DOUBLE-HELIX COSINE CANNON — blazing railgun-speed braided crimson & gold snakes! */
+        adv.en_tmr[1] = zp_subx ? 2 : 3;
+        zp_sy = 2; zp_sa = 0;    zp_sx = 0; fast_yuki_emit_b14(); /* phase 0 crimson cannon snake */
+        zp_sa = 0x80;            zp_sx = 8; fast_yuki_emit_b14(); /* phase 8 gold cannon snake */
+    } else {
+        /* Spell 3: AIMED INTERLOCKING SHMUP ARCS — 5-orb crimson & 4-diamond gold centered on player! */
+        adv.en_tmr[1] = zp_subx ? 14 : 17;
+        zp_sy = (zp_suby & 1);
+        yuki_arc_b14((zp_suby & 1) ? 4 : 5, 1, adv.en_tmr[3]);
+        zp_tmp = 2;
+    }
+    if (!zp_tmp && (zp_suby & 3) == 0) zp_tmp = 1;
+    adv.en_tmr[0] = (unsigned char)((zp_suby + 1) & 15);
+}
+
+extern unsigned char __fastcall__ fast_step_oni_b14(unsigned char start_slot);
+
+void adv_step_oni_b14(void) {
+    unsigned char ev;
+    zp_i = 0;
+    while (zp_i < MAX_ADV_ENEMIES) {
+        ev = fast_step_oni_b14(zp_i);
+        if (!ev) return;
+        if (ev & 1) {
+            shake_tmr = 5;
+            bank_sfx(SFX_BOMB);
+            zp_vx = -28; zp_vy = -44; zp_st = DIR_NW;
+            oni_proj_b14(adv.en_x[zp_i] + 4, adv.en_y[zp_i] + 20);
+            zp_vx =  28; zp_vy = -44; zp_st = DIR_NE;
+            oni_proj_b14(adv.en_x[zp_i] + 24, adv.en_y[zp_i] + 20);
+        } else if (ev & 2) {
+            shake_tmr = 5;
+            bank_sfx(SFX_BOMB);
+            zp_vx = adv.en_vx[zp_i];
+            zp_st = (zp_vx < 0) ? DIR_W : DIR_E;
+            zp_vx = (zp_vx < 0) ? -42 : 42;
+            zp_vy = 0;
+            oni_proj_b14((zp_vx < 0) ? ((adv.en_x[zp_i] >= 4) ? (adv.en_x[zp_i] - 4) : 0) : (adv.en_x[zp_i] + 28),
+                         adv.en_y[zp_i] + 24);
+        } else if (ev & 4) {
+            bank_sfx(SFX_JUMP);
+        }
+        if (ev & 8) {
+            bank_hurt_player(0);
+        }
+        zp_i++;
+    }
+}

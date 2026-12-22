@@ -46,9 +46,9 @@ GENERATED_PRESETS = [
     ("adv_stage_0",  101,  0, 248, 26, 0, "flat", "bamboo_grove"),   # 1: Tengu Sakura Vale (hand override)
     ("adv_stage_1",  112,  1, 232, 26, 1, "flat", "citadel"),        # 2: Oni Bamboo Hills (easy procedural: crumble only)
     ("adv_stage_2",  202,  2, 232, 26, 2, "flat", "valley"),         # 3: Tsuchigumo Shrine (easy procedural: crumble + springs)
-    ("adv_stage_3",  1301,  3, 128, 52, 3, "tall", "spire_tower"),    # 4: Ice Biome I (4x2.2-screen tall+wide, Bank 48 ice + slopes)
-    ("adv_stage_4",  1402,  4, 252, 26, 4, "flat", "market"),         # 5: Ice Biome II (max-width flat, Bank 48 ice + slopes)
-    ("adv_stage_5",  1503,  5, 128, 52, 5, "tall", "sky_shrine"),     # 6: Ice Biome III (4x2.2-screen tall+wide, Bank 48 ice + slopes)
+    ("adv_stage_3",  1301,  3, 128, 52, 3, "tall", "spire_tower"),    # 4: Ice Biome I (2-floor spacious structured fortress)
+    ("adv_stage_4",  1402,  4,  96, 68, 4, "tall", "market"),         # 5: Ice Biome II (3-floor spacious Frost Temple!)
+    ("adv_stage_5",  1503,  5,  96, 68, 5, "tall", "sky_shrine"),     # 6: Ice Biome III (3-floor spacious Sky Citadel!)
     ("adv_stage_6",  604,  6, 252, 26, 6, "flat", "lair"),           # 7: Tiger Lair (SMB spiked caverns & wall-bounce)
     ("adv_stage_7",  705,  7, 252, 26, 7, "flat", "keep"),           # 8: Crimson Keep (full SMB/Celeste flat gauntlet)
     ("adv_stage_8",  806,  8,  96, 68, 6, "tall", "pagoda"),         # 9: Iron Pagoda (3x3-screen tall+wide!)
@@ -63,8 +63,8 @@ ZONE0_PRESETS = [
     ("adv_z0_stage_1",  5112,  1, 232, 26, 1, "flat", "bamboo_crumble_z0"),
     ("adv_z0_stage_2",  5202,  2, 232, 26, 2, "flat", "shrine_spring_z0"),
     ("adv_z0_stage_3",  6301,  3, 128, 52, 3, "tall", "spire_approach"),
-    ("adv_z0_stage_4",  6402,  4, 252, 26, 4, "flat", "frost_outer"),
-    ("adv_z0_stage_5",  6503,  5, 128, 52, 5, "tall", "sky_approach"),
+    ("adv_z0_stage_4",  6402,  4,  96, 68, 4, "tall", "frost_outer"),
+    ("adv_z0_stage_5",  6503,  5,  96, 68, 5, "tall", "sky_approach"),
     ("adv_z0_stage_6",  5604,  6, 128, 52, 6, "tall", "lair_outer"),
     ("adv_z0_stage_7",  5705,  7, 128, 52, 7, "tall", "keep_outer"),
     ("adv_z0_stage_8",  5806,  8, 128, 52, 6, "tall", "pagoda_outer"),
@@ -324,81 +324,92 @@ def all_zone0(history=None):
     return z0_objs
 
 
-def _emit_entity_tables(lines, prefix, objs, proof_stage=None):
-    en_names = {0: "0", 1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER", 4: "EN_NINJA", 5: "EN_RAIJIN", 6: "EN_SKEL"}
+MAX_ROM_ENEMIES = 32
+MAX_ROM_HAZARDS = 32
+MAX_ROM_PICKUPS = 16
+
+
+def _emit_entity_tables(lines, prefix, objs, proof_stage=None, export=False):
+    en_names = {0: "0", 1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER", 4: "EN_NINJA", 5: "EN_RAIJIN", 6: "EN_SKEL", 7: "EN_ONI"}
     pup_names = {
         0: "PUP_NONE", 1: "PUP_SHIELD", 2: "PUP_WINGS",
-        3: "PUP_BOMB", 4: "PUP_DRILL", 5: "PUP_BOLT", 9: "PUP_HEART",
-        10: "PUP_CRYSTAL",
+        3: "PUP_BOMB", 4: "PUP_DRILL", 5: "PUP_BOLT", 6: "PUP_RICOCHET",
+        9: "PUP_HEART", 10: "PUP_CRYSTAL",
     }
-    n = len(objs) + (1 if proof_stage is not None else 0)
-    lines.append(f"static const AdvEnDef {prefix}_en_data[{n}][{MAX_ENEMIES}] = {{")
+    qual = "" if export else "static "
+    all_en, en_offs, en_cnts = [], [], []
+    all_hz, hz_offs, hz_cnts = [], [], []
+    all_pu, pu_offs, pu_cnts = [], [], []
+
     for st in objs:
-        lines.append("    {")
-        for i in range(MAX_ENEMIES):
-            if i < len(st.enemies):
-                e = st.enemies[i]
-                lines.append(f"        {{ {en_names[e.kind]}, {e.x}, {e.y}, {e.vx}, {e.minx}, {e.maxx}, {e.tmr} }},")
+        en_offs.append(len(all_en))
+        es = [e for e in st.enemies if int(e.kind) != 0][:MAX_ROM_ENEMIES]
+        en_cnts.append(len(es))
+        for e in es:
+            all_en.append(f"    {{ {en_names[e.kind]}, {e.x}, {e.y}, {e.vx}, {e.minx}, {e.maxx}, {e.tmr} }},")
+
+        hz_offs.append(len(all_hz))
+        hs = [h for h in st.hazards if int(h.kind) != 0][:MAX_ROM_HAZARDS]
+        hz_cnts.append(len(hs))
+        for h in hs:
+            if h.kind == HZ_FIREBAR:
+                all_hz.append(f"    {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.phase}, 0 }},")
             else:
-                lines.append("        { 0, 0, 240, 0, 0, 0, 0 },")
-        lines.append("    },")
+                htmr = int(getattr(h, "tmr", 0)) & 0xFF
+                all_hz.append(f"    {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx}, {htmr} }},")
+
+        pu_offs.append(len(all_pu))
+        ps = [p for p in st.pickups if int(p.kind) != 0][:MAX_ROM_PICKUPS]
+        pu_cnts.append(len(ps))
+        for p in ps:
+            all_pu.append(f"    {{ {pup_names[p.kind]}, {p.x}, {p.y} }},")
+
     if proof_stage is not None:
-        lines.append("    {")
-        for i in range(MAX_ENEMIES):
-            if i < len(proof_stage["enemies"]):
-                e = proof_stage["enemies"][i]
-                lines.append(f"        {{ {en_names[e[0]]}, {e[1]}, {e[2]}, {e[3]}, {e[4]}, {e[5]}, {e[6]} }},")
-            else:
-                lines.append("        { 0, 0, 240, 0, 0, 0, 0 },")
-        lines.append("    },")
+        en_offs.append(len(all_en))
+        es = [e for e in proof_stage["enemies"] if int(e[0]) != 0][:MAX_ROM_ENEMIES]
+        en_cnts.append(len(es))
+        for e in es:
+            all_en.append(f"    {{ {en_names[e[0]]}, {e[1]}, {e[2]}, {e[3]}, {e[4]}, {e[5]}, {e[6]} }},")
+
+        hz_offs.append(len(all_hz))
+        hs = [h for h in proof_stage["hazards"] if int(h[0]) != 0][:MAX_ROM_HAZARDS]
+        hz_cnts.append(len(hs))
+        for h in hs:
+            all_hz.append(f"    {{ {h[0]}, {h[1]}, {h[2]}, {h[3]}, {h[4]}, {h[5]}, 0 }},")
+
+        pu_offs.append(len(all_pu))
+        ps = [p for p in proof_stage["pickups"] if int(p[0]) != 0][:MAX_ROM_PICKUPS]
+        pu_cnts.append(len(ps))
+        for k, x, y in ps:
+            all_pu.append(f"    {{ {pup_names[k]}, {x}, {y} }},")
+
+    if not all_en:
+        all_en.append("    { 0, 0, 240, 0, 0, 0, 0 },")
+    if not all_hz:
+        all_hz.append("    { 0, 0, 240, 0, 0, 0, 0 },")
+    if not all_pu:
+        all_pu.append("    { PUP_NONE, 0, 240 },")
+
+    n = len(en_offs)
+    lines.append(f"static const AdvEnDef {prefix}_en_pool[{len(all_en)}] = {{")
+    lines.extend(all_en)
     lines.append("};")
+    lines.append(f"{qual}const AdvEnDef * const {prefix}_en[{n}] = {{ " + ", ".join(f"&{prefix}_en_pool[{o if c else 0}]" for o, c in zip(en_offs, en_cnts)) + " };")
+    lines.append(f"{qual}const unsigned char {prefix}_en_cnt[{n}] = {{ " + ", ".join(str(c) for c in en_cnts) + " };")
     lines.append("")
 
-    lines.append(f"static const AdvEnDef {prefix}_haz_data[{n}][{MAX_HAZARDS}] = {{")
-    for st in objs:
-        lines.append("    {")
-        for i in range(MAX_HAZARDS):
-            if i < len(st.hazards):
-                h = st.hazards[i]
-                if h.kind == HZ_FIREBAR:
-                    lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.phase}, 0 }},")
-                else:
-                    lines.append(f"        {{ {h.kind}, {h.x}, {h.y}, {h.vx}, {h.minx}, {h.maxx}, 0 }},")
-            else:
-                lines.append("        { 0, 0, 240, 0, 0, 0, 0 },")
-        lines.append("    },")
-    if proof_stage is not None:
-        lines.append("    {")
-        for i in range(MAX_HAZARDS):
-            if i < len(proof_stage["hazards"]):
-                h = proof_stage["hazards"][i]
-                lines.append(f"        {{ {h[0]}, {h[1]}, {h[2]}, {h[3]}, {h[4]}, {h[5]}, 0 }},")
-            else:
-                lines.append("        { 0, 0, 240, 0, 0, 0, 0 },")
-        lines.append("    },")
+    lines.append(f"static const AdvEnDef {prefix}_haz_pool[{len(all_hz)}] = {{")
+    lines.extend(all_hz)
     lines.append("};")
+    lines.append(f"{qual}const AdvEnDef * const {prefix}_haz[{n}] = {{ " + ", ".join(f"&{prefix}_haz_pool[{o if c else 0}]" for o, c in zip(hz_offs, hz_cnts)) + " };")
+    lines.append(f"{qual}const unsigned char {prefix}_haz_cnt[{n}] = {{ " + ", ".join(str(c) for c in hz_cnts) + " };")
     lines.append("")
 
-    lines.append(f"static const AdvPupDef {prefix}_pup_data[{n}][{MAX_PICKUPS}] = {{")
-    for st in objs:
-        lines.append("    {")
-        for i in range(MAX_PICKUPS):
-            if i < len(st.pickups):
-                p = st.pickups[i]
-                lines.append(f"        {{ {pup_names[p.kind]}, {p.x}, {p.y} }},")
-            else:
-                lines.append("        { PUP_NONE, 0, 240 },")
-        lines.append("    },")
-    if proof_stage is not None:
-        lines.append("    {")
-        for i in range(MAX_PICKUPS):
-            if i < len(proof_stage["pickups"]):
-                k, x, y = proof_stage["pickups"][i]
-                lines.append(f"        {{ {pup_names[k]}, {x}, {y} }},")
-            else:
-                lines.append("        { PUP_NONE, 0, 240 },")
-        lines.append("    },")
+    lines.append(f"static const AdvPupDef {prefix}_pup_pool[{len(all_pu)}] = {{")
+    lines.extend(all_pu)
     lines.append("};")
+    lines.append(f"{qual}const AdvPupDef * const {prefix}_pup[{n}] = {{ " + ", ".join(f"&{prefix}_pup_pool[{o if c else 0}]" for o, c in zip(pu_offs, pu_cnts)) + " };")
+    lines.append(f"{qual}const unsigned char {prefix}_pup_cnt[{n}] = {{ " + ", ".join(str(c) for c in pu_cnts) + " };")
     lines.append("")
 
 
@@ -417,10 +428,64 @@ def _encode_cst_grid(grid, ncols: int, nrows: int):
       0x80 | pairs (1..127), cx, cy, fl, t0, t1 -> repeat 2-tile pair (t0, t1) `pairs` times horizontally
       count (1..127), cx, cy, fl, t0..tN-1  -> literal horizontal span of `count` tiles with same `fl`
     """
+    work = [list(r) for r in grid]
     stream = []
+
+    # Pass 0: Greedy 2D tiled 2x2 rectangle compression [0x80, x0, y0, fl, w_pairs, h_rows, t00, t01, t10, t11]
+    # Saves ~10x bytes on repeated 2x2 solid/brick/ice/lake structures (ground_2, brick_wall, ice blocks, etc.)!
+    for cy in range(nrows - 1):
+        cx = 0
+        while cx + 1 < ncols:
+            c00 = work[cy][cx]
+            c01 = work[cy][cx + 1]
+            c10 = work[cy + 1][cx]
+            c11 = work[cy + 1][cx + 1]
+            if c00 is None or c01 is None or c10 is None or c11 is None:
+                cx += 1
+                continue
+            fl = c00[1]
+            if c01[1] != fl or c10[1] != fl or c11[1] != fl:
+                cx += 1
+                continue
+            t00, t01, t10, t11 = c00[0], c01[0], c10[0], c11[0]
+            # Extend width in 2-col pairs across rows cy and cy+1
+            wp = 1
+            while cx + (wp + 1) * 2 <= ncols and wp < 127:
+                a0 = work[cy][cx + wp * 2]
+                a1 = work[cy][cx + wp * 2 + 1]
+                b0 = work[cy + 1][cx + wp * 2]
+                b1 = work[cy + 1][cx + wp * 2 + 1]
+                if (a0 == (t00, fl) and a1 == (t01, fl) and
+                        b0 == (t10, fl) and b1 == (t11, fl)):
+                    wp += 1
+                else:
+                    break
+            # Extend height row-by-row matching alternating (t00,t01) / (t10,t11)
+            hr = 2
+            while cy + hr < nrows and hr < 127:
+                et0, et1 = (t10, t11) if (hr & 1) else (t00, t01)
+                ok = True
+                for k in range(wp):
+                    if (work[cy + hr][cx + k * 2] != (et0, fl) or
+                            work[cy + hr][cx + k * 2 + 1] != (et1, fl)):
+                        ok = False
+                        break
+                if not ok:
+                    break
+                hr += 1
+            # Emit 2D rect (10 bytes) whenever it strictly beats per-row 1D encoding (~6 bytes/row)
+            if (wp == 1 and hr >= 3) or (wp >= 2 and hr >= 2):
+                stream.extend([0x80, cx, cy, fl, wp, hr, t00, t01, t10, t11])
+                for dy in range(hr):
+                    for dx in range(wp * 2):
+                        work[cy + dy][cx + dx] = None
+                cx += wp * 2
+            else:
+                cx += 1
+
     for cy in range(nrows):
         cx = 0
-        row = grid[cy]
+        row = work[cy]
         while cx < ncols:
             cell = row[cx]
             if cell is None:
@@ -678,7 +743,7 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                                 raise ValueError(
                                     f"Custom decor element {sid!r} in {req_theme!r} uses interactive tile 0x{ti:02X} (0x0B..0x1F); relocate to a safe decor slot!"
                                 )
-                            fg_bit = 0 if is_bg_decor else (0x80 if (is_custom_el and ti >= 0x60) else 0)
+                            fg_bit = 0 if is_bg_decor else (0x80 if (is_custom_el and (ti >= 0x60 or ti in (0x19, 0x1A, 0x1B))) else 0)
                             # Background decor does not overwrite already-placed foreground solid/oneway/hazard/slope/ladder cells
                             prev = grid[cy][cx]
                             if not fg_bit and prev is not None and (prev[1] & 0x80):
@@ -692,10 +757,35 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                     wtr_off[slot] = len(wtr_coords)
                     wtr_cnt[slot] = len(slot_wtrs)
                     wtr_coords.extend(slot_wtrs)
-                if slot_pclouds:
+                if slot_pclouds and nrows <= 26:
                     pcloud_off[slot] = len(pclouds)
                     pcloud_cnt[slot] = len(slot_pclouds)
                     pclouds.extend(slot_pclouds)
+                # Fold redundant auto-skinned Ice Biome crystal fill (0x64..0x67, Pal 1) back into RLE '%'
+                # so editor-painted el:ground_2 blocks use 0 RODATA12 stamp bytes while staying pixel-exact!
+                if (skin_ov[slot] & 1) and req_theme == "japan_ice_biome" and ov_rows:
+                    mut_rows = [list(r) for r in ov_rows]
+                    folded = False
+                    odd_flip = 1 if nrows > 26 else 0
+                    for cy in range(nrows):
+                        for cx in range(ncols):
+                            cell = grid[cy][cx]
+                            if cell is None:
+                                continue
+                            ti, fl = cell
+                            if (fl & 3) == 1 and mut_rows[cy][cx] in ("#", "%"):
+                                exp_fill = (0x66 if ((cy ^ odd_flip) & 1) else 0x64) + (cx & 1)
+                                if ti == exp_fill:
+                                    mut_rows[cy][cx] = "%"
+                                    grid[cy][cx] = None
+                                    folded = True
+                    if folded:
+                        new_rows = ["".join(r) for r in mut_rows]
+                        if zone == 1:
+                            s_old = stages[sidx]
+                            stages[sidx] = (s_old[0], s_old[1], s_old[2], new_rows, s_old[4])
+                        elif sidx in z0_map:
+                            z0_map[sidx][1].rows = new_rows
                 enc = _encode_cst_grid(grid, ncols, nrows)
                 if len(enc) > 1:
                     cst_off[slot] = len(cst_stream)
@@ -872,6 +962,20 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
         f.write("\n".join(out))
 
 
+def _resolve_spawn(rows, ov=None):
+    """Return (col, row) player spawn matching the Level Editor (spawns[0] or bottom-up col-3 scan)."""
+    if ov and isinstance(ov.get("spawns"), list) and len(ov["spawns"]) > 0:
+        sp = ov["spawns"][0]
+        if isinstance(sp, dict) and "x" in sp and "y" in sp:
+            return (max(1, min(250, int(sp["x"]))), max(0, min(250, int(sp["y"]))))
+    nr = len(rows)
+    sc = 3
+    for r in range(nr - 1, 2, -1):
+        if rows[r][sc] in ("#", "%", "=", "|") and rows[r - 1][sc] == ".":
+            return (sc, max(1, r - 2))
+    return (0, 0)
+
+
 def main():
     stages, gen_objs = all_stages()
     z0_map = all_zone0([extract_fingerprint(st) for st in gen_objs[3:]])
@@ -939,9 +1043,11 @@ def main():
         if ov and isinstance(ov.get("rows"), list):
             zst.rows = ov["rows"]
             zst.cols = len(zst.rows[0])
-            # Strictly 1 checkpoint per stage (in Zone 1 ~20s before boss; Zone 0 -> Portal is midpoint save).
-            zst.checkpoint = (0, 0)
-            zst.checkpoint2 = (0, 0)
+            # Honor explicit checkpoint/checkpoint2 from Zone 0 JSON override if placed, else (0, 0)
+            ov_z0_c1 = ov.get("checkpoint")
+            ov_z0_c2 = ov.get("checkpoint2")
+            zst.checkpoint = (int(ov_z0_c1[0]), int(ov_z0_c1[1])) if isinstance(ov_z0_c1, list) and len(ov_z0_c1) >= 2 and int(ov_z0_c1[0]) > 0 else (0, 0)
+            zst.checkpoint2 = (int(ov_z0_c2[0]), int(ov_z0_c2[1])) if isinstance(ov_z0_c2, list) and len(ov_z0_c2) >= 2 and int(ov_z0_c2[0]) > 0 else (0, 0)
             zst.checkpoint3 = (0, 0)
             if isinstance(ov.get("adv_enemies"), list):
                 zst.enemies = [
@@ -1116,7 +1222,7 @@ def main():
 
     # Helper to emit a self-contained banked RLE decoder C file (used for BANK9 Zone 1 hi,
     # BANK14 Zone 0 lo, and BANK6 Zone 0 hi).
-    def _emit_bank_decoder(out_path, bank_label, func_name, prefix, stage_offset, items, is_portal, include_orochi=False):
+    def _emit_bank_decoder(out_path, bank_label, func_name, prefix, stage_offset, items, is_portal, include_orochi=False, bank_id=4):
         n = len(items)
         blines = [
             f"/* Auto-generated by tools/compile_adventure.py — {bank_label}. */",
@@ -1159,6 +1265,7 @@ def main():
             "        case 'G': return TILE_TARGET;",
             "        case 'D': return TILE_GATE;",
             "        case 'd': return TILE_GATE_OPEN;",
+            "        case 'X': return TILE_CRUMBLE_SHK;",
             "        case 'O': return TILE_PORTAL;",
             "        case 'L': return TILE_LANTERN;",
             f"        case 'B': return {prefix}_cactus[stage] ? TILE_CACTUS : TILE_BAMBOO;",
@@ -1190,7 +1297,7 @@ def main():
         ])
         rle_syms = []
         objs = []
-        cols_l, rows_l, bcol_l, c1_l, c2_l, c3_l = [], [], [], [], [], []
+        cols_l, rows_l, bcol_l, c1_l, c2_l, c3_l, sp_l = [], [], [], [], [], [], []
         for sym_name, cols, chk1, rows, bcol, obj in items:
             enc = rle_encode(rows, cols, len(rows))
             blines.append(f"static const unsigned char {sym_name}_rle[{len(enc)}] = {{")
@@ -1207,6 +1314,7 @@ def main():
             c1_l.append(chk1)
             c2_l.append(obj.checkpoint2)
             c3_l.append(getattr(obj, "checkpoint3", (0, 0)))
+            sp_l.append(getattr(obj, "spawn", (0, 0)))
             print(f"{sym_name}: {len(rows) * cols} -> {len(enc)} bytes RLE (cols={cols} rows={len(rows)} chk={chk1})")
 
         blines.append(f"static const unsigned char * const {prefix}_rle_tbl[{n}] = {{ " + ", ".join(rle_syms) + " };")
@@ -1214,20 +1322,21 @@ def main():
         blines.append(f"static const unsigned char {prefix}_rows[{n}] = {{ " + ", ".join(str(x) for x in rows_l) + " };")
         if not is_portal:
             blines.append(f"static const unsigned char {prefix}_boss_col[{n}] = {{ " + ", ".join(str(x) for x in bcol_l) + " };")
+            blines.append(f"static const unsigned char {prefix}_boss_flr[{n}] = {{ " + ", ".join(str(int(getattr(o, 'boss_floor_row', 0) or 0)) for o in objs) + " };")
         blines.append(f"static const unsigned int  {prefix}_chk_x[{n}] = {{ " + ", ".join(str(c[0]) for c in c1_l) + " };")
         blines.append(f"static const unsigned int  {prefix}_chk_y[{n}] = {{ " + ", ".join(str(c[1]) for c in c1_l) + " };")
         blines.append(f"static const unsigned int  {prefix}_chk2_x[{n}] = {{ " + ", ".join(str(c[0]) for c in c2_l) + " };")
         blines.append(f"static const unsigned int  {prefix}_chk2_y[{n}] = {{ " + ", ".join(str(c[1]) for c in c2_l) + " };")
         blines.append(f"static const unsigned int  {prefix}_chk3_x[{n}] = {{ " + ", ".join(str(c[0]) for c in c3_l) + " };")
         blines.append(f"static const unsigned int  {prefix}_chk3_y[{n}] = {{ " + ", ".join(str(c[1]) for c in c3_l) + " };")
+        blines.append(f"static const unsigned char {prefix}_sp_x[{n}] = {{ " + ", ".join(str(s[0]) for s in sp_l) + " };")
+        blines.append(f"static const unsigned char {prefix}_sp_y[{n}] = {{ " + ", ".join(str(s[1]) for s in sp_l) + " };")
         blines.append("")
         _emit_entity_tables(blines, f"adv_{prefix}", objs, proof_stage=None)
         blines.extend([
             f"void {func_name}(unsigned char stage) {{",
             f"    unsigned char zi = (unsigned char)(stage - {stage_offset});",
             "    const unsigned char *rle;",
-            "    const AdvEnDef *ets;",
-            "    const AdvPupDef *pus;",
             "    unsigned char ncols, nrows, r, c, t, cnt, p2, sr, sh, tall;",
             "    unsigned int aidx, row_off, row_step;",
             "    unsigned char *dst;",
@@ -1237,6 +1346,7 @@ def main():
             "    adv.cols = ncols;",
             "    adv.rows = nrows;",
             f"    adv.boss_col = {'0' if is_portal else f'{prefix}_boss_col[zi]'};",
+            ("    adv.boss_floor_y = 0;" if is_portal else f"    adv.boss_floor_y = {prefix}_boss_flr[zi] ? ((unsigned int)ARENA_Y_TOP + ((unsigned int){prefix}_boss_flr[zi] << 3)) : 0;"),
             f"    adv.has_portal = {'1' if is_portal else '0'};",
             f"    adv.chk_x = {prefix}_chk_x[zi];",
             f"    adv.chk_y = {prefix}_chk_y[zi];",
@@ -1244,37 +1354,17 @@ def main():
             f"    adv.chk2_y = {prefix}_chk2_y[zi];",
             f"    adv_chk3_x = {prefix}_chk3_x[zi];",
             f"    adv_chk3_y = {prefix}_chk3_y[zi];",
-            f"    ets = adv_{prefix}_en_data[zi];",
-            "    for (c = 0; c < MAX_ADV_ENEMIES; c++) {",
-            "        const AdvEnDef *e = &ets[c];",
-            "        adv.en_type[c] = e->type;",
-            "        adv.en_x[c] = e->x; adv.en_y[c] = e->y;",
-            "        adv.en_vx[c] = e->vx;",
-            "        adv.en_vy[c] = (e->type == EN_NINJA) ? 0 : ((e->type == EN_BAT && e->vx == 0 && e->tmr) ? -1 : 1);",
-            "        adv.en_hp[c] = 1;",
-            "        adv.en_minx[c] = e->minx; adv.en_maxx[c] = e->maxx;",
-            "        adv.en_tmr[c] = e->tmr;",
+            f"    if ({prefix}_sp_x[zi]) {{",
+            f"        adv.px = (unsigned int){prefix}_sp_x[zi] << 3;",
+            f"        adv.py = (unsigned int)ARENA_Y_TOP + ((unsigned int)({prefix}_sp_y[zi] + 2) << 3) - PLR_H;",
             "    }",
-            f"    ets = adv_{prefix}_haz_data[zi];",
-            "    for (c = 0; c < MAX_ADV_HAZARDS; c++) {",
-            "        const AdvEnDef *hz = &ets[c];",
-            "        adv.ah_active[c] = hz->type;",
-            "        adv.ah_x[c] = (hz->type == HZ_FIREBAR) ? 0 : hz->x;",
-            "        adv.ah_y[c] = hz->y; adv.ah_vx[c] = hz->vx;",
-            "        adv.ah_minx[c] = hz->minx; adv.ah_maxx[c] = hz->maxx;",
-            "    }",
-            "    for (c = 0; c < MAX_ADV_HAZARDS_EX; c++) {",
-            "        const AdvEnDef *hz = &ets[MAX_ADV_HAZARDS + c];",
-            "        ah2_active[c] = hz->type;",
-            "        ah2_x[c] = (hz->type == HZ_FIREBAR) ? 0 : hz->x;",
-            "        ah2_y[c] = hz->y; ah2_vx[c] = hz->vx;",
-            "        ah2_minx[c] = hz->minx; ah2_maxx[c] = hz->maxx;",
-            "    }",
-            f"    pus = adv_{prefix}_pup_data[zi];",
-            "    for (c = 0; c < MAX_ADV_PUPS; c++) {",
-            "        const AdvPupDef *pu = &pus[c];",
-            "        adv.ap_type[c] = pu->type; adv.ap_x[c] = pu->x; adv.ap_y[c] = pu->y;",
-            "    }",
+            f"    adv_str_bank    = {bank_id};",
+            f"    adv_str_en_ptr  = adv_{prefix}_en[zi];",
+            f"    adv_str_en_cnt  = adv_{prefix}_en_cnt[zi];",
+            f"    adv_str_haz_ptr = adv_{prefix}_haz[zi];",
+            f"    adv_str_haz_cnt = adv_{prefix}_haz_cnt[zi];",
+            f"    adv_str_pup_ptr = adv_{prefix}_pup[zi];",
+            f"    adv_str_pup_cnt = adv_{prefix}_pup_cnt[zi];",
             f"    rle = {prefix}_rle_tbl[zi];",
             "    tall = (nrows > 26);",
             "    row_off = 0;",
@@ -1337,6 +1427,14 @@ def main():
 
     assert len(stages) == TOTAL_STAGES and len(gen_objs) == TOTAL_STAGES
 
+    # Resolve P1 spawn (col, row) and optional explicit boss_floor_row for every zone.
+    for sidx in range(TOTAL_STAGES):
+        _ov1 = ov_map.get((sidx, 1))
+        gen_objs[sidx].spawn = _resolve_spawn(stages[sidx][3], _ov1)
+        gen_objs[sidx].boss_floor_row = int(_ov1.get("boss_floor_row", 0) or 0) if _ov1 else 0
+    for sidx, (_zname, zst) in z0_map.items():
+        zst.spawn = _resolve_spawn(zst.rows, ov_map.get((sidx, 0)))
+
     # 1a. BANK4: Zone 1 stages 0..6 (src/adv_rle.c, unpacked by src/adv_unpack.c)
     B4_LO = 7
     rle_lines = [
@@ -1359,17 +1457,17 @@ def main():
     rle_lines.append(f"const unsigned char adv_b4_cols[{B4_LO}] = {{ " + ", ".join(str(s[1]) for s in lo_stages) + " };")
     rle_lines.append(f"const unsigned char adv_b4_rows[{B4_LO}] = {{ " + ", ".join(str(len(s[3])) for s in lo_stages) + " };")
     rle_lines.append(f"const unsigned char adv_b4_boss_col[{B4_LO}] = {{ " + ", ".join(str(s[4]) for s in lo_stages) + " };")
+    rle_lines.append(f"const unsigned char adv_b4_boss_flr[{B4_LO}] = {{ " + ", ".join(str(int(getattr(o, 'boss_floor_row', 0) or 0)) for o in lo_objs) + " };")
     rle_lines.append(f"const unsigned int  adv_b4_chk_x[{B4_LO}] = {{ " + ", ".join(str(s[2][0]) for s in lo_stages) + " };")
     rle_lines.append(f"const unsigned int  adv_b4_chk_y[{B4_LO}] = {{ " + ", ".join(str(s[2][1]) for s in lo_stages) + " };")
     rle_lines.append(f"const unsigned int  adv_b4_chk2_x[{B4_LO}] = {{ " + ", ".join(str(o.checkpoint2[0]) for o in lo_objs) + " };")
     rle_lines.append(f"const unsigned int  adv_b4_chk2_y[{B4_LO}] = {{ " + ", ".join(str(o.checkpoint2[1]) for o in lo_objs) + " };")
     rle_lines.append(f"const unsigned int  adv_b4_chk3_x[{B4_LO}] = {{ " + ", ".join(str(getattr(o, 'checkpoint3', (0, 0))[0]) for o in lo_objs) + " };")
     rle_lines.append(f"const unsigned int  adv_b4_chk3_y[{B4_LO}] = {{ " + ", ".join(str(getattr(o, 'checkpoint3', (0, 0))[1]) for o in lo_objs) + " };")
+    rle_lines.append(f"const unsigned char adv_b4_sp_x[{B4_LO}] = {{ " + ", ".join(str(getattr(o, 'spawn', (0, 0))[0]) for o in lo_objs) + " };")
+    rle_lines.append(f"const unsigned char adv_b4_sp_y[{B4_LO}] = {{ " + ", ".join(str(getattr(o, 'spawn', (0, 0))[1]) for o in lo_objs) + " };")
     rle_lines.append("")
-    _emit_entity_tables(rle_lines, "adv_b4", lo_objs, proof_stage=None)
-    rle_lines.append(f"const AdvEnDef * const adv_b4_en[{B4_LO}] = {{ " + ", ".join(f"adv_b4_en_data[{i}]" for i in range(B4_LO)) + " };")
-    rle_lines.append(f"const AdvEnDef * const adv_b4_haz[{B4_LO}] = {{ " + ", ".join(f"adv_b4_haz_data[{i}]" for i in range(B4_LO)) + " };")
-    rle_lines.append(f"const AdvPupDef * const adv_b4_pup[{B4_LO}] = {{ " + ", ".join(f"adv_b4_pup_data[{i}]" for i in range(B4_LO)) + " };")
+    _emit_entity_tables(rle_lines, "adv_b4", lo_objs, proof_stage=None, export=True)
     with open(OUT_RLE, "w") as f:
         f.write("\n".join(rle_lines) + "\n")
 
@@ -1380,7 +1478,7 @@ def main():
     ]
     _emit_bank_decoder(
         OUT_RLE_HI, "Zone 1 stages 7..11 RLE + decoder in BANK9",
-        "adv_decode_bank9", "b9", B4_LO, hi_z1_items, is_portal=False, include_orochi=True,
+        "adv_decode_bank9", "b9", B4_LO, hi_z1_items, is_portal=False, include_orochi=True, bank_id=9,
     )
 
     # 2a. BANK14: Zone 0 stages 1..6 (src/adv_zone0_b6.c)
@@ -1390,7 +1488,7 @@ def main():
     ]
     _emit_bank_decoder(
         OUT_ZONE0, "Zone 0 stages 1..6 RLE + decoder in BANK14",
-        "adv_decode_zone0_b6", "z0", 1, z0_lo_items, is_portal=True, include_orochi=False,
+        "adv_decode_zone0_b6", "z0", 1, z0_lo_items, is_portal=True, include_orochi=False, bank_id=14,
     )
 
     # 2b. BANK6: Zone 0 stages 7..11 (src/adv_zone0_hi_b6.c)
@@ -1400,7 +1498,7 @@ def main():
     ]
     _emit_bank_decoder(
         OUT_ZONE0_HI, "Zone 0 stages 7..11 RLE + decoder in BANK6",
-        "adv_decode_zone0_hi_b6", "z0h", B4_LO, z0_hi_items, is_portal=True, include_orochi=False,
+        "adv_decode_zone0_hi_b6", "z0h", B4_LO, z0_hi_items, is_portal=True, include_orochi=False, bank_id=6,
     )
 
     # 3. Tiny header for BANK2 + check_adv_offsets.py (src/adventure_levels.h)

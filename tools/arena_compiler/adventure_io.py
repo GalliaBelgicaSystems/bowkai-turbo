@@ -131,13 +131,13 @@ STAGE_META = [
     {"stage": 1,  "title": "ONI BAMBOO HILLS",   "theme": "japan_simple", "sky": "0x11", "boss": "Oni"},
     {"stage": 2,  "title": "TSUCHIGUMO SHRINE",  "theme": "japan_simple", "theme_z1": "japan_simple_spider", "sky": "0x11", "boss": "Tsuchigumo"},
     {"stage": 3,  "title": "DEMON SPIRE",        "theme": "japan_ice_biome",          "sky": "0x02", "boss": "Tamamo-no-Mae"},
-    {"stage": 4,  "title": "FROST TEMPLE",       "theme": "japan_ice_biome",          "sky": "0x11", "boss": "Yuki-onna"},
-    {"stage": 5,  "title": "SKY SHRINE",         "theme": "japan_ice_biome",          "sky": "0x21", "boss": "Raijin"},
+    {"stage": 4,  "title": "FROST TEMPLE",       "theme": "japan_ice_biome",          "sky": "0x11", "boss": "Kamaitachi"},
+    {"stage": 5,  "title": "SKY SHRINE",         "theme": "japan_ice_biome",          "sky": "0x21", "boss": "Yuki-onna"},
     {"stage": 6,  "title": "TIGER LAIR",         "theme": "japan_hell_biome",         "sky": "0x06", "boss": "Gashadokuro"},
     {"stage": 7,  "title": "CRIMSON KEEP",       "theme": "japan_hell_biome",         "sky": "0x06", "boss": "Yamata-no-Orochi"},
     {"stage": 8,  "title": "IRON PAGODA",        "theme": "japan_hell_biome",         "sky": "0x06", "boss": "Nure-onna"},
     {"stage": 9,  "title": "LOTUS GARDENS",      "theme": "japan_paradise_biome",     "sky": "0x21", "boss": "Ushi-oni"},
-    {"stage": 10, "title": "CLOUD PALACE",       "theme": "japan_paradise_biome",     "sky": "0x22", "boss": "Kamaitachi"},
+    {"stage": 10, "title": "CLOUD PALACE",       "theme": "japan_paradise_biome",     "sky": "0x22", "boss": "Raijin"},
     {"stage": 11, "title": "SKY ASCENT",         "theme": "japan_paradise_biome",     "sky": "0x12", "boss": "Otakemaru"},
 ]
 
@@ -162,18 +162,19 @@ def get_default_bg_stamps(stage_idx: int, zone: int = 1):
     return []
 
 
-EN_NAME_TO_ID = {"0": 0, "EN_SLIME": 1, "EN_BAT": 2, "EN_ARCHER": 3, "EN_NINJA": 4, "EN_RAIJIN": 5, "EN_SKEL": 6}
+EN_NAME_TO_ID = {"0": 0, "EN_SLIME": 1, "EN_BAT": 2, "EN_ARCHER": 3, "EN_NINJA": 4, "EN_RAIJIN": 5, "EN_SKEL": 6, "EN_ONI": 7}
 EN_ID_TO_LABEL = {
     1: "Wanyudo / Slime", 2: "Tengu / Bat", 3: "Skeleton Archer",
-    4: "Running Ninja", 5: "Ko-Raijin", 6: "Shield Skeleton",
+    4: "Running Ninja", 5: "Ko-Raijin", 6: "Shield Skeleton", 7: "Blue Ice Oni",
 }
 PUP_NAME_TO_ID = {
     "PUP_NONE": 0, "PUP_SHIELD": 1, "PUP_WINGS": 2,
-    "PUP_BOMB": 3, "PUP_DRILL": 4, "PUP_BOLT": 5, "PUP_HEART": 9, "PUP_CRYSTAL": 10,
+    "PUP_BOMB": 3, "PUP_DRILL": 4, "PUP_BOLT": 5, "PUP_RICOCHET": 6,
+    "PUP_HEART": 9, "PUP_CRYSTAL": 10,
 }
 PUP_ID_TO_LABEL = {
     1: "Shield", 2: "Wings", 3: "Bomb Arrow", 4: "Drill Arrow", 5: "Bolt Arrow",
-    9: "Heart", 10: "Dash Crystal",
+    6: "Prism Arrow", 9: "Heart", 10: "Dash Crystal",
 }
 
 
@@ -203,7 +204,20 @@ def _rle_decode(enc, cols: int, nrows: int):
 
 
 def _parse_struct_2d(txt: str, name: str):
-    """Parse static const AdvEnDef/AdvPupDef name[N][M] = { { { ... }, ... }, ... };"""
+    """Parse packed pool (base_pool + base[] ptrs + base_cnt[]) or legacy 2D name[N][M]."""
+    base = name[:-5] if name.endswith("_data") else name
+    m_pool = re.search(rf"{re.escape(base)}_pool\[\d+\]\s*=\s*\{{(.*?)\n\}};", txt, re.S)
+    if m_pool:
+        pool = []
+        for inner in re.findall(r"\{\s*([^}]+)\s*\}", m_pool.group(1)):
+            pool.append([p.strip() for p in inner.split(",")])
+        m_ptrs = re.search(rf"\b{re.escape(base)}\[\d+\]\s*=\s*\{{([^}}]+)\}};", txt, re.S)
+        m_cnts = re.search(rf"\b{re.escape(base)}_cnt\[\d+\]\s*=\s*\{{([^}}]+)\}};", txt, re.S)
+        assert m_ptrs and m_cnts, f"Packed pointer/count tables for {base} not found"
+        offs = [int(x) for x in re.findall(r"\[(\d+)\]", m_ptrs.group(1))]
+        cnts = [int(x) for x in re.findall(r"\d+", m_cnts.group(1))]
+        assert len(offs) == len(cnts), f"Length mismatch for {base}: {len(offs)} vs {len(cnts)}"
+        return [pool[o : o + c] for o, c in zip(offs, cnts)]
     m = re.search(rf"{re.escape(name)}\[\d+\]\[\d+\]\s*=\s*\{{(.*?)\n\}};", txt, re.S)
     assert m, f"Table {name} not found"
     body = m.group(1)
@@ -305,6 +319,7 @@ def _extract_entities(en_rows, haz_rows, pup_rows):
             "vx": int(parts[3]),
             "minx": int(parts[4]),
             "maxx": int(parts[5]),
+            "tmr": int(parts[6]),
         })
     pickups = []
     for parts in pup_rows:
@@ -391,6 +406,18 @@ def list_levels():
     return items
 
 
+def _default_spawn(rows):
+    """Find default P1 spawn (col, row) near col 3 scanning bottom-up."""
+    nrows = len(rows)
+    spawn_c = 3
+    spawn_r = max(1, nrows - 5)
+    for r in range(nrows - 1, 2, -1):
+        if rows[r][spawn_c] in ("#", "%", "=", "|") and rows[r - 1][spawn_c] == ".":
+            spawn_r = max(1, r - 2)
+            break
+    return [{"player": 1, "x": spawn_c, "y": spawn_r}]
+
+
 def get_level(sid: str):
     sidx, zone = _parse_stage_id(sid)
     meta = STAGE_META[sidx]
@@ -400,7 +427,10 @@ def get_level(sid: str):
             data = json.load(f)
         data["has_override"] = True
         data.setdefault("auto_scenery", False)
-        data.setdefault("spawns", [])
+        if not data.get("spawns") and isinstance(data.get("rows"), list) and data["rows"]:
+            data["spawns"] = _default_spawn(data["rows"])
+        else:
+            data.setdefault("spawns", [])
         data.setdefault("powerups", [])
         data.setdefault("hazards", [])
         data.setdefault("bg_stamps", [])
@@ -412,6 +442,7 @@ def get_level(sid: str):
             if not hz.get("label"):
                 kind = int(hz.get("kind", 0))
                 hz["label"] = {2: "Firebar", 3: "V-Saw", 4: "H-Plat", 5: "V-Plat", 6: "Geyser"}.get(kind, "Saw")
+            hz.setdefault("tmr", 0)
         for pu in data.get("adv_pickups") or []:
             if not pu.get("label"):
                 kind = int(pu.get("kind", 0))
@@ -441,13 +472,8 @@ def get_level(sid: str):
         boss_col = 0
         has_portal = True
 
-    # Find P1 spawn row near col 3 (same logic as adv_load.c)
-    spawn_c = 3
-    spawn_r = nrows - 5
-    for r in range(nrows - 1, 2, -1):
-        if rows[r][spawn_c] in ("#", "%", "=", "|") and rows[r - 1][spawn_c] == ".":
-            spawn_r = r - 2
-            break
+    # Find P1 spawn row near col 3 (bottom-up scan matching compile_adventure.py & adv_load.c)
+    default_spawns = _default_spawn(rows)
 
     return {
         "schema_version": 1,
@@ -464,10 +490,11 @@ def get_level(sid: str):
         "auto_scenery": True,
         "bg_stamps": get_default_bg_stamps(sidx, zone),
         "rows": rows,
-        "spawns": [{"player": 1, "x": spawn_c, "y": max(1, spawn_r)}],
+        "spawns": default_spawns,
         "powerups": [],
         "hazards": [],
         "boss_col": boss_col,
+        "boss_floor_row": 0,
         "has_portal": has_portal,
         "checkpoint": chk1,
         "checkpoint2": chk2,

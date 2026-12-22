@@ -589,16 +589,13 @@ static unsigned char b11_tile_rc(unsigned char r, unsigned char c) {
     return arena_map[ADV_ROW_OFF(r, adv.rows, adv.cols) + c];
 }
 
-/* Custom tileset 45-degree diagonal slopes (0xB0..0xB7 '/', 0xB8..0xBF '\')
-   and climbable ladders (0xC0..0xC7) for both flat & tall Adventure stages.
-   fast_adv_slope_probe_b11() handles slope snapping for both flat & tall maps
-   directly in ASM (~180 cycles) and returns 1 ONLY when overlapping a ladder. */
+/* Climbable ladders (0xC0..0xC7) for both flat & tall Adventure stages.
+   45-degree slopes are snapped directly in BANK1 ASM (fast_adv_slope_probe_b1),
+   so BANK11 only runs when overlapping a ladder or on rare debris/checkpoint ticks! */
 static void adv_custom_slope_ladder_b11(void) {
     if (!p_alive[0] || adv.clear) return;
-    if (p_ground[0] && !adv_on_ice && p_vx[0] == 0 && p_vy[0] == 0 && !(pad_cur[0] & (PAD_UP | PAD_DOWN))) return;
-    if (!fast_adv_slope_probe_b11()) return;
 
-    /* Player is overlapping a climbable ladder ([b4..b5-1]): handle climb up/down */
+    /* Player may be overlapping a climbable ladder ([b4..b5-1]): handle climb up/down */
     b11_u1 = adv.px + (PLR_W >> 1);
     b11_px = (unsigned char)(b11_u1 >> 3);
     if (b11_px >= adv.cols) return;
@@ -855,9 +852,9 @@ static void adv_bomb_brk_b11(void) {
     zp_st = 0;
 
     for (zp_sx = b11_sp_sx; zp_sx <= zp_sa; zp_sx++) {
+        b11_minx = ADV_ROW_OFF(zp_sx, adv.rows, adv.cols);
         for (zp_sy = b11_sp_sy; zp_sy <= (unsigned char)b11_sp_vx; zp_sy++) {
-            b11_u1 = ADV_ROW_OFF(zp_sx, adv.rows, adv.cols) + zp_sy;
-            b11_i = arena_map[b11_u1];
+            b11_i = arena_map[b11_minx + zp_sy];
             if (b11_i < b11_a || b11_i >= b11_b) continue;
             if (adv.crack_q_cnt > 4) break;
             b11_i = (unsigned char)((b11_i - b11_a) & 3);
@@ -866,8 +863,9 @@ static void adv_bomb_brk_b11(void) {
             zp_suby = zp_sx;
             if ((b11_i & 2) && zp_suby > 0) zp_suby--;
             for (zp_py = zp_suby; zp_py < (unsigned char)(zp_suby + 2) && zp_py < adv.rows; zp_py++) {
+                b11_maxx = ADV_ROW_OFF(zp_py, adv.rows, adv.cols);
                 for (zp_px = zp_subx; zp_px < (unsigned char)(zp_subx + 2) && zp_px < adv.cols; zp_px++) {
-                    b11_u1 = ADV_ROW_OFF(zp_py, adv.rows, adv.cols) + zp_px;
+                    b11_u1 = b11_maxx + zp_px;
                     b11_i = arena_map[b11_u1];
                     if (b11_i >= b11_a && b11_i < b11_b) {
                         arena_map[b11_u1] = TILE_EMPTY;
@@ -880,40 +878,17 @@ static void adv_bomb_brk_b11(void) {
                 }
             }
             adv_spawn_brk_4_b11();
+            b11_minx = ADV_ROW_OFF(zp_sx, adv.rows, adv.cols);
             zp_st = 1;
         }
     }
     if (zp_st && shake_tmr < 6) shake_tmr = 6;
 }
 
-/* Push any 8x8 player OAM sprite (from zp_sx..spr_idx) overlapping a Torii right-leg
-   tile behind BG so the hero walks in front of the left leg and behind the right leg.
-   fast_adv_torii_behind_b11 handles both flat & tall maps directly in ASM (~180 cycles). */
-static void adv_torii_behind_b11(void) {
-    b11_a = (unsigned char)((adv.stage << 1) | (adv.zone ? 1 : 0));
-    if (!adv_torii_has[b11_a]) return;
-    zp_st = adv_torii_rleg[0];
-    zp_sa = adv_torii_rleg[1];
-    zp_sy = adv_torii_rleg[2];
-
-    if (!fast_adv_torii_behind_b11()) return;
-
-    b11_u2 = ((unsigned int)zp_subx << 3) - adv.cam_x;
-    b11_c = spr_idx;
-    for (b11_i = zp_sx; b11_i < b11_c; b11_i += 4) {
-        if (OAM_BUF[b11_i] >= 239) continue;
-        b11_u1 = (unsigned int)OAM_BUF[b11_i + 3];
-        if ((signed int)(b11_u1 + 7) >= (signed int)b11_u2 && (signed int)b11_u1 <= (signed int)(b11_u2 + 7)) {
-            OAM_BUF[b11_i + 2] |= OAM_BEHIND;
-        }
-    }
-}
-
 void __fastcall__ adv_b11_dispatch(unsigned char fn) {
     if (fn == 0)      adv_draw_boss48_b11();
     else if (fn == 1) adv_step_new_bosses_b11();
     else if (fn == 5) adv_bomb_brk_b11();
-    else if (fn == 6) adv_torii_behind_b11();
     else if (fn == 7) adv_custom_clouds_b11();
     else {
         adv_custom_slope_ladder_b11();

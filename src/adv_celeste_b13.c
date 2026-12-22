@@ -75,27 +75,19 @@ unsigned char ic_st[MAX_ICICLES]; /* bits 6..7 = state (0..3), bits 0..5 = timer
 
 static unsigned char b13_spr_cd;
 
-static unsigned char b13_clip_sx(unsigned int wx) {
-    unsigned int d = wx - adv.cam_x;
-    return (d > 248U) ? 255 : (unsigned char)d;
-}
-
-static unsigned char b13_clip_sy(unsigned int wy) {
-    unsigned int d = wy - adv.cam_y;
-    return (d >= 232U) ? 255 : (unsigned char)d;
-}
-
 static void b13_spawn_pt(unsigned int wx, unsigned int wy, unsigned char tile, unsigned char pal) {
-    unsigned char pi;
-    for (pi = 0; pi < MAX_PARTICLES; pi++) {
-        if (pt_tmr[pi] == 0) {
-            pt_tmr[pi] = 12;
-            adv_pwx[pi] = wx;
-            adv_pwy[pi] = wy;
-            pt_x[pi] = b13_clip_sx(wx);
-            pt_y[pi] = b13_clip_sy(wy);
-            pt_tile[pi] = tile;
-            pt_pal[pi] = pal;
+    unsigned int d;
+    for (zp_i = 0; zp_i < MAX_PARTICLES; zp_i++) {
+        if (pt_tmr[zp_i] == 0) {
+            pt_tmr[zp_i] = 12;
+            adv_pwx[zp_i] = wx;
+            adv_pwy[zp_i] = wy;
+            d = wx - adv.cam_x;
+            pt_x[zp_i] = (d > 248U) ? 255 : (unsigned char)d;
+            d = wy - adv.cam_y;
+            pt_y[zp_i] = (d >= 232U) ? 255 : (unsigned char)d;
+            pt_tile[zp_i] = tile;
+            pt_pal[zp_i] = pal;
             return;
         }
     }
@@ -118,15 +110,20 @@ static void b13_queue_tile(unsigned char cc, unsigned char cr, unsigned char til
 }
 
 static void b13_trigger_crumble(unsigned char cc, unsigned char cr) {
-    unsigned char i, free_i = 255;
-    for (i = 0; i < MAX_CRUMBLE; i++) {
-        if (crm_tmr[i] != 0 && crm_c[i] == cc && crm_r[i] == cr) return;
-        if (crm_tmr[i] == 0 && free_i == 255) free_i = i;
+    zp_px = 255;
+    zp_py = 24;
+    for (zp_i = 0; zp_i < MAX_CRUMBLE; zp_i++) {
+        if (crm_tmr[zp_i] != 0) {
+            if (crm_c[zp_i] == cc && crm_r[zp_i] == cr) return;
+            if (crm_tmr[zp_i] == 24) zp_py = 23;
+        } else if (zp_px == 255) {
+            zp_px = zp_i;
+        }
     }
-    if (free_i == 255) return;
-    crm_c[free_i] = cc;
-    crm_r[free_i] = cr;
-    crm_tmr[free_i] = 24;
+    if (zp_px == 255) return;
+    crm_c[zp_px] = cc;
+    crm_r[zp_px] = cr;
+    crm_tmr[zp_px] = zp_py;
     crm_act++;
     b13_queue_tile(cc, cr, (adv_custom_chr & 2) ? TILE_WOOD : (adv_custom_chr ? 0x69 : TILE_CRUMBLE_SHK));
 }
@@ -202,21 +199,27 @@ static void adv_celeste_init_b13(void) {
     adv_chk3_hit = 0;
     bank_call_b9(0);
     for (c = 0; c < MAX_CRUMBLE; c++) crm_tmr[c] = 0;
+    adv_ext_mask = 0;
     for (c = 0; c < MAX_ADV_PUPS; c++) {
         crys_tmr[c] = 0;
+        if (adv.ap_type[c] != PUP_NONE) adv_ext_mask |= EXT_PUP;
         if (adv.ap_type[c] == PUP_CRYSTAL) mask |= B13_CRYS;
     }
     for (c = 0; c < MAX_ADV_HAZARDS; c++) {
         if (adv.ah_active[c] == HZ_PLAT || adv.ah_active[c] == HZ_VPLAT) mask |= B13_PLAT;
-        else if (adv.ah_active[c] && adv.ah_active[c] != HZ_GEYSER)      mask |= B13_VSAW;
+        else if (adv.ah_active[c] == HZ_GEYSER)                          adv_ext_mask |= EXT_GEYSER;
+        else if (adv.ah_active[c])                                       mask |= B13_VSAW;
     }
     for (c = 0; c < MAX_ADV_HAZARDS_EX; c++) {
         fb_tick2[c] = 0;
         if (ah2_active[c] == HZ_PLAT || ah2_active[c] == HZ_VPLAT) mask |= B13_PLAT;
-        else if (ah2_active[c] && ah2_active[c] != HZ_GEYSER)      mask |= B13_EX_HZ;
+        else if (ah2_active[c] == HZ_GEYSER)                       adv_ext_mask |= EXT_GEYSER;
+        else if (ah2_active[c])                                    mask |= B13_EX_HZ;
     }
     for (c = 0; c < MAX_ADV_ENEMIES; c++) {
-        if (adv.en_type[c] == EN_NINJA) { mask |= B13_NINJA; break; }
+        if (adv.en_type[c] == EN_NINJA) mask |= B13_NINJA;
+        else if (adv.en_type[c] == EN_ONI) adv_ext_mask |= EXT_ONI;
+        else if (adv.en_type[c] == EN_SKEL) adv_ext_mask |= EXT_SKEL;
     }
     if (adv_chk3_x) mask |= B13_CHK3;
     if (adv_custom_chr && (mask & B13_TILES)) {
@@ -298,8 +301,8 @@ static void adv_celeste_init_b13(void) {
 
 /* fn = 1: Per-frame tick (runs crumble/ice during boss_lock too; full mechanics outside boss_lock). */
 static void adv_celeste_step_b13(void) {
-    unsigned char i, t, m;
-    unsigned int px0, py0, u1, u2;
+    static unsigned char i, t, m, fl;
+    static unsigned int px0, py0, u1, u2;
     m = adv_b13_mask;
     if (b13_spr_cd > 0) b13_spr_cd--;
     if (adv_spr_lock) {
@@ -313,7 +316,7 @@ static void adv_celeste_step_b13(void) {
     /* ON/OFF crush-safe pending flip + chunked VRAM queue flush (max 6 tiles/frame) */
     if (sw_flags & SWF_PEND) b13_apply_onoff();
     if (sw_q_idx < sw_cnt) {
-        unsigned char fl = 0;
+        fl = 0;
         while (sw_q_idx < sw_cnt && adv.crack_q_cnt < 8 && fl < 6) {
             adv.crack_q_c[adv.crack_q_cnt] = sw_c[sw_q_idx];
             adv.crack_q_r[adv.crack_q_cnt] = (unsigned char)(sw_r[sw_q_idx] & 0x7F);
@@ -341,32 +344,30 @@ static void adv_celeste_step_b13(void) {
         }
 
         if (crm_act) {
-            px0 = adv.px;
-            py0 = adv.py;
-            for (i = 0; i < MAX_CRUMBLE; i++) {
-                t = crm_tmr[i];
-                if (t == 0) continue;
-                if (t <= 24) {
-                    if (t == 1) {
-                        b13_queue_tile(crm_c[i], crm_r[i], TILE_EMPTY);
-                        b13_spawn_pt((unsigned int)crm_c[i] << 3,
-                                     ARENA_Y_TOP + ((unsigned int)crm_r[i] << 3), SPR_PUFF_S, 1);
+            for (zp_px = 0; zp_px < MAX_CRUMBLE; zp_px++) {
+                zp_st = crm_tmr[zp_px];
+                if (zp_st == 0) continue;
+                if (zp_st <= 24) {
+                    if (zp_st == 1) {
+                        b13_queue_tile(crm_c[zp_px], crm_r[zp_px], TILE_EMPTY);
+                        b13_spawn_pt((unsigned int)crm_c[zp_px] << 3,
+                                     ARENA_Y_TOP + ((unsigned int)crm_r[zp_px] << 3), SPR_PUFF_S, 1);
                         bank_sfx(SFX_BREAK);
-                        crm_tmr[i] = 175;
+                        crm_tmr[zp_px] = 175;
                     } else {
-                        crm_tmr[i] = (unsigned char)(t - 1);
+                        crm_tmr[zp_px] = (unsigned char)(zp_st - 1);
                     }
-                } else if (t == 25) {
-                    u1 = (unsigned int)crm_c[i] << 3;
-                    u2 = ARENA_Y_TOP + ((unsigned int)crm_r[i] << 3);
-                    if (px0 + PLR_W <= u1 || px0 >= u1 + 8 ||
-                        py0 + PLR_H <= u2 || py0 >= u2 + 8) {
-                        b13_queue_tile(crm_c[i], crm_r[i], TILE_CRUMBLE);
-                        crm_tmr[i] = 0;
+                } else if (zp_st == 25) {
+                    u1 = (unsigned int)crm_c[zp_px] << 3;
+                    u2 = ARENA_Y_TOP + ((unsigned int)crm_r[zp_px] << 3);
+                    if (adv.px + PLR_W <= u1 || adv.px >= u1 + 8 ||
+                        adv.py + PLR_H <= u2 || adv.py >= u2 + 8) {
+                        b13_queue_tile(crm_c[zp_px], crm_r[zp_px], TILE_CRUMBLE);
+                        crm_tmr[zp_px] = 0;
                         if (crm_act) crm_act--;
                     }
                 } else {
-                    crm_tmr[i] = (unsigned char)(t - 1);
+                    crm_tmr[zp_px] = (unsigned char)(zp_st - 1);
                 }
             }
         }
@@ -903,7 +904,7 @@ void __fastcall__ adv_b13_dispatch(unsigned char fn) {
     else if (fn == 1) adv_celeste_step_b13();
     else if (fn == 4) adv_paint_simple_horizon_b13();
     else {
-        if (adv_b13_mask & 0x1E) fast_b13_oam();
+        if (adv_b13_mask & 0xDE) fast_b13_oam();
         fast_b13_portal_oam();
         fast_b13_springs_oam();
     }

@@ -130,12 +130,12 @@ static void adv_arr_consume_b9(void) {
    Inputs: zp_i = arrow index, zp_sx = old tile col, zp_sy = old tile row (255 if < ARENA_Y_TOP).
    Output: zp_tmp = 1 if reflected, 0 otherwise. */
 static void adv_prism_slope_b9(void) {
-    unsigned char i = zp_i;
-    unsigned int ax = adv_ax[i];
-    unsigned int ay = adv_ay[i];
-    unsigned char sc, sr, st;
-    signed char vx, vy, nvx, nvy;
-    unsigned int dx, dy;
+    static unsigned char i, sc, sr, st, d;
+    static signed char vx, vy, nvx, nvy;
+    static unsigned int ax, ay, dx, dy;
+    i = zp_i;
+    ax = adv_ax[i];
+    ay = adv_ay[i];
     if (ay < ARENA_Y_TOP) return;
     sc = (unsigned char)(ax >> 3);
     sr = (unsigned char)((ay - ARENA_Y_TOP) >> 3);
@@ -174,21 +174,18 @@ static void adv_prism_slope_b9(void) {
     dy = ay - adv.cam_y;
     a_px[i] = (dx > 248U) ? 255 : (unsigned char)dx;
     a_py[i] = (dy >= 232U) ? 255 : (unsigned char)dy;
-    {
-        unsigned char d;
-        if (nvy < -24) {
-            if (nvx > 24)       d = DIR_NE;
-            else if (nvx < -24) d = DIR_NW;
-            else                d = DIR_N;
-        } else if (nvy > 24) {
-            if (nvx > 24)       d = DIR_SE;
-            else if (nvx < -24) d = DIR_SW;
-            else                d = DIR_S;
-        } else {
-            d = (nvx >= 0) ? DIR_E : DIR_W;
-        }
-        a_dir[i] = d;
+    if (nvy < -24) {
+        if (nvx > 24)       d = DIR_NE;
+        else if (nvx < -24) d = DIR_NW;
+        else                d = DIR_N;
+    } else if (nvy > 24) {
+        if (nvx > 24)       d = DIR_SE;
+        else if (nvx < -24) d = DIR_SW;
+        else                d = DIR_S;
+    } else {
+        d = (nvx >= 0) ? DIR_E : DIR_W;
     }
+    a_dir[i] = d;
     zp_tmp = 1;
 }
 
@@ -286,7 +283,10 @@ void __fastcall__ adv_b9_dispatch(unsigned char fn) {
     else if (fn == 1) adv_arr_add_b9();
     else if (fn == 2) adv_arr_cycle_b9();
     else if (fn == 3) adv_arr_consume_b9();
-    else if (fn == 5) { fast_adv_pup_oam_b9(); fast_adv_oni_oam_b9(); }
+    else if (fn == 5) {
+        if (adv_ext_mask & EXT_PUP) fast_adv_pup_oam_b9();
+        if (adv_ext_mask & (EXT_ONI | EXT_SKEL)) fast_adv_oni_oam_b9();
+    }
     else if (fn == 6) adv_prism_slope_b9();
     else if (fn == 7) adv_oni_postload_b9();
     else if (fn == 8) adv_tamamo_prism_b9();

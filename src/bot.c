@@ -439,27 +439,9 @@ void bot_update_all_b6(void) {
  * ============================================================================ */
 /* Fast zero-bank-switch WRAM arena_map ($6000) tile & slope helpers for BANK6 Running Ninja.
    On flat maps (!n_tall), 26-entry row pointer LUT avoids 16-bit shift & JSR overhead in cc65. */
-static const unsigned char * const n_flat_rows[26] = {
-    arena_map + 0x0000U, arena_map + 0x0100U, arena_map + 0x0200U, arena_map + 0x0300U,
-    arena_map + 0x0400U, arena_map + 0x0500U, arena_map + 0x0600U, arena_map + 0x0700U,
-    arena_map + 0x0800U, arena_map + 0x0900U, arena_map + 0x0A00U, arena_map + 0x0B00U,
-    arena_map + 0x0C00U, arena_map + 0x0D00U, arena_map + 0x0E00U, arena_map + 0x0F00U,
-    arena_map + 0x1000U, arena_map + 0x1100U, arena_map + 0x1200U, arena_map + 0x1300U,
-    arena_map + 0x1400U, arena_map + 0x1500U, arena_map + 0x1600U, arena_map + 0x1700U,
-    arena_map + 0x1800U, arena_map + 0x1900U
-};
-extern unsigned char __fastcall__ fast_n_tile_b6(unsigned char r);
-extern unsigned char __fastcall__ fast_ninja_step_b6(unsigned char slot);
-static unsigned char n_rows, n_cols, n_tall, n_c;
+extern unsigned char __fastcall__ fast_ninja_tick_b6(unsigned char rr);
+static unsigned char n_tall, n_c;
 static unsigned char n_rr;
-
-static unsigned char __fastcall__ n_col_rc_b6(unsigned char r) {
-    if (r >= n_rows) return COL_EMPTY;
-    if (n_c >= n_cols) return COL_SOLID;
-    if (!n_tall) return adv_tile_col_fast(n_flat_rows[r][n_c]);
-    zp_px = n_c;
-    return adv_tile_col_fast(fast_n_tile_b6(r));
-}
 
 /* Intelligent player-evading web-kiting steering for Boss #3 (Tsuchigumo) in PRG6.
    Picks a safe vantage perch on the opposite web quadrant from the player, arcs
@@ -493,155 +475,108 @@ static void adv_steer_tsuchi_b6(void) {
 }
 
 void adv_step_ninjas_b6(void) {
-    unsigned char i, k, n, n_ord, r, ev, sl_r, t2;
-    unsigned int ex, ey, wx_lead, cam0, max_x, py0;
-    signed char st, vx;
+    /* Reuse idle multiplayer-bot ZP pool (b_i..bd_dr, 0 stack frame overhead!) */
+    #define nj_i   b_i
+    #define nj_k   b_pad
+    #define nj_n   b_best_idx
+    #define nj_r   b_best_dist
+    #define nj_ev  b_stk_idx
+    #define nj_sl  b_stk_dist
+    #define nj_t2  b_stk_x
+    #define nj_st  (*(signed char *)&b_stk_y)
+    #define nj_vx  (*(signed char *)&b_nx)
+    #define nj_ex  (*(unsigned int *)&b_tx)
+    #define nj_ey  (*(unsigned int *)&b_adx)
+    #define nj_wxl (*(unsigned int *)&b_cx)
+    #define nj_cam (*(unsigned int *)&b_px)
+    #define nj_mxx (*(unsigned int *)&b_ammo)
+    #define nj_py0 (*(unsigned int *)&b_t1)
 
     if (adv.boss_lock) {
         adv_steer_tsuchi_b6();
         return;
     }
+    if (adv_b5_shot) return;
 
-    /* Fast exit & strict 1-active-ninja-per-frame cap (~400 cycles via ASM fast_ninja_step_b6!).
-       Wake sleeping ninjas cheaply every 4th frame; round-robin active ninjas at 1/frame (30Hz for 1-2). */
-    cam0 = adv.cam_x;
+    /* Pure 6502 ASM wake + round-robin picker + respawn + physics + collision (~70-420 cyc!) */
+    nj_ev = fast_ninja_tick_b6(n_rr);
+    n_rr = zp_sa;
+    if (!nj_ev) return;
+
+    nj_i = zp_i;
+    nj_cam = adv.cam_x;
     n_tall = (adv.rows > 26);
+    nj_ex = adv.en_x[nj_i];
+    nj_ey = adv.en_y[nj_i];
+    nj_vx = adv.en_vx[nj_i];
 
-    /* Blue Ice Oni miniboss (EN_ONI = 7): BOSS_ONI-style AI in BANK14 (2.9KB free, zero FIXED cost). */
-    zp_sa = 0x3C;
-    bank_adv_geysers_b14();
-    zp_sa = 0;
-
-    if ((frame_cnt & 7) == 0) {
-        for (i = 0; i < MAX_ADV_ENEMIES; i++) {
-            if (adv.en_type[i] == EN_NINJA && adv.en_vy[i] == 0) {
-                ex = adv.en_x[i];
-                if ((unsigned int)(ex + 8 - cam0) < 264) {
-                    ey = adv.en_y[i];
-                    if (!n_tall || (ey >= adv.cam_y && ey + 16 < adv.cam_y + 248)) {
-                        adv.en_vy[i] = 1;
-                        adv.en_vx[i] = (adv.px < ex) ? -1 : 1;
-                        adv.en_tmr[i] = 18;
-                        adv.en_minx[i] = 0x0100;
-                        if (adv.en_maxx[i] == 0) adv.en_maxx[i] = ey;
-                    }
+    if (nj_ev & 1) {
+        if (shake_tmr || adv.crack_q_cnt || (unsigned char)(nj_cam >> 3) != adv.last_cam_col) {
+            adv.en_tmr[nj_i] = 12;
+        } else if ((unsigned int)(nj_ex - nj_cam) < 244 && (!n_tall || (unsigned int)(nj_ey - adv.cam_y) < 232)) {
+            nj_n = 0;
+            nj_sl = 255;
+            for (nj_k = 0; nj_k < MAX_ARROWS; nj_k++) {
+                nj_t2 = a_state[nj_k];
+                if (nj_t2 == ARROW_FREE) {
+                    if (nj_sl == 255) nj_sl = nj_k;
+                } else if (nj_t2 == ARROW_FLYING && a_owner[nj_k] != 0) {
+                    nj_n++;
                 }
             }
-        }
-        return;
-    }
-
-    /* Pick at most ONE active ninja to step this frame (1 active -> 30Hz; 2+ -> 1/frame round-robin). */
-    n = 0;
-    n_ord = 255;
-    for (k = 0; k < MAX_ADV_ENEMIES; k++) {
-        i = (unsigned char)(n_rr + k);
-        if (i >= MAX_ADV_ENEMIES) i = (unsigned char)(i - MAX_ADV_ENEMIES);
-        if (adv.en_type[i] == EN_NINJA && adv.en_vy[i] != 0) {
-            if (n_ord == 255) n_ord = i;
-            n++;
-        }
-    }
-    if (n == 0) return;
-    if (n == 1 && (frame_cnt & 1)) return;
-    i = n_ord;
-    n_rr = (unsigned char)(i + 1);
-    if (n_rr >= MAX_ADV_ENEMIES) n_rr = 0;
-
-    st = adv.en_vy[i];
-    /* State >= 2: exited off-screen — brief cooldown, then come back from behind! */
-    if (st >= 2) {
-        st--;
-        adv.en_vy[i] = st;
-        if (st >= 2) return;
-        n_rows = adv.rows;
-        n_cols = adv.cols;
-        max_x = ((unsigned int)n_cols << 3) - 16;
-        py0 = adv.py;
-        if (adv.en_vx[i] > 0) {
-            ex = (cam0 >= 6) ? (cam0 - 6) : 2;
-        } else {
-            ex = cam0 + 252;
-            if (ex > max_x) ex = max_x;
-        }
-        ey = (py0 >= ARENA_Y_TOP) ? py0 : ARENA_Y_TOP;
-        n_c = (unsigned char)((ex + 6) >> 3);
-        r = (unsigned char)((ey + 9 - ARENA_Y_TOP) >> 3);
-        for (k = 0; k < 8; k++) {
-            if (n_col_rc_b6(r) >= COL_ONEWAY) {
-                ey = ((unsigned int)r << 3) + (ARENA_Y_TOP - 8);
-                break;
-            }
-            r++;
-        }
-        if (k == 8) ey = adv.en_maxx[i] ? adv.en_maxx[i] : py0;
-        adv.en_x[i] = ex;
-        adv.en_y[i] = ey;
-        adv.en_minx[i] = 0x0100;
-        adv.en_tmr[i] = 22;
-        return;
-    }
-
-    /* State 1: blazing-fast ASM physics + timer + collision (~400 cycles)! */
-    ev = fast_ninja_step_b6(i);
-    if (!ev) return;
-
-    ex = adv.en_x[i];
-    ey = adv.en_y[i];
-    vx = adv.en_vx[i];
-
-    if (ev & 1) {
-        if (shake_tmr || adv.crack_q_cnt || (unsigned char)(cam0 >> 3) != adv.last_cam_col) {
-            adv.en_tmr[i] = 12;
-        } else if ((unsigned int)(ex - cam0) < 244 && (!n_tall || (unsigned int)(ey - adv.cam_y) < 232)) {
-            n = 0;
-            sl_r = 255;
-            for (k = 0; k < MAX_ARROWS; k++) {
-                t2 = a_state[k];
-                if (t2 == ARROW_FREE) {
-                    if (sl_r == 255) sl_r = k;
-                } else if (t2 == ARROW_FLYING && a_owner[k] != 0) {
-                    n++;
-                }
-            }
-            if (n < 2 && sl_r != 255) {
-                if (vx < 0) { wx_lead = (ex >= 2) ? (ex - 2) : 0; k = DIR_W; st = -48; }
-                else        { wx_lead = ex + 10;                  k = DIR_E; st =  48; }
-                a_state[sl_r] = ARROW_FLYING;
-                adv_ax[sl_r] = wx_lead;
-                adv_ay[sl_r] = ey + 1;
-                a_px[sl_r] = (unsigned char)(wx_lead - cam0);
-                a_py[sl_r] = (unsigned char)(ey + 1 - adv.cam_y);
-                a_subx[sl_r] = 0;
-                a_suby[sl_r] = 0;
-                a_vx[sl_r] = st;
-                a_vy[sl_r] = 0;
-                a_owner[sl_r] = 5;
-                a_grace[sl_r] = ARROW_GRACE;
-                a_dir[sl_r] = k;
-                a_age[sl_r] = 0;
-                a_kind[sl_r] = ARR_BOLT;
-                a_bounce[sl_r] = 0;
+            if (nj_n < 2 && nj_sl != 255) {
+                if (nj_vx < 0) { nj_wxl = (nj_ex >= 2) ? (nj_ex - 2) : 0; nj_k = DIR_W; nj_st = -48; }
+                else           { nj_wxl = nj_ex + 10;                      nj_k = DIR_E; nj_st =  48; }
+                a_state[nj_sl] = ARROW_FLYING;
+                adv_ax[nj_sl] = nj_wxl;
+                adv_ay[nj_sl] = nj_ey + 1;
+                a_px[nj_sl] = (unsigned char)(nj_wxl - nj_cam);
+                a_py[nj_sl] = (unsigned char)(nj_ey + 1 - adv.cam_y);
+                a_subx[nj_sl] = 0;
+                a_suby[nj_sl] = 0;
+                a_vx[nj_sl] = nj_st;
+                a_vy[nj_sl] = 0;
+                a_owner[nj_sl] = 5;
+                a_grace[nj_sl] = ARROW_GRACE;
+                a_dir[nj_sl] = nj_k;
+                a_age[nj_sl] = 0;
+                a_kind[nj_sl] = ARR_BOLT;
+                a_bounce[nj_sl] = 0;
             }
         }
-    } else if (ev & 2) {
+    } else if (nj_ev & 2) {
         bank_sfx(SFX_SHOOT);
     }
 
-    if (ev & 4) {
+    if (nj_ev & 4) {
         p_vy[0] = -46;
-        adv.en_type[i] = EN_NONE;
-        if ((unsigned int)(ex - cam0) < 248) {
-            zp_sx = (unsigned char)(ex - cam0);
-            zp_sy = (unsigned char)(ey - adv.cam_y);
+        adv.en_type[nj_i] = EN_NONE;
+        if ((unsigned int)(nj_ex - nj_cam) < 248) {
+            zp_sx = (unsigned char)(nj_ex - nj_cam);
+            zp_sy = (unsigned char)(nj_ey - adv.cam_y);
             zp_st = SPR_PUFF_L;
             zp_sa = 2;
             fast_particle();
         }
         bank_sfx(SFX_BREAK);
-    } else if (ev & 8) {
+    } else if (nj_ev & 8) {
         bank_hurt_player(0);
     }
+    #undef nj_i
+    #undef nj_k
+    #undef nj_n
+    #undef nj_r
+    #undef nj_ev
+    #undef nj_sl
+    #undef nj_t2
+    #undef nj_st
+    #undef nj_vx
+    #undef nj_ex
+    #undef nj_ey
+    #undef nj_wxl
+    #undef nj_cam
+    #undef nj_mxx
+    #undef nj_py0
 }
 
 /* ==========================================================================

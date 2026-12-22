@@ -415,6 +415,11 @@ void __fastcall__ mmc3_set_r4(unsigned char k1);
 extern unsigned char adv_sp_idx;
 extern unsigned char adv_sp_x[2];
 extern unsigned char adv_sp_c[2];
+extern unsigned char adv_ext_mask;
+#define EXT_GEYSER 0x01
+#define EXT_ONI    0x02
+#define EXT_SKEL   0x04
+#define EXT_PUP    0x08
 #pragma zpsym("spr_idx")
 #pragma zpsym("zp_sx")
 #pragma zpsym("zp_sy")
@@ -432,6 +437,9 @@ extern unsigned char adv_sp_c[2];
 #pragma zpsym("adv_sp_idx")
 #pragma zpsym("adv_sp_x")
 #pragma zpsym("adv_sp_c")
+#pragma zpsym("adv_ext_mask")
+
+void __fastcall__ fast_tall_clip_oam_b2(void);
 
 unsigned char __fastcall__ col_at_px(unsigned char x, unsigned char y);
 unsigned char __fastcall__ fast_col(void);
@@ -849,8 +857,9 @@ void fast_adv_en_oam_b2(void);
 void fast_adv_pup_oam_b9(void);
 unsigned char __fastcall__ fast_flat_tile_b11(unsigned char col);
 void fast_adv_put_cell_b11(void);
-unsigned char fast_adv_slope_probe_b11(void);
-unsigned char fast_adv_torii_behind_b11(void);
+unsigned char fast_adv_slope_probe_b1(void);
+unsigned char __fastcall__ fast_adv_arrows_pass_b1(unsigned char start_i);
+void __fastcall__ fast_adv_torii_behind_b2(unsigned char oam_start);
 void fast_adv_bomb_brk_b11(void);
 extern unsigned char adv_stage_opt;
 extern unsigned char adv_hero;      /* 0=Bowkai, 1=Samurai, 2=Ninja, 3=Ashigaru */
@@ -898,7 +907,7 @@ extern unsigned char adv_c_cols, adv_c_lock, adv_c_bcol, adv_c_rows, adv_custom_
 extern unsigned char adv_rbounds[6];
 unsigned char __fastcall__ adv_tile_col_fast(unsigned char t);
 /* Tall-mode stream scheduler (BANK5): streams one pending row or column */
-unsigned char __fastcall__ tall_stream_b5(unsigned char *vbuf, unsigned char pos);
+unsigned char __fastcall__ tall_stream_b5(unsigned char pos);
 /* Tall-mode gated scroll store (BANK5): clamps camera into streamed window */
 void tall_store_scroll_b5(void);
 /* Adventure actors (BANK5): enemies, hazards, pickups, boss AI */
@@ -928,6 +937,7 @@ extern unsigned char b13_spr_c[MAX_B13_SPRINGS];
 extern unsigned char b13_spr_r[MAX_B13_SPRINGS];
 extern unsigned char b13_spr_d[MAX_B13_SPRINGS];
 extern unsigned char adv_b13_mask;
+extern unsigned char adv_b5_shot;
 #define SWF_HAS_B      0x01
 #define SWF_STATE      0x02
 #define SWF_PEND       0x04
@@ -975,7 +985,8 @@ extern unsigned int  adv_chk3_x;
 extern unsigned int  adv_chk3_y;
 extern unsigned char adv_chk3_hit;
 extern unsigned char crys_tmr[MAX_ADV_PUPS];
-unsigned char bank_adv_work(unsigned char *vbuf, unsigned char pos, unsigned char do_stream);
+extern unsigned char bw_do_stream;
+unsigned char __fastcall__ bank_adv_work(unsigned char pos);
 void bank_tall_scroll(void);
 void bank_adv_hud(void);
 void bank_hurt_player(unsigned char is_pit);

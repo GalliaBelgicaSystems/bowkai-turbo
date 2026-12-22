@@ -141,6 +141,7 @@ static unsigned char play_sub = 0;
 static unsigned char play_sec = 0;
 static unsigned char ot_ammo_tmr = 0;
 #pragma bss-name (push, "ZEROPAGE")
+unsigned char adv_ext_mask;
 static unsigned char u_dash_len;
 static signed char u_accel, u_maxvx, u_neg_maxvx;
 static unsigned char ua_old_x, ua_old_y, ua_max_a, ua_is_teams, ua_fly_seen;
@@ -1141,32 +1142,35 @@ static void enter_menu(unsigned char start_bgm) {
 }
 
 static void poll_all_pads(void) {
-    unsigned char i;
     pad_prev[0] = pad_cur[0];
-    pad_prev[1] = pad_cur[1];
-    pad_prev[2] = pad_cur[2];
-    pad_prev[3] = pad_cur[3];
-    if (slot_cfg[2] == SLOT_HUMAN || slot_cfg[3] == SLOT_HUMAN) {
-        pad_poll4(pad_cur);
-        for (i = 0; i < MAX_PLAYERS; i++) {
-            pad_trig[i] = (unsigned char)((pad_cur[i] ^ pad_prev[i]) & pad_cur[i]);
+    if (game_mode != MODE_ADVENTURE) {
+        if (slot_cfg[2] == SLOT_HUMAN || slot_cfg[3] == SLOT_HUMAN) {
+            pad_prev[1] = pad_cur[1];
+            pad_prev[2] = pad_cur[2];
+            pad_prev[3] = pad_cur[3];
+            pad_poll4(pad_cur);
+            for (zp_i = 0; zp_i < MAX_PLAYERS; zp_i++) {
+                pad_trig[zp_i] = (unsigned char)((pad_cur[zp_i] ^ pad_prev[zp_i]) & pad_cur[zp_i]);
+            }
+            return;
         }
-    } else {
-        pad_cur[0] = pad_poll(0);
-        pad_trig[0] = (unsigned char)((pad_cur[0] ^ pad_prev[0]) & pad_cur[0]);
         if (slot_cfg[1] == SLOT_HUMAN) {
+            pad_prev[1] = pad_cur[1];
             pad_cur[1] = pad_poll(1);
             pad_trig[1] = (unsigned char)((pad_cur[1] ^ pad_prev[1]) & pad_cur[1]);
         }
     }
+    pad_cur[0] = pad_poll(0);
+    pad_trig[0] = (unsigned char)((pad_cur[0] ^ pad_prev[0]) & pad_cur[0]);
 }
+
+static unsigned char m_i, m_alive_cnt, m_last_alive, m_t0, m_t1, m_round_done, m_slow_skip;
 
 /* Tall gated scroll lives in BANK5 now (see tall_store_scroll_b5, called
    at the end of bank_adv_work while bank 5 is mapped): fixed main.c only
    calls scroll() for banners/menus. */
 
 void main(void) {
-    unsigned char i;
 
     ppu_off();
     pal_bg(bg_pal);
@@ -1224,10 +1228,6 @@ void main(void) {
         }
 
         if (game_state == STATE_PLAY) {
-            unsigned char alive_cnt = 0;
-            unsigned char last_alive = 255;
-            unsigned char t0 = 0, t1 = 0, round_done = 0, slow_skip = 0;
-
             if ((pad_cur[0] & PAD_SELECT) && (pad_trig[0] & PAD_START)) {
                 if (game_mode == MODE_RANGE) enter_title(1); else enter_menu(1);
                 continue;
@@ -1339,29 +1339,31 @@ void main(void) {
             if (game_mode != MODE_TRIALS && game_mode != MODE_RANGE) {
                 bank_bot_update();
             }
-            for (i = 0; i < MAX_PLAYERS; i++) {
-                if (p_active[i] && p_alive[i]) {
-                    alive_cnt++;
-                    last_alive = i;
-                    if (i & 1) t1 = 1; else t0 = 1;
+            m_alive_cnt = 0;
+            m_last_alive = 255;
+            m_t0 = 0;
+            m_t1 = 0;
+            for (m_i = 0; m_i < MAX_PLAYERS; m_i++) {
+                if (p_active[m_i] && p_alive[m_i]) {
+                    m_alive_cnt++;
+                    m_last_alive = m_i;
+                    if (m_i & 1) m_t1 = 1; else m_t0 = 1;
                 }
             }
 
             if (game_mode == MODE_RANGE) {
-                round_done = 0;
+                m_round_done = 0;
             } else if (game_mode == MODE_TRIALS) {
-                round_done = (trials_rem == 0 || !p_alive[0]) ? 1 : 0;
+                m_round_done = (trials_rem == 0 || !p_alive[0]) ? 1 : 0;
             } else if (game_mode == MODE_TEAMS) {
-                round_done = (t0 == 0 || t1 == 0) ? 1 : 0;
+                m_round_done = (m_t0 == 0 || m_t1 == 0) ? 1 : 0;
             } else {
-                round_done = (alive_cnt <= 1) ? 1 : 0;
+                m_round_done = (m_alive_cnt <= 1) ? 1 : 0;
             }
 
-            if (round_done && trade_tmr > 0 && trade_tmr < 24 && (trade_tmr & 1)) {
-                slow_skip = 1;
-            }
+            m_slow_skip = (m_round_done && trade_tmr > 0 && trade_tmr < 24 && (trade_tmr & 1)) ? 1 : 0;
 
-            if (!slow_skip) {
+            if (!m_slow_skip) {
                 if (game_mode == MODE_RANGE) {
                     /* Endless practice: no timer or overtime */
                 } else if (game_mode == MODE_TRIALS) {
@@ -1378,10 +1380,10 @@ void main(void) {
                     ot_ammo_tmr++;
                     if (ot_ammo_tmr >= 120) {
                         ot_ammo_tmr = 0;
-                        for (i = 0; i < MAX_PLAYERS; i++) {
-                            if (p_active[i] && p_alive[i] && p_ammo[i] == 0) {
-                                p_ammo[i] = 1;
-                                hud_dirty |= bit_mask[i];
+                        for (m_i = 0; m_i < MAX_PLAYERS; m_i++) {
+                            if (p_active[m_i] && p_alive[m_i] && p_ammo[m_i] == 0) {
+                                p_ammo[m_i] = 1;
+                                hud_dirty |= bit_mask[m_i];
                             }
                         }
                     }
@@ -1408,8 +1410,8 @@ void main(void) {
                 u_t = step_world_b2(ot_active);
                 if (u_t) bank0_sfx(u_t);
                 if (b2_kill_mask) {
-                    for (i = 0; i < MAX_PLAYERS; i++) {
-                        if (b2_kill_mask & bit_mask[i]) kill_player_by(i, (signed char)b2_killer[i]);
+                    for (m_i = 0; m_i < MAX_PLAYERS; m_i++) {
+                        if (b2_kill_mask & bit_mask[m_i]) kill_player_by(m_i, (signed char)b2_killer[m_i]);
                     }
                 }
             } else {
@@ -1422,13 +1424,13 @@ void main(void) {
                 refresh_hud_vram_b0();
             }
             if (mmc1_bank != 2) mmc1_set_bank(2);
-            if (!round_done) {
+            if (!m_round_done) {
                 render_sprites_b2();
                 audio_frame();
                 continue;
             }
 
-            if (round_done) {
+            if (m_round_done) {
                 if (game_mode == MODE_TRIALS) {
                     if (trials_rem == 0) {
                         char tbuf[18] = "TIME: 00 SEC";
@@ -1456,7 +1458,7 @@ void main(void) {
                     trade_tmr++;
                     if (trade_tmr >= 35) {
                         if (game_mode == MODE_TEAMS) {
-                            winner_id = (t0 && !t1) ? 0 : ((!t0 && t1) ? 1 : 255);
+                            winner_id = (m_t0 && !m_t1) ? 0 : ((!m_t0 && m_t1) ? 1 : 255);
                             if (winner_id < 2) {
                                 p_wins[winner_id]++;
                                 if (p_active[winner_id + 2]) p_wins[winner_id + 2]++;
@@ -1482,7 +1484,7 @@ void main(void) {
                                 bank0_sfx(SFX_WIN);
                             }
                         } else {
-                            winner_id = (alive_cnt == 1) ? last_alive : 255;
+                            winner_id = (m_alive_cnt == 1) ? m_last_alive : 255;
                             if (winner_id < MAX_PLAYERS) {
                                 p_wins[winner_id]++;
                                 hud_dirty |= bit_mask[winner_id];

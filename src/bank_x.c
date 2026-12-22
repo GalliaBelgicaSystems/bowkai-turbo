@@ -38,14 +38,18 @@ unsigned char bank_adv_col(unsigned int wx, unsigned int wy, unsigned char tall)
    scrolling frame. Returns updated vpos (unchanged when nothing emitted).
    Stores the gated scroll last (same mapping, no extra switch): it must be
    stored every logic frame so a mid-logic NMI applies complete values. */
-unsigned char bank_adv_work(unsigned char *vbuf, unsigned char pos, unsigned char do_stream) {
-    unsigned char back = mmc1_bank;
+unsigned char bw_do_stream;
+
+unsigned char __fastcall__ bank_adv_work(unsigned char pos) {
+    static unsigned char bw_pos, bw_back;
+    bw_pos = pos;
+    bw_back = mmc1_bank;
     mmc1_set_bank(5);
     adv_step_enemies_boss_b5();
-    if (do_stream) pos = tall_stream_b5(vbuf, pos);
+    if (bw_do_stream) bw_pos = tall_stream_b5(bw_pos);
     tall_store_scroll_b5();
-    mmc1_set_bank(back);
-    return pos;
+    mmc1_set_bank(bw_back);
+    return bw_pos;
 }
 
 /* bank_hurt_player, bank_arena_load, bank_arena_restore, bank_step_ninjas_b6,

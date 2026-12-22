@@ -50,60 +50,58 @@ static void __fastcall__ str_load_pup(const AdvPupDef *base, unsigned char idx) 
 
 /* Sets 8-bit 16px-grid window bounds: pad4 is in 16px units (5 = 80px, 7 = 112px). */
 static void __fastcall__ str_set_win(unsigned char pad4) {
-    unsigned char cx4 = (unsigned char)(adv.cam_x >> 4);
-    unsigned char cy4;
+    zp_sx = (unsigned char)(adv.cam_x >> 4);
     STR_TALL = (adv.rows > 26) ? 1 : 0;
-    cy4 = STR_TALL ? (unsigned char)(adv.cam_y >> 4) : 0;
-    STR_X0 = (cx4 > pad4) ? (unsigned char)(cx4 - pad4) : 0;
-    STR_X1 = (unsigned char)(cx4 + 16 + pad4);
-    STR_Y0 = (cy4 > pad4) ? (unsigned char)(cy4 - pad4) : 0;
-    STR_Y1 = (unsigned char)(cy4 + 15 + pad4);
+    zp_sy = STR_TALL ? (unsigned char)(adv.cam_y >> 4) : 0;
+    STR_X0 = (zp_sx > pad4) ? (unsigned char)(zp_sx - pad4) : 0;
+    STR_X1 = (unsigned char)(zp_sx + 16 + pad4);
+    STR_Y0 = (zp_sy > pad4) ? (unsigned char)(zp_sy - pad4) : 0;
+    STR_Y1 = (unsigned char)(zp_sy + 15 + pad4);
 }
 
 static unsigned char __fastcall__ str_pt_in(unsigned int wx, unsigned int wy) {
-    unsigned char g = (unsigned char)(wx >> 4);
-    if (g < STR_X0 || g > STR_X1) return 0;
+    zp_sx = (unsigned char)(wx >> 4);
+    if (zp_sx < STR_X0 || zp_sx > STR_X1) return 0;
     if (STR_TALL) {
-        g = (unsigned char)(wy >> 4);
-        if (g < STR_Y0 || g > STR_Y1) return 0;
+        zp_sy = (unsigned char)(wy >> 4);
+        if (zp_sy < STR_Y0 || zp_sy > STR_Y1) return 0;
     }
     return 1;
 }
 
-/* Checks STR_E ($7F98) against 8-bit 16px-grid STR_X0..STR_Y1 (zero args!) */
+/* Checks STR_E ($7F98) against 8-bit 16px-grid STR_X0..STR_Y1 (zero stack locals!) */
 static unsigned char str_hz_in(void) {
-    unsigned char k = STR_E->type;
-    unsigned char bx0, bx1, by0, by1;
-    if (k == HZ_FIREBAR) {
-        bx0 = (unsigned char)(STR_E->minx >> 4);
-        by0 = (unsigned char)(STR_E->y >> 4);
-        if ((unsigned char)(bx0 + 2) < STR_X0 || bx0 > (unsigned char)(STR_X1 + 2)) return 0;
-        if (STR_TALL && ((unsigned char)(by0 + 2) < STR_Y0 || by0 > (unsigned char)(STR_Y1 + 2))) return 0;
+    zp_vx = STR_E->type;
+    if (zp_vx == HZ_FIREBAR) {
+        zp_sx = (unsigned char)(STR_E->minx >> 4);
+        zp_sy = (unsigned char)(STR_E->y >> 4);
+        if ((unsigned char)(zp_sx + 2) < STR_X0 || zp_sx > (unsigned char)(STR_X1 + 2)) return 0;
+        if (STR_TALL && ((unsigned char)(zp_sy + 2) < STR_Y0 || zp_sy > (unsigned char)(STR_Y1 + 2))) return 0;
         return 1;
     }
-    if (k == HZ_VSAW || k == HZ_VPLAT) {
-        bx0 = bx1 = (unsigned char)(STR_E->x >> 4);
+    if (zp_vx == HZ_VSAW || zp_vx == HZ_VPLAT) {
+        zp_sx = zp_subx = (unsigned char)(STR_E->x >> 4);
         if (STR_E->maxx > STR_E->minx) {
-            by0 = (unsigned char)(STR_E->minx >> 4);
-            by1 = (unsigned char)(STR_E->maxx >> 4);
+            zp_sy   = (unsigned char)(STR_E->minx >> 4);
+            zp_suby = (unsigned char)(STR_E->maxx >> 4);
         } else {
-            by0 = by1 = (unsigned char)(STR_E->y >> 4);
+            zp_sy = zp_suby = (unsigned char)(STR_E->y >> 4);
         }
-    } else if (k == HZ_GEYSER) {
-        bx0 = bx1 = (unsigned char)(STR_E->x >> 4);
-        by1 = (unsigned char)(STR_E->y >> 4);
-        by0 = (by1 > 6) ? (unsigned char)(by1 - 6) : 0;
+    } else if (zp_vx == HZ_GEYSER) {
+        zp_sx = zp_subx = (unsigned char)(STR_E->x >> 4);
+        zp_suby = (unsigned char)(STR_E->y >> 4);
+        zp_sy = (zp_suby > 6) ? (unsigned char)(zp_suby - 6) : 0;
     } else {
         if (STR_E->maxx > STR_E->minx) {
-            bx0 = (unsigned char)(STR_E->minx >> 4);
-            bx1 = (unsigned char)(STR_E->maxx >> 4);
+            zp_sx   = (unsigned char)(STR_E->minx >> 4);
+            zp_subx = (unsigned char)(STR_E->maxx >> 4);
         } else {
-            bx0 = bx1 = (unsigned char)(STR_E->x >> 4);
+            zp_sx = zp_subx = (unsigned char)(STR_E->x >> 4);
         }
-        by0 = by1 = (unsigned char)(STR_E->y >> 4);
+        zp_sy = zp_suby = (unsigned char)(STR_E->y >> 4);
     }
-    if (bx1 < STR_X0 || bx0 > STR_X1) return 0;
-    if (STR_TALL && (by1 < STR_Y0 || by0 > STR_Y1)) return 0;
+    if (zp_subx < STR_X0 || zp_sx > STR_X1) return 0;
+    if (STR_TALL && (zp_suby < STR_Y0 || zp_sy > STR_Y1)) return 0;
     return 1;
 }
 
@@ -121,24 +119,37 @@ void adv_stream_b4(unsigned char mode) {
 
     /* mode == 2: ultra-fast RAM-only reap while camera is stationary (0 ROM reads!) */
     if (st_mode == 2) {
+        bit_m = (unsigned char)(adv_ext_mask & EXT_GEYSER);
+        r_idx = 0;
         for (s_idx = 0; s_idx < MAX_ADV_ENEMIES; s_idx++) {
             slot_id = en_src_id[s_idx];
             if (slot_id < MAX_ADV_ROM_ENEMIES && adv.en_type[s_idx] == EN_NONE) {
                 en_dead_bits[slot_id >> 3] |= STR_BIT(slot_id);
                 en_src_id[s_idx] = 255;
+            } else if (adv.en_type[s_idx] == EN_ONI) {
+                bit_m |= EXT_ONI;
+            } else if (adv.en_type[s_idx] == EN_SKEL) {
+                bit_m |= EXT_SKEL;
+            } else if (adv.en_type[s_idx] == EN_NINJA) {
+                r_idx = 0x20;
             }
         }
+        adv_b13_mask = (unsigned char)((adv_b13_mask & ~0x20) | r_idx);
         for (s_idx = 0; s_idx < MAX_ADV_PUPS; s_idx++) {
             slot_id = ap_src_id[s_idx];
             if (slot_id < MAX_ADV_ROM_PUPS && adv.ap_type[s_idx] == PUP_NONE) {
                 pup_got_bits[slot_id >> 3] |= STR_BIT(slot_id);
                 ap_src_id[s_idx] = 255;
+            } else if (adv.ap_type[s_idx] != PUP_NONE) {
+                bit_m |= EXT_PUP;
             }
         }
+        adv_ext_mask = bit_m;
         return;
     }
 
     if (st_mode == 1) {
+        adv_ext_mask = 0;
         adv_str_cx = (unsigned char)(adv.cam_x >> 6);
         adv_str_cy = (unsigned char)((adv.rows > 26 ? adv.cam_y : 0) >> 5);
         adv_str_st = 4;
@@ -170,11 +181,10 @@ void adv_stream_b4(unsigned char mode) {
         str_set_win(7);
     }
 
-    /* State 1: Reap & despawn off-screen enemies (5 slots/frame, 112px hysteresis) */
+    /* State 1: Reap & despawn off-screen enemies (1 slot/frame; summary scan on separate frame!) */
     if (adv_str_st == 1) {
-        STR_BUD = 5;
         s_idx = adv_str_ri;
-        while (s_idx < MAX_ADV_ENEMIES && STR_BUD--) {
+        if (s_idx < MAX_ADV_ENEMIES) {
             slot_id = en_src_id[s_idx];
             if (slot_id < MAX_ADV_ROM_ENEMIES) {
                 if (adv.en_type[s_idx] == EN_NONE) {
@@ -190,18 +200,26 @@ void adv_stream_b4(unsigned char mode) {
                     str_set_win(7);
                 }
             }
-            s_idx++;
+            adv_str_ri = (unsigned char)(s_idx + 1);
+        } else {
+            adv_ext_mask &= (unsigned char)~(EXT_ONI | EXT_SKEL);
+            r_idx = 0;
+            for (s_idx = 0; s_idx < MAX_ADV_ENEMIES; s_idx++) {
+                if (adv.en_type[s_idx] == EN_ONI) adv_ext_mask |= EXT_ONI;
+                else if (adv.en_type[s_idx] == EN_SKEL) adv_ext_mask |= EXT_SKEL;
+                else if (adv.en_type[s_idx] == EN_NINJA) r_idx = 0x20;
+            }
+            adv_b13_mask = (unsigned char)((adv_b13_mask & ~0x20) | r_idx);
+            adv_str_st = 2;
+            adv_str_ri = 0;
         }
-        adv_str_ri = s_idx;
-        if (s_idx >= MAX_ADV_ENEMIES) { adv_str_st = 2; adv_str_ri = 0; }
         return;
     }
 
-    /* State 2: Despawn off-screen hazards (2 slots/frame, RAM-only, 112px hysteresis) */
+    /* State 2: Despawn off-screen hazards (1 slot/frame; summary scan on separate frame!) */
     if (adv_str_st == 2) {
-        STR_BUD = 2;
         s_idx = adv_str_ri;
-        while (s_idx < MAX_ADV_HAZARDS_ALL && STR_BUD--) {
+        if (s_idx < MAX_ADV_HAZARDS_ALL) {
             slot_id = ah_src_id[s_idx];
             if (slot_id < MAX_ADV_ROM_HAZARDS) {
                 if (s_idx < MAX_ADV_HAZARDS) {
@@ -218,15 +236,26 @@ void adv_stream_b4(unsigned char mode) {
                     ah_wait[s_idx] = 0; ah_mode[s_idx] = 0; ah_src_id[s_idx] = 255;
                 }
             }
-            s_idx++;
+            adv_str_ri = (unsigned char)(s_idx + 1);
+        } else {
+            adv_ext_mask &= (unsigned char)~EXT_GEYSER;
+            for (s_idx = 0; s_idx < MAX_ADV_HAZARDS; s_idx++) {
+                if (adv.ah_active[s_idx] == HZ_GEYSER) { adv_ext_mask |= EXT_GEYSER; break; }
+            }
+            if (!(adv_ext_mask & EXT_GEYSER)) {
+                for (s_idx = 0; s_idx < MAX_ADV_HAZARDS_EX; s_idx++) {
+                    if (ah2_active[s_idx] == HZ_GEYSER) { adv_ext_mask |= EXT_GEYSER; break; }
+                }
+            }
+            adv_str_st = 3;
+            adv_str_ri = 0;
         }
-        adv_str_ri = s_idx;
-        if (s_idx >= MAX_ADV_HAZARDS_ALL) { adv_str_st = 3; adv_str_ri = 0; }
         return;
     }
 
     /* State 3: Reap & despawn off-screen pickups (RAM-only, 112px hysteresis) */
     if (adv_str_st == 3) {
+        adv_ext_mask &= (unsigned char)~EXT_PUP;
         for (s_idx = 0; s_idx < MAX_ADV_PUPS; s_idx++) {
             slot_id = ap_src_id[s_idx];
             if (slot_id < MAX_ADV_ROM_PUPS) {
@@ -237,7 +266,11 @@ void adv_stream_b4(unsigned char mode) {
                     adv.ap_type[s_idx] = PUP_NONE;
                     crys_tmr[s_idx] = 0;
                     ap_src_id[s_idx] = 255;
+                } else {
+                    adv_ext_mask |= EXT_PUP;
                 }
+            } else if (adv.ap_type[s_idx] != PUP_NONE) {
+                adv_ext_mask |= EXT_PUP;
             }
         }
         str_set_win(5);
@@ -266,6 +299,7 @@ void adv_stream_b4(unsigned char mode) {
                             adv.ap_y[slot_id]    = STR_P->y;
                             crys_tmr[slot_id]    = 0;
                             ap_src_id[slot_id]   = r_idx;
+                            adv_ext_mask |= EXT_PUP;
                             if (STR_P->type == PUP_CRYSTAL) adv_b13_mask |= 0x08;
                         }
                     }
@@ -302,6 +336,21 @@ void adv_stream_b4(unsigned char mode) {
                             adv.en_tmr[slot_id]  = STR_E->tmr;
                             en_src_id[slot_id]   = r_idx;
                             if (STR_E->type == EN_NINJA) adv_b13_mask |= 0x20;
+                            else if (STR_E->type == EN_ONI) {
+                                adv_ext_mask |= EXT_ONI;
+                                if (st_mode == 0) {
+                                    *(volatile unsigned char *)0x8000 = 3;
+                                    *(volatile unsigned char *)0x8001 = R3_ADV_ICE_ONI;
+                                    *(volatile unsigned char *)0x8000 = 5;
+                                    *(volatile unsigned char *)0x8001 = R5_ADV_ICE_ONI;
+                                }
+                            } else if (STR_E->type == EN_SKEL) {
+                                adv_ext_mask |= EXT_SKEL;
+                                if (st_mode == 0 && !(adv_ext_mask & EXT_ONI) && (adv.stage < 6 || adv.stage >= 9)) {
+                                    *(volatile unsigned char *)0x8000 = 5;
+                                    *(volatile unsigned char *)0x8001 = R5_ADV_ICE_SKEL;
+                                }
+                            }
                         }
                     }
                 }
@@ -346,7 +395,8 @@ void adv_stream_b4(unsigned char mode) {
                         ah_wait[slot_id]   = 0;
                         ah_src_id[slot_id] = r_idx;
                         if (STR_E->type == HZ_PLAT || STR_E->type == HZ_VPLAT) adv_b13_mask |= 0x40;
-                        else if (STR_E->type != HZ_GEYSER) adv_b13_mask |= (slot_id < MAX_ADV_HAZARDS) ? 0x02 : 0x04;
+                        else if (STR_E->type == HZ_GEYSER) adv_ext_mask |= EXT_GEYSER;
+                        else adv_b13_mask |= (slot_id < MAX_ADV_HAZARDS) ? 0x02 : 0x04;
                     }
                 }
                 r_idx++;

@@ -37,6 +37,8 @@ static void set_chr0_b5(unsigned char b) { MMC1_SET_CHR0(b); }
 extern unsigned char __fastcall__ fast_adv_enemies_b5(void);
 extern unsigned char __fastcall__ fast_aim_8way_b5(void);
 extern unsigned char __fastcall__ fast_adv_pickups_b5(void);
+extern unsigned char __fastcall__ fast_adv_hazards_b5(void);
+extern unsigned char __fastcall__ tall_win_row_b5(void);
 
 /* Closest 8-way aim direction from (ox, oy) toward player center (ASM BANK5) */
 static unsigned char adv_aim_8way_to_p1(unsigned int ox, unsigned int oy) {
@@ -52,11 +54,16 @@ static void adv_boss_aim_bolt(unsigned char kind) {
         adv_aim_8way_to_p1(adv.boss_x + 16, adv.boss_y + 16), kind);
 }
 
+/* Shared scratch locals for custom boss helpers (keeps ADV_BSS tiny under -Cl). */
+static unsigned char sp_k, sp_sx, sp_sy, sp_d;
+static signed int sp_nx, sp_ny;
+
 /* Shared terrain-aware platformer physics (walls, gravity, jumps, one-way drops) for on-foot bosses */
 static unsigned char adv_enemy_bolts_full(void) {
-    unsigned char k, n = 0, lim = (adv.rows > 26) ? 3 : 4;
-    for (k = 0; k < MAX_ARROWS; k++) {
-        if (a_state[k] == ARROW_FLYING && a_owner[k] != 0 && ++n >= lim) return 1;
+    zp_px = 0;
+    zp_py = (adv.rows > 26) ? 3 : 4;
+    for (sp_k = 0; sp_k < MAX_ARROWS; sp_k++) {
+        if (a_state[sp_k] == ARROW_FLYING && a_owner[sp_k] != 0 && ++zp_px >= zp_py) return 1;
     }
     return 0;
 }
@@ -67,10 +74,6 @@ static const signed char yuki_vx16[16] = {
     -28, -26, -20, -11,   0,  11,  20,  26
 };
 #define YUKI_VY16(d) (yuki_vx16[((d) + 4) & 15])
-
-/* Shared scratch locals for custom boss helpers (keeps ADV_BSS tiny under -Cl). */
-static unsigned char sp_k, sp_sx, sp_sy, sp_d;
-static signed int sp_nx, sp_ny;
 
 static unsigned char boss_alloc_proj(unsigned char kind, unsigned int x4, unsigned int y4,
                                      signed char vx, signed char vy, unsigned char tmr) {
@@ -279,15 +282,21 @@ static void adv_step_boss_platformer(unsigned char jump_vy) {
    (phase0 + (tick >> 3)) & 31). Shared with the bank-2 draw twin; reset per
    stage by adv_load (ADV_BSS has room, unlike banked RAM BSS). */
 unsigned char fb_tick[MAX_ADV_HAZARDS];
+unsigned char adv_b5_shot;
 
 void adv_step_enemies_boss_b5(void) {
-    unsigned char i, ev;
-    unsigned int px0 = adv.px, ex;
-    unsigned int py0 = adv.py, ey, ay;
+    static unsigned char i, ev, step;
+    static unsigned int px0, py0, ex, ey, ay;
+    px0 = adv.px;
+    py0 = adv.py;
+    adv_b5_shot = 0;
 
     if (!adv.boss_lock) {
-    /* Dynamic camera-window entity streaming (1 index/frame, deferred on tall col stream -> 0 lag!) */
-    if (adv.rows <= 26 || (unsigned char)(adv.cam_x >> 3) == adv.last_cam_col) {
+    /* Dynamic camera-window entity streaming (1 index/frame, deferred on tall scroll & Oni odd frames!) */
+    step = (adv.rows <= 26 ||
+            ((unsigned char)(adv.cam_x >> 3) == adv.last_cam_col &&
+             tall_win_row_b5() == adv.last_cam_row));
+    if (step && !((adv_ext_mask & EXT_ONI) && (frame_cnt & 1))) {
         if (adv_str_st ||
             (unsigned char)(adv.cam_x >> 6) != adv_str_cx ||
             (unsigned char)(adv.cam_y >> 5) != adv_str_cy) {
@@ -296,44 +305,50 @@ void adv_step_enemies_boss_b5(void) {
             adv_decode_rle_fixed(2, 0xFF);
         }
     }
+    if (step && (adv_ext_mask & EXT_ONI) && (frame_cnt & 1)) {
+        zp_sa = 0x3C;
+        bank_adv_geysers_b14();
+        zp_sa = 0;
+    }
     /* Enemies: pure 6502 ASM in BANK5 handles all 5 non-ninja types (5 staggered
        slots/frame), screen clip, timers, and headstomp/hurt collision (~200-500 cyc).
        C only runs on the rare frames a bolt fires, an enemy is stomped, or P1 is hit. */
     ev = fast_adv_enemies_b5();
     if (ev) {
-        unsigned char rj_i = zp_st, ar_i = zp_sa, hs_i = zp_i;
+        sp_sx = zp_st; sp_sy = zp_sa; sp_d = zp_i;
         if (ev & 1) {
-            i = rj_i;
-            if (adv_enemy_bolts_full()) {
-                adv.en_tmr[i] = 12;
+            i = sp_sx;
+            if (!step || adv_enemy_bolts_full()) {
+                adv.en_tmr[i] = step ? 12 : 2;
             } else {
                 ex = adv.en_x[i]; ey = adv.en_y[i];
                 adv.en_tmr[i] = 104;
+                adv_b5_shot = 1;
                 adv_fire_arrow(4, ex + 4, ey + 4,
                     adv_aim_8way_to_p1(ex + 4, ey + 4), ARR_BOLT);
             }
         }
         if (ev & 2) {
-            i = ar_i;
-            if (adv_enemy_bolts_full()) {
-                adv.en_tmr[i] = 12;
+            i = sp_sy;
+            if (!step || adv_enemy_bolts_full()) {
+                adv.en_tmr[i] = step ? 12 : 2;
             } else {
-                unsigned char dir;
                 ex = adv.en_x[i]; ey = adv.en_y[i];
                 if (py0 >= 16 && ey < py0 - 16 &&
                     adv_col_at((px0 < ex) ? (ex - 4) : (ex + 12), ey + 10) < COL_ONEWAY) {
-                    dir = (px0 < ex) ? DIR_SW : DIR_SE;
+                    step = (px0 < ex) ? DIR_SW : DIR_SE;
                 } else if (ey >= 16 && py0 < ey - 16) {
-                    dir = (px0 < ex) ? DIR_NW : DIR_NE;
+                    step = (px0 < ex) ? DIR_NW : DIR_NE;
                 } else {
-                    dir = (px0 < ex) ? DIR_W : DIR_E;
+                    step = (px0 < ex) ? DIR_W : DIR_E;
                 }
                 adv.en_tmr[i] = 95;
-                adv_fire_arrow(4, ex + 4, ey + 3, dir, ARR_BOLT);
+                adv_b5_shot = 1;
+                adv_fire_arrow(4, ex + 4, ey + 3, step, ARR_BOLT);
             }
         }
         if (ev & 4) {
-            i = hs_i;
+            i = sp_d;
             adv_spawn_particle(adv.en_x[i], adv.en_y[i], SPR_PUFF_L, 2);
             adv_sfx(SFX_BREAK);
         }
@@ -342,103 +357,32 @@ void adv_step_enemies_boss_b5(void) {
         }
     }
 
-    /* Moving Sawblades (ah_active==HZ_SAW) & rotating firebars (any other
-       non-zero type). Firebar packing: ah_minx=center_x, ah_y=center_y,
-       ah_vx=tick speed (1/2/4), ah_maxx=start phase 0..31; fixed 24px arm,
-       tip ball only.
-       Both kinds share one hitbox: hazard top-left in ex, its y+4 in ay
-       (mirrors tools/adv_gen/validator.py; table is in fixed PRG3). */
-    if (adv_b13_mask & 0x02) {
-    for (i = 0; i < MAX_ADV_HAZARDS; i++) {
-        if (!adv.ah_active[i] || adv.ah_active[i] >= HZ_VSAW) continue;
-        /* Firebars stay 60Hz (pixel-exact hitbox edges in the suite + smooth
-           rotation); saws split 30Hz below. Tick update here preserves the
-           exact tick+=vx per step the suite checks. */
-        if (adv.ah_active[i] != HZ_SAW) {
-            fb_tick[i] += adv.ah_vx[i];
-            if (p_alive[0] && p_invuln[0] == 0 &&
-                ABS_DIFF16_LT(px0 + 6, adv.ah_minx[i], 38) &&
-                ABS_DIFF16_LT(py0 + 7, adv.ah_y[i], 36)) {
-                ey = (unsigned char)((adv.ah_maxx[i] + (fb_tick[i] >> 3)) & 31);
-                ex = (unsigned int)((int)adv.ah_minx[i] + fb_off[ey] - 4);
-                ay = (unsigned int)((int)adv.ah_y[i] + fb_off[(unsigned char)((ey + 8) & 31)]);
-                if ((unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 8) &&
-                    ABS_DIFF16_LT(py0 + 7, ay, 10))
-                    adv_hurt_player(0);
-            }
-            continue;
-        }
-        if (((i ^ frame_cnt) & 1) != 0) continue;
-        /* Saws only reach here (firebars continued above at 60Hz).
-           vx sign = direction (>0 right, <0 left), |vx|*2 = px per 30Hz tick (= |vx| px/frame).
-           ah_mode[i] == 0: 2-way bounce; ah_mode[i] >= 1: 1-way loop (disappears for mode-1 ticks, respawns at start). */
-        if (ah_wait[i]) {
-            ah_wait[i]--;
-            continue;
-        }
-        {
-            signed char sv = adv.ah_vx[i];
-            unsigned char step;
-            if (!sv) sv = 1;
-            ex = adv.ah_x[i];
-            if (sv > 0) {
-                step = (unsigned char)((unsigned char)sv << 1);
-                ex += step;
-                if (ex >= adv.ah_maxx[i]) {
-                    if (ah_mode[i]) {
-                        ex = adv.ah_minx[i];
-                        ah_wait[i] = (unsigned char)(ah_mode[i] - 1);
-                    } else {
-                        ex = adv.ah_maxx[i];
-                        adv.ah_vx[i] = (signed char)(-sv);
-                    }
-                }
-            } else {
-                step = (unsigned char)((unsigned char)(-sv) << 1);
-                if (ex <= adv.ah_minx[i] + step) {
-                    if (ah_mode[i]) {
-                        ex = adv.ah_maxx[i];
-                        ah_wait[i] = (unsigned char)(ah_mode[i] - 1);
-                    } else {
-                        ex = adv.ah_minx[i];
-                        adv.ah_vx[i] = (signed char)(-sv);
-                    }
-                } else {
-                    ex -= step;
-                }
-            }
-            adv.ah_x[i] = ex;
-            if (ah_wait[i]) continue;
-        }
-        ay = adv.ah_y[i] + 4;
-        if (p_alive[0] && p_invuln[0] == 0 &&
-            (unsigned int)(px0 + PLR_W - ex) <= (PLR_W + 8) &&
-            ABS_DIFF16_LT(py0 + 7, ay, 10))
-            adv_hurt_player(0);
-    }
+    /* Moving Sawblades (HZ_SAW) & rotating firebars (HZ_FIREBAR) in slots 0..3: pure 6502 ASM (~160 cyc) */
+    if ((adv_b13_mask & 0x02) && fast_adv_hazards_b5()) {
+        adv_hurt_player(0);
     }
 
     /* Pickups (Heart / Shield / Wings / Special Arrows): 30Hz ASM probe (~70 cyc). */
     i = fast_adv_pickups_b5();
     if (i != 255) {
-        unsigned char pt = adv.ap_type[i];
+        ev = adv.ap_type[i];
         ex = adv.ap_x[i];
-        if (pt == PUP_HEART) {
+        if (ev == PUP_HEART) {
             if (adv.hp >= ADV_MAX_HP) goto adv_pup_done;
             adv.hp++;
             hud_dirty |= 1;
-        } else if (pt == PUP_SHIELD) {
+        } else if (ev == PUP_SHIELD) {
             p_shield[0] = 1;
-        } else if (pt == PUP_WINGS) {
+        } else if (ev == PUP_WINGS) {
             p_wings[0] = 1;
             p_airjump[0] = 1;
         } else {
-            if (((pt == PUP_DRILL && p_arrtype[0] == ARR_DRILL) ||
-                 (pt == PUP_RICOCHET && p_arrtype[0] == ARR_LASER)) && p_spec_cnt[0] >= ADV_SPEC_MAX) goto adv_pup_done;
-            if (pt == PUP_BOMB)          zp_st = ARR_BOMB;
-            else if (pt == PUP_RICOCHET) zp_st = ARR_LASER;
-            else if (pt == PUP_DRILL)    zp_st = ARR_DRILL;
-            else if (pt == PUP_BRAMBLE)  zp_st = ARR_BRAMBLE;
+            if (((ev == PUP_DRILL && p_arrtype[0] == ARR_DRILL) ||
+                 (ev == PUP_RICOCHET && p_arrtype[0] == ARR_LASER)) && p_spec_cnt[0] >= ADV_SPEC_MAX) goto adv_pup_done;
+            if (ev == PUP_BOMB)          zp_st = ARR_BOMB;
+            else if (ev == PUP_RICOCHET) zp_st = ARR_LASER;
+            else if (ev == PUP_DRILL)    zp_st = ARR_DRILL;
+            else if (ev == PUP_BRAMBLE)  zp_st = ARR_BRAMBLE;
             else                         zp_st = ARR_BOLT;
             zp_sa = ADV_SPEC_MAX;
             zp_sx = 0;
@@ -446,12 +390,12 @@ void adv_step_enemies_boss_b5(void) {
             if (p_ammo[0] < MAX_AMMO) p_ammo[0] = MAX_AMMO;
             hud_dirty |= 1;
         }
-        if (pt != PUP_DRILL && pt != PUP_RICOCHET) adv.ap_type[i] = PUP_NONE;
-        if (!(adv_seen_pups & (1U << pt))) {
-            adv_seen_pups |= (1U << pt);
-            adv_pup_dlg = pt;
+        if (ev != PUP_DRILL && ev != PUP_RICOCHET) adv.ap_type[i] = PUP_NONE;
+        if (!(adv_seen_pups & (1U << ev))) {
+            adv_seen_pups |= (1U << ev);
+            adv_pup_dlg = ev;
         }
-        pup_msg_id = pt;
+        pup_msg_id = ev;
         pup_msg_p = 0;
         pup_msg_tmr = 120;
         adv_spawn_particle(ex, adv.ap_y[i], SPR_SPARK, 3);

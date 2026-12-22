@@ -2581,7 +2581,7 @@ _fast_adv_slope_probe_b1:
 	sta <TEMP+3
 	lda ADV_PY
 	clc
-	adc #18
+	adc #21			; +7px snap margin below feet keeps fast 45-deg ice slides glued across seams
 	sta <_zp_sx
 	lda ADV_PY+1
 	adc #0
@@ -2613,9 +2613,20 @@ _fast_adv_slope_probe_b1:
 	jsr @sp1_is_up
 	bcs @sp1_up_snap
 	lda <TEMP+3
-	beq @sp1_chk_dn
+	beq @sp1_up_p1
 	dec <TEMP+4
 	lda <TEMP+4
+	jsr b1_set_row_ptr
+	lda (PTR),y
+	jsr @sp1_is_up
+	bcs @sp1_up_snap
+@sp1_up_p1:
+	lda <TEMP+3
+	clc
+	adc #1
+	cmp ADV_ROWS
+	bcs @sp1_chk_dn
+	sta <TEMP+4
 	jsr b1_set_row_ptr
 	lda (PTR),y
 	jsr @sp1_is_up
@@ -2625,6 +2636,9 @@ _fast_adv_slope_probe_b1:
 	clc
 	adc #11
 	and #$07
+	ldx <TEMP+5
+	cpx #$BE
+	beq @sp1_up_off		; Ice slope: exact linear 45-deg surface (zero stair-step shelf!)
 	cmp #5
 	bcc @sp1_up_off
 	lda #0
@@ -2665,9 +2679,20 @@ _fast_adv_slope_probe_b1:
 	jsr @sp1_is_dn
 	bcs @sp1_dn_snap
 	lda <TEMP+3
-	beq @sp1_j_lad2
+	beq @sp1_dn_p1
 	dec <TEMP+4
 	lda <TEMP+4
+	jsr b1_set_row_ptr
+	lda (PTR),y
+	jsr @sp1_is_dn
+	bcs @sp1_dn_snap
+@sp1_dn_p1:
+	lda <TEMP+3
+	clc
+	adc #1
+	cmp ADV_ROWS
+	bcs @sp1_j_lad2
+	sta <TEMP+4
 	jsr b1_set_row_ptr
 	lda (PTR),y
 	jsr @sp1_is_dn
@@ -2677,6 +2702,9 @@ _fast_adv_slope_probe_b1:
 	clc
 	adc #1
 	and #$07
+	ldx <TEMP+5
+	cpx #$BF
+	beq @sp1_dn_add		; Ice slope: exact linear 45-deg surface (zero stair-step shelf!)
 	cmp #2
 	bcs @sp1_dn_add
 	lda #0
@@ -2715,10 +2743,10 @@ _fast_adv_slope_probe_b1:
 	bmi @sp1_chk_lad
 	lda _p_vx
 	sec
-	sbc #2
-	cmp #$E4
+	sbc #3
+	cmp #$CC		; -52 (-3.25 px/frame fast smooth ice slide)
 	bpl @sp1_set_vx
-	lda #$E4
+	lda #$CC
 	bne @sp1_set_vx
 @sp1_ice_r:
 	lda #1
@@ -2728,10 +2756,10 @@ _fast_adv_slope_probe_b1:
 	bne @sp1_chk_lad
 	lda _p_vx
 	clc
-	adc #2
-	cmp #28
+	adc #3
+	cmp #52			; +52 (+3.25 px/frame fast smooth ice slide)
 	bmi @sp1_set_vx
-	lda #28
+	lda #52
 @sp1_set_vx:
 	sta _p_vx
 @sp1_chk_lad:

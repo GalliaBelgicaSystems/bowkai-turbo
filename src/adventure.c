@@ -335,14 +335,14 @@ static void adv_step_player(void) {
             if (vx > nmaxvx) {
                 vx -= accel;
                 if (vx < nmaxvx) vx = nmaxvx;
-            } else if (vx < nmaxvx && (frame_cnt & 1)) {
+            } else if (!adv_on_ice && vx < nmaxvx && (frame_cnt & 1)) {
                 vx++;
             }
         } else if (!no_mv && (pad & PAD_RIGHT)) {
             if (vx < maxvx) {
                 vx += accel;
                 if (vx > maxvx) vx = maxvx;
-            } else if (vx > maxvx && (frame_cnt & 1)) {
+            } else if (!adv_on_ice && vx > maxvx && (frame_cnt & 1)) {
                 vx--;
             }
         } else {

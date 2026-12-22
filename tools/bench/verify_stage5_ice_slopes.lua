@@ -85,12 +85,15 @@ log("PASS 4: All 4 tiles of Drill Gate (78, 51..54) start closed!")
 
 -- 5. Stand under GG (71..72, 47..48), shoot Drill Arrow UP
 warp(568, 496, 36)
+if SYM["_p_vx"] then memory.writebyte(SYM["_p_vx"], 0) end
 memory.writebyte(P_INVULN, 0)
-step(4)
-memory.writebyte(P_ARRTYPE, 4)
-memory.writebyte(P_SPEC_CNT, 10)
-step(4)
-step(14, {up=true, B=true})
+step(6)
+for _=1,14 do
+  memory.writebyte(P_ARRTYPE, 4)
+  memory.writebyte(P_SPEC_CNT, 10)
+  joypad.set(1, {up=true, B=true})
+  emu.frameadvance()
+end
 step(6, {up=true})
 step(36)
 for r=51,54 do

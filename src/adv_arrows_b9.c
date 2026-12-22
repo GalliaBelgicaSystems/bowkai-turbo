@@ -144,10 +144,10 @@ static void adv_prism_slope_b9(void) {
     st = arena_map[ADV_ROW_OFF(sr, adv.rows, adv.cols) + sc];
     vx = a_vx[i];
     vy = a_vy[i];
-    if (st == TILE_CEIL_SLOPE_L || (st >= adv_rbounds[2] && st < adv_rbounds[3])) {
+    if (st == TILE_CEIL_SLOPE_L || (adv_custom_chr == 7 && st == TILE_ICE_SLOPE_UP) || (st >= adv_rbounds[2] && st < adv_rbounds[3])) {
         nvx = (signed char)(-vy);
         nvy = (signed char)(-vx);
-    } else if (st == TILE_CEIL_SLOPE_R || (st >= adv_rbounds[3] && st < adv_rbounds[4])) {
+    } else if (st == TILE_CEIL_SLOPE_R || (adv_custom_chr == 7 && st == TILE_ICE_SLOPE_DN) || (st >= adv_rbounds[3] && st < adv_rbounds[4])) {
         nvx = vy;
         nvy = vx;
     } else {

@@ -108,6 +108,8 @@
 #define TILE_CEIL_FILL    0x19
 #define TILE_CEIL_SLOPE_L 0x1A  /* ◤ top-left filled, diagonal '/' */
 #define TILE_CEIL_SLOPE_R 0x1B  /* ◥ top-right filled, diagonal '\' */
+#define TILE_ICE_SLOPE_UP 0xBE  /* ◢ glossy slippery ice-top 45° slope '/' (Bank 51) */
+#define TILE_ICE_SLOPE_DN 0xBF  /* ◣ glossy slippery ice-top 45° slope '\' (Bank 51) */
 /* Custom-CHR Wall-Embedded Drill/Prism Switches & Timed/Locked Doors (all COL_SOLID=4 in adv_col_lut) */
 #define TILE_TIMED_DOOR  0x10
 #define TILE_PRISM_SW    0x16
@@ -1045,7 +1047,7 @@ void smoke_step_oam_b3(void);
 /* Screen / Menu helpers (Bank 0: src/screens.c, Bank 12: src/adv_stamps_b12.c) */
 void draw_splash_screen_b0(void);
 void draw_title_screen_b12(void);
-void step_title_lightning_b12(void);
+void step_title_lightning_b6(void);
 void build_title_cur_b0(unsigned char *buf, unsigned char sel);
 void draw_menu_screen_b0(void);
 void update_menu_cursor_b0(unsigned char cursor);

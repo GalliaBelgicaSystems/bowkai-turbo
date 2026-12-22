@@ -595,7 +595,7 @@ static unsigned char b11_tile_rc(unsigned char r, unsigned char c) {
    directly in ASM (~180 cycles) and returns 1 ONLY when overlapping a ladder. */
 static void adv_custom_slope_ladder_b11(void) {
     if (!p_alive[0] || adv.clear) return;
-    if (p_ground[0] && p_vx[0] == 0 && p_vy[0] == 0 && !(pad_cur[0] & (PAD_UP | PAD_DOWN))) return;
+    if (p_ground[0] && !adv_on_ice && p_vx[0] == 0 && p_vy[0] == 0 && !(pad_cur[0] & (PAD_UP | PAD_DOWN))) return;
     if (!fast_adv_slope_probe_b11()) return;
 
     /* Player is overlapping a climbable ladder ([b4..b5-1]): handle climb up/down */
@@ -612,22 +612,22 @@ static void adv_custom_slope_ladder_b11(void) {
         b11_a  = (b11_py < adv.rows) ? b11_tile_rc(b11_py, b11_px) : 0;
         b11_b  = (b11_i  < adv.rows) ? b11_tile_rc(b11_i, b11_px) : 0;
         if ((b11_a >= adv_rbounds[4] && b11_a < adv_rbounds[5]) || (b11_b >= adv_rbounds[4] && b11_b < adv_rbounds[5])) {
+            b11_c = 1;
             if (pad_cur[0] & PAD_UP) {
                 if (adv.py > ARENA_Y_TOP + 2) {
                     b11_py = (unsigned char)((adv.py - 2 - ARENA_Y_TOP) >> 3);
                     if (adv_tile_col_fast(b11_tile_rc(b11_py, b11_px)) < COL_SOLID)
                         adv.py -= 2;
                 }
-                p_vy[0] = 0; p_suby[0] = 0; p_ground[0] = 1;
-                p_py[0] = (unsigned char)(adv.py - adv.cam_y);
             } else if (pad_cur[0] & PAD_DOWN) {
                 b11_py = (unsigned char)((b11_u2 + 2 - ARENA_Y_TOP) >> 3);
                 if (b11_py < adv.rows && adv_tile_col_fast(b11_tile_rc(b11_py, b11_px)) < COL_SOLID) {
                     adv.py += 2; p_drop[0] = 4;
                 }
-                p_vy[0] = 0; p_suby[0] = 0; p_ground[0] = 1;
-                p_py[0] = (unsigned char)(adv.py - adv.cam_y);
-            } else if (p_vy[0] >= 0) {
+            } else if (p_vy[0] < 0) {
+                b11_c = 0;
+            }
+            if (b11_c) {
                 p_vy[0] = 0; p_suby[0] = 0; p_ground[0] = 1;
                 p_py[0] = (unsigned char)(adv.py - adv.cam_y);
             }
@@ -684,7 +684,8 @@ static void adv_step_custom_chk_b11(void) {
                 if (adv.rows > 26) {
                     b11_u2 = ARENA_Y_TOP + ((unsigned int)b11_sp_sy << 3);
                     if (b11_u2 + 7U < adv.cam_y || b11_u2 >= adv.cam_y + 232U) continue;
-                    b11_px = (unsigned char)((b11_sp_sy + ARENA_ROW_OFF) % 30);
+                    b11_px = (unsigned char)(b11_sp_sy + ARENA_ROW_OFF);
+                    while (b11_px >= 30) b11_px = (unsigned char)(b11_px - 30);
                 } else {
                     b11_px = (unsigned char)(b11_sp_sy + ARENA_ROW_OFF);
                 }
@@ -732,6 +733,7 @@ static void adv_step_custom_chk_b11(void) {
     b11_flush_vbuf();
 }
 
+#if 0 /* Unused: adv_cld_ncells == 0 across all 24 slots */
 /* Animated 1-way cloud platforms (cycles cloud_1_way_06 <-> cloud_1_way_07).
    Yields whenever adv_step_custom_chk_b11, adv_step_b1, or bomb break already queued work.
    Uses ASM flat-map tile probe + cell emitter (~80 cycles/tile). */
@@ -763,6 +765,7 @@ static void adv_step_custom_cld_b11(void) {
     }
     b11_flush_vbuf();
 }
+#endif
 
 extern void __fastcall__ fast_adv_wtr_step_b11(unsigned char cnt);
 
@@ -842,7 +845,6 @@ static void adv_bomb_brk_b11(void) {
         fast_adv_bomb_brk_b11();
         return;
     }
-    b11_c = (adv.rows > 26) ? ((adv.cols > 64) ? 7 : 6) : 8;
     b11_px = (unsigned char)(adv_brk_bx >> 3);
     b11_py = (unsigned char)((adv_brk_by - ARENA_Y_TOP) >> 3);
     b11_sp_sx = (b11_py > 0) ? (unsigned char)(b11_py - 1) : 0;
@@ -918,7 +920,6 @@ void __fastcall__ adv_b11_dispatch(unsigned char fn) {
         if (brk_active == 1) fast_adv_step_brk_b11();
         else if (brk_active) brk_active = 1;
         if ((frame_cnt & 7) == 5)      adv_step_custom_chk_b11();
-        else if ((frame_cnt & 7) == 1) adv_step_custom_cld_b11();
         else if ((frame_cnt & 3) == 3) adv_step_custom_wtr_b11();
         else if ((frame_cnt & 3) == 2 && adv.stage == 2 && adv.zone)
             b11_wf_ph = fast_adv_wf_b11(b11_wf_ph);

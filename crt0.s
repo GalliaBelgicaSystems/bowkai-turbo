@@ -19,7 +19,7 @@
 	.import _p_arrtype,_p_spec_cnt,_pup_msg_tmr,_adv_arr_type,_adv_arr_cnt,_adv_arr_sel
 	.import _adv_pcloud_xl,_adv_pcloud_xh,_adv_pcloud_y,_adv_pcloud_kind
 	.import _brk_xl,_brk_xh,_brk_yl,_brk_yh,_brk_vy,_brk_active
-	.import _p_vy,_p_subx,_p_suby,_pad_trig,_vram_buf,_adv_brk_bx,_adv_brk_by,_shake_tmr
+	.import _p_vy,_p_subx,_p_suby,_pad_cur,_pad_trig,_vram_buf,_adv_brk_bx,_adv_brk_by,_shake_tmr
 	.import _adv_b13_mask,_adv_on_ice,_ah2_active,_ah2_x,_ah2_y,_ah2_vx,_ah2_minx,_ah2_maxx,_ah_mode,_ah_wait,_fb_tick,_fb_tick2,_adv_chk3_x,_adv_chk3_y,_adv_chk3_hit,_crys_tmr,_fb_off
 	.import _ic_cnt,_ic_c,_ic_r,_ic_dy,_ic_st,_p_coyote,_p_airjump,_bank_sfx,_adv_hurt_player_b1,_adv_step_ninjas_b6,_load_arena_b3,_restore_banner_area_b3
 	.import _adv_spr_lock,_b13_spr_cnt,_b13_spr_c,_b13_spr_r,_b13_spr_d,_adv_str_bank,_adv_str_buf
@@ -7296,10 +7296,8 @@ _fast_adv_slope_probe_b11:
 	sta <TEMP+4		; hit_row = py_row
 	jsr b11_set_row_ptr
 	lda (PTR),y
-	cmp _adv_rbounds+2
-	bcc @sp_up_prev
-	cmp _adv_rbounds+3
-	bcc @sp_up_snap
+	jsr @sp_is_up
+	bcs @sp_up_snap
 @sp_up_prev:
 	lda <TEMP+3
 	beq @sp_chk_dn
@@ -7307,10 +7305,8 @@ _fast_adv_slope_probe_b11:
 	lda <TEMP+4
 	jsr b11_set_row_ptr
 	lda (PTR),y
-	cmp _adv_rbounds+2
+	jsr @sp_is_up
 	bcc @sp_chk_dn
-	cmp _adv_rbounds+3
-	bcs @sp_chk_dn
 @sp_up_snap:
 	; subx = (px + 11) & 7; off = (subx >= 5) ? 0 : (7 - subx)
 	lda ADV_PX
@@ -7331,6 +7327,7 @@ _fast_adv_slope_probe_b11:
 	lda _adv_rbounds+3
 	cmp _adv_rbounds+4
 	bcc @sp_dn_go
+@sp_j_lad2:
 	jmp @sp_chk_lad
 @sp_dn_go:
 	lda ADV_PX
@@ -7340,7 +7337,7 @@ _fast_adv_slope_probe_b11:
 	lda ADV_PX+1
 	adc #0
 	cmp #8
-	bcs @sp_chk_lad
+	bcs @sp_j_lad2
 	lsr a
 	ror <TEMP+2
 	lsr a
@@ -7349,26 +7346,22 @@ _fast_adv_slope_probe_b11:
 	ror <TEMP+2
 	ldy <TEMP+2
 	cpy ADV_COLS
-	bcs @sp_chk_lad
+	bcs @sp_j_lad2
 	lda <TEMP+3
 	sta <TEMP+4		; hit_row = py_row
 	jsr b11_set_row_ptr
 	lda (PTR),y
-	cmp _adv_rbounds+3
-	bcc @sp_dn_prev
-	cmp _adv_rbounds+4
-	bcc @sp_dn_snap
+	jsr @sp_is_dn
+	bcs @sp_dn_snap
 @sp_dn_prev:
 	lda <TEMP+3
-	beq @sp_chk_lad
+	beq @sp_j_lad2
 	dec <TEMP+4
 	lda <TEMP+4
 	jsr b11_set_row_ptr
 	lda (PTR),y
-	cmp _adv_rbounds+3
-	bcc @sp_chk_lad
-	cmp _adv_rbounds+4
-	bcs @sp_chk_lad
+	jsr @sp_is_dn
+	bcc @sp_j_lad2
 @sp_dn_snap:
 	; subx = (px + 1) & 7; off = (subx <= 1) ? 0 : subx
 	lda ADV_PX
@@ -7399,6 +7392,41 @@ _fast_adv_slope_probe_b11:
 	sec
 	sbc ADV_CAM_Y
 	sta _p_py
+	; Slippery Ice-Top 45-deg slopes (0xBE '/' downhill left, 0xBF '\' downhill right)
+	lda <TEMP+5
+	cmp #$BE
+	beq @sp_ice_l
+	cmp #$BF
+	beq @sp_ice_r
+	lda #0
+	sta _adv_on_ice
+	beq @sp_chk_lad
+@sp_ice_l:
+	lda #1
+	sta _adv_on_ice
+	lda _pad_cur
+	bmi @sp_chk_lad		; holding PAD_RIGHT ($80) -> let player climb uphill
+	lda _p_vx
+	sec
+	sbc #2
+	cmp #$E4		; -28 signed cap
+	bpl @sp_set_vx
+	lda #$E4
+	bne @sp_set_vx
+@sp_ice_r:
+	lda #1
+	sta _adv_on_ice
+	lda _pad_cur
+	and #$40		; holding PAD_LEFT ($40) -> let player climb uphill
+	bne @sp_chk_lad
+	lda _p_vx
+	clc
+	adc #2
+	cmp #28			; +28 signed cap
+	bmi @sp_set_vx
+	lda #28
+@sp_set_vx:
+	sta _p_vx
 @sp_chk_lad:
 	; 2. Ladder check: !(pad_trig[0] & PAD_A) && rbounds[4] < rbounds[5] && py >= 17
 	lda _pad_trig
@@ -7488,6 +7516,36 @@ _fast_adv_slope_probe_b11:
 @sp_hit:
 	lda #1
 	ldx #0
+	rts
+
+; Check upward '/' slope (rbounds[2..3) or 0xBE ice slope on Bank 51); saves tile in TEMP+5
+@sp_is_up:
+	sta <TEMP+5
+	cmp #$BE
+	beq @sp_chk_ice
+	cmp _adv_rbounds+2
+	bcc @sp_no
+	cmp _adv_rbounds+3
+	bcc @sp_yes
+@sp_no:
+	clc
+	rts
+@sp_is_dn:
+	sta <TEMP+5
+	cmp #$BF
+	beq @sp_chk_ice
+	cmp _adv_rbounds+3
+	bcc @sp_no
+	cmp _adv_rbounds+4
+	bcc @sp_yes
+	clc
+	rts
+@sp_chk_ice:
+	lda _adv_custom_chr
+	cmp #7
+	bne @sp_no
+@sp_yes:
+	sec
 	rts
 
 ; Compute 16-bit maxx = (TEMP+4 << 3) + 24 + A into (_zp_st, _zp_sa),

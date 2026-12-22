@@ -643,3 +643,84 @@ void adv_step_ninjas_b6(void) {
         bank_hurt_player(0);
     }
 }
+
+/* ==========================================================================
+   Title Screen Animated 3-Variant Lightning Engine (BANK6; art draw in BANK12)
+   Uses WRAM $6000..$6007 (idle on title) + ZP temps -> 0 BSS bytes!
+   ========================================================================== */
+#define TITLE_BOLTS_ONLY
+#include "title_screen_data.h"
+
+#define TL_TMR  arena_map[0]
+#define TL_WAIT arena_map[1]
+#define TL_BOLT arena_map[2]
+#define TL_X    arena_map[3]
+#define TL_FLIP arena_map[4]
+#define TL_LAST arena_map[5]
+
+static const unsigned char title_bolt_xs[6] = { 8, 192, 24, 204, 16, 180 };
+
+void step_title_lightning_b6(void) {
+    if (!TL_TMR) {
+        if (TL_WAIT) {
+            TL_WAIT--;
+        } else {
+            zp_i = rand8();
+            TL_BOLT = (unsigned char)(TL_BOLT + 1 + (zp_i & 1));
+            if (TL_BOLT >= 3) TL_BOLT = (unsigned char)(TL_BOLT - 3);
+            zp_tmp = (unsigned char)(TL_LAST + 1 + ((zp_i >> 2) & 3));
+            while (zp_tmp >= 6) zp_tmp = (unsigned char)(zp_tmp - 6);
+            TL_LAST = zp_tmp;
+            TL_X = title_bolt_xs[zp_tmp];
+            TL_FLIP = (zp_tmp & 1) ? OAM_FLIP_H : 0;
+            TL_TMR = 18;
+        }
+        oam_hide_rest(spr_idx);
+        return;
+    }
+
+    if (TL_TMR >= 15) {
+        zp_i = 0; zp_tmp = 0x0C;
+    } else if (TL_TMR >= 11) {
+        zp_i = 1; zp_tmp = (TL_TMR <= 12) ? 0x11 : 0x0C;
+    } else if (TL_TMR >= 5) {
+        zp_i = 2; zp_tmp = (TL_TMR >= 8 || TL_TMR == 6) ? 0x2C : 0x11;
+    } else {
+        zp_i = 3; zp_tmp = 0x0C;
+    }
+    pal_col(9, zp_tmp);
+    pal_col(13, zp_tmp);
+
+    zp_sx = (unsigned char)(TITLE_BOLT_R4_BASE + (TL_BOLT << 1));
+    *(volatile unsigned char *)0x8000 = 4;
+    *(volatile unsigned char *)0x8001 = zp_sx;
+    *(volatile unsigned char *)0x8000 = 5;
+    *(volatile unsigned char *)0x8001 = (unsigned char)(zp_sx + 1);
+
+    zp_sy = (unsigned char)((TL_BOLT << 2) | zp_i);
+    *(unsigned int *)(arena_map + 6) = title_bolt_off[zp_sy];
+    zp_px = title_bolt_cnt[zp_sy];
+    zp_st = title_bolt_tile0[zp_sy];
+    zp_sa = (unsigned char)(OAM_BEHIND | 3 | TL_FLIP);
+
+    while (zp_px--) {
+        if (spr_idx >= 248) break;
+        zp_py = title_bolt_xy[(*(unsigned int *)(arena_map + 6))++];
+        zp_sx = (unsigned char)(zp_py & 0x0F);
+        zp_sy = (unsigned char)(zp_py >> 4);
+        OAM_BUF[spr_idx + 0] = (unsigned char)(zp_sy << 3);
+        OAM_BUF[spr_idx + 1] = zp_st++;
+        OAM_BUF[spr_idx + 2] = zp_sa;
+        OAM_BUF[spr_idx + 3] = (unsigned char)(TL_X + ((TL_FLIP ? (unsigned char)(5 - zp_sx) : zp_sx) << 3));
+        spr_idx = (unsigned char)(spr_idx + 4);
+    }
+    oam_hide_rest(spr_idx);
+
+    TL_TMR--;
+    if (!TL_TMR) {
+        pal_col(9, 0x0C);
+        pal_col(13, 0x0C);
+        zp_i = rand8();
+        TL_WAIT = ((zp_i & 7) == 0) ? 16 : (unsigned char)(52 + (zp_i & 63));
+    }
+}

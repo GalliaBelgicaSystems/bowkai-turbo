@@ -4731,6 +4731,60 @@
           ]
         },
         {
+          "id": "ice_upward_slope",
+          "name": "Ice-Top Slope Up (2x2 \u00b7 Slippery)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_l",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              1,
+              0,
+              190
+            ],
+            [
+              0,
+              1,
+              190
+            ],
+            [
+              1,
+              1,
+              147
+            ]
+          ]
+        },
+        {
+          "id": "ice_downward_slope",
+          "name": "Ice-Top Slope Down (2x2 \u00b7 Slippery)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 1,
+          "role": "slope_r",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              191
+            ],
+            [
+              0,
+              1,
+              148
+            ],
+            [
+              1,
+              1,
+              191
+            ]
+          ]
+        },
+        {
           "id": "ice_slippery_block",
           "name": "Slippery Ice (2x2)",
           "w": 2,
@@ -5643,63 +5697,6 @@
               2,
               2,
               186
-            ]
-          ]
-        },
-        {
-          "id": "cloud_1_way_07",
-          "name": "cloud_1_way_07",
-          "w": 3,
-          "h": 3,
-          "defaultPal": 0,
-          "role": "oneway",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              116
-            ],
-            [
-              1,
-              0,
-              117
-            ],
-            [
-              2,
-              0,
-              118
-            ],
-            [
-              0,
-              1,
-              187
-            ],
-            [
-              1,
-              1,
-              188
-            ],
-            [
-              2,
-              1,
-              189
-            ],
-            [
-              0,
-              2,
-              190
-            ],
-            [
-              1,
-              2,
-              191
-            ],
-            [
-              2,
-              2,
-              192
             ]
           ]
         },

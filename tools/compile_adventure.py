@@ -761,6 +761,31 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
                     pcloud_off[slot] = len(pclouds)
                     pcloud_cnt[slot] = len(slot_pclouds)
                     pclouds.extend(slot_pclouds)
+                # Fold redundant auto-skinned Ice Biome crystal fill (0x64..0x67, Pal 1) back into RLE '%'
+                # so editor-painted el:ground_2 blocks use 0 RODATA12 stamp bytes while staying pixel-exact!
+                if (skin_ov[slot] & 1) and req_theme == "japan_ice_biome" and ov_rows:
+                    mut_rows = [list(r) for r in ov_rows]
+                    folded = False
+                    odd_flip = 1 if nrows > 26 else 0
+                    for cy in range(nrows):
+                        for cx in range(ncols):
+                            cell = grid[cy][cx]
+                            if cell is None:
+                                continue
+                            ti, fl = cell
+                            if (fl & 3) == 1 and mut_rows[cy][cx] in ("#", "%"):
+                                exp_fill = (0x66 if ((cy ^ odd_flip) & 1) else 0x64) + (cx & 1)
+                                if ti == exp_fill:
+                                    mut_rows[cy][cx] = "%"
+                                    grid[cy][cx] = None
+                                    folded = True
+                    if folded:
+                        new_rows = ["".join(r) for r in mut_rows]
+                        if zone == 1:
+                            s_old = stages[sidx]
+                            stages[sidx] = (s_old[0], s_old[1], s_old[2], new_rows, s_old[4])
+                        elif sidx in z0_map:
+                            z0_map[sidx][1].rows = new_rows
                 enc = _encode_cst_grid(grid, ncols, nrows)
                 if len(enc) > 1:
                     cst_off[slot] = len(cst_stream)

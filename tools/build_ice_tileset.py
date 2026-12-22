@@ -662,6 +662,22 @@ def build_tiles() -> dict[int, bytes]:
     tiles[0xBC] = parse_tile(ice_cap_tl)
     tiles[0xBD] = parse_tile(ice_cap_tr)
 
+    # 0xBE..0xBF: Glossy Slippery 45-Degree Ice-Top Slopes (Pal 1, matching 0xBC/0xBD ice_top_block!)
+    #   Pal 1: 0=sky, 1=light ice blue (0x21), 2=glacial teal crystal (0x1C), 3=white specular glint (0x30)
+    ice_slope_up = [
+        ".......3",
+        "......31",
+        ".....311",
+        "....3131",
+        "...31112",
+        "..313122",
+        ".3111222",
+        "31112222",
+    ]
+    ice_slope_dn = flip_h(ice_slope_up)
+    tiles[0xBE] = parse_tile(ice_slope_up)
+    tiles[0xBF] = parse_tile(ice_slope_dn)
+
     # Jagged Snow-Capped Winter Alps (Pal 0: 0=sky, 1=0x01 midnight indigo, 2=0x21 ice ridge, 3=0x30 snow cap)
     alp_pk_a = [
         "........",
@@ -863,6 +879,16 @@ def main() -> None:
             "cells": [[0, 0, 0xBC], [1, 0, 0xBD], [0, 1, 0x66], [1, 1, 0x67]],
         },
         {
+            "id": "ice_upward_slope", "name": "Ice-Top Slope Up (2x2 · Slippery)", "w": 2, "h": 2, "defaultPal": 1,
+            "role": "slope_l", "parallax": False, "coreTarget": None,
+            "cells": [[1, 0, 0xBE], [0, 1, 0xBE], [1, 1, 0x93]],
+        },
+        {
+            "id": "ice_downward_slope", "name": "Ice-Top Slope Down (2x2 · Slippery)", "w": 2, "h": 2, "defaultPal": 1,
+            "role": "slope_r", "parallax": False, "coreTarget": None,
+            "cells": [[0, 0, 0xBF], [0, 1, 0x94], [1, 1, 0xBF]],
+        },
+        {
             "id": "ice_slippery_block", "name": "Slippery Ice (2x2)", "w": 2, "h": 2, "defaultPal": 1,
             "role": "solid", "parallax": False, "coreTarget": None,
             "cells": [[0, 0, 0xB4], [1, 0, 0xB5], [0, 1, 0xB6], [1, 1, 0xB7]],
@@ -873,7 +899,7 @@ def main() -> None:
             "cells": [[0, 0, 0xB8], [1, 0, 0xB9], [0, 1, 0xBA], [1, 1, 0xBB]],
         },
     ]
-    front_ids = {e["id"] for e in front_els}
+    front_ids = {e["id"] for e in front_els} | {"cloud_1_way_07"}
     ice_ts["elements"] = front_els + [e for e in ice_ts["elements"] if e["id"] not in front_ids]
 
     # Add our Ice Horizon Panorama decor elements for the Level Editor too!

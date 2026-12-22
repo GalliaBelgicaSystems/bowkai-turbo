@@ -204,7 +204,20 @@ def _rle_decode(enc, cols: int, nrows: int):
 
 
 def _parse_struct_2d(txt: str, name: str):
-    """Parse static const AdvEnDef/AdvPupDef name[N][M] = { { { ... }, ... }, ... };"""
+    """Parse packed pool (base_pool + base[] ptrs + base_cnt[]) or legacy 2D name[N][M]."""
+    base = name[:-5] if name.endswith("_data") else name
+    m_pool = re.search(rf"{re.escape(base)}_pool\[\d+\]\s*=\s*\{{(.*?)\n\}};", txt, re.S)
+    if m_pool:
+        pool = []
+        for inner in re.findall(r"\{\s*([^}]+)\s*\}", m_pool.group(1)):
+            pool.append([p.strip() for p in inner.split(",")])
+        m_ptrs = re.search(rf"\b{re.escape(base)}\[\d+\]\s*=\s*\{{([^}}]+)\}};", txt, re.S)
+        m_cnts = re.search(rf"\b{re.escape(base)}_cnt\[\d+\]\s*=\s*\{{([^}}]+)\}};", txt, re.S)
+        assert m_ptrs and m_cnts, f"Packed pointer/count tables for {base} not found"
+        offs = [int(x) for x in re.findall(r"\[(\d+)\]", m_ptrs.group(1))]
+        cnts = [int(x) for x in re.findall(r"\d+", m_cnts.group(1))]
+        assert len(offs) == len(cnts), f"Length mismatch for {base}: {len(offs)} vs {len(cnts)}"
+        return [pool[o : o + c] for o, c in zip(offs, cnts)]
     m = re.search(rf"{re.escape(name)}\[\d+\]\[\d+\]\s*=\s*\{{(.*?)\n\}};", txt, re.S)
     assert m, f"Table {name} not found"
     body = m.group(1)

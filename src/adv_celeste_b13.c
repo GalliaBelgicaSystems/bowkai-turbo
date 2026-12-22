@@ -173,6 +173,8 @@ const AdvEnDef *adv_str_haz_ptr;
 const AdvPupDef *adv_str_pup_ptr;
 unsigned char adv_str_cx;
 unsigned char adv_str_cy;
+unsigned char adv_str_st;
+unsigned char adv_str_ri;
 
 /* 16x16 Sonic Springs (1=UP 'S', 2=RIGHT '}', 3=LEFT '{') + 1-way saw wait in BSS
    (keeps BSS end <= $07BE so cc65 C stack at $07FF downward has 65+ clean bytes!). */

@@ -7059,6 +7059,236 @@
               179
             ]
           ]
+        },
+        {
+          "id": "tut_prism_walls",
+          "name": "Tutorial: Prism Bounce Walls",
+          "w": 8,
+          "h": 6,
+          "defaultPal": 1,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              201
+            ],
+            [
+              1,
+              0,
+              202
+            ],
+            [
+              2,
+              0,
+              202
+            ],
+            [
+              3,
+              0,
+              203
+            ],
+            [
+              0,
+              1,
+              204
+            ],
+            [
+              1,
+              1,
+              205
+            ],
+            [
+              2,
+              1,
+              205
+            ],
+            [
+              3,
+              1,
+              206
+            ],
+            [
+              4,
+              3,
+              215
+            ],
+            [
+              5,
+              3,
+              216
+            ],
+            [
+              6,
+              3,
+              217
+            ],
+            [
+              7,
+              3,
+              203
+            ],
+            [
+              6,
+              4,
+              223
+            ],
+            [
+              7,
+              4,
+              224
+            ],
+            [
+              0,
+              5,
+              215
+            ],
+            [
+              1,
+              5,
+              225
+            ],
+            [
+              6,
+              5,
+              204
+            ],
+            [
+              7,
+              5,
+              206
+            ]
+          ]
+        },
+        {
+          "id": "tut_prism_ray",
+          "name": "Tutorial: Prism Bounce Ray & Spark",
+          "w": 4,
+          "h": 4,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              2,
+              0,
+              207
+            ],
+            [
+              3,
+              0,
+              208
+            ],
+            [
+              1,
+              1,
+              210
+            ],
+            [
+              2,
+              1,
+              211
+            ],
+            [
+              3,
+              1,
+              212
+            ],
+            [
+              0,
+              2,
+              218
+            ],
+            [
+              1,
+              2,
+              219
+            ]
+          ]
+        },
+        {
+          "id": "tut_prism_tail",
+          "name": "Tutorial: Prism Arrow Tail (SE)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              209
+            ],
+            [
+              0,
+              1,
+              213
+            ],
+            [
+              1,
+              1,
+              214
+            ]
+          ]
+        },
+        {
+          "id": "tut_prism_head",
+          "name": "Tutorial: Prism Crystal Tip (SE)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 0,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              1,
+              0,
+              220
+            ],
+            [
+              1,
+              1,
+              226
+            ]
+          ]
+        },
+        {
+          "id": "tut_prism_switch",
+          "name": "Tutorial: Prism Switch Hit",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              221
+            ],
+            [
+              1,
+              0,
+              222
+            ],
+            [
+              0,
+              1,
+              174
+            ],
+            [
+              1,
+              1,
+              222
+            ]
+          ]
         }
       ]
     },

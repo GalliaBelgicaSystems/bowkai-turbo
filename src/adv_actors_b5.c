@@ -286,11 +286,15 @@ void adv_step_enemies_boss_b5(void) {
     unsigned int py0 = adv.py, ey, ay;
 
     if (!adv.boss_lock) {
-    /* Dynamic camera-window entity streaming (despawn off-screen alive entities / spawn newly visible ones) */
-    if ((unsigned char)(adv.cam_x >> 4) != adv_str_cx ||
-        (unsigned char)(adv.cam_y >> 4) != adv_str_cy ||
-        (frame_cnt & 31) == 0) {
-        adv_decode_rle_fixed(0, 0xFF);
+    /* Dynamic camera-window entity streaming (1 index/frame, deferred on tall col stream -> 0 lag!) */
+    if (adv.rows <= 26 || (unsigned char)(adv.cam_x >> 3) == adv.last_cam_col) {
+        if (adv_str_st ||
+            (unsigned char)(adv.cam_x >> 6) != adv_str_cx ||
+            (unsigned char)(adv.cam_y >> 5) != adv_str_cy) {
+            adv_decode_rle_fixed(0, 0xFF);
+        } else if ((frame_cnt & 31) == 0) {
+            adv_decode_rle_fixed(2, 0xFF);
+        }
     }
     /* Enemies: pure 6502 ASM in BANK5 handles all 5 non-ninja types (5 staggered
        slots/frame), screen clip, timers, and headstomp/hurt collision (~200-500 cyc).

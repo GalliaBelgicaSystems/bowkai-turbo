@@ -244,7 +244,8 @@ static void adv_switch_b9(void) {
                 sw_tmr = 150;
                 zp_sa = 2;
             } else {
-                if (zp_tmp != ARR_LASER || (sw_flags & SWF_STATE)) return;
+                if ((zp_tmp != ARR_LASER && !(adv.stage == 5 && adv_zone_cur == 1)) ||
+                    (sw_flags & SWF_STATE)) return;
                 sw_flags |= SWF_STATE;
                 zp_sa = 3;
             }

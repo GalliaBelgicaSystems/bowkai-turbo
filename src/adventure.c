@@ -931,7 +931,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
             }
             if (kind == ARR_DRILL && a_bounce[i] > 0 && c1 >= COL_SOLID) {
                 if ((adv_b13_mask & 1) &&
-                    (dir == TILE_DRILL_SW || (!adv_custom_chr && dir == TILE_TARGET))) {
+                    (dir == TILE_DRILL_SW || (adv_custom_chr && dir == TILE_PRISM_SW) || (!adv_custom_chr && dir == TILE_TARGET))) {
                     zp_i = i;
                     zp_st = dir;
                     bank_call_b9(9);

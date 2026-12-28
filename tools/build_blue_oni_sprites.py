@@ -104,8 +104,55 @@ def _patch_oni_pair(chr_mut, r3_bank, r5_bank, slot_bytes):
         chr_mut[off : off + 16] = tdata
 
 
+def _sample_rgba_8x8(src_im, box, t1_frac=0.36, t2_frac=0.72):
+    crop = src_im.crop(box).resize((8, 8), Image.Resampling.BOX)
+    px = crop.load()
+    opaque = [
+        0.299 * px[x, y][0] + 0.587 * px[x, y][1] + 0.114 * px[x, y][2]
+        for y in range(8) for x in range(8) if px[x, y][3] >= 96
+    ]
+    lo, hi = (min(opaque), max(opaque)) if opaque else (0.0, 255.0)
+    span = max(1.0, hi - lo)
+    grid = [[0] * 8 for _ in range(8)]
+    for y in range(8):
+        for x in range(8):
+            r, g, b, a = px[x, y]
+            if a < 96:
+                continue
+            f = (0.299 * r + 0.587 * g + 0.114 * b - lo) / span
+            if f < t1_frac:
+                grid[y][x] = 1
+            elif f < t2_frac:
+                grid[y][x] = 2
+            else:
+                grid[y][x] = 3
+    return grid
+
+
+def build_gondola_tiles():
+    """Extract clean wheeled gondola end-cap ($4E) & center beam ($4F) from assets/gizmo_sprites.png."""
+    gizmo_im = Image.open(os.path.join(REPO_ROOT, "assets", "gizmo_sprites.png")).convert("RGBA")
+    return (
+        gb.encode_tile(_sample_rgba_8x8(gizmo_im, (0, 0, 213, 255))),
+        gb.encode_tile(_sample_rgba_8x8(gizmo_im, (226, 0, 440, 213))),
+    )
+
+
 def patch_chr_bytes(chr_mut):
-    """Patch R3_ADV_ICE_ONI/R5_ADV_ICE_ONI (walk) and R3_ADV_ICE_ONI_ATK/R5_ADV_ICE_ONI_ATK (wind/slam)."""
+    """Patch R3_ADV_ICE_ONI/R5_ADV_ICE_ONI (walk), R3_ADV_ICE_ONI_ATK/R5_ADV_ICE_ONI_ATK (wind/slam),
+    and unified wheeled gondola tiles ($4E/$4F) across all Adventure traversal R3 banks."""
+    plat_end, plat_mid = build_gondola_tiles()
+    # Patch $4E/$4F into 4KB Hero traversal banks (13, 21, 22, 23; MP Bank 19 untouched!)
+    for bank4k in (13, 21, 22, 23):
+        base = bank4k * 4096
+        chr_mut[base + 0x4E * 16 : base + 0x4F * 16] = plat_end
+        chr_mut[base + 0x4F * 16 : base + 0x50 * 16] = plat_mid
+    # Patch local $0E/$0F ($4E/$4F) into 1KB biome R3 banks (183, 216, 246) BEFORE copying 246 -> 247/254!
+    for bank1k in (183, 216, 246):
+        base = bank1k * 1024
+        chr_mut[base + 0x0E * 16 : base + 0x0F * 16] = plat_end
+        chr_mut[base + 0x0F * 16 : base + 0x10 * 16] = plat_mid
+
     walk_bytes, walk_luts = build_oni_tiles_and_luts(("oni_1.png", "oni_3.png"))
     atk_bytes, atk_luts = build_oni_tiles_and_luts(("oni_6.png", "oni_7.png"))
 

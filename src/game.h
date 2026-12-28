@@ -183,6 +183,8 @@
 #define SPR_HEART        0x47
 #define SPR_HUD_NONE     0x4E
 #define SPR_HUD_AMMO     0x4F
+#define SPR_PLAT_END     0x4E   /* Adventure moving gondola/elevator end-cap + pulley wheel */
+#define SPR_PLAT_MID     0x4F   /* Adventure moving gondola/elevator center beam */
 #define SPR_DIGIT_BASE   0xE0   /* Tall-mode HUD stage digits 0-9 */
 #define SPR_AMMO_EMPTY   0xEA   /* Tall-mode HUD empty quiver pip */
 /* 6-frame death smoke puff (shared across ALL PT1 banks, 4-way H/V mirrored) */

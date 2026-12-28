@@ -11980,11 +11980,13 @@ _fast_b13_oam:
 	sta <_zp_sa
 	jsr _fast_spr
 
-	; 5. Moving Track Platforms (B13_PLAT = $40; HZ_PLAT=4 pal2, HZ_VPLAT=5 pal3)
+	; 5. Moving Track Platforms (B13_PLAT = $40; unified gondola Pal 2 for HZ_PLAT=4 & HZ_VPLAT=5)
 @bo_plats:
 	lda _adv_b13_mask
 	and #$40
 	beq @bo_icicles
+	lda #2
+	sta <TEMP+6		; pal 2 for both horizontal gondolas and vertical elevators
 	ldy #0
 @bo_p1_lp:
 	lda ADV_AH_ACTIVE,y
@@ -11992,14 +11994,6 @@ _fast_b13_oam:
 	bcc @bo_p1_nx
 	cmp #6
 	bcs @bo_p1_nx
-	cmp #5
-	beq @bo_p1_p3
-	lda #2
-	bne @bo_p1_go
-@bo_p1_p3:
-	lda #3
-@bo_p1_go:
-	sta <TEMP+6		; pal
 	tya
 	asl a
 	tax
@@ -12023,14 +12017,6 @@ _fast_b13_oam:
 	bcc @bo_p2_nx
 	cmp #6
 	bcs @bo_p2_nx
-	cmp #5
-	beq @bo_p2_p3
-	lda #2
-	bne @bo_p2_go
-@bo_p2_p3:
-	lda #3
-@bo_p2_go:
-	sta <TEMP+6		; pal
 	tya
 	asl a
 	tax
@@ -12198,7 +12184,7 @@ b13_draw_plat3:
 @bdp_jret:
 	rts
 @bdp_yok:
-	; Tile 0: left cap ($3A) at wx
+	; Tile 0: left cap ($4E = SPR_PLAT_END) at wx
 	lda <TEMP+2
 	sec
 	sbc ADV_CAM_X
@@ -12209,13 +12195,13 @@ b13_draw_plat3:
 	lda <_zp_sx
 	cmp #248
 	bcs @bdp_t1
-	lda #$3A
+	lda #$4E
 	sta <_zp_st
 	lda <TEMP+6
 	sta <_zp_sa
 	jsr _fast_spr
 @bdp_t1:
-	; Tile 1: center beam ($42) at wx + 8
+	; Tile 1: center beam ($4F = SPR_PLAT_MID) at wx + 8
 	lda <TEMP+2
 	clc
 	adc #8
@@ -12233,13 +12219,13 @@ b13_draw_plat3:
 	lda <_zp_sx
 	cmp #248
 	bcs @bdp_t2
-	lda #$42
+	lda #$4F
 	sta <_zp_st
 	lda <TEMP+6
 	sta <_zp_sa
 	jsr _fast_spr
 @bdp_t2:
-	; Tile 2: mirrored right cap ($3A | $40) at wx + 16
+	; Tile 2: mirrored right cap ($4E | $40) at wx + 16
 	lda <TEMP+2
 	clc
 	adc #8
@@ -12257,7 +12243,7 @@ b13_draw_plat3:
 	lda <_zp_sx
 	cmp #248
 	bcs @bdp_ret
-	lda #$3A
+	lda #$4E
 	sta <_zp_st
 	lda <TEMP+6
 	ora #$40

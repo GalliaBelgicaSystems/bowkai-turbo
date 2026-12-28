@@ -4897,8 +4897,8 @@ def build_chr():
         ]))
         pt1_adv_enemies[0x38] = _g_buzz16_0  # Adventure 16x16 Spinning Buzzsaw F0 (TL quadrant)
         pt1_adv_enemies[0x39] = _g_buzz16_1  # Adventure 16x16 Spinning Buzzsaw F1 (TL quadrant)
-        pt1_adv_enemies[0x3A] = _g_plat_end  # Moving Girder End-Cap + Pulley Wheel
-        pt1_adv_enemies[0x42] = _g_plat_mid  # Moving Girder Center Beam
+        pt1_adv_enemies[0x4E] = _g_plat_end  # Moving Girder End-Cap + Pulley Wheel (SPR_PLAT_END)
+        pt1_adv_enemies[0x4F] = _g_plat_mid  # Moving Girder Center Beam (SPR_PLAT_MID)
         pt1_adv_enemies[0x44] = _g_fall_ici  # Falling Ice Icicle / Stalactite
         pt1_adv_enemies[0x45] = _g_magatama  # Spirit Magatama Dash Refresh Crystal
         # Keep crisp 8x8 artist buzzsaws for Arcade/Multiplayer in pt1

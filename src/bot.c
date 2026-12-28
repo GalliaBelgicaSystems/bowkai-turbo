@@ -460,7 +460,7 @@ static void adv_step_spiders_b6(void) {
     #define sp_ex   (*(unsigned int *)&b_tx)
     #define sp_ey   (*(unsigned int *)&b_adx)
     #define sp_dx   (*(signed int *)&b_t1)
-    #define sp_dy   (*(signed int *)&b_t2)
+    #define sp_dy   (*(signed int *)&b_cx)
 
     if (!(frame_cnt & 1)) return;
     sp_slot = 0;

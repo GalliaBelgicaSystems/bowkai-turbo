@@ -11105,17 +11105,10 @@ _fast_spider_step_b6:
 	lda <_zp_py
 	sbc ADV_PY+1
 	bcc @sp_retchk
-	; Headstomp: p_vy[0] > 0 && ey + 9 >= pyb (prevents 30Hz high-speed tunneling)
+	; Headstomp: p_vy[0] > 0 && ey + 9 >= pyb (_zp_px/_zp_py already hold ey + 9)
 	lda _p_vy
 	beq @sp_hurt
 	bmi @sp_hurt
-	lda <TEMP+6
-	clc
-	adc #9
-	sta <_zp_px
-	lda <TEMP+7
-	adc #0
-	sta <_zp_py
 	lda <_zp_px
 	cmp <_zp_sx
 	lda <_zp_py
@@ -17910,20 +17903,13 @@ _fast_adv_oni_oam_b9:
 	lda _frame_cnt
 	and #$04
 	beq @sp_air
-	lda ADV_EN_VX,y
-	bmi @sp_aflf
-	lda #$43
-	.byte $2c
-@sp_aflf:
 	lda #$03
-	bne @sp_asa
-@sp_air:
-	lda ADV_EN_VX,y
-	bmi @sp_afl0
-	lda #$40
 	.byte $2c
-@sp_afl0:
+@sp_air:
 	lda #$00
+	ldx ADV_EN_VX,y
+	bmi @sp_asa
+	ora #$40
 @sp_asa:
 	sta <_zp_sa
 	lda #$E8

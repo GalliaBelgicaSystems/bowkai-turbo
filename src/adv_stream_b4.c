@@ -123,6 +123,8 @@ static void str_sync_r5(void) {
         *(volatile unsigned char *)0x8001 = R5_ADV_SPIDER;
     } else if ((adv_ext_mask & EXT_SKEL) && (adv.stage < 6 || adv.stage >= 9)) {
         *(volatile unsigned char *)0x8001 = R5_ADV_ICE_SKEL;
+    } else if (adv_custom_chr && (adv.rows <= 26 || adv.has_portal)) {
+        *(volatile unsigned char *)0x8001 = 252;
     } else {
         *(volatile unsigned char *)0x8001 = hero_r5_b4[adv_hero & 3];
     }

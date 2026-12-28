@@ -114,6 +114,20 @@ static unsigned char str_hz_in(void) {
    5 = spawn ROM hazards (strictly 1 index/frame)
    6 = spawn ROM pickups (strictly 1 index/frame)
 */
+static void str_sync_r5(void) {
+    static const unsigned char hero_r5_b4[4] = { 55, 87, 91, 95 };
+    if (adv_boss_rush && !adv.has_portal) return;
+    if (adv_ext_mask & EXT_ONI) return;
+    *(volatile unsigned char *)0x8000 = 5;
+    if (adv_ext_mask & EXT_SPIDER) {
+        *(volatile unsigned char *)0x8001 = R5_ADV_SPIDER;
+    } else if ((adv_ext_mask & EXT_SKEL) && (adv.stage < 6 || adv.stage >= 9)) {
+        *(volatile unsigned char *)0x8001 = R5_ADV_ICE_SKEL;
+    } else {
+        *(volatile unsigned char *)0x8001 = hero_r5_b4[adv_hero & 3];
+    }
+}
+
 void adv_stream_b4(unsigned char mode) {
     st_mode = mode;
 
@@ -147,7 +161,9 @@ void adv_stream_b4(unsigned char mode) {
                 bit_m |= EXT_PUP;
             }
         }
+        r_idx = (unsigned char)(adv_ext_mask & (EXT_ONI | EXT_SPIDER | EXT_SKEL));
         adv_ext_mask = bit_m;
+        if (r_idx != (unsigned char)(bit_m & (EXT_ONI | EXT_SPIDER | EXT_SKEL))) str_sync_r5();
         return;
     }
 
@@ -205,6 +221,7 @@ void adv_stream_b4(unsigned char mode) {
             }
             adv_str_ri = (unsigned char)(s_idx + 1);
         } else {
+            slot_id = (unsigned char)(adv_ext_mask & (EXT_ONI | EXT_SPIDER | EXT_SKEL));
             adv_ext_mask &= (unsigned char)~(EXT_ONI | EXT_SKEL | EXT_SPIDER);
             r_idx = 0;
             for (s_idx = 0; s_idx < MAX_ADV_ENEMIES; s_idx++) {
@@ -214,6 +231,7 @@ void adv_stream_b4(unsigned char mode) {
                 else if (adv.en_type[s_idx] == EN_SPIDER) { adv_ext_mask |= EXT_SPIDER; r_idx = 0x20; }
             }
             adv_b13_mask = (unsigned char)((adv_b13_mask & ~0x20) | r_idx);
+            if (slot_id != (unsigned char)(adv_ext_mask & (EXT_ONI | EXT_SPIDER | EXT_SKEL))) str_sync_r5();
             adv_str_st = 2;
             adv_str_ri = 0;
         }
@@ -343,10 +361,7 @@ void adv_stream_b4(unsigned char mode) {
                             else if (STR_E->type == EN_SPIDER) {
                                 adv_b13_mask |= 0x20;
                                 adv_ext_mask |= EXT_SPIDER;
-                                if (st_mode == 0 && !(adv_ext_mask & EXT_ONI)) {
-                                    *(volatile unsigned char *)0x8000 = 5;
-                                    *(volatile unsigned char *)0x8001 = R5_ADV_SPIDER;
-                                }
+                                if (st_mode == 0) str_sync_r5();
                             } else if (STR_E->type == EN_ONI) {
                                 adv_ext_mask |= EXT_ONI;
                                 if (st_mode == 0) {
@@ -357,10 +372,7 @@ void adv_stream_b4(unsigned char mode) {
                                 }
                             } else if (STR_E->type == EN_SKEL) {
                                 adv_ext_mask |= EXT_SKEL;
-                                if (st_mode == 0 && !(adv_ext_mask & EXT_ONI) && (adv.stage < 6 || adv.stage >= 9)) {
-                                    *(volatile unsigned char *)0x8000 = 5;
-                                    *(volatile unsigned char *)0x8001 = R5_ADV_ICE_SKEL;
-                                }
+                                if (st_mode == 0) str_sync_r5();
                             }
                         }
                     }

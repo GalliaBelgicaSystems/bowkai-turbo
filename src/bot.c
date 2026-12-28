@@ -449,6 +449,7 @@ static unsigned char n_rr;
 extern unsigned char __fastcall__ fast_spider_step_b6(unsigned char start_slot);
 
 static void adv_step_spiders_b6(void) {
+    #define sp_slot b_i
     #define sp_ev   b_pad
     #define sp_k    b_stk_idx
     #define sp_sl   b_stk_dist
@@ -462,13 +463,14 @@ static void adv_step_spiders_b6(void) {
     #define sp_dy   (*(signed int *)&b_t2)
 
     if (!(frame_cnt & 1)) return;
-    zp_i = 0;
-    while (zp_i < MAX_ADV_ENEMIES) {
-        sp_ev = fast_spider_step_b6(zp_i);
+    sp_slot = 0;
+    while (sp_slot < MAX_ADV_ENEMIES) {
+        sp_ev = fast_spider_step_b6(sp_slot);
         if (!sp_ev) return;
+        sp_slot = zp_i;
 
-        sp_ex = adv.en_x[zp_i];
-        sp_ey = adv.en_y[zp_i];
+        sp_ex = adv.en_x[sp_slot];
+        sp_ey = adv.en_y[sp_slot];
 
         if (sp_ev & 1) {
             sp_n = 0;
@@ -493,7 +495,7 @@ static void adv_step_spiders_b6(void) {
                     sp_wvx = (sp_wvx > 0) ? 22 : -22;
                     sp_wvy = (sp_wvy > 0) ? 22 : -22;
                 }
-                if (!sp_wvx && !sp_wvy) sp_wvx = (adv.en_vx[zp_i] < 0) ? -28 : 28;
+                if (!sp_wvx && !sp_wvy) sp_wvx = (adv.en_vx[sp_slot] < 0) ? -28 : 28;
                 a_state[sp_sl]  = ARROW_FLYING;
                 adv_ax[sp_sl]   = sp_ex + 6;
                 adv_ay[sp_sl]   = sp_ey + 4;
@@ -517,7 +519,7 @@ static void adv_step_spiders_b6(void) {
         }
         if (sp_ev & 4) {
             p_vy[0] = -46;
-            adv.en_type[zp_i] = EN_NONE;
+            adv.en_type[sp_slot] = EN_NONE;
             if ((unsigned int)(sp_ex - adv.cam_x) < 248) {
                 zp_sx = (unsigned char)(sp_ex - adv.cam_x);
                 zp_sy = (unsigned char)(sp_ey - adv.cam_y);
@@ -529,9 +531,10 @@ static void adv_step_spiders_b6(void) {
         } else if (sp_ev & 8) {
             bank_hurt_player(0);
         }
-        zp_i++;
+        sp_slot++;
     }
 
+    #undef sp_slot
     #undef sp_ev
     #undef sp_k
     #undef sp_sl

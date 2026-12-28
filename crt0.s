@@ -10322,6 +10322,24 @@ sp_col_to_ex:
 	sta <TEMP+4
 	rts
 
+sp_snap_wl:
+	lda <_zp_px
+	clc
+	adc #1
+	jsr sp_col_to_ex
+	lda #4
+	jmp sp_step_ex
+
+sp_snap_wr:
+	lda <_zp_px
+	cmp #2
+	bcc @swr_ok
+	jsr sp_col_to_ex
+	lda #$F4		; -12
+	jmp sp_step_ex
+@swr_ok:
+	rts
+
 ; C=1 iff |signed16(Y:X)| < A
 sp_in_range:
 	sta <_zp_tmp
@@ -10558,12 +10576,7 @@ _fast_spider_step_b6:
 	jsr sp_col_off
 	cmp #4
 	bcc @s0_r
-	lda <_zp_px
-	clc
-	adc #1
-	jsr sp_col_to_ex
-	lda #4
-	jsr sp_step_ex
+	jsr sp_snap_wl
 	lda #1
 	sta <_zp_i
 	sta <TEMP+8
@@ -10575,13 +10588,7 @@ _fast_spider_step_b6:
 	jsr sp_col_off
 	cmp #4
 	bcc @s0_f
-	lda <_zp_px
-	cmp #2
-	bcc @s0_rsn
-	jsr sp_col_to_ex
-	lda #$F4		; -12
-	jsr sp_step_ex
-@s0_rsn:
+	jsr sp_snap_wr
 	lda #2
 	sta <_zp_i
 	lda #$FF
@@ -10791,18 +10798,21 @@ _fast_spider_step_b6:
 	bcc @sf_rev
 	lda <TEMP+8
 	bmi @sf_cl1
+	jsr sp_snap_wr
 	lda #2
 	sta <_zp_i
 	lda #$FF
 	sta <TEMP+8
 	bne @sf_cly
 @sf_cl1:
+	jsr sp_snap_wl
 	lda #1
 	sta <_zp_i
 	sta <TEMP+8
 @sf_cly:
 	lda #$FF
 	sta <TEMP+9
+	ldy <TEMP+2
 	lda #28
 	sta ADV_EN_TMR,y
 	jmp @sp_save
@@ -10908,18 +10918,16 @@ _fast_spider_step_b6:
 	jsr sp_col_off
 	cmp #4
 	bcc @sa_grav
-	lda <_zp_sx
-	sta <TEMP+4
-	lda <_zp_sy
-	sta <TEMP+5
 	lda <TEMP+8
 	bmi @sa_wl
+	jsr sp_snap_wr
 	lda #2
 	sta <_zp_i
 	lda #$FF
 	sta <TEMP+8
 	bne @sa_wy
 @sa_wl:
+	jsr sp_snap_wl
 	lda #1
 	sta <_zp_i
 	sta <TEMP+8
@@ -11097,13 +11105,13 @@ _fast_spider_step_b6:
 	lda <_zp_py
 	sbc ADV_PY+1
 	bcc @sp_retchk
-	; Headstomp: p_vy[0] > 0 && ey + 6 >= pyb
+	; Headstomp: p_vy[0] > 0 && ey + 9 >= pyb (prevents 30Hz high-speed tunneling)
 	lda _p_vy
 	beq @sp_hurt
 	bmi @sp_hurt
 	lda <TEMP+6
 	clc
-	adc #6
+	adc #9
 	sta <_zp_px
 	lda <TEMP+7
 	adc #0
@@ -17840,7 +17848,14 @@ _fast_adv_oni_oam_b9:
 	cmp #4
 	beq @sp_air
 	cmp #5
-	beq @sp_air
+	bne @sp_flr
+	lda ADV_EN_MAXX,x	; prev_st during SPIT_WINDUP
+	cmp #1
+	beq @sp_wl_f
+	cmp #2
+	beq @sp_wr_f
+	bne @sp_air_f
+@sp_flr:
 	; FLOOR (0/3): walk1 ($E0) / walk2 ($E4), H-flip if vx > 0
 	lda _frame_cnt
 	and #$08
@@ -17857,11 +17872,24 @@ _fast_adv_oni_oam_b9:
 	jsr _fast_archer_oam
 	ldy <TEMP+0
 	jmp @oni_next
+@sp_wl_f:
+	lda _frame_cnt
+	and #$04
+	beq @sp_wl
+	lda #$03		; Pal 3 telegraph flash on LEFT wall
+	bne @sp_wsa
+@sp_wr_f:
+	lda _frame_cnt
+	and #$04
+	beq @sp_wr
+	lda #$43		; Pal 3 telegraph flash on RIGHT wall
+	bne @sp_wsa
 @sp_wl:
 	lda #$00		; Pal 0, feet on LEFT wall
 	.byte $2c
 @sp_wr:
 	lda #$40		; Pal 0, H-flip for RIGHT wall
+@sp_wsa:
 	sta <_zp_sa
 	lda ADV_EN_VY,y
 	bmi @sp_wnv
@@ -17878,6 +17906,17 @@ _fast_adv_oni_oam_b9:
 	lda #$F7
 	sta <TEMP+7
 	jmp @sp_emit4
+@sp_air_f:
+	lda _frame_cnt
+	and #$04
+	beq @sp_air
+	lda ADV_EN_VX,y
+	bmi @sp_aflf
+	lda #$43
+	.byte $2c
+@sp_aflf:
+	lda #$03
+	bne @sp_asa
 @sp_air:
 	lda ADV_EN_VX,y
 	bmi @sp_afl0
@@ -17885,6 +17924,7 @@ _fast_adv_oni_oam_b9:
 	.byte $2c
 @sp_afl0:
 	lda #$00
+@sp_asa:
 	sta <_zp_sa
 	lda #$E8
 	sta <TEMP+4

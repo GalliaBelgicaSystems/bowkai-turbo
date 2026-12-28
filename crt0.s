@@ -5493,7 +5493,8 @@ _fast_adv_enemies_b5:
 	beq @fe_is_skel
 	jmp @fe_archer
 @fe_is_skel:
-	; Shield Skeleton: tmr = (tmr >= 2) ? tmr - 2 : 118
+	; Stationary Shield Guard: shield-up & always faces player while en_tmr >= 36;
+	; locks facing & thrusts 16px lance while en_tmr < 36 (guard open = vulnerable!).
 	lda ADV_EN_TMR,x
 	cmp #2
 	bcc @fe_sk_rst
@@ -5504,9 +5505,9 @@ _fast_adv_enemies_b5:
 	lda #118
 @fe_sk_ts:
 	sta ADV_EN_TMR,x
-	cmp #54
-	bcs @fe_sk_march
-	; Face player: en_vx = (px0 > ex) ? 1 : -1
+	cmp #36
+	bcc @fe_plr_j2		; actively thrusting: lock facing direction
+	; Shield up (en_tmr >= 36): always face player: en_vx = (px > ex) ? 1 : -1
 	lda ADV_EN_X+1,y
 	cmp ADV_PX+1
 	bcc @fe_sk_fr
@@ -5520,49 +5521,6 @@ _fast_adv_enemies_b5:
 @fe_sk_fr:
 	lda #1
 @fe_sk_fs:
-	sta ADV_EN_VX,x
-	jmp @fe_plr_chk
-@fe_sk_march:
-	lda ADV_EN_VX,x
-	beq @fe_sk_ml
-	bmi @fe_sk_ml
-	; ++ex; if (ex >= en_maxx) en_vx = -1
-	lda ADV_EN_X,y
-	clc
-	adc #1
-	sta <TEMP+0
-	sta ADV_EN_X,y
-	lda ADV_EN_X+1,y
-	adc #0
-	sta <TEMP+1
-	sta ADV_EN_X+1,y
-	lda ADV_EN_MAXX,y
-	sta <TEMP+2
-	lda ADV_EN_MAXX+1,y
-	sta <TEMP+3
-	jsr b5_cmp16
-	bcc @fe_plr_j2
-	lda #$FF
-	sta ADV_EN_VX,x
-	jmp @fe_plr_chk
-@fe_sk_ml:
-	; --ex; if (ex <= en_minx) en_vx = 1
-	lda ADV_EN_X,y
-	sec
-	sbc #1
-	sta <TEMP+2
-	sta ADV_EN_X,y
-	lda ADV_EN_X+1,y
-	sbc #0
-	sta <TEMP+3
-	sta ADV_EN_X+1,y
-	lda ADV_EN_MINX,y
-	sta <TEMP+0
-	lda ADV_EN_MINX+1,y
-	sta <TEMP+1
-	jsr b5_cmp16
-	bcc @fe_plr_j2
-	lda #1
 	sta ADV_EN_VX,x
 @fe_plr_j2:
 	jmp @fe_plr_chk
@@ -5862,7 +5820,9 @@ _fast_adv_enemies_b5:
 @fe_plr_chk:
 	; Player headstomp / hurt check
 	lda _p_alive
-	beq @fe_next
+	bne @fe_p_al
+	jmp @fe_next
+@fe_p_al:
 	; X: 0 <= (ADV_PX + 12) - ex <= 21 (< 22)
 	lda ADV_PX
 	clc
@@ -5877,10 +5837,10 @@ _fast_adv_enemies_b5:
 	sta <TEMP+0
 	lda <TEMP+1
 	sbc ADV_EN_X+1,y
-	bne @fe_next
+	bne @fe_sk_lance
 	lda <TEMP+0
 	cmp #22
-	bcs @fe_next
+	bcs @fe_sk_lance
 	; Y: d = (ADV_PY + 18) - ey (pyb + 4 - ey)
 	;   Stomp (falling, p_vy > 0): 0 <= d < 12 (pyb in [ey-4..ey+7], 12px tall)
 	;   Hurt  (otherwise):         4 <= d < 28 (pyb in [ey..ey+23])
@@ -5897,10 +5857,14 @@ _fast_adv_enemies_b5:
 	sta <TEMP+0
 	lda <TEMP+1
 	sbc ADV_EN_Y+1,y
-	bne @fe_next
+	beq @fe_y_hi0
+	jmp @fe_next
+@fe_y_hi0:
 	lda <TEMP+0
 	cmp #28
-	bcs @fe_next
+	bcc @fe_y_lt28
+	jmp @fe_next
+@fe_y_lt28:
 	; Headstomp if p_vy[0] > 0 && d < 12
 	cmp #12
 	bcs @fe_hurt
@@ -5916,12 +5880,76 @@ _fast_adv_enemies_b5:
 	lda <FE_EVT
 	ora #$04
 	sta <FE_EVT
-	bne @fe_next
+	bne @fe_jnx
 @fe_chk_hurt:
 	lda <TEMP+0
 	cmp #4			; pyb < ey -> grazing top while rising/clearing, no hurt
-	bcc @fe_next
+	bcc @fe_jnx
 @fe_hurt:
+	lda <FE_EVT
+	ora #$08
+	sta <FE_EVT
+@fe_jnx:
+	jmp @fe_next
+
+@fe_sk_lance:
+	lda <FE_ET
+	cmp #6			; EN_SKEL only
+	bne @fe_next
+	ldx <FE_IDX
+	lda ADV_EN_TMR,x
+	cmp #36			; only while actively thrusting lance
+	bcs @fe_next
+	; 16px lance X check (Y = slot*2):
+	;   Facing LEFT  (en_vx < 0): 0 <= (ADV_PX + 29) - ex < 25
+	;   Facing RIGHT (en_vx >= 0): 0 <= (ADV_PX - 1) - ex < 25
+	lda ADV_EN_VX,x
+	bpl @fe_sk_lr
+	lda ADV_PX
+	clc
+	adc #29
+	sta <TEMP+0
+	lda ADV_PX+1
+	adc #0
+	sta <TEMP+1
+	jmp @fe_sk_lx
+@fe_sk_lr:
+	lda ADV_PX
+	sec
+	sbc #1
+	sta <TEMP+0
+	lda ADV_PX+1
+	sbc #0
+	sta <TEMP+1
+@fe_sk_lx:
+	lda <TEMP+0
+	sec
+	sbc ADV_EN_X,y
+	sta <TEMP+0
+	lda <TEMP+1
+	sbc ADV_EN_X+1,y
+	bne @fe_next
+	lda <TEMP+0
+	cmp #25
+	bcs @fe_next
+	; Lance Y check: 0 <= (ADV_PY + 14) - ey < 17 (waist-height; jumpable from above)
+	lda ADV_PY
+	clc
+	adc #14
+	sta <TEMP+0
+	lda ADV_PY+1
+	adc #0
+	sta <TEMP+1
+	lda <TEMP+0
+	sec
+	sbc ADV_EN_Y,y
+	sta <TEMP+0
+	lda <TEMP+1
+	sbc ADV_EN_Y+1,y
+	bne @fe_next
+	lda <TEMP+0
+	cmp #17
+	bcs @fe_next
 	lda <FE_EVT
 	ora #$08
 	sta <FE_EVT
@@ -15856,6 +15884,38 @@ b14_oni_step_x:
 	sta ADV_EN_X+1,x
 	rts
 
+; Input: A = unsigned 8-bit imm, X = slot*2. Preserves X and Y.
+; Computes 16-bit (ADV_PX + A) - ADV_EN_X,x -> TEMP+0 = lo, A = hi (N/Z set from A).
+b14_oni_px_sub:
+	clc
+	adc ADV_PX
+	sta <TEMP+0
+	lda ADV_PX+1
+	adc #0
+	sta <TEMP+1
+	lda <TEMP+0
+	sec
+	sbc ADV_EN_X,x
+	sta <TEMP+0
+	lda <TEMP+1
+	sbc ADV_EN_X+1,x
+	rts
+
+b14_oni_py_sub:
+	clc
+	adc ADV_PY
+	sta <TEMP+0
+	lda ADV_PY+1
+	adc #0
+	sta <TEMP+1
+	lda <TEMP+0
+	sec
+	sbc ADV_EN_Y,x
+	sta <TEMP+0
+	lda <TEMP+1
+	sbc ADV_EN_Y+1,x
+	rts
+
 _fast_step_oni_b14:
 	tay
 @oni_lp:
@@ -15875,11 +15935,15 @@ _fast_step_oni_b14:
 	lda ADV_EN_X,x
 	clc
 	adc #32
-	sec
-	sbc ADV_CAM_X
 	sta <TEMP+0
 	lda ADV_EN_X+1,x
 	adc #0
+	sta <TEMP+1
+	lda <TEMP+0
+	sec
+	sbc ADV_CAM_X
+	sta <TEMP+0
+	lda <TEMP+1
 	sbc ADV_CAM_X+1
 	cmp #2
 	bcs @oni_jnx
@@ -15896,11 +15960,15 @@ _fast_step_oni_b14:
 	lda ADV_EN_Y,x
 	clc
 	adc #32
-	sec
-	sbc ADV_CAM_Y
 	sta <TEMP+0
 	lda ADV_EN_Y+1,x
 	adc #0
+	sta <TEMP+1
+	lda <TEMP+0
+	sec
+	sbc ADV_CAM_Y
+	sta <TEMP+0
+	lda <TEMP+1
 	sbc ADV_CAM_Y+1
 	cmp #2
 	bcs @oni_jnx
@@ -15929,9 +15997,9 @@ _fast_step_oni_b14:
 	lda ADV_EN_VY,y
 	sta <TEMP+9		; vy
 	bpl @oni_pos_vy
-	; Mid-air Jump-Slam: en_y += (vy + 8)
+	; Mid-air Jump-Slam: en_y += (vy + 10)
 	clc
-	adc #8
+	adc #10
 	sta <TEMP+0
 	lda #0
 	bit <TEMP+0
@@ -15967,7 +16035,7 @@ _fast_step_oni_b14:
 	sbc #1
 	bne @oni_sv_vy
 @oni_57:
-	lda #28
+	lda #22
 	bne @oni_sv_vy
 
 @oni_chk41:
@@ -16019,15 +16087,8 @@ _fast_step_oni_b14:
 	sta <TEMP+8
 	sta ADV_EN_VX,y
 	; !ABS_DIFF16_LT(px+6, en_x+16, 40) <=> (px + 29 - en_x) >= 79
-	lda ADV_PX
-	clc
-	adc #29
-	sec
-	sbc ADV_EN_X,x
-	sta <TEMP+0
-	lda ADV_PX+1
-	adc #0
-	sbc ADV_EN_X+1,x
+	lda #29
+	jsr b14_oni_px_sub
 	bne @oni_do_mv
 	lda <TEMP+0
 	cmp #79
@@ -16044,15 +16105,8 @@ _fast_step_oni_b14:
 	jmp @oni_hurt_chk
 @oni_try_atk:
 	; ABS_DIFF16_LT(px+6, en_x+16, 176) <=> (px + 165 - en_x) < $015F
-	lda ADV_PX
-	clc
-	adc #165
-	sec
-	sbc ADV_EN_X,x
-	sta <TEMP+0
-	lda ADV_PX+1
-	adc #0
-	sbc ADV_EN_X+1,x
+	lda #165
+	jsr b14_oni_px_sub
 	cmp #2
 	bcs @oni_idle16
 	cmp #1
@@ -16062,15 +16116,8 @@ _fast_step_oni_b14:
 	bcs @oni_idle16
 @oni_ay_chk:
 	; ABS_DIFF16_LT(py+8, en_y+16, 80) <=> (py + 71 - en_y) < $009F
-	lda ADV_PY
-	clc
-	adc #71
-	sec
-	sbc ADV_EN_Y,x
-	sta <TEMP+0
-	lda ADV_PY+1
-	adc #0
-	sbc ADV_EN_Y+1,x
+	lda #71
+	jsr b14_oni_py_sub
 	bne @oni_idle16
 	lda <TEMP+0
 	cmp #$9F
@@ -16094,7 +16141,7 @@ _fast_step_oni_b14:
 	lda #$FF
 @oni_j_vx:
 	sta ADV_EN_VX,y
-	lda #$F1		; -15
+	lda #$ED		; -19
 	sta ADV_EN_VY,y
 	lda #4
 	sta <TEMP+7
@@ -16107,28 +16154,14 @@ _fast_step_oni_b14:
 	lda _p_alive
 	beq @oni_ev_out
 	; (ADV_PX + 7 - en_x) < 35 && (ADV_PY + 12 - en_y) < 44
-	lda ADV_PX
-	clc
-	adc #7
-	sec
-	sbc ADV_EN_X,x
-	sta <TEMP+0
-	lda ADV_PX+1
-	adc #0
-	sbc ADV_EN_X+1,x
+	lda #7
+	jsr b14_oni_px_sub
 	bne @oni_ev_out
 	lda <TEMP+0
 	cmp #35
 	bcs @oni_ev_out
-	lda ADV_PY
-	clc
-	adc #12
-	sec
-	sbc ADV_EN_Y,x
-	sta <TEMP+0
-	lda ADV_PY+1
-	adc #0
-	sbc ADV_EN_Y+1,x
+	lda #12
+	jsr b14_oni_py_sub
 	bne @oni_ev_out
 	lda <TEMP+0
 	cmp #44
@@ -16558,10 +16591,13 @@ _fast_adv_pup_oam_b9:
 	rts
 
 ; Fast 6502 ASM 32x32 Blue Ice Oni Miniboss (EN_ONI = 7) OAM emitter in BANK9 (~360 cyc/Oni vs ~8000 in C).
-; Pose 0 = Walk 1 / Club Raised (0x60..0x6E, blank $FF); Pose 1 = Walk 2 / Club Slam (0x6F, 0xE0..0xEA, 0xC0..0xC2).
+; Pose 0 = Walk 1 (0x60..0x6E, blank $FF); Pose 1 = Walk 2 (0x6F, 0xE0..0xEA, 0xC0..0xC2) in R3=247/R5=250.
+; Pose 2 = Club Windup / Jump Rise (oni_6); Pose 3 = Club Slam / Jump Fall (oni_7) in R3=254/R5=255.
 oni_lut_asm_b9:
 	.byte $60,$61,$62,$63,$64,$65,$66,$67,$68,$69,$6A,$6B,$FF,$6C,$6D,$6E
 	.byte $6F,$E0,$E1,$FF,$E2,$E3,$E4,$E5,$E6,$E7,$E8,$E9,$EA,$C0,$C1,$C2
+	.byte $60,$61,$62,$FF,$FF,$63,$64,$65,$FF,$66,$67,$68,$FF,$69,$6A,$6B
+	.byte $6C,$6D,$6E,$6F,$E0,$E1,$E2,$E3,$E4,$E5,$E6,$E7,$E8,$E9,$EA,$C0
 
 _fast_adv_oni_oam_b9:
 	ldy #0
@@ -16641,27 +16677,47 @@ _fast_adv_oni_oam_b9:
 @oni_nof:
 	sta <TEMP+5		; attr (bit 6 = H-flip)
 	; Pose select from en_vy state:
-	;   41..56 = Club Windup (Pose 0: club raised high)
-	;   57..74 or <0 = Club Slam / Jump-Slam (Pose 1: club swung forward)
-	;   else = Stalking walk cycle (frame_cnt & 8)
+	;   <0: mid-air Jump-Slam (-19..-10 -> Pose 2 rising, -9..-1 -> Pose 3 falling)
+	;   57..68 = Club Slam / landing recovery (Pose 3)
+	;   41..56 = Club Windup (Pose 2)
+	;   else = Stalking walk cycle (frame_cnt & 8 -> Pose 0 or 1)
 	lda ADV_EN_VY,y
-	bmi @oni_pose1
-	cmp #41
-	bcc @oni_walk
+	bmi @oni_air
 	cmp #57
-	bcc @oni_pose0
-@oni_pose1:
-	lda #16
-	bne @oni_pstore
-@oni_walk:
+	bcs @oni_pose3
+	cmp #41
+	bcs @oni_pose2
 	lda _frame_cnt
 	and #$08
 	asl a			; 0 or 16
 	jmp @oni_pstore
-@oni_pose0:
-	lda #0
+@oni_air:
+	cmp #$F7		; -9
+	bcs @oni_pose3
+@oni_pose2:
+	lda #32
+	bne @oni_pstore
+@oni_pose3:
+	lda #48
 @oni_pstore:
-	sta <TEMP+8		; lut index (0 or 16)
+	sta <TEMP+8		; lut index (0, 16, 32, or 48)
+	cmp #32
+	bcc @oni_bk_w
+	lda #254		; R3_ADV_ICE_ONI_ATK
+	ldx #255		; R5_ADV_ICE_ONI_ATK
+	bne @oni_bk_set
+@oni_bk_w:
+	lda #247		; R3_ADV_ICE_ONI
+	ldx #250		; R5_ADV_ICE_ONI
+@oni_bk_set:
+	pha
+	lda #3
+	sta $8000
+	pla
+	sta $8001
+	lda #5
+	sta $8000
+	stx $8001
 	lda #0
 	sta <TEMP+7		; row_px (0, 8, 16, 24)
 	ldx <_spr_idx
@@ -16825,7 +16881,10 @@ _fast_adv_oni_oam_b9:
 	sec
 	sbc #8
 	sta <_zp_sy
-	; Check if Hell stage (6..8 -> R3 $60..$6C) vs non-Hell (R5 bank 251 $E0/$E4/$C0/$C4)
+	; Check if Hell stage (6..8 -> R3 $68 brace / $6C thrust + $60/$61 lance)
+	; vs non-Hell (R5 bank 251 $F4 brace / $E8 thrust + $E0/$E1 lance)
+	lda #0
+	sta <TEMP+4		; lance tip tile (0 = not thrusting)
 	lda ADV_STAGE
 	cmp #6
 	bcc @sk_r5
@@ -16834,34 +16893,22 @@ _fast_adv_oni_oam_b9:
 	lda ADV_EN_TMR,y
 	cmp #36
 	bcc @sk_h_atk
-	cmp #54
-	bcc @sk_h_grd
-	lda _frame_cnt
-	and #$08
-	lsr a
-	ora #$60
-	bne @sk_st
-@sk_h_grd:
 	lda #$68
 	bne @sk_st
 @sk_h_atk:
+	lda #$60
+	sta <TEMP+4
 	lda #$6C
 	bne @sk_st
 @sk_r5:
 	lda ADV_EN_TMR,y
 	cmp #36
 	bcc @sk_r5_atk
-	cmp #54
-	bcc @sk_r5_grd
-	lda _frame_cnt
-	and #$08
-	lsr a
-	ora #$E0
-	bne @sk_st
-@sk_r5_grd:
 	lda #$F4
 	bne @sk_st
 @sk_r5_atk:
+	lda #$E0
+	sta <TEMP+4
 	lda #$E8
 @sk_st:
 	sta <_zp_st
@@ -16873,6 +16920,109 @@ _fast_adv_oni_oam_b9:
 	lda #$03
 	sta <_zp_sa
 	jsr _fast_archer_oam
+	; Draw 16x8 lance extension during thrust (TEMP+4 = tip tile, TEMP+4+1 = shaft tile)
+	lda <TEMP+4
+	bne @sk_has_l
+	jmp @sk_done
+@sk_has_l:
+	lda <_zp_sy
+	clc
+	adc #5
+	cmp #232
+	bcc @sk_ly_ok
+	jmp @sk_done
+@sk_ly_ok:
+	sta <TEMP+5		; lance Y
+	ldx <_spr_idx
+	lda <_zp_sa
+	and #$40
+	bne @sk_l_right
+	; Facing LEFT: shaft at _zp_sx - 8, tip at _zp_sx - 16
+	lda <_zp_sx
+	cmp #8
+	bcc @sk_l_svj
+	cpx #248
+	bcc @sk_ll1
+@sk_l_svj:
+	jmp @sk_l_sv
+@sk_ll1:
+	sec
+	sbc #8
+	sta OAM_BUF+3,x
+	lda <TEMP+5
+	sta OAM_BUF+0,x
+	lda <TEMP+4
+	clc
+	adc #1
+	sta OAM_BUF+1,x
+	lda #$03
+	sta OAM_BUF+2,x
+	inx
+	inx
+	inx
+	inx
+	lda <_zp_sx
+	cmp #16
+	bcc @sk_l_sv
+	cpx #248
+	bcs @sk_l_sv
+	sec
+	sbc #16
+	sta OAM_BUF+3,x
+	lda <TEMP+5
+	sta OAM_BUF+0,x
+	lda <TEMP+4
+	sta OAM_BUF+1,x
+	lda #$03
+	sta OAM_BUF+2,x
+	inx
+	inx
+	inx
+	inx
+	jmp @sk_l_sv
+@sk_l_right:
+	; Facing RIGHT (H-flipped): shaft at _zp_sx + 16, tip at _zp_sx + 24
+	lda <_zp_sx
+	cmp #233
+	bcs @sk_l_sv
+	cpx #248
+	bcs @sk_l_sv
+	clc
+	adc #16
+	sta OAM_BUF+3,x
+	lda <TEMP+5
+	sta OAM_BUF+0,x
+	lda <TEMP+4
+	clc
+	adc #1
+	sta OAM_BUF+1,x
+	lda #$43
+	sta OAM_BUF+2,x
+	inx
+	inx
+	inx
+	inx
+	lda <_zp_sx
+	cmp #225
+	bcs @sk_l_sv
+	cpx #248
+	bcs @sk_l_sv
+	clc
+	adc #24
+	sta OAM_BUF+3,x
+	lda <TEMP+5
+	sta OAM_BUF+0,x
+	lda <TEMP+4
+	sta OAM_BUF+1,x
+	lda #$43
+	sta OAM_BUF+2,x
+	inx
+	inx
+	inx
+	inx
+@sk_l_sv:
+	stx <_spr_idx
+@sk_done:
 	ldy <TEMP+0
 	jmp @oni_next
 

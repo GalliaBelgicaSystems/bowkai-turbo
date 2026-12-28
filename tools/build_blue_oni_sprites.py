@@ -25,8 +25,10 @@ import gen_bosses48 as gb  # noqa: E402
 
 R3_ADV_ICE = 246
 R3_ADV_ICE_ONI = 247
+R3_ADV_ICE_ONI_ATK = 254
 R5_HERO_BASE = 55
 R5_ADV_ICE_ONI = 250
+R5_ADV_ICE_ONI_ATK = 255
 R3_ADV_SKEL = 216
 R5_ADV_ICE_SKEL = 251
 
@@ -59,9 +61,8 @@ def quantize_blue_oni_32x32(im):
     return grid
 
 
-def build_oni_tiles_and_luts():
+def build_oni_tiles_and_luts(poses=("oni_1.png", "oni_3.png")):
     """Return (slot_bytes_dict, luts) where luts is 2x16 tile IDs (0xFF = blank skip)."""
-    poses = ["oni_1.png", "oni_3.png"]
     slot_bytes = {}
     luts = []
     si = 0
@@ -84,21 +85,15 @@ def build_oni_tiles_and_luts():
     return slot_bytes, luts
 
 
-def patch_chr_bytes(chr_mut):
-    """Patch R3_ADV_ICE_ONI (bank 247) and R5_ADV_ICE_ONI (bank 250) in-place."""
-    slot_bytes, luts = build_oni_tiles_and_luts()
-
-    # 1) Copy R3_ADV_ICE (246) -> R3_ADV_ICE_ONI (247)
+def _patch_oni_pair(chr_mut, r3_bank, r5_bank, slot_bytes):
     r3_src = R3_ADV_ICE * 1024
-    r3_dst = R3_ADV_ICE_ONI * 1024
+    r3_dst = r3_bank * 1024
     chr_mut[r3_dst : r3_dst + 1024] = chr_mut[r3_src : r3_src + 1024]
 
-    # 2) Copy R5_HERO_BASE (55) -> R5_ADV_ICE_ONI (250)
     r5_src = R5_HERO_BASE * 1024
-    r5_dst = R5_ADV_ICE_ONI * 1024
+    r5_dst = r5_bank * 1024
     chr_mut[r5_dst : r5_dst + 1024] = chr_mut[r5_src : r5_src + 1024]
 
-    # 3) Write all 30 Blue Oni tiles into their R3 / R5 slots
     for tid, tdata in slot_bytes.items():
         if 0x40 <= tid < 0x80:
             off = r3_dst + (tid - 0x40) * 16
@@ -108,11 +103,49 @@ def patch_chr_bytes(chr_mut):
             raise ValueError(f"Unexpected Blue Oni tile slot 0x{tid:02X}")
         chr_mut[off : off + 16] = tdata
 
-    # 4) Build R5_ADV_ICE_SKEL (bank 251) = Hero R5 (55) + Shield Skeleton 4 poses from R3_ADV_SKEL (216)
-    #    Walk 0..1 ($60..$67) -> $E0..$E7, Brace ($68..$6B) -> $F4..$F7, Thrust ($6C..$6F) -> $E8..$EB
-    #    Preserves $C0..$C7 (Skeleton Archer!), $C8..$DF (all special arrows), $EC..$F3 (bomb VFX), & $FA..$FF (prism/puff)!
+
+def patch_chr_bytes(chr_mut):
+    """Patch R3_ADV_ICE_ONI/R5_ADV_ICE_ONI (walk) and R3_ADV_ICE_ONI_ATK/R5_ADV_ICE_ONI_ATK (wind/slam)."""
+    walk_bytes, walk_luts = build_oni_tiles_and_luts(("oni_1.png", "oni_3.png"))
+    atk_bytes, atk_luts = build_oni_tiles_and_luts(("oni_6.png", "oni_7.png"))
+
+    r5_src = R5_HERO_BASE * 1024
+    r5_dst = R5_ADV_ICE_ONI * 1024
+    r5_atk_dst = R5_ADV_ICE_ONI_ATK * 1024
+
+    _patch_oni_pair(chr_mut, R3_ADV_ICE_ONI, R5_ADV_ICE_ONI, walk_bytes)
+    _patch_oni_pair(chr_mut, R3_ADV_ICE_ONI_ATK, R5_ADV_ICE_ONI_ATK, atk_bytes)
+
+    # 4) Patch 16x8 lance tiles (facing LEFT; H-flipped for RIGHT) into R3_ADV_SKEL (216) $60/$61
+    #    before copying 0x20..0x27 -> R5_ADV_ICE_SKEL (251) $E0..$E7. Walk0 is unused since EN_SKEL is stationary.
+    lance_tip = [
+        [0, 0, 0, 0, 0, 0, 1, 1],
+        [0, 0, 0, 0, 1, 1, 3, 1],
+        [0, 0, 1, 1, 3, 3, 3, 1],
+        [1, 1, 3, 3, 3, 3, 3, 3],
+        [1, 1, 3, 3, 3, 3, 3, 3],
+        [0, 0, 1, 1, 3, 3, 3, 1],
+        [0, 0, 0, 0, 1, 1, 3, 1],
+        [0, 0, 0, 0, 0, 0, 1, 1],
+    ]
+    lance_shaft = [
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0],
+    ]
     skel_r5_dst = R5_ADV_ICE_SKEL * 1024
     skel_r3_src = R3_ADV_SKEL * 1024
+    chr_mut[skel_r3_src + 0x20 * 16 : skel_r3_src + 0x21 * 16] = gb.encode_tile(lance_tip)
+    chr_mut[skel_r3_src + 0x21 * 16 : skel_r3_src + 0x22 * 16] = gb.encode_tile(lance_shaft)
+
+    # Build R5_ADV_ICE_SKEL (bank 251) = Hero R5 (55) + Shield Skeleton 4 poses from R3_ADV_SKEL (216)
+    #    Lance ($60..$61) -> $E0..$E1, Brace ($68..$6B) -> $F4..$F7, Thrust ($6C..$6F) -> $E8..$EB
+    #    Preserves $C0..$C7 (Skeleton Archer!), $C8..$DF (all special arrows), $EC..$F3 (bomb VFX), & $FA..$FF (prism/puff)!
     chr_mut[skel_r5_dst : skel_r5_dst + 1024] = chr_mut[r5_src : r5_src + 1024]
     # Walk 0 & Walk 1: R3 local 0x20..0x27 ($60..$67) -> R5 local 0x20..0x27 ($E0..$E7)
     chr_mut[skel_r5_dst + 0x20 * 16 : skel_r5_dst + 0x28 * 16] = chr_mut[skel_r3_src + 0x20 * 16 : skel_r3_src + 0x28 * 16]
@@ -122,13 +155,14 @@ def patch_chr_bytes(chr_mut):
     chr_mut[skel_r5_dst + 0x28 * 16 : skel_r5_dst + 0x2C * 16] = chr_mut[skel_r3_src + 0x2C * 16 : skel_r3_src + 0x30 * 16]
 
     # 5) Pack the 4 swirling Portal Vortex OAM tiles ($EC..$EF) from Bank 58 (0xE6..0xE9)
-    #    into R5_ADV_ICE_ONI (250) and R5_ADV_ICE_SKEL (251), matching R5 bank 252.
+    #    into R5_ADV_ICE_ONI (250), R5_ADV_ICE_ONI_ATK (255), and R5_ADV_ICE_SKEL (251), matching R5 bank 252.
     vtx_src = 58 * 4096 + 0xE6 * 16
     if any(chr_mut[vtx_src : vtx_src + 64]):
         chr_mut[r5_dst + 0x2C * 16 : r5_dst + 0x30 * 16] = chr_mut[vtx_src : vtx_src + 64]
+        chr_mut[r5_atk_dst + 0x2C * 16 : r5_atk_dst + 0x30 * 16] = chr_mut[vtx_src : vtx_src + 64]
         chr_mut[skel_r5_dst + 0x2C * 16 : skel_r5_dst + 0x30 * 16] = chr_mut[vtx_src : vtx_src + 64]
 
-    return luts
+    return walk_luts + atk_luts
 
 
 def main():
@@ -137,7 +171,7 @@ def main():
     luts = patch_chr_bytes(data)
     with open(OUT_CHR, "wb") as f:
         f.write(data)
-    print(f"Patched Blue Ice Oni (32x32, 2 poses) into R3={R3_ADV_ICE_ONI}, R5={R5_ADV_ICE_ONI}")
+    print(f"Patched Blue Ice Oni (32x32, 4 poses) into walk R3={R3_ADV_ICE_ONI}/R5={R5_ADV_ICE_ONI}, atk R3={R3_ADV_ICE_ONI_ATK}/R5={R5_ADV_ICE_ONI_ATK}")
     for idx, lut in enumerate(luts):
         print(f"  Pose {idx}: " + ", ".join(f"0x{t:02X}" for t in lut))
 

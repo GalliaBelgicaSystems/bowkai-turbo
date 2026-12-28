@@ -289,7 +289,7 @@ static void oni_proj_b14(unsigned int sx, unsigned int sy) {
         if (zp_tmp == ARROW_FREE) { if (zp_px == 255) zp_px = zp_sx; }
         else if (zp_tmp == ARROW_FLYING && a_owner[zp_sx] != 0) zp_sy++;
     }
-    if (zp_sy >= 2 || zp_px == 255) return;
+    if (zp_sy >= 3 || zp_px == 255) return;
     a_state[zp_px] = ARROW_FLYING;
     adv_ax[zp_px] = sx;
     adv_ay[zp_px] = sy;
@@ -397,18 +397,18 @@ void adv_step_oni_b14(void) {
         ev = fast_step_oni_b14(zp_i);
         if (!ev) return;
         if (ev & 1) {
-            shake_tmr = 5;
+            shake_tmr = 6;
             bank_sfx(SFX_BOMB);
-            zp_vx = -28; zp_vy = -44; zp_st = DIR_NW;
+            zp_vx = -26; zp_vy = -34; zp_st = DIR_NW;
             oni_proj_b14(adv.en_x[zp_i] + 4, adv.en_y[zp_i] + 20);
-            zp_vx =  28; zp_vy = -44; zp_st = DIR_NE;
+            zp_vx =  26; zp_vy = -34; zp_st = DIR_NE;
             oni_proj_b14(adv.en_x[zp_i] + 24, adv.en_y[zp_i] + 20);
         } else if (ev & 2) {
-            shake_tmr = 5;
+            shake_tmr = 6;
             bank_sfx(SFX_BOMB);
             zp_vx = adv.en_vx[zp_i];
             zp_st = (zp_vx < 0) ? DIR_W : DIR_E;
-            zp_vx = (zp_vx < 0) ? -42 : 42;
+            zp_vx = (zp_vx < 0) ? -36 : 36;
             zp_vy = 0;
             oni_proj_b14((zp_vx < 0) ? ((adv.en_x[zp_i] >= 4) ? (adv.en_x[zp_i] - 4) : 0) : (adv.en_x[zp_i] + 28),
                          adv.en_y[zp_i] + 24);

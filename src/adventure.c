@@ -763,12 +763,13 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                 k = fast_adv_arrow_en_hit(i);
                 if (k != 255) {
                 adv_arr_en_hit:
-                    /* Shield Skeleton (EN_SKEL): blocks frontal non-Bomb/non-Drill arrows
-                       while shield is raised (en_tmr >= 36); vulnerable from behind or
-                       during his spear-thrust opening (en_tmr < 36)! */
+                    /* Shield Skeleton (EN_SKEL): always guards facing player while en_tmr >= 36;
+                       blocks frontal non-Bomb/non-Drill arrows, vulnerable from above (DIR_SW/S/SE),
+                       from behind, or during his 16px lance thrust opening (en_tmr < 36)! */
                     if (adv.en_type[k] == EN_SKEL && adv.en_tmr[k] >= 36 &&
                         kind != ARR_BOMB && kind != ARR_DRILL &&
-                        ((adv.en_vx[k] > 0 && a_vx[i] < 0) || (adv.en_vx[k] <= 0 && a_vx[i] > 0))) {
+                        a_dir[i] < DIR_SW && a_vx[i] != 0 &&
+                        ((unsigned char)(adv.en_vx[k] ^ a_vx[i]) & 0x80)) {
                         adv_spawn_particle(ax, ay, SPR_SPARK, 3);
                         play_sfx_b1(SFX_CLANG);
                         a_state[i] = ARROW_FREE;

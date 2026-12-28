@@ -132,6 +132,9 @@ void adv_stream_b4(unsigned char mode) {
                 bit_m |= EXT_SKEL;
             } else if (adv.en_type[s_idx] == EN_NINJA) {
                 r_idx = 0x20;
+            } else if (adv.en_type[s_idx] == EN_SPIDER) {
+                bit_m |= EXT_SPIDER;
+                r_idx = 0x20;
             }
         }
         adv_b13_mask = (unsigned char)((adv_b13_mask & ~0x20) | r_idx);
@@ -202,12 +205,13 @@ void adv_stream_b4(unsigned char mode) {
             }
             adv_str_ri = (unsigned char)(s_idx + 1);
         } else {
-            adv_ext_mask &= (unsigned char)~(EXT_ONI | EXT_SKEL);
+            adv_ext_mask &= (unsigned char)~(EXT_ONI | EXT_SKEL | EXT_SPIDER);
             r_idx = 0;
             for (s_idx = 0; s_idx < MAX_ADV_ENEMIES; s_idx++) {
                 if (adv.en_type[s_idx] == EN_ONI) adv_ext_mask |= EXT_ONI;
                 else if (adv.en_type[s_idx] == EN_SKEL) adv_ext_mask |= EXT_SKEL;
                 else if (adv.en_type[s_idx] == EN_NINJA) r_idx = 0x20;
+                else if (adv.en_type[s_idx] == EN_SPIDER) { adv_ext_mask |= EXT_SPIDER; r_idx = 0x20; }
             }
             adv_b13_mask = (unsigned char)((adv_b13_mask & ~0x20) | r_idx);
             adv_str_st = 2;
@@ -329,14 +333,21 @@ void adv_stream_b4(unsigned char mode) {
                             adv.en_x[slot_id]    = STR_E->x;
                             adv.en_y[slot_id]    = STR_E->y;
                             adv.en_vx[slot_id]   = STR_E->vx;
-                            adv.en_vy[slot_id]   = (STR_E->type == EN_NINJA) ? 0 : ((STR_E->type == EN_BAT && STR_E->vx == 0 && STR_E->tmr) ? -1 : 1);
+                            adv.en_vy[slot_id]   = (STR_E->type == EN_NINJA || STR_E->type == EN_SPIDER) ? 0 : ((STR_E->type == EN_BAT && STR_E->vx == 0 && STR_E->tmr) ? -1 : 1);
                             adv.en_hp[slot_id]   = (STR_E->type == EN_ONI) ? 3 : 1;
-                            adv.en_minx[slot_id] = STR_E->minx;
-                            adv.en_maxx[slot_id] = STR_E->maxx;
-                            adv.en_tmr[slot_id]  = STR_E->tmr;
+                            adv.en_minx[slot_id] = (STR_E->type == EN_SPIDER) ? 0 : STR_E->minx;
+                            adv.en_maxx[slot_id] = (STR_E->type == EN_SPIDER) ? 0 : STR_E->maxx;
+                            adv.en_tmr[slot_id]  = (STR_E->type == EN_SPIDER) ? 30 : STR_E->tmr;
                             en_src_id[slot_id]   = r_idx;
                             if (STR_E->type == EN_NINJA) adv_b13_mask |= 0x20;
-                            else if (STR_E->type == EN_ONI) {
+                            else if (STR_E->type == EN_SPIDER) {
+                                adv_b13_mask |= 0x20;
+                                adv_ext_mask |= EXT_SPIDER;
+                                if (st_mode == 0 && !(adv_ext_mask & EXT_ONI)) {
+                                    *(volatile unsigned char *)0x8000 = 5;
+                                    *(volatile unsigned char *)0x8001 = R5_ADV_SPIDER;
+                                }
+                            } else if (STR_E->type == EN_ONI) {
                                 adv_ext_mask |= EXT_ONI;
                                 if (st_mode == 0) {
                                     *(volatile unsigned char *)0x8000 = 3;

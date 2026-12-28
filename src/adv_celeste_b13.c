@@ -220,6 +220,7 @@ static void adv_celeste_init_b13(void) {
         if (adv.en_type[c] == EN_NINJA) mask |= B13_NINJA;
         else if (adv.en_type[c] == EN_ONI) adv_ext_mask |= EXT_ONI;
         else if (adv.en_type[c] == EN_SKEL) adv_ext_mask |= EXT_SKEL;
+        else if (adv.en_type[c] == EN_SPIDER) { mask |= B13_NINJA; adv_ext_mask |= EXT_SPIDER; }
     }
     if (adv_chk3_x) mask |= B13_CHK3;
     if (adv_custom_chr && (mask & B13_TILES)) {

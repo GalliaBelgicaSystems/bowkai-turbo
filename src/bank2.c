@@ -687,6 +687,10 @@ static void adv_draw_arrows_part_b2(void) {
                 };
                 zp_st = shur_f[(frame_cnt >> 1) & 3];
                 zp_sa = 1;
+            } else if (a_owner[i] == 6) {
+                zp_st = SPR_SPIDER_ORB;
+                zp_sa = (unsigned char)(((adv.stage >= 6 && adv.stage < 9) ? ((frame_cnt & 2) ? 0 : 3) : 1)
+                        | ((frame_cnt & 4) ? OAM_FLIP_H : 0) | ((frame_cnt & 8) ? OAM_FLIP_V : 0));
             } else {
                 zp_st = SPR_FIREBALL;
                 zp_sa = (frame_cnt & 2) ? 0 : 3;
@@ -823,7 +827,7 @@ static void adv_render_sprites_b2(void) {
     /* Enemies & Pickups via fast BANK2 ASM emitters; all hazards (slots 0..7),
        Dash Crystals & 3rd Checkpoint via fast BANK13 ASM emitter. */
     fast_adv_en_oam_b2();
-    if (adv_ext_mask & (EXT_PUP | EXT_ONI | EXT_SKEL)) bank_call_b9(5);
+    if (adv_ext_mask & (EXT_PUP | EXT_ONI | EXT_SKEL | EXT_SPIDER)) bank_call_b9(5);
 
     if (b13_spr_cnt || (adv_b13_mask & 0xDE) || (adv.has_portal && (adv_custom_chr & 2))) bank_call_b13(3);
     if (adv_ext_mask & EXT_GEYSER) bank_adv_geysers_b14();

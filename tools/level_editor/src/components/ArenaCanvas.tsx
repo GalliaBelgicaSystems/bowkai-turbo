@@ -1076,6 +1076,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               ? '#475569'
               : en.kind === 7
               ? '#0284c7'
+              : en.kind === 8
+              ? '#ef4444'
               : '#b83227';
           const isSel = selectedAdvTarget?.category === 'enemy' && selectedAdvTarget.index === idx;
           const isHov = hoverSelect?.kind === 'adv' && hoverSelect.category === 'enemy' && hoverSelect.index === idx;

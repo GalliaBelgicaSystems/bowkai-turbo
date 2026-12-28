@@ -5652,6 +5652,15 @@ def build_chr():
     except Exception as _oe:
         print(f"Warning: could not patch Blue Ice Oni sprites: {_oe}")
 
+    # Patch 16x16 Wall-Crawling Spider enemy (R5=217)
+    try:
+        import build_spider_sprites as _bspi
+        _chr_sp = bytearray(chr_data)
+        _bspi.patch_chr_bytes(_chr_sp)
+        chr_data = bytes(_chr_sp)
+    except Exception as _se:
+        print(f"Warning: could not patch Wall Spider sprites: {_se}")
+
     os.makedirs(os.path.dirname(OUT_CHR), exist_ok=True)
     with open(OUT_CHR, "wb") as f:
         f.write(chr_data)

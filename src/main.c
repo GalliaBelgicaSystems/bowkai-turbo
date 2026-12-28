@@ -1559,8 +1559,8 @@ void main(void) {
                 mmc1_set_bank(2);
                 step_title_demo_b2();
                 render_sprites_b2();
-                mmc1_set_bank(6);
-                step_title_lightning_b6();
+                mmc1_set_bank(3);
+                step_title_lightning_b3();
                 audio_frame();
                 continue;
             }

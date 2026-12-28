@@ -386,6 +386,7 @@ export const ADV_ENEMY_CATALOG: AdvEntityCatalogItem[] = [
   { category: 'enemy', kind: 5, label: 'Ko-Raijin', desc: 'Lightning flyer', color: '#eab308' },
   { category: 'enemy', kind: 6, label: 'Shield Skeleton', desc: 'Armored patroller', color: '#94a3b8' },
   { category: 'enemy', kind: 7, label: 'Blue Ice Oni', desc: '32x32 miniboss (3 HP)', color: '#38bdf8' },
+  { category: 'enemy', kind: 8, label: 'Wall Spider', desc: 'Wall-crawling web-spitter (Fire Web in Hell)', color: '#ef4444' },
 ];
 
 export const ADV_HAZARD_CATALOG: AdvEntityCatalogItem[] = [

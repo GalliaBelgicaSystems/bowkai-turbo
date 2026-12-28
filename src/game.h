@@ -215,6 +215,7 @@
 #define R3_ADV_ICE_ONI    247   /* 1KB R3 bank: Ice Traversal + Blue Ice Oni tiles (0x60..0x6F) */
 #define R5_ADV_ICE_ONI    250   /* 1KB R5 bank: Hero R5 + Blue Ice Oni tiles (0xE0..0xEA, 0xC0..0xC2) */
 #define R5_ADV_ICE_SKEL   251   /* 1KB R5 bank: Hero R5 + Shield Skeleton tiles ($E0..$E7, $C0..$C7) */
+#define R5_ADV_SPIDER     217   /* 1KB R5 bank: Hero R5 + Wall Spider tiles ($E0..$EA, $F4..$F9) */
 /* Animated 8-frame Ice & Hell Geyser OAM sprite tiles (unused MP/Range slots in Adventure traversal) */
 #define SPR_GEYSER_CAP_B  0x41
 #define SPR_GEYSER_VENT   0x42
@@ -358,6 +359,7 @@
 #define SPR_ICE_SHARD_D    0xEC  /* Ice shard diagonal (NE/NW/SE/SW via OAM_FLIP_H/V) */
 #define SPR_ICE_SHARD_V    0xED  /* Ice shard vertical (N/S via OAM_FLIP_V) */
 #define SPR_FIREBALL       0x58
+#define SPR_SPIDER_ORB     0xF9   /* R5_ADV_SPIDER (217): 8x8 Web / Hell Fire Web projectile */
 #define SPR_FLAG_TOP       0x59
 #define SPR_FLAG_POLE      0x5A
 #define SPR_FLAG_0         0x5B
@@ -420,6 +422,7 @@ extern unsigned char adv_ext_mask;
 #define EXT_ONI    0x02
 #define EXT_SKEL   0x04
 #define EXT_PUP    0x08
+#define EXT_SPIDER 0x10
 #pragma zpsym("spr_idx")
 #pragma zpsym("zp_sx")
 #pragma zpsym("zp_sy")
@@ -554,6 +557,7 @@ void __fastcall__ fast_arrow_save(void);
 #define EN_RAIJIN       5
 #define EN_SKEL         6
 #define EN_ONI          7
+#define EN_SPIDER       8
 
 /* Adventure hazard kinds; ah_active holds the type, so a firebar is exactly
    HZ_FIREBAR (every bar renders and collides as one tip ball). */
@@ -1058,7 +1062,7 @@ void smoke_step_oam_b3(void);
 /* Screen / Menu helpers (Bank 0: src/screens.c, Bank 12: src/adv_stamps_b12.c) */
 void draw_splash_screen_b0(void);
 void draw_title_screen_b12(void);
-void step_title_lightning_b6(void);
+void step_title_lightning_b3(void);
 void build_title_cur_b0(unsigned char *buf, unsigned char sel);
 void draw_menu_screen_b0(void);
 void update_menu_cursor_b0(unsigned char cursor);

@@ -223,6 +223,7 @@ export function describeEnemyPattern(en: AdvEnemy): string {
   if (en.kind === 5) return `⚡ Ko-Raijin Hover · ${span}px`;
   if (en.kind === 6) return `🛡️ March & Guard · ${span}px`;
   if (en.kind === 7) return `👹 Oni Guard (3 HP) · ${span}px`;
+  if (en.kind === 8) return `🕷️ Wall Spider · Wall-crawl & Web`;
   return `↔ Ground Patrol · ${span}px`;
 }
 

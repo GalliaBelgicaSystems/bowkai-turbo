@@ -330,7 +330,7 @@ MAX_ROM_PICKUPS = 16
 
 
 def _emit_entity_tables(lines, prefix, objs, proof_stage=None, export=False):
-    en_names = {0: "0", 1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER", 4: "EN_NINJA", 5: "EN_RAIJIN", 6: "EN_SKEL", 7: "EN_ONI"}
+    en_names = {0: "0", 1: "EN_SLIME", 2: "EN_BAT", 3: "EN_ARCHER", 4: "EN_NINJA", 5: "EN_RAIJIN", 6: "EN_SKEL", 7: "EN_ONI", 8: "EN_SPIDER"}
     pup_names = {
         0: "PUP_NONE", 1: "PUP_SHIELD", 2: "PUP_WINGS",
         3: "PUP_BOMB", 4: "PUP_DRILL", 5: "PUP_BOLT", 6: "PUP_RICOCHET",

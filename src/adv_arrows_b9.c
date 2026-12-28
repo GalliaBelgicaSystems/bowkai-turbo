@@ -191,18 +191,22 @@ static void adv_prism_slope_b9(void) {
 
 /* Post-load CHR & Ice-Blue Sprite Palette hook called from adv_load_stage_b2 (BANK2). */
 static void adv_oni_postload_b9(void) {
-    unsigned char c, has_oni = 0, has_skel = 0;
+    unsigned char c, has_oni = 0, has_skel = 0, has_spider = 0;
     pal_col(22, (adv.stage >= 3 && adv.stage < 6) ? 0x21 : 0x12);
     if (!adv_boss_rush || adv.has_portal) {
         for (c = 0; c < MAX_ADV_ENEMIES; c++) {
             if (adv.en_type[c] == EN_ONI) has_oni = 1;
             else if (adv.en_type[c] == EN_SKEL) has_skel = 1;
+            else if (adv.en_type[c] == EN_SPIDER) has_spider = 1;
         }
         if (has_oni) {
             *(volatile unsigned char *)0x8000 = 3;
             *(volatile unsigned char *)0x8001 = R3_ADV_ICE_ONI;
             *(volatile unsigned char *)0x8000 = 5;
             *(volatile unsigned char *)0x8001 = R5_ADV_ICE_ONI;
+        } else if (has_spider) {
+            *(volatile unsigned char *)0x8000 = 5;
+            *(volatile unsigned char *)0x8001 = R5_ADV_SPIDER;
         } else if (has_skel && (adv.stage < 6 || adv.stage >= 9)) {
             /* Map R5_ADV_ICE_SKEL (251) so Shield Skeleton coexists with Wanyudo (R3) on Ice/non-Hell zones! */
             *(volatile unsigned char *)0x8000 = 5;
@@ -286,7 +290,7 @@ void __fastcall__ adv_b9_dispatch(unsigned char fn) {
     else if (fn == 3) adv_arr_consume_b9();
     else if (fn == 5) {
         if (adv_ext_mask & EXT_PUP) fast_adv_pup_oam_b9();
-        if (adv_ext_mask & (EXT_ONI | EXT_SKEL)) fast_adv_oni_oam_b9();
+        if (adv_ext_mask & (EXT_ONI | EXT_SKEL | EXT_SPIDER)) fast_adv_oni_oam_b9();
     }
     else if (fn == 6) adv_prism_slope_b9();
     else if (fn == 7) adv_oni_postload_b9();

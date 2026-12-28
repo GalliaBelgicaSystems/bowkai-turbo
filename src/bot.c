@@ -440,8 +440,110 @@ void bot_update_all_b6(void) {
 /* Fast zero-bank-switch WRAM arena_map ($6000) tile & slope helpers for BANK6 Running Ninja.
    On flat maps (!n_tall), 26-entry row pointer LUT avoids 16-bit shift & JSR overhead in cc65. */
 extern unsigned char __fastcall__ fast_ninja_tick_b6(unsigned char rr);
+extern unsigned char __fastcall__ fast_n_tile_b6(unsigned char r);
+extern unsigned char __fastcall__ adv_tile_col_fast(unsigned char t);
 static unsigned char n_tall, n_c;
 static unsigned char n_rr;
+
+/* Fast ASM Wall-Crawling Spider / Hell Fire-Web Spider (EN_SPIDER = 8) AI in BANK6 */
+extern unsigned char __fastcall__ fast_spider_step_b6(unsigned char start_slot);
+
+static void adv_step_spiders_b6(void) {
+    #define sp_ev   b_pad
+    #define sp_k    b_stk_idx
+    #define sp_sl   b_stk_dist
+    #define sp_n    b_best_idx
+    #define sp_wvx  (*(signed char *)&b_stk_y)
+    #define sp_wvy  (*(signed char *)&b_nx)
+    #define sp_wdir b_best_dist
+    #define sp_ex   (*(unsigned int *)&b_tx)
+    #define sp_ey   (*(unsigned int *)&b_adx)
+    #define sp_dx   (*(signed int *)&b_t1)
+    #define sp_dy   (*(signed int *)&b_t2)
+
+    if (!(frame_cnt & 1)) return;
+    zp_i = 0;
+    while (zp_i < MAX_ADV_ENEMIES) {
+        sp_ev = fast_spider_step_b6(zp_i);
+        if (!sp_ev) return;
+
+        sp_ex = adv.en_x[zp_i];
+        sp_ey = adv.en_y[zp_i];
+
+        if (sp_ev & 1) {
+            sp_n = 0;
+            sp_sl = 255;
+            for (sp_k = 0; sp_k < MAX_ARROWS; sp_k++) {
+                if (a_state[sp_k] == ARROW_FREE) {
+                    if (sp_sl == 255) sp_sl = sp_k;
+                } else if (a_state[sp_k] == ARROW_FLYING && a_owner[sp_k] != 0) {
+                    sp_n++;
+                }
+            }
+            if (sp_n < 2 && sp_sl != 255) {
+                sp_dx = (signed int)(adv.px + 6) - (signed int)(sp_ex + 6);
+                sp_dy = (signed int)(adv.py + 7) - (signed int)(sp_ey + 4);
+                if (sp_dx > 20)       { sp_wvx = 28;  sp_wdir = DIR_E; }
+                else if (sp_dx < -20) { sp_wvx = -28; sp_wdir = DIR_W; }
+                else                  { sp_wvx = 0;   sp_wdir = (sp_dy >= 0) ? DIR_S : DIR_N; }
+                if (sp_dy > 20)       { sp_wvy = 28;  sp_wdir = (sp_wvx > 0) ? DIR_SE : ((sp_wvx < 0) ? DIR_SW : DIR_S); }
+                else if (sp_dy < -20) { sp_wvy = -28; sp_wdir = (sp_wvx > 0) ? DIR_NE : ((sp_wvx < 0) ? DIR_NW : DIR_N); }
+                else                  { sp_wvy = 0; }
+                if (sp_wvx && sp_wvy) {
+                    sp_wvx = (sp_wvx > 0) ? 22 : -22;
+                    sp_wvy = (sp_wvy > 0) ? 22 : -22;
+                }
+                if (!sp_wvx && !sp_wvy) sp_wvx = (adv.en_vx[zp_i] < 0) ? -28 : 28;
+                a_state[sp_sl]  = ARROW_FLYING;
+                adv_ax[sp_sl]   = sp_ex + 6;
+                adv_ay[sp_sl]   = sp_ey + 4;
+                a_px[sp_sl]     = (unsigned char)(sp_ex + 6 - adv.cam_x);
+                a_py[sp_sl]     = (unsigned char)(sp_ey + 4 - adv.cam_y);
+                a_subx[sp_sl]   = 0;
+                a_suby[sp_sl]   = 0;
+                a_vx[sp_sl]     = sp_wvx;
+                a_vy[sp_sl]     = sp_wvy;
+                a_owner[sp_sl]  = 6;
+                a_grace[sp_sl]  = ARROW_GRACE;
+                a_dir[sp_sl]    = sp_wdir;
+                a_age[sp_sl]    = 0;
+                a_kind[sp_sl]   = ARR_BOLT;
+                a_bounce[sp_sl] = 0;
+                bank_sfx(SFX_SHOOT);
+            }
+        }
+        if (sp_ev & 2) {
+            bank_sfx(SFX_JUMP);
+        }
+        if (sp_ev & 4) {
+            p_vy[0] = -46;
+            adv.en_type[zp_i] = EN_NONE;
+            if ((unsigned int)(sp_ex - adv.cam_x) < 248) {
+                zp_sx = (unsigned char)(sp_ex - adv.cam_x);
+                zp_sy = (unsigned char)(sp_ey - adv.cam_y);
+                zp_st = SPR_PUFF_L;
+                zp_sa = 2;
+                fast_particle();
+            }
+            bank_sfx(SFX_BREAK);
+        } else if (sp_ev & 8) {
+            bank_hurt_player(0);
+        }
+        zp_i++;
+    }
+
+    #undef sp_ev
+    #undef sp_k
+    #undef sp_sl
+    #undef sp_n
+    #undef sp_wvx
+    #undef sp_wvy
+    #undef sp_wdir
+    #undef sp_ex
+    #undef sp_ey
+    #undef sp_dx
+    #undef sp_dy
+}
 
 /* Intelligent player-evading web-kiting steering for Boss #3 (Tsuchigumo) in PRG6.
    Picks a safe vantage perch on the opposite web quadrant from the player, arcs
@@ -496,6 +598,7 @@ void adv_step_ninjas_b6(void) {
         adv_steer_tsuchi_b6();
         return;
     }
+    if (adv_ext_mask & EXT_SPIDER) adv_step_spiders_b6();
     if (adv_b5_shot) return;
 
     /* Pure 6502 ASM wake + round-robin picker + respawn + physics + collision (~70-420 cyc!) */
@@ -577,85 +680,4 @@ void adv_step_ninjas_b6(void) {
     #undef nj_cam
     #undef nj_mxx
     #undef nj_py0
-}
-
-/* ==========================================================================
-   Title Screen Animated 3-Variant Lightning Engine (BANK6; art draw in BANK12)
-   Uses WRAM $6000..$6007 (idle on title) + ZP temps -> 0 BSS bytes!
-   ========================================================================== */
-#define TITLE_BOLTS_ONLY
-#include "title_screen_data.h"
-
-#define TL_TMR  arena_map[0]
-#define TL_WAIT arena_map[1]
-#define TL_BOLT arena_map[2]
-#define TL_X    arena_map[3]
-#define TL_FLIP arena_map[4]
-#define TL_LAST arena_map[5]
-
-static const unsigned char title_bolt_xs[6] = { 8, 192, 24, 204, 16, 180 };
-
-void step_title_lightning_b6(void) {
-    if (!TL_TMR) {
-        if (TL_WAIT) {
-            TL_WAIT--;
-        } else {
-            zp_i = rand8();
-            TL_BOLT = (unsigned char)(TL_BOLT + 1 + (zp_i & 1));
-            if (TL_BOLT >= 3) TL_BOLT = (unsigned char)(TL_BOLT - 3);
-            zp_tmp = (unsigned char)(TL_LAST + 1 + ((zp_i >> 2) & 3));
-            while (zp_tmp >= 6) zp_tmp = (unsigned char)(zp_tmp - 6);
-            TL_LAST = zp_tmp;
-            TL_X = title_bolt_xs[zp_tmp];
-            TL_FLIP = (zp_tmp & 1) ? OAM_FLIP_H : 0;
-            TL_TMR = 18;
-        }
-        oam_hide_rest(spr_idx);
-        return;
-    }
-
-    if (TL_TMR >= 15) {
-        zp_i = 0; zp_tmp = 0x0C;
-    } else if (TL_TMR >= 11) {
-        zp_i = 1; zp_tmp = (TL_TMR <= 12) ? 0x11 : 0x0C;
-    } else if (TL_TMR >= 5) {
-        zp_i = 2; zp_tmp = (TL_TMR >= 8 || TL_TMR == 6) ? 0x2C : 0x11;
-    } else {
-        zp_i = 3; zp_tmp = 0x0C;
-    }
-    pal_col(9, zp_tmp);
-    pal_col(13, zp_tmp);
-
-    zp_sx = (unsigned char)(TITLE_BOLT_R4_BASE + (TL_BOLT << 1));
-    *(volatile unsigned char *)0x8000 = 4;
-    *(volatile unsigned char *)0x8001 = zp_sx;
-    *(volatile unsigned char *)0x8000 = 5;
-    *(volatile unsigned char *)0x8001 = (unsigned char)(zp_sx + 1);
-
-    zp_sy = (unsigned char)((TL_BOLT << 2) | zp_i);
-    *(unsigned int *)(arena_map + 6) = title_bolt_off[zp_sy];
-    zp_px = title_bolt_cnt[zp_sy];
-    zp_st = title_bolt_tile0[zp_sy];
-    zp_sa = (unsigned char)(OAM_BEHIND | 3 | TL_FLIP);
-
-    while (zp_px--) {
-        if (spr_idx >= 248) break;
-        zp_py = title_bolt_xy[(*(unsigned int *)(arena_map + 6))++];
-        zp_sx = (unsigned char)(zp_py & 0x0F);
-        zp_sy = (unsigned char)(zp_py >> 4);
-        OAM_BUF[spr_idx + 0] = (unsigned char)(zp_sy << 3);
-        OAM_BUF[spr_idx + 1] = zp_st++;
-        OAM_BUF[spr_idx + 2] = zp_sa;
-        OAM_BUF[spr_idx + 3] = (unsigned char)(TL_X + ((TL_FLIP ? (unsigned char)(5 - zp_sx) : zp_sx) << 3));
-        spr_idx = (unsigned char)(spr_idx + 4);
-    }
-    oam_hide_rest(spr_idx);
-
-    TL_TMR--;
-    if (!TL_TMR) {
-        pal_col(9, 0x0C);
-        pal_col(13, 0x0C);
-        zp_i = rand8();
-        TL_WAIT = ((zp_i & 7) == 0) ? 16 : (unsigned char)(52 + (zp_i & 63));
-    }
 }

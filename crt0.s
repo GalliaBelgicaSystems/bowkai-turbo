@@ -13,7 +13,7 @@
 	.import _p_draw,_p_facing,_p_aim,_p_ground,_p_wall,_p_vx,_p_anim,_p_shield,_p_wings,_winner_id,_adv_hero
 	.import _a_state,_a_px,_a_py,_a_subx,_a_suby,_a_vx,_a_vy,_a_grace,_a_age,_a_kind,_a_owner,_a_dir,_a_bounce,_frame_cnt
 	.import _pt_tmr,_pt_x,_pt_y,_pt_tile,_pt_pal
-	.export _adv_tile_col_fast,_adv_geysers_b14,_fast_step_oni_b14,_fast_adv_enemies_b5,_fast_adv_hazards_b5,_fast_aim_8way_b5,_fast_adv_pickups_b5,_tall_store_scroll_b5,_adv_str_copy_fixed
+	.export _adv_tile_col_fast,_adv_empty_tile_rc,_adv_geysers_b14,_fast_step_oni_b14,_fast_adv_enemies_b5,_fast_adv_hazards_b5,_fast_aim_8way_b5,_fast_adv_pickups_b5,_tall_store_scroll_b5,_adv_str_copy_fixed
 	.import _adv_c_cols,_adv_c_lock,_adv_c_bcol,_adv_c_rows,_adv_custom_chr,_adv_rbounds
 	.import _adv_ax,_adv_ay,_adv_pwx,_adv_pwy,_smoke_step_oam_b3,_adv_step_enemies_boss_b5,_bot_update_all_b6,_adv_b11_dispatch,_adv_b13_dispatch,_adv_b9_dispatch,_adv_step_oni_b14,_puff_tmr,_puff_x,_puff_y,_puff_pal,_game_mode,_game_state,_br_active_cnt,_br_tmr,_br_x,_br_y
 	.import _p_arrtype,_p_spec_cnt,_pup_msg_tmr,_adv_arr_type,_adv_arr_cnt,_adv_arr_sel
@@ -1413,6 +1413,33 @@ adv_c_celeste:
 adv_c_oneway:
 	lda #2
 	bne adv_c_ret_a
+
+; ASM entry: A = row, Y = col. Preserves Y and PTR; falls into _adv_empty_tile_rc.
+_adv_empty_tile_ay:
+	and #1
+	asl a
+	sta <TEMP+0
+	tya
+	and #1
+	ora <TEMP+0
+; unsigned char __fastcall__ adv_empty_tile_rc(unsigned char rc);
+; Input: A = ((row & 1) << 1) | (col & 1). Preserves Y and PTR.
+; Returns $C4 | (A & 3) when Hell custom CHR (adv_custom_chr & 8), else 0.
+_adv_empty_tile_rc:
+	pha
+	lda _adv_custom_chr
+	and #8
+	beq @aet_zero
+	ldx #0
+	pla
+	and #3
+	ora #$C4
+	rts
+@aet_zero:
+	pla
+	ldx #0
+	lda #0
+	rts
 
 .segment "RODATA"
 adv_col_lut:
@@ -7434,6 +7461,9 @@ _adv_clouds_oam_b10:
 @cl_not0:
 	cpy #12
 	bcs @cl_ret
+	lda _adv_custom_chr
+	and #8
+	bne @cl_ret
 	cpy #6
 	beq @cl_chk_p
 	cpy #7
@@ -8896,7 +8926,8 @@ _fast_adv_bomb_brk_b11:
 	bcc @bb_qcnext
 	cmp <_zp_sa
 	bcs @bb_qcnext
-	lda #0			; TILE_EMPTY
+	lda <_zp_py
+	jsr _adv_empty_tile_ay
 	sta (PTR),y
 	ldx ADV_CRACK_CNT
 	cpx #8
@@ -14188,11 +14219,11 @@ _fast_b13_drill_open:
 	sty <TEMP+9
 	tay
 	txa
-	bmi @do_sw
-	lda #0                  ; TILE_EMPTY
-	beq @do_st
-@do_sw:
+	bpl @do_empty
 	lda #$1C                ; TILE_DRILL_SW_ON
+	bne @do_st
+@do_empty:
+	jsr _adv_empty_tile_ay
 @do_st:
 	sta (PTR),y
 	ldy <TEMP+9

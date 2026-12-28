@@ -101,6 +101,7 @@ static unsigned int b13_row_off(unsigned char r) {
 }
 
 static void b13_queue_tile(unsigned char cc, unsigned char cr, unsigned char tile) {
+    if (!tile) tile = adv_empty_tile_rc((unsigned char)(((cr & 1) << 1) | (cc & 1)));
     arena_map[b13_row_off(cr) + cc] = tile;
     if (adv.crack_q_cnt < 8) {
         adv.crack_q_c[adv.crack_q_cnt] = cc;

@@ -622,9 +622,8 @@ static unsigned int adv_row_off_b1(unsigned char r) {
     return (unsigned int)r << 6;
 }
 
-static unsigned char adv_emit_tile_clear(unsigned char *vbuf, unsigned char vpos, unsigned char cc, unsigned char cr) {
+static unsigned char adv_emit_tile_clear(unsigned char vpos, unsigned char cc, unsigned char cr) {
     unsigned char r;
-    (void)vbuf;
     if (adv.rows > 26) {
         /* Tall maps: world row cr lives at NT row (cr+3)%30. */
         r = (unsigned char)((cr + ARENA_ROW_OFF) % 30);
@@ -669,7 +668,7 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                 unsigned char qi = --adv.crack_q_cnt;
                 unsigned char qc = adv.crack_q_c[qi];
                 if ((unsigned int)((((unsigned int)qc << 3) + 7) - cam0) < 279) {
-                    vpos = adv_emit_tile_clear(vbuf, vpos, qc, adv.crack_q_r[qi]);
+                    vpos = adv_emit_tile_clear(vpos, qc, adv.crack_q_r[qi]);
                 }
             }
         }
@@ -975,10 +974,10 @@ static unsigned char adv_step_arrows(unsigned char *vbuf, unsigned char vpos, un
                 if (c1 == COL_CRACKED) {
                     unsigned char cc = (unsigned char)(ax >> 3);
                     unsigned char cr = (unsigned char)((ay - ARENA_Y_TOP) >> 3);
-                    arena_map[adv_row_off_b1(cr) + cc] = TILE_EMPTY;
+                    arena_map[adv_row_off_b1(cr) + cc] = adv_empty_tile_rc((unsigned char)(((cr & 1) << 1) | (cc & 1)));
                     if ((unsigned int)((ax + 7) - cam0) < 279) {
                         if (can_emit && vpos <= 12) {
-                            vpos = adv_emit_tile_clear(vbuf, vpos, cc, cr);
+                            vpos = adv_emit_tile_clear(vpos, cc, cr);
                         } else if (adv.crack_q_cnt < 8) {
                             adv.crack_q_c[adv.crack_q_cnt] = cc;
                             adv.crack_q_r[adv.crack_q_cnt] = cr;

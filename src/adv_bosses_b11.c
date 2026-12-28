@@ -896,7 +896,7 @@ static void adv_bomb_brk_b11(void) {
                     b11_u1 = b11_maxx + zp_px;
                     b11_i = arena_map[b11_u1];
                     if (b11_i >= b11_a && b11_i < b11_b) {
-                        arena_map[b11_u1] = TILE_EMPTY;
+                        arena_map[b11_u1] = adv_empty_tile_rc((unsigned char)(((zp_py & 1) << 1) | (zp_px & 1)));
                         if (adv.crack_q_cnt < 8) {
                             adv.crack_q_c[adv.crack_q_cnt] = zp_px;
                             adv.crack_q_r[adv.crack_q_cnt] = zp_py;

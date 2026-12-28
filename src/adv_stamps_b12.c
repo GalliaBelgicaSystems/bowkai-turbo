@@ -384,7 +384,7 @@ static void adv_skin_ice_b12(unsigned char flags) {
     /* Pass 3: 2x2 attribute-aligned scenery (grounded Fuji/volcano, distant mountains,
        pagodas, trees, cabins, Torii; sky clouds are OAM parallax!). Skipped when
        do_scenery == 0 (hand-crafted levels with clean sky / manual bg_stamps). */
-    if (do_scenery && !((is_ice || is_hell || is_para) && !b12_tall)) {
+    if (do_scenery && !is_hell && !((is_ice || is_para) && !b12_tall)) {
     if (!b12_tall && !is_simple) {
         unsigned char c_end = (b12_lim > 12) ? (unsigned char)(b12_lim - 12) : 0;
         if (c_end > 224) c_end = 224;
@@ -429,14 +429,13 @@ static void adv_skin_ice_b12(unsigned char flags) {
                             b12_stamp_tbl(b12_tree_cells, (unsigned char)(b12_rw - 4), c2, 3);
                             break;
                         }
-                    } else if (is_ice || is_hell) {
-                        /* Tall Ice (Pal 0) or Tall Hell (Pal 1): Sakura/Fire Tree, Snow/Burning Pagoda+Village, Snow Alps/Volcanoes */
-                        unsigned char spal = is_hell ? 1 : 0;
+                    } else if (is_ice) {
+                        /* Tall Ice (Pal 0): Sakura Tree, Snow Pagoda+Village, Snow Alps */
                         if (kind == 0 && b12_rect_clear((unsigned char)(b12_rw - 4), c2, 4, 4)) {
-                            b12_stamp_tbl(b12_tree_cells, (unsigned char)(b12_rw - 4), c2, spal);
+                            b12_stamp_tbl(b12_tree_cells, (unsigned char)(b12_rw - 4), c2, 0);
                             break;
                         } else if ((kind == 1 || kind == 2) && b12_rect_clear((unsigned char)(b12_rw - 2), c2, 4, 2)) {
-                            b12_fl = spal;
+                            b12_fl = 0;
                             b12_px = (unsigned char)(c2 + 1); b12_py = (unsigned char)(b12_rw - 2); adv_cst_put_b12(0xFE);
                             b12_px = c2; b12_py = (unsigned char)(b12_rw - 1); adv_cst_put_b12(0xEC);
                             b12_px++; adv_cst_put_b12(0xFF);
@@ -444,7 +443,7 @@ static void adv_skin_ice_b12(unsigned char flags) {
                             b12_px++; adv_cst_put_b12(0xED);
                             break;
                         } else if (b12_rect_clear((unsigned char)(b12_rw - 2), c2, 4, 2)) {
-                            b12_fl = spal;
+                            b12_fl = 0;
                             b12_px = c2; b12_py = (unsigned char)(b12_rw - 1); adv_cst_put_b12(0xFC);
                             b12_px++; adv_cst_put_b12(0xFA);
                             b12_px++; adv_cst_put_b12(0xFB);

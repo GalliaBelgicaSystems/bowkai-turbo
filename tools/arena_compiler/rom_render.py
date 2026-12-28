@@ -639,7 +639,7 @@ def _adv_skin_custom_b12(
                     note_cell(rw, c, spal, "b12:slope_dn")
 
     # Pass 3: 2x2 attribute-aligned scenery (Fuji/volcano, distant mountains, trees, vignettes)
-    if do_scenery and not ((is_ice or is_hell or is_para) and not tall):
+    if do_scenery and not is_hell and not ((is_ice or is_para) and not tall):
         if not tall and not is_simple:
             c_end = min(224, (b12_lim - 12) if b12_lim > 12 else 0)
             for c in range(10, c_end, 20):
@@ -675,8 +675,8 @@ def _adv_skin_custom_b12(
                             if kind in (0, 2) and rect_clear(rw - 4, c2, 4, 4):
                                 stamp_tbl(B12_TREE_CELLS, rw - 4, c2, 3, "b12:tree")
                                 break
-                        elif is_ice or is_hell:
-                            spal = 1 if is_hell else 0
+                        elif is_ice:
+                            spal = 0
                             if kind == 0 and rect_clear(rw - 4, c2, 4, 4):
                                 stamp_tbl(B12_TREE_CELLS, rw - 4, c2, spal, "b12:tree")
                                 break
@@ -1790,8 +1790,8 @@ def simulate_adventure_stage(stage_data: dict):
                 set_pal(cld_r, c, 0)
                 set_pal(cld_r, c + 2, 0)
 
-    elif do_scenery and is_custom_theme and bank == 52 and nrows == 26:
-        # Exact 1-to-1 mirror of adv_paint_hell_horizon_b12() in src/adv_stamps_b12.c
+    elif is_custom_theme and bank == 52:
+        # Exact 1-to-1 mirror of adv_paint_hell_horizon_b14() in src/adv_horizons_b14.c
         max_c = (
             (boss_col & 0xFE)
             if (not has_portal and stage in (6, 7) and 0 < boss_col < ncols)
@@ -1804,124 +1804,50 @@ def simulate_adventure_stage(stage_data: dict):
                 amap[r0 + 1][c0] == 0 and amap[r0 + 1][c0 + 1] == 0
             )
 
-        def _h_is_gnd(tv: int) -> bool:
-            return (0x60 <= tv <= 0x67) or tv == TILE_ICE
+        # Pass H1: Actual Lethal Boiling Molten Lava Pits (flat r=24..25, Pal 3)
+        if nrows == 26:
+            for c in range(0, max_c, 2):
+                if amap[25][c] in (0, 0x83, 0x84) and amap[25][c + 1] in (0, 0x83, 0x84):
+                    amap[25][c] = 0x85; amap[25][c + 1] = 0x86
+                    set_pal(25, c, 3)
+                    wanted_pal[25][c] = 3; cell_src[25][c] = "b12:hell_lava"
+                    wanted_pal[25][c + 1] = 3; cell_src[25][c + 1] = "b12:hell_lava"
+                    if _h_2x2_empty(23, c):
+                        amap[24][c] = 0x83; amap[24][c + 1] = 0x84
+                        set_pal(23, c, 3)
+                        wanted_pal[24][c] = 3; cell_src[24][c] = "b12:hell_lava"
+                        wanted_pal[24][c + 1] = 3; cell_src[24][c + 1] = "b12:hell_lava"
 
-        def _h_put2x2(r0: int, c0: int, t4, pal_i: int, src_lbl: str):
-            amap[r0][c0] = t4[0]
-            amap[r0][c0 + 1] = t4[1]
-            amap[r0 + 1][c0] = t4[2]
-            amap[r0 + 1][c0 + 1] = t4[3]
-            set_pal(r0, c0, pal_i)
-            for dr in (0, 1):
-                for dc in (0, 1):
-                    if t4[dr * 2 + dc] != 0:
-                        wanted_pal[r0 + dr][c0 + dc] = pal_i
-                        cell_src[r0 + dr][c0 + dc] = src_lbl
-
-        def _h_ridge(fr: int):
-            r_top = fr - 2
-            c = 2
-            while c + 6 < max_c:
-                run = 0
-                while c + (run << 1) < max_c and run < 4 and amap[fr][c + (run << 1)] == 0xF2 and _h_2x2_empty(r_top, c + (run << 1)):
-                    run += 1
-                if run >= 3:
-                    ph = ((c >> 3) + (fr >> 1)) & 3
-                    if (ph & 1) == 0 and run >= 4:
-                        rt = (0, 0, 0xFC, 0xFA, 0xFB, 0xFD, 0, 0)
-                        rb = (0xFC, 0xFA, 0x01, 0x01, 0x01, 0x01, 0xFB, 0xFD)
-                        for i, tv in enumerate(rt):
-                            if tv:
-                                amap[r_top][c + i] = tv; wanted_pal[r_top][c + i] = 1; cell_src[r_top][c + i] = "b12:hell_volc"
-                        for i, tv in enumerate(rb):
-                            amap[r_top + 1][c + i] = tv; wanted_pal[r_top + 1][c + i] = 1; cell_src[r_top + 1][c + i] = "b12:hell_volc"
-                        for i in range(0, 8, 2):
-                            set_pal(r_top, c + i, 1)
-                        if r_top >= 13 and _h_2x2_empty(r_top - 2, c + 2):
-                            amap[r_top - 1][c + 3] = 0xEB; wanted_pal[r_top - 1][c + 3] = 2; cell_src[r_top - 1][c + 3] = "b12:hell_smoke"
-                            set_pal(r_top - 2, c + 2, 2)
-                        c += 10
-                    elif (ph & 1) == 0:
-                        rt = (0, 0, 0xFC, 0xFA, 0xFD, 0)
-                        rb = (0xFC, 0xFA, 0x01, 0x01, 0xFB, 0xFD)
-                        for i, tv in enumerate(rt):
-                            if tv:
-                                amap[r_top][c + i] = tv; wanted_pal[r_top][c + i] = 1; cell_src[r_top][c + i] = "b12:hell_volc"
-                        for i, tv in enumerate(rb):
-                            amap[r_top + 1][c + i] = tv; wanted_pal[r_top + 1][c + i] = 1; cell_src[r_top + 1][c + i] = "b12:hell_volc"
-                        for i in range(0, 6, 2):
-                            set_pal(r_top, c + i, 1)
-                        if r_top >= 13 and _h_2x2_empty(r_top - 2, c + 2):
-                            amap[r_top - 1][c + 3] = 0xEB; wanted_pal[r_top - 1][c + 3] = 2; cell_src[r_top - 1][c + 3] = "b12:hell_smoke"
-                            set_pal(r_top - 2, c + 2, 2)
-                        c += 8
-                    else:
-                        amap[r_top][c + 2] = 0xFE; wanted_pal[r_top][c + 2] = 1; cell_src[r_top][c + 2] = "b12:hell_vil"
-                        rb = (0xED, 0xEC, 0xFF, 0xEE, 0xEC, 0xED)
-                        for i, tv in enumerate(rb):
-                            amap[r_top + 1][c + i] = tv; wanted_pal[r_top + 1][c + i] = 1; cell_src[r_top + 1][c + i] = "b12:hell_vil"
-                        for i in range(0, 6, 2):
-                            set_pal(r_top, c + i, 1)
-                        c += 8
+        # Pass H2: Unified attribute-wrap-safe Hell Grotto Wall fill (Stages 7, 8, 9 flat & tall)
+        for sr0 in range(0, 30, 2):
+            rows_0 = list(range(sr0 - 3 if sr0 >= 3 else sr0 + 27, nrows, 30))
+            rows_1 = list(range(sr0 - 2 if sr0 >= 2 else sr0 + 28, nrows, 30))
+            all_r = rows_0 + rows_1
+            if not all_r:
+                continue
+            for c in range(0, max_c, 2):
+                all_empty = True
+                for r in all_r:
+                    if amap[r][c] != 0 or amap[r][c + 1] != 0:
+                        all_empty = False
+                        break
+                if all_empty:
+                    set_pal(all_r[0], c, 2)
+                    base = 0xC0
                 else:
-                    c += 2
-
-        # Pass H1: Actual Lethal Boiling Molten Lava Pits (r=24..25, Pal 3)
-        for c in range(0, max_c, 2):
-            if amap[25][c] in (0, 0x83, 0x84) and amap[25][c + 1] in (0, 0x83, 0x84):
-                amap[25][c] = 0x85; amap[25][c + 1] = 0x86
-                set_pal(25, c, 3)
-                wanted_pal[25][c] = 3; cell_src[25][c] = "b12:hell_lava"
-                wanted_pal[25][c + 1] = 3; cell_src[25][c + 1] = "b12:hell_lava"
-                if _h_2x2_empty(23, c):
-                    amap[24][c] = 0x83; amap[24][c + 1] = 0x84
-                    set_pal(23, c, 3)
-                    wanted_pal[24][c] = 3; cell_src[24][c] = "b12:hell_lava"
-                    wanted_pal[24][c + 1] = 3; cell_src[24][c + 1] = "b12:hell_lava"
-
-        # Pass H2: Scorched Black Volcanic Thorn Forest (NO lava in horizon!)
-        for c in range(0, max_c, 2):
-            if _h_2x2_empty(21, c):
-                _h_put2x2(21, c, (0xF2, 0xF3, 0xF4, 0xF5), 2, "b12:hell_thorn")
-            elif amap[21][c] == 0 and amap[21][c + 1] == 0 and _h_is_gnd(amap[22][c]) and _h_is_gnd(amap[22][c + 1]):
-                amap[21][c] = 0xF2; amap[21][c + 1] = 0xF3
-                set_pal(21, c, 1)
-                wanted_pal[21][c] = 1; cell_src[21][c] = "b12:hell_thorn"
-                wanted_pal[21][c + 1] = 1; cell_src[21][c + 1] = "b12:hell_thorn"
-
-            if _h_2x2_empty(19, c):
-                _h_put2x2(19, c, (0xF2, 0xF3, 0xF4, 0xF5), 2, "b12:hell_thorn")
-            elif amap[19][c] == 0 and amap[19][c + 1] == 0 and _h_is_gnd(amap[20][c]) and _h_is_gnd(amap[20][c + 1]):
-                amap[19][c] = 0xF2; amap[19][c + 1] = 0xF3
-                set_pal(19, c, 1)
-                wanted_pal[19][c] = 1; cell_src[19][c] = "b12:hell_thorn"
-                wanted_pal[19][c + 1] = 1; cell_src[19][c + 1] = "b12:hell_thorn"
-
-            if amap[17][c] == 0 and amap[17][c + 1] == 0 and _h_is_gnd(amap[18][c]) and _h_is_gnd(amap[18][c + 1]):
-                amap[17][c] = 0xF2; amap[17][c + 1] = 0xF3
-                set_pal(17, c, 1)
-                wanted_pal[17][c] = 1; cell_src[17][c] = "b12:hell_thorn"
-                wanted_pal[17][c + 1] = 1; cell_src[17][c + 1] = "b12:hell_thorn"
-
-            if _h_2x2_empty(15, c) and _h_is_gnd(amap[17][c]) and _h_is_gnd(amap[17][c + 1]):
-                _h_put2x2(15, c, (0xF2, 0xF3, 0xF4, 0xF5), 2, "b12:hell_thorn")
-
-        # Pass H3: Erupting Jagged Volcanoes (+ Smoke Plumes) & Burning Villages/Pagodas (Pal 1)
-        _h_ridge(19)
-        _h_ridge(17)
-        _h_ridge(15)
-
-        # Pass H4: Billowing 2-Row Dark Ash/Ember Clouds in Open High Sky (r=3..4, r=7..8, Pal 2)
-        for c in range(6, max_c - 6, 14):
-            cld_r = 7 if ((c >> 3) & 1) else 3
-            if _h_2x2_empty(cld_r, c) and _h_2x2_empty(cld_r, c + 2):
-                for dc, tv in enumerate((0xE3, 0xE4, 0xE4, 0xE5)):
-                    amap[cld_r][c + dc] = tv; wanted_pal[cld_r][c + dc] = 2; cell_src[cld_r][c + dc] = "b12:hell_cloud"
-                for dc, tv in enumerate((0xE6, 0xE7, 0xE7, 0xE8)):
-                    amap[cld_r + 1][c + dc] = tv; wanted_pal[cld_r + 1][c + dc] = 2; cell_src[cld_r + 1][c + dc] = "b12:hell_cloud"
-                set_pal(cld_r, c, 2)
-                set_pal(cld_r, c + 2, 2)
+                    base = 0xC4
+                for r in all_r:
+                    t = base | ((r & 1) << 1)
+                    if amap[r][c] == 0:
+                        amap[r][c] = t
+                        if all_empty:
+                            wanted_pal[r][c] = 2
+                            cell_src[r][c] = "b14:hell_grotto"
+                    if amap[r][c + 1] == 0:
+                        amap[r][c + 1] = t | 1
+                        if all_empty:
+                            wanted_pal[r][c + 1] = 2
+                            cell_src[r][c + 1] = "b14:hell_grotto"
 
     elif do_scenery and is_custom_theme and bank == 53 and nrows == 26:
         # Exact 1-to-1 mirror of adv_paint_para_horizon_b14() in src/adv_horizons_b14.c

@@ -223,7 +223,9 @@ void adv_load_stage_b2(unsigned char stage) {
        NT-A's whole table palette 3. */
     if (nrows <= 26) {
         for (c = 0; c < 64; c++) {
-            adv_attrs[c] = (adv_custom_chr & 2) ? 0x00 : (unsigned char)((adv_attrs[c] & 0xF0) | 0x0F);
+            adv_attrs[c] = (adv_custom_chr & 2)
+                ? ((adv_custom_chr & 8) ? (unsigned char)(adv_attrs[c] & 0xF0) : 0x00)
+                : (unsigned char)((adv_attrs[c] & 0xF0) | 0x0F);
         }
     }
 

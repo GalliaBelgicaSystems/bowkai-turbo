@@ -275,7 +275,8 @@ static void adv_switch_b9(void) {
         if (zp_sa == 2 && !(zp_py & 0x80)) continue;
         if (zp_sa == 3 && (zp_py & 0x80))  continue;
         zp_tmp = !zp_sa ? TILE_GATE_OPEN
-               : ((zp_sa == 1 && (zp_py & 0x80)) ? TILE_DRILL_SW_ON : TILE_EMPTY);
+               : ((zp_sa == 1 && (zp_py & 0x80)) ? TILE_DRILL_SW_ON
+                                                 : adv_empty_tile_rc((unsigned char)(((zp_py & 1) << 1) | (zp_px & 1))));
         zp_py &= 0x7F;
         arena_map[ADV_ROW_OFF(zp_py, adv.rows, adv.cols) + zp_px] = zp_tmp;
     }

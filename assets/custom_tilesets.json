@@ -6890,60 +6890,6 @@
           ]
         },
         {
-          "id": "ceiling_slope_l",
-          "name": "ceiling slope /",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 1,
-          "role": "slope_l",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              25
-            ],
-            [
-              1,
-              0,
-              26
-            ],
-            [
-              0,
-              1,
-              26
-            ]
-          ]
-        },
-        {
-          "id": "ceiling_slope_r",
-          "name": "ceiling slope \\",
-          "w": 2,
-          "h": 2,
-          "defaultPal": 1,
-          "role": "slope_r",
-          "parallax": false,
-          "coreTarget": null,
-          "cells": [
-            [
-              0,
-              0,
-              27
-            ],
-            [
-              1,
-              0,
-              25
-            ],
-            [
-              1,
-              1,
-              27
-            ]
-          ]
-        },
-        {
           "id": "floor_corner",
           "name": "floor corner",
           "w": 1,
@@ -8541,6 +8487,38 @@
               0,
               1,
               255
+            ]
+          ]
+        },
+        {
+          "id": "hell_grotto_wall",
+          "name": "Hell Grotto Wall (2x2)",
+          "w": 2,
+          "h": 2,
+          "defaultPal": 2,
+          "role": "decor",
+          "parallax": false,
+          "coreTarget": null,
+          "cells": [
+            [
+              0,
+              0,
+              192
+            ],
+            [
+              1,
+              0,
+              193
+            ],
+            [
+              0,
+              1,
+              194
+            ],
+            [
+              1,
+              1,
+              195
             ]
           ]
         }

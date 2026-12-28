@@ -102,8 +102,8 @@ def apply_jetblack_hud_font(bank: bytearray) -> None:
     """Convert Bank 52 HUD font (0x20..0x5A) and HUD icons (0x01..0x0A) to crisp
     2-row Jet-Black (0x0F) bar + pure white (0x30) text + slate-grey (0x10) bevels (Pal 0)."""
     bank[0x01 * 16 : 0x02 * 16] = parse_tile(["11111111"] * 8)
-    # 0x02 (TILE_DIVIDER): Jet-black bar with crisp 1px slate-grey bottom rule on row 7 (Sprite-0 split!)
-    bank[0x02 * 16 : 0x03 * 16] = parse_tile(["11111111"] * 7 + ["22222222"])
+    # 0x02 (TILE_DIVIDER): uniform jet-black bar (color 1 = 0x0F across Pal 0/1/2, non-zero for Sprite-0 hit!)
+    bank[0x02 * 16 : 0x03 * 16] = parse_tile(["11111111"] * 8)
     bank[0x04 * 16 : 0x05 * 16] = parse_tile([
         "11133111",
         "11333311",
@@ -840,6 +840,37 @@ def build_tiles() -> dict[int, bytes]:
     tiles[0xFE] = parse_tile(pag_top)
     tiles[0xFF] = parse_tile(pag_base)
 
+    # ------------------------------------------------------------------
+    # 0xC0..0xC7: Hell Grotto Wall 2x2 repeating cobblestone tiles
+    #   0xC0..0xC3: Full 4-color (Pal 2: 0=0x06, 1=0x0F, 2=0x07, 3=0x17)
+    #   0xC4..0xC7: Palette-safe 2-color twins (0=0x06, 1=0x0F only) for mixed attr blocks
+    # ------------------------------------------------------------------
+    grotto_16 = [
+        "..21111.3..21112",
+        ".2133..21..213.1",
+        "2133....11213..1",
+        "133.....21.1...2",
+        "13.....2211...22",
+        "1.....221331221.",
+        ".1222213.3..2112",
+        "..11113.....21.2",
+        "33.2113..33.113.",
+        "3..213..23..2121",
+        "..211...2...211.",
+        "211.12.22..22133",
+        "1.3..1221.11.13.",
+        "13...111.1..11..",
+        "12..212.1213.1.2",
+        ".2111221.13..221",
+    ]
+    for qr in range(2):
+        for qc in range(2):
+            sub4 = [grotto_16[qr * 8 + y][qc * 8 : (qc + 1) * 8] for y in range(8)]
+            sub2 = [row.replace("2", ".").replace("3", ".") for row in sub4]
+            idx = qr * 2 + qc
+            tiles[0xC0 + idx] = parse_tile(sub4)
+            tiles[0xC4 + idx] = parse_tile(sub2)
+
     return tiles
 
 
@@ -966,6 +997,11 @@ def main() -> None:
             "id": "hell_burning_pagoda", "name": "Burning Pagoda (1x2)", "w": 1, "h": 2, "defaultPal": 1,
             "role": "decor", "parallax": False, "coreTarget": None,
             "cells": [[0, 0, 0xFE], [0, 1, 0xFF]],
+        },
+        {
+            "id": "hell_grotto_wall", "name": "Hell Grotto Wall (2x2)", "w": 2, "h": 2, "defaultPal": 2,
+            "role": "decor", "parallax": False, "coreTarget": None,
+            "cells": [[0, 0, 0xC0], [1, 0, 0xC1], [0, 1, 0xC2], [1, 1, 0xC3]],
         },
     ]
     existing_ids = {e["id"] for e in hell_ts["elements"]}

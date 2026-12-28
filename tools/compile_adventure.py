@@ -800,7 +800,7 @@ def _emit_adv_overrides(ov_map, stages, z0_map):
         ("japan_simple",             ((1, 0, True), (1, 1, True), (2, 0, True)), True),
         ("japan_simple_spider",      ((2, 1, True),), True),
         ("japan_ice_biome",          ((3, 0, False), (3, 1, False), (4, 0, True), (4, 1, True), (5, 0, False), (5, 1, False)), False),
-        ("japan_hell_biome",         ((6, 0, True), (6, 1, True), (7, 0, True), (7, 1, True), (8, 0, False), (8, 1, False)), False),
+        ("japan_hell_biome",         ((6, 0, False), (6, 1, False), (7, 0, False), (7, 1, False), (8, 0, False), (8, 1, False)), False),
         ("japan_paradise_biome",     ((9, 0, False), (9, 1, False), (10, 0, False), (10, 1, False), (11, 0, False), (11, 1, False)), False),
     ):
         _bt = THEME_BY_ID.get(_theme_key) or THEME_BY_ID.get("japan_base_front_element")

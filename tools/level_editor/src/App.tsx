@@ -641,9 +641,59 @@ export const App: React.FC = () => {
 
   const moveSpawn = useCallback((slot: number, x: number, y: number) => {
     setArena((prev) => {
-      const spawns = prev.spawns.map((s, i) => (i === slot ? { ...s, x, y } : s));
+      const gCols = prev.rows[0]?.length ?? ARENA_COLS;
+      const gRows = prev.rows.length || ARENA_ROWS;
+      const minX = prev.mode === 'adventure' ? 1 : 0;
+      const cx = Math.max(minX, Math.min(gCols - 2, Math.round(x)));
+      const cy = Math.max(0, Math.min(gRows - 2, Math.round(y)));
+      const spawns =
+        slot < prev.spawns.length
+          ? prev.spawns.map((s, i) => (i === slot ? { ...s, x: cx, y: cy } : s))
+          : [...prev.spawns, { player: slot + 1, x: cx, y: cy }];
       return { ...prev, spawns };
     });
+    setIsDirty(true);
+  }, []);
+
+  const applyMoveCheckpoint = (prev: ArenaData, slot: 0 | 1, nesX: number, nesY: number): ArenaData => {
+    const gCols = prev.rows[0]?.length ?? ARENA_COLS;
+    const gRows = prev.rows.length || ARENA_ROWS;
+    const oldPt = slot === 0 ? prev.checkpoint : prev.checkpoint2;
+    const clearing = nesX <= 0;
+    const nx = clearing ? 0 : Math.max(16, Math.min((gCols - 3) * 8, Math.round(nesX)));
+    const ny = clearing ? 0 : Math.max(24, Math.min((gRows + ARENA_ROW_OFF) * 8 - 16, Math.round(nesY)));
+    const nextPt: [number, number] = [nx, ny];
+    let bgStamps = prev.bg_stamps;
+    // If a manual Torii / checkpoint stamp sits right on the old checkpoint, shift it in lockstep
+    if (!clearing && oldPt && oldPt[0] > 0 && bgStamps && bgStamps.length > 0) {
+      const oldCol = Math.floor(oldPt[0] / 8);
+      const oldRow = Math.floor((oldPt[1] - 24) / 8);
+      const dCol = Math.round((nx - oldPt[0]) / 8);
+      const dRow = Math.round((ny - oldPt[1]) / 8);
+      if (dCol !== 0 || dRow !== 0) {
+        bgStamps = bgStamps.map((st) => {
+          if (
+            (st.stamp === 'el:big_torii' || st.stamp === 'el:checkpoint_not_active') &&
+            Math.abs(st.x - oldCol) <= 4 &&
+            Math.abs(st.y - oldRow) <= 4
+          ) {
+            return {
+              ...st,
+              x: Math.max(0, Math.min(gCols - 1, st.x + dCol)),
+              y: Math.max(0, Math.min(gRows - 1, st.y + dRow)),
+            };
+          }
+          return st;
+        });
+      }
+    }
+    return slot === 0
+      ? { ...prev, checkpoint: nextPt, bg_stamps: bgStamps }
+      : { ...prev, checkpoint2: nextPt, bg_stamps: bgStamps };
+  };
+
+  const moveCheckpoint = useCallback((slot: 0 | 1, nesX: number, nesY: number) => {
+    setArena((prev) => applyMoveCheckpoint(prev, slot, nesX, nesY));
     setIsDirty(true);
   }, []);
 
@@ -1139,7 +1189,8 @@ export const App: React.FC = () => {
           setStatusMsg(`Hazard limit reached (${MAX_ADV_HAZARDS}/${MAX_ADV_HAZARDS}) — delete one first`);
           return;
         }
-        const hz = createAdvHazard(brush.kind, nesX, nesY, maxPx);
+        const maxPy = ((arena.rows.length || ARENA_ROWS) + ARENA_ROW_OFF) * 8 - 8;
+        const hz = createAdvHazard(brush.kind, nesX, nesY, maxPx, maxPy);
         pushHistoryImmediate((prev) => ({
           ...prev,
           adv_hazards: [...(prev.adv_hazards ?? []), hz],
@@ -1207,6 +1258,15 @@ export const App: React.FC = () => {
             if (hz.kind === 6) {
               // Geyser: minx stores plume height in tiles (3..6), preserve it!
               return { ...hz, x: nesX, y: nesY };
+            }
+            if (hz.kind === 3 || hz.kind === 5) {
+              const dy = nesY - hz.y;
+              const maxPy = (prev.rows.length + ARENA_ROW_OFF) * 8 - 8;
+              const defHalf = hz.kind === 5 ? 48 : 32;
+              const span = hz.maxx > hz.minx ? hz.maxx - hz.minx : defHalf * 2;
+              const miny = Math.max(24, Math.min(Math.max(24, maxPy - span), (hz.maxx > hz.minx ? hz.minx + dy : nesY - defHalf)));
+              const maxy = Math.min(maxPy, Math.max(miny + 8, miny + span));
+              return { ...hz, x: nesX, y: nesY, minx: miny, maxx: maxy };
             }
             const dx = nesX - hz.x;
             const span = hz.maxx > hz.minx ? hz.maxx - hz.minx : 64;
@@ -1293,6 +1353,13 @@ export const App: React.FC = () => {
         const hazards = arena.adv_hazards ?? [];
         for (let i = hazards.length - 1; i >= 0; i--) {
           const hz = hazards[i];
+          if (hz.kind === 4 || hz.kind === 5) {
+            if (nesX >= hz.x - 2 && nesX <= hz.x + 26 && nesY >= hz.y - 4 && nesY <= hz.y + 12) {
+              handleRemoveAdvHazard(i);
+              return true;
+            }
+            continue;
+          }
           const hx = hz.kind === 2 ? hz.minx : hz.x;
           const hy = hz.y;
           if (Math.abs(nesX - hx) <= 9 && Math.abs(nesY - hy) <= 9) {
@@ -1665,7 +1732,21 @@ export const App: React.FC = () => {
         setGroundSelection(null);
       } else if (k === 'b') setActiveTool('brush');
       else if (k === 'e') setActiveTool('eraser');
-      else if (k === 'r') setActiveTool('rect');
+      else if (k === 'r') {
+        const slopeOrder = ['el:upward_slope', 'el:downward_slope', 'el:ceiling_slope_l', 'el:ceiling_slope_r'];
+        const sIdx = activeLayer === 'background' ? slopeOrder.indexOf(selectedStampId) : -1;
+        if (sIdx >= 0) {
+          e.preventDefault();
+          const nextId = slopeOrder[(sIdx + 1) % slopeOrder.length];
+          const nextDef = getStampOrElement(nextId, getEffectiveTheme(arena));
+          if (nextDef) {
+            setSelectedStampId(nextId);
+            setSelectedStampPal(nextDef.defaultPal);
+          }
+        } else {
+          setActiveTool('rect');
+        }
+      }
       else if (k === 'g') setActiveTool('fill');
       else if (k === 'i') setActiveTool('eyedropper');
       else if (k === 'h') setActiveTool('ground');
@@ -1685,6 +1766,8 @@ export const App: React.FC = () => {
     activeTab,
     activeTool,
     activeLayer,
+    selectedStampId,
+    arena,
     editorMode,
     showEntities,
     hoverPos,
@@ -1939,7 +2022,16 @@ export const App: React.FC = () => {
             gridCols={gridCols}
             gridRows={gridRows}
             activeLayer={activeLayer}
-            onSelectLayer={setActiveLayer}
+            onSelectLayer={(layer) => {
+              setActiveLayer(layer);
+              if (layer === 'spawns' || layer === 'checkpoints') {
+                setShowEntities(true);
+                if (activeTool === 'select' || activeTool === 'eraser' || activeTool === 'eyedropper' || activeTool === 'ground') {
+                  setActiveTool('brush');
+                  setGroundSelection(null);
+                }
+              }
+            }}
             showEntities={showEntities}
             onToggleShowEntities={() => setShowEntities((v) => !v)}
             showBg={showBg}
@@ -1950,6 +2042,11 @@ export const App: React.FC = () => {
             advEnemyCount={(arena.adv_enemies ?? []).length}
             advHazardCount={(arena.adv_hazards ?? []).length}
             advPickupCount={(arena.adv_pickups ?? []).length}
+            advSpawnCoord={arena.spawns?.[0] ?? null}
+            advCheckpointCount={
+              (arena.checkpoint && arena.checkpoint[0] > 0 ? 1 : 0) +
+              (arena.checkpoint2 && arena.checkpoint2[0] > 0 ? 1 : 0)
+            }
             spawnCount={arena.spawns.length}
             powerupCount={arena.powerups.length}
             hazardCount={arena.hazards.length}
@@ -2044,6 +2141,10 @@ export const App: React.FC = () => {
             onRemoveBgStampAt={handleRemoveBgStampAt}
             onEraseCell={handleEraseCell}
             onMoveSpawn={moveSpawn}
+            onMoveCheckpoint={moveCheckpoint}
+            onSelectCheckpoint={(slot) => {
+              setSelectedSlot(slot);
+            }}
             onMovePowerup={movePowerup}
             onMoveHazard={moveHazard}
             onEraseEntityAt={handleEraseEntityAt}
@@ -2097,11 +2198,40 @@ export const App: React.FC = () => {
               pushHistoryImmediate((prev) => ({ ...prev, bg_stamps: [] }))
             }
             onUpdateSpawn={(idx, x, y) =>
-              pushHistoryImmediate((prev) => ({
-                ...prev,
-                spawns: prev.spawns.map((s, i) => (i === idx ? { ...s, x, y } : s)),
-              }))
+              pushHistoryImmediate((prev) => {
+                const gCols = prev.rows[0]?.length ?? ARENA_COLS;
+                const gRows = prev.rows.length || ARENA_ROWS;
+                const minX = prev.mode === 'adventure' ? 1 : 0;
+                const cx = Math.max(minX, Math.min(gCols - 2, Math.round(x)));
+                const cy = Math.max(0, Math.min(gRows - 2, Math.round(y)));
+                const spawns =
+                  idx < prev.spawns.length
+                    ? prev.spawns.map((s, i) => (i === idx ? { ...s, x: cx, y: cy } : s))
+                    : [...prev.spawns, { player: idx + 1, x: cx, y: cy }];
+                return { ...prev, spawns };
+              })
             }
+            onSelectSpawnLayer={() => {
+              setActiveLayer('spawns');
+              setSelectedSlot(0);
+              setShowEntities(true);
+              if (activeTool === 'select' || activeTool === 'eraser' || activeTool === 'eyedropper' || activeTool === 'ground') {
+                setActiveTool('brush');
+                setGroundSelection(null);
+              }
+            }}
+            onUpdateCheckpoint={(slot, x, y) =>
+              pushHistoryImmediate((prev) => applyMoveCheckpoint(prev, slot, x, y))
+            }
+            onSelectCheckpointLayer={(slot) => {
+              setActiveLayer('checkpoints');
+              setSelectedSlot(slot);
+              setShowEntities(true);
+              if (activeTool === 'select' || activeTool === 'eraser' || activeTool === 'eyedropper' || activeTool === 'ground') {
+                setActiveTool('brush');
+                setGroundSelection(null);
+              }
+            }}
             onUpdatePowerup={(idx, x, y) =>
               pushHistoryImmediate((prev) => ({
                 ...prev,

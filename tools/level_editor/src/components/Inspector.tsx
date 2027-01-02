@@ -36,7 +36,7 @@ interface InspectorProps {
   arena: ArenaData;
   validation: LocalValidation;
   arenaList: ArenaListItem[];
-  onUpdateMeta: (patch: Partial<Pick<ArenaData, 'id' | 'name' | 'theme' | 'sky' | 'auto_scenery'>>) => void;
+  onUpdateMeta: (patch: Partial<Pick<ArenaData, 'id' | 'name' | 'theme' | 'sky' | 'auto_scenery' | 'boss_col' | 'boss_floor_row'>>) => void;
   onRemoveBgStamp: (idx: number) => void;
   onCycleBgStampPal: (idx: number) => void;
   onClearBgStamps: () => void;
@@ -59,6 +59,9 @@ interface InspectorProps {
   onUpdateAdvHazard?: (idx: number, patch: Partial<AdvHazard>) => void;
   onUpdateAdvPickup?: (idx: number, patch: Partial<AdvPickup>) => void;
   onOpenAdvEntityPlacement?: () => void;
+  onSelectSpawnLayer?: () => void;
+  onUpdateCheckpoint?: (slot: 0 | 1, x: number, y: number) => void;
+  onSelectCheckpointLayer?: (slot: 0 | 1) => void;
 }
 
 export const Inspector: React.FC<InspectorProps> = ({
@@ -89,6 +92,9 @@ export const Inspector: React.FC<InspectorProps> = ({
   onUpdateAdvHazard,
   onUpdateAdvPickup,
   onOpenAdvEntityPlacement,
+  onSelectSpawnLayer,
+  onUpdateCheckpoint,
+  onSelectCheckpointLayer,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -134,9 +140,15 @@ export const Inspector: React.FC<InspectorProps> = ({
 
   const applyHazardPatrolSpan = (idx: number, hz: AdvHazard, halfSpan: number) => {
     if (!onUpdateAdvHazard) return;
-    const minx = Math.max(8, Math.round(hz.x - halfSpan));
-    const maxx = Math.min(maxStagePx, Math.max(minx + 8, Math.round(hz.x + halfSpan)));
-    onUpdateAdvHazard(idx, { minx, maxx });
+    if (hz.kind === 3 || hz.kind === 5) {
+      const miny = Math.max(minStagePy, Math.round(hz.y - halfSpan));
+      const maxy = Math.min(maxStagePy, Math.max(miny + 8, Math.round(hz.y + halfSpan)));
+      onUpdateAdvHazard(idx, { minx: miny, maxx: maxy });
+    } else {
+      const minx = Math.max(8, Math.round(hz.x - halfSpan));
+      const maxx = Math.min(maxStagePx, Math.max(minx + 8, Math.round(hz.x + halfSpan)));
+      onUpdateAdvHazard(idx, { minx, maxx });
+    }
   };
 
   return (
@@ -174,6 +186,82 @@ export const Inspector: React.FC<InspectorProps> = ({
 
         {isAdv ? (
           <>
+            {/* Player 1 Start Spawn Editor (Adventure Mode) */}
+            {(() => {
+              const sp = arena.spawns?.[0] ?? { player: 1, x: 3, y: Math.max(1, (arena.rows?.length ?? ARENA_ROWS) - 5) };
+              const gCols = arena.rows?.[0]?.length ?? ARENA_COLS;
+              const gRows = arena.rows?.length ?? ARENA_ROWS;
+              const snapToFloor = () => {
+                const rows = arena.rows ?? [];
+                const col = Math.max(1, Math.min(gCols - 2, sp.x));
+                const solidChars = new Set(['#', '%', '=', '|', 'C', 'I', '*', '-']);
+                // Scan downward from current spawn row (+1) to find nearest solid floor below
+                let floorRow = -1;
+                for (let r = Math.max(2, sp.y + 1); r < gRows; r++) {
+                  if (solidChars.has(rows[r]?.[col] ?? '.') && !solidChars.has(rows[r - 1]?.[col] ?? '.')) {
+                    floorRow = r;
+                    break;
+                  }
+                }
+                if (floorRow < 0) {
+                  for (let r = gRows - 1; r >= 2; r--) {
+                    if (solidChars.has(rows[r]?.[col] ?? '.') && !solidChars.has(rows[r - 1]?.[col] ?? '.')) {
+                      floorRow = r;
+                      break;
+                    }
+                  }
+                }
+                if (floorRow >= 2) onUpdateSpawn(0, col, Math.max(0, floorRow - 2));
+              };
+              return (
+                <section className="insp-section">
+                  <div className="row-between">
+                    <h4>🏹 Player 1 Spawn (Tile X, Y)</h4>
+                    {onSelectSpawnLayer && (
+                      <button
+                        className="btn-mini"
+                        onClick={onSelectSpawnLayer}
+                        title="Click or drag anywhere on the canvas to place Player 1 Spawn"
+                      >
+                        📍 Place
+                      </button>
+                    )}
+                  </div>
+                  <div className="coord-grid">
+                    <div className="coord-row">
+                      <span className="player-tag p1">Player 1</span>
+                      <input
+                        type="number"
+                        className="num-input"
+                        min={1}
+                        max={gCols - 2}
+                        value={sp.x}
+                        onChange={(e) => onUpdateSpawn(0, Number(e.target.value), sp.y)}
+                      />
+                      <input
+                        type="number"
+                        className="num-input"
+                        min={0}
+                        max={gRows - 2}
+                        value={sp.y}
+                        onChange={(e) => onUpdateSpawn(0, sp.x, Number(e.target.value))}
+                      />
+                      <button
+                        className="btn-mini"
+                        onClick={snapToFloor}
+                        title="Snap Player 1 feet flush onto the nearest solid floor below X,Y"
+                      >
+                        ⬇ Floor
+                      </button>
+                    </div>
+                  </div>
+                  <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
+                    Drag Bowkai directly in Select mode, or use the 🏹 Player 1 Spawn layer. Compiles directly into the ROM.
+                  </div>
+                </section>
+              );
+            })()}
+
             {/* Pinned Selected Entity Properties Editor (updates canvas patrol preview in real time) */}
             {selectedAdvTarget && (selectedEnemy || selectedHazard || selectedPickup) && (
               <section className="insp-section selected-entity-card">
@@ -450,6 +538,43 @@ export const Inspector: React.FC<InspectorProps> = ({
                                 maxx: 0,
                                 vx: 0,
                               });
+                            } else if (kind === 5) {
+                              const cx = hz.kind === 2 ? hz.minx : hz.x;
+                              const miny = Math.max(minStagePy, hz.y - 48);
+                              const maxy = Math.min(maxStagePy, Math.max(miny + 8, hz.y + 48));
+                              onUpdateAdvHazard(idx, {
+                                kind,
+                                label: 'V-Plat',
+                                x: cx,
+                                minx: miny,
+                                maxx: maxy,
+                                vx: hz.vx && Math.abs(hz.vx) <= 2 ? hz.vx : -1,
+                                tmr: 0,
+                              });
+                            } else if (kind === 4) {
+                              const cx = hz.kind === 2 ? hz.minx : hz.x;
+                              onUpdateAdvHazard(idx, {
+                                kind,
+                                label: 'H-Plat',
+                                x: cx,
+                                minx: Math.max(8, cx - 48),
+                                maxx: Math.min(maxStagePx, cx + 48),
+                                vx: hz.vx && Math.abs(hz.vx) <= 2 ? hz.vx : 1,
+                                tmr: 0,
+                              });
+                            } else if (kind === 3) {
+                              const cx = hz.kind === 2 ? hz.minx : hz.x;
+                              const miny = Math.max(minStagePy, hz.y - 32);
+                              const maxy = Math.min(maxStagePy, Math.max(miny + 8, hz.y + 32));
+                              onUpdateAdvHazard(idx, {
+                                kind,
+                                label: ADV_HAZARD_LABELS[kind] ?? 'V-Saw',
+                                x: cx,
+                                minx: miny,
+                                maxx: maxy,
+                                vx: hz.vx || 1,
+                                tmr: hz.tmr ?? 0,
+                              });
                             } else {
                               const cx = hz.kind === 2 ? hz.minx : hz.x;
                               onUpdateAdvHazard(idx, {
@@ -458,7 +583,8 @@ export const Inspector: React.FC<InspectorProps> = ({
                                 x: cx,
                                 minx: Math.max(8, cx - 32),
                                 maxx: Math.min(maxStagePx, cx + 32),
-                                vx: 1,
+                                vx: hz.vx || 1,
+                                tmr: hz.tmr ?? 0,
                               });
                             }
                           }}
@@ -533,41 +659,205 @@ export const Inspector: React.FC<InspectorProps> = ({
                         </div>
                       )}
 
-                      {hz.kind !== 2 && hz.kind !== 6 && (
-                        <>
-                          <div className="haz-fields">
-                            <label>
-                              MinX
-                              <input
-                                type="number"
-                                className="num-input"
-                                value={hz.minx}
-                                onChange={(e) => onUpdateAdvHazard(idx, { minx: Number(e.target.value) })}
-                              />
-                            </label>
-                            <label>
-                              MaxX
-                              <input
-                                type="number"
-                                className="num-input"
-                                value={hz.maxx}
-                                onChange={(e) => onUpdateAdvHazard(idx, { maxx: Number(e.target.value) })}
-                              />
-                            </label>
-                          </div>
-                          <div className="patrol-preset-row">
-                            <button className="btn-mini" onClick={() => applyHazardPatrolSpan(idx, hz, 24)}>±24</button>
-                            <button className="btn-mini" onClick={() => applyHazardPatrolSpan(idx, hz, 48)}>±48</button>
-                            <button className="btn-mini" onClick={() => applyHazardPatrolSpan(idx, hz, 80)}>±80</button>
-                            <button
-                              className="btn-mini"
-                              onClick={() => applyHazardPatrolSpan(idx, hz, Math.max(16, Math.round(curSpan / 2)))}
-                            >
-                              Center
-                            </button>
-                          </div>
-                        </>
-                      )}
+                      {hz.kind !== 2 && hz.kind !== 6 && (() => {
+                        const isVert = hz.kind === 3 || hz.kind === 5;
+                        const isSaw = hz.kind === 1 || hz.kind === 3;
+                        const isPlat = hz.kind === 4 || hz.kind === 5;
+                        const curVx = hz.vx || (hz.kind === 5 ? -1 : 1);
+                        const dirSign = curVx < 0 ? -1 : 1;
+                        const spd = Math.max(1, Math.min(isPlat ? 3 : 6, Math.abs(curVx)));
+                        const tmr = Math.max(0, Math.min(255, Math.round(hz.tmr ?? 0)));
+                        const isOneWay = isSaw && tmr >= 1;
+                        const waitTicks = isOneWay ? tmr - 1 : 0;
+                        const waitSec = waitTicks / 30;
+                        return (
+                          <>
+                            {isPlat && (
+                              <>
+                                <div className="field">
+                                  <span>Initial Direction</span>
+                                  <div className="dir-toggle-row">
+                                    <button
+                                      className={`btn-mini ${dirSign < 0 ? 'active' : ''}`}
+                                      onClick={() => onUpdateAdvHazard(idx, { vx: -spd })}
+                                    >
+                                      {isVert ? '↑ Start Up' : '← Start Left'}
+                                    </button>
+                                    <button
+                                      className={`btn-mini ${dirSign > 0 ? 'active' : ''}`}
+                                      onClick={() => onUpdateAdvHazard(idx, { vx: spd })}
+                                    >
+                                      {isVert ? '↓ Start Down' : '→ Start Right'}
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <div className="field">
+                                  <span>Platform Speed: {spd}x ({spd} px/frame)</span>
+                                  <div className="patrol-preset-row">
+                                    {[1, 2].map((s) => (
+                                      <button
+                                        key={s}
+                                        className={`btn-mini ${spd === s ? 'active' : ''}`}
+                                        onClick={() => onUpdateAdvHazard(idx, { vx: dirSign * s })}
+                                      >
+                                        {s === 1 ? '1x Normal' : '2x Fast'}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              </>
+                            )}
+                            {isSaw && (
+                              <>
+                                <div className="field">
+                                  <span>Saw Mode</span>
+                                  <div className="dir-toggle-row">
+                                    <button
+                                      className={`btn-mini ${!isOneWay ? 'active' : ''}`}
+                                      onClick={() => onUpdateAdvHazard(idx, { tmr: 0 })}
+                                      title="Bounces back and forth between Min and Max"
+                                    >
+                                      {isVert ? '↕ 2-Way Patrol' : '⇄ 2-Way Patrol'}
+                                    </button>
+                                    <button
+                                      className={`btn-mini ${isOneWay ? 'active' : ''}`}
+                                      onClick={() => {
+                                        const startCoord = dirSign < 0 ? hz.maxx : hz.minx;
+                                        onUpdateAdvHazard(idx, {
+                                          tmr: tmr >= 1 ? tmr : 31,
+                                          ...(hz.maxx > hz.minx
+                                            ? (isVert ? { y: startCoord } : { x: startCoord })
+                                            : {}),
+                                        });
+                                      }}
+                                      title="Travels one direction, disappears at end, then respawns at start"
+                                    >
+                                      {isVert ? (dirSign < 0 ? '↑ 1-Way Loop' : '↓ 1-Way Loop') : (dirSign < 0 ? '← 1-Way Loop' : '→ 1-Way Loop')}
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <div className="field">
+                                  <span>Travel Direction</span>
+                                  <div className="dir-toggle-row">
+                                    <button
+                                      className={`btn-mini ${dirSign < 0 ? 'active' : ''}`}
+                                      onClick={() =>
+                                        onUpdateAdvHazard(idx, {
+                                          vx: -spd,
+                                          ...(isOneWay && hz.maxx > hz.minx
+                                            ? (isVert ? { y: hz.maxx } : { x: hz.maxx })
+                                            : {}),
+                                        })
+                                      }
+                                    >
+                                      {isVert ? '↑ Bottom → Top' : '← Right → Left'}
+                                    </button>
+                                    <button
+                                      className={`btn-mini ${dirSign > 0 ? 'active' : ''}`}
+                                      onClick={() =>
+                                        onUpdateAdvHazard(idx, {
+                                          vx: spd,
+                                          ...(isOneWay && hz.maxx > hz.minx
+                                            ? (isVert ? { y: hz.minx } : { x: hz.minx })
+                                            : {}),
+                                        })
+                                      }
+                                    >
+                                      {isVert ? '↓ Top → Bottom' : '→ Left → Right'}
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <div className="field">
+                                  <span>Travel Speed: {spd}x ({spd} px/frame)</span>
+                                  <div className="patrol-preset-row">
+                                    {[1, 2, 3, 4].map((s) => (
+                                      <button
+                                        key={s}
+                                        className={`btn-mini ${spd === s ? 'active' : ''}`}
+                                        onClick={() => onUpdateAdvHazard(idx, { vx: dirSign * s })}
+                                      >
+                                        {s === 1 ? '1x Slow' : s === 2 ? '2x Med' : s === 3 ? '3x Fast' : '4x Turbo'}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                {isOneWay && (
+                                  <div className="field">
+                                    <span>
+                                      Respawn Delay: {waitSec.toFixed(1)}s ({waitTicks} ticks)
+                                    </span>
+                                    <input
+                                      type="range"
+                                      min={1}
+                                      max={181}
+                                      step={5}
+                                      value={Math.min(181, tmr)}
+                                      onChange={(e) => onUpdateAdvHazard(idx, { tmr: Math.max(1, Number(e.target.value)) })}
+                                    />
+                                    <div className="patrol-preset-row">
+                                      {[
+                                        { lbl: '0s', v: 1 },
+                                        { lbl: '0.5s', v: 16 },
+                                        { lbl: '1.0s', v: 31 },
+                                        { lbl: '1.5s', v: 46 },
+                                        { lbl: '2.0s', v: 61 },
+                                        { lbl: '3.0s', v: 91 },
+                                      ].map((p) => (
+                                        <button
+                                          key={p.v}
+                                          className={`btn-mini ${tmr === p.v ? 'active' : ''}`}
+                                          onClick={() => onUpdateAdvHazard(idx, { tmr: p.v })}
+                                        >
+                                          {p.lbl}
+                                        </button>
+                                      ))}
+                                    </div>
+                                    <div className="muted" style={{ fontSize: 10 }}>
+                                      Disappears at the end, waits {waitSec.toFixed(1)}s, then restarts from the {isVert ? (dirSign < 0 ? 'bottom' : 'top') : (dirSign < 0 ? 'right' : 'left')}.
+                                    </div>
+                                  </div>
+                                )}
+                              </>
+                            )}
+
+                            <div className="haz-fields">
+                              <label>
+                                {isVert ? 'MinY' : 'MinX'}
+                                <input
+                                  type="number"
+                                  className="num-input"
+                                  value={hz.minx}
+                                  onChange={(e) => onUpdateAdvHazard(idx, { minx: Number(e.target.value) })}
+                                />
+                              </label>
+                              <label>
+                                {isVert ? 'MaxY' : 'MaxX'}
+                                <input
+                                  type="number"
+                                  className="num-input"
+                                  value={hz.maxx}
+                                  onChange={(e) => onUpdateAdvHazard(idx, { maxx: Number(e.target.value) })}
+                                />
+                              </label>
+                            </div>
+                            <div className="patrol-preset-row">
+                              <button className="btn-mini" onClick={() => applyHazardPatrolSpan(idx, hz, 24)}>±24</button>
+                              <button className="btn-mini" onClick={() => applyHazardPatrolSpan(idx, hz, 48)}>±48</button>
+                              <button className="btn-mini" onClick={() => applyHazardPatrolSpan(idx, hz, 80)}>±80</button>
+                              <button
+                                className="btn-mini"
+                                onClick={() => applyHazardPatrolSpan(idx, hz, Math.max(16, Math.round(curSpan / 2)))}
+                              >
+                                Center
+                              </button>
+                            </div>
+                          </>
+                        );
+                      })()}
                     </div>
                   );
                 })()}
@@ -647,22 +937,155 @@ export const Inspector: React.FC<InspectorProps> = ({
                   ({gridRows > 26 ? 'tall' : 'flat'})
                 </div>
                 {!arena.has_portal && (
-                  <div>
-                    <span className="muted">Boss:</span> <strong>{arena.boss_name ?? 'Boss'}</strong> (col{' '}
-                    {arena.boss_col ?? 0})
-                  </div>
-                )}
-                {arena.checkpoint && arena.checkpoint[0] > 0 && (
-                  <div>
-                    <span className="muted">CHK1:</span> ({arena.checkpoint[0]}, {arena.checkpoint[1]})
-                    {arena.checkpoint2 && arena.checkpoint2[0] > 0
-                      ? ` · CHK2: (${arena.checkpoint2[0]}, ${arena.checkpoint2[1]})`
-                      : ''}
+                  <div style={{ marginTop: 4, paddingTop: 4, borderTop: '1px solid #2b3240' }}>
+                    <div>
+                      <span className="muted">Boss:</span> <strong>{arena.boss_name ?? 'Boss'}</strong>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11 }}>
+                        <span className="muted">Col</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={Math.max(0, gridCols - 32)}
+                          value={arena.boss_col ?? 0}
+                          style={{ width: 50, padding: '2px 4px', fontSize: 11 }}
+                          onChange={(e) =>
+                            onUpdateMeta({
+                              boss_col: Math.max(0, Math.min(Math.max(0, gridCols - 32), Number(e.target.value) || 0)),
+                            })
+                          }
+                        />
+                      </label>
+                      {gridRows > 26 && (
+                        <>
+                          <label
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11 }}
+                            title="Exact floor row of tall boss chamber (0 = auto-detect)"
+                          >
+                            <span className="muted">Floor Row</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={gridRows - 2}
+                              value={arena.boss_floor_row ?? 0}
+                              style={{ width: 50, padding: '2px 4px', fontSize: 11 }}
+                              onChange={(e) =>
+                                onUpdateMeta({
+                                  boss_floor_row: Math.max(0, Math.min(gridRows - 2, Number(e.target.value) || 0)),
+                                })
+                              }
+                            />
+                          </label>
+                          <button
+                            className={`btn btn-sm ${(arena.boss_floor_row ?? 0) === 0 ? 'active' : ''}`}
+                            style={{ padding: '2px 5px', fontSize: 10 }}
+                            onClick={() => onUpdateMeta({ boss_floor_row: 0 })}
+                            title="Auto-detect boss floor row"
+                          >
+                            Auto
+                          </button>
+                          <button
+                            className={`btn btn-sm ${(arena.boss_floor_row ?? 0) === gridRows - 5 ? 'active' : ''}`}
+                            style={{ padding: '2px 5px', fontSize: 10 }}
+                            onClick={() => onUpdateMeta({ boss_floor_row: gridRows - 5 })}
+                            title={`Lock boss floor to bottom-right (row ${gridRows - 5})`}
+                          >
+                            Bottom ({gridRows - 5})
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 )}
                 <div>
                   <span className="muted">Theme:</span> {themeDef.name}
                 </div>
+              </div>
+
+              {/* Editable Checkpoints / Torii Gates */}
+              <div style={{ marginTop: 8, paddingTop: 6, borderTop: '1px solid #2b3240' }}>
+                <div className="muted" style={{ fontSize: 11, fontWeight: 700, marginBottom: 4 }}>
+                  ⛩️ Checkpoints / Torii Gates (drag on canvas or edit X/Y)
+                </div>
+                {([0, 1] as const).map((slot) => {
+                  const pt = slot === 0 ? arena.checkpoint : arena.checkpoint2;
+                  const active = Boolean(pt && pt[0] > 0);
+                  const cx = pt ? pt[0] : 0;
+                  const cy = pt ? pt[1] : 0;
+                  return (
+                    <div
+                      key={slot}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        marginBottom: 4,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <span style={{ fontSize: 11, fontWeight: 600, minWidth: 42, color: active ? '#4ade80' : '#8b949e' }}>
+                        CHK {slot + 1}
+                      </span>
+                      {active ? (
+                        <>
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 11 }}>
+                            <span className="muted">X</span>
+                            <input
+                              type="number"
+                              step={8}
+                              min={16}
+                              max={(gridCols - 3) * 8}
+                              value={cx}
+                              style={{ width: 54, padding: '2px 4px', fontSize: 11 }}
+                              onChange={(e) => onUpdateCheckpoint?.(slot, Number(e.target.value) || 16, cy)}
+                            />
+                          </label>
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 11 }}>
+                            <span className="muted">Y</span>
+                            <input
+                              type="number"
+                              step={8}
+                              min={24}
+                              max={(gridRows + ARENA_ROW_OFF) * 8 - 16}
+                              value={cy}
+                              style={{ width: 54, padding: '2px 4px', fontSize: 11 }}
+                              onChange={(e) => onUpdateCheckpoint?.(slot, cx, Number(e.target.value) || 24)}
+                            />
+                          </label>
+                          <button
+                            className="btn btn-sm"
+                            style={{ padding: '2px 6px', fontSize: 11 }}
+                            onClick={() => onSelectCheckpointLayer?.(slot)}
+                            title={`Click anywhere on canvas to move Checkpoint ${slot + 1} & Torii gate`}
+                          >
+                            📍
+                          </button>
+                          <button
+                            className="btn btn-sm"
+                            style={{ padding: '2px 6px', fontSize: 11, color: '#f85149' }}
+                            onClick={() => onUpdateCheckpoint?.(slot, 0, 0)}
+                            title={`Remove Checkpoint ${slot + 1}`}
+                          >
+                            ✕
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <span className="muted" style={{ fontSize: 11 }}>None</span>
+                          <button
+                            className="btn btn-sm"
+                            style={{ padding: '2px 6px', fontSize: 11 }}
+                            onClick={() => onSelectCheckpointLayer?.(slot)}
+                            title={`Click on canvas to place Checkpoint ${slot + 1} / Torii Gate`}
+                          >
+                            + Place on Canvas
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
               <div className="muted" style={{ marginTop: 6 }}>
                 Paint terrain tiles and click <strong>Save</strong> to write{' '}

@@ -2,7 +2,7 @@
 #ifndef ADVENTURE_LEVELS_H
 #define ADVENTURE_LEVELS_H
 
-static const unsigned char adv_stage_cols[12] = { 248, 232, 232, 128, 252, 128, 252, 252, 96, 96, 96, 96 };
+static const unsigned char adv_stage_cols[12] = { 248, 232, 232, 128, 96, 96, 252, 252, 96, 96, 96, 96 };
 static const unsigned char adv_has_zone0[12] = { 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
 
 #endif /* ADVENTURE_LEVELS_H */

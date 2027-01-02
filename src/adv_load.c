@@ -1,5 +1,4 @@
 #include "game.h"
-#include "adv_col_lut.h"
 
 /* Bank 2: Adventure Mode Stage Loader, Attr Precompute & Initial VRAM Draw */
 
@@ -41,10 +40,10 @@ static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
     { BOSS_TSUCHIGUMO, 8,  104, 72,  -1, 1, 44, 0 },
     /* Stage 4 (Demon Spire, desert ruins): Tamamo-no-Mae 9-tailed fox (48x48) */
     { BOSS_TAMAMO,     10, 168, 152, -2, 0, 35, BOSS_F_GND | BOSS_F_YFLOOR },
-    /* Stage 5 (Frost Temple, snow & ice): Yuki-Onna floating bullet-hell ice spirit (48x48) */
-    { BOSS_YUKIONNA,   10, 160, 72,  -1, 1, 44, 0 },
-    /* Stage 6 (Sky Shrine, celestial clouds): Raijin Thunder God (48x48) */
-    { BOSS_RAIJIN,     10, 160, 52,  -2, 0, 38, BOSS_F_YFLOOR },
+    /* Stage 5 (Frost Temple, snow & ice): Kamaitachi Twin Sickle-Weasels (48x48) */
+    { BOSS_KAMAITACHI, 10, 160, 152, -2, 0, 30, BOSS_F_GND | BOSS_F_YFLOOR },
+    /* Stage 6 (Sky Shrine, celestial clouds): Yuki-Onna floating bullet-hell ice spirit (48x48) */
+    { BOSS_YUKIONNA,   12, 112, 34,  -1, 1, 32, BOSS_F_YFLOOR },
     /* Stage 7 (Tiger Lair): Gashadokuro full-height Kraid-style giant skeleton */
     { BOSS_GASHADOKURO, 12, 160, 48,   0, 0, 18, 0 },
     /* Stage 8 (Crimson Keep): Yamata-no-Orochi full-screen 8-headed hydra in BG */
@@ -53,8 +52,8 @@ static const AdvBossDef adv_boss_tbl[ADV_STAGE_COUNT] = {
     { BOSS_NUREONNA,   12, 164, 72,   0, 0, 28, BOSS_F_YFLOOR },
     /* Stage 10 (Ember Dunes, volcanic cavern): Ushi-oni Armored Ox-Spider (48x48) */
     { BOSS_USHIONI,    12, 168, 152, -1, 0, 36, BOSS_F_GND | BOSS_F_YFLOOR },
-    /* Stage 11 (Winter Palace, snow & ice): Kamaitachi Twin Sickle-Weasels (48x48) */
-    { BOSS_KAMAITACHI, 12, 160, 152, -2, 0, 30, BOSS_F_GND | BOSS_F_YFLOOR },
+    /* Stage 11 (Cloud Palace, paradise clouds): Raijin Thunder God (48x48) */
+    { BOSS_RAIJIN,     12, 160, 52,  -2, 0, 38, BOSS_F_YFLOOR },
     /* Stage 12 (Sky Ascent, summit finale): Otakemaru Demon Emperor (48x48 Final Boss!) */
     { BOSS_OTAKEMARU,  14, 152, 48,  -2, 0, 30, BOSS_F_YFLOOR }
 };
@@ -71,12 +70,7 @@ static unsigned int adv_row_off_b2(unsigned char r) {
     return (unsigned int)r << 6;
 }
 
-static unsigned char adv_tile_solid_b2(unsigned char t) {
-    if (t == TILE_CRUMBLE || t == TILE_ICE) return 1;
-    if (adv_custom_chr && t >= 0x60 && t < adv_rbounds[0]) return 1;
-    if ((t & 0xF0) != 0x10) return 0;
-    return adv_col_lut_class[t & 0x0F] >= COL_SOLID;
-}
+#define adv_tile_solid_b2(t) (adv_tile_col_fast((t)) >= COL_SOLID)
 
 /* Snap the camera to the player (used at spawn and pit respawn). Tall stages
    keep cam_y on the tile grid inside [ARENA_Y_TOP, rows*8-216] so the 30-row
@@ -96,14 +90,6 @@ static void adv_snap_cam_b2(void) {
     adv.cam_y &= ~7;
     p_px[0] = (adv.px >= adv.cam_x) ? (unsigned char)(adv.px - adv.cam_x) : 255;
     p_py[0] = (adv.py >= adv.cam_y) ? (unsigned char)(adv.py - adv.cam_y) : 255;
-}
-
-static unsigned char adv_tile_at_sr(unsigned char sr, unsigned char c) {
-    if (sr < ARENA_ROW_OFF) return TILE_EMPTY;
-    if (sr == 29) {
-        return arena_map[(25U << 8) + c];
-    }
-    return arena_map[((unsigned int)(sr - ARENA_ROW_OFF) << 8) + c];
 }
 
 static void set_chr0_b2(unsigned char b) {
@@ -164,11 +150,9 @@ void adv_load_stage_b2(unsigned char stage) {
             }
         }
     }
-    /* Arena floor: solid-top in column boss_col+4 (drives the lock band, the
-       Tengu altitude band and boss-arrow drops). Flat stages scan up from the
-       bottom (the arena sits on the ground line); tall stages scan down from
-       the top, because the arena is the summit the player climbed to. */
-    {
+    /* Arena floor: use explicit boss_floor_row from JSON override if set (>0),
+       otherwise auto-detect solid-top in column boss_col+2/+4. */
+    if (!adv.boss_floor_y) {
         unsigned char bc = (adv.boss_col + ((ncols <= 32) ? 8 : ((nrows > 26) ? 2 : 4)) < ncols) ?
             (unsigned char)(adv.boss_col + ((ncols <= 32) ? 8 : ((nrows > 26) ? 2 : 4))) : (unsigned char)(ncols - 1);
         signed char r;
@@ -256,14 +240,17 @@ void adv_load_stage_b2(unsigned char stage) {
         if (!adv.has_portal && nrows <= 26 && adv.cam_x >= adv.boss_cam_x) adv.cam_x = adv.boss_cam_x - 8;
         adv.chk_hit = (adv.chk2_x > 0 && adv_cp_x == adv.chk2_x && adv_cp_y == adv.chk2_y) ? 3 : 1;
     } else {
-        adv.px = 24;
-        adv.py = (nrows > 26) ? (unsigned int)(24 + ((unsigned int)(nrows - 26) << 3) - 14) : 186;
-        if (nrows > 26 || adv_custom_chr) {
-            for (c = (nrows > 26) ? 2 : 0; c < nrows; c++) {
-                if (adv_tile_solid_b2(arena_map[adv_row_off_b2(c) + 3]) &&
-                    (c == 0 || !adv_tile_solid_b2(arena_map[adv_row_off_b2((unsigned char)(c - 1)) + 3]))) {
-                    adv.py = (unsigned int)ARENA_Y_TOP + ((unsigned int)c << 3) - PLR_H;
-                    break;
+        if (!adv.px) {
+            adv.px = 24;
+            adv.py = (nrows > 26) ? (unsigned int)(24 + ((unsigned int)(nrows - 26) << 3) - 14) : 186;
+            if (nrows > 26 || adv_custom_chr) {
+                unsigned char lo = (nrows > 26) ? 2 : 1;
+                for (c = (unsigned char)(nrows - 1); c >= lo; c--) {
+                    if (adv_tile_solid_b2(arena_map[adv_row_off_b2(c) + 3]) &&
+                        !adv_tile_solid_b2(arena_map[adv_row_off_b2((unsigned char)(c - 1)) + 3])) {
+                        adv.py = (unsigned int)ARENA_Y_TOP + ((unsigned int)c << 3) - PLR_H;
+                        break;
+                    }
                 }
             }
         }
@@ -302,15 +289,8 @@ void adv_load_stage_b2(unsigned char stage) {
     adv_br_pend = 0;
     pup_msg_tmr = 0;
 
-    for (c = 0; c < MAX_ADV_ENEMIES; c++) {
-        if (adv_boss_rush || (adv.chk_hit && (adv.en_x[c] + 16 < adv_cp_x))) {
-            adv.en_type[c] = EN_NONE;
-        }
-        if (c < MAX_ADV_HAZARDS) {
-            if (adv_boss_rush) adv.ah_active[c] = 0;
-            fb_tick[c] = 0;
-        }
-    }
+    /* Initial camera-window entity stream (clears dead/got masks, populates starting window) */
+    adv_decode_rle_fixed(1, 0xFF);
 
     /* Map PT1 bank 13 (Wanyudo + Flying Tengu) during level traversal, or the stage's Boss PT1
        bank immediately in Boss Rush. Map PT0 bank 14 (generic Japanese tileset) on Japanese
@@ -348,7 +328,7 @@ void adv_load_stage_b2(unsigned char stage) {
             }
         }
         set_chr0_b2(c);
-        if (adv_custom_chr && adv.rows <= 26) {
+        if (adv_custom_chr && (adv.rows <= 26 || adv.has_portal)) {
             if (!adv_boss_rush || adv.has_portal) {
                 *(volatile unsigned char *)0x8000 = 5;
                 *(volatile unsigned char *)0x8001 = 252;
@@ -357,6 +337,7 @@ void adv_load_stage_b2(unsigned char stage) {
                 *(volatile unsigned char *)0x8001 = 253;
             }
         }
+        bank_call_b9(7);
     }
 
     if (!adv.has_portal) {
@@ -384,33 +365,28 @@ void adv_load_stage_b2(unsigned char stage) {
 }
 
 static void adv_write_vram_cols(unsigned char c_start, unsigned char count) {
-    unsigned char i, r, nt, nc;
     unsigned int base;
-    unsigned char col_buf[27];
-
-    for (i = 0; i < count; i++) {
-        unsigned char c = c_start + i;
-        if (c >= adv.cols) break;
-        nt = (c & 32) ? 1 : 0;
-        nc = c & 31;
-        base = nt ? NAMETABLE_B : NAMETABLE_A;
-        for (r = 0; r < ARENA_ROWS; r++) {
-            col_buf[r] = arena_map[((unsigned int)r << 8) + c];
+    for (zp_i = 0; zp_i < count; zp_i++) {
+        zp_px = (unsigned char)(c_start + zp_i);
+        if (zp_px >= adv.cols) break;
+        zp_py = (zp_px & 32) ? 1 : 0;
+        zp_sx = (unsigned char)(zp_px & 31);
+        base = zp_py ? NAMETABLE_B : NAMETABLE_A;
+        for (zp_sy = 0; zp_sy < ARENA_ROWS; zp_sy++) {
+            vram_buf[zp_sy] = arena_map[((unsigned int)zp_sy << 8) + zp_px];
         }
-        col_buf[26] = adv_tile_at_sr(29, c);
+        vram_buf[26] = arena_map[(25U << 8) + zp_px];
         vram_inc(1);
-        vram_adr(base + (3 << 5) + nc);
-        vram_write(col_buf, 27);
+        vram_adr(base + (3 << 5) + zp_sx);
+        vram_write(vram_buf, 27);
         vram_inc(0);
 
-        if ((c & 3) == 3 || i == count - 1) {
-            unsigned char acol = nc >> 2;
-            unsigned char gcol = c >> 2;
-            unsigned int aadr = (nt ? 0x27C0 : 0x23C0) + acol;
-            unsigned char ar;
-            for (ar = 0; ar < 8; ar++) {
-                vram_adr(aadr + ((unsigned int)ar << 3));
-                vram_put(adv_attrs[((unsigned int)ar << 6) + gcol]);
+        if ((zp_px & 3) == 3 || zp_i == (unsigned char)(count - 1)) {
+            base = (zp_py ? 0x27C0 : 0x23C0) + (zp_sx >> 2);
+            zp_st = (unsigned char)(zp_px >> 2);
+            for (zp_sy = 0; zp_sy < 8; zp_sy++) {
+                vram_adr(base + ((unsigned int)zp_sy << 3));
+                vram_put(adv_attrs[((unsigned int)zp_sy << 6) + zp_st]);
             }
         }
         audio_pump_fixed();
@@ -422,13 +398,14 @@ static void adv_write_vram_cols(unsigned char c_start, unsigned char count) {
    is drawn; a 32-row fill would write tile bytes into NT rows 30-31 and
    stomp the attributes, and could overwrite the two visible top rows. */
 static void adv_draw_init_tall_b2(void) {
-    unsigned char c, w, R;
-    unsigned char c0 = (unsigned char)(adv.cam_x >> 3);
-    unsigned char r0 = (adv.cam_y >= ARENA_Y_TOP) ? (unsigned char)((adv.cam_y - ARENA_Y_TOP) >> 3) : 0;
-    unsigned char ncols = 34;
-    if ((unsigned int)r0 + 30 > adv.rows) {
-        r0 = (adv.rows <= 30) ? 0 : (unsigned char)(adv.rows - 30);
+    unsigned int ro;
+    zp_px = (unsigned char)(adv.cam_x >> 3); /* c0 */
+    zp_py = (adv.cam_y >= ARENA_Y_TOP) ? (unsigned char)((adv.cam_y - ARENA_Y_TOP) >> 3) : 0; /* r0 */
+    if ((unsigned char)(zp_py + 30) > adv.rows) {
+        zp_py = (adv.rows <= 30) ? 0 : (unsigned char)(adv.rows - 30);
     }
+    adv.last_cam_col = zp_px;
+    adv.last_cam_row = zp_py;
     vram_adr(NAMETABLE_A);
     vram_fill(TILE_EMPTY, 480);
     audio_pump_fixed();
@@ -439,16 +416,16 @@ static void adv_draw_init_tall_b2(void) {
     audio_pump_fixed();
     vram_fill(TILE_EMPTY, 480);
     audio_pump_fixed();
+    zp_sa = (unsigned char)(zp_px + 34);
+    if (zp_sa > adv.cols) zp_sa = adv.cols;
     if (adv.cols > 64) {
-        for (c = (unsigned char)(c0 & 0xFC); (unsigned int)c < (unsigned int)c0 + ncols && c < adv.cols; c += 4) {
-            unsigned char nc = c & 63;
-            unsigned char acol = (nc & 31) >> 2;
-            unsigned int aadr = ((nc & 32) ? 0x27C0 : 0x23C0) + acol;
-            unsigned char ar;
+        for (zp_i = (unsigned char)(zp_px & 0xFC); zp_i < zp_sa; zp_i = (unsigned char)(zp_i + 4)) {
+            zp_sx = (unsigned char)(zp_i & 63);
+            ro = ((zp_sx & 32) ? 0x27C0 : 0x23C0) + ((zp_sx & 31) >> 2);
             audio_pump_fixed();
-            for (ar = 0; ar < 8; ar++) {
-                vram_adr(aadr + ((unsigned int)ar << 3));
-                vram_put(adv_attrs[((unsigned int)ar << 6) + (c >> 2)]);
+            for (zp_sy = 0; zp_sy < 8; zp_sy++) {
+                vram_adr(ro + ((unsigned int)zp_sy << 3));
+                vram_put(adv_attrs[((unsigned int)zp_sy << 6) + (zp_i >> 2)]);
             }
         }
     } else {
@@ -457,19 +434,18 @@ static void adv_draw_init_tall_b2(void) {
         vram_adr(0x27C0);
         vram_write(adv_attrs + 64, 64);
     }
-    for (w = r0; (unsigned int)w < (unsigned int)r0 + 30; w++) {
-        unsigned int ro = adv_row_off_b2(w);
-        R = (unsigned char)(((unsigned int)w + ARENA_ROW_OFF) % 30);
+    zp_suby = (unsigned char)(zp_py + 30);
+    for (zp_st = zp_py; zp_st < zp_suby; zp_st++) {
+        ro = adv_row_off_b2(zp_st);
+        zp_sy = (unsigned char)(zp_st + ARENA_ROW_OFF);
+        while (zp_sy >= 30) zp_sy = (unsigned char)(zp_sy - 30);
         audio_pump_fixed();
-        for (c = c0; (unsigned int)c < (unsigned int)c0 + ncols && c < adv.cols; c++) {
-            unsigned int base = (c & 32) ? NAMETABLE_B : NAMETABLE_A;
-            if (!(c & 7)) audio_pump_fixed();
-            vram_adr(base + ((unsigned int)R << 5) + (c & 31));
-            vram_put(arena_map[ro + c]);
+        for (zp_i = zp_px; zp_i < zp_sa; zp_i++) {
+            if (!(zp_i & 7)) audio_pump_fixed();
+            vram_adr(((zp_i & 32) ? NAMETABLE_B : NAMETABLE_A) + ((unsigned int)zp_sy << 5) + (zp_i & 31));
+            vram_put(arena_map[ro + zp_i]);
         }
     }
-    adv.last_cam_col = c0;
-    adv.last_cam_row = r0;
     audio_pump_fixed();
 }
 

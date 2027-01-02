@@ -49,7 +49,8 @@ export function getStampCollisionCells(sdef: ResolvedStampInfo | null): Array<[n
   const cellCols: Array<[number, number, string]> = [];
   if (sdef.isCustomElement && sdef.cellSlots) {
     for (const [dx, dy, slot] of sdef.cellSlots) {
-      const ch = roleToCollisionChar(slotToRole(slot, sdef.roleBounds));
+      const role = sdef.role === 'solid' ? 'solid' : slotToRole(slot, sdef.roleBounds);
+      const ch = roleToCollisionChar(role);
       if (ch) cellCols.push([dx, dy, ch]);
     }
   } else if (sdef.isCustomElement) {
@@ -462,6 +463,14 @@ function shiftHazard(hz: AdvHazard, dxPx: number, dyPx: number, maxPx: number, m
     return { ...hz, x: Math.max(0, Math.min(maxPx, hz.x + dxPx)), y: ny };
   }
   const nx = Math.max(0, Math.min(maxPx, hz.x + dxPx));
+  if (hz.kind === 3 || hz.kind === 5) {
+    if (hz.maxx > hz.minx) {
+      const span = hz.maxx - hz.minx;
+      const miny = Math.max(minPy, Math.min(Math.max(minPy, maxPy - span), hz.minx + dyPx));
+      return { ...hz, x: nx, y: ny, minx: miny, maxx: Math.min(maxPy, miny + span) };
+    }
+    return { ...hz, x: nx, y: ny };
+  }
   if (hz.maxx > hz.minx) {
     const span = hz.maxx - hz.minx;
     const minx = Math.max(8, Math.min(Math.max(8, maxPx - span), hz.minx + dxPx));
@@ -592,6 +601,8 @@ export function moveBoxSelection(
   let advEnemies = prev.adv_enemies;
   let advHazards = prev.adv_hazards;
   let advPickups = prev.adv_pickups;
+  let checkpoint = prev.checkpoint;
+  let checkpoint2 = prev.checkpoint2;
   let spawns = prev.spawns;
   let powerups = prev.powerups;
   let mpHazards = prev.hazards;
@@ -613,6 +624,16 @@ export function moveBoxSelection(
           }
         : pu
     );
+    const shiftChk = (pt: [number, number] | undefined): [number, number] | undefined => {
+      if (!pt || pt[0] <= 0) return pt;
+      if (!isAdvEntityInBox(pt[0], pt[1], box)) return pt;
+      return [
+        Math.max(16, Math.min(maxPx, pt[0] + dxPx)),
+        Math.max(ARENA_ROW_OFF * 8, Math.min(maxPy, pt[1] + dyPx)),
+      ];
+    };
+    checkpoint = shiftChk(prev.checkpoint);
+    checkpoint2 = shiftChk(prev.checkpoint2);
   } else {
     spawns = prev.spawns.map((sp) =>
       sp.x >= x0 && sp.x <= x1 && sp.y >= y0 && sp.y <= y1
@@ -648,7 +669,7 @@ export function moveBoxSelection(
       rows: grid.map((r) => r.join('')),
       bg_stamps: [...keptStatic, ...shiftedStamps],
       ...(isAdvStage
-        ? { adv_enemies: advEnemies, adv_hazards: advHazards, adv_pickups: advPickups }
+        ? { adv_enemies: advEnemies, adv_hazards: advHazards, adv_pickups: advPickups, checkpoint, checkpoint2 }
         : { spawns, powerups, hazards: mpHazards }),
     },
     nextSel: { x0: x0 + cdx, y0: y0 + cdy, x1: x1 + cdx, y1: y1 + cdy },
@@ -691,13 +712,31 @@ export function copyBoxSelection(arena: ArenaData, sel: BoxSelection): Clipboard
 
   const advHazards = (arena.adv_hazards ?? [])
     .filter((hz) => isAdvEntityInBox(hz.kind === 2 ? hz.minx : hz.x, hz.y, box))
-    .map((hz) => ({
-      ...hz,
-      x: hz.kind === 2 ? hz.x : hz.x - oxPx,
-      y: hz.y - oyPx,
-      minx: hz.kind === 6 ? hz.minx : hz.kind === 2 || hz.maxx > hz.minx ? hz.minx - oxPx : hz.minx,
-      maxx: hz.kind === 1 && hz.maxx > hz.minx ? hz.maxx - oxPx : hz.maxx,
-    }));
+    .map((hz) => {
+      const isVert = hz.kind === 3 || hz.kind === 5;
+      const isHoriz = hz.kind === 1 || hz.kind === 4;
+      return {
+        ...hz,
+        x: hz.kind === 2 ? hz.x : hz.x - oxPx,
+        y: hz.y - oyPx,
+        minx:
+          hz.kind === 6
+            ? hz.minx
+            : hz.kind === 2
+            ? hz.minx - oxPx
+            : isVert && hz.maxx > hz.minx
+            ? hz.minx - oyPx
+            : isHoriz && hz.maxx > hz.minx
+            ? hz.minx - oxPx
+            : hz.minx,
+        maxx:
+          isVert && hz.maxx > hz.minx
+            ? hz.maxx - oyPx
+            : isHoriz && hz.maxx > hz.minx
+            ? hz.maxx - oxPx
+            : hz.maxx,
+      };
+    });
 
   const advPickups = (arena.adv_pickups ?? [])
     .filter((pu) => isAdvEntityInBox(pu.x, pu.y, box))

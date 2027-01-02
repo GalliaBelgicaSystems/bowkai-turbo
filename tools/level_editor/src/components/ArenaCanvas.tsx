@@ -3,6 +3,7 @@ import {
   ADV_ENEMY_CATALOG,
   ADV_ENEMY_LABELS,
   ADV_HAZARD_CATALOG,
+  ADV_HAZARD_LABELS,
   ADV_PICKUP_CATALOG,
   ADV_PICKUP_LABELS,
   ARENA_COLS,
@@ -25,6 +26,12 @@ import {
   getStampOrElement,
   mirrorChar,
 } from '../model/Arena';
+import {
+  drawHorizSpringGuide,
+  drawPlatformJumpGuide,
+  drawPlatformJumpGuidePx,
+  drawUpSpringGuide,
+} from '../utils/jumpGuides';
 import {
   batBobOffset,
   buildSlimeYProfile,
@@ -70,6 +77,8 @@ interface ArenaCanvasProps {
   onRemoveBgStampAt: (x: number, y: number) => void;
   onEraseCell: (x: number, y: number, layer: EditLayer) => void;
   onMoveSpawn: (slot: number, x: number, y: number) => void;
+  onMoveCheckpoint?: (slot: 0 | 1, nesX: number, nesY: number) => void;
+  onSelectCheckpoint?: (slot: 0 | 1) => void;
   onMovePowerup: (slot: number, x: number, y: number) => void;
   onMoveHazard: (slot: number, px: number, py: number) => void;
   onEraseEntityAt?: (nesX: number, nesY: number) => boolean;
@@ -144,6 +153,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   onRemoveBgStampAt,
   onEraseCell,
   onMoveSpawn,
+  onMoveCheckpoint,
+  onSelectCheckpoint,
   onMovePowerup,
   onMoveHazard,
   onEraseEntityAt,
@@ -184,10 +195,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     category: 'spawns' | 'powerups' | 'hazards';
     index: number;
   } | null>(null);
+  const [draggingChk, setDraggingChk] = useState<0 | 1 | null>(null);
   const [hoverSelect, setHoverSelect] = useState<
     | { kind: 'patrol'; category: 'enemy' | 'hazard'; index: number; end: 'min' | 'max'; vertical: boolean }
     | { kind: 'adv'; category: AdvEntityCategory; index: number }
     | { kind: 'mp'; category: 'spawns' | 'powerups' | 'hazards'; index: number }
+    | { kind: 'chk'; index: 0 | 1 }
     | null
   >(null);
   const [rectStart, setRectStart] = useState<{ x: number; y: number } | null>(null);
@@ -365,7 +378,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [romView, editorMode, arena.id, arena.rows, arena.theme, arena.sky, arena.auto_scenery, arena.bg_stamps, assetRev]);
+  }, [romView, editorMode, arena.id, arena.rows, arena.theme, arena.sky, arena.auto_scenery, arena.bg_stamps, arena.checkpoint, arena.checkpoint2, assetRev]);
 
   // Main render pass
   useEffect(() => {
@@ -498,7 +511,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               : sdef.cells.map(([dx, dy]) => [dx, dy, 0]);
           const bLadder = sdef.roleBounds?.[5] ?? 0xc8;
           for (const [dx, dy, slot] of cellList) {
-            const isFgCell = sdef.isCustomElement && slot >= 0x60 && slot < bLadder;
+            const isFgCell = sdef.isCustomElement && (sdef.role === 'solid' || (slot >= 0x60 && slot < bLadder));
             const cx = st.x + dx;
             const cy = st.y + dy;
             if (cx < 0 || cx >= gridCols || cy < 0 || cy >= gridRows) continue;
@@ -581,7 +594,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               : sdef.cells.map(([dx, dy]) => [dx, dy, 0]);
           const bLadder = sdef.roleBounds?.[5] ?? 0xc8;
           for (const [dx, dy, slot] of cellList) {
-            if (sdef.isCustomElement && slot >= 0x60 && slot < bLadder) continue;
+            if (sdef.isCustomElement && (sdef.role === 'solid' || (slot >= 0x60 && slot < bLadder))) continue;
             const cx = st.x + dx;
             const cy = st.y + dy;
             if (cx < 0 || cx >= gridCols || cy < 0 || cy >= gridRows) continue;
@@ -644,7 +657,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           const bLadder = sdef.roleBounds?.[5] ?? 0xc8;
           let drewFg = false;
           for (const [dx, dy, slot] of cellList) {
-            if (!(slot >= 0x60 && slot < bLadder)) continue;
+            if (!(sdef.role === 'solid' || (slot >= 0x60 && slot < bLadder))) continue;
             drewFg = true;
             const cx = st.x + dx;
             const cy = st.y + dy;
@@ -971,36 +984,79 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       // Adventure overlay: Boss Arena region, Checkpoints, Enemies, Hazards, Pickups
       if (isAdv) {
         if (!arena.has_portal && (arena.boss_col ?? 0) > 0) {
-          const bx = (arena.boss_col ?? 0) * cellPx;
-          const bw = (gridCols - (arena.boss_col ?? 0)) * cellPx;
+          const bcol = arena.boss_col ?? 0;
+          const bx = bcol * cellPx;
+          const bw = (gridCols - bcol) * cellPx;
+          // Mirror adv_load.c tall boss floor scan so the Boss Arena box frames the actual chamber (top, mid, or bottom-right!)
+          let byRow = 0;
+          let bhRows = gridRows;
+          if (gridRows > 26) {
+            const explicitFlr = arena.boss_floor_row ?? 0;
+            let floorRowFound = explicitFlr > 0 ? explicitFlr : -1;
+            if (floorRowFound < 0) {
+              const bc = Math.min(gridCols - 1, bcol + 2);
+              const isSolidCh = (ch: string) => ch === '#' || ch === '%' || ch === '=' || ch === 'B';
+              for (let rr = 18; rr < gridRows; rr++) {
+                if (isSolidCh((arena.rows[rr] || '')[bc] || '.')) {
+                  let ok = true;
+                  for (let k = 1; k <= 14; k++) {
+                    if (rr - k >= 0 && isSolidCh((arena.rows[rr - k] || '')[bc] || '.')) {
+                      ok = false;
+                      break;
+                    }
+                  }
+                  if (ok) {
+                    floorRowFound = rr;
+                    break;
+                  }
+                }
+              }
+            }
+            if (floorRowFound >= 0) {
+              const floorPy = 24 + floorRowFound * 8;
+              const maxCamY = (gridRows * 8 - 216) & ~7;
+              const camY = Math.max(24, Math.min(maxCamY, (floorPy - 200) & ~7));
+              byRow = Math.max(0, Math.floor((camY - 24) / 8));
+              bhRows = Math.min(gridRows - byRow, 27);
+            }
+          }
+          const byPx = (byRow + ARENA_ROW_OFF) * cellPx;
+          const bhPx = bhRows * cellPx;
           ctx.save();
-          ctx.fillStyle = 'rgba(200, 60, 240, 0.10)';
-          ctx.fillRect(bx, ARENA_ROW_OFF * cellPx, bw, gridRows * cellPx);
+          ctx.fillStyle = 'rgba(200, 60, 240, 0.12)';
+          ctx.fillRect(bx, byPx, bw, bhPx);
           ctx.setLineDash([6, 4]);
           ctx.strokeStyle = '#d2a8ff';
           ctx.lineWidth = 2;
-          ctx.strokeRect(bx + 1, ARENA_ROW_OFF * cellPx + 1, bw - 2, gridRows * cellPx - 2);
+          ctx.strokeRect(bx + 1, byPx + 1, bw - 2, bhPx - 2);
           ctx.fillStyle = '#6e40c9';
-          ctx.fillRect(bx + 4, ARENA_ROW_OFF * cellPx + 4, 155, 16);
+          ctx.fillRect(bx + 4, byPx + 4, 155, 16);
           ctx.fillStyle = '#ffffff';
           ctx.font = 'bold 10px monospace';
-          ctx.fillText(`👹 BOSS: ${arena.boss_name ?? 'BOSS'}`, bx + 8, ARENA_ROW_OFF * cellPx + 15);
+          ctx.fillText(`👹 BOSS: ${arena.boss_name ?? 'BOSS'}`, bx + 8, byPx + 15);
           ctx.restore();
         }
 
-        // Checkpoints
-        const drawChk = (pt: [number, number] | undefined, lbl: string) => {
+        // Checkpoints / Torii Gates (draggable in Select mode or Checkpoints layer!)
+        const drawChk = (pt: [number, number] | undefined, lbl: string, slot: 0 | 1) => {
           if (!pt || pt[0] <= 0) return;
           const cx = pt[0] * zoom;
           const cy = pt[1] * zoom;
+          const isHov = hoverSelect?.kind === 'chk' && hoverSelect.index === slot;
+          const isSel = (activeLayer === 'checkpoints' && selectedSlot === slot) || draggingChk === slot;
           ctx.save();
-          ctx.fillStyle = '#2ea043';
+          ctx.strokeStyle = isSel ? '#ffd86b' : isHov ? '#79c0ff' : 'rgba(46, 160, 67, 0.7)';
+          ctx.lineWidth = isSel ? 2.5 : isHov ? 2 : 1.25;
+          ctx.setLineDash(isSel || isHov ? [] : [3, 2]);
+          ctx.strokeRect(cx - cellPx, cy - cellPx * 1.5, cellPx * 3, cellPx * 3.25);
+          ctx.setLineDash([]);
+          ctx.fillStyle = isSel ? '#ffd86b' : isHov ? '#58a6ff' : '#2ea043';
           ctx.fillRect(cx, cy - cellPx * 1.5, 3, cellPx * 2.5);
           ctx.restore();
-          drawTag(lbl, cx + 3, cy - cellPx * 1.5 + 11, '#2ea043');
+          drawTag(`⛩️ ${lbl}`, cx + 3, cy - cellPx * 1.5 - 2, isSel ? '#9a6700' : isHov ? '#1f6feb' : '#2ea043');
         };
-        drawChk(arena.checkpoint, 'Checkpoint 1');
-        drawChk(arena.checkpoint2, 'Checkpoint 2');
+        drawChk(arena.checkpoint, 'Checkpoint 1', 0);
+        drawChk(arena.checkpoint2, 'Checkpoint 2', 1);
 
         // Enemies
         (arena.adv_enemies ?? []).forEach((en, idx) => {
@@ -1018,6 +1074,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               ? '#a16207'
               : en.kind === 6
               ? '#475569'
+              : en.kind === 7
+              ? '#0284c7'
               : '#b83227';
           const isSel = selectedAdvTarget?.category === 'enemy' && selectedAdvTarget.index === idx;
           const isHov = hoverSelect?.kind === 'adv' && hoverSelect.category === 'enemy' && hoverSelect.index === idx;
@@ -1087,14 +1145,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
             ctx.stroke();
           }
+          const boxW = en.kind === 7 ? cellPx * 4 : cellPx * 1.2;
+          const boxH = en.kind === 7 ? cellPx * 4 : cellPx * 1.2;
           ctx.fillStyle = fill;
-          ctx.fillRect(ex, ey, cellPx * 1.2, cellPx * 1.2);
+          ctx.fillRect(ex, ey, boxW, boxH);
           ctx.strokeStyle = isSel ? '#58a6ff' : isHov ? '#a5d6ff' : '#ffffff';
           ctx.lineWidth = isSel ? 2.5 : isHov ? 2 : 1;
-          ctx.strokeRect(ex, ey, cellPx * 1.2, cellPx * 1.2);
+          ctx.strokeRect(ex, ey, boxW, boxH);
           ctx.restore();
           const enemyName = en.label || ADV_ENEMY_LABELS[en.kind] || `Enemy ${en.kind}`;
-          drawTag(enemyName, ex + cellPx * 0.6, ey - 2, isSel ? '#1f6feb' : bg, true);
+          drawTag(enemyName, ex + boxW * 0.5, ey - 2, isSel ? '#1f6feb' : bg, true);
         });
 
         // Adventure Hazards (Firebars, Saws & Ice/Hell Geysers)
@@ -1124,6 +1184,40 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             drawTag(gLbl, hx + 8 * zoom, hy - htPx - 4, isSel ? '#1f6feb' : gCol, true);
             return;
           }
+          if (hz.kind === 4 || hz.kind === 5) {
+            const isVertPlat = hz.kind === 5;
+            const pw = 24 * zoom;
+            const ph = 8 * zoom;
+            if (hz.maxx > hz.minx) {
+              ctx.setLineDash([4, 3]);
+              ctx.strokeStyle = isSel ? '#58a6ff' : isVertPlat ? 'rgba(34, 197, 94, 0.8)' : 'rgba(20, 184, 166, 0.8)';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              if (isVertPlat) {
+                ctx.moveTo(hx + pw * 0.5, hz.minx * zoom);
+                ctx.lineTo(hx + pw * 0.5, hz.maxx * zoom);
+              } else {
+                ctx.moveTo(hz.minx * zoom, hy + ph * 0.5);
+                ctx.lineTo(hz.maxx * zoom + pw, hy + ph * 0.5);
+              }
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+            ctx.fillStyle = isVertPlat ? '#22c55e' : '#14b8a6';
+            ctx.fillRect(hx, hy, pw, ph);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+            ctx.fillRect(hx, hy, pw, Math.max(1.5, 2 * zoom));
+            ctx.strokeStyle = isSel ? '#58a6ff' : '#0f172a';
+            ctx.lineWidth = isSel ? 2.5 : 1.5;
+            ctx.strokeRect(hx, hy, pw, ph);
+            ctx.restore();
+            const sv = hz.vx || (isVertPlat ? -1 : 1);
+            const sp = Math.max(1, Math.abs(sv));
+            const arrow = isVertPlat ? (sv < 0 ? '↑' : '↓') : (sv < 0 ? '←' : '→');
+            const pLbl = `${hz.label || (isVertPlat ? 'V-Plat' : 'H-Plat')} ${arrow}${sp}x`;
+            drawTag(pLbl, hx + pw * 0.5, hy - 4, isSel ? '#1f6feb' : isVertPlat ? '#15803d' : '#0f766e', true);
+            return;
+          }
           if (hz.kind === 2) {
             ctx.beginPath();
             ctx.arc(hx, hy, 22 * zoom, 0, Math.PI * 2);
@@ -1131,12 +1225,19 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             ctx.lineWidth = 2;
             ctx.stroke();
           } else if (hz.maxx > hz.minx) {
-            ctx.setLineDash([3, 3]);
-            ctx.strokeStyle = isSel ? '#58a6ff' : 'rgba(255, 140, 40, 0.7)';
-            ctx.lineWidth = 1.5;
+            const isVert = hz.kind === 3;
+            const isOneWay = (hz.tmr ?? 0) >= 1;
+            ctx.setLineDash(isOneWay ? [6, 3] : [3, 3]);
+            ctx.strokeStyle = isSel ? '#58a6ff' : isOneWay ? 'rgba(244, 63, 94, 0.85)' : 'rgba(255, 140, 40, 0.7)';
+            ctx.lineWidth = isOneWay ? 2 : 1.5;
             ctx.beginPath();
-            ctx.moveTo(hz.minx * zoom, hy);
-            ctx.lineTo(hz.maxx * zoom, hy);
+            if (isVert) {
+              ctx.moveTo(hx, hz.minx * zoom);
+              ctx.lineTo(hx, hz.maxx * zoom);
+            } else {
+              ctx.moveTo(hz.minx * zoom, hy);
+              ctx.lineTo(hz.maxx * zoom, hy);
+            }
             ctx.stroke();
           }
           ctx.fillStyle = ADV_HAZARD_COLOR[hz.kind] ?? '#ff6d00';
@@ -1147,8 +1248,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             ctx.strokeRect(hx - 5, hy - 5, 10, 10);
           }
           ctx.restore();
-          const hzName = hz.label || (hz.kind === 2 ? 'Firebar' : 'Saw');
-          drawTag(hzName, hx, hy - 6, isSel ? '#1f6feb' : '#c85000', true);
+          const baseName = hz.label || (hz.kind === 2 ? 'Firebar' : hz.kind === 3 ? 'V-Saw' : 'Saw');
+          let hzName = baseName;
+          if (hz.kind === 1 || hz.kind === 3) {
+            const sv = hz.vx || 1;
+            const sp = Math.max(1, Math.abs(sv));
+            const arrow = hz.kind === 3 ? (sv < 0 ? '↑' : '↓') : (sv < 0 ? '←' : '→');
+            const oneW = (hz.tmr ?? 0) >= 1 ? ` 1W` : '';
+            hzName = `${baseName} ${arrow}${sp}x${oneW}`;
+          }
+          drawTag(hzName, hx, hy - 6, isSel ? '#1f6feb' : (hz.tmr ?? 0) >= 1 ? '#be123c' : '#c85000', true);
         });
 
         // Adventure Pickups
@@ -1185,21 +1294,23 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           selectedAdvEntity.category === 'enemy'
             ? ADV_ENEMY_LABELS[selectedAdvEntity.kind] ?? 'Enemy'
             : selectedAdvEntity.category === 'hazard'
-            ? selectedAdvEntity.kind === 2
-              ? 'Firebar'
-              : 'Moving Saw'
+            ? ADV_HAZARD_LABELS[selectedAdvEntity.kind] ?? 'Hazard'
             : ADV_PICKUP_LABELS[selectedAdvEntity.kind] ?? 'Pickup';
         ctx.save();
         ctx.globalAlpha = 0.65;
         ctx.fillStyle = ghostColor;
-        const sz = selectedAdvEntity.category === 'enemy' ? cellPx * 1.2 : cellPx;
-        ctx.fillRect(gx, gy, sz, sz);
+        const isPlatBrush =
+          selectedAdvEntity.category === 'hazard' &&
+          (selectedAdvEntity.kind === 4 || selectedAdvEntity.kind === 5);
+        const gw = isPlatBrush ? cellPx * 3 : selectedAdvEntity.category === 'enemy' ? cellPx * 1.2 : cellPx;
+        const gh = selectedAdvEntity.category === 'enemy' ? cellPx * 1.2 : cellPx;
+        ctx.fillRect(gx, gy, gw, gh);
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 1.5;
         ctx.setLineDash([3, 2]);
-        ctx.strokeRect(gx, gy, sz, sz);
+        ctx.strokeRect(gx, gy, gw, gh);
         ctx.restore();
-        drawTag(`+ ${ghostLabel}`, gx + sz / 2, gy - 2, 'rgba(20, 26, 36, 0.88)', true);
+        drawTag(`+ ${ghostLabel}`, gx + gw / 2, gy - 2, 'rgba(20, 26, 36, 0.88)', true);
       } else if (activeLayer === 'background' && activeTool === 'rect' && rectStart) {
         const x0 = Math.min(rectStart.x, hover.x);
         const x1 = Math.max(rectStart.x, hover.x);
@@ -1240,6 +1351,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           (y1 - y0 + 1) * cellPx - 2
         );
         ctx.restore();
+        if (sdef && (sdef.role === 'oneway' || sdef.role === 'bridge')) {
+          drawPlatformJumpGuide(ctx, x0, x1 - x0 + 1, y0, cellPx, zoom, widthPx);
+        }
       } else if (activeLayer === 'background' && activeTool !== 'eraser') {
         const sdef = getStampOrElement(selectedStampId, effectiveTheme);
         if (sdef) {
@@ -1272,6 +1386,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             ctx.restore();
           };
           drawGhost(hover.x, hover.y, '#79c0ff');
+          if (sdef.role === 'oneway' || sdef.role === 'bridge') {
+            drawPlatformJumpGuide(ctx, hover.x, Math.max(1, sdef.w), hover.y, cellPx, zoom, widthPx);
+          }
           if (symmetryX && !isAdv) {
             const mx = gridCols - sdef.w - hover.x;
             if (mx !== hover.x && mx >= 0 && mx + sdef.w <= gridCols) {
@@ -1292,6 +1409,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           (x1 - x0 + 1) * cellPx - 2,
           (y1 - y0 + 1) * cellPx - 2
         );
+        if (selectedTileChar === '-') {
+          drawPlatformJumpGuide(ctx, x0, x1 - x0 + 1, y0, cellPx, zoom, widthPx);
+        }
         if (symmetryX && !isAdv) {
           const mx0 = gridCols - 1 - x1;
           const mx1 = gridCols - 1 - x0;
@@ -1323,6 +1443,25 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.lineWidth = 1.5;
         ctx.strokeRect(gx + 1, gy + 1, cellPx * 2 - 2, cellPx * 2 - 2);
         ctx.restore();
+        if (selectedTileChar === 'S') {
+          drawUpSpringGuide(ctx, c0, r0, cellPx, zoom, widthPx);
+        } else if (selectedTileChar === '}') {
+          drawHorizSpringGuide(ctx, c0, r0, 1, cellPx, zoom, widthPx);
+        } else if (selectedTileChar === '{') {
+          drawHorizSpringGuide(ctx, c0, r0, -1, cellPx, zoom, widthPx);
+        }
+      } else if (activeLayer === 'checkpoints' && isAdv) {
+        const gx = hover.x * cellPx;
+        const gy = (hover.y + ARENA_ROW_OFF) * cellPx;
+        ctx.save();
+        ctx.fillStyle = 'rgba(46, 160, 67, 0.22)';
+        ctx.fillRect(gx - cellPx, gy - cellPx * 2, cellPx * 3, cellPx * 3);
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.strokeRect(gx - cellPx + 1, gy - cellPx * 2 + 1, cellPx * 3 - 2, cellPx * 3 - 2);
+        ctx.restore();
+        drawTag(`⛩️ Place CHK ${selectedSlot + 1}`, gx + cellPx * 0.5, gy - cellPx * 2 - 2, '#2ea043', true);
       } else {
         const hx = hover.x * cellPx;
         const hy = (hover.y + ARENA_ROW_OFF) * cellPx;
@@ -1331,6 +1470,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         const w = activeLayer === 'spawns' ? cellPx * 2 : cellPx;
         const h = activeLayer === 'spawns' ? cellPx * 2 : cellPx;
         ctx.strokeRect(hx + 1, hy + 1, w - 2, h - 2);
+        if (activeLayer === 'terrain' && activeTool === 'brush' && selectedTileChar === '-') {
+          drawPlatformJumpGuide(ctx, hover.x, 1, hover.y, cellPx, zoom, widthPx);
+        }
 
         if (activeLayer === 'terrain' && symmetryX && !isAdv) {
           const mx = (gridCols - 1 - hover.x) * cellPx;
@@ -1423,6 +1565,118 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.fillText(lbl, lx + 5, ly + 12);
       }
       ctx.restore();
+
+      // Jump & Spring Height Guides for any springs or 1-way platforms in the selection (tracks live drag destination!)
+      const gdx =
+        boxMoveDelta && (boxMoveDelta.dx !== 0 || boxMoveDelta.dy !== 0)
+          ? Math.max(-bx0, Math.min(gridCols - 1 - bx1, boxMoveDelta.dx))
+          : 0;
+      const gdy =
+        boxMoveDelta && (boxMoveDelta.dx !== 0 || boxMoveDelta.dy !== 0)
+          ? Math.max(-by0, Math.min(gridRows - 1 - by1, boxMoveDelta.dy))
+          : 0;
+      for (let r = by0; r <= by1; r++) {
+        const rowStr = arena.rows[r] || '';
+        let runStart = -1;
+        for (let c = bx0; c <= bx1 + 1; c++) {
+          const ch = c <= bx1 ? rowStr[c] || '.' : '.';
+          if (ch === '-') {
+            if (runStart < 0) runStart = c;
+          } else {
+            if (runStart >= 0) {
+              drawPlatformJumpGuide(ctx, runStart + gdx, c - runStart, r + gdy, cellPx, zoom, widthPx);
+              runStart = -1;
+            }
+            if (ch === 'S' || ch === '}' || ch === '{') {
+              const nr = r + gdy;
+              const nc = c + gdx;
+              const sr0 = nr > 0 ? nr - 1 : 0;
+              const sc0 = nc + 1 < gridCols ? nc : Math.max(0, nc - 1);
+              if (ch === 'S') drawUpSpringGuide(ctx, sc0, sr0, cellPx, zoom, widthPx);
+              else if (ch === '}') drawHorizSpringGuide(ctx, sc0, sr0, 1, cellPx, zoom, widthPx);
+              else drawHorizSpringGuide(ctx, sc0, sr0, -1, cellPx, zoom, widthPx);
+            }
+          }
+        }
+      }
+      for (const st of arena.bg_stamps ?? []) {
+        const sdef = getStampOrElement(st.stamp, effectiveTheme);
+        if (
+          sdef &&
+          (sdef.role === 'oneway' || sdef.role === 'bridge') &&
+          isStampInBox(st, sdef, { x0: bx0, y0: by0, x1: bx1, y1: by1 })
+        ) {
+          drawPlatformJumpGuide(ctx, st.x + gdx, Math.max(1, sdef.w), st.y + gdy, cellPx, zoom, widthPx);
+        }
+      }
+    }
+
+    // Select-mode hover & moving-platform jump guides (instant reach preview when hovering a spring or 1-way platform)
+    if (activeTool === 'select' && !boxSelection) {
+      const activeHazIdx =
+        draggingAdv?.category === 'hazard'
+          ? draggingAdv.index
+          : selectedAdvTarget?.category === 'hazard'
+          ? selectedAdvTarget.index
+          : -1;
+      if (isAdv && activeHazIdx >= 0) {
+        const hz = (arena.adv_hazards ?? [])[activeHazIdx];
+        if (hz && (hz.kind === 4 || hz.kind === 5)) {
+          drawPlatformJumpGuidePx(ctx, hz.x * zoom, 24 * zoom, hz.y * zoom, zoom, widthPx);
+        }
+      } else if (hover) {
+        const hr = hover.y;
+        const hc = hover.x;
+        const ch = (arena.rows[hr] || '')[hc] || '.';
+        let sprHit: { ch: string; r: number; c: number } | null = null;
+        for (const [dr, dc] of [
+          [0, 0],
+          [1, 0],
+          [0, -1],
+          [1, -1],
+        ]) {
+          const rr = hr + dr;
+          const cc = hc + dc;
+          if (rr >= 0 && rr < gridRows && cc >= 0 && cc < gridCols) {
+            const c2 = (arena.rows[rr] || '')[cc] || '.';
+            if (c2 === 'S' || c2 === '}' || c2 === '{') {
+              const r0 = rr > 0 ? rr - 1 : 0;
+              const c0 = cc + 1 < gridCols ? cc : Math.max(0, cc - 1);
+              if (hr >= r0 && hr <= r0 + 1 && hc >= c0 && hc <= c0 + 1) {
+                sprHit = { ch: c2, r: r0, c: c0 };
+                break;
+              }
+            }
+          }
+        }
+        if (sprHit) {
+          if (sprHit.ch === 'S') drawUpSpringGuide(ctx, sprHit.c, sprHit.r, cellPx, zoom, widthPx);
+          else if (sprHit.ch === '}') drawHorizSpringGuide(ctx, sprHit.c, sprHit.r, 1, cellPx, zoom, widthPx);
+          else drawHorizSpringGuide(ctx, sprHit.c, sprHit.r, -1, cellPx, zoom, widthPx);
+        } else if (ch === '-') {
+          const rowStr = arena.rows[hr] || '';
+          let cL = hc;
+          let cR = hc;
+          while (cL > 0 && rowStr[cL - 1] === '-') cL--;
+          while (cR + 1 < gridCols && rowStr[cR + 1] === '-') cR++;
+          drawPlatformJumpGuide(ctx, cL, cR - cL + 1, hr, cellPx, zoom, widthPx);
+        } else {
+          for (const st of arena.bg_stamps ?? []) {
+            const sdef = getStampOrElement(st.stamp, effectiveTheme);
+            if (
+              sdef &&
+              (sdef.role === 'oneway' || sdef.role === 'bridge') &&
+              hc >= st.x &&
+              hc < st.x + Math.max(1, sdef.w) &&
+              hr >= st.y &&
+              hr < st.y + Math.max(1, sdef.h)
+            ) {
+              drawPlatformJumpGuide(ctx, st.x, Math.max(1, sdef.w), st.y, cellPx, zoom, widthPx);
+              break;
+            }
+          }
+        }
+      }
     }
 
     // Ground Raise/Lower column selection overlay
@@ -1478,11 +1732,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     rectStart,
     activeLayer,
     activeTool,
+    selectedTileChar,
     selectedStampId,
     selectedStampPal,
     selectedSlot,
     selectedAdvEntity,
     selectedAdvTarget,
+    draggingAdv,
+    draggingChk,
     hoverSelect,
     slopeGrid,
     groundSelection,
@@ -1899,41 +2156,104 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             if (sample.stateLabel) {
               drawMiniBadge(sample.stateLabel, hx + 8 * zoom, hy - maxHt - 6, sample.firing ? '#0284c7' : 'rgba(13,17,23,0.88)');
             }
-          } else if (hz.maxx > hz.minx) {
-            // Moving Saw: horizontal rail + draggable handles + animated saw ghost
+          } else if ((hz.kind === 4 || hz.kind === 5) && hz.maxx > hz.minx) {
+            // Moving Platform / Elevator (H-Plat or V-Plat): track rail + draggable handles + animated 24x8 platform ghost
+            const isVert = hz.kind === 5;
             const lo = Math.min(hz.minx, hz.maxx);
             const hi = Math.max(hz.minx, hz.maxx);
-            const x0 = lo * zoom;
-            const x1 = hi * zoom;
-            const cy = hz.y * zoom;
-            ctx.strokeStyle = 'rgba(255, 145, 0, 0.35)';
+            const pw = 24 * zoom;
+            const ph = 8 * zoom;
+            const x0 = isVert ? (hz.x + 12) * zoom : lo * zoom;
+            const y0 = isVert ? lo * zoom : (hz.y + 4) * zoom;
+            const x1 = isVert ? (hz.x + 12) * zoom : hi * zoom;
+            const y1 = isVert ? hi * zoom : (hz.y + 4) * zoom;
+            ctx.strokeStyle = isVert ? 'rgba(34, 197, 94, 0.35)' : 'rgba(20, 184, 166, 0.35)';
             ctx.lineWidth = 6;
             ctx.beginPath();
-            ctx.moveTo(x0, cy);
-            ctx.lineTo(x1, cy);
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
             ctx.stroke();
-            ctx.strokeStyle = '#fb923c';
+            ctx.strokeStyle = isVert ? '#22c55e' : '#14b8a6';
             ctx.lineWidth = 2;
             ctx.setLineDash([5, 4]);
             ctx.beginPath();
-            ctx.moveTo(x0, cy);
-            ctx.lineTo(x1, cy);
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
             ctx.stroke();
             ctx.setLineDash([]);
-            // Animated saw blade
-            const sx = sample.x * zoom;
-            ctx.beginPath();
-            ctx.arc(sx, cy, Math.max(5, 5.5 * zoom), 0, Math.PI * 2);
-            ctx.fillStyle = '#ff6d00';
-            ctx.fill();
+            const px = sample.x * zoom;
+            const py = sample.y * zoom;
+            ctx.fillStyle = isVert ? 'rgba(34, 197, 94, 0.92)' : 'rgba(20, 184, 166, 0.92)';
+            ctx.fillRect(px, py, pw, ph);
             ctx.strokeStyle = '#ffffff';
             ctx.lineWidth = 2;
-            ctx.stroke();
+            ctx.strokeRect(px, py, pw, ph);
+            if (sample.stateLabel) {
+              drawMiniBadge(sample.stateLabel, px + pw * 0.5, py - 8, isVert ? '#15803d' : '#0f766e');
+            }
             if (isSelected) {
               const hovMin = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'min';
               const hovMax = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'max';
-              drawHandle(x0, cy, `MIN ${lo}`, draggingPatrol?.end === 'min', hovMin);
-              drawHandle(x1, cy, `MAX ${hi}`, draggingPatrol?.end === 'max', hovMax);
+              drawHandle(x0, y0, `${isVert ? 'MINY' : 'MIN'} ${lo}`, draggingPatrol?.end === 'min', hovMin);
+              drawHandle(x1, y1, `${isVert ? 'MAXY' : 'MAX'} ${hi}`, draggingPatrol?.end === 'max', hovMax);
+            }
+          } else if (hz.maxx > hz.minx) {
+            // Moving Saw (Horizontal or Vertical): rail + draggable handles + animated saw ghost (2-way or 1-way loop!)
+            const isVert = hz.kind === 3;
+            const isOneWay = (hz.tmr ?? 0) >= 1;
+            const lo = Math.min(hz.minx, hz.maxx);
+            const hi = Math.max(hz.minx, hz.maxx);
+            const x0 = (isVert ? hz.x : lo) * zoom;
+            const y0 = (isVert ? lo : hz.y) * zoom;
+            const x1 = (isVert ? hz.x : hi) * zoom;
+            const y1 = (isVert ? hi : hz.y) * zoom;
+            ctx.strokeStyle = isOneWay ? 'rgba(244, 63, 94, 0.35)' : 'rgba(255, 145, 0, 0.35)';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+            ctx.stroke();
+            ctx.strokeStyle = isOneWay ? '#f43f5e' : '#fb923c';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            // Animated saw blade (or subtle dashed respawn marker while hidden during 1-way delay)
+            const sx = sample.x * zoom;
+            const sy = sample.y * zoom;
+            if (sample.hidden) {
+              ctx.beginPath();
+              ctx.arc(sx, sy, Math.max(5, 5.5 * zoom), 0, Math.PI * 2);
+              ctx.setLineDash([2, 2]);
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+              ctx.setLineDash([]);
+            } else {
+              ctx.beginPath();
+              ctx.arc(sx, sy, Math.max(5, 5.5 * zoom), 0, Math.PI * 2);
+              ctx.fillStyle = isOneWay ? '#f43f5e' : '#ff6d00';
+              ctx.fill();
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            }
+            if (sample.stateLabel) {
+              drawMiniBadge(
+                sample.stateLabel,
+                sx,
+                sy - Math.max(10, 8 * zoom),
+                sample.hidden ? 'rgba(13, 17, 23, 0.88)' : isOneWay ? '#be123c' : '#c2410c'
+              );
+            }
+            if (isSelected) {
+              const hovMin = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'min';
+              const hovMax = hoverSelect?.kind === 'patrol' && hoverSelect.end === 'max';
+              drawHandle(x0, y0, `${isVert ? 'MINY' : 'MIN'} ${lo}`, draggingPatrol?.end === 'min', hovMin);
+              drawHandle(x1, y1, `${isVert ? 'MAXY' : 'MAX'} ${hi}`, draggingPatrol?.end === 'max', hovMax);
             }
           }
           ctx.restore();
@@ -2045,13 +2365,30 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     } else if (selectedAdvTarget.category === 'hazard') {
       const hz = (arena.adv_hazards ?? [])[selectedAdvTarget.index];
       if (!hz || hz.kind === 2 || hz.kind === 6 || hz.maxx <= hz.minx) return null;
+      const isVert = hz.kind === 3 || hz.kind === 5;
       const lo = Math.min(hz.minx, hz.maxx);
       const hi = Math.max(hz.minx, hz.maxx);
-      if (Math.hypot(nesX - lo, nesY - hz.y) <= hitR) {
-        return { category: 'hazard', index: selectedAdvTarget.index, end: 'min', vertical: false };
+      const minPt =
+        hz.kind === 5
+          ? { x: hz.x + 12, y: lo }
+          : hz.kind === 4
+          ? { x: lo, y: hz.y + 4 }
+          : isVert
+          ? { x: hz.x, y: lo }
+          : { x: lo, y: hz.y };
+      const maxPt =
+        hz.kind === 5
+          ? { x: hz.x + 12, y: hi }
+          : hz.kind === 4
+          ? { x: hi, y: hz.y + 4 }
+          : isVert
+          ? { x: hz.x, y: hi }
+          : { x: hi, y: hz.y };
+      if (Math.hypot(nesX - minPt.x, nesY - minPt.y) <= hitR) {
+        return { category: 'hazard', index: selectedAdvTarget.index, end: 'min', vertical: isVert };
       }
-      if (Math.hypot(nesX - hi, nesY - hz.y) <= hitR) {
-        return { category: 'hazard', index: selectedAdvTarget.index, end: 'max', vertical: false };
+      if (Math.hypot(nesX - maxPt.x, nesY - maxPt.y) <= hitR) {
+        return { category: 'hazard', index: selectedAdvTarget.index, end: 'max', vertical: isVert };
       }
     }
     return null;
@@ -2078,6 +2415,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
         continue;
       }
+      if (hz.kind === 4 || hz.kind === 5) {
+        if (nesX >= hz.x - 2 && nesX <= hz.x + 26 && nesY >= hz.y - 4 && nesY <= hz.y + 12) {
+          return { category: 'hazard', index: i };
+        }
+        continue;
+      }
       const hx = hz.kind === 2 ? hz.minx : hz.x;
       if (Math.abs(nesX - hx) <= 9 && Math.abs(nesY - hz.y) <= 9) {
         return { category: 'hazard', index: i };
@@ -2086,8 +2429,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const enemies = arena.adv_enemies ?? [];
     for (let i = enemies.length - 1; i >= 0; i--) {
       const en = enemies[i];
-      if (nesX >= en.x - 3 && nesX <= en.x + 13 && nesY >= en.y - 6 && nesY <= en.y + 13) {
+      const sz = en.kind === 7 ? 32 : 13;
+      if (nesX >= en.x - 3 && nesX <= en.x + sz && nesY >= en.y - 6 && nesY <= en.y + sz) {
         return { category: 'enemy', index: i };
+      }
+    }
+    return null;
+  };
+
+  const hitTestCheckpoint = (nesX: number, nesY: number): 0 | 1 | null => {
+    if (!isAdv || !showEntities) return null;
+    for (const slot of [1, 0] as const) {
+      const pt = slot === 0 ? arena.checkpoint : arena.checkpoint2;
+      if (!pt || pt[0] <= 0) continue;
+      if (nesX >= pt[0] - 10 && nesX <= pt[0] + 22 && nesY >= pt[1] - 20 && nesY <= pt[1] + 18) {
+        return slot;
       }
     }
     return null;
@@ -2182,6 +2538,26 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             setDragging(true);
             return;
           }
+          const spHit = hitTestMpEntity(nesPx.x, nesPx.y);
+          if (spHit && spHit.category === 'spawns') {
+            onChangeBoxSelection?.(null);
+            onSelectAdvTarget?.(null);
+            onSelectMpEntity?.('spawns', spHit.index);
+            onBeginStroke();
+            setDraggingMp(spHit);
+            setDragging(true);
+            return;
+          }
+          const chkHit = hitTestCheckpoint(nesPx.x, nesPx.y);
+          if (chkHit !== null) {
+            onChangeBoxSelection?.(null);
+            onSelectAdvTarget?.(null);
+            onSelectCheckpoint?.(chkHit);
+            onBeginStroke();
+            setDraggingChk(chkHit);
+            setDragging(true);
+            return;
+          }
         } else {
           const mpHit = hitTestMpEntity(nesPx.x, nesPx.y);
           if (mpHit) {
@@ -2249,6 +2625,23 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           setDragging(true);
           return;
         }
+        const spHit = hitTestMpEntity(nesPx.x, nesPx.y);
+        if (spHit && spHit.category === 'spawns') {
+          onSelectAdvTarget?.(null);
+          onBeginStroke();
+          setDraggingMp(spHit);
+          setDragging(true);
+          return;
+        }
+        const chkHit = hitTestCheckpoint(nesPx.x, nesPx.y);
+        if (chkHit !== null) {
+          onSelectAdvTarget?.(null);
+          onSelectCheckpoint?.(chkHit);
+          onBeginStroke();
+          setDraggingChk(chkHit);
+          setDragging(true);
+          return;
+        }
       }
       onAddAdvEntity?.(selectedAdvEntity, cell.x * 8, (cell.y + ARENA_ROW_OFF) * 8);
       return;
@@ -2278,7 +2671,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     }
     if (activeLayer === 'spawns') {
       onBeginStroke();
-      onMoveSpawn(selectedSlot, Math.min(gridCols - 2, cell.x), Math.min(gridRows - 2, cell.y));
+      const minX = isAdv ? 1 : 0;
+      onMoveSpawn(selectedSlot, Math.max(minX, Math.min(gridCols - 2, cell.x)), Math.max(0, Math.min(gridRows - 2, cell.y)));
+      setDragging(true);
+      return;
+    }
+    if (activeLayer === 'checkpoints' && isAdv) {
+      const slot: 0 | 1 = selectedSlot === 1 ? 1 : 0;
+      onBeginStroke();
+      onMoveCheckpoint?.(slot, cell.x * 8, (cell.y + ARENA_ROW_OFF + 1) * 8 - 14);
+      setDraggingChk(slot);
       setDragging(true);
       return;
     }
@@ -2337,7 +2739,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         } else if (activeTool === 'select') {
           if (isAdv) {
             const hit = hitTestAdvEntity(nesPx.x, nesPx.y);
-            setHoverSelect(hit ? { kind: 'adv', ...hit } : null);
+            if (hit) {
+              setHoverSelect({ kind: 'adv', ...hit });
+            } else {
+              const chkHit = hitTestCheckpoint(nesPx.x, nesPx.y);
+              setHoverSelect(chkHit !== null ? { kind: 'chk', index: chkHit } : null);
+            }
           } else {
             const mpHit = hitTestMpEntity(nesPx.x, nesPx.y);
             setHoverSelect(mpHit ? { kind: 'mp', ...mpHit } : null);
@@ -2354,7 +2761,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     // Live drag of patrol MIN / MAX handle
     if (draggingPatrol && nesPx) {
       const snap = e.shiftKey ? 1 : 4;
-      const rawVal = draggingPatrol.vertical ? nesPx.y - 4.8 : nesPx.x - (draggingPatrol.category === 'enemy' ? 4.8 : 0);
+      const off = draggingPatrol.category === 'enemy' ? 4.8 : 0;
+      const rawVal = draggingPatrol.vertical ? nesPx.y - off : nesPx.x - off;
       const maxBound = draggingPatrol.vertical ? totalNesRows * 8 - 8 : gridCols * 8 - 12;
       const minBound = draggingPatrol.vertical ? ARENA_ROW_OFF * 8 : 8;
       const snapped = Math.max(minBound, Math.min(maxBound, Math.round(rawVal / snap) * snap));
@@ -2394,13 +2802,18 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       return;
     }
 
+    if (draggingChk !== null) {
+      onMoveCheckpoint?.(draggingChk, cell.x * 8, (cell.y + ARENA_ROW_OFF + 1) * 8 - 14);
+      return;
+    }
     if (draggingAdv) {
       onMoveAdvEntity?.(draggingAdv.category, draggingAdv.index, cell.x * 8, (cell.y + ARENA_ROW_OFF) * 8);
       return;
     }
     if (draggingMp) {
       if (draggingMp.category === 'spawns') {
-        onMoveSpawn(draggingMp.index, Math.min(gridCols - 2, cell.x), Math.min(gridRows - 2, cell.y));
+        const minX = isAdv ? 1 : 0;
+        onMoveSpawn(draggingMp.index, Math.max(minX, Math.min(gridCols - 2, cell.x)), Math.max(0, Math.min(gridRows - 2, cell.y)));
       } else if (draggingMp.category === 'powerups') {
         onMovePowerup(draggingMp.index, cell.x, cell.y);
       } else {
@@ -2421,7 +2834,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       return;
     }
     if (activeLayer === 'spawns') {
-      onMoveSpawn(selectedSlot, Math.min(gridCols - 2, cell.x), Math.min(gridRows - 2, cell.y));
+      const minX = isAdv ? 1 : 0;
+      onMoveSpawn(selectedSlot, Math.max(minX, Math.min(gridCols - 2, cell.x)), Math.max(0, Math.min(gridRows - 2, cell.y)));
       return;
     }
     if (activeLayer === 'powerups') {
@@ -2489,6 +2903,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     setDraggingAdv(null);
     setDraggingPatrol(null);
     setDraggingMp(null);
+    setDraggingChk(null);
     setRectStart(null);
     setGroundDragStart(null);
     setBoxDragStart(null);

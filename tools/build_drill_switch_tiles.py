@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Build 3 crisp 8x8 NES 2bpp tiles for Wall-Embedded Drill Switches & Locked Shrine Doors
+"""Build 5 crisp 8x8 NES 2bpp tiles for Drill/Prism Switches & Timed/Locked Shrine Doors
 and patch them into all 5 custom Adventure biome CHR banks (51, 52, 53, 58, 59):
 
+  0x10  TILE_TIMED_DOOR    5-second Timed Barrier Gate (COL_SOLID=4, opened by Drill Switch in combo mode)
+  0x16  TILE_PRISM_SW      Unactivated Prism Crystal Switch (COL_SOLID=4, triggered by Prism Arrow)
   0x1C  TILE_DRILL_SW_ON   Lit/activated wall switch seal (COL_SOLID=4)
   0x1D  TILE_DRILL_SW      Unactivated wall-embedded Drill Switch bullseye (COL_SOLID=4)
   0x1E  TILE_DRILL_DOOR    Locked Shrine Gate / Portcullis Door (COL_SOLID=4)
@@ -78,7 +80,31 @@ def build_tiles() -> dict[int, bytes]:
         "12133121",
         "12111121",
     ]
+    # 0x10: Timed 5-Second Barrier Gate (distinct diagonal/shutter energy bars with glowing lock core)
+    timed_door = [
+        "12322321",
+        "12211221",
+        "12133121",
+        "13322331",
+        "13322331",
+        "12133121",
+        "12211221",
+        "12322321",
+    ]
+    # 0x16: Prism Crystal Switch (faceted bright diamond prism recessed in dark bevel frame)
+    prism_sw = [
+        "11222211",
+        "12133121",
+        "21333312",
+        "23322332",
+        "23322332",
+        "21333312",
+        "12133121",
+        "11222211",
+    ]
     return {
+        0x10: parse_tile(timed_door),
+        0x16: parse_tile(prism_sw),
         0x1C: parse_tile(sw_on),
         0x1D: parse_tile(sw_off),
         0x1E: parse_tile(door_locked),

@@ -86,6 +86,14 @@ def flip_h(rows8: list[str]) -> list[str]:
     return [r[::-1] for r in rows8]
 
 
+def rot_ccw(rows8: list[str]) -> list[str]:
+    return ["".join(rows8[c][7 - r] for c in range(8)) for r in range(8)]
+
+
+def rot_cw(rows8: list[str]) -> list[str]:
+    return ["".join(rows8[7 - c][r] for c in range(8)) for r in range(8)]
+
+
 def dark_back_raw(raw16: bytes) -> bytes:
     """Replace transparent (0) pixels with color 1 (0x0A deep forest green in Pal 2, 0x01 midnight in Pal 0)."""
     g = decode_2bpp_grid(raw16)
@@ -356,19 +364,21 @@ def main() -> None:
     under_m = ["11111111","........","........","........","........","........","........","........"]
     put_seq(0xAE, [parse_tile(under_l), parse_tile(under_m), parse_tile(under_m), parse_tile(flip_h(under_l))])
 
-    # --- 5. HAZARDS (0x8B..0x8C Full 8x8 Tall Spikes, Pal 0), SLOPES (0x8D..0x8E), LADDERS (0x8F..0x94) ---
+    # --- 5. HAZARDS (Canonical Unified Bold Single-Tooth Faceted Spikes across ALL biomes: 0x8B/0x8C, 0x0B/0x0C, Pal 0), SLOPES (0x8D..0x8E), LADDERS (0x8F..0x94) ---
     spk_u = [
-        ".3...3..",
-        ".32..32.",
-        "13211321",
-        "13211321",
-        "13211321",
-        "13211321",
-        "12211221",
+        "...3....",
+        "..131...",
+        "..1321..",
+        ".13321..",
+        ".132221.",
+        "1332221.",
+        "13222221",
         "11111111",
     ]
     put_tile(0x8B, parse_tile(spk_u))
     put_tile(0x8C, parse_tile(list(reversed(spk_u))))
+    put_tile(0x0B, parse_tile(rot_ccw(spk_u)))
+    put_tile(0x0C, parse_tile(rot_cw(spk_u)))
 
     # Seamless Kirby jade-mint 45-degree slopes (Pal 1)
     slope_l = [".......1","......13",".....133","....1323","...13333","..132333",".1333323","13233333"]
@@ -514,7 +524,7 @@ def main() -> None:
     # Copy core foreground + brittle planks + shared v3A horizon verbatim from Bank 58!
     # Preserves 0x40, 0x5B..0x5F, 0xD3..0xFF spiderwebs & 0x95..0xAD Sakura + Torii!
     spider_copy_slots = (
-        [0x0D, 0x0F, 0x12, 0x17, 0x2F]
+        [0x0B, 0x0C, 0x0D, 0x0F, 0x12, 0x17, 0x2F]
         + list(range(0x22, 0x2D))
         + list(range(0x3B, 0x40))
         + list(range(0x60, 0x7B))

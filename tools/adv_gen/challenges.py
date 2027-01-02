@@ -52,6 +52,7 @@ class HazardSpec:
     maxx: int
     phase: int = 0  # firebar only: start angle 0..31; the arm is FIREBAR_ARM_PX and
     # every bar renders and collides as ONE tip ball
+    tmr: int = 0    # saws only: 0 = 2-way bounce; >=1 = 1-way loop (wait = tmr-1 ticks @ 30Hz before respawn)
 
 
 @dataclass

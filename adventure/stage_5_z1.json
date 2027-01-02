@@ -6,54 +6,3038 @@
   "stage_idx": 4,
   "zone": 1,
   "boss_name": "Yuki-onna",
-  "width": 252,
-  "height": 26,
+  "width": 96,
+  "height": 68,
   "theme": "japan_ice_biome",
   "sky": "0x11",
   "auto_scenery": true,
-  "bg_stamps": [],
+  "bg_stamps": [
+    {
+      "stamp": "el:ice_snow_block",
+      "x": 0,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_snow_block",
+      "x": 2,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_snow_block",
+      "x": 12,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_snow_block",
+      "x": 14,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_snow_block",
+      "x": 16,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_snow_block",
+      "x": 18,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_snow_block",
+      "x": 20,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 59,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 57,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 55,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 53,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 51,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 49,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 47,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 6,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 8,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 10,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 12,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 14,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 16,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 6,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 8,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 10,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 12,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 14,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 16,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 36,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 36,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 34,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 34,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 18,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 20,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 22,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 24,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 26,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 28,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 30,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 18,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 20,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 22,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 24,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 26,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 28,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 30,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 32,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 32,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 22,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 24,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 26,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 28,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 30,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 32,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 36,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 34,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 12,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 14,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 16,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 18,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 20,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 10,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 8,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 6,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 4,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 2,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 0,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_snow_block",
+      "x": 4,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_snow_block",
+      "x": 6,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_snow_block",
+      "x": 8,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_snow_block",
+      "x": 10,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 35,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 35,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 35,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 37,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 37,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 37,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 39,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 39,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 39,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 15,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 15,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 15,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 17,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 17,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 17,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 19,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 19,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 19,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 21,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 21,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 21,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 23,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 23,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 23,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 29,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 29,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 29,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 31,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 31,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 31,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 33,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 33,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 33,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 3,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 3,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 3,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 5,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 5,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 5,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 7,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 7,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 7,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 9,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 9,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 9,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 11,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 11,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 11,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 0,
+      "y": 13,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 2,
+      "y": 13,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 4,
+      "y": 13,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 6,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 8,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 10,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 12,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 14,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 16,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 18,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 20,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 22,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 24,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 26,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 28,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 30,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 32,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 34,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 36,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 38,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 40,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 42,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 44,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 46,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 48,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 50,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 52,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 54,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 56,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 58,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 60,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 62,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 64,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 66,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 68,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 70,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 72,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 74,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 76,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 78,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 80,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 82,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 84,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 86,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 88,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 90,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 92,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 1,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 64,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 66,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 68,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 70,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 72,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 74,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 76,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 78,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 92,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 90,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 88,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 86,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 84,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 82,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 80,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 29,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 31,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 35,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 33,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 82,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 84,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 86,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 88,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 90,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 92,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 59,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 57,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 55,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 53,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 51,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 49,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 47,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 39,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 37,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 94,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 50,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 52,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 54,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 56,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 58,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 42,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_snow_block",
+      "x": 22,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ceiling_slope_l",
+      "x": 38,
+      "y": 55,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ceiling_slope_l",
+      "x": 40,
+      "y": 53,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ceiling_slope_l",
+      "x": 42,
+      "y": 51,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ceiling_slope_l",
+      "x": 44,
+      "y": 49,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ceiling_slope_l",
+      "x": 46,
+      "y": 47,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 38,
+      "y": 53,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 38,
+      "y": 51,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 38,
+      "y": 47,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 38,
+      "y": 49,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 40,
+      "y": 47,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 42,
+      "y": 47,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 44,
+      "y": 47,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 40,
+      "y": 49,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 42,
+      "y": 49,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 40,
+      "y": 51,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_top_block",
+      "x": 28,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_top_block",
+      "x": 30,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_top_block",
+      "x": 32,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_top_block",
+      "x": 34,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_top_block",
+      "x": 36,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_top_block",
+      "x": 26,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_top_block",
+      "x": 24,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 6,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 6,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 6,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 8,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 10,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 12,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 14,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 16,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 18,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 20,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 22,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 24,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 8,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 10,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 12,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 14,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 16,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 18,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 20,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 22,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 24,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 8,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 10,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 12,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 14,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 16,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 18,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 20,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 22,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 24,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 26,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 28,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 30,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 32,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 34,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 36,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 38,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 40,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 42,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 44,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 32,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 34,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 36,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 38,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 40,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 42,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 44,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 46,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 48,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 50,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 52,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 54,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 32,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 34,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 36,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 38,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 40,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 42,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 44,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 46,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 48,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 50,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 52,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 54,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 56,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 58,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 60,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 62,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 64,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 56,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 58,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 60,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 62,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 64,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 56,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 58,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 60,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 62,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 64,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 46,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 48,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 50,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 52,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 54,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 66,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 68,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 70,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 72,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 74,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 76,
+      "y": 45,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 72,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 74,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 76,
+      "y": 41,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 72,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 74,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 76,
+      "y": 43,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 68,
+      "y": 38,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 72,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 76,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 78,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 80,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 72,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 74,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 76,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 78,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 80,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 48,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 50,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 52,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 54,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 56,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 58,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 48,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 50,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 52,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 54,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 56,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 58,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 60,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 62,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 64,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 66,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 68,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 70,
+      "y": 65,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 48,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 50,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 52,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 54,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 56,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 58,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 60,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2x1",
+      "x": 62,
+      "y": 67,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_top_block",
+      "x": 72,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_top_block",
+      "x": 74,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_top_block",
+      "x": 76,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_top_block",
+      "x": 78,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_top_block",
+      "x": 80,
+      "y": 61,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 74,
+      "y": 63,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 64,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 66,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 68,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 70,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 72,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 74,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 76,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 78,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 80,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 82,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 84,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 86,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 92,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 90,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 88,
+      "y": 27,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 62,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 60,
+      "y": 18,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 60,
+      "y": 20,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 60,
+      "y": 22,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 60,
+      "y": 24,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 56,
+      "y": 18,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 58,
+      "y": 18,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 56,
+      "y": 20,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 58,
+      "y": 20,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 56,
+      "y": 22,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 58,
+      "y": 22,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 56,
+      "y": 24,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 58,
+      "y": 24,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 50,
+      "y": 20,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 52,
+      "y": 20,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 50,
+      "y": 22,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 52,
+      "y": 22,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 50,
+      "y": 24,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 52,
+      "y": 24,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 54,
+      "y": 20,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 54,
+      "y": 22,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 54,
+      "y": 24,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 64,
+      "y": 3,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 64,
+      "y": 5,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 64,
+      "y": 7,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 64,
+      "y": 9,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 64,
+      "y": 11,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 64,
+      "y": 13,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 64,
+      "y": 15,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 64,
+      "y": 17,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_top_block",
+      "x": 56,
+      "y": 16,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_top_block",
+      "x": 58,
+      "y": 16,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_top_block",
+      "x": 60,
+      "y": 16,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_top_block",
+      "x": 54,
+      "y": 18,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_top_block",
+      "x": 52,
+      "y": 18,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ice_top_block",
+      "x": 50,
+      "y": 18,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 44,
+      "y": 21,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 44,
+      "y": 23,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 44,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 46,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 48,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 42,
+      "y": 21,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 42,
+      "y": 23,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 42,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 30,
+      "y": 21,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 32,
+      "y": 21,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 34,
+      "y": 21,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 36,
+      "y": 21,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 38,
+      "y": 21,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 40,
+      "y": 21,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 30,
+      "y": 23,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 32,
+      "y": 23,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 34,
+      "y": 23,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 36,
+      "y": 23,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 38,
+      "y": 23,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 40,
+      "y": 23,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 30,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 32,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 34,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 36,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 38,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 40,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 28,
+      "y": 21,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 28,
+      "y": 23,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 28,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 26,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 26,
+      "y": 23,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 26,
+      "y": 21,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 24,
+      "y": 21,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 24,
+      "y": 23,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 24,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 22,
+      "y": 25,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 22,
+      "y": 23,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 22,
+      "y": 21,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 20,
+      "y": 21,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 20,
+      "y": 23,
+      "pal": 1
+    },
+    {
+      "stamp": "el:ground_2",
+      "x": 20,
+      "y": 25,
+      "pal": 1
+    }
+  ],
   "rows": [
-    "%...........................................................................................................................................................................................................................%..............................%",
-    "%...........................................................................................................................................................................................................................%..............................%",
-    "%...........................................................................................................................................................................................................................%..............................%",
-    "%...........................................................................................................................................................................................................................%......AAA............AAA......%",
-    "%...........................................................................................................................................................................................................................%.....AAAAA..........AAAAA.....%",
-    "%...........................................................................................................................................................................................................................%..............................%",
-    "%...........................................................................................................................................................................................................................%....----..............----....%",
-    "%...........................................................................................................................................................................................................................%..............................%",
-    "%...........................................................................................................................................................................................................................%...........TMMMMMMR...........%",
-    "%...........................................................................................................................................................................................................................%...........P......P...........%",
-    "%...........................................................................................................................................................................................................................%...........========...........%",
-    "%...........................................................................................................................................................................................................................%..............................%",
-    "%...........................................................................................................................................................................................................................%..W........................W..%",
-    "%...........................................................................................................................................................................................................................%......------.........------...%",
-    "%..........................................................................................................%%...............................................................................................................%..............................%",
-    "%.....................................................................................%......%.............v................................................................................................................%..L........................L..%",
-    "%.....................................-.................................................................................................................-......................................S##..........................%...........========...........%",
-    "%...............................................................................................................................................................................................%%..........................%..............................%",
-    "%......................-.......................................S##...................................................S##..........................############..####..##########.CCC...CCCIIIIII%%##CCC###----------............------............------...%",
-    "%...................................####........................%%....................^......^.............CC.........%%..........................%%%%%%%%%%%%..%%%%..%%%%%%%%%%..........%%%%%%%%%%..%%%%.................................................%",
-    "%.................##########..####..%%%%..########.CCC....IIIIII%%##CCC##########IIIIIIIIIIIIIIIIII#####........IIIIII%%.CCC##################....%%%%%%%%%%%%..%%%%..%%%%%%%%%%..........%%%%%%%%%%..%%%%.................................................%",
-    "%.W.L.............%%%%%%%%%%..%%%%..%%%%..%%%%%%%%........%%%%%%%%%%..%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%........%%%%%%%%....%%%%%%%%%%%%%%%%%%....%%%%%%%%%%%%........%%%%%%%%%%..........%%%%%%%%%%..%%%%.....................F.B....................B.F..%",
-    "############......%%%%%%%%%%..%%%%........%%%%%%%%........%%%%%%%%%%..%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%........%%%%%%%%....%%%%%%%%%%%%%%%%%%....%%%%%%%%%%%%........%%%%%%%%%%..........%%%%%%%%%%..%%%%........##########################################",
-    "%%%%%%%%%%%%......%%%%%%%%%%..............%%%%%%%%........%%%%%%%%%%..%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%........%%%%%%%%....%%%%%%%%%%%%%%%%%%....%%%%%%%%%%%%........%%%%%%%%%%..........%%%%%%%%%%..%%%%........%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
-    "%%%%%%%%%%%%......%%%%%%%%%%..............%%%%%%%%........%%%%%%%%%%..%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%........%%%%%%%%....%%%%%%%%%%%%%%%%%%....%%%%%%%%%%%%........%%%%%%%%%%..........%%%%%%%%%%..%%%%........%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
-    "%%%%%%%%%%%%^^^^^^%%%%%%%%%%^^^^^^^^^^^^^^%%%%%%%%^^^^^^^^%%%%%%%%%%^^%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%^^^^^^^^%%%%%%%%^^^^%%%%%%%%%%%%%%%%%%^^^^%%%%%%%%%%%%^^^^^^^^%%%%%%%%%%^^^^^^^^^^%%%%%%%%%%^^%%%%........%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%"
+    "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
+    "################################################################################################",
+    "################################################################################################",
+    "######..........................................................##..............................",
+    "######..........................................................##..............................",
+    "######..........................................................##..............................",
+    "######..........................................................##.....AAA............AAA.......",
+    "######..........................................................##....AAAAA..........AAAAA......",
+    "######..........................................................##..............................",
+    "######..........................................................##..............................",
+    "######..........................................................##..............................",
+    "######..........................................................##..........TMMMMMMR............",
+    "######..........................................................##..........P......P............",
+    "######..........................................................##..........========............",
+    "######..........................................................##..............................",
+    "######..........................................................##.W........................W...",
+    "######..................................................######..##.....------.........------....",
+    "######..................................................######..##..............................",
+    "######............................................##III#######..##.L........................L...",
+    "######............................................############..............========............",
+    "######............................................############..................................",
+    "######.------------.##########################....############......------............------....",
+    "######..............##########################....############..................................",
+    "######..............##########################^^^^############..................................",
+    "######..............##########################^^^^############.....F.B....................B.F...",
+    "######.......-----..############################################################################",
+    "######..............##############################............##################################",
+    "######..........................................vv..............################################",
+    "######..........................................vv..............################################",
+    "######..-----.................................................................................##",
+    "######........................................................................................##",
+    "######........................................................................................##",
+    "######........................................................................................##",
+    "######.......-----............................................................................##",
+    "######........................................................................................##",
+    "######........................................................................................##",
+    "######........................................................................................##",
+    "######..-----.................................................................................##",
+    "######..............................................................##........................##",
+    "######..............................................................##........................##",
+    "######........................................................................................##",
+    "##########################.CCCC.##################################......######.--------.......##",
+    "##########################......##################################......######................##",
+    "##########################^^^^^^##################################.....^######................##",
+    "##########################^^^^^^##################################^^^^^^######................##",
+    "##############################################################################................##",
+    "##############################################################################................##",
+    "##..........vv............vv.........<########................................................##",
+    "##..........vv............vv.........<########................................................##",
+    "##...................................<######..................................................##",
+    "##...................................<######..................................................##",
+    "##...................................<####....................................................##",
+    "##...................................<####....................................................##",
+    "##...................................<##......................................................##",
+    "##...................................<##........}.............................................##",
+    "##...................................<........................................................##",
+    "##...................................<........................................................##",
+    "##............................................................................................##",
+    "##............................................................................................##",
+    "##............................................................................................##",
+    "##W.L...............................}............................CCCC.........................##",
+    "########################..................##......##########..................................##",
+    "######################################....##....S.##########............##########............##",
+    "######################################..........############^^^^^^^^^^^^##########^^^^^^^^^^^^##",
+    "######################################..........############^^^^^^^^^^^^##########^^^^^^^^^^^^##",
+    "######################################..........################################################",
+    "######################################^^^^^^^^^^################################################",
+    "######################################^^^^^^^^^^################%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%"
   ],
   "spawns": [
     {
       "player": 1,
       "x": 3,
-      "y": 20
+      "y": 59
     }
   ],
   "powerups": [],
   "hazards": [],
-  "boss_col": 220,
+  "boss_col": 64,
+  "boss_floor_row": 0,
   "has_portal": false,
   "checkpoint": [
-    1344,
-    154
+    264,
+    178
   ],
   "checkpoint2": [
     0,
@@ -61,69 +3045,59 @@
   ],
   "adv_enemies": [
     {
-      "kind": 3,
-      "label": "Skeleton Archer",
-      "x": 184,
-      "y": 160,
-      "vx": 0,
+      "kind": 4,
+      "label": "Running Ninja",
+      "x": 224,
+      "y": 498,
+      "vx": -1,
       "minx": 0,
       "maxx": 0,
-      "tmr": 46
-    },
-    {
-      "kind": 3,
-      "label": "Skeleton Archer",
-      "x": 304,
-      "y": 144,
-      "vx": 0,
-      "minx": 0,
-      "maxx": 0,
-      "tmr": 46
+      "tmr": 18
     },
     {
       "kind": 2,
       "label": "Tengu / Bat",
-      "x": 280,
-      "y": 152,
+      "x": 528,
+      "y": 472,
       "vx": 1,
-      "minx": 240,
-      "maxx": 320,
+      "minx": 488,
+      "maxx": 576,
       "tmr": 0
     },
     {
       "kind": 2,
       "label": "Tengu / Bat",
-      "x": 432,
-      "y": 152,
+      "x": 344,
+      "y": 312,
+      "vx": 1,
+      "minx": 320,
+      "maxx": 472,
+      "tmr": 0
+    },
+    {
+      "kind": 3,
+      "label": "Skeleton Archer",
+      "x": 248,
+      "y": 184,
+      "vx": 0,
+      "minx": 0,
+      "maxx": 0,
+      "tmr": 46
+    },
+    {
+      "kind": 1,
+      "label": "Wanyudo / Slime",
+      "x": 424,
+      "y": 160,
       "vx": 1,
       "minx": 400,
-      "maxx": 464,
+      "maxx": 440,
       "tmr": 0
-    },
-    {
-      "kind": 4,
-      "label": "Running Ninja",
-      "x": 632,
-      "y": 170,
-      "vx": -1,
-      "minx": 0,
-      "maxx": 0,
-      "tmr": 18
-    },
-    {
-      "kind": 4,
-      "label": "Running Ninja",
-      "x": 1072,
-      "y": 170,
-      "vx": -1,
-      "minx": 0,
-      "maxx": 0,
-      "tmr": 18
     },
     {
       "kind": 3,
       "label": "Skeleton Archer",
-      "x": 1216,
+      "x": 488,
       "y": 144,
       "vx": 0,
       "minx": 0,
@@ -131,109 +3105,110 @@
       "tmr": 46
     },
     {
-      "kind": 2,
-      "label": "Tengu / Bat",
-      "x": 1296,
-      "y": 136,
-      "vx": 1,
-      "minx": 1272,
-      "maxx": 1328,
-      "tmr": 0
-    },
-    {
-      "kind": 2,
-      "label": "Tengu / Bat",
-      "x": 1448,
-      "y": 136,
-      "vx": 1,
-      "minx": 1408,
-      "maxx": 1488,
+      "kind": 6,
+      "label": "Shield Skeleton",
+      "x": 360,
+      "y": 184,
+      "vx": -1,
+      "minx": 312,
+      "maxx": 364,
       "tmr": 0
     }
   ],
   "adv_hazards": [
     {
-      "kind": 5,
-      "label": "Saw",
-      "x": 104,
-      "y": 168,
-      "vx": -1,
-      "minx": 136,
-      "maxx": 200
+      "kind": 2,
+      "label": "Firebar",
+      "x": 340,
+      "y": 528,
+      "vx": 1,
+      "minx": 344,
+      "maxx": 0,
+      "tmr": 0
     },
     {
       "kind": 5,
-      "label": "Saw",
-      "x": 1136,
-      "y": 168,
+      "label": "V-Plat",
+      "x": 656,
+      "y": 472,
       "vx": -1,
-      "minx": 152,
-      "maxx": 184
+      "minx": 444,
+      "maxx": 496,
+      "tmr": 0
+    },
+    {
+      "kind": 2,
+      "label": "Firebar",
+      "x": 548,
+      "y": 336,
+      "vx": 1,
+      "minx": 552,
+      "maxx": 0,
+      "tmr": 0
+    },
+    {
+      "kind": 1,
+      "label": "Saw",
+      "x": 364,
+      "y": 354,
+      "vx": 4,
+      "minx": 260,
+      "maxx": 524,
+      "tmr": 16
     },
     {
       "kind": 6,
       "label": "Geyser",
-      "x": 352,
-      "y": 184,
+      "x": 144,
+      "y": 352,
       "vx": 0,
       "minx": 6,
-      "maxx": 0
+      "maxx": 0,
+      "tmr": 0
     },
     {
       "kind": 6,
       "label": "Geyser",
-      "x": 784,
-      "y": 184,
+      "x": 176,
+      "y": 192,
       "vx": 64,
       "minx": 6,
-      "maxx": 0
+      "maxx": 0,
+      "tmr": 0
     },
     {
-      "kind": 6,
-      "label": "Geyser",
-      "x": 1184,
-      "y": 168,
-      "vx": 32,
-      "minx": 6,
-      "maxx": 0
+      "kind": 5,
+      "label": "V-Plat",
+      "x": 688,
+      "y": 416,
+      "vx": -1,
+      "minx": 400,
+      "maxx": 452,
+      "tmr": 0
+    },
+    {
+      "kind": 5,
+      "label": "V-Plat",
+      "x": 720,
+      "y": 376,
+      "vx": -1,
+      "minx": 328,
+      "maxx": 424,
+      "tmr": 0
     }
   ],
   "adv_pickups": [
     {
-      "kind": 10,
-      "label": "Dash Crystal",
-      "x": 832,
-      "y": 168
-    },
-    {
-      "kind": 10,
-      "label": "Dash Crystal",
-      "x": 872,
-      "y": 152
-    },
-    {
       "kind": 3,
       "label": "Bomb Arrow",
-      "x": 560,
-      "y": 168
-    },
-    {
-      "kind": 3,
-      "label": "Bomb Arrow",
-      "x": 1056,
-      "y": 168
-    },
-    {
-      "kind": 3,
-      "label": "Bomb Arrow",
-      "x": 1584,
-      "y": 152
+      "x": 128,
+      "y": 496
     },
     {
       "kind": 9,
       "label": "Heart",
-      "x": 1424,
-      "y": 152
+      "x": 224,
+      "y": 336
     }
   ],
   "has_override": true

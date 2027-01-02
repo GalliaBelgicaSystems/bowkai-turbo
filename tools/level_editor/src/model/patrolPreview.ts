@@ -47,7 +47,10 @@ export function buildTerrainSlopeGrid(arena: ArenaData): TerrainSlopeGrid {
         const c = st.x + dx;
         const r = st.y + dy;
         if (c < 0 || c >= cols || r < 0 || r >= rows) continue;
-        const role = slotToRole(slot, sdef.roleBounds);
+        const role =
+          sdef.role === 'solid' || slot === 0x19 || slot === 0x1a || slot === 0x1b
+            ? 'solid'
+            : slotToRole(slot, sdef.roleBounds);
         if (role === 'slope_l') {
           cells[r * cols + c] = 3;
           hasSlopes = true;
@@ -194,6 +197,8 @@ export interface PatrolSample {
   angle?: number;
   /** For Geyser: current plume height in NES pixels */
   plumePx?: number;
+  /** True while a 1-way saw is hidden during its respawn delay */
+  hidden?: boolean;
 }
 
 export function isVerticalBat(en: AdvEnemy): boolean {
@@ -217,6 +222,7 @@ export function describeEnemyPattern(en: AdvEnemy): string {
   if (en.kind === 4) return `💨 Sprint Ninja · ${span}px`;
   if (en.kind === 5) return `⚡ Ko-Raijin Hover · ${span}px`;
   if (en.kind === 6) return `🛡️ March & Guard · ${span}px`;
+  if (en.kind === 7) return `👹 Oni Guard (3 HP) · ${span}px`;
   return `↔ Ground Patrol · ${span}px`;
 }
 
@@ -393,6 +399,15 @@ export function sampleEnemyPatrol(
     };
   }
 
+  // Kind 7: Blue Ice Oni (32x32 miniboss) — heavy patrol 30 px/sec (charges 60 px/sec on aggro)
+  if (en.kind === 7) {
+    if (!hasRange) {
+      return { x: en.x, y: en.y, dir: en.vx > 0 ? 1 : -1, vertical: false, stateLabel: '3 HP' };
+    }
+    const { pos, dir } = pingPong(en.x, lo, hi, en.vx, 30, elapsedSec);
+    return { x: pos, y: en.y, dir, vertical: false, stateLabel: '3 HP' };
+  }
+
   // Kind 1 (default): Wanyudo / Slime — horizontal patrol 60 px/sec (2px every 2 frames) + 45-deg slope following
   if (!hasRange) {
     return { x: en.x, y: en.y, dir: en.vx > 0 ? 1 : -1, vertical: false };
@@ -461,14 +476,87 @@ export function sampleHazardPatrol(hz: AdvHazard, elapsedSec: number): PatrolSam
     };
   }
 
-  // Kind 1 (default): Moving Saw — horizontal patrol between [minx, maxx]
+  // Kind 4 (H-Plat) or Kind 5 (V-Plat):
+  // ROM moves |vx| px every frame (60Hz) and bounces 2-way between [minx, maxx].
+  if (hz.kind === 4 || hz.kind === 5) {
+    const isVertPlat = hz.kind === 5;
+    const lo = Math.min(hz.minx, hz.maxx);
+    const hi = Math.max(hz.minx, hz.maxx);
+    if (hi <= lo) {
+      return { x: hz.x, y: hz.y, dir: 0, vertical: isVertPlat };
+    }
+    const sv = hz.vx || (isVertPlat ? -1 : 1);
+    const spdMag = Math.max(1, Math.min(4, Math.abs(sv)));
+    const dir0 = sv > 0 ? 1 : -1;
+    const speedPxPerSec = spdMag * 60;
+    const { pos, dir } = pingPong(isVertPlat ? hz.y : hz.x, lo, hi, dir0, speedPxPerSec, elapsedSec);
+    return {
+      x: isVertPlat ? hz.x : pos,
+      y: isVertPlat ? pos : hz.y,
+      dir,
+      vertical: isVertPlat,
+      stateLabel: `${isVertPlat ? '↕ ELEV' : '↔ PLAT'} ${spdMag}x`,
+    };
+  }
+
+  // Kind 1 (Horizontal Saw) or Kind 3 (Vertical Saw):
+  // ROM speed = |vx| * 2 px per 30Hz tick = |vx| * 60 px/sec.
+  // tmr == 0: 2-way bounce patrol; tmr >= 1: 1-way loop (travel -> hide for (tmr-1)/30s -> respawn at start).
+  const isVert = hz.kind === 3;
   const lo = Math.min(hz.minx, hz.maxx);
   const hi = Math.max(hz.minx, hz.maxx);
   if (hi <= lo) {
-    return { x: hz.x, y: hz.y, dir: 0, vertical: false };
+    return { x: hz.x, y: hz.y, dir: 0, vertical: isVert };
   }
-  const { pos, dir } = pingPong(hz.x, lo, hi, hz.vx || 1, 78, elapsedSec);
-  return { x: pos, y: hz.y, dir, vertical: false };
+  const sv = hz.vx || 1;
+  const spdMag = Math.max(1, Math.min(8, Math.abs(sv)));
+  const dir0 = sv > 0 ? 1 : -1;
+  const speedPxPerSec = spdMag * 60;
+  const tmr = Math.max(0, Math.min(255, Math.round(hz.tmr ?? 0)));
+  const span = hi - lo;
+
+  if (tmr >= 1) {
+    const startPos = Math.max(lo, Math.min(hi, isVert ? hz.y : hz.x));
+    const initDist = dir0 > 0 ? Math.max(0, hi - startPos) : Math.max(0, startPos - lo);
+    const firstTravelSec = initDist / speedPxPerSec;
+    const fullTravelSec = span / speedPxPerSec;
+    const waitSec = (tmr - 1) / 30;
+    const cycleSec = Math.max(0.01, fullTravelSec + waitSec);
+    let pos: number;
+    let hidden = false;
+    if (elapsedSec < firstTravelSec) {
+      pos = startPos + dir0 * elapsedSec * speedPxPerSec;
+    } else {
+      const tAfter = (elapsedSec - firstTravelSec) % cycleSec;
+      if (tAfter < waitSec) {
+        pos = dir0 > 0 ? lo : hi;
+        hidden = true;
+      } else {
+        const tRun = tAfter - waitSec;
+        pos = dir0 > 0 ? lo + tRun * speedPxPerSec : hi - tRun * speedPxPerSec;
+      }
+    }
+    const dirArrow = isVert ? (dir0 > 0 ? '↓' : '↑') : (dir0 > 0 ? '→' : '←');
+    return {
+      x: isVert ? hz.x : pos,
+      y: isVert ? pos : hz.y,
+      dir: dir0,
+      vertical: isVert,
+      hidden,
+      stateLabel: hidden
+        ? `RESPAWN ${waitSec.toFixed(1)}s`
+        : `1-WAY ${dirArrow} ${spdMag}x`,
+    };
+  }
+
+  const { pos, dir } = pingPong(isVert ? hz.y : hz.x, lo, hi, dir0, speedPxPerSec, elapsedSec);
+  return {
+    x: isVert ? hz.x : pos,
+    y: isVert ? pos : hz.y,
+    dir,
+    vertical: isVert,
+    stateLabel: `${isVert ? '↕' : '↔'} ${spdMag}x`,
+  };
 }
 
 /**

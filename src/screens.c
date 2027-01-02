@@ -15,7 +15,7 @@ static const char *hero_label(unsigned char h) {
 }
 
 static void put_str(unsigned char x, unsigned char y, const char *s) {
-    vram_adr(NTADR_A(x, y));
+    vram_adr(((y & 0x80) ? 0x2800U : NAMETABLE_A) + (((unsigned int)(y & 0x7F)) << 5) + x);
     while (*s) {
         vram_put((unsigned char)*s++);
     }
@@ -433,13 +433,19 @@ unsigned char handle_menu_b0(unsigned char *buf) {
 void draw_hud_static_b0(void) {
     unsigned char i;
     if (game_mode == MODE_ADVENTURE && (adv_custom_chr & 2)) {
-        /* 2-Row Solid Midnight-Black HUD (Pal 0: 0x01 bar, 0x30 pure white text, 0x2C cyan pips).
+        /* 2-Row Solid Midnight-Black HUD (Pal 0: bar + pure white text + accent pips) for ALL levels!
+           Flat stages live at NAMETABLE_A ($2000); Tall stages live at NAMETABLE_C ($2800, 4-screen MMC3).
            Row 0 = solid midnight overscan, Row 1 = LIFE / STAGE / BOSS, Row 2 = ARROWS / SPEC / TURBO. */
-        vram_adr(NAMETABLE_A);
+        unsigned char hy = (adv.rows > 26) ? 0x80 : 0x00;
+        vram_adr(hy ? 0x2800U : NAMETABLE_A);
         vram_fill(' ', 96);
-        put_str(1, 1, "LIFE:");
+        if (hy) {
+            vram_adr(0x2BC0U);
+            vram_fill(0x00, 8);
+        }
+        put_str(1, (unsigned char)(hy | 1), "LIFE:");
         for (i = 0; i < ADV_MAX_HP; i++) vram_put(TILE_HEART_FULL);
-        put_str(11, 1, "STAGE ");
+        put_str(11, (unsigned char)(hy | 1), "STAGE ");
         {
             unsigned char sn = (unsigned char)(adv.stage + 1);
             if (sn >= 10) {
@@ -452,15 +458,17 @@ void draw_hud_static_b0(void) {
             vram_put((unsigned char)((adv.has_portal || adv.stage == 0) ? '1' : '2'));
         }
         if (adv.boss_lock && adv.boss_max_hp > 0) {
-            put_str(22, 1, "B:");
-            for (i = 0; i < adv.boss_max_hp; i++) {
-                vram_put((i < adv.boss_hp) ? TILE_HEART_FULL : TILE_HEART_NONE);
+            zp_tmp = (adv.boss_max_hp > 8) ? (unsigned char)((adv.boss_max_hp + 1) >> 1) : adv.boss_max_hp;
+            zp_i = (adv.boss_max_hp > 8) ? (unsigned char)((adv.boss_hp + 1) >> 1) : adv.boss_hp;
+            put_str(22, (unsigned char)(hy | 1), "B:");
+            for (i = 0; i < zp_tmp; i++) {
+                vram_put((i < zp_i) ? TILE_HEART_FULL : TILE_HEART_NONE);
             }
         }
-        put_str(1, 2, "ARROWS:");
+        put_str(1, (unsigned char)(hy | 2), "ARROWS:");
         for (i = 0; i < MAX_AMMO; i++) vram_put(TILE_AMMO_FULL);
-        put_str(12, 2, "NORMAL      ");
-        put_str(25, 2, turbo_mode ? "TURBO " : "BOWKAI");
+        put_str(12, (unsigned char)(hy | 2), "NORMAL      ");
+        put_str(25, (unsigned char)(hy | 2), turbo_mode ? "TURBO " : "BOWKAI");
         return;
     }
 
@@ -584,23 +592,23 @@ static const unsigned char adv_bg_pals[ADV_STAGE_COUNT][16] = {
         0x11, 0x01, 0x1C, 0x30,
         0x11, 0x0F, 0x27, 0x30
     },
-    {   /* Stage 4: Ice Biome I — Arctic Indigo Dusk (sky 0x02; Pal0=HUD/Alps/lake/frosted Sakura, Pal1=snow+crystal ice+slopes+spikes, Pal2=snow pine forest, Pal3=warm frosted wood/brick/crumble/Torii/spring) */
+    {   /* Stage 4: Ice Biome I — Arctic Indigo Dusk (sky 0x02; Pal0=HUD/Alps/lake/frosted Sakura, Pal1=snow+teal crystal+light-blue slippery ice, Pal2=8x16 crimson spikes & springs, Pal3=frosty Stage 1-3 bricks/1-way decks/crumble/ladders) */
         0x02, 0x01, 0x21, 0x30,
-        0x02, 0x01, 0x1C, 0x30,
-        0x02, 0x0B, 0x1C, 0x30,
-        0x02, 0x17, 0x27, 0x30
+        0x02, 0x21, 0x1C, 0x30,
+        0x02, 0x0F, 0x16, 0x30,
+        0x02, 0x0F, 0x21, 0x30
     },
-    {   /* Stage 5: Ice Biome II — Glacial Winter Day (sky 0x11; Pal0=HUD/Alps/lake/frosted Sakura, Pal1=snow+crystal ice+slopes+spikes, Pal2=snow pine forest, Pal3=warm frosted wood/brick/crumble/Torii/spring) */
+    {   /* Stage 5: Ice Biome II — Glacial Winter Day (sky 0x11; Pal0=HUD/Alps/lake/pines/frosted Sakura, Pal1=snow+teal crystal+light-blue slippery ice, Pal2=8x16 crimson spikes & springs, Pal3=frosty Stage 1-3 bricks/1-way decks/crumble/ladders) */
         0x11, 0x01, 0x21, 0x30,
-        0x11, 0x01, 0x1C, 0x30,
-        0x11, 0x0B, 0x1C, 0x30,
-        0x11, 0x17, 0x27, 0x30
+        0x11, 0x21, 0x1C, 0x30,
+        0x11, 0x0F, 0x16, 0x30,
+        0x11, 0x0F, 0x21, 0x30
     },
-    {   /* Stage 6: Ice Biome III — High Alpine Snow Sky (sky 0x21; Pal0=Alps/clouds/frosted Sakura w/ 0x11 shadow, Pal1=snow+crystal ice+slopes+spikes, Pal2=snow pine forest, Pal3=warm frosted wood/brick/crumble/Torii/spring) */
+    {   /* Stage 6: Ice Biome III — High Alpine Snow Sky (sky 0x21; Pal0=Alps/clouds/frosted Sakura w/ 0x11 shadow, Pal1=snow+teal crystal+alpine-blue slippery ice, Pal2=8x16 crimson spikes & springs, Pal3=frosty Stage 1-3 bricks/1-way decks/crumble/ladders w/ 0x11 alpine frost) */
         0x21, 0x01, 0x11, 0x30,
-        0x21, 0x01, 0x1C, 0x30,
-        0x21, 0x0B, 0x1C, 0x30,
-        0x21, 0x17, 0x27, 0x30
+        0x21, 0x11, 0x1C, 0x30,
+        0x21, 0x0F, 0x16, 0x30,
+        0x21, 0x0F, 0x11, 0x30
     },
     {   /* Stage 7: Hell Biome I — Blood-Sky Caldera (sky 0x06; Pal0=HUD/iron bridges/crates, Pal1=lava-obsidian/volcanoes/burning villages/fire tree, Pal2=ash clouds/scorched thorn forest/smoke, Pal3=boiling lava hazard/brimstone crumble/spring/Torii) */
         0x06, 0x0F, 0x10, 0x30,

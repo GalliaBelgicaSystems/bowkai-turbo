@@ -164,7 +164,7 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
         </div>
         <div className="adv-palette-scroll">
           {renderSection('👹 Enemies', advEnemyCount, MAX_ADV_ENEMIES, ADV_ENEMY_CATALOG)}
-          {renderSection('🔥 Hazards', advHazardCount, MAX_ADV_HAZARDS, ADV_HAZARD_CATALOG)}
+          {renderSection('🔥 Hazards & Platforms', advHazardCount, MAX_ADV_HAZARDS, ADV_HAZARD_CATALOG)}
           {renderSection('✨ Pickups', advPickupCount, MAX_ADV_PUPS, ADV_PICKUP_CATALOG)}
         </div>
       </div>
@@ -242,6 +242,23 @@ export const TilePalette: React.FC<TilePaletteProps> = ({
             <option value="2">P2</option>
             <option value="3">P3</option>
           </select>
+          {['el:upward_slope', 'el:downward_slope', 'el:ceiling_slope_l', 'el:ceiling_slope_r'].includes(selectedStampId) && (
+            <button
+              type="button"
+              className="btn-mini"
+              style={{ whiteSpace: 'nowrap', borderColor: '#c4b5fd', color: '#ddd6fe' }}
+              title="Rotate selected slope 90° clockwise (shortcut: R)"
+              onClick={() => {
+                const order = ['el:upward_slope', 'el:downward_slope', 'el:ceiling_slope_l', 'el:ceiling_slope_r'];
+                const idx = order.indexOf(selectedStampId);
+                const nextId = order[(idx + 1) % order.length];
+                const el = customElements.find((c) => `el:${c.id}` === nextId);
+                if (el) onSelectStamp(nextId, el.defaultPal);
+              }}
+            >
+              ↻ 90° (R)
+            </button>
+          )}
         </div>
 
         <div className="palette-scroll">
